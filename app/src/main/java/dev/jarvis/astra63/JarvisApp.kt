@@ -1,6 +1,7 @@
 package dev.jarvis.astra63
 
 import android.app.Application
+import dev.jarvis.astra63.actions.JarvisAlerts
 import dev.jarvis.astra63.chat.HistoryFile
 import dev.jarvis.astra63.chat.LiteRtBrain
 import dev.jarvis.astra63.core.JarvisModels
@@ -26,6 +27,7 @@ internal class Parts(app: Application) {
     val assistant = Assistant(
         brain = brain,
         voice = voice,
+        actions = JarvisAlerts.actions(app),
         sentences = { it.sentences() },
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
     )

@@ -5,10 +5,12 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.JarvisApp
+import dev.jarvis.astra63.actions.JarvisAlerts
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Progress
 import java.io.IOException
@@ -34,6 +36,9 @@ internal data class ChatState(
     val busy: Boolean = false,
     val speaks: Boolean = true,
     val notice: String? = null,
+    /** Alerts that went off while the phone was off or Jarvis was stopped. Shown until dismissed. */
+    val missed: String? = null,
+    val ringing: List<Alert> = emptyList(),
 )
 
 internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
@@ -47,9 +52,11 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         current.update { it.copy(entries = entries) }
     }
     private var loading: Job? = null
+    private val alerts = JarvisAlerts.book(app)
 
     init {
         viewModelScope.launch { parts.brain.state.collect { brain -> current.update { it.copy(brain = brain) } } }
+        viewModelScope.launch { alerts.ringing.collect { ringing -> current.update { it.copy(ringing = ringing) } } }
     }
 
     /** Call whenever the chat comes on screen. Models may have been added, deleted or unloaded since. */
@@ -59,6 +66,11 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val chosen = installed.find { it.id == saved } ?: installed.firstOrNull()
         current.update { it.copy(installed = installed, chosen = chosen) }
         if (chosen != null) load(chosen)
+        viewModelScope.launch {
+            // Android forgets alarms after a force stop, so set them again every time.
+            val missed = withContext(Dispatchers.IO) { JarvisAlerts.restore(getApplication()) }
+            current.update { it.copy(missed = missed) }
+        }
         viewModelScope.launch {
             try {
                 parts.voice.prepare()
@@ -147,6 +159,25 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stop() = parts.assistant.stop()
+
+    fun dismissMissed() {
+        current.update { it.copy(missed = null) }
+        viewModelScope.launch(Dispatchers.IO) { JarvisAlerts.clearMissed(getApplication()) }
+    }
+
+    fun stopAlerts() {
+        viewModelScope.launch(Dispatchers.IO) { alerts.stop() }
+    }
+
+    fun snoozeAlerts() {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { alerts.snooze() }
+            } catch (failure: PartFailure) {
+                current.update { it.copy(notice = failure.message) }
+            }
+        }
+    }
 
     fun setSpeaks(speaks: Boolean) {
         settings.edit().putBoolean(SPEAKS, speaks).apply()

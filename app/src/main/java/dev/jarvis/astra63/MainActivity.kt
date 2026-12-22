@@ -57,8 +57,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.jarvis.astra63.chat.ChatScreen
 import dev.jarvis.astra63.chat.ChatViewModel
+import dev.jarvis.astra63.settings.SettingsScreen
 import java.text.NumberFormat
 import java.util.Locale
+
+private enum class Screen { Chat, Models, Settings }
 
 class MainActivity : ComponentActivity() {
     private val setup by viewModels<SetupViewModel>()
@@ -70,9 +73,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by setup.state.collectAsState()
             val talk by chat.state.collectAsState()
-            var inSetup by rememberSaveable { mutableStateOf(state.models.none { it.installed }) }
-            LifecycleStartEffect(inSetup) {
-                if (!inSetup) chat.open()
+            var screen by rememberSaveable { mutableStateOf(if (state.models.none { it.installed }) Screen.Models else Screen.Chat) }
+            LifecycleStartEffect(screen) {
+                if (screen == Screen.Chat) chat.open()
                 onStopOrDispose { chat.leave() }
             }
             val export = rememberLauncherForActivityResult(
@@ -87,12 +90,12 @@ class MainActivity : ComponentActivity() {
             }
             val colours = if (isSystemInDarkTheme()) NightColours else DayColours
             MaterialTheme(colorScheme = colours) {
-                if (inSetup) {
-                    val back = { inSetup = false }
-                    BackHandler(enabled = state.operation == null, onBack = back)
-                    SetupScreen(state, setup, back) { export.launch("jarvis-comparison.json") }
-                } else {
-                    ChatScreen(talk, chat) { inSetup = true }
+                val back = { screen = Screen.Chat }
+                BackHandler(enabled = screen != Screen.Chat && state.operation == null, onBack = back)
+                when (screen) {
+                    Screen.Chat -> ChatScreen(talk, chat, { screen = Screen.Models }, { screen = Screen.Settings })
+                    Screen.Models -> SetupScreen(state, setup, back) { export.launch("jarvis-comparison.json") }
+                    Screen.Settings -> SettingsScreen(back)
                 }
             }
         }

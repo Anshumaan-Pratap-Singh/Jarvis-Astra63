@@ -42,11 +42,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun ChatScreen(state: ChatState, chat: ChatViewModel, openSetup: () -> Unit) {
+internal fun ChatScreen(state: ChatState, chat: ChatViewModel, openModels: () -> Unit, openSettings: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-                TopRow(state, chat, openSetup)
+                TopRow(state, chat, openModels, openSettings)
+                Alerts(state, chat)
                 Status(state)
                 Conversation(state, Modifier.weight(1f))
                 Composer(state, chat)
@@ -56,7 +57,7 @@ internal fun ChatScreen(state: ChatState, chat: ChatViewModel, openSetup: () -> 
 }
 
 @Composable
-private fun TopRow(state: ChatState, chat: ChatViewModel, openSetup: () -> Unit) {
+private fun TopRow(state: ChatState, chat: ChatViewModel, openModels: () -> Unit, openSettings: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -84,7 +85,7 @@ private fun TopRow(state: ChatState, chat: ChatViewModel, openSetup: () -> Unit)
                     )
                 }
                 HorizontalDivider()
-                DropdownMenuItem({ Text("Download or test models") }, { menu = false; openSetup() })
+                DropdownMenuItem({ Text("Download or test models") }, { menu = false; openModels() })
             }
         }
         Box {
@@ -94,7 +95,8 @@ private fun TopRow(state: ChatState, chat: ChatViewModel, openSetup: () -> Unit)
                     { Text(if (state.speaks) "Stop reading replies aloud" else "Read replies aloud") },
                     { more = false; chat.setSpeaks(!state.speaks) },
                 )
-                DropdownMenuItem({ Text("Models and speed test") }, { more = false; openSetup() })
+                DropdownMenuItem({ Text("Models and speed test") }, { more = false; openModels() })
+                DropdownMenuItem({ Text("Settings") }, { more = false; openSettings() })
                 DropdownMenuItem(
                     { Text("Clear chat") }, { more = false; confirmClear = true },
                     enabled = state.entries.isNotEmpty() && !state.busy,
@@ -110,6 +112,31 @@ private fun TopRow(state: ChatState, chat: ChatViewModel, openSetup: () -> Unit)
             confirmButton = { TextButton({ confirmClear = false; chat.clear() }) { Text("Clear chat") } },
             dismissButton = { TextButton({ confirmClear = false }) { Text("Keep") } },
         )
+    }
+}
+
+@Composable
+private fun Alerts(state: ChatState, chat: ChatViewModel) {
+    if (state.ringing.isNotEmpty()) {
+        Notice(state.ringing.joinToString("\n") { it.label ?: it.kind.name }) {
+            Button(chat::stopAlerts) { Text("Stop alert") }
+            OutlinedButton(chat::snoozeAlerts) { Text("Snooze") }
+        }
+    }
+    state.missed?.let { missed -> Notice(missed) { OutlinedButton(chat::dismissMissed) { Text("Got it") } } }
+}
+
+@Composable
+private fun Notice(text: String, actions: @Composable () -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Column(Modifier.padding(14.dp), Arrangement.spacedBy(8.dp)) {
+            Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+        }
     }
 }
 

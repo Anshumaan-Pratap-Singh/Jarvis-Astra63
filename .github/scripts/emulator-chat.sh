@@ -12,6 +12,7 @@ trap 'adb logcat -d -t 400 > "$out/logcat.txt" || true' EXIT
 open_app() { adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"; }
 adb uninstall "$package" > /dev/null 2>&1 || true
 adb install "$apk"
+adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell cmd uimode night no
 open_app
@@ -21,7 +22,9 @@ for model in 'LFM3 1.7B' 'Qwen3 1.7B'; do
   tap "$model"
   wait_for "text=\"Download $model\""
   tap "Download $model"
-  wait_for 'text="Ready for offline use\."' 600
+  sleep 5
+  # The finished row says so. The status line can be below the visible part of the screen.
+  wait_for "text=\"$model\".*Downloaded\"" 600
 done
 # Everything after this must work without a connection.
 adb shell cmd connectivity airplane-mode enable
@@ -43,6 +46,18 @@ type_message 'And of Spain?'
 wait_for 'text="[^"]*Madrid' 420
 wait_for 'text="Send"' 120
 shot 8-second-model
+
+type_message 'Set a timer for 20 seconds'
+wait_for 'text="[^"]*[Tt]imer[^"]*20 seconds' 60
+shot 8b-timer-set
+wait_for 'text="(Stop alert|Stop|STOP)"' 60
+shot 8c-timer-ringing
+adb shell dumpsys activity services "$package" | grep -A3 AlertService | head -8 || true
+tap '(Stop alert|Stop|STOP)'
+sleep 3
+adb shell input keyevent KEYCODE_WAKEUP
+open_app
+wait_for 'text="Send"' 60
 
 type_message 'Tell me a long story about a lighthouse.'
 wait_for 'text="Stop"' 10
