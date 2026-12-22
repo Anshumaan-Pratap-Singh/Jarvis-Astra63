@@ -83,13 +83,19 @@ tap 'Talk'
 wait_for 'text="Listening…"' 120
 sleep 3
 shot 8d-listening
-paplay --device=speech question.wav
-wait_for 'text="[^"]*[Cc]apital of Italy' 60
-shot 8e-heard
-wait_for 'text="[^"]*Rome' 420
-wait_for 'text="Send"' 120
-shot 8f-spoken-question-answered
-tap 'Mute'
+if grep -q 'Could not init .* audio driver' emulator.log; then
+  # Without a sound driver the microphone is silent, and Jarvis must say so in plain words.
+  echo "NOT TESTED: a spoken question. This emulator has no microphone."
+  wait_for 'text="Jarvis can’t hear anything' 60
+else
+  paplay --device=speech question.wav
+  wait_for 'text="[^"]*[Cc]apital of Italy' 60
+  shot 8e-heard
+  wait_for 'text="[^"]*Rome' 420
+  wait_for 'text="Send"' 120
+  shot 8f-spoken-question-answered
+  tap 'Mute'
+fi
 wait_for 'text="Talk"'
 
 type_message 'Tell me a long story about a lighthouse.'

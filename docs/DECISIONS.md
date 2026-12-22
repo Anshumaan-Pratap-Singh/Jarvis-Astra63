@@ -16,6 +16,10 @@ On 22 December 2026 the owner asked for every feature first and the redesign lat
 
 **Alarms use `setAlarmClock` and ring before the phone is unlocked after a restart.** The wording stays in storage that opens only with the owner's lock, so a locked phone rings without showing it. Unanswered alerts stop after 10 minutes and are reported as missed. Jarvis refuses repeating alarms and edits to an existing alarm, instead of pretending.
 
+**Memory searches by keyword, with search by meaning as an optional download.** Facts are learned by fixed rules from the owner's words only, never by the language model. Passwords, PINs, card, passport and bank numbers are refused. Health, religion, politics and sexuality are saved only after "remember that…". Keyword search alone misses the brief's 90% target (see [PLANS.md](../PLANS.md)). EmbeddingGemma 2 is meant to close that gap, but its benefit is unproven, so it is off until downloaded and marked experimental.
+
+**Forgetting reaches the chat.** When a memory is forgotten, messages that repeat it are removed from the saved chat, and no model reads the earlier messages again. "Forget everything" also clears the chat, and asks first. Matching works by shared words, so a message that only hints at the fact can stay on screen until the chat is cleared.
+
 **Wikipedia packs are read by Jarvis's own code**, because the usual reader libraries are GPL. Kiwix replaces its packs every few months, so the app reads the size and SHA-256 from Kiwix at download time and refuses a file that does not match. The whole-article pack is now about 3.2 GB, not the 2 GB in the brief.
 
 **Web search is off by default** and needs the owner's own Brave key, which the Android Keystore encrypts. The search is sent in the request body, not the address. Results reach only the model's prompt, marked as untrusted, and never the actions or memory.

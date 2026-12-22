@@ -11,6 +11,8 @@
 | Qwen3 1.7B, LiteRT-LM conversion, downloaded separately | [Apache-2.0](https://huggingface.co/litert-community/Qwen3-1.7B/blob/3e71fdc616e563401dead2e0992fbf39c79390f6/README.md) |
 | LFM3 1.7B, LiteRT-LM conversion, downloaded separately | [LFM Open License v1.0](https://huggingface.co/litert-community/LFM3-1.7B-LiteRT/blob/b14a9e8a2b47554364a7b510fb7783590c83805e/LICENSE) |
 | Gson | [Apache-2.0](https://github.com/google/gson/blob/main/LICENSE) |
+| AndroidX SQLite 2.7.1, with SQLite inside it | [Apache-2.0](https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt) and [public domain](https://www.sqlite.org/copyright.html) |
+| EmbeddingGemma 2 text 270M, LiteRT-LM conversion, an optional download | [Apache-2.0](https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm) |
 | sherpa-onnx 2.0.4 | [Apache-2.0](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE) |
 | ONNX Runtime, inside the sherpa-onnx library | [MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) |
 | X-ASR streaming speech recognition, 480 ms int8, downloaded separately | [Apache-2.0](https://github.com/Gilgamesh-J/X-ASR/blob/838297cd47fed858e6cf72eaf5a52f948a3edd73/LICENSE). See the note below |
@@ -18,6 +20,7 @@
 | zstd-jni and the Zstandard library inside it | [BSD-2-Clause](https://github.com/luben/zstd-jni/blob/master/LICENSE) and [BSD-3-Clause](https://github.com/facebook/zstd/blob/dev/LICENSE) |
 | Wikipedia text packaged by [Kiwix](https://kiwix.org), an optional download | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Jarvis shows the article title, link and pack date with each answer |
 | Gradle Wrapper (build only) | [Apache-2.0](https://github.com/gradle/gradle/blob/v8.13.0/LICENSE) |
+| sqlite-jdbc (test only) | [Apache-2.0](https://github.com/xerial/sqlite-jdbc/blob/master/LICENSE) |
 | JUnit 4 and Hamcrest (test only) | [EPL-1.0](https://github.com/junit-team/junit4/blob/r4.13.2/LICENSE-junit.txt) and [BSD-3-Clause](https://hamcrest.org/JavaHamcrest/) |
 
 The LFM licence does not grant commercial use to organisations with annual revenue of US$10 million or more. Jarvis does not bundle the model: the phone downloads it from Hugging Face.
