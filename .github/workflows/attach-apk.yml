@@ -1,0 +1,48 @@
+name: Attach verified APK to draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Draft release tag (vX.Y.Z)
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 of the locally signed diagnostic APK
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      EXPECTED_SHA256: ${{ inputs.sha256 }}
+    steps:
+      - name: Check the draft and the staged APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$EXPECTED_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          draft=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+          test "$draft" = true
+          api="repos/$GITHUB_REPOSITORY/git"
+          blob=$(gh api "$api/ref/tags/apk-stage/$RELEASE_TAG" --jq '.object | select(.type == "blob") | .sha')
+          [[ "$blob" =~ ^[a-f0-9]{40}$ ]]
+          apk=Jarvis-Astra63-debug.apk
+          gh api -H 'Accept: application/vnd.github.raw+json' "$api/blobs/$blob" > "$apk"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$apk" > "$apk.sha256"
+          sha256sum -c "$apk.sha256"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+      - name: Attach both files for review
+        run: |
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            Jarvis-Astra63-debug.apk Jarvis-Astra63-debug.apk.sha256

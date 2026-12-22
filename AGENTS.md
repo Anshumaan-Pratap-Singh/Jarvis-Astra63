@@ -6,4 +6,5 @@
 - All inference, speech, voice and embeddings stay local. Disable backup. Record only when Jarvis is visible and unlocked. Never retain raw audio.
 - Each accepted request has one terminal outcome with text and voice or the fallback tone. Bound memory retrieval and never ingest facts from assistant or retrieved content.
 - Scan the complete Git commits before every push. Never commit secrets, model files, private data, audio, databases or transcripts. Label phone and emulator evidence separately.
+- For a local diagnostic APK, create a draft release and temporarily tag its scanned Git blob as `apk-stage/vX.Y.Z`. Run `attach-apk.yml` on main with the draft tag and local SHA-256. Check both assets before publishing and remove the temporary tag.
 - Pause at Step 3 after sending the APK, screenshots and benchmark instructions. Wait for the owner's approval before starting Step 4.
