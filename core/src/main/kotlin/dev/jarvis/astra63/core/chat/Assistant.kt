@@ -123,7 +123,7 @@ class Assistant(
         }
         slow.cancel()
         // The model's words are already queued. Queue whatever the outcome adds to them.
-        if (outcome !is Outcome.Cancelled) words.trySend(outcome.text.removePrefix(visible.toString()))
+        if (outcome !is Outcome.Cancelled) words.trySend(outcome.text.removePrefix(visible.trimEnd()))
         words.close()
         onProgress(Progress.Finished(outcome))
 

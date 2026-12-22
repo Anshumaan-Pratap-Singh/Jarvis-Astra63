@@ -13,8 +13,6 @@ import dev.jarvis.astra63.core.DownloadFailure
 import dev.jarvis.astra63.core.DownloadProgress
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.LocalModel
-import dev.jarvis.astra63.core.ModelDownload
-import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -55,9 +53,8 @@ internal data class SetupState(
 }
 
 internal class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
-    private val downloads = JarvisModels.associate {
-        it.id to ModelDownload(File(app.noBackupFilesDir, "models"), it.file)
-    }
+    private val parts = (app as JarvisApp).parts
+    private val downloads = parts.downloads
     private val settings = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val current = MutableStateFlow(
         SetupState(
@@ -104,6 +101,7 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
 
     fun delete() = start(Operation.Delete) {
         val model = current.value.selected.model
+        parts.brain.unload()
         downloads.getValue(model.id).delete()
         withContext(Dispatchers.IO) { runtimeCache(app.cacheDir, model).deleteRecursively() }
         current.update { it.copy(status = "${model.name} deleted.") }
@@ -117,6 +115,7 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
 
     private fun benchmark(models: List<LocalModel>, sustained: Boolean) = start(Operation.Benchmark) {
         current.update { it.copy(reports = emptyList()) }
+        parts.brain.unload() // Two models would not fit in memory.
         for (model in models) {
             val file = downloads.getValue(model.id).installed() ?: throw DownloadFailure("Download ${model.name} first.")
             current.update { it.copy(busyId = model.id) }

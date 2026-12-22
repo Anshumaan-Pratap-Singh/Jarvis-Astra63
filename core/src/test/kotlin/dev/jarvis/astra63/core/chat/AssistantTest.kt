@@ -181,6 +181,12 @@ class AssistantTest {
         }
     }
 
+    @Test fun aBrokenReplyIsNotSpokenTwice() {
+        val voice = FakeVoice()
+        ask(assistant(brain = FakeBrain { it("Half "); throw PartFailure("It stopped.") }, voice = voice), speak = true)
+        assertEquals("Half \n\nIt stopped.", voice.spoken.joinToString(""))
+    }
+
     @Test fun learnsOnlyFromTheOwnersWords() {
         val memory = FakeMemory()
         val source = Source("Tea", "2026-11")

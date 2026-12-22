@@ -3,6 +3,7 @@ package dev.jarvis.astra63
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +43,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,29 +54,46 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import dev.jarvis.astra63.chat.ChatScreen
+import dev.jarvis.astra63.chat.ChatViewModel
 import java.text.NumberFormat
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val setup by viewModels<SetupViewModel>()
+    private val chat by viewModels<ChatViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             val state by setup.state.collectAsState()
+            val talk by chat.state.collectAsState()
+            var inSetup by rememberSaveable { mutableStateOf(state.models.none { it.installed }) }
+            LifecycleStartEffect(inSetup) {
+                if (!inSetup) chat.open()
+                onStopOrDispose { chat.leave() }
+            }
             val export = rememberLauncherForActivityResult(
                 ActivityResultContracts.CreateDocument("application/json")
             ) { uri -> if (uri != null) setup.export(uri) }
-            DisposableEffect(state.operation) {
-                if (state.operation != null) {
+            val working = state.operation != null || talk.busy
+            DisposableEffect(working) {
+                if (working) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
                 onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             }
             val colours = if (isSystemInDarkTheme()) NightColours else DayColours
             MaterialTheme(colorScheme = colours) {
-                SetupScreen(state, setup) { export.launch("jarvis-comparison.json") }
+                if (inSetup) {
+                    val back = { inSetup = false }
+                    BackHandler(enabled = state.operation == null, onBack = back)
+                    SetupScreen(state, setup, back) { export.launch("jarvis-comparison.json") }
+                } else {
+                    ChatScreen(talk, chat) { inSetup = true }
+                }
             }
         }
     }
@@ -110,7 +129,7 @@ private fun ModelState.describe(): String {
 }
 
 @Composable
-private fun SetupScreen(state: SetupState, setup: SetupViewModel, export: () -> Unit) {
+private fun SetupScreen(state: SetupState, setup: SetupViewModel, back: () -> Unit, export: () -> Unit) {
     val idle = state.operation == null
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -125,6 +144,9 @@ private fun SetupScreen(state: SetupState, setup: SetupViewModel, export: () -> 
                     style = MaterialTheme.typography.displayMedium,
                     modifier = Modifier.semantics { heading() },
                 )
+                if (state.models.any { it.installed }) {
+                    Button(back, enabled = idle) { Text("Open chat") }
+                }
                 ModelPicker(state, setup)
                 HorizontalDivider()
                 SpeedTests(state, setup)

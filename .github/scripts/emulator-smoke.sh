@@ -38,6 +38,15 @@ shot 2-downloading
 tap 'Pause download'
 wait_for 'text="Resume LFM3 1.7B"'
 
+# Chat must explain itself when no model is installed, and lead back to the downloads.
+adb shell input keyevent KEYCODE_BACK
+wait_for 'text="Download a model to start\."'
+shot 2b-chat-without-a-model
+tap 'Choose a model ▾'
+wait_for 'text="Download or test models"'
+tap 'Download or test models'
+wait_for 'text="Resume LFM3 1.7B"'
+
 # The choice and the partial file must survive a restart.
 adb shell am force-stop "$package"
 adb shell cmd uimode night yes

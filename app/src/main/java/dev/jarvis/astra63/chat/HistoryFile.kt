@@ -18,6 +18,8 @@ internal data class ChatEntry(
     val model: String?,
     val atMs: Long,
     val sources: List<Source> = emptyList(),
+    /** Whether later requests may refer to it. Failures would only confuse the model. */
+    val usable: Boolean = true,
 )
 
 /**
