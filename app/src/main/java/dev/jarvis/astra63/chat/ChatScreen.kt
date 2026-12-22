@@ -248,7 +248,7 @@ internal fun ChatScreen(
                     }
                 }
                 val exchanges: @Composable (Modifier) -> Unit = { modifier ->
-                    ExchangePage(now, earlier, page, shown, readout, writing, pictureOf, calls, modifier)
+                    ExchangePage(now, earlier, page, shown, readout, writing, pictureOf, calls, state.chosen?.name, modifier)
                 }
                 val controls: @Composable () -> Unit = {
                     Controls(
@@ -269,12 +269,12 @@ internal fun ChatScreen(
                         }
                     }
                 } else {
-                    // He has the room that the words leave. They can shrink him to a third of it, and a picture to a quarter.
+                    // He has the room that the words leave. They can shrink him to a third of it, and a picture to a sixth.
                     val room = (maxHeight - with(density) { (page.top + page.controls).toDp() }).coerceAtLeast(0.dp)
                     val words = with(density) { page.text.toDp() }
                     val target = when {
                         room < 230.dp -> 0.dp
-                        shown != null -> (room * 0.27f).coerceAtMost(210.dp)
+                        shown != null -> (room - words).coerceIn(room * 0.17f, room * 0.27f).coerceAtMost(210.dp)
                         else -> (room - words).coerceIn(room * 0.36f, room * 0.70f)
                     }
                     val height by animateDpAsState(target, tween(520, easing = Look.easeOut), label = "face")

@@ -138,6 +138,7 @@ internal fun ExchangePage(
     writing: Boolean,
     pictureOf: (ChatEntry) -> Picture?,
     calls: ChatCalls,
+    model: String?,
     modifier: Modifier,
 ) {
     val list = page.list
@@ -165,7 +166,7 @@ internal fun ExchangePage(
                 // It fills the page, so that nothing earlier shows above it.
                 Box(Modifier.fillMaxWidth().heightIn(min = tall)) {
                     Column(Modifier.fillMaxWidth().onSizeChanged { page.text = it.height.toFloat() }) {
-                        NowWords(now, page, calls, width, readout.takeIf { picture != null }, Modifier)
+                        NowWords(now, page, calls, model, width, readout.takeIf { picture != null }, Modifier)
                         if (picture != null) Card(picture, Modifier.padding(top = 4.dp, bottom = 16.dp), writing, readout)
                     }
                 }
@@ -237,7 +238,7 @@ internal fun wholeWord(text: String, said: Int): Int {
 }
 
 @Composable
-internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, readout: Readout?, modifier: Modifier) {
+internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, model: String?, width: Dp, readout: Readout?, modifier: Modifier) {
     val density = LocalDensity.current
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var wordsTop by remember { mutableFloatStateOf(0f) }
@@ -265,7 +266,7 @@ internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, re
                 SelectionContainer(side) { Quiet(now.caption, maxLines = 4) }
                 Spacer(Modifier.height(8.dp))
             }
-            if (now.rings != null) RingsAt(now.rings, Modifier.padding(bottom = 6.dp))
+            if (now.rings != null) RingsAt(now.rings, side.padding(bottom = 6.dp))
             val touched = readout?.touched == true
             // Both keep their room, so that the picture doesn't move away from the first touch.
             Box(Modifier.onPlaced { wordsTop = it.positionInParent().y + 6 * density.density }.then(side)) {
@@ -304,7 +305,7 @@ internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, re
                     side.padding(top = 16.dp), filled = false,
                 )
             }
-            if (now.entry != null && now.spoken == null) Origin(now.entry, Modifier.padding(top = 14.dp))
+            if (now.entry != null && now.spoken == null) Origin(now.entry, Modifier.padding(top = 14.dp), chosen = model)
         }
     }
 }
@@ -336,8 +337,10 @@ private fun Follow(now: Now, page: PageState, layout: TextLayoutResult?, wordsTo
 
 /** Where a reply came from: its sources, to open in the browser when they are on the web, and the model. */
 @Composable
-private fun Origin(entry: ChatEntry, modifier: Modifier = Modifier) {
-    if (entry.model == null && entry.sources.isEmpty()) return
+private fun Origin(entry: ChatEntry, modifier: Modifier = Modifier, chosen: String? = null) {
+    // The row below already names the model that is chosen now.
+    val model = entry.model.takeIf { it != chosen }
+    if (model == null && entry.sources.isEmpty()) return
     val browser = LocalUriHandler.current
     val style = MaterialTheme.typography.labelMedium
     Column(modifier) {
@@ -346,7 +349,7 @@ private fun Origin(entry: ChatEntry, modifier: Modifier = Modifier) {
             val url = source.url
             if (url == null) Quiet(name, style = style) else WordButton(name, { browser.open(url) }, style = style.copy(color = Look.quiet))
         }
-        entry.model?.let { Quiet(it, style = style) }
+        model?.let { Quiet(it, style = style) }
     }
 }
 
