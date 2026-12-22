@@ -163,7 +163,7 @@ class PictureTouchTest : PictureTest() {
             compose.onNodeWithText(hint).assertExists()
             shown++
             Snapshot.sendApplyNotifications()
-            watch(100)
+            pass(100)
         }
         compose.onNodeWithText(hint).assertDoesNotExist()
 
@@ -171,7 +171,7 @@ class PictureTouchTest : PictureTest() {
         notes.edit().putInt("hints", 2).commit()
         shown++
         Snapshot.sendApplyNotifications()
-        pass(100)
+        watch(100)
         compose.onNodeWithText(hint).assertExists()
         picture("Hours").performTouchInput {
             down(center)
