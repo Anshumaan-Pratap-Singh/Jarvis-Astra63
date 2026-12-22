@@ -51,6 +51,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.core.visual.readPicture
+import dev.jarvis.astra63.visual.PictureView
 
 @Composable
 internal fun ChatScreen(state: ChatState, chat: ChatViewModel, openModels: () -> Unit, openSettings: () -> Unit) {
@@ -195,20 +198,20 @@ private fun Conversation(state: ChatState, modifier: Modifier) {
                     state.slow -> "Still thinking…"
                     else -> "Thinking…"
                 }
-                Exchange(request, state.partial.ifEmpty { waiting }, null, state.spoken.takeIf { state.partial.isNotEmpty() })
+                Exchange(request, state.partial.ifEmpty { waiting }, null, state.spoken.takeIf { state.partial.isNotEmpty() }, state.picture, writing = true)
             }
         }
         items(state.entries.asReversed(), key = { it.id }) { entry ->
             val sources = entry.sources.map { "${it.title} (${it.detail})" }
             // Speech usually carries on after the reply is finished and saved.
             val spoken = state.spoken.takeIf { state.request == null && entry.id == state.entries.last().id }
-            Exchange(entry.request, entry.reply, (listOfNotNull(entry.model) + sources).joinToString(" · "), spoken)
+            Exchange(entry.request, entry.reply, (listOfNotNull(entry.model) + sources).joinToString(" · "), spoken, remember(entry.picture) { entry.picture?.let(::readPicture) })
         }
     }
 }
 
 @Composable
-private fun Exchange(request: String, reply: String, footer: String?, spoken: Int?) {
+private fun Exchange(request: String, reply: String, footer: String?, spoken: Int?, picture: Picture?, writing: Boolean = false) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
             Modifier.align(Alignment.End).padding(start = 48.dp),
@@ -224,6 +227,7 @@ private fun Exchange(request: String, reply: String, footer: String?, spoken: In
             }
             Text(shown, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
         }
+        if (picture != null) PictureView(picture, Modifier.fillMaxWidth(), writing)
         if (!footer.isNullOrEmpty()) {
             Text(
                 footer,

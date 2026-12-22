@@ -9,8 +9,14 @@ import kotlinx.coroutines.flow.Flow
 /** One finished request and reply. Every model reads the same exchanges, so switching keeps the thread. */
 data class Exchange(val id: Long, val request: String, val reply: String)
 
-/** Everything the language model needs for one reply. [id] is the exchange that this reply completes. */
-data class Prompt(val id: Long, val system: String, val history: List<Exchange>, val message: String)
+/**
+ * Everything the language model needs for one reply.
+ *
+ * @property id The exchange that this reply completes.
+ * @property drawing The reply is a picture, so it should be steadier and may be longer. Its history is made of
+ * examples, so nothing in it belongs to the conversation.
+ */
+data class Prompt(val id: Long, val system: String, val history: List<Exchange>, val message: String, val drawing: Boolean = false)
 
 /** The language model that is loaded now. */
 interface Brain {

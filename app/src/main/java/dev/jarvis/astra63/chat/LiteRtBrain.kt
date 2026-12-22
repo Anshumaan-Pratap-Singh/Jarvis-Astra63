@@ -9,6 +9,7 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.LiteRtLmJniException
 import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import dev.jarvis.astra63.benchmark.Attempt
 import dev.jarvis.astra63.benchmark.BenchmarkFailure
@@ -22,7 +23,13 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
+import dev.jarvis.astra63.core.chat.RepeatGuard
 import dev.jarvis.astra63.core.chat.estimateTokens
+import dev.jarvis.astra63.core.visual.PICTURE_TEMPERATURE
+import dev.jarvis.astra63.core.visual.PICTURE_TOKENS
+import dev.jarvis.astra63.core.visual.PICTURE_TOP_K
+import dev.jarvis.astra63.core.visual.PICTURE_TOP_P
+import dev.jarvis.astra63.core.visual.PictureEnd
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -47,40 +54,6 @@ internal sealed interface BrainState {
     data class Loading(val model: LocalModel) : BrainState
     data class Ready(val model: LocalModel, val backend: String) : BrainState
     data class Failed(val model: LocalModel, val message: String) : BrainState
-}
-
-/**
- * With thinking off, LFM3 can answer, write a stray closing tag and then answer again.
- * This keeps the first answer and drops the repeat.
- */
-internal class RepeatGuard {
-    private val tail = StringBuilder()
-    private var answered = false
-    var finished = false
-        private set
-
-    /** Returns what may be shown now. A piece that could be the start of the tag is held back. */
-    fun filter(piece: String): String {
-        if (finished) return ""
-        tail.append(piece)
-        val at = tail.indexOf(TAG)
-        val show = if (at >= 0) {
-            val before = tail.substring(0, at)
-            finished = answered || before.isNotBlank()
-            val after = if (finished) "" else tail.substring(at + TAG.length)
-            tail.clear()
-            before + after
-        } else {
-            val held = (minOf(TAG.length - 1, tail.length) downTo 1).firstOrNull { TAG.startsWith(tail.takeLast(it)) } ?: 0
-            tail.substring(0, tail.length - held).also { tail.delete(0, it.length) }
-        }
-        if (show.isNotBlank()) answered = true
-        return show
-    }
-
-    private companion object {
-        const val TAG = "</think>"
-    }
 }
 
 /** Keeps one language model loaded, and swaps it for another on request. */
@@ -197,12 +170,14 @@ internal class LiteRtBrain(context: Context) : Brain {
     private fun Talk.follows(system: String, history: List<Exchange>) =
         this.system == system && lastId == history.lastOrNull()?.id
 
-    private fun open(engine: Engine, system: String, history: List<Exchange>, readAhead: Boolean): Talk {
+    private fun open(engine: Engine, system: String, history: List<Exchange>, readAhead: Boolean, drawing: Boolean = false): Talk {
         endTalk()
         val conversation = engine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(system),
                 initialMessages = history.flatMap { listOf(Message.user(it.request), Message.model(it.reply)) },
+                // Replies in words use the model's own settings.
+                samplerConfig = if (drawing) SamplerConfig(PICTURE_TOP_K, PICTURE_TOP_P, PICTURE_TEMPERATURE) else null,
                 prefillPrefaceOnInit = readAhead,
                 thinkingConfig = ThinkingConfig(enableThinking = false),
                 speculativeDecodingConfig = speculation(drafting),
@@ -215,21 +190,24 @@ internal class LiteRtBrain(context: Context) : Brain {
         lock.withLock {
             val ready = engine ?: throw PartFailure("The model isn’t loaded. Choose one and try again.")
             try {
-                val needed = estimateTokens(prompt.message) + REPLY_TOKENS
+                val most = if (prompt.drawing) PICTURE_TOKENS else REPLY_TOKENS
+                val needed = estimateTokens(prompt.message) + most
                 val usable = talk?.takeIf {
-                    it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= CONTEXT_TOKENS
+                    !prompt.drawing && it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= CONTEXT_TOKENS
                 }
-                val open = usable ?: open(ready, prompt.system, prompt.history, readAhead = false)
+                val open = usable ?: open(ready, prompt.system, prompt.history, readAhead = false, prompt.drawing)
                 val guard = RepeatGuard()
-                open.conversation.sendMessageStream(prompt.message, maxOutputToken = REPLY_TOKENS)
+                val picture = if (prompt.drawing) PictureEnd() else null
+                open.conversation.sendMessageStream(prompt.message, maxOutputToken = most)
                     .takeWhile { part ->
-                        val text = guard.filter(part.toString())
+                        val text = guard.filter(part.toString()).let { picture?.filter(it) ?: it }
                         if (text.isNotEmpty()) emit(text)
-                        !guard.finished
+                        !guard.finished && picture?.finished != true
                     }.collect()
-                if (guard.finished) {
-                    // The rest is a repeat, so stop writing it. The conversation can't continue after that.
-                    open.conversation.cancelProcess()
+                if (guard.finished || picture != null) {
+                    // The rest is a repeat, so stop writing it. The conversation can't continue after that, and
+                    // nothing can follow a picture, because it was asked for with examples instead of the chat.
+                    if (guard.finished || picture?.finished == true) open.conversation.cancelProcess()
                     endTalk()
                 } else {
                     open.lastId = prompt.id

@@ -25,6 +25,8 @@ internal data class ChatEntry(
     val sources: List<Source> = emptyList(),
     /** Whether later requests may refer to it. Failures would only confuse the model. */
     val usable: Boolean = true,
+    /** What Jarvis drew, in the picture language. Chats saved before 0.4.0 have none. */
+    val picture: String? = null,
 )
 
 /**
@@ -79,7 +81,7 @@ internal class HistoryFile(private val file: File, private val limit: Int = 500)
         try {
             load()
             current.update { entries ->
-                entries.filterNot { entry -> memories.any { repeats("${entry.request}\n${entry.reply}", it) } }
+                entries.filterNot { entry -> memories.any { repeats("${entry.request}\n${entry.reply}\n${entry.picture.orEmpty()}", it) } }
                     .map { it.copy(usable = false) }
             }
             damaged.delete()
