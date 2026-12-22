@@ -38,3 +38,9 @@ The LFM licence does not grant commercial use to organisations with annual reven
 **Wikipedia reader.** Jarvis reads the pack format with its own code. It contains no code from libzim, libkiwix or Xapian, which are GPL.
 
 **Tavily** is an online search service, used only while web search is turned on. It needs no account, and the owner can add a free key.
+
+**Firecrawl** is an online search service, used without an account when Tavily can't answer.
+
+**Wikipedia** is also searched online when neither service answers. Its text is under CC BY-SA 4.0.
+
+**Open-Meteo** supplies the weather without an account, for non-commercial use only. Its data is under CC BY 4.0, and each answer names it as the source.

@@ -45,6 +45,7 @@ internal class Question private constructor(val need: Need, val topic: String) {
                 }
             }
             val need = when {
+                WeatherQuestion.of(topic) != null -> Need.Live
                 !ASKS.containsMatchIn(topic) && !(request.trimEnd().endsWith('?') && ASKS_LATE.containsMatchIn(topic)) -> Need.None
                 PERSONAL.containsMatchIn(topic) || NOT_FACTUAL.containsMatchIn(topic) -> Need.None
                 LIVE.containsMatchIn(topic) -> Need.Live
