@@ -1,20 +1,26 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 22 December 2026 at 17:50.
+What is done and what is left. Updated on 22 December 2026 at 17:52.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
-## Now: 0.4.3
+## Now
 
-- [ ] Graphs of arcsine, arctan, sinh and similar, drawn exactly however they are heard (built, being tested)
-- [ ] One short line with a picture, and an explanation only when asked (built, being tested)
-- [ ] "Drew" and "drawer" count as "draw" (built, being tested)
-- [ ] No empty promises: if a model says that it is drawing something, the app draws it. For timers, alarms, reminders and searches, the app asks "Shall I…?", and yes does it (built, being tested)
-- [ ] "That is not the graph of…", "I'm waiting" and "I can't see it" draw it again (built, being tested)
-- [ ] Sharper hearing: an optional 663 MB download that hears each sentence a second time (built, being tested)
-- [ ] Maths words put right, such as Cauchy, Poisson, Bayes and Riemann (built, being tested)
+- [ ] About 200 more ready-made pictures, many for Probability 1, Analysis 1 and Sets and Numbers (being drawn)
+- [ ] Try the microphone again without sound effects when it hears only silence (written, for the next build)
+- [ ] Fix whatever the owner reports about 0.4.3
 
 ## Sent, waiting for the owner's verdict
+
+**0.4.3**
+
+- [ ] Graphs of arcsine, arctan, sinh and similar, drawn exactly however they are heard
+- [ ] One short line with a picture, and an explanation only when asked
+- [ ] "Drew" and "drawer" count as "draw"
+- [ ] No empty promises: if a model says that it is drawing something, the app draws it. For timers, alarms, reminders and searches, the app asks "Shall I…?", and yes does it
+- [ ] "That is not the graph of…", "I'm waiting" and "I can't see it" draw it again
+- [ ] Sharper hearing: an optional 663 MB download that hears each sentence a second time
+- [ ] Maths words put right, such as Cauchy, Poisson, Bayes and Riemann
 
 **0.4.2**
 
@@ -32,7 +38,6 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 
 ## After that
 
-- [ ] A large library of ready-made pictures for common topics
 - [ ] Better pictures from the models. On 56 unseen requests, the best model (Gemma 4 E4B) showed what was asked for in 30, and the others in 10 to 20
 - [ ] Tune anything that the speed report shows on the phone
 - [ ] Merge into `main` once the builds pass
@@ -82,5 +87,6 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | --- | --- | --- |
 | [51103227470](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51103227470) | Before 0.4.0 | Opened, spoke, chatted, switched models, rang a timer and stopped. Then failed because of a mistake in the test itself, now fixed. Clearing the chat and memory were not reached |
 | [51106123208](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51106123208) | 0.4.0 | Opened and spoke. The long chat stopped when a reply reached the time limit on the slow emulator. The test now tries again |
-| [51116212912](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51116212912) | 0.4.1 | Built, opened and spoke |
-| [51118191791](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51118191791) | 0.4.2 | Built, opened, spoke, downloaded the four voices, spoke as Arthur and went back to Jarvis. The long chat test is still running |
+| [51116212912](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51116212912) | 0.4.1 | Built, opened and spoke. The long chat reached the time limit on the slow emulator |
+| [51118191791](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51118191791) | 0.4.2 | Built, opened, spoke, downloaded the four voices, spoke as Arthur and went back to Jarvis. The long chat stopped at a mistake in the test, since fixed |
+| [51126118545](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51126118545) | 0.4.3 | Built, with all tests passing, and opened. The rest is running |
