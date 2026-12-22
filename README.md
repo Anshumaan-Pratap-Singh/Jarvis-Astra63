@@ -6,7 +6,7 @@ This is a development build for one owner. The screens are plain on purpose: a r
 
 | Chat | Settings |
 | --- | --- |
-| ![A spoken question answered offline](docs/images/chat.png) | ![Speech recognition and Wikipedia downloads](docs/images/settings.png) |
+| ![Two models sharing one conversation offline](docs/images/chat.png) | ![Listening, memory and Wikipedia settings](docs/images/settings.png) |
 
 Screenshots are from an Android emulator, not a phone.
 
@@ -28,6 +28,7 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 - **Talk or type.** Jarvis listens only while the chat is on screen. It stops listening while it thinks or speaks, so tap **Stop** to interrupt.
 - **Commands** work without waiting for the language model: "set a timer for ten minutes", "remind me to call Mum at six", "what alarms do I have?", "torch on", "volume 40 per cent", "open Spotify".
 - **Memory:** "remember that my sister is called Priya", "what do you know about me?", "forget my old address", "don't save this". **Settings** has a screen to search, edit, export and delete memories.
+- **Better memory search** is an optional, experimental 165 MB download that looks for meaning as well as words.
 - **Offline Wikipedia** is optional: about 283 MB for introductions, or about 3.2 GB for whole articles.
 - **Web search** is off until you add your own Brave Search key.
 
@@ -44,6 +45,7 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 ## Limits
 
 - Small models make mistakes. Check anything that matters.
+- Memory found the right fact for about 83% of test questions, so Jarvis will sometimes miss something you told it.
 - Jarvis cannot make calls, send messages, pay for anything or delete files.
 - It cannot set repeating alarms, change an existing alarm, or choose music.
 - Speech recognition and commands are for British English. A television in the room will be transcribed.

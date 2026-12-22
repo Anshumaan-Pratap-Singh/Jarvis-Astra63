@@ -59,10 +59,10 @@ class LongTermMemory(
     private class Question(val ids: List<String>, val askedAt: Long)
 
     override suspend fun profile(): String = use { sql ->
-        val lines = sql.read("SELECT text FROM memories WHERE rank < ${Rank.OTHER} ORDER BY rank, updated DESC LIMIT 25") { it.text(0) }
+        val lines = sql.read("SELECT text FROM memories WHERE rank < ${Rank.OTHER} ORDER BY rank, updated DESC LIMIT 25") { toldToOwner(it.text(0)) }
         var used = estimateTokens(PROFILE_OPENING)
         val kept = lines.filter { line -> (used + estimateTokens(line) <= PROFILE_TOKENS).also { if (it) used += estimateTokens(line) } }
-        if (kept.isEmpty()) "" else kept.joinToString("\n", PROFILE_OPENING) { it.trimEnd('.') + "." }
+        if (kept.isEmpty()) "" else kept.joinToString("\n", PROFILE_OPENING)
     }
 
     override suspend fun recall(request: String): List<Memory> {
@@ -437,7 +437,7 @@ class LongTermMemory(
 
     private companion object {
         const val SELECT = "SELECT id, text, created, updated FROM memories"
-        const val PROFILE_OPENING = "In the owner's own words:\n"
+        const val PROFILE_OPENING = "As you would say it to the owner:\n"
         const val PROFILE_TOKENS = 150
         const val RECALL_TOKENS = 400
         const val MAX_ITEMS = 5

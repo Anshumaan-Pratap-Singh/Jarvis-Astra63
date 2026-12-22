@@ -127,7 +127,8 @@ wait_for 'text="Ask Jarvis anything\."'
 
 # The chat is empty, so the name can only come from memory, after a restart.
 type_message 'What is my cat called?'
-wait_for 'text="[^"]*Biscuit' 420
+# "Your", because the cat is not Jarvis's.
+wait_for 'text="[^"]*Your cat[^"]*Biscuit' 420
 wait_for 'text="Send"' 120
 shot 9b-remembered
 type_message 'Forget that my cat is called Biscuit'

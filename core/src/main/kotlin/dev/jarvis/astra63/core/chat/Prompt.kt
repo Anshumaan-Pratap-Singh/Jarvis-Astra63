@@ -3,6 +3,7 @@ package dev.jarvis.astra63.core.chat
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.knowledge.asReference
+import dev.jarvis.astra63.core.memory.toldToOwner
 import kotlinx.coroutines.flow.Flow
 
 /** One finished request and reply. Every model reads the same exchanges, so switching keeps the thread. */
@@ -53,8 +54,8 @@ fun messageText(request: String, memories: List<Memory>, passages: List<Passage>
     if (memories.isEmpty() && passages.isEmpty()) return request
     return buildString {
         if (memories.isNotEmpty()) {
-            appendLine("The owner said these things to you earlier. “I” means the owner. Use them only if they help:")
-            for (memory in memories) appendLine("- “${memory.text.oneLine()}”")
+            appendLine("Facts about the owner, worded as you would say them to the owner. Use them only if they help:")
+            for (memory in memories) appendLine("- ${toldToOwner(memory.text.oneLine())}")
             appendLine()
         }
         if (passages.isNotEmpty()) {

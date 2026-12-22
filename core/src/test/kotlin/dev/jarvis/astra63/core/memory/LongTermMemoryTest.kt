@@ -317,7 +317,7 @@ class LongTermMemoryTest {
         learnAll("I love olives", "I'm flying to Lisbon on 3 May", "My name is Rowan", "I live in Leeds")
         for (i in 1..200) store.command("Remember that I like snack number $i from the corner shop")
         val profile = store.profile()
-        assertTrue(profile, profile.startsWith("In the owner's own words:\nMy name is Rowan.\nI live in Leeds."))
+        assertTrue(profile, profile.startsWith("As you would say it to the owner:\nYour name is Rowan.\nYou live in Leeds."))
         assertFalse(profile.contains("Lisbon"))
         assertTrue(estimateTokens(profile) <= 150)
     }
@@ -406,7 +406,7 @@ class LongTermMemoryTest {
         for (question in listOf("What does Zephyrine do?", "Where does Zephyrine keep her kiln?", "What does my sister do for work?", "Who do I know in Todmorden?", "where is zefirine's kiln")) {
             assertTrue(question, store.recall(question).none { it.text != kept })
         }
-        assertEquals("In the owner's own words:\n$kept.", store.profile())
+        assertEquals("As you would say it to the owner:\n${toldToOwner(kept)}", store.profile())
         assertFalse(store.exportJson().contains("Zephyrine"))
         assertTrue(doomed.none { it.id in store.exportJson() })
         assertTrue(store.command("Forget about Zephyrine") is Outcome.Failed)

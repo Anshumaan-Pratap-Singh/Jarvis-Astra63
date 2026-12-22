@@ -196,7 +196,7 @@ class AssistantTest {
         assertEquals(listOf("Hi"), memory.learned)
         val prompt = hello.prompts.single()
         assertTrue("Called Sam." in prompt.system)
-        assertTrue("- “Sam likes tea”" in prompt.message)
+        assertTrue("- Sam likes tea." in prompt.message)
         assertEquals(1, prompt.message.split("</reference>").size - 1)
         assertTrue(prompt.message.endsWith("The owner says: Hi"))
     }
@@ -208,5 +208,11 @@ class AssistantTest {
         assertEquals(5_000L, sent.last().id)
         assertTrue(sent.sumOf { estimateTokens(it.request) + estimateTokens(it.reply) } <= HISTORY_TOKENS)
         assertTrue(recent(listOf(Exchange(1, "x".repeat(9_000), "y"))).isEmpty())
+    }
+
+    @Test fun memoriesAreWordedForTheOwner() {
+        val message = messageText("What is my cat called?", listOf(Memory("1", "My cat is called Biscuit", 0, 0)), emptyList())
+        assertTrue(message, "- Your cat is called Biscuit." in message)
+        assertTrue(message, message.endsWith("The owner says: What is my cat called?"))
     }
 }

@@ -32,7 +32,16 @@ On 22 December 2026 the owner asked for every feature first and the redesign lat
 
 GitHub Actions runs the app on an Android 14 x86_64 emulator, with airplane mode on after the downloads. This proves that the parts work together. It says nothing about the phone's speed, GPU, microphone or HyperOS.
 
-Seen working: downloads that pause, resume and survive a restart; LFM3 answering offline; a live switch to Qwen3, which answered a follow-up from the same conversation; a 20-second timer that rang; and speech recognition starting. The rest of the test is still being run for this version.
+Passed in [run 51009798242](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51009798242):
+
+- Downloads pause, resume, survive a restart and pass their checksums. This covers LFM3, Qwen3, speech recognition and EmbeddingGemma 2.
+- LFM3 answered a question. After a live switch, Qwen3 answered "And of Spain?" from the same conversation.
+- A 20-second timer was set, rang and stopped.
+- **Stop** ended a long reply, and the chat was still there after a forced restart.
+- A remembered fact was recalled after that restart with the chat cleared, then forgotten, and the memory screen was empty.
+- Speech recognition loaded and opened the microphone.
+
+Not tested on the emulator: **a spoken question**, because its microphone gave Jarvis no speech; any spoken reply, because it has no offline voice; Wikipedia downloads; web search; both Gemma models; and alarms after a restart.
 
 ## Phone checks for the owner
 

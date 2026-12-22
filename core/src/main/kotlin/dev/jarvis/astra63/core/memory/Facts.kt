@@ -477,3 +477,9 @@ internal fun spokenBack(text: String): String {
     val opening = turned.substringBefore(' ')
     return if (opening.lowercase() in lowerOpening) opening.lowercase() + turned.drop(opening.length) else turned
 }
+
+/**
+ * A memory as a sentence that the language model can repeat to the owner. Small models copy the wording they
+ * are given, so "My cat is called Biscuit" would come back as if the cat were Jarvis's.
+ */
+internal fun toldToOwner(text: String): String = spokenBack(text).trimEnd('.').replaceFirstChar { it.uppercase() } + "."
