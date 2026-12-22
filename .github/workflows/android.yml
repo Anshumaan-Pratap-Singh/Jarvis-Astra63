@@ -71,12 +71,26 @@ jobs:
           path: app/build/screens/
           if-no-files-found: ignore
           retention-days: 7
-      # Not a test of the app, so it never fails the build: it shows whether the free web search still answers like this.
-      - name: Ask the free web search one question
+      # Not a test of the app, so it never fails the build: it shows whether the free web services still answer like this.
+      - name: Ask each free web service one question
         continue-on-error: true
         run: |
-          curl -sS -m 20 -w '\nHTTP %{http_code}\n' -X POST https://api.tavily.com/search -H 'Content-Type: application/json' -H 'X-Tavily-Access-Mode: keyless' \
-            -d '{"query":"height of Ben Nevis","country":"united kingdom","max_results":5,"safe_search":true}' | cut -c1-1500
+          ask() {
+            echo "== $1"; shift
+            curl -sS -m 20 -A 'PersonalAssistant/1.0 (Android app; one search per question)' -o reply.txt \
+              -w 'HTTP %{http_code}, Retry-After: %header{retry-after}\n' "$@" || true
+            head -c 600 reply.txt || true
+            echo; rm -f reply.txt
+          }
+          ask Tavily https://api.tavily.com/search -H 'Content-Type: application/json' -H 'X-Tavily-Access-Mode: keyless' \
+            -d '{"query":"height of Ben Nevis","country":"united kingdom","max_results":5,"safe_search":true}'
+          ask Firecrawl https://api.firecrawl.dev/v2/search -H 'Content-Type: application/json' \
+            -d '{"query":"height of Ben Nevis","limit":5,"country":"GB","sources":["web"]}'
+          ask Wikipedia https://en.wikipedia.org/w/api.php -H 'Promise-Non-Write-API-Action: true' \
+            -d 'action=query&format=json&formatversion=2&generator=search&gsrsearch=height+of+Ben+Nevis&gsrlimit=5' \
+            -d 'prop=extracts%7Cinfo&inprop=url&exintro=1&explaintext=1&exlimit=5'
+          ask 'Open-Meteo places' 'https://geocoding-api.open-meteo.com/v1/search?count=30&language=en&format=json&name=Bristol'
+          ask 'Open-Meteo weather' 'https://api.open-meteo.com/v1/forecast?latitude=51.4552&longitude=-2.5967&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&wind_speed_unit=mph&timezone=auto&forecast_days=7'
       - name: Verify and fingerprint the APK
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk

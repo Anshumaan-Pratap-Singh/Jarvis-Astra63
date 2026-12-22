@@ -5,7 +5,7 @@ package dev.jarvis.astra63.core.knowledge
  * long numbers and phrases about the owner. It can't recognise every private detail, such as a friend's name on its own.
  */
 internal fun minimalQuery(topic: String): String {
-    val sentences = topic.split(SENTENCE).filter { it.isNotBlank() }
+    val sentences = topic.split(SENTENCE).filter { it.isNotBlank() }.map { it.replaceFirst(INSTRUCTION, "").ifBlank { it } }
     var query = sentences.firstOrNull { !ABOUT_OWNER.containsMatchIn(it) } ?: sentences.firstOrNull().orEmpty()
     for (pattern in PRIVATE) query = query.replace(pattern, " ")
     return inert(query, MAX_REQUEST_CHARS).split(' ')
@@ -17,6 +17,14 @@ internal fun minimalQuery(topic: String): String {
 private const val MAX_REQUEST_CHARS = 500
 private const val MAX_QUERY_WORDS = 16
 private const val MAX_QUERY_CHARS = 120
+
+/** "Tell me more about": words for Jarvis, not for a search engine. */
+private val INSTRUCTION = Regex(
+    "^(?:(?:tell|give|show|teach|find) me|let me know|what do you know|explain|describe)" +
+        "(?: (?:(?:some|a (?:little|bit|lot)|anything|something|everything|all|more|an?|the|brief|short|quick|further) )*" +
+        "(?:(?:information|info|facts?|details?|summary|overview|explanation) )?(?:about|on|of))? +|^about +",
+    RegexOption.IGNORE_CASE,
+)
 
 private fun private(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 

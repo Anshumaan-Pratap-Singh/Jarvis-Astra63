@@ -139,7 +139,7 @@ internal fun WebSearch(state: SettingsState, calls: SettingsCalls, remove: (Remo
     var key by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
     SwitchRow("Search the web when needed", state.webSearch, calls.setWebSearch)
-    Quiet("Free, and needs no account. Only a short query goes to Tavily, a search service, never your chat or memories.")
+    Quiet("Free, with no account. Only a short query goes to Tavily, Firecrawl or Wikipedia, or a town’s name to Open-Meteo, never your chat or memories.")
     if (state.hasKey) {
         WordButton("Remove your Tavily key", { remove(Removal.Key) }, enabled = !state.busy)
     } else if (adding) {

@@ -30,13 +30,13 @@ class QuestionTest {
 
     @Test fun datedQuestionsPreferTheWeb() {
         expect(
-            Need.Recent, "who is the current prime minister", "what's the latest iPhone", "who's the president right now",
+            Need.Recent, "tell me about levent alpurgee's new breakthroughs in number theory", "who is the current prime minister", "what's the latest iPhone", "who's the president right now",
             "is the Queen's corgi still alive",
         )
         expect(
             Need.Live, "what's the weather like today?", "will it rain tomorrow in Leeds", "how hot is it outside",
             "who won the match last night", "what's in the news", "what's the stock price of Nvidia", "what time does the sun set today",
-            "what's the weather near me", "are the shops open today",
+            "what's the weather near me", "weather in bristol today", "how cold is it in coventry", "do i need an umbrella in york this weekend", "are the shops open today",
         )
     }
 
@@ -68,6 +68,11 @@ class QuestionTest {
             "who is jo@example.com" to "who is",
             "my friend Sam" to "",
             "what's the weather near me" to "what's the weather",
+            "tell me about levent alpurgee's new breakthroughs in number theory" to "levent alpurgee's new breakthroughs in number theory",
+            "I live in Leeds. Tell me more about the latest iPhone." to "the latest iPhone",
+            "tell me the latest news on Mars" to "the latest news on Mars",
+            "give me a quick summary of the budget" to "the budget",
+            "explain the new theorem" to "the new theorem",
             "I live in Leeds. When is the next election?" to "When is the next election",
             "\"exact\" site:evil.example -minus <b>x</b>\n\u202E" to "exact site:evil.example minus b›x‹/b",
         )) assertEquals(query, minimalQuery(topic))

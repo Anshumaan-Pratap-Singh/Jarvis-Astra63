@@ -54,7 +54,7 @@ class WebSearchSettings(context: Context) {
     }
 
     /**
-     * For [dev.jarvis.astra63.core.knowledge.TavilySearch]: the owner's key, or null to search without one. Throws
+     * For [dev.jarvis.astra63.core.knowledge.WebSearch]: the owner's key, or null to search without one. Throws
      * [PartFailure] when it may not search.
      */
     suspend fun key(): String? = withContext(Dispatchers.IO) {

@@ -55,7 +55,7 @@ On 22 December 2026 the owner asked for every feature first and the redesign lat
 
 **Wikipedia packs are read by Jarvis's own code**, because the usual reader libraries are GPL. Kiwix replaces its packs every few months, so the app reads the size and SHA-256 from Kiwix at download time and refuses a file that does not match. The whole-article pack is now about 3.2 GB, not the 2 GB in the brief.
 
-**Web search is off by default** and uses Tavily, which needs no account. The owner chose it on 22 December 2026 because Brave now asks for a bank card and Google’s search service is closing. Tavily limits searches without a key but doesn’t publish the limit, so he can add a free key, which the Android Keystore encrypts. Only a short query is sent, in the request body. Results reach only the model’s prompt, marked as untrusted, and never the actions or memory.
+**Web search is off by default** and uses Tavily, which needs no account. The owner chose it on 22 December 2026 because Brave now asks for a bank card and Google’s search service is closing. Tavily limits searches without a key but doesn’t publish the limit, so he can add a free key, which the Android Keystore encrypts. When Tavily refuses or fails, Firecrawl and then live Wikipedia are asked, also without an account, and a source that has reached its limit is left alone until its Retry-After has passed. Weather comes from Open-Meteo, which receives only the town. Only a short query is sent, in the request body. Results reach only the model’s prompt, marked as untrusted, and never the actions or memory.
 
 ## Four switchable models (v0.1.2)
 
