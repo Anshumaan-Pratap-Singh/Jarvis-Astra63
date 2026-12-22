@@ -1,0 +1,20 @@
+name: Voice samples
+# Reads one passage with several free voices, for the owner to choose from by ear.
+on:
+  push:
+    branches: [voices/samples]
+permissions:
+  contents: read
+jobs:
+  samples:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && pip install --break-system-packages sherpa-onnx==2.0.4 soundfile numpy
+      - run: python3 .github/scripts/voice-samples.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: voice-samples
+          path: voice-samples
+          retention-days: 14
