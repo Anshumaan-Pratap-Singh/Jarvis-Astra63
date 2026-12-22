@@ -4,22 +4,29 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,49 +34,70 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.jarvis.astra63.actions.ActionSetup
 import dev.jarvis.astra63.actions.SetupNeed
+import dev.jarvis.astra63.actions.XiaomiStep
+import dev.jarvis.astra63.core.knowledge.PackOffer
+import dev.jarvis.astra63.core.speaking.BritishSpeaker
+import dev.jarvis.astra63.look.Ask
+import dev.jarvis.astra63.look.Glyph
+import dev.jarvis.astra63.look.Look
+import dev.jarvis.astra63.look.Part
+import dev.jarvis.astra63.look.Pill
+import dev.jarvis.astra63.look.Quiet
+import dev.jarvis.astra63.look.RoundButton
+import dev.jarvis.astra63.look.RoundLook
+import dev.jarvis.astra63.look.ScrollingPage
+import dev.jarvis.astra63.look.TurnedOver
+import dev.jarvis.astra63.look.lastOf
 
-@Composable
-internal fun SettingsScreen(settings: SettingsViewModel, openMemories: () -> Unit, back: () -> Unit) {
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-            Column(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(28.dp),
-            ) {
-                Button(back) { Text("Back to chat") }
-                DownloadSettings(settings, openMemories)
-                AlarmSettings()
-            }
-        }
-    }
+/** What the owner can do in the settings. */
+internal class SettingsCalls(
+    val back: () -> Unit = {},
+    val openMemories: () -> Unit = {},
+    val cancel: () -> Unit = {},
+    val installHearing: () -> Unit = {},
+    val removeHearing: () -> Unit = {},
+    val setSilence: (Int) -> Unit = {},
+    val setSpeed: (Float) -> Unit = {},
+    val setSpeaker: (BritishSpeaker) -> Unit = {},
+    val tryVoice: () -> Unit = {},
+    val installVoice: () -> Unit = {},
+    val removeVoice: () -> Unit = {},
+    val installMeaning: () -> Unit = {},
+    val removeMeaning: () -> Unit = {},
+    val findPacks: () -> Unit = {},
+    val install: (PackOffer) -> Unit = {},
+    val removePack: () -> Unit = {},
+    val setWebSearch: (Boolean) -> Unit = {},
+    val saveKey: (String) -> Unit = {},
+    val removeKey: () -> Unit = {},
+    val allow: (SetupNeed) -> Unit = {},
+    val open: (XiaomiStep) -> Unit = {},
+)
+
+/** What Android still has to allow before alarms can be relied on. */
+internal class AlarmNeeds(val missing: List<SetupNeed> = emptyList(), val xiaomi: List<XiaomiStep> = emptyList())
+
+/** Things in the settings that take a while to get back once they are gone. */
+internal enum class Removal(val title: String, val text: String) {
+    Hearing("Remove speech recognition?", "You’ll need to download it again before you can talk to Jarvis."),
+    Voice("Remove the British voice?", "Jarvis will use your phone’s own voice until you download it again."),
+    Meaning("Remove better memory search?", "Jarvis keeps your memories and still searches them by their words."),
+    Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),
+    Key("Remove your key?", "Web search will be off until you add a key again."),
 }
 
+/** Connects the settings to the phone. */
 @Composable
-internal fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-        content()
-    }
-}
-
-@Composable
-private fun Step(title: String, text: String, button: String, onClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick) { Text(button) }
-    }
-}
-
-@Composable
-private fun AlarmSettings() {
+internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit, back: () -> Unit) {
+    val state by settings.state.collectAsState()
+    LaunchedEffect(Unit) { settings.open() }
     val context = LocalContext.current
     val setup = remember { ActionSetup(context.applicationContext) }
     var missing by remember { mutableStateOf(setup.missing()) }
@@ -82,20 +110,100 @@ private fun AlarmSettings() {
         if (!granted) setup.open(SetupNeed.Notifications)
         missing = setup.missing()
     }
-    Section("Timers, alarms and reminders") {
-        if (missing.isEmpty()) Text("Android allows Jarvis to ring.")
-        for (need in missing) {
-            Step(need.title, need.explanation, "Allow") {
-                if (need == SetupNeed.Notifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    setup.open(need)
+    val calls = SettingsCalls(
+        back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing, settings::setSilence,
+        settings::setSpeed, settings::setSpeaker, settings::tryVoice, settings::installVoice, settings::removeVoice,
+        settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
+        settings::setWebSearch, settings::saveKey, settings::removeKey,
+        allow = { need ->
+            if (need == SetupNeed.Notifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                setup.open(need)
+            }
+        },
+        open = { setup.open(it) },
+    )
+    SettingsScreen(state, AlarmNeeds(missing, setup.xiaomiSteps), calls)
+}
+
+@Composable
+internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: SettingsCalls) {
+    var removing by remember { mutableStateOf<Removal?>(null) }
+    // Something said before the owner came here is old news.
+    var read by remember { mutableStateOf(state.message.takeIf { !state.busy }) }
+    val downloading = state.hearingBytes != null || state.meaningBytes != null || state.voiceBytes != null || state.packBytes != null
+    val message = state.message.takeIf { it != read && !downloading }
+
+    ScrollingPage(
+        "Settings", calls.back, covered = removing != null,
+        sheets = {
+            Message(message, state.busy) { read = state.message }
+            val shown = lastOf(removing)
+            Ask(removing != null, shown?.title.orEmpty(), shown?.text.orEmpty(), "Remove", { removing = null }) {
+                when (shown) {
+                    Removal.Hearing -> calls.removeHearing()
+                    Removal.Voice -> calls.removeVoice()
+                    Removal.Meaning -> calls.removeMeaning()
+                    Removal.Pack -> calls.removePack()
+                    Removal.Key -> calls.removeKey()
+                    null -> Unit
                 }
             }
+        },
+    ) {
+        Talking(state, calls) { removing = it }
+        VoiceSettings(state, calls) { removing = it }
+        MemorySettings(state, calls) { removing = it }
+        Wikipedia(state, calls) { removing = it }
+        WebSearch(state, calls) { removing = it }
+        AlarmSettings(alarms, calls)
+        // Room to scroll the last things out from under the message.
+        if (message != null) Column(Modifier.padding(bottom = 96.dp)) {}
+    }
+}
+
+/** What just happened, near the thumb wherever the page is. It stays until it is closed or something else happens. */
+@Composable
+private fun BoxScope.Message(text: String?, busy: Boolean, close: () -> Unit) {
+    val shown = lastOf(text)
+    AnimatedVisibility(
+        text != null, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp),
+        enter = slideInVertically(tween(260, easing = Look.easeOut)) { it / 2 } + fadeIn(tween(160)),
+        exit = slideOutVertically(tween(180, easing = Look.easeOut)) { it / 2 } + fadeOut(tween(120)),
+    ) {
+        TurnedOver {
+            Row(
+                Modifier.widthIn(max = 560.dp).fillMaxWidth().background(Look.ground, RoundedCornerShape(28.dp)).padding(start = 22.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+            ) {
+                Text(
+                    shown.orEmpty(), Modifier.weight(1f).padding(vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (!busy) RoundButton(Glyph.Close, "Close this message", close, size = 48.dp, look = RoundLook.Bare)
+            }
         }
-        if (setup.xiaomiSteps.isNotEmpty()) {
-            Text("Xiaomi phones also need these. Jarvis can’t see whether they are on, so check each one.")
-            for (step in setup.xiaomiSteps) Step(step.title, step.instruction, "Open") { setup.open(step) }
+    }
+}
+
+@Composable
+private fun Need(title: String, text: String, button: String, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Quiet(text)
+        Pill(button, onClick, Modifier.padding(top = 8.dp, bottom = 8.dp), filled = false)
+    }
+}
+
+@Composable
+private fun AlarmSettings(alarms: AlarmNeeds, calls: SettingsCalls) {
+    Part("Timers, alarms and reminders") {
+        if (alarms.missing.isEmpty()) Text("Android allows Jarvis to ring.")
+        for (need in alarms.missing) Need(need.title, need.explanation, "Allow") { calls.allow(need) }
+        if (alarms.xiaomi.isNotEmpty()) {
+            Quiet("Xiaomi phones also need these. Jarvis can’t see whether they are on, so check each one.")
+            for (step in alarms.xiaomi) Need(step.title, step.instruction, "Open") { calls.open(step) }
         }
     }
 }

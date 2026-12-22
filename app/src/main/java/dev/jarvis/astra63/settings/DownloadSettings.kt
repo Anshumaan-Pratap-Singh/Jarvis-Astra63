@@ -1,35 +1,18 @@
 package dev.jarvis.astra63.settings
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -38,163 +21,131 @@ import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.BritishSpeaker
 import dev.jarvis.astra63.core.speaking.BritishVoiceModel
+import dev.jarvis.astra63.look.Choice
+import dev.jarvis.astra63.look.Downloading
+import dev.jarvis.astra63.look.Part
+import dev.jarvis.astra63.look.Pill
+import dev.jarvis.astra63.look.Quiet
+import dev.jarvis.astra63.look.SwitchRow
+import dev.jarvis.astra63.look.ThreadSlider
+import dev.jarvis.astra63.look.WordButton
+import dev.jarvis.astra63.look.WritingLine
+import dev.jarvis.astra63.look.bytesName
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private fun PackOffer.describe(): String {
-    val size = String.format(Locale.UK, if (file.bytes >= 1e9) "%.2f GB" else "%.0f MB", file.bytes / (if (file.bytes >= 1e9) 1e9 else 1e6))
-    return "${if (fullArticles) "Full articles" else "Introductions only"} · $size · $month"
+private fun PackOffer.describe() = "${if (fullArticles) "Full articles" else "Introductions only"} · ${bytesName(file.bytes)} · $month"
+
+/** A value with its name and its line. */
+@Composable
+private fun Setting(name: String, reading: String, value: Float, range: ClosedFloatingPointRange<Float>, step: Float, onChange: (Float) -> Unit) {
+    Column {
+        Text(name, style = MaterialTheme.typography.titleMedium)
+        Quiet(reading)
+        ThreadSlider(value, onChange, range, step, name, reading)
+    }
 }
 
 @Composable
-internal fun DownloadSettings(settings: SettingsViewModel, openMemories: () -> Unit) {
-    val state by settings.state.collectAsState()
-    LaunchedEffect(Unit) { settings.open() }
-
-    state.message?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-    Section("Talking to Jarvis") { Talking(state, settings) }
-    Section("Jarvis’s voice") { VoiceSettings(state, settings) }
-    Section("Memory") { MemorySettings(state, settings, openMemories) }
-    Section("Offline Wikipedia") { Wikipedia(state, settings) }
-    Section("Web search") { WebSearch(state, settings) }
-}
-
-@Composable
-private fun Talking(state: SettingsState, settings: SettingsViewModel) {
-    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    val size = "${HearingModels.totalBytes / 1_000_000} MB"
+internal fun Talking(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Talking to Jarvis") {
     val bytes = state.hearingBytes
     when {
-        bytes != null -> {
-            LinearProgressIndicator({ (bytes.toDouble() / HearingModels.totalBytes).toFloat() }, Modifier.fillMaxWidth())
-            OutlinedButton(settings::cancel) { Text("Pause download") }
-        }
+        bytes != null -> Downloading(bytes, HearingModels.totalBytes, calls.cancel)
         state.hearing -> {
-            Text("Jarvis can listen. Your voice is recognised on this phone and never saved.", color = quiet)
-            Text("Wait ${String.format(Locale.UK, "%.1f", state.silenceMs / 1000.0)} seconds of silence before replying")
-            Slider(
-                state.silenceMs.toFloat(), { settings.setSilence((it / 100).roundToInt() * 100) },
-                valueRange = 500f..2_000f, steps = 14,
-            )
-            TextButton(settings::removeHearing, enabled = !state.busy) { Text("Remove speech recognition") }
+            Quiet("Jarvis can listen. Your voice is recognised on this phone and never saved.")
+            Setting(
+                "How long to wait", "${String.format(Locale.UK, "%.1f", state.silenceMs / 1000.0)} seconds of silence before replying",
+                state.silenceMs.toFloat(), 500f..2_000f, 100f,
+            ) { calls.setSilence((it / 100).roundToInt() * 100) }
+            WordButton("Remove speech recognition", { remove(Removal.Hearing) }, enabled = !state.busy)
         }
         else -> {
-            Text("Download speech recognition to talk instead of typing. It works without a connection.", color = quiet)
-            Button(settings::installHearing, enabled = !state.busy) { Text("Download speech recognition ($size)") }
+            Quiet("Download speech recognition to talk instead of typing. It works without a connection.")
+            Pill("Download speech recognition (${bytesName(HearingModels.totalBytes)})", calls.installHearing, enabled = !state.busy)
         }
     }
 }
 
 @Composable
-private fun VoiceSettings(state: SettingsState, settings: SettingsViewModel) {
-    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Text("Speaking speed: ${String.format(Locale.UK, "%.2f", state.speed)} times normal")
-    Slider(state.speed, { settings.setSpeed((it * 20).roundToInt() / 20f) }, valueRange = 0.8f..1.6f, steps = 15)
-    OutlinedButton(settings::tryVoice, enabled = !state.busy) { Text("Hear the voice") }
-    state.voice?.let { Text(it, color = quiet) }
+internal fun VoiceSettings(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Jarvis’s voice") {
     val bytes = state.voiceBytes
     when {
-        bytes != null -> {
-            LinearProgressIndicator({ (bytes.toDouble() / BritishVoiceModel.bytes).toFloat() }, Modifier.fillMaxWidth())
-            OutlinedButton(settings::cancel) { Text("Pause download") }
-        }
-        state.ownVoice -> {
-            Text("Choose who speaks, then hear them.", color = quiet)
-            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                for (speaker in BritishSpeaker.entries) {
-                    FilterChip(speaker == state.speaker, { settings.setSpeaker(speaker) }, { Text(speaker.name) }, enabled = !state.busy)
-                }
+        bytes != null -> Downloading(bytes, BritishVoiceModel.bytes, calls.cancel)
+        state.ownVoice -> FlowRow(
+            Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp),
+        ) {
+            for (speaker in BritishSpeaker.entries) {
+                Choice(speaker.name, speaker == state.speaker, { calls.setSpeaker(speaker) }, enabled = !state.busy)
             }
-            TextButton(settings::removeVoice, enabled = !state.busy) { Text("Remove the British voice") }
         }
         else -> {
-            Text("Give Jarvis a natural British man’s voice. It runs on this phone and works offline.", color = quiet)
-            Button(settings::installVoice, enabled = !state.busy) {
-                Text("Download the British voice (${BritishVoiceModel.bytes / 1_000_000} MB)")
-            }
+            Quiet("Give Jarvis a natural British man’s voice. It runs on this phone and works offline.")
+            Pill("Download the British voice (${bytesName(BritishVoiceModel.bytes)})", calls.installVoice, enabled = !state.busy)
         }
     }
+    Setting("Speaking speed", "${String.format(Locale.UK, "%.2f", state.speed)} times normal", state.speed, 0.8f..1.6f, 0.05f) {
+        calls.setSpeed((it * 20).roundToInt() / 20f)
+    }
+    Pill("Hear the voice", calls.tryVoice, filled = false, enabled = !state.busy)
+    state.voice?.let { Quiet(it) }
+    if (state.ownVoice) WordButton("Remove the British voice", { remove(Removal.Voice) }, enabled = !state.busy)
 }
 
 @Composable
-private fun MemorySettings(state: SettingsState, settings: SettingsViewModel, openMemories: () -> Unit) {
-    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Text("Jarvis remembers lasting facts that you tell it. They stay on this phone.", color = quiet)
-    Button(openMemories) { Text("See what Jarvis remembers") }
+internal fun MemorySettings(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Memory") {
+    Quiet("Jarvis remembers lasting facts that you tell it. They stay on this phone.")
+    Pill("See what Jarvis remembers", calls.openMemories, filled = false)
     val bytes = state.meaningBytes
     when {
-        bytes != null -> {
-            LinearProgressIndicator({ (bytes.toDouble() / MeaningModel.bytes).toFloat() }, Modifier.fillMaxWidth())
-            OutlinedButton(settings::cancel) { Text("Pause download") }
-        }
+        bytes != null -> Downloading(bytes, MeaningModel.bytes, calls.cancel)
         state.meaning -> {
-            Text("Better memory search is on. Jarvis can find a memory when you use different words.", color = quiet)
-            TextButton(settings::removeMeaning, enabled = !state.busy) { Text("Remove better memory search") }
+            Quiet("Better memory search is on. Jarvis can find a memory when you use different words.")
+            WordButton("Remove better memory search", { remove(Removal.Meaning) }, enabled = !state.busy)
         }
         else -> {
-            Text("Experimental: finds a memory when you use different words, and uses more of the phone’s memory.", color = quiet)
-            OutlinedButton(settings::installMeaning, enabled = !state.busy) {
-                Text("Download better memory search (${MeaningModel.bytes / 1_000_000} MB)")
-            }
+            Quiet("Experimental: finds a memory when you use different words, and uses more of the phone’s memory.")
+            Pill("Download better memory search (${bytesName(MeaningModel.bytes)})", calls.installMeaning, filled = false, enabled = !state.busy)
         }
     }
 }
 
 @Composable
-private fun Wikipedia(state: SettingsState, settings: SettingsViewModel) {
-    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+internal fun Wikipedia(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Offline Wikipedia") {
     val pack = state.pack
-    if (pack != null) {
-        Text("Installed: ${pack.describe()}")
-    } else {
-        Text("Lets Jarvis answer factual questions from Wikipedia without a connection. Use Wi-Fi.", color = quiet)
-    }
-    state.packBytes?.let { bytes ->
+    if (pack != null) Text("On this phone: ${pack.describe()}")
+    else Quiet("Lets Jarvis answer factual questions from Wikipedia without a connection. Use Wi-Fi.")
+    val bytes = state.packBytes
+    if (bytes != null) {
         val total = (state.offers + listOfNotNull(state.unfinished)).firstOrNull { it.file.bytes >= bytes }?.file?.bytes
-        if (total != null) LinearProgressIndicator({ (bytes.toDouble() / total).toFloat() }, Modifier.fillMaxWidth())
-        OutlinedButton(settings::cancel) { Text("Pause download") }
-        return
+        Downloading(bytes, total ?: bytes, calls.cancel)
+    } else {
+        state.unfinished?.let { Pill("Resume: ${it.describe()}", { calls.install(it) }, enabled = !state.busy) }
+        for (offer in state.offers) Pill(offer.describe(), { calls.install(offer) }, enabled = !state.busy)
+        if (state.offers.isEmpty()) {
+            Pill(if (pack == null) "See packs and sizes" else "Check for a newer pack", calls.findPacks, filled = false, enabled = !state.busy)
+        }
+        if (pack != null || state.unfinished != null) {
+            WordButton("Remove Wikipedia", { remove(Removal.Pack) }, enabled = !state.busy)
+        }
     }
-    state.unfinished?.let { offer ->
-        Button({ settings.install(offer) }, enabled = !state.busy) { Text("Resume: ${offer.describe()}") }
-    }
-    for (offer in state.offers) {
-        Button({ settings.install(offer) }, enabled = !state.busy) { Text(offer.describe()) }
-    }
-    if (state.offers.isEmpty()) {
-        OutlinedButton(settings::findPacks, enabled = !state.busy) { Text(if (pack == null) "See packs and sizes" else "Check for a newer pack") }
-    }
-    if (pack != null || state.unfinished != null) {
-        TextButton(settings::removePack, enabled = !state.busy) { Text("Remove Wikipedia") }
-    }
-    Text("Text from Wikipedia contributors, CC BY-SA 4.0, packaged by Kiwix.", style = MaterialTheme.typography.bodySmall, color = quiet)
+    Quiet("Text from Wikipedia contributors, CC BY-SA 4.0, packaged by Kiwix.", style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
-private fun WebSearch(state: SettingsState, settings: SettingsViewModel) {
+internal fun WebSearch(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Web search") {
     var key by remember { mutableStateOf("") }
-    Text(
+    Quiet(
         "Off unless you add your own Brave Search key. Only a short query leaves your phone, never your chat or memories. " +
             "Brave may charge you for searches.",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     if (state.hasKey) {
-        Row(
-            Modifier.fillMaxWidth().toggleable(state.webSearch, role = Role.Switch, onValueChange = settings::setWebSearch),
-            Arrangement.SpaceBetween, Alignment.CenterVertically,
-        ) {
-            Text("Search the web when needed")
-            Switch(state.webSearch, onCheckedChange = null)
-        }
-        TextButton(settings::removeKey, enabled = !state.busy) { Text("Remove key") }
+        SwitchRow("Search the web when needed", state.webSearch, calls.setWebSearch)
+        WordButton("Remove key", { remove(Removal.Key) }, enabled = !state.busy)
     } else {
-        OutlinedTextField(
-            key, { key = it }, Modifier.fillMaxWidth(),
-            label = { Text("Brave Search key") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        WritingLine(
+            key, { key = it }, "Brave Search key", singleLine = true, hide = PasswordVisualTransformation(),
+            keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
         )
-        Button({ settings.saveKey(key); key = "" }, enabled = key.isNotBlank() && !state.busy) { Text("Save key") }
+        Pill("Save key", { calls.saveKey(key); key = "" }, enabled = key.isNotBlank() && !state.busy)
     }
 }

@@ -1,0 +1,6 @@
+<resources>
+    <color name="ground">#F7C4BE</color>
+    <color name="line">#560D1C</color>
+    <color name="quiet">#7A2B38</color>
+    <color name="icon_ground">#F7C4BE</color>
+</resources>

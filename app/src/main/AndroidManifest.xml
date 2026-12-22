@@ -28,7 +28,7 @@
         android:icon="@drawable/jarvis_icon"
         android:label="${appLabel}"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@style/Theme.Jarvis"
         android:usesCleartextTraffic="false">
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <activity

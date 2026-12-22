@@ -9,6 +9,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import dev.jarvis.astra63.R
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
 
@@ -46,14 +47,15 @@ internal class AlertNotifications(private val context: Context) {
         )
         val title = alerts.firstOrNull()?.title() ?: "Jarvis"
         return Notification.Builder(context, channel)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.jarvis_mark)
             .setContentTitle(title)
             .setContentText(alerts.joinToString(", ") { it.detail(context) })
+            .setColor(context.getColor(R.color.line))
             .setCategory(Notification.CATEGORY_ALARM)
             // Follows the owner's choice about showing private notifications on the lock screen.
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(
-                Notification.Builder(context, channel).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(title).build()
+                Notification.Builder(context, channel).setSmallIcon(R.drawable.jarvis_mark).setContentTitle(title).build()
             )
             .setOngoing(true)
             .setContentIntent(open)
@@ -77,7 +79,7 @@ internal class AlertNotifications(private val context: Context) {
         manager.notify(
             MISSED_ID,
             Notification.Builder(context, MISSED)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(R.drawable.jarvis_mark)
                 .setContentTitle("Missed")
                 .setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text))
@@ -111,9 +113,20 @@ internal fun Alert.title() = when (kind) {
     AlertKind.Reminder -> "Reminder"
 }
 
+/** What is ringing, in small words for the kinds and large ones for what they are about. */
+internal class AlertWords(val kinds: String, val words: String)
+
+internal fun List<Alert>.inWords(): AlertWords {
+    val kinds = map { it.title() }.distinct().mapIndexed { i, kind -> if (i == 0) kind else kind.lowercase() }.joinToString(" and ")
+    val labels = mapNotNull { it.label ?: if (it.labelLocked && it.kind == AlertKind.Reminder) UNREAD else null }
+    return if (labels.isEmpty()) AlertWords("", kinds) else AlertWords(kinds, labels.joinToString("\n"))
+}
+
+private const val UNREAD = "Unlock your phone and open Jarvis to read it."
+
 /** The owner's wording, or the time when there is none. */
 internal fun Alert.detail(context: Context): String = when {
     label != null -> label!!
-    labelLocked && kind == AlertKind.Reminder -> "Unlock your phone and open Jarvis to read it."
+    labelLocked && kind == AlertKind.Reminder -> UNREAD
     else -> android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(dueMs))
 }

@@ -49,8 +49,11 @@ internal data class ChatState(
     val microphone: Boolean = false,
     val listening: Boolean = false,
     val heard: String = "",
-    val level: Float = 0f,
     val visible: Boolean = false,
+    /** How the newest request ended, or null before the first one and while the next one is being answered. */
+    val outcome: Outcome? = null,
+    /** When the alert that the newest request set will go off. */
+    val rings: Long? = null,
 ) {
     // Jarvis must never hear its own voice or an alarm.
     val mayListen get() = microphone && canHear && visible && !busy && chosen != null && ringing.isEmpty()
@@ -142,9 +145,10 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun send(text: String) {
         val request = text.trim()
         if (request.isEmpty() || current.value.busy) return
-        current.update { it.copy(request = request, partial = "", slow = false, busy = true, spoken = if (it.speaks) 0 else null, notice = null) }
+        current.update { it.copy(request = request, partial = "", slow = false, busy = true, spoken = if (it.speaks) 0 else null, notice = null, outcome = null, rings = null) }
         viewModelScope.launch {
             try {
+                val lastAlert = withContext(Dispatchers.IO) { newestAlert()?.id ?: 0 }
                 reading.join()
                 val id = maxOf(System.currentTimeMillis(), (parts.history.entries.value.lastOrNull()?.id ?: 0) + 1)
                 val forgotten = parts.history.timesForgotten
@@ -154,7 +158,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         Progress.Slow -> current.update { it.copy(slow = true) }
                         is Progress.Partial -> current.update { it.copy(partial = progress.text, slow = false) }
                         is Progress.Spoken -> current.update { it.copy(spoken = progress.characters) }
-                        is Progress.Finished -> add(id, request, progress.outcome, model, parts.history.timesForgotten > forgotten)
+                        is Progress.Finished -> add(id, request, progress.outcome, model, parts.history.timesForgotten > forgotten, lastAlert)
                         Progress.VoiceFailed -> current.update {
                             it.copy(spoken = null, notice = "Jarvis couldn’t speak that. Check the phone’s text-to-speech settings.")
                         }
@@ -169,7 +173,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun add(id: Long, request: String, outcome: Outcome, model: String?, forgot: Boolean) {
+    private fun add(id: Long, request: String, outcome: Outcome, model: String?, forgot: Boolean, lastAlert: Long) {
         val answered = outcome as? Outcome.Answered
         val entry = if (forgot) {
             // Both the request and the reply repeat what was forgotten, so only the notice shows them, once.
@@ -185,9 +189,25 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 entries = parts.history.entries.value, request = null, partial = "", slow = false,
                 notice = if (forgot) outcome.text else it.notice,
+                outcome = outcome, rings = newestAlert()?.takeIf { alert -> outcome is Outcome.Succeeded && alert.id > lastAlert }?.dueMs,
             )
         }
     }
+
+    /** Alerts are numbered in the order they were set. */
+    private fun newestAlert() = try {
+        alerts.waiting().maxByOrNull { it.id }
+    } catch (_: PartFailure) {
+        null
+    }
+
+    /**
+     * From 0 to 1: Jarvis's voice while it speaks, and the owner's while it listens. The line reads it for every frame,
+     * so it stays out of [state], where each change would build the screen again.
+     */
+    fun loudness() = maxOf(parts.voice.level.value, microphoneLevel)
+
+    @Volatile private var microphoneLevel = 0f
 
     private suspend fun save() {
         try {
@@ -204,7 +224,10 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         try {
             ears.listen(settings.getInt(SILENCE, DEFAULT_SILENCE_MS)) { event ->
                 when (event) {
-                    is HearingEvent.Level -> current.update { it.copy(listening = true, level = event.value) }
+                    is HearingEvent.Level -> {
+                        microphoneLevel = event.value
+                        if (!current.value.listening) current.update { it.copy(listening = true) }
+                    }
                     HearingEvent.SpeechStarted -> Unit
                     is HearingEvent.Partial -> current.update { it.copy(heard = event.text) }
                     is HearingEvent.Heard -> viewModelScope.launch { send(event.text) }
@@ -214,7 +237,8 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             // Leave the owner's choice saved, so Jarvis listens again next time.
             current.update { it.copy(microphone = false, notice = failure.message) }
         } finally {
-            current.update { it.copy(listening = false, heard = "", level = 0f) }
+            microphoneLevel = 0f
+            current.update { it.copy(listening = false, heard = "") }
         }
     }
 
@@ -253,7 +277,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (current.value.busy) return
         viewModelScope.launch {
             withContext(Dispatchers.IO) { parts.history.clear() }
-            current.update { it.copy(notice = null) }
+            current.update { it.copy(notice = null, outcome = null, rings = null) }
             readAhead()
         }
     }
