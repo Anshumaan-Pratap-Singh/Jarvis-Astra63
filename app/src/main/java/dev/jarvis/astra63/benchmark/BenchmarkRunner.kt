@@ -32,11 +32,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val REPLY_TOKENS = 96
 private const val SUSTAINED_MS = 15 * 60_000L
-private val engineLock = Mutex()
+/** Only one engine may be starting or running a test at a time. */
+internal val engineLock = Mutex()
 private class ThermalStop : Exception()
 
 // Adaptive mode drafts only while the runtime measures it to be faster.
-private fun speculation(drafting: Boolean) =
+internal fun speculation(drafting: Boolean) =
     SpeculativeDecodingConfig(if (drafting) SpeculativeDecodingMode.ADAPTIVE else SpeculativeDecodingMode.OFF)
 
 /** Where the runtime keeps compiled files for one model. */
