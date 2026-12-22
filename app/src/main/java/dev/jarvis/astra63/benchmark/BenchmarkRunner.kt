@@ -10,8 +10,12 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.ExperimentalFlags
+import com.google.ai.edge.litertlm.LiteRtLmJniException
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import java.io.File
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -27,15 +31,24 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val PROMPT = "Explain how a rainbow forms in 120 words for a school science class."
 private const val SUSTAINED_MS = 15 * 60_000L
 private val engineLock = Mutex()
-private class GpuStartupFailed(cause: Exception) : Exception(cause)
 private class ThermalStop : Exception()
 
 @OptIn(ExperimentalApi::class)
 class BenchmarkRunner(context: Context) {
-    private val cache = context.cacheDir.absolutePath
+    private val cache = context.cacheDir
     private val power = context.getSystemService(PowerManager::class.java)
 
-    private fun thermalStatus() = power?.currentThermalStatus
+    private fun thermalStatus() = try {
+        power?.currentThermalStatus
+    } catch (_: RuntimeException) {
+        null // Some Android builds do not expose a thermal reading.
+    }
+
+    private fun processMemory() = try {
+        Debug.getPss()
+    } catch (_: RuntimeException) {
+        0L // Unavailable metrics must not abort generation.
+    }
 
     suspend fun run(
         model: File,
@@ -47,13 +60,11 @@ class BenchmarkRunner(context: Context) {
             val oldFlag = ExperimentalFlags.enableBenchmark
             ExperimentalFlags.enableBenchmark = true
             try {
-                try {
-                    measure(model, sustained, true, onProgress)
-                } catch (_: GpuStartupFailed) {
-                    currentCoroutineContext().ensureActive()
-                    onProgress("GPU unavailable. Retrying Gemma 4 E4B on CPU.")
-                    measure(model, sustained, false, onProgress)
-                }
+                val gpu = measure(model, sustained, onProgress)
+                if (!gpu.retryOnCpu) return@withLock gpu
+                currentCoroutineContext().ensureActive()
+                onProgress("GPU unavailable. Retrying Gemma 4 E4B on CPU.")
+                measure(model, sustained, onProgress, gpuFailure = checkNotNull(gpu.failure))
             } finally {
                 ExperimentalFlags.enableBenchmark = oldFlag
             }
@@ -63,19 +74,27 @@ class BenchmarkRunner(context: Context) {
     private suspend fun measure(
         model: File,
         sustained: Boolean,
-        gpu: Boolean,
         onProgress: (String) -> Unit,
+        gpuFailure: BenchmarkFailure? = null,
     ): BenchmarkReport = kotlinx.coroutines.coroutineScope {
+        val gpu = gpuFailure == null
         val name = if (gpu) "GPU" else "CPU"
         val initial = thermalStatus()
-        check((initial ?: 0) < PowerManager.THERMAL_STATUS_SEVERE) { "Let the phone cool down first." }
+        if (heatLimitReached(initial)) {
+            return@coroutineScope BenchmarkReport(
+                name, sustained, null, null, initial, initial, emptyList(), gpuFailure = gpuFailure,
+            )
+        }
         var peakPss = 0L
         val peakHeat = AtomicInteger(initial ?: -1)
         val trials = mutableListOf<Trial>()
-        fun tooHot() = peakHeat.get() >= PowerManager.THERMAL_STATUS_SEVERE
+        var loadMs: Long? = null
+        var stage = BenchmarkStage.LOAD
+        var failure: BenchmarkFailure? = null
+        fun tooHot() = heatLimitReached(peakHeat.get())
         val sampler = launch {
             while (true) {
-                peakPss = maxOf(peakPss, Debug.getPss())
+                peakPss = maxOf(peakPss, processMemory())
                 thermalStatus()?.let { peakHeat.accumulateAndGet(it, ::maxOf) }
                 delay(2_000)
             }
@@ -83,73 +102,95 @@ class BenchmarkRunner(context: Context) {
         try {
             onProgress("Loading Gemma 4 E4B on $name…")
             val loading = elapsedRealtime()
+            val backendCache = File(cache, "litert-$name")
+            val cachePath = if (backendCache.isDirectory || backendCache.mkdirs()) {
+                backendCache.absolutePath
+            } else {
+                ":nocache"
+            }
             val engine = Engine(
                 EngineConfig(
                     modelPath = model.absolutePath,
                     backend = if (gpu) Backend.GPU() else Backend.CPU(),
-                    cacheDir = cache,
+                    cacheDir = cachePath,
                     maxNumTokens = 1024,
+                    speculativeDecodingConfig = SpeculativeDecodingConfig(SpeculativeDecodingMode.OFF),
                 )
             )
             engine.initialize()
             engine.use {
                 val start = elapsedRealtime()
+                loadMs = start - loading
                 while (!tooHot()) {
                     currentCoroutineContext().ensureActive()
                     val elapsed = elapsedRealtime() - start
                     val time = if (sustained) " · ${elapsed / 1000} of 900 seconds" else ""
                     onProgress("$name · Run ${trials.size + 1}$time")
                     try {
-                        trials += trial(engine, start, ::tooHot)
+                        trials += trial(engine, start, ::tooHot) { stage = it }
                     } catch (_: ThermalStop) {
                         break
                     }
                     trials.last().thermalStatus?.let { peakHeat.accumulateAndGet(it, ::maxOf) }
                     if (!sustained || elapsedRealtime() - start >= SUSTAINED_MS) break
                 }
-                sampler.cancel()
-                sampler.join()
-                BenchmarkReport(
-                    name, sustained, start - loading, maxOf(peakPss, Debug.getPss()).takeIf { it > 0 },
-                    initial, peakHeat.get().takeIf { it >= 0 }, trials, tooHot(),
-                )
+                stage = BenchmarkStage.CLOSE
             }
-        } catch (failure: Exception) {
-            if (!gpu || failure is CancellationException || trials.isNotEmpty() || tooHot()) throw failure
-            throw GpuStartupFailed(failure)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            failure = BenchmarkFailure.from(stage, error, nativeError = error is LiteRtLmJniException)
         } finally {
             sampler.cancel()
         }
+        sampler.join()
+        thermalStatus()?.let { peakHeat.accumulateAndGet(it, ::maxOf) }
+        BenchmarkReport(
+            name, sustained, loadMs, maxOf(peakPss, processMemory()).takeIf { it > 0 },
+            initial, peakHeat.get().takeIf { it >= 0 }, trials, failure, gpuFailure,
+        )
     }
 
     // Start with an empty context each time so context growth cannot masquerade as heat slowdown.
-    private suspend fun trial(engine: Engine, start: Long, tooHot: () -> Boolean): Trial {
+    private suspend fun trial(
+        engine: Engine,
+        start: Long,
+        tooHot: () -> Boolean,
+        setStage: (BenchmarkStage) -> Unit,
+    ): Trial {
+        setStage(BenchmarkStage.CONVERSATION)
         val config = ConversationConfig(
             samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0)
         )
         return engine.createConversation(config).use { conversation ->
+            setStage(BenchmarkStage.GENERATION)
             val before = elapsedRealtime()
             var streamed = false
             try {
                 withTimeoutOrNull(120_000L) {
-                    conversation.sendMessageAsync(PROMPT, maxOutputToken = 96).collect {
+                    conversation.sendMessageStream(PROMPT, maxOutputToken = 96).collect {
                         if (tooHot()) throw ThermalStop()
                         streamed = true
                     }
-                } ?: error("Generation timed out.")
+                } ?: throw TimeoutException()
             } catch (failure: Exception) {
-                conversation.cancelProcess()
+                try {
+                    conversation.cancelProcess()
+                } catch (cleanup: Exception) {
+                    failure.addSuppressed(cleanup)
+                }
                 throw failure
             }
             val end = elapsedRealtime()
+            setStage(BenchmarkStage.METRICS)
             val info = try {
                 conversation.getBenchmarkInfo()
             } catch (_: IllegalStateException) {
                 null
-            } catch (_: com.google.ai.edge.litertlm.LiteRtLmJniException) {
+            } catch (_: LiteRtLmJniException) {
                 null
             }
-            check(streamed || (info?.lastDecodeTokenCount ?: 0) > 0) { "No model output." }
+            if (!streamed && (info?.lastDecodeTokenCount ?: 0) <= 0) throw NoModelOutput()
             Trial(
                 elapsedMs = end - start,
                 durationMs = end - before,

@@ -86,7 +86,7 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
     private fun start(operation: Operation, run: suspend () -> Unit) {
         if (current.value.operation != null) return
         val starting = if (operation == Operation.Download) "Connecting to the model server…" else "Starting benchmark…"
-        current.update { it.copy(operation = operation, status = starting, error = null) }
+        current.update { it.copy(operation = operation, status = starting, error = null, report = null) }
         job = viewModelScope.launch {
             try {
                 run()
@@ -103,7 +103,7 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
             } catch (_: Exception) {
                 val error = when (operation) {
                     Operation.Download -> "The download stopped. Check your connection, then resume."
-                    Operation.Benchmark -> "The benchmark stopped. Let the phone cool down and try again."
+                    Operation.Benchmark -> "Jarvis couldn’t complete the benchmark. Reopen the app and try the quick test."
                 }
                 showError(error)
             } finally {

@@ -128,7 +128,7 @@ private fun SetupScreen(
                 HorizontalDivider()
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Benchmark", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-                    Text("Run a fixed test on your phone. The report contains measurements only.")
+                    Text("Run a fixed test on your phone. The report includes measurements and error codes.")
                     if (state.operation == Operation.Benchmark) {
                         OutlinedButton(cancel) { Text("Cancel benchmark") }
                     } else {

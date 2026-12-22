@@ -4,7 +4,8 @@
 | --- | --- |
 | AndroidX Activity, Lifecycle, Jetpack Compose and Material 3 | [Apache-2.0](https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt) |
 | Kotlin and kotlinx.coroutines | [Apache-2.0](https://github.com/JetBrains/kotlinx.coroutines/blob/master/LICENSE.txt) |
-| LiteRT-LM | [Apache-2.0](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.16.1/LICENSE) |
+| LiteRT-LM | [Apache-2.0](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.21.0/LICENSE) |
+| LiteRT GPU and YNNPACK runtime libraries | [Apache-2.0](https://github.com/google-ai-edge/LiteRT/blob/main/LICENSE) |
 | Gemma 4 E4B instruction-tuned, LiteRT-LM conversion, downloaded separately | [Apache-2.0](https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/blob/b36a48015f01c40eb6f973fc4dd3b7e67d1f734e/README.md) |
 | Gson | [Apache-2.0](https://github.com/google/gson/blob/main/LICENSE) |
 | Gradle Wrapper (build only) | [Apache-2.0](https://github.com/gradle/gradle/blob/v8.13.0/LICENSE) |

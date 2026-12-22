@@ -8,7 +8,13 @@ The benchmark starts with a 1,024-token engine budget and uses one model backend
 
 ## Android toolchain
 
-AGP 8.13.2, Gradle 8.13, Kotlin and the Compose compiler plugin 2.3.0, Compose BOM 2025.10.01, SDK and Build Tools 36, JDK 21 targeting JVM 17. Android 10 or newer is required for thermal status. LiteRT-LM Android 0.16.1 is pinned because it exposes the benchmark counters and supports the Kotlin generation in this build. [AGP release notes](https://developer.android.com/build/releases/agp-8-13-0-release-notes) · [LiteRT-LM Android guide](https://ai.google.dev/edge/litert-lm/android) · [LiteRT-LM 0.16.1](https://github.com/google-ai-edge/LiteRT-LM/tree/v0.16.1)
+AGP 8.13.2, Gradle 8.13, Kotlin and the Compose compiler plugin 2.3.0, Compose BOM 2025.10.01, SDK and Build Tools 36, JDK 21 targeting JVM 17. Android 10 or newer is required for thermal status. The runtime is pinned to LiteRT-LM Android 0.21.0 with kotlinx.coroutines 1.11.0. [AGP release notes](https://developer.android.com/build/releases/agp-8-13-0-release-notes) · [LiteRT-LM Android guide](https://ai.google.dev/edge/litert-lm/android) · [LiteRT-LM 0.21.0](https://github.com/google-ai-edge/LiteRT-LM/tree/v0.21.0)
+
+## v0.1.1 benchmark correction
+
+The v0.1.0 exception handler suggested cooling even when no thermal reading supported that advice. The new guard checks Android’s [thermal status](https://developer.android.com/reference/android/os/PowerManager#getCurrentThermalStatus()) before loading and during inference. It stops at SEVERE or above. An unavailable reading is recorded as null. Recoverable failures can be exported with the stage, reason and optional numeric status for each attempted backend. Raw exception messages and paths are excluded.
+
+Using the SHA-256-verified model on Linux, LiteRT-LM JVM 0.16.1 failed to initialise the CPU engine. With 0.21.0, the quick test completed using the CPU fallback and returned decode counters. This establishes compatibility on the test host. The original phone error has no diagnostic record, so its cause remains unconfirmed. The app keeps the same model and private storage location, separates GPU and CPU caches and disables speculative decoding to avoid loading an additional draft model.
 
 ## Data and networking
 
