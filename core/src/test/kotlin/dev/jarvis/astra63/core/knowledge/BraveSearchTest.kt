@@ -90,7 +90,8 @@ class BraveSearchTest {
         }
         val offline = assertThrows(PartFailure::class.java) { search(FakeWeb { url, _ -> throw IOException("$url $key") }) }
         assertTrue("connection" in offline.message!!)
-        assertEquals(null, offline.cause)
+        // Coroutines may wrap a failure in a copy of itself while debugging, so check everything that could be logged.
+        assertFalse(key in offline.stackTraceToString())
         val refused = BraveSearch({ key }) { throw IOException("$it $key") }
         assertEquals(offline.message, assertThrows(PartFailure::class.java) { runBlocking { refused.lookUp("search the web for Mars") } }.message)
     }
