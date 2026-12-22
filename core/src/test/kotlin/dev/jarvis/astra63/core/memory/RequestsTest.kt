@@ -66,7 +66,7 @@ class RequestsTest {
 
     @Test
     fun asksMemoryOnlyWhenItCouldHelp() {
-        val knows = { word: String -> word in setOf("priya", "tom") }
+        val knows = { word: String, _: Boolean -> word in setOf("priya", "tom") }
         for (request in listOf(
             "What's my sister called?", "Where do I live?", "Do you remember what I said about the boiler?", "Does Priya like fish?",
             "Can you tell me when my interview is?", "What did we decide about the boat?", "Tell me about Tom", "How do I usually get to work?",

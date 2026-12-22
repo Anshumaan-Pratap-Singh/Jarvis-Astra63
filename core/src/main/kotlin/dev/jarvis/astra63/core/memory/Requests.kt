@@ -135,11 +135,12 @@ private val generalAdvice = pattern(
     "^(?:how (?:do|can|could|should|would|might|must) i\\b(?! (?:like|usually|normally|take|commute|get to work|know))|" +
         "(?:what|where|when|which|who|how) (?:\\w+ ){0,3}?(?:can|could|should|would|might|must) i\\b|(?:what|where|when|which|who|how) (?:\\w+ ){0,3}?do i (?:need|have to|do (?:if|when|about|with))\\b|" +
         "(?:could|should|may|shall|must|would) i\\b|can i (?!eat|drink|have)|do i (?:need|have to|really need|look|sound)\\b|am i (?:allowed|supposed|able|right|wrong)\\b|" +
-        "why (?:do|does|am|is|are|can't) (?:i|my)\\b)",
+        "(?:what(?:'s| is| are)|which is) (?:the |a )?(?:best|good|easiest|quickest|right) (?:way|ways|time|place) (?:to|of)\\b|why (?:do|does|am|is|are|can't) (?:i|my)\\b)",
 )
 
+/** The clock, the calendar and the weather. */
 private val seasonsAndSkies = pattern(
-    "^(?:(?:is|will|does|did|was|isn't|won't) it |when(?:'s| is| was) (?:easter|christmas|ramadan|eid|diwali|hanukkah|new year|pancake day|bonfire night|halloween)\\b|.*\\bweather\\b)",
+    "^(?:(?:is|will|does|did|was|isn't|won't) it |how(?:'s| is| are) (?:it|things|life) ?(?:going)?$|what (?:time|day|date) is it\\b|what(?:'s| is) the (?:time|date)\\b|when(?:'s| is| was) (?:easter|christmas|ramadan|eid|diwali|hanukkah|new year|pancake day|bonfire night|halloween)\\b|.*\\bweather\\b)",
 )
 
 /** "What is a …", "do cats …" and "where is Peru" ask about the world, not about the owner's things. */
@@ -156,9 +157,9 @@ private val recalling = pattern("\\b(?:i (?:told|said|mentioned|asked)|did i (?:
 /**
  * Decides from the wording alone whether older memory could help.
  *
- * @param knows Whether a word is the name of someone in memory.
+ * @param knows Whether a word is the name of someone in memory. The flag allows for mishearing.
  */
-internal fun needFor(request: String, knows: (String) -> Boolean): Need {
+internal fun needFor(request: String, knows: (String, Boolean) -> Boolean): Need {
     val text = tidy(request)
     val asked = askingMe.replace(text, "")
     val prompted = asked.length != text.length
@@ -167,8 +168,9 @@ internal fun needFor(request: String, knows: (String) -> Boolean): Need {
         if (!Regex("^(?:write|make|give|suggest|recommend|help|find)\\b", RegexOption.IGNORE_CASE).containsMatchIn(asked) || !mine.containsMatchIn(asked)) return Need.NOTHING
     }
     if (recalling.containsMatchIn(asked)) return Need.PERSONAL
-    if (toJarvis.containsMatchIn(asked) || seasonsAndSkies.containsMatchIn(asked)) return Need.NOTHING
-    if (plainWords(asked).any { it !in emptyWords && it.length > 2 && knows(it) }) return Need.PERSONAL
+    if (toJarvis.containsMatchIn(asked) || seasonsAndSkies.containsMatchIn(asked.trimEnd('?', '.', '!', ' '))) return Need.NOTHING
+    val advice = generalAdvice.containsMatchIn(asked) && !mine.containsMatchIn(asked)
+    if (plainWords(asked).any { it !in emptyWords && it.length > 2 && knows(it, !advice) }) return Need.PERSONAL
     if (!asking.containsMatchIn(asked) && !prompted) return if (mine.containsMatchIn(asked)) Need.FACT else Need.NOTHING
     if (generalAdvice.containsMatchIn(asked)) return if (mine.containsMatchIn(asked)) Need.FACT else Need.NOTHING
     if (!mine.containsMatchIn(asked) && !aboutOwner.containsMatchIn(asked) && generalKnowledge.containsMatchIn(asked.trimEnd('?', '.', '!', ' '))) return Need.NOTHING

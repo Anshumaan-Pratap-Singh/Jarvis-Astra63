@@ -34,6 +34,9 @@ class LongTermMemory(
     private val meaningLock = Mutex()
     private var database: Sql? = null
 
+    @Volatile
+    private var crowd: Crowd? = null
+
     // What the last few turns were about. Never written to storage.
     private var question: Question? = null
     private var lastSaved = emptyList<String>()
@@ -51,7 +54,7 @@ class LongTermMemory(
     }
 
     override suspend fun recall(request: String): List<Memory> {
-        val need = use { sql -> needFor(request) { knows(sql, it) } }
+        val need = use { sql -> needFor(request) { word, misheard -> knows(sql, word, misheard) } }
         if (need == Need.NOTHING) return emptyList()
         val byWord = use { sql -> KeywordSearch(sql).find(request, if (need == Need.FACT) FACT_FLOOR else PERSONAL_FLOOR, MAX_ITEMS) }
         // Meaning search costs far more than keywords, so it runs only when they leave doubt.
@@ -167,7 +170,6 @@ class LongTermMemory(
                         }
                     }
                 }
-                floor(embedder)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -222,11 +224,11 @@ class LongTermMemory(
     )
 
     /** Whether [word] is, or sounds like, the name of someone in memory. */
-    private fun knows(sql: Sql, word: String): Boolean {
+    private fun knows(sql: Sql, word: String, misheard: Boolean): Boolean {
         val term = term(word)
         if (sql.read("SELECT 1 FROM people WHERE term = ? LIMIT 1", term) { it.long(0) }.isNotEmpty()) return true
-        if (term.length < 4) return false
-        return sql.read("SELECT DISTINCT term FROM people WHERE sound = ? LIMIT 40", sound(term)) { it.text(0) }.any { soundAlike(it, term) }
+        if (!misheard || word.length < 4) return false
+        return sql.read("SELECT DISTINCT name FROM people WHERE sound = ? LIMIT 40", sound(word)) { it.text(0) }.any { soundAlike(it, word) }
     }
 
     private class Saved(val saved: Memory?, val replaced: List<Memory>, val alreadyKnown: Boolean = false)
@@ -259,7 +261,7 @@ class LongTermMemory(
             val term = terms(person.name).firstOrNull() ?: continue
             sql.run(
                 "INSERT INTO people VALUES(?, ?, ?, ?, ?, ?)",
-                row, person.name, term, person.relation, person.relation?.let(::term), sound(term),
+                row, person.name, term, person.relation, person.relation?.let(::term), sound(plainWords(person.name).first()),
             )
         }
         val entry = IndexEntry(text, people)
@@ -397,27 +399,19 @@ class LongTermMemory(
     private suspend fun nearest(request: String): List<String> {
         val embedder = embedder ?: return emptyList()
         return try {
-            val floor = floor(embedder)
             val wanted = pack(embedder.embed(request, isQuestion = true))
-            use { sql ->
-                val close = sql.read("SELECT id, vector FROM vectors JOIN memories ON row = memory WHERE model = ?", embedder.id) {
+            val others = (crowd?.takeIf { it.isOf(embedder) } ?: Crowd(embedder).also { crowd = it }).closenessTo(wanted)
+            val candidates = use { sql ->
+                sql.read("SELECT id, vector FROM vectors JOIN memories ON row = memory WHERE model = ?", embedder.id) {
                     it.text(0) to closeness(wanted, it.bytes(1))
-                }.filter { it.second > floor }.sortedByDescending { it.second }
-                close.takeWhile { it.second >= close[0].second - MEANING_SPREAD }.take(MAX_ITEMS).map { it.first }
+                }
             }
+            standouts(candidates, others, STANDS_OUT)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
             emptyList()
         }
-    }
-
-    private suspend fun floor(embedder: Embedder): Double {
-        val name = "floor/${embedder.id}"
-        use { sql -> sql.read("SELECT value FROM settings WHERE name = ?", name) { it.text(0) }.firstOrNull() }?.let { return it.toDouble() }
-        val floor = embedder.measureFloor()
-        use { sql -> sql.run("INSERT OR REPLACE INTO settings VALUES(?, ?)", name, floor.toString()) }
-        return floor
     }
 
     private fun count(sql: Sql) = sql.read("SELECT count(*) FROM memories") { it.long(0) }.single()
@@ -441,7 +435,9 @@ class LongTermMemory(
         const val MAYBE = 0.5
         const val SCREEN_FLOOR = 0.3
         const val SURE = 0.9
-        const val MEANING_SPREAD = 0.05
+
+        /** In standard deviations. Chosen with a small stand-in model, so check it on the phone. */
+        const val STANDS_OUT = 7.5
         const val CHOICES = 3
         const val MANY = 20
         const val SPOKEN_ITEMS = 5

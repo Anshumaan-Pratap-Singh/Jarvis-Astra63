@@ -66,7 +66,6 @@ internal fun Sql.prepareSchema(): Boolean {
             "CREATE TABLE vectors(memory INTEGER PRIMARY KEY REFERENCES memories(row) ON DELETE CASCADE, " +
                 "model TEXT NOT NULL, vector BLOB NOT NULL)",
         )
-        run("CREATE TABLE settings(name TEXT PRIMARY KEY, value TEXT NOT NULL)")
         run("CREATE VIRTUAL TABLE memory_index USING fts5(words, topics, sounds, tokenize='unicode61')")
         run("INSERT INTO memory_index(memory_index, rank) VALUES('secure-delete', 1)")
         // Every indexed word once. Scanning index_terms instead would read the whole index.

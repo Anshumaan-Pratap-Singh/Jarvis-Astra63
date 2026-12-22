@@ -2,8 +2,12 @@ package dev.jarvis.astra63.core.memory
 
 import kotlin.math.ln
 
-/** How well a memory answers a request, from 0 to a little over 1. */
-internal class Hit(val row: Long, val id: String, val text: String, val score: Double)
+/**
+ * @property score How well the memory answers the request, from 0 to a little over 1.
+ * @property opens Whether it starts with what was asked. "The allotment is…" is about the allotment, and
+ * "I left it at the allotment" is not.
+ */
+internal class Hit(val row: Long, val id: String, val text: String, val score: Double, val opens: Boolean)
 
 private enum class Role { WHAT, WHO, DETAIL }
 
@@ -34,13 +38,14 @@ internal class KeywordSearch(private val sql: Sql) {
         val hits = candidates(clues).mapNotNull { row -> score(row, clues) }
         val best = hits.maxOfOrNull { it.score } ?: return emptyList()
         return hits.filter { it.score >= maxOf(floor, best * NEAR_BEST) }
-            .sortedWith(compareByDescending<Hit> { it.score }.thenByDescending { it.row })
+            .sortedWith(compareByDescending<Hit> { it.score + if (it.opens) OPENS else 0.0 }.thenByDescending { it.row })
             .take(limit)
     }
 
     private fun clues(request: String, parts: Boolean): List<Clue> {
         val plain = tidy(request).lowercase()
         val asked = terms(request).distinct()
+        val spoken = plainWords(request)
         val total = sql.read("SELECT count(*) FROM memories") { it.long(0) }.single()
         val kind = Regex("\\b(?:which|what) (\\w+)").find(plain)?.groupValues?.get(1)?.let(::term)
         val pieces = if (parts) containing(asked) else emptyMap()
@@ -54,7 +59,8 @@ internal class KeywordSearch(private val sql: Sql) {
             // "Time" and "Tim" share a stem.
             val who = term !in lightTerms && (people.isNotEmpty() || term in relationTerms || sql.read("SELECT 1 FROM people WHERE term = ? LIMIT 1", term) { it.long(0) }.isNotEmpty())
             // "Which country did we visit?" expects the name of one, so a memory need not say "country".
-            val category = term == kind && (seen == 0L || subjects.isNotEmpty()) && whats.any { it != term && aliases(it).isEmpty() && it !in relationTerms }
+            val category = term == kind && (seen == 0L || subjects.isNotEmpty()) &&
+                (LIKE in asked || HATE in asked || whats.any { it != term && aliases(it).isEmpty() && it !in relationTerms })
             val rarity = ln((total + PRIOR) / (seen + 1.0)) / ln(total + PRIOR)
             val weight = when {
                 term in lightTerms -> LIGHT
@@ -70,7 +76,7 @@ internal class KeywordSearch(private val sql: Sql) {
                 role = if (who) Role.WHO else if (term !in whats || category) Role.DETAIL else Role.WHAT,
                 anchor = term == anchor,
                 // It may also be a name that the recogniser misspelt.
-                spelling = term.takeIf { unknown && term.length > 3 && sound(term).length > 1 },
+                spelling = if (unknown) spoken.firstOrNull { term(it) == term && it.length > 3 && sound(it).length > 1 } else null,
             )
         }.toMutableList()
         if (clues.isEmpty()) return clues
@@ -141,7 +147,7 @@ internal class KeywordSearch(private val sql: Sql) {
             }
             for ((topic, quality) in clue.topics) if (topic in entry.topics) best = maxOf(best, quality)
             if (best == 0.0 && clue.spelling != null && sound(clue.spelling) in entry.sounds) {
-                if (entry.words.any { soundAlike(it, clue.spelling) }) best = MISHEARD
+                if (plainWords(entry.text).any { soundAlike(it, clue.spelling) }) best = MISHEARD
             }
             matched += clue.weight * best
             if (best > 0) roles += clue.role else if (clue.anchor || FAVOURITE in clue.words) return null
@@ -149,7 +155,7 @@ internal class KeywordSearch(private val sql: Sql) {
         // Lunch with Priya does not answer a question about her birthday, and nor does Tom's birthday.
         if (roles.isEmpty() || clues.any { it.role != Role.DETAIL && it.role !in roles }) return null
         val coverage = matched / clues.sumOf { it.weight }
-        return Hit(entry.row, entry.id, entry.text, coverage + BREVITY * used.size / entry.words.size)
+        return Hit(entry.row, entry.id, entry.text, coverage + BREVITY * used.size / entry.words.size, entry.words.first() in used)
     }
 
     private companion object {
@@ -172,6 +178,7 @@ internal class KeywordSearch(private val sql: Sql) {
 
         /** Prefers a memory that says little else. */
         const val BREVITY = 0.15
+        const val OPENS = 0.05
         const val NEAR_BEST = 0.75
     }
 }
@@ -186,6 +193,10 @@ private val relationTerms = """
     nephew grandma grandad friend flatmate colleague boss landlord neighbour teacher dog cat
 """.trim().split(Regex("\\s+")).map(::term).toSet()
 
+private val kin = """
+    mum dad brother sister twin son daughter wife husband partner cousin uncle aunt niece nephew grandma grandad stepmum stepdad
+""".trim().split(Regex("\\s+")).map(::term).toSet()
+
 /** What the index holds for one memory. */
 internal class IndexEntry(text: String, people: List<Person>) {
     val words: String
@@ -197,14 +208,16 @@ internal class IndexEntry(text: String, people: List<Person>) {
         words = terms.distinct().joinToString(" ")
         // Names are what recognisers misspell. Ordinary words would only bring false matches.
         val names = Regex("(?<=[\\p{L}\\p{N},'] )\\p{Lu}[\\p{L}-]{2,}").findAll(tidy(text)).map { it.value } + people.map { it.name }
-        sounds = names.flatMap(::terms).map(::sound).filter { it.length > 1 }.distinct().joinToString(" ")
+        sounds = names.flatMap(::plainWords).map(::sound).filter { it.length > 1 }.distinct().joinToString(" ")
         topics = buildSet {
             addAll(topics(text, terms))
             if (people.isNotEmpty()) add("person")
             // "My sister Priya…" also says what the sister is called.
             if (people.any { it.relation != null }) add("call")
+            if (people.any { it.relation != null && term(it.relation) in kin }) add("family")
             if (Regex("^(?:I|I'm|I've|We|We're|We've|My|Our)\\b").containsMatchIn(text) && people.none { it.relation != null }) add("me")
-            if (Regex("\\b(?:I|me|my|we|us|our)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) add("ours")
+            // "The boiler" is the owner's boiler unless they say otherwise.
+            if (Regex("^The\\b|\\b(?:I|me|my|we|us|our)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) add("ours")
         }.joinToString(" ")
     }
 }

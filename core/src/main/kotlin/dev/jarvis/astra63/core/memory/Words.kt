@@ -155,6 +155,8 @@ private val sameWord = """
     divorce separate separated divorced
     fly flight
     horror scary
+    borrow lend
+    lawyer solicitor barrister
     baby newborn
     jab vaccination vaccine
     electricity electric
@@ -175,7 +177,7 @@ private val subjects: List<Triple<String, Set<String>, Set<String>>> = """
     study: study degree course education qualification | university college school sixth student exam module lecture diploma apprenticeship revise homework dissertation nursery primary secondary academy
     school: school | nursery primary secondary academy college
     home: home live address reside | house flat street road avenue lane cottage bungalow postcode village town
-    food: food eat cuisine snack vegetable fruit | breakfast lunch dinner tea supper meal takeaway restaurant curry pasta pizza sushi noodles rice bread cheese meat chicken beef pork lamb fish seafood vegetable fruit salad soup sandwich chocolate cake biscuit pudding crisps roast burger spicy olives mushrooms tomato anchovies vegetables carrots peas broccoli cauliflower cabbage spinach kale onion potato lettuce cucumber beans lentils sprouts apple banana orange strawberry grapes eggs yoghurt cereal porridge
+    food: food eat cuisine snack | breakfast lunch dinner tea supper meal takeaway restaurant curry pasta pizza sushi noodles rice bread cheese meat chicken beef pork lamb fish seafood vegetable fruit salad soup sandwich chocolate cake biscuit pudding crisps roast burger spicy olives mushrooms tomato anchovies vegetables carrots peas broccoli cauliflower cabbage spinach kale onion potato lettuce cucumber beans lentils sprouts apple banana orange strawberry grapes eggs yoghurt cereal porridge
     avoid: avoid eat | allergic allergy intolerant vegetarian vegan coeliac halal kosher lactose teetotal
     diet: diet eat meat gluten dairy | vegetarian vegan pescatarian halal kosher coeliac lactose
     drink: drink | coffee tea water juice beer wine cider gin whisky vodka milk squash cola alcohol pint teetotal sober
@@ -188,7 +190,7 @@ private val subjects: List<Triple<String, Set<String>, Set<String>>> = """
     book: book read novel | author poetry fiction biography thriller library
     sport: sport exercise | football rugby cricket tennis badminton golf swimming running cycling gym hockey netball basketball yoga pilates climbing boxing karate judo rowing athletics marathon squash snooker darts
     team: team club | united city rovers football rugby cricket supports
-    hobby: hobby pastime spare | knitting painting gardening chess baking climbing photography fishing hiking reading crosswords sewing pottery cooking drawing running cycling swimming collects plays
+    hobby: hobby pastime | knitting painting gardening chess baking climbing photography fishing hiking reading crosswords sewing pottery cooking drawing running cycling swimming collects plays
     travel: travel holiday trip abroad | fly flight airport train ferry hotel hostel passport visa camping cruise beach
     vehicle: car drive | ford vauxhall volkswagen toyota honda nissan bmw audi mercedes skoda seat fiat renault peugeot citroen kia hyundai mazda volvo mini tesla van motorbike
     commute: commute |
@@ -213,6 +215,7 @@ private val subjects: List<Triple<String, Set<String>, Set<String>>> = """
     computer: computer laptop pc | macbook dell lenovo thinkpad chromebook desktop ipad tablet
     game: game play console | playstation xbox nintendo switch chess monopoly scrabble minecraft fifa
     clothes: clothes wear | dress shirt jumper trousers jeans jacket coat shoes boots suit hat scarf gloves trainers
+    family: family relative |
     herb: herb spice | basil parsley mint thyme rosemary sage dill chilli cumin garlic ginger coriander
     flower: flower plant | rose tulip daisy lily orchid sunflower daffodil peony
     friend: friend | best flatmate colleague neighbour
@@ -261,6 +264,7 @@ private val phrases = listOf(
     Regex("\\b(for a living|for work|for a job|as a job)\\b") to "occupation",
     Regex("\\bwhat (does|did|do) (.+?) do\\??$") to "$2 occupation",
     Regex("\\b(my|his|her|their|\\w+'s) (job|occupation|profession)\\b") to "$1 occupation",
+    Regex("\\b(am|is|'m) (an? (?:[\\w-]+ ){0,3}?[\\w-]+)(?=$| (?:with|at|in|for|who|and|on|near|from)\\b)") to "$2 occupation",
     // What people do, whether or not the word "job" comes up.
     Regex("\\b(works?) (as|for|at|in)\\b") to "$1 occupation",
     Regex("\\b(am|is|'m|are|was) an? ((?:[\\w-]+ ){0,2}(?:${jobWords.joinToString("|")}))\\b") to "$2 occupation",
@@ -272,6 +276,8 @@ private val phrases = listOf(
     Regex("\\b(come|comes|coming) (to stay|to visit|to see|over|round|down)\\b") to "visit",
     Regex("\\bblood (type|group)\\b") to "bloodtype",
     Regex("\\bpay ?day\\b") to "pay",
+    Regex("\\b(annual leave|time off|days off)\\b") to "holiday",
+    Regex("\\b(food|weekly|big|grocery) shop(ping)?\\b") to "groceries",
     Regex("\\b(grew|grow|growing) up\\b") to "childhood",
     Regex("\\bbrought up\\b") to "childhood",
     Regex("\\bwhere (?:was|were) (.+?) born\\b") to "$1 birthplace",
@@ -368,6 +374,7 @@ private val saidLike = mapOf(
     "siobhan" to "shivon", "niamh" to "neev", "saoirse" to "seersha", "aoife" to "eefa", "sean" to "shaun", "caoimhe" to "keeva",
     "eoin" to "owen", "eoghan" to "owen", "aisling" to "ashling", "roisin" to "rosheen", "ciara" to "keera", "oisin" to "osheen",
     "sinead" to "shinade", "grainne" to "gronya", "tadhg" to "tige", "maeve" to "mave", "rhys" to "reece", "sian" to "sharn",
+    "cerys" to "kerris", "ghislaine" to "gislane",
 )
 
 /** Spells a word more like it sounds, so "Christoph" and "Krystof" agree. */
@@ -404,7 +411,7 @@ internal fun likeness(first: String, second: String): Double {
 
 /** Whether one name could be a mishearing of the other. */
 internal fun soundAlike(first: String, second: String): Boolean =
-    sound(first) == sound(second) && likeness(respell(first), respell(second)) >= if (first.length < 5) 0.8 else 0.7
+    sound(first) == sound(second) && likeness(respell(first), respell(second)) >= if (maxOf(first.length, second.length) < 6) 0.85 else 0.75
 
 /** Never less than a small model's own count for ordinary English. */
 internal fun estimateTokens(text: String): Int = (text.toByteArray().size + 2) / 3 + 1

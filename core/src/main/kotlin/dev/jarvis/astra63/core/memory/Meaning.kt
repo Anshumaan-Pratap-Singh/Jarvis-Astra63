@@ -46,33 +46,38 @@ internal fun closeness(first: ByteArray, second: ByteArray): Double {
     return product / (sqrt(firstSquares.toDouble()) * sqrt(secondSquares.toDouble()))
 }
 
-/** Invented questions, each with the one memory that answers it. */
-private val examples = listOf(
-    "Who should I ring about the leaking tap?" to "Our plumber is called Reg",
-    "What does my brother do for a living?" to "My brother is a tree surgeon",
-    "Which foods make me poorly?" to "Prawns bring me out in a rash",
-    "Where did I leave the ladder?" to "I lent the ladder to next door",
-    "When am I seeing the dentist?" to "My check-up is on 4 March",
-    "What do I like to read?" to "I'm hooked on detective stories",
-    "How do I get to the office?" to "I take the number nine bus to work",
-    "What's my daughter called?" to "I named my little girl Juno",
-    "What am I frightened of?" to "Heights make me panic",
-    "What did we do for our anniversary?" to "We spent our wedding anniversary in Venice",
-    "Which team do I follow?" to "I've had a Rovers season ticket for years",
-    "What time do I go to bed?" to "I'm usually asleep by ten",
+/** Everyday sentences that make up a crowd to stand out from while there are few real memories. */
+private val crowd = listOf(
+    "Our plumber is called Reg", "My brother is a tree surgeon", "Prawns bring me out in a rash", "I lent the ladder to next door",
+    "My check-up is on 4 March", "I'm hooked on detective stories", "I take the number nine bus to work", "My little girl is called Juno",
+    "Heights make me panic", "We spent our anniversary in Venice", "I've had a season ticket for years", "I'm usually asleep by ten",
+    "The spare fuses are in the biscuit tin", "The car needs new tyres", "I paid ninety pounds for the desk", "We moved house in the snow",
+    "My favourite season is spring", "Aunt Jo makes her own jam", "The dog is frightened of fireworks", "I'm learning to juggle",
 )
 
-/**
- * The closeness that a wrong memory can reach by chance, measured on the phone with the real model instead
- * of guessed. Only memories closer than this count as relevant. When the model cannot tell right answers
- * from wrong ones, the floor rises and meaning search simply finds nothing.
- */
-internal suspend fun Embedder.measureFloor(): Double {
-    val questions = examples.map { pack(embed(it.first, isQuestion = true)) }
-    val answers = examples.map { pack(embed(it.second, isQuestion = false)) }
-    var floor = 0.0
-    for (i in questions.indices) for (j in answers.indices) {
-        if (i != j) floor = maxOf(floor, closeness(questions[i], answers[j]))
-    }
-    return floor
+/** The crowd as [embedder] places it, worked out once. */
+internal class Crowd(private val embedder: Embedder) {
+    private var placed: List<ByteArray>? = null
+
+    suspend fun closenessTo(question: ByteArray): List<Double> =
+        (placed ?: crowd.map { pack(embedder.embed(it, isQuestion = false)) }.also { placed = it }).map { closeness(question, it) }
+
+    fun isOf(other: Embedder) = other === embedder
 }
+
+/**
+ * The few candidates that stand far apart from everything else, best first. A fixed closeness would mean
+ * something different for every model, and would let in more chance matches as the history grows.
+ */
+internal fun <T> standouts(candidates: List<Pair<T, Double>>, crowd: List<Double>, distance: Double): List<T> {
+    val sorted = candidates.sortedByDescending { it.second }
+    val rest = sorted.drop(LEADERS).map { it.second } + crowd
+    val middle = rest.average()
+    val spread = sqrt(rest.sumOf { (it - middle) * (it - middle) } / rest.size).coerceAtLeast(0.01)
+    val apart = sorted.takeWhile { (it.second - middle) / spread >= distance }
+    // Twenty solicitors all fit "Which solicitor did we use?", so none of them is the answer.
+    return if (apart.size > LEADERS) emptyList() else apart.map { it.first }
+}
+
+/** At most this many memories can join by meaning. They are not part of the crowd. */
+private const val LEADERS = 3
