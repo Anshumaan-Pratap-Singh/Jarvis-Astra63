@@ -8,7 +8,7 @@ class MemoryExamTest {
     @Test
     fun findsTheRightMemoryAmongTenThousand() {
         assertTrue(heldOutNeedles.size >= 100)
-        val shared = devNeedles.map { it.question }.intersect(heldOutNeedles.map { it.question }.toSet()) + devNoMemory.intersect(heldOutNoMemory.toSet())
+        val shared = (devNeedles + firstExamNeedles).map { it.question }.intersect(heldOutNeedles.map { it.question }.toSet()) + (devNoMemory + firstExamNoMemory).intersect(heldOutNoMemory.toSet())
         assertTrue("$shared", shared.isEmpty())
 
         val small = SearchExam(heldOutNeedles, heldOutNoMemory, 1_000, seed = 2026)
