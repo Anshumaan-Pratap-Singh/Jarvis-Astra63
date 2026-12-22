@@ -38,7 +38,9 @@ internal fun written(value: Double, places: Int? = null, keep: Boolean = false):
     if (value.isNaN()) return "–"
     if (value.isInfinite()) return if (value > 0) "∞" else "−∞"
     val size = abs(value)
-    if (size >= 1e12 || size < 1e-4 && size > 1e-12 && places == null) {
+    // What is left after rounding errors is not worth writing, but a small number that somebody wrote is.
+    val meant = size >= 1e-12 || java.math.BigDecimal(size.toString()).precision() <= 6
+    if (size >= 1e12 || size > 0 && size < 1e-4 && meant && places == null) {
         var power = floor(log10(size)).toInt()
         var lead = size / 10.0.pow(power)
         if (lead >= 9.995) { lead = 1.0; power++ }
@@ -53,6 +55,13 @@ internal fun written(value: Double, places: Int? = null, keep: Boolean = false):
     val spaced = if (whole.length < 5) whole else whole.reversed().chunked(3).joinToString("\u2009").reversed()
     val figure = if ('.' in text) spaced + "." + text.substringAfter('.') else spaced
     return if (value < 0 && figure.any { it in '1'..'9' }) "−$figure" else figure
+}
+
+/** A value with its unit. Money has either no pence or both figures of them. */
+internal fun amount(value: Double, places: Int, unit: String, keep: Boolean = false): String {
+    val money = unit.isNotEmpty() && unit[0] in "£$€¥" && places > 0
+    val whole = abs(value - Math.rint(value)) < 0.005
+    return withUnit(if (money) written(value, if (whole) 0 else 2, keep = true) else written(value, if (abs(value) >= 1e12) null else places, keep), unit)
 }
 
 /** The figure with its unit: £40, 25%, 3 mm. */

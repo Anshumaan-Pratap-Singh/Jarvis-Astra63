@@ -38,7 +38,7 @@ internal abstract class DataChart(val part: Int, private val fixed: List<Datum>,
         if (whole) 0 else placesFor(niceStep(maxOf(abs(reach.low), abs(reach.high)) / 200)).coerceAtLeast(1)
     }
 
-    fun figure(value: Double) = withUnit(written(value, if (abs(value) >= 1e12) null else places), unit)
+    fun figure(value: Double) = amount(value, places, unit)
     fun spoken(bar: Bar) = "${bar.label.ifEmpty { "One" }}: ${figure(bar.value)}"
 }
 
@@ -244,12 +244,24 @@ internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<Do
 
     private fun percent(share: Double) = (share * 100).let { if (it > 0 && it < 1) "under 1%" else written(it, 0) + "%" }
 
-    private fun radius(width: Float, type: Lettering) = (width * if (type.scale > 1.5) 0.17f else 0.225f).coerceAtMost(120f)
+    private fun radius(width: Float, type: Lettering) = (width * if (type.scale > 1.5) 0.16f else if (type.scale > 1.15) 0.185f else 0.21f).coerceAtMost(120f)
 
     override fun height(width: Float, type: Lettering): Float {
         val radius = radius(width, type)
-        val each = 3 * type.high(NORMAL) + 6
-        return maxOf(2 * radius + 24, (slices(DoubleArray(0).let { start }).size + 1) / 2 * each + 8)
+        val slices = slices(start)
+        val room = width / 2 - radius - 17
+        // Every label needs room beside its slice, and those on one side need room above each other.
+        val sides = floatArrayOf(0f, 0f)
+        var half = radius + 8
+        var from = PI / 2
+        for (slice in slices) {
+            val middle = from - slice.share * PI
+            from -= slice.share * 2 * PI
+            val high = (type.wrap(slice.label, NORMAL, true, room, 2).size + 1) * type.high(NORMAL)
+            sides[if (cos(middle) >= 0) 0 else 1] += high + 6
+            half = maxOf(half, abs((radius + 14) * sin(middle)).toFloat() + high / 2)
+        }
+        return maxOf(2 * half, sides.max())
     }
 
     private val start = extremes[0]
@@ -267,7 +279,7 @@ internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<Do
 
         class Beside(val slice: Slice, val angle: Double, val alpha: Float, val lines: List<String>, val share: String, var y: Float) { val high get() = (lines.size + 1) * type.high(NORMAL) }
         val labels = ArrayList<Beside>()
-        val room = x - radius - 22
+        val room = x - radius - 17
         slices.forEachIndexed { i, slice ->
             val to = from - slice.share * 2 * PI
             val chosen = sheet.chose(part, slice.item)
@@ -285,7 +297,7 @@ internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<Do
                 val turn = ((start - kotlin.math.atan2(y - py, px - x)) % (2 * PI) + 2 * PI) % (2 * PI)
                 if (far <= radius + 12 && far >= hole - 16 && turn <= start - to) 0f else 99f
             }
-            labels += Beside(slice, middle, sheet.strength(part, slice.item), type.wrap(slice.label, NORMAL, true, room, 2), amount(slice), (y - (radius + 14) * sin(middle)).toFloat())
+            labels += Beside(slice, middle, sheet.strength(part, slice.item), type.wrap(slice.label, NORMAL, true, room, 2), amount(slice).let { if (type.width(it, NORMAL) <= room) it else figure(slice.value) }, (y - (radius + 14) * sin(middle)).toFloat())
             if (chosen) sheet.readout = "${slice.label}: ${if (unit == "%") figure(slice.value) else "${figure(slice.value)}, ${percent(slice.share)} of it"}."
             from = to
         }
@@ -294,7 +306,7 @@ internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<Do
             settle(side.map { it.high }, side.map { it.y }, top, top + height, 6f).forEachIndexed { i, at -> side[i].y = at }
             for (label in side) {
                 val sign = if (right) 1 else -1
-                val edge = if (right) x + radius + 22 else x - radius - 22
+                val edge = if (right) x + radius + 17 else x - radius - 17
                 val px = x + (radius + 5) * cos(label.angle).toFloat()
                 val py = y - (radius + 5) * sin(label.angle).toFloat()
                 sheet.stroke(part, Ink.Line, floatArrayOf(px, py, x + (radius + 14) * cos(label.angle).toFloat(), label.y.coerceIn(minOf(py, y - (radius + 14) * sin(label.angle).toFloat()), maxOf(py, y - (radius + 14) * sin(label.angle).toFloat())), edge - 5 * sign, label.y), 1.4f, alpha = 0.4f * label.alpha)
@@ -334,17 +346,28 @@ internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<Do
 /** How strong each slice is when they share one colour. */
 private val TINTS = floatArrayOf(1f, 0.72f, 0.52f, 0.38f, 0.27f, 0.19f, 0.13f)
 
-/** Moves things of some [heights] as little as possible from where they [want] to be, so that they fit between [top] and [bottom] without touching. */
+/**
+ * Moves things of some [heights] as little as possible from where they [want] to be, so that they fit between [top]
+ * and [bottom] without touching.
+ */
 internal fun settle(heights: List<Float>, want: List<Float>, top: Float, bottom: Float, gap: Float): List<Float> {
-    if (heights.isEmpty()) return emptyList()
-    val at = want.toFloatArray()
-    val spare = (bottom - top - heights.sum()) / maxOf(1, heights.size)
-    val space = minOf(gap, maxOf(0f, spare))
-    repeat(3) {
-        var free = top
-        for (i in at.indices) { at[i] = maxOf(at[i], free + heights[i] / 2); free = at[i] + heights[i] / 2 + space }
-        free = bottom
-        for (i in at.indices.reversed()) { at[i] = minOf(at[i], free - heights[i] / 2); free = at[i] - heights[i] / 2 - space }
+    val n = heights.size
+    if (n == 0) return emptyList()
+    val space = minOf(gap, maxOf(0f, (bottom - top - heights.sum()) / maxOf(1, n - 1)))
+    // How far below the first one each would be if they all touched.
+    val under = FloatArray(n)
+    for (i in 1 until n) under[i] = under[i - 1] + (heights[i - 1] + heights[i]) / 2 + space
+    // Things that would overlap become one group, which goes to the middle of what its members want.
+    val sums = ArrayList<FloatArray>()
+    for (i in 0 until n) {
+        sums += floatArrayOf(want[i] - under[i], 1f)
+        while (sums.size > 1 && sums[sums.size - 2].let { it[0] / it[1] } > sums.last().let { it[0] / it[1] }) {
+            val last = sums.removeAt(sums.size - 1)
+            sums.last()[0] += last[0]
+            sums.last()[1] += last[1]
+        }
     }
-    return at.toList()
+    val low = top + heights[0] / 2
+    val high = maxOf(low, bottom - heights[n - 1] / 2 - under[n - 1])
+    return sums.flatMap { group -> List(group[1].toInt()) { (group[0] / group[1]).coerceIn(low, high) } }.mapIndexed { i, at -> at + under[i] }
 }

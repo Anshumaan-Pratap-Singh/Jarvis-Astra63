@@ -682,7 +682,7 @@ internal class LineReader(private val line: String, private val known: Set<Strin
         val number = rest.getOrNull(at) ?: return Part(label, null, "", null)
         var value: Node
         val after = rest.getOrNull(at + 1)
-        val sole = after?.kind == Kind.Word && rest.size == at + 2 && plainName(after.text) !in known && !isFunction(after.text)
+        val sole = after?.kind == Kind.Word && (text[after.start] == '°' || rest.size == at + 2 && plainName(after.text) !in known && !isFunction(after.text))
         if (number.kind == Kind.Number && (after?.sign("%") == true || sole)) { value = Constant(number.value); at++ }
         else FormulaReader(rest, known, at).let { value = it.read(); at = it.at }
         if (minus) value = Call("neg", listOf(value))
@@ -697,7 +697,7 @@ internal class LineReader(private val line: String, private val known: Set<Strin
                 else -> left += token
             }
         }
-        if (left.isNotEmpty()) unit += if (left.size == 1) left[0].text else raw(left)
+        if (left.isNotEmpty()) unit += if (left.size == 1 && left[0].kind == Kind.Quote) left[0].text else raw(left)
         return Part(label, value, unit, ink)
     }
 
