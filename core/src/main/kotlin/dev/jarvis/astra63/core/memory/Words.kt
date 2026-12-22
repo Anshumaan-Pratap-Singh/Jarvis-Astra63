@@ -155,6 +155,7 @@ private val sameWord = """
     divorce separate separated divorced
     fly flight
     horror scary
+    come visit
     borrow lend
     lawyer solicitor barrister
     baby newborn
@@ -176,7 +177,7 @@ private val subjects: List<Triple<String, Set<String>, Set<String>>> = """
     job: job work employ trade occupation | vet nurse doctor dentist teacher lecturer tutor lawyer solicitor barrister accountant engineer plumber electrician builder carpenter joiner mechanic driver pilot chef baker waiter waitress barista bartender cleaner gardener farmer florist hairdresser barber beautician journalist author editor librarian artist painter designer architect photographer musician actor dancer singer programmer developer analyst scientist researcher chemist pharmacist paramedic midwife carer therapist physiotherapist psychologist surgeon optician receptionist secretary administrator manager director consultant banker cashier salesman estate agent postman courier firefighter policeman policewoman police officer soldier sailor translator interpreter decorator plasterer roofer welder butcher fishmonger tailor nanny childminder apprentice intern freelance freelancer self-employed retired shift
     study: study degree course education qualification | university college school sixth student exam module lecture diploma apprenticeship revise homework dissertation nursery primary secondary academy
     school: school | nursery primary secondary academy college
-    home: home live address reside | house flat street road avenue lane cottage bungalow postcode village town
+    home: home live address reside town city village | house flat street road avenue lane cottage bungalow postcode
     food: food eat cuisine snack | breakfast lunch dinner tea supper meal takeaway restaurant curry pasta pizza sushi noodles rice bread cheese meat chicken beef pork lamb fish seafood vegetable fruit salad soup sandwich chocolate cake biscuit pudding crisps roast burger spicy olives mushrooms tomato anchovies vegetables carrots peas broccoli cauliflower cabbage spinach kale onion potato lettuce cucumber beans lentils sprouts apple banana orange strawberry grapes eggs yoghurt cereal porridge
     avoid: avoid eat | allergic allergy intolerant vegetarian vegan coeliac halal kosher lactose teetotal
     diet: diet eat meat gluten dairy | vegetarian vegan pescatarian halal kosher coeliac lactose
@@ -262,9 +263,10 @@ private val phrases = listOf(
     Regex("\\b(pick|picks|picking|picked) up\\b") to "collect",
     Regex("\\b(run|runs|running|ran) out\\b") to "end",
     Regex("\\b(for a living|for work|for a job|as a job)\\b") to "occupation",
-    Regex("\\bwhat (does|did|do) (.+?) do\\??$") to "$2 occupation",
+    Regex("\\bwhat (does|did|do) ((?:(?!(?:want|like|need|have|has|plan|promise|agree|decide|on|in|at)\\b)[\\w']+ )+)do\\??$") to "$2 occupation",
+    Regex("\\bjob (title|role)\\b") to "job",
     Regex("\\b(my|his|her|their|\\w+'s) (job|occupation|profession)\\b") to "$1 occupation",
-    Regex("\\b(am|is|'m) (an? (?:[\\w-]+ ){0,3}?[\\w-]+)(?=$| (?:with|at|in|for|who|and|on|near|from)\\b)") to "$2 occupation",
+    Regex("\\b(am|is|'m|used to be) (an? (?:[\\w-]+ ){0,3}?[\\w-]+)(?=$| (?:with|at|in|for|who|and|on|near|from)\\b)") to "$2 occupation",
     // What people do, whether or not the word "job" comes up.
     Regex("\\b(works?) (as|for|at|in)\\b") to "$1 occupation",
     Regex("\\b(am|is|'m|are|was) an? ((?:[\\w-]+ ){0,2}(?:${jobWords.joinToString("|")}))\\b") to "$2 occupation",
@@ -273,9 +275,13 @@ private val phrases = listOf(
     Regex("\\b(can't|cannot|can not|cant|doesn't|don't|does not|do not|won't|never) (eats?|drinks?|have)\\b") to "avoid",
     Regex("\\bturn(s|ing|ed)? (\\d+|one|two|three|four|five|six|seven|eight|nine|ten|\\w+teen|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ]\\w+)?)\\b") to "birthday $2",
     Regex("\\b(years?|months?|weeks?) old\\b") to "birthday",
-    Regex("\\b(come|comes|coming) (to stay|to visit|to see|over|round|down)\\b") to "visit",
+    Regex("\\b(come|comes|coming) (to stay|to visit|to see|over|round|down)\\b") to "$1",
     Regex("\\bblood (type|group)\\b") to "bloodtype",
     Regex("\\bpay ?day\\b") to "pay",
+    Regex("\\bbed ?time\\b") to "sleep",
+    Regex("\\btown hall\\b") to "townhall",
+    Regex("\\bfeel about\\b") to "like",
+    Regex("\\brather\\b") to "prefer",
     Regex("\\b(annual leave|time off|days off)\\b") to "holiday",
     Regex("\\b(food|weekly|big|grocery) shop(ping)?\\b") to "groceries",
     Regex("\\b(grew|grow|growing) up\\b") to "childhood",
@@ -310,15 +316,15 @@ internal val emptyWords = """
     what whats which who whos whom whose when whens where wheres why whys how hows
     often long much many not no yes yeah ok okay please thanks thank hey hi hello jarvis just only very really quite too also even still ever
     never already yet now actually basically maybe perhaps any anything anyone some something someone every all both each
-    wrong few more most other another such own same lot lots bit kind sort type thing things stuff way
+    wrong usual few more most other another such own same lot lots bit kind sort type thing things stuff way
     tell told say said mention mentioned remember remind know known think thought let lets
 """.trim().split(Regex("\\s+")).toSet()
 
 /** Verbs so common that missing one says little. */
 internal val lightTerms = """
-    go get have make take put use come give see want need keep let try look seem turn set next new old good best
+    go get have make take put use come give see want need keep let try look seem turn set next last new old good best
     time day year week month today normally usually often currently exactly again back ago
-    bring happen plan call buy stay bad
+    bring happen plan call buy stay bad place trip feel
 """.trim().split(Regex("\\s+")).map(::term).toSet()
 
 /** Terms in order, without empty words. */

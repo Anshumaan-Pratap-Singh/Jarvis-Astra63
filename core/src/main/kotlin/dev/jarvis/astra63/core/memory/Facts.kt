@@ -134,6 +134,9 @@ private val eventName = pattern(
         "marathon|gig|concert|talk|appraisal|review|scan|check-?up|haircut|booking|reservation|reunion|funeral|performance|recital|match|" +
         "tournament|audition|hearing|due date|anniversary|train|conference|course|induction|first day|last day|meeting|dinner)\\b",
 )
+private val oneOff = Regex(
+    "${eventName.pattern}|\\b(?:have|has|got|am|is|are)(?: got)? (?:an?|my|the|our|\\w+ing)\\b|'(?:m|re|s) \\w+ing\\b|\\b(?:I|we)'ve got\\b", RegexOption.IGNORE_CASE,
+)
 private val datedEvent = pattern("^((?:[\\p{L}'-]+ ){0,4}[\\p{L}'-]+) (?:is|are) (?:booked (?:in )?)?(?:for |on |at |in |the day |next |this |tomorrow|over )")
 private val travels = pattern("^(?:am|is|are) (?:flying|travelling|moving|getting married|starting|graduating|relocating|retiring|emigrating)\\b")
 private val goingTo = pattern("^(?:am|is|are) (?:going|off|visiting|seeing|having|running|sitting|taking|leaving|hosting|giving|speaking|doing|meeting|driving|coming|staying|due|getting|performing|playing|competing)\\b")
@@ -236,7 +239,7 @@ internal class FactFinder(private val people: KnownPeople, private val today: Lo
         val known = found.singleOrNull().takeIf { parts == 1 }
         val past = Regex("\\b(?:was|were|went|had|did|got|met|bought|left|gave|took|\\p{L}{2,}ed)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
         val annual = Regex("\\b(?:birthday|anniversary)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
-        val pinned = if (annual) pinAnnualDate(text, today) else pinDates(text, today, plan = !past)
+        val pinned = if (annual) pinAnnualDate(text, today) else pinDates(text, today, plan = !past, once = oneOff.containsMatchIn(text))
         val kept = capitaliseDates(pinned).replaceFirstChar(Char::uppercase)
         val named = (known?.people.orEmpty() + namesIn(kept)).distinctBy { it.name.lowercase() }
         if (known != null) return listOf(Fact(kept, known.slots, known.rank, named, known.retracts))

@@ -40,7 +40,6 @@ internal class JdbcSql(file: File) : Sql {
 
     private class Row(private val results: ResultSet) : SqlRow {
         override fun text(column: Int): String = results.getString(column + 1)
-        override fun textOrNull(column: Int): String? = results.getString(column + 1)
         override fun long(column: Int) = results.getLong(column + 1)
         override fun bytes(column: Int): ByteArray = results.getBytes(column + 1)
     }

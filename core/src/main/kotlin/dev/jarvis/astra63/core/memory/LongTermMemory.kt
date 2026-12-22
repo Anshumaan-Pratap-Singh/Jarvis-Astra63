@@ -426,7 +426,7 @@ class LongTermMemory(
         const val MAX_ITEMS = 5
         const val MAX_LENGTH = 300
 
-        /** How much of a request a memory must account for. Tuned on DevQuestions.kt. */
+        /** How much of a request a memory must account for. Tuned on the practice questions in the tests. */
         const val PERSONAL_FLOOR = 0.64
         const val FACT_FLOOR = 0.75
 

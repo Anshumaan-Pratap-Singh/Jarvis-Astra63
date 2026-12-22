@@ -144,11 +144,19 @@ class LearningTest {
             "in June 2028" to "in June 2028",
             "on Monday nights" to "on Monday nights",
             "on Mondays" to "on Mondays",
+            "on Monday night" to "on Monday 28 December 2026 at night",
+            "on Friday morning" to "on Friday 25 December 2026 in the morning",
             "on 31 February" to "on 31 February",
         )
         for ((said, pinned) in expected) assertEquals("x $pinned", pinDates("x $said", today, plan = true))
         assertEquals("on Monday 21 December 2026", pinDates("yesterday", today, plan = false))
         assertEquals("in June", pinDates("in June", today, plan = false))
+        // "The bins go out on Monday" may mean every week, so the day it was said is kept instead.
+        assertEquals("on Monday night (said on 22 December 2026)", pinDates("on Monday night", today, plan = true, once = false))
+        fun told(text: String) = FactFinder(nobody, today).told(text).single().text
+        assertEquals("The bins go out on Monday (said on 22 December 2026)", told("the bins go out on Monday"))
+        assertEquals("I have the MOT on Monday 28 December 2026", told("I have the MOT on Monday"))
+        assertEquals("Bin day is Thursday", told("bin day is Thursday"))
     }
 
     @Test

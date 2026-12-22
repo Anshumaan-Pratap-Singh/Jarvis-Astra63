@@ -473,7 +473,8 @@ class LongTermMemoryTest {
             fail()
         } catch (expected: PartFailure) {
             assertEquals("Jarvis couldn’t use its memory just now.", expected.message)
-            assertNull(expected.cause)
+            // With assertions on, coroutines wrap a failure in a copy of itself.
+            generateSequence<Throwable>(expected) { it.cause }.forEach { assertEquals("Jarvis couldn’t use its memory just now.", it.message) }
         }
         store.close()
         JdbcSql(file).use { it.run("PRAGMA user_version=99") }
@@ -484,6 +485,18 @@ class LongTermMemoryTest {
             assertTrue(expected.message!!.contains("newer version"))
         }
         JdbcSql(file).use { it.run("PRAGMA user_version=0") }
+    }
+
+    @Test
+    fun knowsNothingItCannotFindInOtherLanguagesOrSymbols() = runBlocking {
+        learnAll("I live in Leeds")
+        for (odd in listOf("", " ", "???", "\"", "* OR *", "NEAR(", "words:leeds AND", "你好吗", "\uD83D\uDE00", "a".repeat(5000))) {
+            store.recall(odd)
+            store.search(odd)
+            store.command(odd)
+            store.learn(odd)
+        }
+        assertEquals(listOf("I live in Leeds"), texts())
     }
 
     @Test

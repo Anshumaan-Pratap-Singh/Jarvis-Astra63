@@ -14,7 +14,6 @@ interface Sql : AutoCloseable {
 /** The current row. Columns count from 0. */
 interface SqlRow {
     fun text(column: Int): String
-    fun textOrNull(column: Int): String?
     fun long(column: Int): Long
     fun bytes(column: Int): ByteArray
 }

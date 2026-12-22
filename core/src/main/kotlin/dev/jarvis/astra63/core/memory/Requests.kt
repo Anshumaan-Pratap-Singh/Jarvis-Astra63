@@ -132,9 +132,9 @@ private val toJarvis = pattern(
         "what (?:can|do|are|would|did) you|how (?:are|do|old are|were) you|where are you|why (?:are|do|did|can't) you|you)\\b",
 )
 private val generalAdvice = pattern(
-    "^(?:how (?:do|can|could|should|would|might|must) i\\b(?! (?:like|usually|normally|take|commute|get to work|know))|" +
+    "^(?:how (?:do|can|could|should|would|might|must) i\\b(?! (?:like|usually|normally|take|commute|get to work|know|feel))|" +
         "(?:what|where|when|which|who|how) (?:\\w+ ){0,3}?(?:can|could|should|would|might|must) i\\b|(?:what|where|when|which|who|how) (?:\\w+ ){0,3}?do i (?:need|have to|do (?:if|when|about|with))\\b|" +
-        "(?:could|should|may|shall|must|would) i\\b|can i (?!eat|drink|have)|do i (?:need|have to|really need|look|sound)\\b|am i (?:allowed|supposed|able|right|wrong)\\b|" +
+        "(?:could|should|may|shall|must|would(?! i rather)) i\\b|can i (?!eat|drink|have)|do i (?:need|have to|really need|look|sound)\\b|am i (?:allowed|supposed|able|right|wrong)\\b|" +
         "(?:what(?:'s| is| are)|which is) (?:the |a )?(?:best|good|easiest|quickest|right) (?:way|ways|time|place) (?:to|of)\\b|why (?:do|does|am|is|are|can't) (?:i|my)\\b)",
 )
 
@@ -147,7 +147,7 @@ private val seasonsAndSkies = pattern(
 private val generalKnowledge = pattern(
     "^(?:(?:what|who|whats|whos|what's|who's)(?: is| are| was| were| does| do)? an? |(?:do|does|did|are|is|can|was|were) (?!the |that |we |our |my |i |it |there )\\w+ |" +
         "how (?:\\w+ )?(?:do|does|did|are|is|can|to) (?!the |that |we |our |my |i )|where (?:is|are|was|do|does|did) (?!the |that |those |we |our |my |i |all )\\w+(?: \\w+)?$|" +
-        "about |.*\\b(?:are|is) there\\b|(?:what|who) (?:is|are) (?!the |that |those |we |our |my |in |on |under )\\w+$)",
+        "(?:how|what|where|when|why) (?:\\w+ )?(?:do|does|can|would|should) (?:you|people|one) |about |.*\\b(?:are|is) there\\b|(?:what|who) (?:is|are) (?!the |that |those |we |our |my |in |on |under )\\w+$)",
 )
 private val asking = pattern("^(?:who|what|whats|what's|when|whens|where|wheres|why|how|which|whose|whos|is|are|am|was|were|do|does|did|have|has|had|can|will|would|should|could)\\b|\\?$")
 private val mine = pattern("\\b(?:my|mine|our|ours)\\b")

@@ -108,7 +108,7 @@ internal class KeywordSearch(private val sql: Sql) {
         if (long.isEmpty()) return emptyMap()
         val anyOf = long.joinToString(" OR ") { "term LIKE ?" }
         val found = sql.read("SELECT term FROM lexicon WHERE $anyOf LIMIT 40", *long.map { "%$it%" }.toTypedArray()) { it.text(0) }
-        return long.associateWith { part -> found.filter { it.endsWith(part) || part.length > 4 && it.startsWith(part) }.filter { part.length * 5 >= it.length * 2 }.associateWith { PART } }
+        return long.associateWith { part -> found.filter { it.endsWith(part) && part.length * 5 >= it.length * 2 || it.startsWith(part) && part.length * 10 >= it.length * 7 }.associateWith { PART } }
     }
 
     private class Entry(val row: Long, val id: String, val text: String, val words: Set<String>, val topics: Set<String>, val sounds: Set<String>)

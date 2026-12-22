@@ -20,8 +20,11 @@ private val tomorrow = pattern("tomorrow\\b")
 private val inSome = pattern("in (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d{1,2}) (day|week)s?(?:'? time)?\\b")
 
 /** Neither "on Monday nights" nor a day that already has its date. */
-private const val NOT_HABIT = "(?! (?:\\d|(?:morning|afternoon|evening|night)s))"
-private val thisDay = pattern("(?:on |this |this coming )+($DAY)\\b$NOT_HABIT")
+private const val ONCE = "(?! (?:\\d|(?:morning|afternoon|evening|night)s))"
+private const val PART = "(?: (morning|afternoon|evening|night)\\b)?"
+private val anyDay = pattern("(?:on |this |this coming )+($DAY)\\b$ONCE$PART")
+private val thisDay = pattern("(?:on )?this (?:coming )?($DAY)\\b$ONCE$PART")
+private val vagueDay = pattern("on ($DAY)\\b$ONCE$PART")
 private val nextDay = pattern("next ($DAY)\\b(?! \\()")
 private val nextSpan = pattern("next (week|month|year)\\b")
 private val yesterday = pattern("yesterday\\b")
@@ -59,8 +62,9 @@ internal fun mentionsDate(text: String) = anyDate.containsMatchIn(text)
  * two different days, so the owner's words stay and the day they were said is added.
  *
  * @param plan Whether the text is about the future, so "3 May" means the coming one.
+ * @param once Whether "on Monday" is clearly the coming Monday, and not what happens every week.
  */
-internal fun pinDates(text: String, today: LocalDate, plan: Boolean): String {
+internal fun pinDates(text: String, today: LocalDate, plan: Boolean, once: Boolean = true): String {
     fun on(date: LocalDate) = "on ${date.format(full)}"
     var pinned = text
     pinned = dayAfterTomorrow.replace(pinned) { on(today.plusDays(2)) }
@@ -70,8 +74,15 @@ internal fun pinDates(text: String, today: LocalDate, plan: Boolean): String {
         val count = word.toLongOrNull() ?: if (word == "a" || word == "an") 1L else numbers.indexOf(word).toLong()
         on(if (it.groupValues[2].equals("week", true)) today.plusWeeks(count) else today.plusDays(count))
     }
-    pinned = thisDay.replace(pinned) {
-        on(today.with(TemporalAdjusters.next(DayOfWeek.valueOf(it.groupValues[1].uppercase()))))
+    if (!once) pinned = vagueDay.replace(pinned) { "${it.value} (said on ${today.format(short)})" }
+    pinned = (if (once) anyDay else thisDay).replace(pinned) {
+        val part = it.groupValues[2].lowercase()
+        val day = on(today.with(TemporalAdjusters.next(DayOfWeek.valueOf(it.groupValues[1].uppercase()))))
+        when (part) {
+            "" -> day
+            "night" -> "$day at night"
+            else -> "$day in the $part"
+        }
     }
     pinned = nextDay.replace(pinned) { "next ${title(it.groupValues[1])} (said on ${today.format(short)})" }
     pinned = nextSpan.replace(pinned) {
@@ -107,7 +118,7 @@ internal fun pinAnnualDate(text: String, today: LocalDate): String {
     fun on(date: LocalDate) = "on ${date.dayOfMonth} ${title(date.month.name)}"
     var pinned = tomorrow.replace(text) { on(today.plusDays(1)) }
     pinned = pattern("today\\b").replace(pinned) { on(today) }
-    pinned = thisDay.replace(pinned) {
+    pinned = anyDay.replace(pinned) {
         on(today.with(TemporalAdjusters.next(DayOfWeek.valueOf(it.groupValues[1].uppercase()))))
     }
     return Regex("\\b$DAY_OF_MONTH ($MONTH)\\b", RegexOption.IGNORE_CASE)
