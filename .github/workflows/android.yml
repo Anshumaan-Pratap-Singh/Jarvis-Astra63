@@ -161,7 +161,10 @@ jobs:
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
-          java-version: '21'
+          # Gradle needs 21, and the desktop runtime needs 25.
+          java-version: |
+            25
+            21
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
@@ -171,7 +174,9 @@ jobs:
           restore-keys: gradle-
       # The models are not cached: together they would push the build's own files out of the 10 GB limit.
       - name: Ask ${{ matrix.model }} to draw
-        run: ./gradlew --no-daemon -q :measure:run --args="${{ matrix.model }} $RUNNER_TEMP/models $PWD/measured"
+        run: |
+          ./gradlew --no-daemon -q :measure:installDist
+          JAVA_HOME="$JAVA_HOME_25_X64" measure/build/install/measure/bin/measure ${{ matrix.model }} "$RUNNER_TEMP/models" measured
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
