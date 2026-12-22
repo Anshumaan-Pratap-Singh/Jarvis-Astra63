@@ -467,6 +467,7 @@ internal class Trace(val ready: Boolean, val points: FloatArray?)
 private fun rememberTrace(picture: Picture?, page: PageState): Trace {
     var trace by remember { mutableStateOf(Trace(false, null)) }
     val density = LocalDensity.current.density
+    val textScale = LocalDensity.current.fontScale
     LaunchedEffect(picture, page.pictureWidth) {
         if (picture == null) {
             trace = Trace(false, null)
@@ -477,7 +478,7 @@ private fun rememberTrace(picture: Picture?, page: PageState): Trace {
         val width = page.pictureWidth / density
         val points = withContext(Dispatchers.Default) {
             try {
-                val moment = Moment(width, picture.height(width)) { text, size, _ -> text.length * size * 0.55f }
+                val moment = Moment(width, picture.height(width, textScale), textScale = textScale) { text, size, _ -> text.length * size * textScale * 0.55f }
                 traceOf(picture.frame(moment).marks)
             } catch (_: RuntimeException) {
                 null
