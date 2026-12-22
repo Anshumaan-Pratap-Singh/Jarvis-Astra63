@@ -70,7 +70,8 @@ dump > late.xml
 adb logcat -d -v time -s TestVoice:I | tee "$out/voice.txt"
 python3 - <<'PY'
 import re
-texts = lambda name: re.findall(r' text="([^"]*)"', open(name, encoding="utf-8").read())
+# Android switches to single quotes around text that contains double ones.
+texts = lambda name: [a or b for a, b in re.findall(r""" text=(?:"([^"]*)"|'([^']*)')""", open(name, encoding="utf-8").read())]
 said = re.findall(r"TestVoice.*?: say (.*)", open("screenshots/voice.txt", encoding="utf-8").read())
 reply = max(texts("late.xml"), key=len)
 print(f"Spoken in {len(said)} pieces. First: {said[0]!r}")
