@@ -24,7 +24,11 @@ android {
         buildConfigField("String", "LITERT_LM_VERSION", "\"$liteRtLmVersion\"")
         buildConfigField("String", "APP_LABEL", "\"$appLabel\"")
         manifestPlaceholders["appLabel"] = appLabel
-        ndk { abiFilters += "arm64-v8a" }
+        ndk {
+            abiFilters += "arm64-v8a"
+            // For CI only: an emulator cannot run the arm64 runtime well enough to test a conversation.
+            if (providers.gradleProperty("emulatorAbi").isPresent) abiFilters += "x86_64"
+        }
     }
 
     buildFeatures {

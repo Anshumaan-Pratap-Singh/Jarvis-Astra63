@@ -7,21 +7,7 @@ package=$2
 out=$3
 mkdir -p "$out"
 
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/ui.xml 2>/dev/null || true; }
-shot() { adb exec-out screencap -p > "$out/$1.png"; }
-wait_for() {
-  for _ in $(seq 1 "${2:-30}"); do
-    if dump | grep -qE "$1"; then return 0; fi
-    sleep 1
-  done
-  echo "Never saw: $1" >&2; shot failure; dump > "$out/failure.xml"; return 1
-}
-tap() {
-  local bounds
-  bounds=$(dump | grep -oE "<node[^>]*text=\"$1\"[^>]*>" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ') || true
-  read -r x1 y1 x2 y2 <<< "$bounds"
-  adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
-}
+. "$(dirname "$0")/emulator-lib.sh"
 
 adb install "$apk"
 adb logcat -c
@@ -60,5 +46,5 @@ shot 4-delete-dialog
 tap 'Delete'
 wait_for 'text="LFM3 1.7B deleted\."'
 
-if adb logcat -d -b crash | grep -q "$package"; then adb logcat -d -b crash > "$out/crash.txt"; exit 1; fi
+no_crash "$package"
 echo "Emulator smoke test passed."

@@ -45,12 +45,25 @@ jobs:
           name: Jarvis-Astra63-debug
           path: dist/
           if-no-files-found: error
+      - name: Build the emulator variant
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          ./gradlew --no-daemon -PsideBySide -PemulatorAbi :app:assembleDebug
+          mkdir emulator
+          cp app/build/outputs/apk/debug/app-debug.apk emulator/Jarvis-emulator.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        with:
+          name: Jarvis-emulator
+          path: emulator/
+          if-no-files-found: error
+          retention-days: 3
 
   emulator:
     if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -58,7 +71,9 @@ jobs:
       - name: Fetch the APK from this run
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Jarvis-Astra63-debug --dir dist
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Jarvis-Astra63-debug --dir dist
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Jarvis-emulator --dir dist
       - name: Start an emulator
         timeout-minutes: 12
         run: |
@@ -73,11 +88,13 @@ jobs:
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -partition-size 6000 > emulator.log 2>&1 &
+            -gpu swiftshader_indirect -memory 6144 -cores 4 -partition-size 12000 > emulator.log 2>&1 &
           timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device
           timeout 300 bash -c "until [ \"\$('$ANDROID_HOME/platform-tools/adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
       - name: Launch the app and use the picker
         run: .github/scripts/emulator-smoke.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
+      - name: Hold a conversation with two real models
+        run: .github/scripts/emulator-chat.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
