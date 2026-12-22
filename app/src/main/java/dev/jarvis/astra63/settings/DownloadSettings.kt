@@ -137,18 +137,18 @@ internal fun Wikipedia(state: SettingsState, calls: SettingsCalls, remove: (Remo
 @Composable
 internal fun WebSearch(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Web search") {
     var key by remember { mutableStateOf("") }
-    Quiet(
-        "Off unless you add your own Brave Search key. Only a short query leaves your phone, never your chat or memories. " +
-            "Brave may charge you for searches.",
-    )
+    var adding by remember { mutableStateOf(false) }
+    SwitchRow("Search the web when needed", state.webSearch, calls.setWebSearch)
+    Quiet("Free, and needs no account. Only a short query goes to Tavily, a search service, never your chat or memories.")
     if (state.hasKey) {
-        SwitchRow("Search the web when needed", state.webSearch, calls.setWebSearch)
-        WordButton("Remove key", { remove(Removal.Key) }, enabled = !state.busy)
-    } else {
+        WordButton("Remove your Tavily key", { remove(Removal.Key) }, enabled = !state.busy)
+    } else if (adding) {
         WritingLine(
-            key, { key = it }, "Brave Search key", singleLine = true, hide = PasswordVisualTransformation(),
+            key, { key = it }, "Tavily key", singleLine = true, hide = PasswordVisualTransformation(),
             keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
         )
-        Pill("Save key", { calls.saveKey(key); key = "" }, enabled = key.isNotBlank() && !state.busy)
+        Pill("Save key", { calls.saveKey(key); key = ""; adding = false }, enabled = key.isNotBlank() && !state.busy)
+    } else {
+        WordButton("Add your own Tavily key for more searches", { adding = true }, enabled = !state.busy)
     }
 }

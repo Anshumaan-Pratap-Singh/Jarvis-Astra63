@@ -88,7 +88,7 @@ private val OPENING = words(
 )
 private val ENDING = words("""[,. ]*\b(?:please|jarvis|thanks|thank you|for me)\b[?.! ]*$|[?.! ]+$""")
 
-private const val WEB = "(?:the )?(?:web|internet|online|google|brave)"
+private const val WEB = "(?:the )?(?:web|internet|online|google|brave|tavily)"
 private const val FIND = "(?:search for|search up|look up|look for|find out|find|check|search)"
 private val SEARCH = listOf(
     words("""(?:search|check|browse|look on|look at) $WEB(?: and (?:tell me|find out))?(?: for| about|,|:)? (.+)"""),

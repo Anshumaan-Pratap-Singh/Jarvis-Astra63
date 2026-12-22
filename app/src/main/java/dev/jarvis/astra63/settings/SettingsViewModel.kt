@@ -194,7 +194,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeKey() = work("Removing your key…") {
         web.removeKey()
-        "Your key is removed and web search is off."
+        "Your key is removed. Web search still works without one, with a lower limit."
     }
 
     fun cancel() {

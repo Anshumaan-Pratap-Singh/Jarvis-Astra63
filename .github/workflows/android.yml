@@ -71,6 +71,12 @@ jobs:
           path: app/build/screens/
           if-no-files-found: ignore
           retention-days: 7
+      # Not a test of the app, so it never fails the build: it shows whether the free web search still answers like this.
+      - name: Ask the free web search one question
+        continue-on-error: true
+        run: |
+          curl -sS -m 20 -w '\nHTTP %{http_code}\n' -X POST https://api.tavily.com/search -H 'Content-Type: application/json' -H 'X-Tavily-Access-Mode: keyless' \
+            -d '{"query":"height of Ben Nevis","country":"united kingdom","max_results":5,"safe_search":true}' | cut -c1-1500
       - name: Verify and fingerprint the APK
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk

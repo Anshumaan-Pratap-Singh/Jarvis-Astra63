@@ -30,7 +30,7 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 - **Memory:** "remember that my sister is called Priya", "what do you know about me?", "forget my old address", "don't save this". **Settings** has a screen to search, edit, export and delete memories.
 - **Better memory search** is an optional, experimental 165 MB download that looks for meaning as well as words.
 - **Offline Wikipedia** is optional: about 283 MB for introductions, or about 3.2 GB for whole articles.
-- **Web search** is off until you add your own Brave Search key.
+- **Web search** is free and needs no account, but it is off until you turn it on in **Settings**.
 
 ## Privacy
 
