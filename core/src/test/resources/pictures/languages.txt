@@ -1,0 +1,4 @@
+# Which languages have the most speakers?
+say English and Mandarin are far ahead of the rest.
+title Speakers, in millions
+bars "English" 1500, "Mandarin Chinese" 1200, "Hindi" 610, "Spanish" 560, "Modern Standard Arabic" 335, "French" 310

@@ -1,0 +1,254 @@
+package dev.jarvis.astra63.visual
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import dev.jarvis.astra63.core.visual.Disc
+import dev.jarvis.astra63.core.visual.Frame
+import dev.jarvis.astra63.core.visual.Mark
+import dev.jarvis.astra63.core.visual.Moment
+import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.core.visual.Slider
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Everything that decides how a picture looks at one moment. The canvas reads it while it draws, so a moving picture
+ * is redrawn without composing anything again. Used on the main thread only.
+ */
+@Stable
+internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double = 0.0, playing: Boolean? = null, shown: List<Int>? = null) {
+    private var picture: Picture? by mutableStateOf(null)
+    private var pen: Pen? by mutableStateOf(null)
+    private var width by mutableStateOf(0f)
+
+    /** The height that the picture would like, in dp. */
+    var height = 0f
+        private set
+
+    /** The last [picture], to compare with a new one without reading the state. */
+    private var last: Picture? = null
+    private val restored = shown != null
+    private val arrivals = Arrivals(shown.orEmpty())
+    private val glide = Glide()
+
+    /** The sliders that were moved, and what a finger chose. */
+    var values by mutableStateOf(values)
+        private set
+
+    /** What the owner chose, or null until then. */
+    private var choice: Boolean? by mutableStateOf(playing)
+    private var calm = false
+    val playing get() = choice ?: !calm
+    val runs get() = picture?.moves == true && playing
+
+    /** Whether a finger has chosen something in the picture, other than with a slider. */
+    val pointed get() = values.keys.any { name -> picture?.sliders.orEmpty().none { it.name == name } }
+
+    /** Whether any of it can be seen. */
+    var onScreen by mutableStateOf(false)
+
+    private var seconds = seconds
+    private var now by mutableLongStateOf(0L)
+
+    /** Follows [now], but slowly enough for people to read numbers that change by themselves. */
+    private var readable by mutableLongStateOf(0L)
+
+    private var fingerX = 0f
+    private var fingerY = 0f
+    val grip = Animatable(0f)
+
+    /** What is on the screen. */
+    private var drawn = emptyList<Mark>()
+
+    // What the frame below was made for.
+    private var made: Frame? = null
+    private var madeFor: Picture? = null
+    private var madeWith: Pen? = null
+    private var madeOf: Map<String, Double>? = null
+    private var madeAt = 0.0
+    private var madeWide = 0f
+
+    /**
+     * Shows a picture, or a new version of it.
+     *
+     * @param width The room for it, in dp.
+     * @param calm The owner switched animations off for the whole phone.
+     */
+    fun show(picture: Picture, pen: Pen, width: Float, writing: Boolean, calm: Boolean) {
+        val old = last
+        last = picture
+        this.calm = calm
+        this.picture = picture
+        this.pen = pen
+        this.width = width
+        height = picture.height(width, pen.textScale)
+        // What follows reads the state that the canvas draws from, and must not compose anything again when it changes.
+        if (old !== picture) Snapshot.withoutReadObservation {
+            if (old != null) values = kept(values, old, picture)
+            if (picture.moves && calm && choice == null) seconds = tellingMoment(picture, pen, width)
+            if (calm || old == null && !writing && !restored) {
+                arrivals.know(frame().marks)
+            } else {
+                arrivals.expect(drawn)
+                if (drawn.isNotEmpty()) glide.expect(drawn, glideShare())
+            }
+        }
+    }
+
+    /** Whether something is still being drawn in or put in its new place. */
+    val settling get() = arrivals.busy || glide.busy
+
+    /** Moves on to the next frame. [by] is how long the last one lasted, or 0 while the picture is still. */
+    fun advance(to: Long, by: Long) {
+        if (settling) {
+            val marks = frame().marks
+            // What is new keeps out of the way until the rest has nearly moved over.
+            val glides = glide.begin(marks, to)
+            if (arrivals.waiting) arrivals.begin(marks, if (glides) to + 220_000_000L else to)
+        }
+        // After a pause of any kind it goes on from where it was.
+        seconds += min(by, 100_000_000L) / 1e9
+        now = to
+        if (to - readable >= 120_000_000L) readable = to
+    }
+
+    fun togglePlaying() {
+        choice = !playing
+        readable = now + 1
+    }
+
+    fun set(slider: Slider, value: Double) {
+        val nearest = slider.nearest(value)
+        if (value(slider) != nearest) values = values + (slider.name to nearest)
+    }
+
+    fun value(slider: Slider): Double = slider.nearest(values[slider.name] ?: slider.start)
+
+    /** What a finger here would change, without changing it yet. */
+    fun touch(x: Float, y: Float, down: Boolean): Map<String, Double> =
+        frame().touch(x.coerceIn(0f, width), y.coerceIn(0f, height), down)
+
+    fun take(changes: Map<String, Double>, x: Float, y: Float) {
+        fingerX = x
+        fingerY = y
+        if (changes.any { (name, value) -> values[name] != value }) values = values + changes
+    }
+
+    fun handleNear(x: Float, y: Float): Boolean = handle(frame(), x, y).let { index ->
+        index >= 0 && (frame().marks[index] as Disc).let { hypot(it.x - x, it.y - y) <= max(it.radius, Pen.HANDLE) + 14 }
+    }
+
+    val readout: String?
+        get() {
+            readable
+            return frame().readout
+        }
+
+    fun describe(): String = picture?.describe(values).orEmpty()
+
+    /**
+     * @property sentences What the picture says for different sliders and fingers, to know how much room that needs.
+     * Empty when it never says anything.
+     * @property needHint It answers a finger, but nothing in it shows that.
+     */
+    class Answers(val sentences: List<String>, val needHint: Boolean)
+
+    /** Tries as many sliders and fingers as it can in [ms], the likeliest first. */
+    fun answers(ms: Long): Answers = Snapshot.withoutReadObservation {
+        val picture = picture!!
+        val until = System.nanoTime() + ms * 1_000_000
+        val said = LinkedHashSet<String>()
+        fun ask(changes: Map<String, Double>) {
+            if (System.nanoTime() < until) picture.frame(moment(values + changes)).readout?.let { said += it }
+        }
+        val frame = frame()
+        frame.readout?.let { said += it }
+        val fingers = (1..5).flatMap { x -> (1..5).map { y -> frame.touch(width * x / 6, height * y / 6, true) } }.filter { it.isNotEmpty() }.distinct()
+        fingers.firstOrNull()?.let { ask(it) }
+        if (picture.sliders.isNotEmpty()) for (end in listOf(Slider::from, Slider::to)) ask(picture.sliders.associate { it.name to end(it) })
+        fingers.drop(1).forEach { ask(it) }
+        fingers.firstOrNull()?.let { first ->
+            val held = picture.frame(moment(values + first))
+            // A half, a quarter, three quarters and so on, along a graph.
+            for (i in 1..31) ask(first + held.touch(width * (Integer.reverse(i) ushr 27) / 32, height / 2, false))
+        }
+        Answers(said.toList(), fingers.isNotEmpty() && frame.marks.none { it is Disc && it.handle })
+    }
+
+    private fun moment(values: Map<String, Double>, seconds: Double = this.seconds) =
+        Moment(width, height, values, seconds, pen!!.textScale, pen!!.textWidth)
+
+    /** The same frame until something changes. Reading it in a drawing or a sentence keeps that up to date. */
+    fun frame(): Frame {
+        val picture = picture!!
+        val current = made
+        if (current != null && madeFor === picture && madeWith === pen && madeOf === values && madeAt == seconds && madeWide == width) {
+            return current
+        }
+        return picture.frame(moment(values)).also {
+            made = it
+            madeFor = picture
+            madeWith = pen
+            madeOf = values
+            madeAt = seconds
+            madeWide = width
+        }
+    }
+
+    fun draw(scope: DrawScope) {
+        val now = now
+        val pen = pen ?: return
+        val frame = frame()
+        arrivals.tidy(now)
+        glide.tidy(now)
+        drawn = frame.marks
+        val grip = grip.value
+        pen.draw(scope, frame.marks, arrivals, glide, now, glideShare(), if (grip > 0) handle(frame, fingerX, fingerY) else -1, grip)
+    }
+
+    private fun glideShare() = if (glide.busy) 1 - EaseInOut.transform(1 - glide.left(now)) else 0f
+
+    /** The handle nearest to a place, or -1. */
+    private fun handle(frame: Frame, x: Float, y: Float): Int {
+        var nearest = -1
+        var least = Float.MAX_VALUE
+        for (i in frame.marks.indices) {
+            val mark = frame.marks[i]
+            if (mark !is Disc || !mark.handle) continue
+            val away = hypot(mark.x - x, mark.y - y)
+            if (away < least) {
+                least = away
+                nearest = i
+            }
+        }
+        return nearest
+    }
+
+    /** A time that shows most of a moving picture, for when it doesn't start by itself. */
+    private fun tellingMoment(picture: Picture, pen: Pen, width: Float): Double {
+        return listOf(1.5, 1.0, 2.0, 0.5, 3.0, 0.0).maxBy { at ->
+            picture.frame(Moment(width, height, values, at, pen.textScale, pen.textWidth)).marks.count { mark ->
+                mark !is Disc || mark.x in 0f..width && mark.y in 0f..height
+            }
+        }
+    }
+
+    companion object {
+        /** Keeps the sliders, the time and what was drawn already when the phone turns or the page scrolls away. */
+        val Saver = listSaver<Scene, Any?>(
+            save = { listOf(HashMap(it.values), it.seconds, it.choice, ArrayList(it.arrivals.shown)) },
+            restore = {
+                @Suppress("UNCHECKED_CAST")
+                Scene(it[0] as Map<String, Double>, it[1] as Double, it[2] as Boolean?, it[3] as List<Int>)
+            },
+        )
+    }
+}

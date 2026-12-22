@@ -1,0 +1,203 @@
+package dev.jarvis.astra63.core.visual
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+
+/** Sizes of words, in sp. */
+internal const val SMALL = 13f
+internal const val NORMAL = 15f
+internal const val LARGE = 17f
+internal const val FIGURE = 26f
+
+/** The names under which [Frame.touch] keeps what the owner points at. A formula cannot use them. */
+internal const val CHOSEN_PART = "#part"
+internal const val CHOSEN_ITEM = "#item"
+internal const val TRACE = "#trace"
+internal const val TRACE_AT = "#at"
+
+/** How close a finger must come, in dp. */
+private const val REACH = 14f
+private const val MOST_MARKS = 6_000
+
+internal class Rect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    val width get() = right - left
+    val height get() = bottom - top
+    val middleX get() = (left + right) / 2
+    val middleY get() = (top + bottom) / 2
+    fun holds(x: Float, y: Float) = x in left..right && y in top..bottom
+    fun meets(other: Rect) = left < other.right && other.left < right && top < other.bottom && other.top < bottom
+    fun overlap(other: Rect) = maxOf(0f, minOf(right, other.right) - maxOf(left, other.left)) * maxOf(0f, minOf(bottom, other.bottom) - maxOf(top, other.top))
+    fun moved(dx: Float, dy: Float) = Rect(left + dx, top + dy, right + dx, bottom + dy)
+    fun grown(by: Float) = Rect(left - by, top - by, right + by, bottom + by)
+
+    /** How far a point is from it, or 0 inside. */
+    fun away(x: Float, y: Float) = hypot(maxOf(left - x, 0f, x - right), maxOf(top - y, 0f, y - bottom))
+
+    companion object {
+        fun around(x: Float, y: Float, width: Float, height: Float) = Rect(x - width / 2, y - height / 2, x + width / 2, y + height / 2)
+    }
+}
+
+/** Something a finger can choose. */
+internal class Spot(val part: Int, val item: Int, val away: (x: Float, y: Float) -> Float)
+
+/** A graph that a finger can follow. [at] turns a place on the screen into x, and [lift] gives the curve's height there. */
+internal class Track(val part: Int, item: Int, val area: Rect, val at: (x: Float) -> Double, val lift: (x: Float) -> Float?) {
+    val id = part * 100 + item
+}
+
+/** Collects the marks of one frame. */
+internal class Sheet(val width: Float, val type: Lettering, val slots: DoubleArray, val values: Map<String, Double>) {
+    val marks = ArrayList<Mark>()
+    val spots = ArrayList<Spot>()
+    val tracks = ArrayList<Track>()
+    var readout: String? = null
+
+    val chosenPart = values[CHOSEN_PART]?.toInt() ?: -1
+    val chosenItem = values[CHOSEN_ITEM]?.toInt() ?: -1
+    val trace = values[TRACE]?.toInt() ?: -1
+    val traceAt = values[TRACE_AT] ?: Double.NaN
+
+    fun chose(part: Int, item: Int) = part == chosenPart && item == chosenItem
+
+    /** Everything but the chosen one of [part] steps back. */
+    fun strength(part: Int, item: Int) = if (chosenPart != part || chosenItem < 0 || chosenItem == item) 1f else 0.28f
+
+    fun add(mark: Mark) { if (marks.size < MOST_MARKS) marks += mark }
+
+    fun stroke(part: Int, ink: Ink, points: FloatArray, width: Float, dashed: Boolean = false, arrow: Boolean = false, closed: Boolean = false, alpha: Float = 1f, cased: Boolean = true) {
+        if (points.size < 4 || points.any { !it.isFinite() }) return
+        if (ink in PALE && cased) add(Stroke(part, Ink.Line, points, width + 3, dashed, arrow, closed, alpha))
+        add(Stroke(part, ink, points, width, dashed, arrow, closed, alpha))
+    }
+
+    fun fill(part: Int, ink: Ink, points: FloatArray, round: Float = 0f, alpha: Float = 1f) {
+        if (points.size < 6 || points.any { !it.isFinite() }) return
+        add(Fill(part, ink, points, if (ink in PALE) minOf(round, 2f) else round, alpha))
+        if (ink in PALE && round < 6f) add(Stroke(part, Ink.Line, points, 2f, closed = true, alpha = alpha))
+    }
+
+    fun box(part: Int, ink: Ink, at: Rect, round: Float = 0f, alpha: Float = 1f) {
+        val points = floatArrayOf(at.left, at.top, at.right, at.top, at.right, at.bottom, at.left, at.bottom)
+        if (ink in PALE && round > 0) add(Fill(part, Ink.Line, floatArrayOf(at.left - 2, at.top - 2, at.right + 2, at.top - 2, at.right + 2, at.bottom + 2, at.left - 2, at.bottom + 2), round + 2, alpha))
+        fill(part, ink, points, minOf(round, at.width / 2, at.height / 2).coerceAtLeast(0f), alpha)
+    }
+
+    fun disc(part: Int, ink: Ink, x: Float, y: Float, radius: Float, ring: Float = 0f, alpha: Float = 1f, handle: Boolean = false) {
+        if (!x.isFinite() || !y.isFinite() || !(radius > 0) || !radius.isFinite()) return
+        if (ink in PALE && ring > 0) add(Disc(part, Ink.Line, x, y, radius, ring + 3, alpha = alpha))
+        add(Disc(part, ink, x, y, radius, ring, handle, alpha))
+        if (ink in PALE && ring == 0f) add(Disc(part, Ink.Line, x, y, radius, 2f, alpha = alpha))
+    }
+
+    fun words(part: Int, ink: Ink, x: Float, y: Float, text: String, size: Float, align: Int = 0, bold: Boolean = false, alpha: Float = 1f) {
+        if (text.isBlank() || !x.isFinite() || !y.isFinite()) return
+        add(Words(part, ink, x, y, text, size, align, bold, alpha))
+    }
+
+    /** Several lines of words around the height [middle]. */
+    fun lines(part: Int, ink: Ink, x: Float, middle: Float, lines: List<String>, size: Float, align: Int = 0, bold: Boolean = false, alpha: Float = 1f) {
+        val high = type.high(size)
+        lines.forEachIndexed { i, line -> words(part, ink, x, middle + (i - (lines.size - 1) / 2f) * high, line, size, align, bold, alpha) }
+    }
+
+    fun spot(part: Int, item: Int, at: Rect) { spots += Spot(part, item, at::away) }
+
+    /** What a finger changes. Empty when there is nothing under it. */
+    fun touch(x: Float, y: Float, down: Boolean): Map<String, Double> {
+        if (!x.isFinite() || !y.isFinite()) return emptyMap()
+        // A finger that is already following a curve keeps it, wherever it goes.
+        if (!down) tracks.firstOrNull { it.id == trace }?.let { return trace(it, x) }
+
+        val spot = spots.minByOrNull { it.away(x, y) }?.takeIf { it.away(x, y) <= REACH }
+        val track = tracks.filter { it.area.grown(8f).holds(x, y) }.nearest(x, y)
+        val gap = track?.lift?.invoke(x)?.let { abs(it - y) } ?: Float.MAX_VALUE
+        if (track != null && gap < 44 && (spot == null || spot.away(x, y) > 0)) return trace(track, x)
+        if (spot != null) return mapOf(CHOSEN_PART to spot.part.toDouble(), CHOSEN_ITEM to spot.item.toDouble(), TRACE to -1.0)
+        if (chosenPart < 0 && trace < 0 || !down) return emptyMap()
+        return mapOf(CHOSEN_PART to -1.0, CHOSEN_ITEM to -1.0, TRACE to -1.0)
+    }
+
+    private fun List<Track>.nearest(x: Float, y: Float) = minByOrNull { track -> track.lift(x)?.let { abs(it - y) } ?: Float.MAX_VALUE }
+
+    private fun trace(track: Track, x: Float) = mapOf(
+        CHOSEN_PART to -1.0, CHOSEN_ITEM to -1.0, TRACE to track.id.toDouble(), TRACE_AT to track.at(x),
+    )
+}
+
+/** The points of an arc, with angles in radians anticlockwise from the right. */
+internal fun arc(x: Float, y: Float, rx: Float, ry: Float, from: Double, to: Double, close: Boolean = false): FloatArray {
+    val turn = (to - from).coerceIn(-2 * PI, 2 * PI)
+    val count = (abs(turn) * maxOf(rx, ry) / 5).toInt().coerceIn(8, 90)
+    return FloatArray((count + 1) * 2 + if (close) 2 else 0) { i ->
+        when {
+            i >= (count + 1) * 2 -> if (i % 2 == 0) x else y
+            i % 2 == 0 -> x + rx * cos(from + turn * (i / 2) / count).toFloat()
+            else -> y - ry * sin(from + turn * (i / 2) / count).toFloat()
+        }
+    }
+}
+
+/** The parts of a line that lie inside [area]. */
+internal fun clipLine(points: FloatArray, area: Rect): List<FloatArray> {
+    if (points.indices.all { i -> if (i % 2 == 0) points[i] in area.left..area.right else points[i] in area.top..area.bottom }) return listOf(points)
+    val found = ArrayList<FloatArray>()
+    var now = FloatArray(points.size + 4)
+    var size = 0
+    fun put(x: Float, y: Float) { if (size + 2 > now.size) now = now.copyOf(now.size * 2); now[size++] = x; now[size++] = y }
+    fun end() { if (size >= 4) found += now.copyOf(size); size = 0 }
+    for (i in 0 until points.size / 2 - 1) {
+        val x0 = points[2 * i].toDouble(); val y0 = points[2 * i + 1].toDouble()
+        val dx = points[2 * i + 2] - x0; val dy = points[2 * i + 3] - y0
+        var from = 0.0
+        var to = 1.0
+        fun edge(p: Double, q: Double) {
+            if (p == 0.0) { if (q < 0) to = -1.0 } else if (p < 0) from = maxOf(from, q / p) else to = minOf(to, q / p)
+        }
+        edge(-dx, x0 - area.left); edge(dx, area.right - x0); edge(-dy, y0 - area.top); edge(dy, area.bottom - y0)
+        if (from > to || !(dx + dy).isFinite()) { end(); continue }
+        if (size == 0 || from > 0) { end(); put((x0 + from * dx).toFloat(), (y0 + from * dy).toFloat()) }
+        put((x0 + to * dx).toFloat(), (y0 + to * dy).toFloat())
+        if (to < 1) end()
+    }
+    end()
+    return found
+}
+
+/** The part of a filled shape that lies inside [area]. */
+internal fun clipFill(points: FloatArray, area: Rect): FloatArray {
+    var now = points
+    for (side in 0..3) {
+        if (now.size < 6) return FloatArray(0)
+        fun inside(x: Float, y: Float) = when (side) { 0 -> x >= area.left; 1 -> x <= area.right; 2 -> y >= area.top; else -> y <= area.bottom }
+        val next = ArrayList<Float>(now.size + 8)
+        val count = now.size / 2
+        for (i in 0 until count) {
+            val x0 = now[2 * i]; val y0 = now[2 * i + 1]
+            val x1 = now[2 * ((i + 1) % count)]; val y1 = now[2 * ((i + 1) % count) + 1]
+            val first = inside(x0, y0)
+            if (first) { next += x0; next += y0 }
+            if (first != inside(x1, y1)) {
+                val limit = when (side) { 0 -> area.left; 1 -> area.right; 2 -> area.top; else -> area.bottom }
+                if (side < 2) { next += limit; next += y0 + (y1 - y0) * (limit - x0) / (x1 - x0) } else { next += x0 + (x1 - x0) * (limit - y0) / (y1 - y0); next += limit }
+            }
+        }
+        now = next.toFloatArray()
+    }
+    return now
+}
+
+/** Whether a shape covers a point. */
+internal fun covers(points: FloatArray, x: Float, y: Float): Boolean {
+    var inside = false
+    var j = points.size / 2 - 1
+    for (i in 0 until points.size / 2) {
+        val yi = points[2 * i + 1]; val yj = points[2 * j + 1]
+        if ((yi > y) != (yj > y) && x < (points[2 * j] - points[2 * i]) * (y - yi) / (yj - yi) + points[2 * i]) inside = !inside
+        j = i
+    }
+    return inside
+}

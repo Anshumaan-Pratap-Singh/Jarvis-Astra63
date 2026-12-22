@@ -1,0 +1,4 @@
+# Give me a timeline of the First World War.
+say The war lasted just over four years, from the summer of 1914 to November 1918.
+title The First World War
+timeline 1914 "Archduke Franz Ferdinand is shot, and war begins", 1915 "Landings at Gallipoli", 1916 "The battles of Verdun and the Somme", 1917 "The United States joins, and Russia leaves", 1918 "The Armistice, on 11 November"

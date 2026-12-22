@@ -1,0 +1,4 @@
+# Plot tan x.
+say The graph of tan x shoots up at every odd multiple of 90 degrees, and starts again from below.
+title tan x
+plot tan(x) from -2*pi to 2*pi

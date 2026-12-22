@@ -1,0 +1,14 @@
+# Show supply and demand, and let me change them.
+say The price settles where the lines cross. When more people want something, the price goes up.
+title Supply and demand
+slider demand 6 to 14 start 10 "Demand"
+slider supply 0 to 4 start 1 "Cost of making it"
+let q = (demand - supply)/2
+plot supply + x from 0 to 12 green "Supply"
+plot demand - x from 0 to 12 blue "Demand"
+line 0, supply + q, q, supply + q quiet dashed
+line q, 0, q, supply + q quiet dashed
+circle q, supply + q red
+view 0 to 12, 0 to 14
+axes "how many" "price (£)"
+readout "Price" supply + q "£"

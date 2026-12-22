@@ -1,0 +1,9 @@
+# Show me how a circle makes a sine wave.
+say As a point goes round a circle, its height draws a sine wave.
+title A circle makes a wave
+ring -2, 0, 1
+line -2, 0, -2+cos(t), sin(t)
+line -2+cos(t), sin(t), 0, sin(t) quiet dashed
+curve s, sin(t-s) for s from 0 to 2*pi blue
+circle -2+cos(t), sin(t), 0.09 red
+circle 0, sin(t), 0.09 red

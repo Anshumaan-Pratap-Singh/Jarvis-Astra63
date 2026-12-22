@@ -1,0 +1,6 @@
+# Show me a random walk.
+say At every step it goes up or down by one, at random. It often strays a long way.
+title A random walk
+slider start 1 to 20 start 3 "Try another"
+plot walk(x, start) from 0 to 200
+axes "steps" "distance"

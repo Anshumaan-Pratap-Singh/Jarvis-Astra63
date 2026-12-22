@@ -1,0 +1,5 @@
+# What is the area under sin x from 0 to pi?
+say The area under one hump of sin x is exactly 2.
+title Under one hump
+shade sin(x) from 0 to pi "Area 2"
+plot sin(x) from -pi/2 to 3*pi/2

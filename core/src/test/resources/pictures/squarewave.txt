@@ -1,0 +1,5 @@
+# Build a square wave from sine waves.
+say Add more sine waves, and the sum gets closer and closer to a square wave.
+title A square wave from sines
+slider n 1 to 25 start 3 "Sine waves"
+plot 4/pi*sum(k, 1, n, sin((2k - 1)*x)/(2k - 1)) from 0 to 4*pi

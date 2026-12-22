@@ -1,0 +1,7 @@
+# Show me two gears turning.
+say The small gear has half as many teeth, so it turns twice as fast, and the other way.
+title Two gears
+gear 0, 0, 4, 24 turn t/2
+gear 6, 0, 2, 12 blue turn 15 deg - t
+text 0, -5.4 "24 teeth"
+text 6, -5.4 "12 teeth" blue

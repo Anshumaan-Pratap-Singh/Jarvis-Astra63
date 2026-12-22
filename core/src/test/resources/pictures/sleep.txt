@@ -1,0 +1,4 @@
+# My sleep this week was 6.5, 7, 5.5, 8, 7.5, 9 and 8 hours. Is it getting better?
+say Yes. Apart from Wednesday, your sleep has been getting longer.
+title Your sleep
+trend "Mon" 6.5, "Tue" 7, "Wed" 5.5, "Thu" 8, "Fri" 7.5, "Sat" 9, "Sun" 8 hours

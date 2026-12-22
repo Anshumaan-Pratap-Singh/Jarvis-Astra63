@@ -1,0 +1,8 @@
+# Why do we have tides?
+say The Moon pulls the sea into two bulges. As the Earth turns, each coast passes through both.
+title Tides
+ellipse 0, 0, 3.4, 2.4 blue faint
+circle 0, 0, 2 blue "Earth"
+circle 8, 0, 0.7 grey "Moon"
+arrow 6.8, 0, 4, 0 "Pull"
+circle 2*cos(t/2), 2*sin(t/2), 0.22 red "You"
