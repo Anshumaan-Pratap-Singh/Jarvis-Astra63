@@ -17,8 +17,9 @@ internal class Timeline(private val part: Int, private val events: List<Event>, 
     /** Space after each event: more after a long time, but never a hole in the page. */
     private val gaps: List<Float> by lazy {
         val spans = events.zipWithNext { a, b -> if (a.at == null || b.at == null) 0.0 else maxOf(0.0, b.at - a.at) }
-        val longest = spans.maxOrNull()?.takeIf { it > 0 } ?: 1.0
-        spans.map { 16f + 30f * Math.sqrt(it / longest).toFloat() }
+        val shortest = spans.minOrNull() ?: 0.0
+        val longest = maxOf(spans.maxOrNull() ?: 0.0, 1e-9)
+        spans.map { 18f + 34f * Math.sqrt((it - shortest) / longest).toFloat() }
     }
 
     override fun height(width: Float, type: Lettering) = rows(DoubleArray(0), width, type).sumOf { it.height.toDouble() }.toFloat() + gaps.sum()
@@ -115,7 +116,7 @@ internal class Readouts(private val all: List<One>, private val start: DoubleArr
         val size = Math.abs(value)
         // A number much smaller than usual keeps two figures that say something.
         val exact = size > 0 && size < 0.5 * Math.pow(10.0, -places[i].toDouble()) || size >= 1e12
-        return withUnit(if (exact) written(value) else written(value, places[i], keep = all[i].value.moves), all[i].unit)
+        return if (exact) withUnit(written(value), all[i].unit) else amount(value, places[i], all[i].unit, keep = all[i].value.moves)
     }
 
     private fun perRow(width: Float, type: Lettering): Int {
