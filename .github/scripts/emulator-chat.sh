@@ -48,7 +48,9 @@ wait_for 'text="Download speech recognition \(171.MB\)"'
 shot 4b-settings
 tap 'Download speech recognition \(171.MB\)'
 wait_for 'text="Remove speech recognition"' 300
+close_message
 scroll_to 'Download better memory search \(164.MB\)'
+nudge
 tap 'Download better memory search \(164.MB\)'
 wait_for 'text="Better memory search is on' 300
 shot 4c-memory-search

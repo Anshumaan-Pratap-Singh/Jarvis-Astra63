@@ -36,6 +36,10 @@ import kotlin.math.roundToInt
 
 private fun PackOffer.describe() = "${if (fullArticles) "Full articles" else "Introductions only"} · ${bytesName(file.bytes)} · $month"
 
+/** The size of the pack that is being downloaded. */
+internal fun SettingsState.packTotal() =
+    packBytes?.let { bytes -> (offers + listOfNotNull(unfinished)).firstOrNull { it.file.bytes >= bytes }?.file?.bytes }
+
 /** A value with its name and its line. */
 @Composable
 private fun Setting(name: String, reading: String, value: Float, range: ClosedFloatingPointRange<Float>, step: Float, onChange: (Float) -> Unit) {
@@ -75,7 +79,7 @@ internal fun VoiceSettings(state: SettingsState, calls: SettingsCalls, remove: (
             Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp),
         ) {
             for (speaker in BritishSpeaker.entries) {
-                Choice(speaker.name, speaker == state.speaker, { calls.setSpeaker(speaker) }, enabled = !state.busy)
+                Choice(speaker.name, speaker == state.speaker, { calls.setSpeaker(speaker) })
             }
         }
         else -> {
@@ -116,8 +120,7 @@ internal fun Wikipedia(state: SettingsState, calls: SettingsCalls, remove: (Remo
     else Quiet("Lets Jarvis answer factual questions from Wikipedia without a connection. Use Wi-Fi.")
     val bytes = state.packBytes
     if (bytes != null) {
-        val total = (state.offers + listOfNotNull(state.unfinished)).firstOrNull { it.file.bytes >= bytes }?.file?.bytes
-        Downloading(bytes, total ?: bytes, calls.cancel)
+        Downloading(bytes, state.packTotal() ?: bytes, calls.cancel)
     } else {
         state.unfinished?.let { Pill("Resume: ${it.describe()}", { calls.install(it) }, enabled = !state.busy) }
         for (offer in state.offers) Pill(offer.describe(), { calls.install(offer) }, enabled = !state.busy)

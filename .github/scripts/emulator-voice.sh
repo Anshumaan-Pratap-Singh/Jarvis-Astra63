@@ -16,6 +16,7 @@ wait_for 'text="Hello, I’m Jarvis\."' 60
 open_menu
 tap 'Settings'
 scroll_to 'Hear the voice'
+nudge
 tap 'Hear the voice'
 wait_for 'text="Using your phone’s voice, en-gb-test-male\.' 30
 sleep 14

@@ -1,0 +1,162 @@
+package dev.jarvis.astra63.look
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import dev.jarvis.astra63.ModelState
+import dev.jarvis.astra63.SetupState
+import dev.jarvis.astra63.chat.ChatCalls
+import dev.jarvis.astra63.chat.ChatScreen
+import dev.jarvis.astra63.chat.ChatState
+import dev.jarvis.astra63.chat.Over
+import dev.jarvis.astra63.core.GemmaE2B
+import dev.jarvis.astra63.core.JarvisModels
+import dev.jarvis.astra63.core.LocalModel
+import dev.jarvis.astra63.core.Qwen3
+import dev.jarvis.astra63.settings.AlarmNeeds
+import dev.jarvis.astra63.settings.ModelCalls
+import dev.jarvis.astra63.settings.ModelsScreen
+import dev.jarvis.astra63.settings.SettingsCalls
+import dev.jarvis.astra63.settings.SettingsScreen
+import dev.jarvis.astra63.settings.SettingsState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+/** Uses the screens with a finger, and checks what a screen reader and a thumb need. */
+class UseTest : ScreenTest() {
+    private val done = ArrayList<String>()
+    private val answered = Examples.answered("How far away is the Moon?", "About 384,000 kilometres.")
+
+    private fun open(textScale: Float = 1f, content: @Composable () -> Unit) = shoot("use", textScale = textScale) { JarvisTheme { content() } }
+
+    private fun wait(ms: Long = 500) = compose.mainClock.advanceTimeBy(ms)
+
+    private fun chat(state: ChatState = answered, over: Over? = null, textScale: Float = 1f) = open(textScale) {
+        ChatScreen(
+            state,
+            ChatCalls(
+                send = { done += "send $it" }, stop = { done += "stop" }, talk = { done += "talk" }, mute = { done += "mute" },
+                choose = { model: LocalModel -> done += "choose ${model.name}" }, clear = { done += "clear" }, openSettings = { done += "settings" },
+                openModels = { done += "models" }, dismissMissed = { done += "got it" },
+            ),
+            opensWith = over,
+        )
+    }
+
+    /** Everything that can be pressed has a name, and is big enough for a thumb. */
+    private fun checkEverything() {
+        val nodes = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+        assertTrue(nodes.isNotEmpty())
+        val least = 47.5f * compose.density.density
+        for (node in nodes) {
+            val name = node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
+                ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } ?: ""
+            assertTrue("Something to press has no name: ${node.config}", name.isNotBlank())
+            if (node.config.getOrNull(SemanticsActions.SetText) != null) continue
+            assertTrue("$name is only ${node.size}", node.size.width >= least && node.size.height >= least)
+        }
+    }
+
+    @Test fun chatIsEasyToPress() { chat(); checkEverything() }
+    @Test fun menuIsEasyToPress() { chat(over = Over.Menu); checkEverything() }
+    @Test fun welcomeIsEasyToPress() { chat(ChatState(visible = true), textScale = 2f); checkEverything() }
+    @Test fun modelsAreEasyToPress() {
+        open { ModelsScreen(SetupState(JarvisModels.map { ModelState(it, it == GemmaE2B, 0) }, GemmaE2B.id), ModelCalls()) }
+        checkEverything()
+    }
+    @Test @Config(qualifiers = "w393dp-h2600dp-320dpi") fun settingsAreEasyToPress() {
+        open { SettingsScreen(SettingsState(hearing = true, ownVoice = true, hasKey = true), AlarmNeeds(), SettingsCalls()) }
+        checkEverything()
+    }
+
+    @Test fun typesAndSends() {
+        chat()
+        compose.onNodeWithContentDescription("Type instead").performClick()
+        wait()
+        compose.onNode(hasSetTextAction()).performTextInput("And the Sun?")
+        wait()
+        compose.onNodeWithContentDescription("Send").performClick()
+        wait()
+        assertEquals(listOf("send And the Sun?"), done)
+        // The reply has the whole screen again.
+        compose.onNodeWithContentDescription("Type instead").assertIsDisplayed()
+    }
+
+    @Test fun backLeavesTypingBeforeTheApp() {
+        chat()
+        compose.onNodeWithContentDescription("Type instead").performClick()
+        wait()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        wait()
+        compose.onNodeWithText("Mute").assertIsDisplayed()
+        assertTrue(!compose.activity.isFinishing)
+    }
+
+    @Test fun switchesModelFromTheTop() {
+        chat()
+        compose.onNodeWithContentDescription("Model: Gemma 4 E2B. Change model").performClick()
+        wait()
+        compose.onNodeWithText("Qwen3 1.7B", substring = true).performClick()
+        wait()
+        assertEquals(listOf("choose ${Qwen3.name}"), done)
+    }
+
+    @Test fun asksBeforeClearing() {
+        chat()
+        compose.onNodeWithContentDescription("Menu").performClick()
+        wait()
+        compose.onNodeWithText("Clear chat").performClick()
+        wait()
+        compose.onNodeWithText("Clear this chat?").assertIsDisplayed()
+        assertTrue(done.isEmpty())
+        compose.onNodeWithText("Keep").performClick()
+        wait()
+        assertTrue(done.isEmpty())
+    }
+
+    /** Changing your mind halfway must work, and the last choice counts. */
+    @Test fun aSheetCanTurnAroundHalfway() {
+        chat()
+        repeat(4) {
+            compose.onNodeWithContentDescription("Menu").performClick()
+            wait(90)
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            wait(60)
+        }
+        wait(800)
+        compose.onNodeWithText("Clear chat").assertDoesNotExist()
+        compose.onNodeWithText("Mute").performClick()
+        assertEquals(listOf("mute"), done)
+    }
+
+    @Test fun stopsWithOneTap() {
+        chat(Examples.moon)
+        compose.onNodeWithText("Stop").performClick()
+        assertEquals(listOf("stop"), done)
+    }
+
+    @Test fun oneTapLeadsFromHelloToTheModels() {
+        chat(ChatState(visible = true))
+        compose.onNodeWithText("Choose a model").performClick()
+        assertEquals(listOf("models"), done)
+    }
+
+    @Test fun aSliderFollowsTheFinger() {
+        var speed = 1f
+        open { SettingsScreen(SettingsState(speed = speed), AlarmNeeds(), SettingsCalls(setSpeed = { speed = it })) }
+        compose.onNodeWithContentDescription("Speaking speed").performTouchInput { swipeRight() }
+        assertEquals(1.6f, speed)
+    }
+}

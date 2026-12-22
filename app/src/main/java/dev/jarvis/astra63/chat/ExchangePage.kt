@@ -286,10 +286,8 @@ internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, mo
     // A change of size is a new layout, so the words shrink into it instead of jumping.
     val size = style.fontSize.value
     var from by remember(now.caption) { mutableFloatStateOf(size) }
-    val shrink = remember(now.caption) { Animatable(1f) }
-    LaunchedEffect(size) {
-        if (from == size) return@LaunchedEffect
-        shrink.snapTo(0f)
+    val shrink = remember(now.caption, size) { Animatable(if (from == size) 1f else 0f) }
+    LaunchedEffect(shrink) {
         shrink.animateTo(1f, tween(300, easing = Look.easeOut))
         from = size
     }
@@ -303,7 +301,7 @@ internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, mo
                 Text(
                     now.words, style = style, onTextLayout = { layout = it },
                     modifier = Modifier.onPlaced { wordsTop = it.positionInParent().y }.graphicsLayer {
-                        val left = if (from == size) 0f else 1 - shrink.value
+                        val left = 1 - shrink.value
                         val scale = 1 + (from / size - 1) * 0.6f * left
                         transformOrigin = TransformOrigin(0f, 0f)
                         scaleX = scale

@@ -42,8 +42,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.jarvis.astra63.actions.ActionSetup
 import dev.jarvis.astra63.actions.SetupNeed
 import dev.jarvis.astra63.actions.XiaomiStep
+import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
+import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.BritishSpeaker
+import dev.jarvis.astra63.core.speaking.BritishVoiceModel
 import dev.jarvis.astra63.look.Ask
 import dev.jarvis.astra63.look.Glyph
 import dev.jarvis.astra63.look.Look
@@ -132,13 +135,12 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
     var removing by remember { mutableStateOf<Removal?>(null) }
     // Something said before the owner came here is old news.
     var read by remember { mutableStateOf(state.message.takeIf { !state.busy }) }
-    val downloading = state.hearingBytes != null || state.meaningBytes != null || state.voiceBytes != null || state.packBytes != null
-    val message = state.message.takeIf { it != read && !downloading }
+    val message = state.message.takeIf { it != read || state.busy }
 
     ScrollingPage(
         "Settings", calls.back, covered = removing != null,
         sheets = {
-            Message(message, state.busy) { read = state.message }
+            Message(message, state.percent(), state.busy) { read = state.message }
             val shown = lastOf(removing)
             Ask(removing != null, shown?.title.orEmpty(), shown?.text.orEmpty(), "Remove", { removing = null }) {
                 when (shown) {
@@ -163,9 +165,24 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
     }
 }
 
-/** What just happened, near the thumb wherever the page is. It stays until it is closed or something else happens. */
+/** How far the download is that keeps the rest of the page waiting. */
+private fun SettingsState.percent(): Int? {
+    val (done, total) = when {
+        hearingBytes != null -> hearingBytes to HearingModels.totalBytes
+        voiceBytes != null -> voiceBytes to BritishVoiceModel.bytes
+        meaningBytes != null -> meaningBytes to MeaningModel.bytes
+        packBytes != null -> packBytes to (packTotal() ?: return null)
+        else -> return null
+    }
+    return (done * 100 / total).toInt()
+}
+
+/**
+ * What is going on or just happened, near the thumb wherever the page is. While something is being done, this is also
+ * why the other buttons are pale. Afterwards it stays until it is closed.
+ */
 @Composable
-private fun BoxScope.Message(text: String?, busy: Boolean, close: () -> Unit) {
+private fun BoxScope.Message(text: String?, percent: Int?, busy: Boolean, close: () -> Unit) {
     val shown = lastOf(text)
     AnimatedVisibility(
         text != null, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp),
@@ -181,6 +198,10 @@ private fun BoxScope.Message(text: String?, busy: Boolean, close: () -> Unit) {
                     shown.orEmpty(), Modifier.weight(1f).padding(vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.titleMedium,
                 )
+                // Not part of the news, or a screen reader would read out every step.
+                if (percent != null) {
+                    Text("$percent%", Modifier.padding(end = 14.dp), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+                }
                 if (!busy) RoundButton(Glyph.Close, "Close this message", close, size = 48.dp, look = RoundLook.Bare)
             }
         }

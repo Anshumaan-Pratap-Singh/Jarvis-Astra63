@@ -25,6 +25,10 @@ scroll_to() {
   done
   echo "Never scrolled to: $1" >&2; shot failure; return 1
 }
+# Moves what was just found away from the bottom edge, where a message can lie on top of it.
+nudge() { adb shell input swipe 500 1500 500 1050 400; sleep 1; }
+# Jarvis keeps what it said at the bottom of the settings until it is closed.
+close_message() { wait_for 'content-desc="Close this message"' "${1:-30}"; tap 'Close this message'; sleep 1; }
 # Jarvis is free again once the wide button no longer says Stop.
 wait_free() { wait_for 'text="(Talk|Mute)"' "${1:-120}"; }
 type_message() {
