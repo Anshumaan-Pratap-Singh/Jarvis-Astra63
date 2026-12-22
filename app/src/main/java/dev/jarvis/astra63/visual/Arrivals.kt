@@ -126,8 +126,9 @@ internal class Glide {
         shifts.clear()
     }
 
-    fun begin(marks: List<Mark>, now: Long) {
-        val before = before ?: return
+    /** Returns whether something has begun to move. */
+    fun begin(marks: List<Mark>, now: Long): Boolean {
+        val before = before ?: return false
         this.before = null
         start = now
         for ((part, after) in marks.groupBy { it.part }) {
@@ -137,6 +138,7 @@ internal class Glide {
             if (differences.any { it == null }) continue
             if (differences.any { shift -> shift!!.any { abs(it) > 0.5f } }) shifts[part] = Shift(differences.filterNotNull())
         }
+        return shifts.isNotEmpty()
     }
 
     fun tidy(now: Long) {
@@ -176,6 +178,6 @@ internal class Glide {
     }
 
     private companion object {
-        const val LENGTH_MS = 420L
+        const val LENGTH_MS = 380L
     }
 }

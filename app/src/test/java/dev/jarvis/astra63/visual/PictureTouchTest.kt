@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.provider.Settings
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -14,6 +15,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -22,6 +24,7 @@ import dev.jarvis.astra63.core.visual.Disc
 import dev.jarvis.astra63.core.visual.Ink
 import dev.jarvis.astra63.core.visual.Picture
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -83,38 +86,32 @@ class PictureTouchTest : PictureTest() {
         assertEquals("x³ − 3x, {}", described("x³"))
     }
 
-    @Test fun emptySpaceScrollsAndAHandleDoesNot() {
+    @Test fun aHandleFollowsTheFingerAndEmptySpaceScrolls() {
+        fun Map<String, Double>.at(name: String, start: Float) = (this[name] ?: start.toDouble()).toFloat()
         val dot = FakePicture(
             "A dot",
-            touch = { m, x, y ->
-                val nearX = m.values["x"] ?: 100.0
-                val nearY = m.values["y"] ?: 200.0
-                if ("x" in m.values || hypot(x - nearX, y - nearY) < 40) mapOf("x" to x.toDouble(), "y" to y.toDouble()) else emptyMap()
+            touch = { m, x, y, down ->
+                val near = hypot(x - m.values.at("x", 100f), y - m.values.at("y", 200f)) < 40
+                if (near || !down) mapOf("x" to x.toDouble(), "y" to y.toDouble()) else emptyMap()
             },
-        ) { m -> add(Disc(1, Ink.Line, (m.values["x"] ?: 100.0).toFloat(), (m.values["y"] ?: 200.0).toFloat(), 14f, handle = true)) }
+        ) { m -> add(Disc(1, Ink.Line, m.values.at("x", 100f), m.values.at("y", 200f), 14f, handle = true)) }
         show("touch-dot", { dot })
-        picture("A dot").performTouchInput {
-            down(Offset(300.dp(), 300.dp()))
-            repeat(10) { moveBy(Offset(0f, -20.dp())) }
-            // A finger that stops before it lifts doesn't throw the page.
-            advanceEventTime(300)
-            moveBy(Offset(0f, -1f))
-            up()
-        }
-        pass(500)
-        val scrolled = scroll.value
-        assertTrue(scrolled > 100)
-        assertEquals("A dot, {}", described("A dot"))
 
-        // A handle follows the finger straight up, where the page would otherwise scroll.
+        // It goes straight up with the finger, where the page would otherwise scroll.
         picture("A dot").performTouchInput {
             down(Offset(100.dp(), 200.dp()))
             repeat(5) { moveBy(Offset(0f, -10.dp())) }
             up()
         }
         pass(500)
-        assertEquals(scrolled, scroll.value)
-        assertTrue(described("A dot"), Regex("x=(99\\.\\d+|100\\.\\d+), y=(149\\.\\d+|150\\.\\d+)").containsMatchIn(described("A dot")))
+        assertEquals(0, scroll.value)
+        assertEquals("A dot, {x=100, y=150}", described("A dot").replace(Regex("\\d+\\.\\d+")) { "${it.value.toDouble().roundToInt()}" })
+
+        val before = described("A dot")
+        picture("A dot").performTouchInput { swipe(Offset(300.dp(), 300.dp()), Offset(300.dp(), 60.dp()), 200) }
+        pass(500)
+        assertTrue(scroll.value > 100)
+        assertEquals(before, described("A dot"))
     }
 
     @Test fun aSliderFollowsTheFingerAndSettlesOnItsStep() {
@@ -155,6 +152,40 @@ class PictureTouchTest : PictureTest() {
         pass(500)
         assertTrue(scroll.value > 200)
         assertEquals("1.2\u00a0m", said("Height"))
+    }
+
+    @Test fun theHintGoesOnceTheOwnerKnows() {
+        val hint = "Touch the picture to explore it."
+        val pictures = List(6) { bars() }
+        var shown by mutableStateOf(0)
+        shoot("touch-hint") { Page(false) { key(shown) { PictureView(pictures[shown]) } } }
+        repeat(3) {
+            compose.onNodeWithText(hint).assertExists()
+            shown++
+            Snapshot.sendApplyNotifications()
+            pass(100)
+        }
+        compose.onNodeWithText(hint).assertDoesNotExist()
+
+        val notes = compose.activity.getSharedPreferences("pictures", 0)
+        notes.edit().putInt("hints", 2).commit()
+        shown++
+        Snapshot.sendApplyNotifications()
+        pass(100)
+        compose.onNodeWithText(hint).assertExists()
+        picture("Hours").performTouchInput {
+            down(center)
+            up()
+        }
+        pass(600)
+        compose.onNodeWithText(hint).assertDoesNotExist()
+        assertEquals(0, notes.getInt("hints", 9))
+    }
+
+    @Test fun aHandleNeedsNoHint() {
+        val graph = cubic()
+        show("touch-no-hint", { graph })
+        compose.onNodeWithText("Touch the picture to explore it.").assertDoesNotExist()
     }
 
     @Test fun timeRunsOnlyWhilePlayingAndInView() {

@@ -11,7 +11,11 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill as DrawFill
+import androidx.compose.ui.graphics.drawscope.Stroke as LineStyle
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.luminance
@@ -32,6 +36,7 @@ import dev.jarvis.astra63.core.visual.Ink
 import dev.jarvis.astra63.core.visual.Mark
 import dev.jarvis.astra63.core.visual.Stroke
 import dev.jarvis.astra63.core.visual.Words
+import dev.jarvis.astra63.core.visual.shade
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -50,15 +55,24 @@ private val EaseLine: Easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 /**
  * Draws marks in one style. It keeps its path, paint and measured words, so that a frame needs almost no new memory.
  *
- * @property ground The colour behind the picture.
+ * @param ground The colour behind the picture.
  */
 internal class Pen(
     private val measurer: TextMeasurer, private val style: TextStyle, private val density: Density,
-    val ground: Color, val line: Color, val quiet: Color,
+    private val ground: Color, line: Color, quiet: Color,
 ) {
     private val dp = density.density
     val textScale = density.fontScale
-    private val inks = ground.luminance().let { light -> IntArray(Ink.entries.size) { shade(Ink.entries[it], light < 0.4f) } }
+    private val inks = (ground.luminance() < 0.4f).let { dark ->
+        IntArray(Ink.entries.size) {
+            when (val ink = Ink.entries[it]) {
+                Ink.Line -> line.toArgb()
+                Ink.Quiet -> quiet.toArgb()
+                Ink.Ground -> ground.toArgb()
+                else -> ink.shade(dark) or 0xFF000000.toInt()
+            }
+        }
+    }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeCap = Paint.Cap.ROUND
@@ -68,8 +82,9 @@ internal class Pen(
     private val piece = Path()
     private val measure = PathMeasure()
     private val tip = FloatArray(2)
-    private val along = FloatArray(2)
+    private val back = FloatArray(2)
     private var places = FloatArray(512)
+    private val gap = LineStyle(6 * dp, cap = StrokeCap.Round, join = StrokeJoin.Round)
     private val dots = SparseArray<DashPathEffect>()
     private val corners = SparseArray<CornerPathEffect>()
 
@@ -102,8 +117,8 @@ internal class Pen(
                     when (mark) {
                         is Stroke -> stroke(canvas, mark, shift, glideShare, EaseLine.transform(drawn))
                         is Fill -> fill(canvas, mark, shift, glideShare, EaseOut.transform(drawn))
-                        is Disc -> disc(canvas, mark, shift, glideShare, EaseOut.transform(drawn), if (i == held) grip else 0f)
-                        is Words -> words(mark, shift, glideShare, EaseOut.transform(drawn))
+                        is Disc -> disc(canvas, mark, shift, glideShare, EaseOut.transform(drawn), if (i == held) grip else 0f, mark.handle && liesAmongDots(marks))
+                        is Words -> words(mark, shift, glideShare, EaseOut.transform(drawn), halo = !liesOnShape(marks, i, mark))
                     }
                 }
             }
@@ -119,28 +134,42 @@ internal class Pen(
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = width
         paint.pathEffect = if (mark.dashed) dots(mark.width) else null
-        val whole = drawn >= 1f
-        if (!whole || mark.arrow) measure.setPath(path, false)
-        val length = if (!whole || mark.arrow) measure.length * drawn else 0f
-        if (whole) {
-            canvas.drawPath(path, paint)
-        } else {
-            piece.rewind()
-            measure.getSegment(0f, length, piece, true)
-            canvas.drawPath(piece, paint)
+        var shown = path
+        if (drawn < 1f || mark.arrow) {
+            measure.setPath(path, false)
+            val length = measure.length * drawn
+            if (drawn < 1f) {
+                piece.rewind()
+                measure.getSegment(0f, length, piece, true)
+                shown = piece
+            }
+            if (mark.arrow) {
+                // One path for the line and its head, so that a faint arrow is equally faint where they meet.
+                if (mark.dashed) {
+                    canvas.drawPath(shown, paint)
+                    paint.pathEffect = null
+                    piece.rewind()
+                    shown = piece
+                }
+                head(shown, length, min((1.8f * mark.width + 6) * dp, length / 2))
+            }
         }
+        canvas.drawPath(shown, paint)
         paint.pathEffect = null
-        if (mark.arrow && measure.getPosTan(length, tip, along)) head(canvas, min((2.1f * mark.width + 6) * dp, length / 2))
     }
 
-    /** Two short lines back from the tip, like the open arrows elsewhere in the app. */
-    private fun head(canvas: Canvas, arm: Float) {
-        if (arm <= 0f) return
-        piece.rewind()
-        piece.moveTo(tip[0] - arm * (along[0] * ARM_COS - along[1] * ARM_SIN), tip[1] - arm * (along[1] * ARM_COS + along[0] * ARM_SIN))
-        piece.lineTo(tip[0], tip[1])
-        piece.lineTo(tip[0] - arm * (along[0] * ARM_COS + along[1] * ARM_SIN), tip[1] - arm * (along[1] * ARM_COS - along[0] * ARM_SIN))
-        canvas.drawPath(piece, paint)
+    /** Two short lines back from the tip, even about the end of the line, which may be curved. */
+    private fun head(to: Path, length: Float, arm: Float) {
+        if (arm <= 0f || !measure.getPosTan(length, tip, null) || !measure.getPosTan(length - arm, back, null)) return
+        val x = tip[0] - back[0]
+        val y = tip[1] - back[1]
+        val away = hypot(x, y)
+        if (away == 0f) return
+        val cos = arm / away * ARM_COS
+        val sin = arm / away * ARM_SIN
+        to.moveTo(tip[0] - x * cos + y * sin, tip[1] - y * cos - x * sin)
+        to.lineTo(tip[0], tip[1])
+        to.lineTo(tip[0] - x * cos - y * sin, tip[1] - y * cos + x * sin)
     }
 
     private fun fill(canvas: Canvas, mark: Fill, shift: FloatArray?, share: Float, drawn: Float) {
@@ -167,32 +196,68 @@ internal class Pen(
         places[0] == places[6] && places[2] == places[4] && places[1] == places[3] && places[5] == places[7] ||
             places[0] == places[2] && places[4] == places[6] && places[1] == places[7] && places[3] == places[5]
 
-    private fun disc(canvas: Canvas, mark: Disc, shift: FloatArray?, share: Float, drawn: Float, grip: Float) {
+    private fun disc(canvas: Canvas, mark: Disc, shift: FloatArray?, share: Float, drawn: Float, grip: Float, open: Boolean) {
         val x = (mark.x + (shift?.get(0) ?: 0f) * share) * dp
         val y = (mark.y + (shift?.get(1) ?: 0f) * share) * dp
         var radius = (mark.radius + (shift?.get(2) ?: 0f) * share) * dp * (0.9f + 0.1f * drawn)
         if (!x.isFinite() || !y.isFinite() || !radius.isFinite() || radius <= 0) return
+        var ring = mark.ring * dp
         if (mark.handle) {
-            // A clear gap of ground around the handle keeps it apart from the line it sits on.
             radius = max(radius, HANDLE * dp) * (1 + 0.22f * grip)
+            if (open) {
+                ring = 5 * dp
+                radius -= ring / 2
+            }
+            // A clear gap of ground around the handle keeps it apart from the line it sits on.
             paint.color = ground.toArgb()
             paint.alpha = (255 * drawn).toInt()
-            paint.style = Paint.Style.FILL
-            canvas.drawCircle(x, y, radius + 5 * dp, paint)
+            paint.style = if (open) Paint.Style.STROKE else Paint.Style.FILL
+            paint.strokeWidth = ring + 6 * dp
+            canvas.drawCircle(x, y, if (open) radius else radius + 5 * dp, paint)
         }
         colour(mark.ink, mark.alpha * drawn)
-        paint.style = if (mark.ring > 0) Paint.Style.STROKE else Paint.Style.FILL
-        paint.strokeWidth = mark.ring * dp
+        paint.style = if (ring > 0) Paint.Style.STROKE else Paint.Style.FILL
+        paint.strokeWidth = ring
         canvas.drawCircle(x, y, radius, paint)
     }
 
-    private fun DrawScope.words(mark: Words, shift: FloatArray?, share: Float, drawn: Float) {
+    /** Whether the picture has several small dots. A handle among them is a ring, so that it hides none. */
+    private fun liesAmongDots(marks: List<Mark>): Boolean {
+        var dots = 0
+        for (i in marks.indices) {
+            val mark = marks[i]
+            if (mark is Disc && !mark.handle && mark.ring == 0f && mark.radius < 10) dots++
+        }
+        return dots >= 4
+    }
+
+    private fun DrawScope.words(mark: Words, shift: FloatArray?, share: Float, drawn: Float, halo: Boolean) {
         val x = (mark.x + (shift?.get(0) ?: 0f) * share) * dp
         val y = (mark.y + (shift?.get(1) ?: 0f) * share) * dp
         if (mark.text.isEmpty() || !x.isFinite() || !y.isFinite()) return
         val letters = letter(mark.text, mark.size, mark.bold)
-        val left = x - letters.size.width * (mark.align + 1) / 2f
-        drawText(letters, Color(inks[mark.ink.ordinal]), Offset(left, y - letters.size.height / 2f), alpha = (mark.alpha * drawn).coerceIn(0f, 1f))
+        val at = Offset(x - letters.size.width * (mark.align + 1) / 2f, y - letters.size.height / 2f)
+        val alpha = (mark.alpha * drawn).coerceIn(0f, 1f)
+        // A line that passes behind words stops just short of them, as it does at a handle.
+        if (halo) drawText(letters, ground, at, alpha, drawStyle = gap)
+        drawText(letters, Color(inks[mark.ink.ordinal]), at, alpha, drawStyle = DrawFill)
+    }
+
+    /** Whether words lie on a filled shape, where a gap in the ground's colour would show. */
+    private fun liesOnShape(marks: List<Mark>, index: Int, words: Words): Boolean {
+        for (i in 0 until index) when (val mark = marks[i]) {
+            is Disc -> if (mark.ring == 0f && hypot(mark.x - words.x, mark.y - words.y) < mark.radius) return true
+            is Fill -> if (spans(mark.points, 0, words.x) && spans(mark.points, 1, words.y)) return true
+            else -> {}
+        }
+        return false
+    }
+
+    private fun spans(points: FloatArray, from: Int, place: Float): Boolean {
+        var less = false
+        var more = false
+        for (i in from until points.size step 2) if (points[i] < place) less = true else more = true
+        return less && more
     }
 
     private fun letter(text: String, size: Float, bold: Boolean): TextLayoutResult = lettering.getOrPut(Lettering(text, size, bold)) {
@@ -277,28 +342,11 @@ internal class Pen(
         return corners[key] ?: CornerPathEffect(round * dp).also { corners.put(key, it) }
     }
 
-    private fun shade(ink: Ink, dark: Boolean): Int = when (ink) {
-        Ink.Line -> line.toArgb()
-        Ink.Quiet -> quiet.toArgb()
-        else -> if (dark) DARK.getValue(ink) else LIGHT.getValue(ink)
-    }
-
     companion object {
         /** The smallest handle, in dp. */
         const val HANDLE = 15f
         private const val EDGE = 24f
         private val ARM_COS = cos(0.62f)
         private val ARM_SIN = sin(0.62f)
-
-        private val LIGHT = mapOf(
-            Ink.Red to 0xFFC81E32, Ink.Orange to 0xFFB24A00, Ink.Yellow to 0xFF8A6100, Ink.Green to 0xFF1F7A3D,
-            Ink.Teal to 0xFF00736E, Ink.Blue to 0xFF1F5FBF, Ink.Purple to 0xFF6B3FA0, Ink.Pink to 0xFFB8206F,
-            Ink.Brown to 0xFF6E4322, Ink.Grey to 0xFF6F5E60, Ink.White to 0xFFFFF8F6, Ink.Black to 0xFF1F060B,
-        ).mapValues { it.value.toInt() }
-        private val DARK = mapOf(
-            Ink.Red to 0xFFFF6B6B, Ink.Orange to 0xFFFF9A3D, Ink.Yellow to 0xFFFFD25A, Ink.Green to 0xFF7FD08A,
-            Ink.Teal to 0xFF5FD0C5, Ink.Blue to 0xFF8DB8FF, Ink.Purple to 0xFFC9A2FF, Ink.Pink to 0xFFFF8CC6,
-            Ink.Brown to 0xFFC99A6B, Ink.Grey to 0xFFB9A5A7, Ink.White to 0xFFFFF8F6, Ink.Black to 0xFF120306,
-        ).mapValues { it.value.toInt() }
     }
 }

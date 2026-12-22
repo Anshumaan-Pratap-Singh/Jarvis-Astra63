@@ -24,7 +24,7 @@ internal class FakePicture(
     override val moves: Boolean = false,
     private val tall: (Float) -> Float = { it },
     private val readout: (Moment) -> String? = { null },
-    private val touch: (Moment, Float, Float) -> Map<String, Double> = { _, _, _ -> emptyMap() },
+    private val touch: (Moment, Float, Float, Boolean) -> Map<String, Double> = { _, _, _, _ -> emptyMap() },
     private val marks: MutableList<Mark>.(Moment) -> Unit,
 ) : Picture {
     val frames = ArrayList<Double>()
@@ -40,7 +40,7 @@ internal class FakePicture(
         return object : Frame {
             override val marks = drawn
             override val readout = readout(moment)
-            override fun touch(x: Float, y: Float, down: Boolean) = this@FakePicture.touch(moment, x, y)
+            override fun touch(x: Float, y: Float, down: Boolean) = this@FakePicture.touch(moment, x, y, down)
         }
     }
 }
@@ -81,7 +81,7 @@ internal fun cubic() = FakePicture(
             if (abs(slope) < 0.05) "At x = ${say(x)} the curve is flat, so it turns." else "At x = ${say(x)} the slope is ${say(slope)}."
         }
     },
-    touch = { m, x, _ -> mapOf("x" to (round((x - m.width / 2) / (m.width * 0.21) * 20) / 20).coerceIn(-2.2, 2.2)) },
+    touch = { m, x, _, _ -> mapOf("x" to (round((x - m.width / 2) / (m.width * 0.21) * 20) / 20).coerceIn(-2.2, 2.2)) },
 ) { m ->
     val u = m.width * 0.21
     val v = m.height * 0.081
@@ -107,7 +107,7 @@ internal fun bars(): FakePicture {
         "Hours of study",
         tall = { it * 0.8f },
         readout = { m -> m.values["bar"]?.let { days[it.toInt()] }?.let { "${it.first}: ${say(it.second)} hours." } },
-        touch = { m, x, _ -> mapOf("bar" to chosen(m, x).toDouble()) },
+        touch = { m, x, _, _ -> mapOf("bar" to chosen(m, x).toDouble()) },
     ) { m ->
         val room = (m.width - 48) / days.size
         val floor = m.height - 34
@@ -157,7 +157,7 @@ internal fun wave(): FakePicture {
 }
 
 /** Every colour, with its name, on its own and on a shape. */
-internal fun colours() = FakePicture("Every colour", tall = { 14 * 44f }) { m ->
+internal fun colours() = FakePicture("Every colour", tall = { Ink.entries.size * 44f }) { m ->
     Ink.entries.forEachIndexed { i, ink ->
         val y = 22 + 44f * i
         add(Disc(i, ink, 44f, y, 16f))

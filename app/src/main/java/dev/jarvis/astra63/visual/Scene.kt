@@ -47,6 +47,10 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     private var choice: Boolean? by mutableStateOf(playing)
     private var calm = false
     val playing get() = choice ?: !calm
+    val runs get() = picture?.moves == true && playing
+
+    /** Whether a finger has chosen something in the picture, other than with a slider. */
+    val pointed get() = values.keys.any { name -> picture?.sliders.orEmpty().none { it.name == name } }
 
     /** Whether any of it can be seen. */
     var onScreen by mutableStateOf(false)
@@ -85,7 +89,7 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
         this.picture = picture
         this.pen = pen
         this.width = width
-        height = picture.height(width)
+        height = picture.height(width, pen.textScale)
         // What follows reads the state that the canvas draws from, and must not compose anything again when it changes.
         if (old !== picture) Snapshot.withoutReadObservation {
             if (old != null) values = kept(values, old, picture)
@@ -106,8 +110,9 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     fun advance(to: Long, by: Long) {
         if (settling) {
             val marks = frame().marks
-            if (arrivals.waiting) arrivals.begin(marks, to)
-            glide.begin(marks, to)
+            // What is new keeps out of the way until the rest has nearly moved over.
+            val glides = glide.begin(marks, to)
+            if (arrivals.waiting) arrivals.begin(marks, if (glides) to + 220_000_000L else to)
         }
         // After a pause of any kind it goes on from where it was.
         seconds += min(by, 100_000_000L) / 1e9
@@ -150,14 +155,32 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     fun describe(): String = picture?.describe(values).orEmpty()
 
     /**
-     * Sentences that the picture says for different sliders and fingers. They show how much room to keep for them.
+     * @property sentences What the picture says for different sliders and fingers, to know how much room that needs.
      * Empty when it never says anything.
+     * @property needHint It answers a finger, but nothing in it shows that.
      */
-    fun sentences(): List<String> {
-        val picture = picture ?: return emptyList()
-        val ends = listOf<(Slider) -> Double>({ it.from }, { it.to }).map { end -> picture.sliders.associate { it.name to end(it) } }
-        val touched = (1..5).flatMap { across -> listOf(0.3f, 0.6f).map { down -> frame().touch(width * across / 6, height * down, true) } }
-        return (listOf(values) + (ends + touched).filter { it.isNotEmpty() }.map { values + it }).mapNotNull { picture.frame(moment(it)).readout }
+    class Answers(val sentences: List<String>, val needHint: Boolean)
+
+    /** Tries as many sliders and fingers as it can in [ms], the likeliest first. */
+    fun answers(ms: Long): Answers = Snapshot.withoutReadObservation {
+        val picture = picture!!
+        val until = System.nanoTime() + ms * 1_000_000
+        val said = LinkedHashSet<String>()
+        fun ask(changes: Map<String, Double>) {
+            if (System.nanoTime() < until) picture.frame(moment(values + changes)).readout?.let { said += it }
+        }
+        val frame = frame()
+        frame.readout?.let { said += it }
+        val fingers = (1..5).flatMap { x -> (1..5).map { y -> frame.touch(width * x / 6, height * y / 6, true) } }.filter { it.isNotEmpty() }.distinct()
+        fingers.firstOrNull()?.let { ask(it) }
+        if (picture.sliders.isNotEmpty()) for (end in listOf(Slider::from, Slider::to)) ask(picture.sliders.associate { it.name to end(it) })
+        fingers.drop(1).forEach { ask(it) }
+        fingers.firstOrNull()?.let { first ->
+            val held = picture.frame(moment(values + first))
+            // A half, a quarter, three quarters and so on, along a graph.
+            for (i in 1..31) ask(first + held.touch(width * (Integer.reverse(i) ushr 27) / 32, height / 2, false))
+        }
+        Answers(said.toList(), fingers.isNotEmpty() && frame.marks.none { it is Disc && it.handle })
     }
 
     private fun moment(values: Map<String, Double>, seconds: Double = this.seconds) =
