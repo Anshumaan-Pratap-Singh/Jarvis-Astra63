@@ -1,27 +1,75 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 22 December 2026 at 20:42.
+What is done and what is left. Updated on 22 December 2026 at 22:25.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
-## Now: 0.4.5
+## At a glance
 
-- [ ] A stray second curve that could stay on top of a graph when the words above it were long (fixed, being tested)
+| Part | State |
+| --- | --- |
+| Chat, models, voices, timers, memory, offline Wikipedia | Working, sent up to 0.4.5 |
+| Graphs and pictures | Working. Zoom, asymptotes and more ready-made pictures are left |
+| New look: Iris, Plato and Brahma | Prototype finished. Going into the app |
+| 0.4.6 features | Agreed. Four parts started, none finished |
 
-## Being made
+## New look: Iris, Plato and Brahma
 
-- [ ] About 200 more ready-made pictures, many for Probability 1, Analysis 1 and Sets and Numbers. The first attempt stopped without saving anything, so it starts again
+The owner chose three characters to replace the Thread look. He can switch between them.
+
+**The prototype**
+
+- [x] Iris: an eye of thousands of amber fibres round a glass lens
+- [x] Plato: 49,000 dots on his ancient portrait, with a jaw, lips, brows and eyelids that move
+- [x] Brahma: four realistic bearded faces in dots, with gold crowns and a sun halo. Heads only, without a body, arms or lotus
+- [x] Brahma's face, brows, moustache, beard, forehead marks and crown fitted to the owner's picture
+- [x] Resting, listening, thinking, searching and speaking for all three, and chanting for Brahma
+- [x] Brahma's four mouths follow the Hindu texts: only the face towards you talks, each recites its own Veda while he thinks, and all four chant in unison
+- [x] Plato and Brahma mouth each word: EE stretches the lips, OO rounds them, M, B and P close them, F and V tuck the lower lip, and the tongue lifts for L
+- [x] Teeth made one by one, with rounded edges
+
+**In the app**
+
+- [ ] The three characters in place of the Thread look, on the main screen
+- [ ] A switch between them that the app remembers
+- [ ] They listen, think, search and speak when Jarvis does
+- [ ] Their mouths follow the words that Jarvis is really saying
+- [ ] No Credits button. Plato's scan needs one line in the licences list, because its licence (CC BY 4.0) asks for it
+- [ ] Colours of the settings, chats and pictures follow the chosen character
+- [ ] Smooth on the owner's phone, and still when nothing happens
+
+## 0.4.6: agreed, not finished
+
+**Graphs and pictures**
+
+- [ ] Pinch to zoom a graph, and "zoom in", "zoom out" and "larger scale" by voice
+- [ ] Exact asymptotes, dashed, whenever there are any, and "it has no asymptotes" when there are none
+- [ ] Ignore stray words after a formula
+- [ ] A picture with every weather forecast
+- [ ] About 200 more ready-made pictures, many for Probability 1, Analysis 1 and Sets and Numbers (started, unfinished)
+
+**Everything else**
+
+- [ ] Exact sums and unit conversion (started, unfinished)
+- [ ] Faster opening: assistant gesture, widget, quick tile and shortcuts (started, unfinished)
+- [ ] Backup and restore of chats, memories and notes (started, unfinished)
+- [ ] Photos and files in a chat: PDF, text and Markdown (started, unfinished)
+- [ ] Linked notes, in the style of a Zettelkasten. A note is saved only when the owner says "note this", and linked only when he says yes (started, unfinished)
 
 ## Sent, waiting for the owner's verdict
 
+**0.4.5**
+
+- [ ] No stray second curve on top of a graph when the words above it are long
+
 **0.4.4**
 
-- [ ] No more crash on questions. The emulator drew three graphs, answered a question, spoke and switched voices
+- [x] No more crash on questions
 - [ ] Try the microphone again without sound effects when it hears only silence
 
 **0.4.3**
 
-- [ ] Graphs of arcsine, arctan, sinh and similar, drawn exactly however they are heard
+- [x] Graphs of arcsine and arcsinh are drawn exactly (seen on the phone in 0.4.4)
 - [ ] One short line with a picture, and an explanation only when asked
 - [ ] "Drew" and "drawer" count as "draw"
 - [ ] No empty promises: if a model says that it is drawing something, the app draws it. For timers, alarms, reminders and searches, the app asks "Shall I…?", and yes does it
@@ -42,6 +90,14 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 - [ ] "Yes, go ahead" draws the picture that Jarvis offered
 - [x] Bold text looks right on HyperOS
 - [ ] Speed report in Settings: a screenshot after a few replies
+
+## Questions for the owner
+
+- [ ] Is the lag gone?
+- [ ] Do Arthur, Clara, Iris or Theo pause?
+- [ ] A screenshot of the speed report in Settings
+- [ ] Was Bluetooth connected when Jarvis couldn't hear?
+- [ ] Should Jarvis suggest notes from chats, or save only what he is told to?
 
 ## After that
 
@@ -75,6 +131,8 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 - [x] Interactive pictures: graphs, diagrams and simulations
 - [x] Longer answers, of about five to eight sentences
 - [x] The crash after speaking, fixed in 0.4.0
+- [x] The crash on every question, fixed in 0.4.4
+- [x] Three designs shown and tried before the owner chose the three characters
 
 ## Known problems
 
@@ -86,6 +144,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | Models say that they have done things they can't do | The app puts it right in 0.4.3 |
 | Web search says that it has reached its limit | Backup searches in 0.4.2 |
 | Pictures without a formula, numbers or a ready-made version are often wrong | Waiting for the larger library |
+| A voice and a character are both called Iris | One of them needs another name |
 | The emulator can't test a spoken question | Its microphone gives no sound, so only the phone can show it |
 
 ## Test runs
