@@ -89,11 +89,13 @@ internal fun Prompt.again(reply: String, problems: List<String>): Prompt {
 
 /**
  * Knows when a picture is finished, for a model that does not stop by itself.
- * It ends at a closing code fence, and when the same lines come round again and again.
+ * It ends at a closing code fence, when the model starts to talk about what it drew, and when the same lines come
+ * round again and again.
  */
 class PictureEnd {
     private val line = StringBuilder()
     private val lines = ArrayList<String>()
+    private var drawn = false
     var finished = false
         private set
 
@@ -125,6 +127,11 @@ class PictureEnd {
         lines += if (whole.startsWith("say")) whole else colours.replace(whole, "")
         if (fence) return lines.size > 1 && lines.first().startsWith("```") || lines.count { it.startsWith("```") } > 1
         if (lines.size > MOST_LINES) return true
+        val command = findCommand(cleanLine(whole))?.command
+        if (command == null && readyMade(whole) == null) {
+            // "Wait, that's not right. Let me redo it" goes on for pages.
+            if (drawn && whole[0].isLetter() && whole.split(' ').size > 3) return true
+        } else if (command != Command.Say && command != Command.Title) drawn = true
         // The same one to four lines, three times over.
         return (1..4).any { size -> lines.size >= size * 3 && (0 until size * 2).all { lines[lines.size - 1 - it] == lines[lines.size - 1 - it - size] } }
     }
