@@ -107,7 +107,7 @@ jobs:
     if: inputs.emulator && github.ref != 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -146,6 +146,8 @@ jobs:
         run: .github/scripts/emulator-british.sh dev.jarvis.astra63.compare screenshots
       - name: Hold a conversation with two real models
         run: .github/scripts/emulator-chat.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
+      - name: Ask for pictures and change them
+        run: .github/scripts/emulator-picture.sh dev.jarvis.astra63.compare screenshots
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
