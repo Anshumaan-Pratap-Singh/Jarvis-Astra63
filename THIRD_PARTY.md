@@ -1,6 +1,6 @@
 # Third-party licences
 
-| Component used in Step 1 | Licence |
+| Component | Licence |
 | --- | --- |
 | AndroidX Activity, Lifecycle, Jetpack Compose and Material 3 | [Apache-2.0](https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt) |
 | Kotlin and kotlinx.coroutines | [Apache-2.0](https://github.com/JetBrains/kotlinx.coroutines/blob/master/LICENSE.txt) |
@@ -11,9 +11,21 @@
 | Qwen3 1.7B, LiteRT-LM conversion, downloaded separately | [Apache-2.0](https://huggingface.co/litert-community/Qwen3-1.7B/blob/3e71fdc616e563401dead2e0992fbf39c79390f6/README.md) |
 | LFM3 1.7B, LiteRT-LM conversion, downloaded separately | [LFM Open License v1.0](https://huggingface.co/litert-community/LFM3-1.7B-LiteRT/blob/b14a9e8a2b47554364a7b510fb7783590c83805e/LICENSE) |
 | Gson | [Apache-2.0](https://github.com/google/gson/blob/main/LICENSE) |
+| sherpa-onnx 2.0.4 | [Apache-2.0](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE) |
+| ONNX Runtime, inside the sherpa-onnx library | [MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) |
+| X-ASR streaming speech recognition, 480 ms int8, downloaded separately | [Apache-2.0](https://github.com/Gilgamesh-J/X-ASR/blob/838297cd47fed858e6cf72eaf5a52f948a3edd73/LICENSE). See the note below |
+| Silero VAD v6.3, downloaded separately | [MIT](https://github.com/snakers4/silero-vad/blob/v6.3/LICENSE) |
+| zstd-jni and the Zstandard library inside it | [BSD-2-Clause](https://github.com/luben/zstd-jni/blob/master/LICENSE) and [BSD-3-Clause](https://github.com/facebook/zstd/blob/dev/LICENSE) |
+| Wikipedia text packaged by [Kiwix](https://kiwix.org), an optional download | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Jarvis shows the article title, link and pack date with each answer |
 | Gradle Wrapper (build only) | [Apache-2.0](https://github.com/gradle/gradle/blob/v8.13.0/LICENSE) |
 | JUnit 4 and Hamcrest (test only) | [EPL-1.0](https://github.com/junit-team/junit4/blob/r4.13.2/LICENSE-junit.txt) and [BSD-3-Clause](https://hamcrest.org/JavaHamcrest/) |
 
 The LFM licence does not grant commercial use to organisations with annual revenue of US$10 million or more. Jarvis does not bundle the model: the phone downloads it from Hugging Face.
 
-Piper, sherpa-onnx, Silero, EmbeddingGemma and Kiwix are pending evaluation. Before choosing a Piper integration, verify the exact voice model's licence, the chosen build's linking and distribution terms for eSpeak NG (GPL-3.0-or-later), and the obligations for any bundled source or notices. Review the ZIM and Wikipedia content's terms and attribution before packaging or downloading a pack.
+**Speech recognition.** The model's author publishes it under Apache-2.0. The phone downloads the smaller int8 files from a Hugging Face mirror that carries no licence tag. Their SHA-256 hashes match the files in sherpa-onnx's own release, which were converted from the author's model.
+
+**eSpeak NG (GPL-3.0-or-later) is not included.** sherpa-onnx removed it in version 2.0.0. Jarvis speaks with the voice already installed on the phone, so it ships no voice of its own. [DECISIONS.md](docs/DECISIONS.md) explains why no Piper or Kokoro voice was chosen.
+
+**Wikipedia reader.** Jarvis reads the pack format with its own code. It contains no code from libzim, libkiwix or Xapian, which are GPL.
+
+**Brave Search** is an online service used only with the owner's own key.

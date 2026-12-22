@@ -1,5 +1,25 @@
 # Decisions
 
+## Features before the redesign (v0.3.0)
+
+On 22 December 2026 the owner asked for every feature first and the redesign later, and allowed changes to `main` once the checks pass. The choices below were made while he slept. He can reverse any of them.
+
+**Switching models in the chat.** One model is loaded at a time, because two would not fit in memory with the rest of the phone. The chat and memories live outside the model, so the next model continues the same conversation. Gemma 4 E2B is the default: it reached the first sentence soonest on the owner's phone. Drafting is on only for E4B, the only model it helped.
+
+**One outcome per request.** `Assistant` runs memory commands, then phone commands, then retrieval, then the model, each with a time limit. A part that ignores its limit is abandoned, so it cannot hold up the reply. If the voice fails, the text stays and a tone plays. Replies stop at 512 tokens.
+
+**Speech recognition: X-ASR 480 ms with Silero VAD, through sherpa-onnx 2.0.4.** It made the fewest errors on short British commands of the five models tested, streams, and has a permissive licence. [THIRD_PARTY.md](../THIRD_PARTY.md) records its licence chain. The library comes from the project's GitHub release, because it is not on Maven Central, and the build checks its SHA-256. Versions before 2.0.0 contained GPL code from eSpeak NG.
+
+**Voice: the phone's own offline voice.** This is the brief's fallback for Piper. The nearest Piper voice silently skips any word missing from its dictionary, so names would vanish. Alan was trained from recordings licensed for research only. Kokoro is slower than speech on mid-range phones. A better voice can replace this one behind the `Voice` interface.
+
+**Listening pauses while Jarvis thinks or speaks.** Echo cancelling is unproven on this phone, so this is the brief's fallback. Tapping **Stop** interrupts. The microphone starts off, and the choice is remembered.
+
+**Alarms use `setAlarmClock` and ring before the phone is unlocked after a restart.** The wording stays in storage that opens only with the owner's lock, so a locked phone rings without showing it. Unanswered alerts stop after 10 minutes and are reported as missed. Jarvis refuses repeating alarms and edits to an existing alarm, instead of pretending.
+
+**Wikipedia packs are read by Jarvis's own code**, because the usual reader libraries are GPL. Kiwix replaces its packs every few months, so the app reads the size and SHA-256 from Kiwix at download time and refuses a file that does not match. The whole-article pack is now about 3.2 GB, not the 2 GB in the brief.
+
+**Web search is off by default** and needs the owner's own Brave key, which the Android Keystore encrypts. The search is sent in the request body, not the address. Results reach only the model's prompt, marked as untrusted, and never the actions or memory.
+
 ## Four switchable models (v0.1.2)
 
 On 22 December 2026 the owner asked for quick replies and four models to switch between. All four run on the pinned LiteRT-LM 0.21.0, need no account to download and are pinned by revision, size and SHA-256.
@@ -37,4 +57,4 @@ Using the SHA-256-verified model on Linux, LiteRT-LM JVM 0.16.1 failed to initia
 
 ## Data and networking
 
-The explicit model download uses HTTPS and a resumable partial file in the private, no-backup directory. It verifies the complete file before publishing it to the runtime. The benchmark uses an embedded synthetic prompt and exports measurements without prompt text, output text, identifiers or timestamps. The manifest disables backup and applies explicit extraction exclusions on Android 12 and newer. The Step 1 build has no microphone permission.
+The explicit model download uses HTTPS and a resumable partial file in the private, no-backup directory. It verifies the complete file before publishing it to the runtime. The benchmark uses an embedded synthetic prompt and exports measurements without prompt text, output text, identifiers or timestamps. The manifest disables backup and applies explicit extraction exclusions on Android 12 and newer. The microphone permission arrived with v0.3.0.

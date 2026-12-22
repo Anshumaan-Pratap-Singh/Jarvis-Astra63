@@ -1,46 +1,68 @@
 # Jarvis
 
-Jarvis is an Android project for a private, offline voice assistant. The current builds download local language models and measure them on the phone. Voice, conversation memory, phone actions and web search are later milestones.
+Jarvis is a private voice assistant for Android. The language model, speech recognition, voice and memory all run on the phone. It answers questions, sets timers, alarms and reminders, remembers what you tell it, and controls the torch, volume and media.
 
-## Install the diagnostic APK
+This is a development build for one owner. The screens are plain on purpose: a redesign comes after the features are proven on the phone. [PLANS.md](PLANS.md) says exactly what has been tested, and where.
 
-[Download Jarvis v0.1.1 for Android](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/releases/download/v0.1.1/Jarvis-Astra63-debug.apk) · [Release notes and checksum](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/releases/tag/v0.1.1)
+| Chat | Settings |
+| --- | --- |
+| ![A spoken question answered offline](docs/images/chat.png) | ![Speech recognition and Wikipedia downloads](docs/images/settings.png) |
 
-Use an arm64 Android 10 or newer phone. Open the debug APK on the phone and allow installation from the app you opened it with if Android asks. Installation has no account setup. The APK is a development build signed with a debug certificate, so an APK signed with a different key cannot update it in place.
+Screenshots are from an Android emulator, not a phone.
 
-Already installed v0.1.0? Open the new APK and select **Update**. Keep the app installed and leave its data intact to reuse the verified 3.49 GB E4B download.
+## Install
 
-## Compare models with Jarvis Test (v0.1.2)
+You need an arm64 phone with Android 10 or newer, about 12 GB of memory for the larger models, and Wi-Fi for the first downloads.
 
-Jarvis Test is a separate app, so an installed Jarvis and its model stay untouched. It needs about 9 GB of free space for all four models: Gemma 4 E2B, LFM3 1.7B, Qwen3 1.7B and Gemma 4 E4B.
+1. Open the APK on the phone. Allow installation from the app you opened it with, if Android asks.
+2. Open **Models** and download one. Start with Gemma 4 E2B (2.48 GB). Downloads can be paused and resumed, and each file is checked before use.
+3. Go to the chat and type a message. The first load of a model can take a few minutes. Later loads are faster.
+4. To talk, open **Menu**, then **Settings**, and download speech recognition (171 MB). Back in the chat, tap **Talk** and allow the microphone.
+5. In **Settings**, allow notifications so that alarms can ring. On a Xiaomi phone, follow the extra battery and autostart steps too.
 
-1. On Wi-Fi, tap **Download all missing**, or pick one model and download it. Keep Jarvis Test on screen. Downloads can be paused and resumed.
-2. Turn on aeroplane mode, close other apps and tap **Compare downloaded models**. The first load of each model can take a few minutes.
-3. Read the sample replies, then tap **Save benchmark JSON** and share the file. If the app closes, test one model at a time and report which one closed it.
+Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/releases/tag/v0.1.1). Each keeps its own downloads.
 
-**First sentence** is the delay before a voice could start speaking. The JSON holds measurements only, without prompts or replies.
+## Use
 
-## Benchmark the Redmi with v0.1.1
+- **Switch model in the chat.** Tap the model's name at the top. Every model sees the same conversation and the same memories.
+- **Talk or type.** Jarvis listens only while the chat is on screen. It stops listening while it thinks or speaks, so tap **Stop** to interrupt.
+- **Commands** work without waiting for the language model: "set a timer for ten minutes", "remind me to call Mum at six", "what alarms do I have?", "torch on", "volume 40 per cent", "open Spotify".
+- **Memory:** "remember that my sister is called Priya", "what do you know about me?", "forget my old address", "don't save this". **Settings** has a screen to search, edit, export and delete memories.
+- **Offline Wikipedia** is optional: about 283 MB for introductions, or about 3.2 GB for whole articles.
+- **Web search** is off until you add your own Brave Search key.
 
-1. If Jarvis shows **Installed on this phone**, skip to step 2. Otherwise, download Gemma 4 E4B (3.49 GB) over Wi-Fi. If the connection drops, open Jarvis again and tap **Resume download**. Wait until the checksum check finishes.
-2. Enable aeroplane mode and turn Wi-Fi off. Tap **Run quick test**. Tap **Save benchmark JSON** even if the test reports an error. If it fails, share this report and skip the longer test.
-3. For the longer test, start with a cool phone, unplug it and close other apps. Keep Jarvis visible and run the **15-minute test**. Save that JSON separately. The test repeats a fixed request and stops early if Android reports severe heat.
-4. Send both JSON files and mention whether either run showed an error, paused, or closed the app. If Android killed Jarvis, report that even if there is no JSON.
+## Privacy
 
-The report uses a fixed synthetic prompt and runtime counters. It records backend, load time, prefill and decode rates where available, time to first token, sampled process memory and Android thermal status. Version 0.1.1 only advises cooling when Android reports severe thermal stress or above (level 3–6). A failed run records the stage and a predefined reason where available. Speech metrics remain unavailable until the voice loop is implemented. The sustained test measures repeated generation with fresh contexts. A real 15-minute conversation is a separate check for the voice milestone.
+- Chats, memories and speech are processed on the phone. There is no account and no analytics.
+- Jarvis connects to the internet only to download files you ask for (from Hugging Face, GitHub and Kiwix) and to search the web if you turned that on.
+- A web search sends only the words of the question, after removing emails, long numbers, postcodes, street addresses and "my …" phrases. It cannot recognise a friend's name, so take care what you ask it to search for.
+- Audio is never stored. The microphone closes when you leave the chat.
+- Chats and memories are left out of Android's backup. Deleting the app deletes them, so export your memories first if you want to keep them.
+- Text from Wikipedia and the web can never trigger an action or become a memory.
+- Reminders appear in full over the lock screen when they ring.
+
+## Limits
+
+- Small models make mistakes. Check anything that matters.
+- Jarvis cannot make calls, send messages, pay for anything or delete files.
+- It cannot set repeating alarms, change an existing alarm, or choose music.
+- Speech recognition and commands are for British English. A television in the room will be transcribed.
+- Follow-up questions such as "how old is he?" don't search Wikipedia.
+- HyperOS can stop alarms after a restart if autostart is off. Jarvis cannot detect that.
+- The torch goes off if Android closes Jarvis.
+
+## Measure the models
+
+**Models** has a comparison of every downloaded model and a 15-minute test. **Save benchmark JSON** writes measurements only, without prompts or replies.
 
 ## Build
 
-Install JDK 21 and Android SDK Platform 36 with Build Tools 36.0.0, and run the checks below.
+Install JDK 21 and Android SDK Platform 36 with Build Tools 36.0.0.
 
 ```sh
 ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-The installable debug package is `app/build/outputs/apk/debug/app-debug.apk`.
+Add `-PsideBySide` to build Jarvis Test. The APK is `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Privacy
-
-The first build connects to Hugging Face when you request a model download. The benchmark runs on the phone and has no analytics. Model files are kept in private storage, and Android backup is disabled. Export creates a benchmark report only at the location you choose.
-
-See [the brief](docs/SPEC.md), [technical decisions](docs/DECISIONS.md), [licences](THIRD_PARTY.md) and [delivery status](PLANS.md).
+See [the brief](docs/SPEC.md), [technical decisions](docs/DECISIONS.md), [licences](THIRD_PARTY.md), [delivery status](PLANS.md) and [the desktop plan](docs/DESKTOP_PLAN.md).
