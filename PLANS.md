@@ -1,15 +1,8 @@
 # Jarvis delivery plan
 
-On 22 December 2026 the owner asked for every feature first and the redesign later. The public [brief](docs/SPEC.md) omits the owner's personal background. The original is preserved privately.
+The public [brief](docs/SPEC.md) omits the owner's personal background. The original is preserved privately.
 
-| Step | State |
-| --- | --- |
-| 1. Foundation: downloads, benchmark, CI | Done. Measured on the owner's phone |
-| 2. Voice loop | Built. Not yet tried on the phone |
-| 3. Main design | Postponed by the owner. The screens are plain on purpose |
-| 4. Memory and offline Wikipedia | Built. Memory misses one target, see below. Not yet tried on the phone |
-| 5. Actions and web search | Built. Not yet tried on the phone |
-| 6. Release | README, licences and [desktop plan](docs/DESKTOP_PLAN.md) written. Accessibility review, real-phone checks and release remain |
+[TRACKER.md](TRACKER.md) lists what is done and what is left. This file holds the measurements and the test evidence.
 
 ## Targets from the brief
 

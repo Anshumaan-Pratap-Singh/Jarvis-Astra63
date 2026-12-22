@@ -1,11 +1,11 @@
 # Jarvis Android
 
-- Read [docs/SPEC.md](docs/SPEC.md), [docs/DECISIONS.md](docs/DECISIONS.md) and [PLANS.md](PLANS.md) before starting work. The owner has since chosen four switchable models (`ModelCatalogue.kt`). Only the owner can add, remove or replace a model, or choose the default for the voice loop.
+- Read [docs/SPEC.md](docs/SPEC.md), [docs/DECISIONS.md](docs/DECISIONS.md) and [PLANS.md](PLANS.md) before starting work. [TRACKER.md](TRACKER.md) lists what is done and what is left: the owner asked for it, so update it with every build and every result from the phone. The owner has since chosen four switchable models (`ModelCatalogue.kt`). Only the owner can add, remove or replace a model, or choose the default for the voice loop.
 - Use JDK 21 and Android SDK 36. Run `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`. Add `-PsideBySide` to build Jarvis Test, a separate app that leaves an installed Jarvis alone.
 - `core/` is platform-independent Kotlin. `app/` contains Android, Compose and device adapters. Keep Android imports out of `core/`.
 - All inference, speech, voice and embeddings stay local. Disable backup. Record only when Jarvis is visible and unlocked. Never retain raw audio.
 - Each accepted request has one terminal outcome with text and voice or the fallback tone. Bound memory retrieval and never ingest facts from assistant or retrieved content.
 - Scan the complete Git commits before every push. Never commit secrets, model files, private data, audio, databases or transcripts. Label phone and emulator evidence separately.
 - For a local diagnostic APK, create a draft release and temporarily tag its scanned Git blob as `apk-stage/vX.Y.Z`. Run `attach-apk.yml` on main with the draft tag and local SHA-256. Check both assets before publishing and remove the temporary tag.
-- On 22 December 2026 the owner asked for every feature before the redesign. Do not wait for design approval before Steps 4 to 6. Keep screens plain and usable until the owner starts the redesign.
+- On 22 December 2026 the owner chose the Thread design (`app/src/main/java/dev/jarvis/astra63/look`). New screens follow it.
 - `Contracts.kt` in `core/` defines the seams between parts. Change it only together with every implementation.
