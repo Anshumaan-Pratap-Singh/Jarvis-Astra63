@@ -20,7 +20,7 @@ wait_for 'text="Settings"'
 tap 'Settings'
 scroll_to 'Hear the voice'
 tap 'Hear the voice'
-wait_for 'text="Using your phone’s British voice, en-gb-test-male\."' 30
+wait_for 'text="Using your phone’s voice, en-gb-test-male\.' 30
 sleep 14
 adb logcat -d -v time -s TestVoice:I JarvisVoice:W | tee "$out/voice-test.txt"
 if grep -q 'The voice stopped' "$out/voice-test.txt"; then echo "The voice failed." >&2; shot failure; exit 1; fi

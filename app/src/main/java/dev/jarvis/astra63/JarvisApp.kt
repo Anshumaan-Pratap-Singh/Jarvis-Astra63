@@ -12,11 +12,14 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.memory.MeaningModel
+import dev.jarvis.astra63.core.speaking.BritishSpeaker
+import dev.jarvis.astra63.core.speaking.BritishVoiceModel
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.memory.GemmaEmbedder
 import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.speaking.JarvisVoice
+import dev.jarvis.astra63.speaking.VoiceChoice
 import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -44,7 +47,10 @@ internal class Parts(private val app: Application) {
     val history = HistoryFile(File(app.noBackupFilesDir, "chat/history.json"))
     val brain = LiteRtBrain(app)
     val settings: SharedPreferences = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    val voice = JarvisVoice(app) { settings.getFloat(SPEED, DEFAULT_SPEED) }
+    val voiceDownload = ModelDownload(File(app.noBackupFilesDir, "models"), BritishVoiceModel)
+    val voice = JarvisVoice(app) {
+        VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voiceDownload.installed(), BritishSpeaker.named(settings.getString(SPEAKER, null)))
+    }
     val knowledge = AndroidKnowledge(app)
     val memory = openMemory(app, history::forget)
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
@@ -101,6 +107,7 @@ internal class Parts(private val app: Application) {
 
     companion object {
         const val SPEED = "voice_speed"
+        const val SPEAKER = "voice_speaker"
 
         /** The owner found the phone's own speed too slow. */
         const val DEFAULT_SPEED = 1.15f

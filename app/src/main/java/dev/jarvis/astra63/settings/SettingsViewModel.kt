@@ -10,7 +10,7 @@ import dev.jarvis.astra63.core.DownloadFailure
 import dev.jarvis.astra63.core.DownloadProgress
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.knowledge.PackOffer
-import dev.jarvis.astra63.core.speaking.PhoneVoice
+import dev.jarvis.astra63.core.speaking.BritishSpeaker
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -35,8 +35,11 @@ internal data class SettingsState(
     val meaningBytes: Long? = null,
     val silenceMs: Int = ChatViewModel.DEFAULT_SILENCE_MS,
     val speed: Float = Parts.DEFAULT_SPEED,
-    /** The voice in use, or null until it has been checked. */
-    val voice: PhoneVoice? = null,
+    /** Describes the voice in use once it has been heard. */
+    val voice: String? = null,
+    val speaker: BritishSpeaker = BritishSpeaker.George,
+    val ownVoice: Boolean = false,
+    val voiceBytes: Long? = null,
     val webSearch: Boolean = false,
     val hasKey: Boolean = false,
     val busy: Boolean = false,
@@ -53,6 +56,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         SettingsState(
             webSearch = web.enabled, hasKey = web.hasKey,
             speed = saved.getFloat(Parts.SPEED, Parts.DEFAULT_SPEED),
+            speaker = BritishSpeaker.named(saved.getString(Parts.SPEAKER, null)),
             silenceMs = saved.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS),
         )
     )
@@ -67,8 +71,9 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val (pack, unfinished) = withContext(Dispatchers.IO) { packs.installed() to packs.unfinished() }
         val hearing = parts.hearing.installed() != null
         val meaning = parts.meaningDownload.installed() != null
+        val ownVoice = parts.voiceDownload.installed() != null
         current.update {
-            it.copy(pack = pack, unfinished = unfinished, hearing = hearing, meaning = meaning, webSearch = web.enabled, hasKey = web.hasKey)
+            it.copy(pack = pack, unfinished = unfinished, hearing = hearing, meaning = meaning, ownVoice = ownVoice, webSearch = web.enabled, hasKey = web.hasKey)
         }
     }
 
@@ -106,9 +111,35 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         current.update { it.copy(speed = speed) }
     }
 
+    fun setSpeaker(speaker: BritishSpeaker) {
+        saved.edit().putString(Parts.SPEAKER, speaker.name).apply()
+        current.update { it.copy(speaker = speaker) }
+    }
+
+    fun installVoice() = work("Downloading the British voice…") {
+        current.update { it.copy(voiceBytes = parts.voiceDownload.downloadedBytes()) }
+        parts.voiceDownload.fetch { progress ->
+            if (progress is DownloadProgress.Transferring) current.update { it.copy(voiceBytes = progress.bytes) }
+        }
+        "The British voice is ready. Tap Hear the voice. The first time takes a few seconds."
+    }
+
+    fun removeVoice() = work("Removing the British voice…") {
+        parts.voice.close()
+        parts.voiceDownload.delete()
+        current.update { it.copy(voice = null) }
+        "Jarvis now uses your phone’s voice."
+    }
+
     fun tryVoice() = work("Speaking…") {
+        parts.voice.ownVoiceFailed = false
         val voice = parts.voice.prepare()
-        current.update { it.copy(voice = voice) }
+        val advice = when {
+            parts.voice.ownVoiceFailed -> " Jarvis’s own voice couldn’t start on this phone."
+            !voice.british -> " Download the British voice for a better one."
+            else -> ""
+        }
+        current.update { it.copy(voice = "Using ${voice.name}.$advice") }
         // The words arrive about as fast as a model writes them.
         parts.voice.speak(flow {
             for (word in "Hello, this is how I sound. I start speaking after the first few words, and carry on while the rest is written.".split(" ")) {
@@ -186,7 +217,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 message = "The connection failed. Check it, then try again."
             } finally {
                 val shown = message
-                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, meaningBytes = null, message = shown) }
+                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, meaningBytes = null, voiceBytes = null, message = shown) }
                 viewModelScope.launch { refresh() }
             }
         }

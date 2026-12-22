@@ -43,10 +43,11 @@ jobs:
         run: |
           # A limited address is usually free again within a few minutes.
           for wait in 60 180 300; do
-            ./gradlew --no-daemon $VARIANT :app:dependencies > /dev/null 2> fetch.log && break
+            ./gradlew --no-daemon $VARIANT :app:dependencies > dependencies.log 2> fetch.log && break
             grep -q '429' fetch.log || break
             sleep "$wait"
           done
+          grep -m 6 'mediapipe' dependencies.log || true
           ./gradlew --no-daemon $VARIANT :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - name: Verify and fingerprint the APK
         run: |

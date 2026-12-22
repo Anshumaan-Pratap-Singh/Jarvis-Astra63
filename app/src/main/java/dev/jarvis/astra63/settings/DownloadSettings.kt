@@ -1,11 +1,14 @@
 package dev.jarvis.astra63.settings
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -32,6 +35,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.memory.MeaningModel
+import dev.jarvis.astra63.core.speaking.BritishSpeaker
+import dev.jarvis.astra63.core.speaking.BritishVoiceModel
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -85,12 +90,28 @@ private fun VoiceSettings(state: SettingsState, settings: SettingsViewModel) {
     Text("Speaking speed: ${String.format(Locale.UK, "%.2f", state.speed)} times normal")
     Slider(state.speed, { settings.setSpeed((it * 20).roundToInt() / 20f) }, valueRange = 0.8f..1.6f, steps = 15)
     OutlinedButton(settings::tryVoice, enabled = !state.busy) { Text("Hear the voice") }
-    state.voice?.let { voice ->
-        Text(
-            if (voice.british) "Using your phone’s British voice, ${voice.name}."
-            else "Using ${voice.name}. For a British voice, add English (United Kingdom) in your phone’s text-to-speech settings.",
-            color = quiet,
-        )
+    state.voice?.let { Text(it, color = quiet) }
+    val bytes = state.voiceBytes
+    when {
+        bytes != null -> {
+            LinearProgressIndicator({ (bytes.toDouble() / BritishVoiceModel.bytes).toFloat() }, Modifier.fillMaxWidth())
+            OutlinedButton(settings::cancel) { Text("Pause download") }
+        }
+        state.ownVoice -> {
+            Text("Choose who speaks, then hear them.", color = quiet)
+            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                for (speaker in BritishSpeaker.entries) {
+                    FilterChip(speaker == state.speaker, { settings.setSpeaker(speaker) }, { Text(speaker.name) }, enabled = !state.busy)
+                }
+            }
+            TextButton(settings::removeVoice, enabled = !state.busy) { Text("Remove the British voice") }
+        }
+        else -> {
+            Text("Give Jarvis a natural British man’s voice. It runs on this phone and works offline.", color = quiet)
+            Button(settings::installVoice, enabled = !state.busy) {
+                Text("Download the British voice (${BritishVoiceModel.bytes / 1_000_000} MB)")
+            }
+        }
     }
 }
 

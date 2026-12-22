@@ -5,14 +5,12 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
-import android.speech.tts.TextToSpeech
 import android.util.Log
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Voice
+import dev.jarvis.astra63.core.speaking.BritishSpeaker
 import dev.jarvis.astra63.core.speaking.Narrator
-import dev.jarvis.astra63.core.speaking.PhoneVoice
 import dev.jarvis.astra63.core.speaking.SpeechEngine
-import dev.jarvis.astra63.core.speaking.chooseVoice
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -26,16 +24,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import android.speech.tts.Voice as AndroidVoice
 
-/**
- * Speaks with a voice that is already on the phone, and never with one that needs a network.
- *
- * @param speed How fast to talk, where 1 is the voice's own speed.
- */
-class JarvisVoice(context: Context, private val speed: () -> Float = { 1f }) : Voice, AutoCloseable {
-    private class Connection(val tts: TextToSpeech, val voice: AndroidVoice, val description: PhoneVoice, val engine: SpeechEngine)
+/** A speech engine that is loaded and ready. Closing it frees its memory. */
+internal interface Talker : SpeechEngine, AutoCloseable {
+    val name: String
+    val british: Boolean
+
+    /** Whether it still works and matches the settings. A null [speaker] means the phone's own voice. */
+    fun suits(speaker: BritishSpeaker?, speed: Float): Boolean
+}
+
+/** What the owner chose: how fast to talk, and the downloaded model with its speaker, if there is one. */
+internal class VoiceChoice(val speed: Float, val model: File?, val speaker: BritishSpeaker)
+
+/** Reads replies aloud with Jarvis's own British voice if it is downloaded, or else with the phone's offline voice. */
+internal class JarvisVoice(context: Context, private val choice: suspend () -> VoiceChoice) : Voice, AutoCloseable {
 
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
@@ -45,22 +48,23 @@ class JarvisVoice(context: Context, private val speed: () -> Float = { 1f }) : V
     /** Loudness from 0 to 1 while Jarvis speaks, about 25 times a second, and otherwise 0. */
     val level = loudness.asStateFlow()
 
-    @Volatile private var connection: Connection? = null
+    @Volatile private var talker: Talker? = null
+
+    /** Jarvis's own voice didn't start, so use the phone's until the app restarts or the owner tries again. */
+    @Volatile var ownVoiceFailed = false
 
     /** Ends the reply in progress with a reason. */
     @Volatile private var interrupt: ((String) -> Unit)? = null
 
     /**
-     * Starts the speech engine ahead of the first reply, because that can take a second or more.
-     * Returns the voice in use, so that the app can suggest installing a British one.
+     * Starts the speech engine ahead of the first reply, because that can take a few seconds.
+     * Returns the voice in use, so that the app can suggest a British one.
      */
-    suspend fun prepare(): PhoneVoice = turn.withLock { connect().description }
+    suspend fun prepare(): Talker = turn.withLock { connect() }
 
     override suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit) = turn.withLock {
         try {
-            val now = connect()
-            now.tts.setSpeechRate(speed())
-            say(now.engine, text, onSpoken)
+            say(connect(), text, onSpoken)
         } catch (error: PartFailure) {
             // These failures never contain what was said.
             Log.w("JarvisVoice", "The voice stopped", error)
@@ -92,9 +96,9 @@ class JarvisVoice(context: Context, private val speed: () -> Float = { 1f }) : V
     /** Frees the speech engine and ends any reply in progress. The next reply starts the engine again. */
     override fun close() {
         interrupt?.invoke("Jarvis stopped speaking.")
-        val old = connection
-        connection = null
-        old?.tts?.shutdown()
+        val old = talker
+        talker = null
+        old?.close()
     }
 
     private suspend fun say(engine: SpeechEngine, text: Flow<String>, onSpoken: (Int) -> Unit) = coroutineScope {
@@ -112,37 +116,27 @@ class JarvisVoice(context: Context, private val speed: () -> Float = { 1f }) : V
         }
     }
 
-    private suspend fun connect(): Connection {
-        // Setting the voice again also shows whether the engine is still there.
-        connection?.let { if (it.tts.setVoice(it.voice) == TextToSpeech.SUCCESS) return it }
+    private suspend fun connect(): Talker = withContext(Dispatchers.IO) {
+        val choice = choice()
+        val speaker = choice.speaker.takeIf { choice.model != null && !ownVoiceFailed }
+        talker?.let { if (it.suits(speaker, choice.speed)) return@withContext it }
         close()
-        return withContext(Dispatchers.IO) {
-            val started = CompletableDeferred<Int>()
-            val tts = TextToSpeech(appContext) { started.complete(it) }
-            try {
-                val status = withTimeoutOrNull(START_LIMIT_MS) { started.await() }
-                if (status != TextToSpeech.SUCCESS) throw PartFailure(NO_ENGINE)
-                val voices = tts.voices.orEmpty().associateBy(::describe)
-                val description = chooseVoice(voices.keys) ?: throw PartFailure(NO_VOICE)
-                val voice = voices.getValue(description)
-                val engine = AndroidSpeech(tts, File(appContext.cacheDir, "speech/piece.wav"))
-                if (tts.setVoice(voice) != TextToSpeech.SUCCESS || !engine.listening) throw PartFailure(NO_ENGINE)
-                Connection(tts, voice, description, engine).also { connection = it }
-            } catch (error: Throwable) {
-                tts.shutdown()
-                throw error
-            }
-        }
+        val own = if (speaker != null && choice.model != null) startOwnVoice(choice.model, speaker, choice.speed) else null
+        (own ?: PhoneTalker.start(appContext, choice.speed)).also { talker = it }
     }
 
-    private fun describe(voice: AndroidVoice) = PhoneVoice(
-        name = voice.name,
-        language = voice.locale.language,
-        country = voice.locale.country,
-        quality = voice.quality,
-        needsNetwork = voice.isNetworkConnectionRequired,
-        installed = TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in voice.features.orEmpty(),
-    )
+    private fun startOwnVoice(model: File, speaker: BritishSpeaker, speed: Float): Talker? = try {
+        BritishTalker(model, File(appContext.cacheDir, "voice"), speaker, speed)
+    } catch (error: Exception) {
+        Log.w("JarvisVoice", "The British voice didn't start", error)
+        ownVoiceFailed = true
+        null
+    } catch (error: LinkageError) {
+        // The engine only supports 64-bit ARM phones.
+        Log.w("JarvisVoice", "The British voice didn't start", error)
+        ownVoiceFailed = true
+        null
+    }
 
     private fun audioFocus(onLost: () -> Unit) =
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
@@ -153,14 +147,10 @@ class JarvisVoice(context: Context, private val speed: () -> Float = { 1f }) : V
             .build()
 
     private companion object {
-        const val START_LIMIT_MS = 10_000L
         const val TONE_MS = 400
         const val TONE_VOLUME = 70
         const val BLUETOOTH_DELAY_MS = 300L
 
-        const val NO_ENGINE = "Your phone’s speech engine didn’t start. The reply is on your screen."
-        const val NO_VOICE = "There’s no offline English voice on your phone. Add English (United Kingdom) in " +
-            "your phone’s text-to-speech settings."
         const val SOUND_IN_USE = "Another app is using the sound. The reply is on your screen."
 
         val SPEECH: AudioAttributes = AudioAttributes.Builder()
