@@ -45,6 +45,8 @@ internal data class SettingsState(
     /** Describes the voice in use once it has been heard. */
     val voice: String? = null,
     val speaker: Speaker = Speaker.Jarvis,
+    /** Each character speaks with a voice of its own, instead of [speaker]. */
+    val ownVoices: Boolean = true,
     /** The four extra voices are downloaded. */
     val moreVoices: Boolean = false,
     val voiceBytes: Long? = null,
@@ -66,6 +68,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         SettingsState(
             webSearch = web.enabled, hasKey = web.hasKey,
             speed = saved.getFloat(Parts.SPEED, Parts.DEFAULT_SPEED),
+            ownVoices = saved.getBoolean(Parts.OWN_VOICES, true),
             speaker = Speaker.named(saved.getString(Parts.SPEAKER, null)),
             silenceMs = saved.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS),
         )
@@ -100,6 +103,9 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.hearing.download { progress ->
             if (progress is DownloadProgress.Transferring) current.update { it.copy(hearingBytes = progress.bytes) }
         }
+        // One hearing alone makes about twice as many mistakes, so both come together. The first already works meanwhile.
+        current.update { it.copy(hearing = true, hearingBytes = null) }
+        downloadSharpHearing()
         "Jarvis can listen now. Tap Talk in the chat."
     }
 
@@ -111,13 +117,17 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun installSharpHearing() = work("Downloading sharper hearing…") {
+        downloadSharpHearing()
+        "Jarvis now checks every sentence you say. The first one takes a few seconds longer."
+    }
+
+    private suspend fun downloadSharpHearing() {
         current.update { it.copy(sharpBytes = parts.secondHearing.downloadedBytes()) }
         parts.secondHearing.download { progress ->
             if (progress is DownloadProgress.Transferring) current.update { it.copy(sharpBytes = progress.bytes) }
         }
         // It loads with the rest the next time Jarvis listens.
         parts.closeEars()
-        "Jarvis now checks every sentence you say. The first one takes a few seconds longer."
     }
 
     fun removeSharpHearing() = work("Removing sharper hearing…") {
@@ -156,12 +166,22 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun installVoices() = work("Downloading four more voices…") {
+    /** Gives each character a voice of its own, or one voice to all of them, and lets the owner hear it. */
+    fun setOwnVoices(own: Boolean) {
+        saved.edit().putBoolean(Parts.OWN_VOICES, own).apply()
+        current.update { it.copy(ownVoices = own) }
+        viewModelScope.launch {
+            if (trying) job?.cancelAndJoin()
+            tryVoice()
+        }
+    }
+
+    fun installVoices() = work("Downloading the characters’ voices…") {
         current.update { it.copy(voiceBytes = parts.voices.downloadedBytes()) }
         parts.voices.download { progress ->
             if (progress is DownloadProgress.Transferring) current.update { it.copy(voiceBytes = progress.bytes) }
         }
-        "Four more voices are ready. Tap a name to hear it."
+        "Iris, Plato and Brahma have their own voices now."
     }
 
     fun removeVoices() = work("Removing the extra voices…") {

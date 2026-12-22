@@ -46,9 +46,11 @@ class SherpaEars(
 
     override suspend fun listen(silenceMs: Int, onEvent: (HearingEvent) -> Unit) = withEngine { engine ->
         try {
+            // Recognisers learned from untouched sound, and a phone's own clean-up blurs words. Jarvis doesn't listen while
+            // it speaks, so there is no echo to remove either.
             hear(engine, silenceMs, effects = true, onEvent)
         } catch (failure: PartFailure) {
-            // The effects may be what leaves nothing but silence, so try once without them before giving up.
+            // A phone may give only silence one way and not the other, so try once with its effects before giving up.
             if (failure.message != MicrophoneWatch.NOTHING) throw failure
             hear(engine, silenceMs, effects = false, onEvent)
         }

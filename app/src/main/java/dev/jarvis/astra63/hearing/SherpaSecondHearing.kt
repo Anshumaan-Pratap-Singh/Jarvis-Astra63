@@ -4,6 +4,7 @@ import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
+import dev.jarvis.astra63.core.hearing.Loudness
 import dev.jarvis.astra63.core.hearing.SAMPLE_RATE
 import dev.jarvis.astra63.core.hearing.SecondHearing
 import dev.jarvis.astra63.core.hearing.SecondHearingFiles
@@ -30,7 +31,7 @@ internal class SherpaSecondHearing(files: SecondHearingFiles) : SecondHearing, A
         val stream = recogniser.createStream()
         try {
             // It misses first and last words that touch the edge of the sound.
-            stream.acceptWaveform(FloatArray(SAMPLE_RATE / 2) + samples + FloatArray(SAMPLE_RATE / 4), SAMPLE_RATE)
+            stream.acceptWaveform(FloatArray(SAMPLE_RATE / 2) + Loudness.even(samples) + FloatArray(SAMPLE_RATE / 4), SAMPLE_RATE)
             recogniser.decode(stream)
             return recogniser.getResult(stream).text
         } finally {

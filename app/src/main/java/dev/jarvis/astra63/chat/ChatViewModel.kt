@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import dev.jarvis.astra63.core.speaking.allFourSpeak
+import dev.jarvis.astra63.look.Persona
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -100,6 +102,10 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(installed = installed, chosen = chosen, canHear = parts.hearing.installed() != null, visible = true)
         }
         if (chosen != null) load(chosen)
+        if (current.value.canHear && !settings.getBoolean(TOLD_SHARP, false) && parts.secondHearing.installed() == null) {
+            settings.edit().putBoolean(TOLD_SHARP, true).apply()
+            current.update { it.copy(notice = "Jarvis mishears about half as often with sharper hearing. You can download it in Settings, under Talking to Jarvis.") }
+        }
         viewModelScope.launch {
             try {
                 parts.startMeaning()
@@ -168,6 +174,8 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val id = maxOf(System.currentTimeMillis(), (parts.history.entries.value.lastOrNull()?.id ?: 0) + 1)
                 val forgotten = parts.history.timesForgotten
                 val model = current.value.chosen?.name
+                // Brahma's four mouths speak together when he is asked to, and in a hymn.
+                parts.voice.together = { Persona.saved(settings) == Persona.Brahma && allFourSpeak(request, lips.text) }
                 val showing = parts.history.entries.value.lastOrNull()?.picture
                 val outcome = parts.assistant.answer(id, request, exchanges(), current.value.speaks, showing) { progress ->
                     when (progress) {
@@ -318,6 +326,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val SILENCE = "silence_ms"
+        private const val TOLD_SHARP = "told_sharp_hearing"
         const val DEFAULT_SILENCE_MS = 700
         private const val MICROPHONE = "microphone"
         private const val MODEL = "chat_model"

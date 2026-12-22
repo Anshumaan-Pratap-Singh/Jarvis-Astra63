@@ -4,8 +4,8 @@ import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.PhoneVoice
-import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.chooseVoice
 import java.io.File
@@ -14,13 +14,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** A voice that is already on the phone, and never one that needs a network. */
 internal class PhoneTalker private constructor(
-    private val tts: TextToSpeech, private val voice: Voice, engine: SpeechEngine, description: PhoneVoice, private val speed: Float,
+    private val tts: TextToSpeech, private val voice: Voice, engine: SpeechEngine, description: PhoneVoice, private val manner: Manner, private val speed: Float,
 ) : Talker, SpeechEngine by engine {
     override val name = "your phone’s own voice, ${description.name}"
 
     // Setting the voice again also shows whether the engine is still there.
-    override fun use(speaker: Speaker, speed: Float) =
-        speaker == Speaker.Jarvis && speed == this.speed && tts.setVoice(voice) == TextToSpeech.SUCCESS
+    override fun use(manner: Manner, speed: Float) =
+        manner == this.manner && speed == this.speed && tts.setVoice(voice) == TextToSpeech.SUCCESS
 
     override fun close() = tts.shutdown()
 
@@ -30,7 +30,7 @@ internal class PhoneTalker private constructor(
         private const val NO_VOICE = "There’s no offline English voice on your phone. Download the extra voices in " +
             "Settings, or add English (United Kingdom) in your phone’s text-to-speech settings."
 
-        suspend fun start(context: Context, speed: Float): PhoneTalker {
+        suspend fun start(context: Context, manner: Manner, speed: Float): PhoneTalker {
             val started = CompletableDeferred<Int>()
             val tts = TextToSpeech(context) { started.complete(it) }
             try {
@@ -41,8 +41,9 @@ internal class PhoneTalker private constructor(
                 val voice = voices.getValue(description)
                 val engine = AndroidSpeech(tts, File(context.cacheDir, "speech/piece.wav"))
                 if (tts.setVoice(voice) != TextToSpeech.SUCCESS || !engine.listening) throw PartFailure(NO_ENGINE)
-                tts.setSpeechRate(speed)
-                return PhoneTalker(tts, voice, engine, description, speed)
+                tts.setSpeechRate(speed * manner.pace)
+                tts.setPitch(manner.pitch)
+                return PhoneTalker(tts, voice, engine, description, manner, speed)
             } catch (error: Throwable) {
                 tts.shutdown()
                 throw error

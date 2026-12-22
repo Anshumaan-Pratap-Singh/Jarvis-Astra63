@@ -13,10 +13,12 @@ import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.memory.MeaningModel
+import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
+import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.memory.GemmaEmbedder
 import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.speaking.JarvisVoice
@@ -51,8 +53,12 @@ internal class Parts(private val app: Application) {
     val settings: SharedPreferences = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val voices = VoiceModels(File(app.noBackupFilesDir, "voices"))
     val voice = JarvisVoice(app, settings) {
-        VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), Speaker.named(settings.getString(SPEAKER, null)))
+        VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), manner())
     }
+
+    /** The character's own voice, or the one that the owner chose for all of them. */
+    fun manner() = if (settings.getBoolean(OWN_VOICES, true)) Persona.saved(settings).manner else Manner(Speaker.named(settings.getString(SPEAKER, null)))
+
     val knowledge = AndroidKnowledge(app)
     val memory = openMemory(app, history::forget)
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
@@ -119,6 +125,9 @@ internal class Parts(private val app: Application) {
     companion object {
         const val SPEED = "voice_speed"
         const val SPEAKER = "voice_speaker"
+
+        /** Whether each character has a voice of its own. */
+        const val OWN_VOICES = "voice_by_character"
 
         /** The owner found the phone's own speed too slow. */
         const val DEFAULT_SPEED = 1.15f

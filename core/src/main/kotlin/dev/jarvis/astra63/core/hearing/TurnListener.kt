@@ -57,7 +57,7 @@ class TurnListener(
     fun accept(window: FloatArray) {
         require(window.size == WINDOW_SAMPLES)
         onEvent(HearingEvent.Level(meter.accept(window)))
-        val change = turns.accept(detector.probability(window))
+        val change = turns.accept(detector.probability(window), patient = speaking && soundsUnfinished(shown))
         if (!speaking) {
             preRoll.addLast(window)
             if (preRoll.size > PRE_ROLL_WINDOWS) preRoll.removeFirst()

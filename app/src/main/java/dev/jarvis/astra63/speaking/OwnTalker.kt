@@ -7,9 +7,10 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
 import dev.jarvis.astra63.core.PartFailure
-import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
+import dev.jarvis.astra63.core.speaking.pitched
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -29,9 +30,9 @@ internal class TooSlow(val pace: Float) : Exception("Speech is made at $pace tim
  * is never freed in the middle of its work.
  */
 internal class OwnTalker private constructor(
-    private val files: VoiceFiles, @Volatile private var speaker: Speaker, @Volatile private var speed: Float, steps: Int,
+    private val files: VoiceFiles, @Volatile private var manner: Manner, @Volatile private var speed: Float, steps: Int,
 ) : Talker {
-    override val name get() = "${speaker.name}, in $steps steps"
+    override val name get() = "${manner.speaker.name}, in $steps steps"
 
     /** More steps sound smoother and take longer. */
     @Volatile var steps = steps
@@ -45,9 +46,9 @@ internal class OwnTalker private constructor(
     private val worker = CoroutineScope(SupervisorJob() + thread.asCoroutineDispatcher())
     private var model: OfflineTts? = null
 
-    override fun use(speaker: Speaker, speed: Float): Boolean {
-        if (speaker.id == null || thread.isShutdown) return false
-        this.speaker = speaker
+    override fun use(manner: Manner, speed: Float): Boolean {
+        if (manner.speaker.id == null || thread.isShutdown) return false
+        this.manner = manner
         this.speed = speed
         return true
     }
@@ -77,9 +78,12 @@ internal class OwnTalker private constructor(
     }
 
     private fun say(text: String): Utterance.Sound {
-        val how = GenerationConfig(speed = speed, sid = checkNotNull(speaker.id), numSteps = steps, extra = mapOf("lang" to "en"))
+        val manner = manner
+        // Lowering the pitch stretches the sound, so it is made that much faster first.
+        val how = GenerationConfig(speed = speed * manner.pace / manner.pitch, sid = checkNotNull(manner.speaker.id), numSteps = steps, extra = mapOf("lang" to "en"))
         val sound = checkNotNull(model).generateWithConfig(text, how)
-        return Utterance.Sound(ShortArray(sound.samples.size) { (sound.samples[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }, sound.sampleRate)
+        val samples = ShortArray(sound.samples.size) { (sound.samples[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }
+        return Utterance.Sound(pitched(samples, manner.pitch), sound.sampleRate)
     }
 
     private fun load() {
@@ -130,8 +134,8 @@ internal class OwnTalker private constructor(
         private const val STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
 
         /** Loads the voice, which takes a few seconds, so do it before the first reply. */
-        suspend fun start(files: VoiceFiles, speaker: Speaker, speed: Float, steps: Int): OwnTalker {
-            val talker = OwnTalker(files, speaker, speed, steps)
+        suspend fun start(files: VoiceFiles, manner: Manner, speed: Float, steps: Int): OwnTalker {
+            val talker = OwnTalker(files, manner, speed, steps)
             try {
                 withTimeoutOrNull(START_LIMIT_MS) { talker.onThread(talker::load); true } ?: throw PartFailure(STOPPED)
                 Log.i("JarvisVoice", "${talker.name}: ${talker.pace} times real time")

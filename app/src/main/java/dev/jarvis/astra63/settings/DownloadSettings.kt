@@ -78,7 +78,7 @@ internal fun Talking(state: SettingsState, calls: SettingsCalls, remove: (Remova
         }
         else -> {
             Quiet("Download speech recognition to talk instead of typing. It works without a connection.")
-            Pill("Download speech recognition (${bytesName(HearingModels.totalBytes)})", calls.installHearing, enabled = !state.busy)
+            Pill("Download speech recognition (${bytesName(HearingModels.totalBytes + SecondHearingModels.totalBytes)})", calls.installHearing, enabled = !state.busy)
         }
     }
 }
@@ -86,15 +86,17 @@ internal fun Talking(state: SettingsState, calls: SettingsCalls, remove: (Remova
 @Composable
 internal fun VoiceSettings(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Jarvis’s voice") {
     if (state.moreVoices) {
-        FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        SwitchRow("A voice for each character", state.ownVoices, calls.setOwnVoices)
+        if (state.ownVoices) Quiet("Iris is a calm woman, Plato a warm old teacher, and Brahma is deep and slow. When all four of his heads speak, you hear four voices.")
+        else FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
             for (speaker in Speaker.entries) Choice(speaker.name, speaker == state.speaker, { calls.setSpeaker(speaker) })
         }
-        Quiet(state.speaker.manner)
+        if (!state.ownVoices) Quiet(state.speaker.manner)
     } else {
-        Quiet("Jarvis uses your phone’s own voice. Four natural voices are free to add: Arthur, Clara, Iris and Theo. They run on this phone and work offline.")
+        Quiet("Jarvis uses your phone’s own voice. Download natural voices for Iris, Plato and Brahma. They are free, run on this phone and work offline.")
         val bytes = state.voiceBytes
         if (bytes != null) Downloading(bytes, VoiceModels.totalBytes, calls.cancel)
-        else Pill("Download four more voices (${bytesName(VoiceModels.totalBytes)})", calls.installVoices, enabled = !state.busy)
+        else Pill("Download the characters’ voices (${bytesName(VoiceModels.totalBytes)})", calls.installVoices, enabled = !state.busy)
     }
     Setting("Speaking speed", "${String.format(Locale.UK, "%.2f", state.speed)} times normal", state.speed, 0.8f..1.6f, 0.05f) {
         calls.setSpeed((it * 20).roundToInt() / 20f)

@@ -72,6 +72,7 @@ internal class SettingsCalls(
     val setSilence: (Int) -> Unit = {},
     val setSpeed: (Float) -> Unit = {},
     val setSpeaker: (Speaker) -> Unit = {},
+    val setOwnVoices: (Boolean) -> Unit = {},
     val tryVoice: () -> Unit = {},
     val installVoices: () -> Unit = {},
     val removeVoices: () -> Unit = {},
@@ -94,7 +95,7 @@ internal class AlarmNeeds(val missing: List<SetupNeed> = emptyList(), val xiaomi
 internal enum class Removal(val title: String, val text: String) {
     Hearing("Remove speech recognition?", "You’ll need to download it again before you can talk to Jarvis."),
     SharpHearing("Remove sharper hearing?", "Jarvis will still listen, and will mishear you more often."),
-    Voices("Remove the four extra voices?", "Jarvis will use your phone’s own voice until you download them again."),
+    Voices("Remove the extra voices?", "Jarvis will use your phone’s own voice until you download them again."),
     Meaning("Remove better memory search?", "Jarvis keeps your memories and still searches them by their words."),
     Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),
     Key("Remove your key?", "Web search still works without one, with a lower limit."),
@@ -120,7 +121,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
         settings::installSharpHearing, settings::removeSharpHearing, settings::setSilence,
-        settings::setSpeed, settings::setSpeaker, settings::tryVoice, settings::installVoices, settings::removeVoices,
+        settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::tryVoice, settings::installVoices, settings::removeVoices,
         settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
         settings::setWebSearch, settings::saveKey, settings::removeKey,
         allow = { need ->

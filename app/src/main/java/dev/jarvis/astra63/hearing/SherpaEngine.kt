@@ -9,6 +9,7 @@ import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
 import dev.jarvis.astra63.core.hearing.HearingFiles
+import dev.jarvis.astra63.core.hearing.Loudness
 import dev.jarvis.astra63.core.hearing.Recogniser
 import dev.jarvis.astra63.core.hearing.SAMPLE_RATE
 import dev.jarvis.astra63.core.hearing.SpeechDetector
@@ -39,6 +40,7 @@ internal class SherpaEngine(files: HearingFiles) : SpeechDetector, Recogniser, A
         throw error
     }
     private var stream: OnlineStream? = null
+    private val loudness = Loudness()
     private val scored = FloatArray(CONTEXT_SAMPLES + WINDOW_SAMPLES)
 
     override fun reset() {
@@ -58,11 +60,12 @@ internal class SherpaEngine(files: HearingFiles) : SpeechDetector, Recogniser, A
         stream?.release()
         stream = null
         stream = recogniser.createStream()
+        loudness.start()
     }
 
     override fun accept(samples: FloatArray): String {
         val stream = checkNotNull(stream)
-        stream.acceptWaveform(samples, SAMPLE_RATE)
+        stream.acceptWaveform(loudness.raise(samples), SAMPLE_RATE)
         return decode(stream)
     }
 

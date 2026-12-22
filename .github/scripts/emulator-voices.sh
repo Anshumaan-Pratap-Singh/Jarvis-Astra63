@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads the four extra voices, speaks with one, and goes back to the phone's own voice without removing them.
+# Downloads the extra voices, speaks with one, and goes back to the phone's own voice without removing them.
 # How they sound and how fast they are needs a real phone.
 set -euo pipefail
 apk=$1
@@ -16,12 +16,15 @@ adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
 wait_for 'text="Hello, I’m Jarvis\."' 60
 open_menu
 tap 'Settings'
-scroll_to 'Download four more voices \([0-9]+.MB\)'
+scroll_to 'Download the characters’ voices \([0-9]+.MB\)'
 nudge
-tap 'Download four more voices \([0-9]+.MB\)'
+tap 'Download the characters’ voices \([0-9]+.MB\)'
 close_message 300
 scroll_to 'Remove the extra voices'
 shot voices-ready
+wait_for 'text="Iris is a calm woman' 5
+tap 'A voice for each character'
+wait_for 'text="A warm, soft-spoken man\."|text="Your phone’s own voice\."' 30
 tap 'Arthur'
 wait_for 'text="Using [^"]*"' 90
 dump | grep -oE 'text="Using [^"]*"'

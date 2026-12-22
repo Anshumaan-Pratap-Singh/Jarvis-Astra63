@@ -86,6 +86,7 @@ import dev.jarvis.astra63.look.FaceStage
 import dev.jarvis.astra63.look.Glyph
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Mood
+import dev.jarvis.astra63.core.speaking.allFourSpeak
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.look.Pill
 import dev.jarvis.astra63.look.Quiet
@@ -234,7 +235,7 @@ internal fun ChatScreen(
         // About right from the first moment, so that he doesn't start in the wrong place.
         with(density) { PageState(list).also { it.index = earlier.size; it.top = 52.dp.roundToPx(); it.controls = 124.dp.roundToPx() } }
     }
-    val pose = if (now.mood == Mood.Speaking && who == Persona.Brahma && sanskrit.containsMatchIn(now.words)) "chant" else now.mood.pose
+    val pose = if (now.mood == Mood.Speaking && who == Persona.Brahma && allFourSpeak(subject.orEmpty(), now.words)) "chant" else now.mood.pose
 
     Box(Modifier.fillMaxSize().sky(who)) {
         // A screen reader must not wander behind an open sheet.
@@ -317,9 +318,6 @@ internal fun ChatScreen(
 
 /** How long the screen shows the way a request ended. */
 private const val RESULT_MS = 7_000L
-
-/** Letters that only appear when a mantra or a verse is written out. */
-private val sanskrit = Regex("[āīūṛṝḷṃṁḥṅñṭḍṇśṣ]", RegexOption.IGNORE_CASE)
 
 /** Keeps a place for him on the screen and tells the stage where it is. */
 @Composable
