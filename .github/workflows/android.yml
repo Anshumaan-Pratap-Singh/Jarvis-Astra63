@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      emulator:
+        description: Also test on an emulator, which takes about 25 minutes
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -48,6 +53,13 @@ jobs:
             sleep "$wait"
           done
           ./gradlew --no-daemon $VARIANT :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: screens
+          path: app/build/screens/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Verify and fingerprint the APK
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
@@ -66,14 +78,14 @@ jobs:
           path: dist/
           if-no-files-found: error
       - name: Build the emulator variant
-        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        if: inputs.emulator && github.ref != 'refs/heads/main'
         run: |
           ./gradlew --no-daemon -PsideBySide -PemulatorAbi :app:assembleDebug :testvoice:assembleDebug
           mkdir emulator
           cp testvoice/build/outputs/apk/debug/testvoice-debug.apk emulator/TestVoice.apk
           cp app/build/outputs/apk/debug/app-debug.apk emulator/Jarvis-emulator.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        if: inputs.emulator && github.ref != 'refs/heads/main'
         with:
           name: Jarvis-emulator
           path: emulator/
@@ -81,7 +93,7 @@ jobs:
           retention-days: 3
 
   emulator:
-    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    if: inputs.emulator && github.ref != 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60

@@ -1,0 +1,110 @@
+package dev.jarvis.astra63.core.visual
+
+// The seam between the picture language and the screen. The language model writes short lines of text, PictureReader
+// turns them into a Picture, a Picture works out what one moment of it looks like, and the app only draws marks.
+
+/** A colour by meaning. The app picks the exact shade for light and dark, so every picture suits the design. */
+enum class Ink { Line, Quiet, Red, Orange, Yellow, Green, Teal, Blue, Purple, Pink, Brown, Grey, White, Black }
+
+/** Something the owner can change. [name] is the name used in the picture's formulas. */
+data class Slider(val name: String, val label: String, val from: Double, val to: Double, val start: Double, val step: Double, val unit: String = "")
+
+/**
+ * One thing to draw. Positions are in dp from the top left of the picture.
+ *
+ * @property part Which line of the picture it came from. It stays the same from frame to frame, so the app can draw a
+ * new part in when it arrives, and make a tapped part stand out.
+ */
+sealed interface Mark {
+    val part: Int
+    val ink: Ink
+}
+
+/** A line through the points x0, y0, x1, y1 and so on. Gaps are separate strokes. */
+class Stroke(
+    override val part: Int, override val ink: Ink, val points: FloatArray, val width: Float,
+    val dashed: Boolean = false, val arrow: Boolean = false, val closed: Boolean = false, val alpha: Float = 1f,
+) : Mark
+
+/** A filled shape. [round] rounds its corners by that many dp. */
+class Fill(
+    override val part: Int, override val ink: Ink, val points: FloatArray, val round: Float = 0f, val alpha: Float = 1f,
+) : Mark
+
+/** A filled circle, or a ring when [ring] is the width of its line. A [handle] invites a finger, so make it easy to see. */
+class Disc(
+    override val part: Int, override val ink: Ink, val x: Float, val y: Float, val radius: Float,
+    val ring: Float = 0f, val handle: Boolean = false, val alpha: Float = 1f,
+) : Mark
+
+/** Words centred on [y]. [align] is -1 when [x] is their left edge, 0 for their middle and 1 for their right edge. */
+class Words(
+    override val part: Int, override val ink: Ink, val x: Float, val y: Float, val text: String, val size: Float,
+    val align: Int = 0, val bold: Boolean = false, val alpha: Float = 1f,
+) : Mark
+
+/**
+ * What the app knows when it asks for a frame.
+ *
+ * @property values The sliders, and whatever [Frame.touch] returned so far. Missing sliders use their start.
+ * @property seconds Time since the picture started moving, for the parts that use it.
+ * @property textWidth How wide some text is in dp at a size in sp, so labels can keep clear of each other.
+ */
+class Moment(
+    val width: Float, val height: Float, val values: Map<String, Double> = emptyMap(), val seconds: Double = 0.0,
+    val textScale: Float = 1f, val textWidth: (text: String, size: Float, bold: Boolean) -> Float,
+)
+
+/** One moment of a picture. */
+interface Frame {
+    /** In drawing order. */
+    val marks: List<Mark>
+
+    /** A short sentence about what the owner is pointing at or has set, such as "At x = 1.5 the slope is 3.75." */
+    val readout: String?
+
+    /**
+     * What a finger at this point changes, to merge into [Moment.values]. Empty when nothing there reacts, so the page
+     * can scroll. A drag calls it again for every move, with [down] true only the first time.
+     */
+    fun touch(x: Float, y: Float, down: Boolean): Map<String, Double>
+}
+
+/** Something Jarvis drew. Immutable, and safe to use on any thread. */
+interface Picture {
+    val title: String
+
+    /** The text it was read from. It is saved with the chat, and the model edits it when the owner asks for a change. */
+    val source: String
+    val sliders: List<Slider>
+
+    /** Whether anything moves by itself, so the app can offer pause. */
+    val moves: Boolean
+
+    /** The height it would like for this width, in dp. */
+    fun height(width: Float): Float
+
+    /** Quick enough to call for every screen refresh. */
+    fun frame(moment: Moment): Frame
+
+    /** What it shows, in words, for a screen reader. */
+    fun describe(values: Map<String, Double> = emptyMap()): String
+}
+
+/** Reads a picture while the model is still writing it, so each part shows as soon as its line is finished. */
+interface PictureReader {
+    /** Adds what the model wrote next. Returns true when [picture] or [say] changed. */
+    fun add(piece: String): Boolean
+
+    /** Reads the last line, which may have no line break. */
+    fun finish()
+
+    /** What to show and speak: the picture's own words, growing as they arrive. */
+    val say: String
+
+    /** The picture so far, or null while there is nothing to draw. */
+    val picture: Picture?
+
+    /** Lines that made no sense, each with a reason that would help the model fix it. */
+    val problems: List<String>
+}
