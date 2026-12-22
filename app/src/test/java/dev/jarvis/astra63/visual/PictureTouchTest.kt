@@ -177,6 +177,7 @@ class PictureTouchTest : PictureTest() {
             down(center)
             up()
         }
+        Snapshot.sendApplyNotifications()
         pass(600)
         compose.onNodeWithText(hint).assertDoesNotExist()
         assertEquals(0, notes.getInt("hints", 9))
