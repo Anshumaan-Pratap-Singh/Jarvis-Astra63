@@ -21,7 +21,9 @@ import dev.jarvis.astra63.core.visual.needsFacts
 import dev.jarvis.astra63.core.visual.picturePrompt
 import dev.jarvis.astra63.core.visual.pictureReader
 import dev.jarvis.astra63.core.visual.pictureWish
+import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.core.visual.readyPicture
+import dev.jarvis.astra63.core.visual.settled
 import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -276,7 +278,10 @@ class Assistant(
             }
             reader.finish()
             read(true)
-            val picture = reader.picture
+            val picture = reader.picture?.let { drawn ->
+                val source = settled(drawn.source, change, request)
+                if (source == drawn.source) drawn else readPicture(source)?.also(page.draw) ?: drawn
+            }
             if (picture != null && (change == null || !drawsTheSame(picture.source, change))) {
                 if (page.text.isBlank()) page.show(if (picture.title.isBlank()) "Here it is." else "Here it is: ${picture.title.trimEnd('.')}.")
                 return Outcome.Answered(page.text, passages.map { it.source }, picture.source)

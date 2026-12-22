@@ -21,6 +21,7 @@ class PictureEndTest {
         assertEquals("say Dots.\n" + line.repeat(3), kept("say Dots.\n" + line.repeat(40)))
         val pair = "circle 1, 0, 1\ncircle 2, 0, 1\n"
         assertEquals(pair.repeat(3), kept(pair.repeat(40), 1))
+        assertEquals(16, kept((1..400).joinToString("\n") { "line 0, -5, 10, -${it * 5}" }).trimEnd().lines().size)
         assertTrue(kept((1..400).joinToString("\n") { "circle $it, 0, 1" }).lines().size < 100)
     }
 

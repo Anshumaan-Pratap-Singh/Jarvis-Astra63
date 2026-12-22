@@ -109,6 +109,47 @@ Compare Android and iPhone in a table
     Request("Make the wave twice as tall and turn it purple", SINE, "Show me a wave"),
 )
 
+/** Written after the last change to the prompt and the examples, so nothing could be fitted to them. */
+internal val fresh: List<Request> = """
+Draw a duck on a pond
+Draw an umbrella
+Draw a robot holding a flower
+Draw the Olympic rings
+Draw a staircase
+Draw three houses with a road in front of them
+Show me a yo-yo going up and down
+Animate a submarine moving under the waves
+Show me the hand of a stopwatch going round
+Show me how a see-saw balances
+Visualise the area of a triangle as its height changes
+Show me how changing k moves the graph of x squared plus k
+Graph the height of a ball after it is thrown
+Show me an exponential distribution with a slider for the rate
+Show me how likely I am to win a game at least once in ten tries
+Show me what a skewed distribution looks like
+Chart the number of days in each month
+Show me a pie chart of the food groups in a healthy diet
+Show me how internet use has grown since 2000
+Give me a timeline of the life of Charles Darwin
+Explain how a fridge keeps food cold with a diagram
+Show me how a vaccine protects you
+Draw a flowchart for getting ready in the morning
+Show me the stages of a star's life
+Compare electric cars and petrol cars
+Show me how a bank account, a card and a shop are connected
+Draw a family tree of a king with two sons and a grandson
+Show me the rock cycle
+""".trim().lines().map { Request(it) } + listOf(
+    Request("Make the ball bigger and green", SPRING, "Show me a ball going round"),
+    Request("Add a square in the middle", SPRING, "Show me a ball going round"),
+    Request("Give it a chimney", HUT, "Draw a hut"),
+    Request("Add two windows", HUT, "Draw a hut"),
+    Request("Add history, 90 and remove English", MARKS, "Chart my marks"),
+    Request("Add water as a third drink", DRINKS, "Compare tea and coffee"),
+    Request("Add salting the water before the pasta", MEAL, "Draw a flowchart for cooking pasta"),
+    Request("Add a second wave that goes the other way", SINE, "Show me a wave"),
+)
+
 private const val TREE = """say Here’s a tree on a hill.
 title A tree
 line -8, 0, 8, 0 green
