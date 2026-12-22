@@ -80,7 +80,7 @@ internal fun stem(word: String): String {
 private val sameWord = """
     mum mother mam mom mummy mommy ma
     dad father daddy pa papa
-    grandma gran granny nan nana nanny grandmother
+    grandma gran granny nan nana grandmother
     grandad grandpa grandfather gramps granddad
     child kid
     partner spouse
@@ -117,10 +117,11 @@ private val sameWord = """
     hate dislike detest loathe despise
     favourite favorite
     want wish
-    pick choose select
+    pick choose select decide
     buy purchase
     shop store
-    call phone ring telephone
+    call ring
+    phone telephone mobile
     big large huge
     small little tiny
     fast quick
@@ -150,7 +151,10 @@ private val sameWord = """
     collect fetch
     operation surgery
     contract agreement
-    visit stay
+    support follow
+    divorce separate separated divorced
+    fly flight
+    horror scary
     baby newborn
     jab vaccination vaccine
     electricity electric
@@ -167,11 +171,12 @@ internal fun term(word: String): String = stem(word).let { sameWord[it] ?: it }
  * Before the bar are names for the subject itself, after it are examples.
  */
 private val subjects: List<Triple<String, Set<String>, Set<String>>> = """
-    job: job work employ trade | vet nurse doctor dentist teacher lecturer tutor lawyer solicitor barrister accountant engineer plumber electrician builder carpenter joiner mechanic driver pilot chef cook baker waiter waitress barista bartender cleaner gardener farmer florist hairdresser barber beautician journalist author editor librarian artist painter designer architect photographer musician actor dancer singer programmer developer analyst scientist researcher chemist pharmacist paramedic midwife carer therapist physiotherapist psychologist surgeon optician receptionist secretary administrator manager director consultant banker cashier salesman estate agent postman courier firefighter policeman policewoman police officer soldier sailor translator interpreter decorator plasterer roofer welder butcher fishmonger tailor nanny childminder apprentice intern freelance freelancer self-employed retired shift
+    job: job work employ trade occupation | vet nurse doctor dentist teacher lecturer tutor lawyer solicitor barrister accountant engineer plumber electrician builder carpenter joiner mechanic driver pilot chef baker waiter waitress barista bartender cleaner gardener farmer florist hairdresser barber beautician journalist author editor librarian artist painter designer architect photographer musician actor dancer singer programmer developer analyst scientist researcher chemist pharmacist paramedic midwife carer therapist physiotherapist psychologist surgeon optician receptionist secretary administrator manager director consultant banker cashier salesman estate agent postman courier firefighter policeman policewoman police officer soldier sailor translator interpreter decorator plasterer roofer welder butcher fishmonger tailor nanny childminder apprentice intern freelance freelancer self-employed retired shift
     study: study degree course education qualification | university college school sixth student exam module lecture diploma apprenticeship revise homework dissertation nursery primary secondary academy
     school: school | nursery primary secondary academy college
     home: home live address reside | house flat street road avenue lane cottage bungalow postcode village town
-    food: food eat cuisine snack | breakfast lunch dinner tea supper meal takeaway restaurant curry pasta pizza sushi noodles rice bread cheese meat chicken beef pork lamb fish seafood vegetable fruit salad soup sandwich chocolate cake biscuit pudding crisps roast burger spicy olives mushrooms tomato vegetables carrots peas broccoli cauliflower cabbage spinach kale onion potato lettuce cucumber beans lentils sprouts apple banana orange strawberry grapes eggs yoghurt cereal porridge
+    food: food eat cuisine snack vegetable fruit | breakfast lunch dinner tea supper meal takeaway restaurant curry pasta pizza sushi noodles rice bread cheese meat chicken beef pork lamb fish seafood vegetable fruit salad soup sandwich chocolate cake biscuit pudding crisps roast burger spicy olives mushrooms tomato anchovies vegetables carrots peas broccoli cauliflower cabbage spinach kale onion potato lettuce cucumber beans lentils sprouts apple banana orange strawberry grapes eggs yoghurt cereal porridge
+    avoid: avoid eat | allergic allergy intolerant vegetarian vegan coeliac halal kosher lactose teetotal
     diet: diet eat meat gluten dairy | vegetarian vegan pescatarian halal kosher coeliac lactose
     drink: drink | coffee tea water juice beer wine cider gin whisky vodka milk squash cola alcohol pint teetotal sober
     allergy: allergy allergic intolerance intolerant react | penicillin peanut pollen hayfever epipen antihistamine
@@ -208,7 +213,7 @@ private val subjects: List<Triple<String, Set<String>, Set<String>>> = """
     computer: computer laptop pc | macbook dell lenovo thinkpad chromebook desktop ipad tablet
     game: game play console | playstation xbox nintendo switch chess monopoly scrabble minecraft fifa
     clothes: clothes wear | dress shirt jumper trousers jeans jacket coat shoes boots suit hat scarf gloves trainers
-    herb: herb spice | basil parsley mint thyme rosemary sage dill chilli cumin garlic ginger
+    herb: herb spice | basil parsley mint thyme rosemary sage dill chilli cumin garlic ginger coriander
     flower: flower plant | rose tulip daisy lily orchid sunflower daffodil peony
     friend: friend | best flatmate colleague neighbour
     sleep: sleep bed | nap insomnia pillow
@@ -227,6 +232,18 @@ private val subjectsByName = subjects.flatMap { (name, names, _) -> names.map { 
 private val subjectsByExample = subjects.flatMap { (name, _, examples) -> examples.map { it to name } }
     .groupBy({ it.first }, { it.second })
 
+/** Nouns that say what someone does. */
+internal val jobWords = """
+    vet nurse doctor dentist teacher lecturer tutor lawyer solicitor barrister accountant engineer plumber electrician builder
+    carpenter joiner mechanic driver pilot chef cook baker waiter waitress barista bartender cleaner gardener farmer florist
+    hairdresser barber beautician journalist author writer editor librarian artist painter designer architect photographer musician
+    actor actress dancer singer programmer developer analyst scientist researcher chemist pharmacist paramedic midwife carer
+    therapist physiotherapist physio psychologist surgeon optician receptionist secretary administrator manager director consultant
+    banker cashier salesman agent postman courier firefighter policeman policewoman officer soldier sailor
+    translator interpreter decorator plasterer roofer welder butcher fishmonger tailor nanny childminder apprentice intern
+    freelancer surveyor headteacher professor judge radiographer podiatrist economist statistician mathematician biologist physicist
+""".trim().split(Regex("\\s+"))
+
 /** Phrases whose separate words would mislead the index. */
 private val phrases = listOf(
     Regex("\\b(can't|cannot|can not|couldn't|cant) (stand|bear|abide)\\b") to "hate",
@@ -241,8 +258,20 @@ private val phrases = listOf(
     Regex("\\b(get|gets|getting|got) up\\b") to "wake",
     Regex("\\b(pick|picks|picking|picked) up\\b") to "collect",
     Regex("\\b(run|runs|running|ran) out\\b") to "end",
-    Regex("\\b(for a living|for work|for a job|as a job)\\b") to "job",
-    Regex("\\bwhat (does|did|do) (.+?) do\\??$") to "$2 job",
+    Regex("\\b(for a living|for work|for a job|as a job)\\b") to "occupation",
+    Regex("\\bwhat (does|did|do) (.+?) do\\??$") to "$2 occupation",
+    Regex("\\b(my|his|her|their|\\w+'s) (job|occupation|profession)\\b") to "$1 occupation",
+    // What people do, whether or not the word "job" comes up.
+    Regex("\\b(works?) (as|for|at|in)\\b") to "$1 occupation",
+    Regex("\\b(am|is|'m|are|was) an? ((?:[\\w-]+ ){0,2}(?:${jobWords.joinToString("|")}))\\b") to "$2 occupation",
+    Regex("\\b(runs?|owns?|manages?) (an?|the|her|his|their) (?!marathon|race|bath|mile|half|temperature)") to "$1 occupation ",
+    Regex("\\b(drives?) an? ((?:\\w+ )?(?:lorry|truck|taxi|cab|minicab|bus|coach|tram|train|van|ambulance|tractor))\\b") to "$2 occupation",
+    Regex("\\b(can't|cannot|can not|cant|doesn't|don't|does not|do not|won't|never) (eats?|drinks?|have)\\b") to "avoid",
+    Regex("\\bturn(s|ing|ed)? (\\d+|one|two|three|four|five|six|seven|eight|nine|ten|\\w+teen|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ]\\w+)?)\\b") to "birthday $2",
+    Regex("\\b(years?|months?|weeks?) old\\b") to "birthday",
+    Regex("\\b(come|comes|coming) (to stay|to visit|to see|over|round|down)\\b") to "visit",
+    Regex("\\bblood (type|group)\\b") to "bloodtype",
+    Regex("\\bpay ?day\\b") to "pay",
     Regex("\\b(grew|grow|growing) up\\b") to "childhood",
     Regex("\\bbrought up\\b") to "childhood",
     Regex("\\bwhere (?:was|were) (.+?) born\\b") to "$1 birthplace",
@@ -271,7 +300,7 @@ internal val emptyWords = """
     be am is are was were been being isnt arent wasnt werent do does did dont doesnt didnt done doing have has had havent
     hasnt hadnt having will would shall should can could may might must cant cannot couldnt wont wouldnt shouldnt
     and or but so if then than because as of at by for from in into on onto to up down out off over under with without
-    about above after again before between through during until since while per via
+    due about above after again before between through during until since while per via
     what whats which who whos whom whose when whens where wheres why whys how hows
     often long much many not no yes yeah ok okay please thanks thank hey hi hello jarvis just only very really quite too also even still ever
     never already yet now actually basically maybe perhaps any anything anyone some something someone every all both each
@@ -283,7 +312,7 @@ internal val emptyWords = """
 internal val lightTerms = """
     go get have make take put use come give see want need keep let try look seem turn set next new old good best
     time day year week month today normally usually often currently exactly again back ago
-    bring happen plan call buy
+    bring happen plan call buy stay bad
 """.trim().split(Regex("\\s+")).map(::term).toSet()
 
 /** Terms in order, without empty words. */
@@ -295,14 +324,14 @@ internal fun terms(text: String): List<String> {
 
 internal fun subjectsNamedBy(term: String): List<String> = subjectsByName[term].orEmpty()
 
-private val clock = Regex("\\b\\d{1,2}([:.]\\d\\d)? ?(am|pm|o'clock)\\b|\\b(half|quarter) (past|to)\\b|\\bat (\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)\\b")
+private val clock = Regex("\\b\\d{1,2}(st|nd|rd|th)\\b|\\b\\d{1,2}([:.]\\d\\d)? ?(am|pm|o'clock)\\b|\\b(half|quarter) (past|to)\\b|\\bat (\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)\\b")
 private val placeHint = Regex(
     "\\b(?:live|lives|lived|living|based) |\\b(?:in|at|to|from|under|behind|near|on|inside|outside|above|below|beside|by|around|next to|into|through) " +
         "(?!\\d|(?:early |late |the week|the weekend|the (?:first|last|morning|afternoon|evening|end)|a (?:day|week|month|year)|" +
         "half|quarter|noon|midnight|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|weekdays|weekends|" +
         "christmas|easter|my own|me|him|her|them|it|be|do|go|have|get|learn|${(monthNames + dayNames).joinToString("|")}))",
 )
-private val namesAsExamples = setOf("language", "vehicle", "breed", "phone", "computer", "game", "team", "faith", "travel")
+private val namesAsExamples = setOf("language", "vehicle", "breed", "phone", "computer", "game", "team", "faith", "travel", "school", "study")
 private val properName = Regex("(?<=[\\p{L}\\p{N},] )\\p{Lu}[\\p{L}-]+")
 
 /** What a memory is about, including subjects it only gives an example of. */
@@ -319,8 +348,13 @@ internal fun topics(text: String, terms: List<String> = terms(text)): Set<String
     if (placeHint.containsMatchIn(plain)) add("place")
 }
 
-private val monthTerms = monthNames.map(::term).toSet()
-private val dayTerms = dayNames.map(::term).toSet() + dayNames.map { term(it + "s") }
+internal val broader = mapOf(
+    "parent" to "mum dad stepmum stepdad", "sibling" to "brother sister twin", "child" to "son daughter",
+    "partner" to "wife husband girlfriend boyfriend fiance fiancee", "grandparent" to "grandma grandad",
+).flatMap { (group, members) -> members.split(' ').map { term(it) to term(group) } }.toMap()
+
+internal val monthTerms = monthNames.map(::term).toSet()
+internal val dayTerms = dayNames.map(::term).toSet() + dayNames.map { term(it + "s") }
 
 private val respellings = listOf(
     "^(?:kn|gn)" to "n", "^wr" to "r", "^ps" to "s", "^x" to "s", "^wh" to "w", "ph" to "f", "tch" to "ch", "sch" to "sh",
@@ -329,9 +363,16 @@ private val respellings = listOf(
     "(?<=[^aeiou]{1})e$" to "", "(.)\\1+" to "$1",
 ).map { (from, to) -> Regex(from) to to }
 
+/** Irish and Welsh names that English spelling rules get wrong. */
+private val saidLike = mapOf(
+    "siobhan" to "shivon", "niamh" to "neev", "saoirse" to "seersha", "aoife" to "eefa", "sean" to "shaun", "caoimhe" to "keeva",
+    "eoin" to "owen", "eoghan" to "owen", "aisling" to "ashling", "roisin" to "rosheen", "ciara" to "keera", "oisin" to "osheen",
+    "sinead" to "shinade", "grainne" to "gronya", "tadhg" to "tige", "maeve" to "mave", "rhys" to "reece", "sian" to "sharn",
+)
+
 /** Spells a word more like it sounds, so "Christoph" and "Krystof" agree. */
 private fun respell(word: String): String {
-    var text = fold(word).filter(Char::isLetter)
+    var text = fold(word).filter(Char::isLetter).let { saidLike[it] ?: it }
     for ((from, to) in respellings) text = from.replace(text, to)
     return text.replace('§', 'x')
 }

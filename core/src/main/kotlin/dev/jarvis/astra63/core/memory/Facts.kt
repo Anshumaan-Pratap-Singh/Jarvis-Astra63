@@ -145,17 +145,6 @@ private val habit = pattern(
 )
 private val clockTime = pattern("\\b(?:at|by|around|about) (?:half |quarter |\\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)|\\d ?(?:am|pm)\\b")
 
-private val jobWords = """
-    vet nurse doctor dentist teacher lecturer tutor lawyer solicitor barrister accountant engineer plumber electrician builder
-    carpenter joiner mechanic driver pilot chef cook baker waiter waitress barista bartender cleaner gardener farmer florist
-    hairdresser barber beautician journalist author writer editor librarian artist painter designer architect photographer musician
-    actor actress dancer singer programmer developer analyst scientist researcher chemist pharmacist paramedic midwife carer
-    therapist physiotherapist physio psychologist surgeon optician receptionist secretary administrator manager director consultant
-    banker cashier salesman estate agent postman courier firefighter policeman policewoman police officer soldier sailor
-    translator interpreter decorator plasterer roofer welder butcher fishmonger tailor nanny childminder apprentice intern
-    freelancer surveyor headteacher professor judge radiographer podiatrist economist statistician mathematician biologist physicist
-""".trim().split(Regex("\\s+")).toSet() - setOf("estate", "police")
-
 private class Rule(regex: String, val slot: (MatchResult) -> String, val rank: Int, val allows: (String) -> Boolean = { true }) {
     val pattern = pattern(regex)
 }
@@ -181,7 +170,8 @@ private val rules = listOf(
     Rule("^(?:study|studies|am studying|is studying) (?!for my|for an? (?:exam|test)|hard|with )(.+)$", { "study" }, Rank.CORE),
     Rule("^(?:am|is) an? ((?:[\\p{L}-]+ ){0,3}student(?: (?:at|in|of) .+)?)$", { "study" }, Rank.CORE),
     Rule("^(?:go|goes) to (.*\\b(?:university|uni|school|college|academy|primary|nursery)\\b.*)$", { "study" }, Rank.FAMILY),
-    Rule("^(?:am|is) (?:an? )?(?:strict |also )?(vegetarian|vegan|pescatarian|coeliac|teetotal|lactose intolerant|gluten[- ]intolerant)$", { "diet" }, Rank.CORE),
+    Rule("^(?:am|is) (?:an? )?(?:strict |also )?(vegetarian|vegan|pescatarian)$", { "diet" }, Rank.CORE),
+    Rule("^(?:am|is) (?:an? )?(?:also )?(coeliac|teetotal|lactose intolerant|gluten[- ]intolerant)$", { "diet/${key(it.groupValues[1])}" }, Rank.CORE),
     Rule("^(?:am|is) (?:\\w+ )?(?:allergic|intolerant) to (.+)$", { "allergy/${key(it.groupValues[1])}" }, Rank.CORE),
     Rule("^(?:have|has)(?: got)? an? (.+) (?:allergy|intolerance)$", { "allergy/${key(it.groupValues[1])}" }, Rank.CORE),
     Rule("^(?:cannot|do not|does not|never) (?:eat|drink|have) (.+)$", { "diet/${key(it.groupValues[1])}" }, Rank.CORE) { !vagueStart.containsMatchIn(it) },

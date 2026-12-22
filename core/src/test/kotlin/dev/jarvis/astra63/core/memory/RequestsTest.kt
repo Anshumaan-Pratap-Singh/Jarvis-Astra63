@@ -106,7 +106,7 @@ class RequestsTest {
         for ((heard, name) in listOf("pria" to "Priya", "zanthe" to "Xanthe", "christoph" to "Krystof", "kathryn" to "Catherine", "jon" to "John", "steven" to "Stephen")) {
             assertTrue(heard, soundAlike(heard, name.lowercase()))
         }
-        for ((word, name) in listOf("station" to "stan", "train" to "tarun", "peru" to "priya", "annoyed" to "anna", "plant" to "planet")) {
+        for ((word, name) in listOf("station" to "stan", "train" to "tarun", "peru" to "priya", "annoyed" to "anna", "rain" to "ryan")) {
             assertTrue(word, !soundAlike(word, name))
         }
     }
