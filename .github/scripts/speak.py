@@ -1,4 +1,4 @@
-"""Feeds the emulator's microphone: quiet room noise, then a recording once a marker file appears.
+"""Feeds the emulator's microphone: quiet room noise, then a recording a few times once a marker file appears.
 
 speak.py PROTO_FOLDER RECORDING.wav MARKER
 """
@@ -7,6 +7,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import wave
 from pathlib import Path
 
@@ -27,7 +28,8 @@ with wave.open(recording) as file:
     speech = file.readframes(file.getnframes())
 
 step = rate // 50
-layout = messages.AudioFormat(samplingRate=rate, channels=messages.AudioFormat.Mono, format=messages.AudioFormat.AUD_FMT_S16)
+layout = messages.AudioFormat(samplingRate=rate, channels=messages.AudioFormat.Mono, format=messages.AudioFormat.AUD_FMT_S16,
+                              mode=messages.AudioFormat.MODE_REAL_TIME)
 
 
 def noise():
@@ -38,14 +40,26 @@ def noise():
 def room():
     while not marker.exists():
         yield noise()
-    print("Speaking.", flush=True)
-    for start in range(0, len(speech), step * 2):
-        yield speech[start:start + step * 2]
+    for _ in range(3):
+        print("Speaking.", flush=True)
+        for start in range(0, len(speech), step * 2):
+            yield speech[start:start + step * 2]
+        for _ in range(12 * 50):
+            yield noise()
     while True:
         yield noise()
+
+
+def in_real_time(parts):
+    # In the emulator's other mode the stream stalls after the first second.
+    due = time.monotonic()
+    for part in parts:
+        yield messages.AudioPacket(format=layout, audio=part)
+        due += 1 / 50
+        time.sleep(max(0.0, due - time.monotonic()))
 
 
 channel = grpc.insecure_channel("localhost:8554")
 grpc.channel_ready_future(channel).result(timeout=30)
 print("The microphone is connected.", flush=True)
-service.EmulatorControllerStub(channel).injectAudio(messages.AudioPacket(format=layout, audio=part) for part in room())
+service.EmulatorControllerStub(channel).injectAudio(in_real_time(room()))
