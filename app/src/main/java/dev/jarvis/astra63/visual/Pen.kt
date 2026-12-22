@@ -11,7 +11,11 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill as DrawFill
+import androidx.compose.ui.graphics.drawscope.Stroke as LineStyle
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.luminance
@@ -68,8 +72,9 @@ internal class Pen(
     private val piece = Path()
     private val measure = PathMeasure()
     private val tip = FloatArray(2)
-    private val along = FloatArray(2)
+    private val back = FloatArray(2)
     private var places = FloatArray(512)
+    private val gap = LineStyle(6 * dp, cap = StrokeCap.Round, join = StrokeJoin.Round)
     private val dots = SparseArray<DashPathEffect>()
     private val corners = SparseArray<CornerPathEffect>()
 
@@ -103,7 +108,7 @@ internal class Pen(
                         is Stroke -> stroke(canvas, mark, shift, glideShare, EaseLine.transform(drawn))
                         is Fill -> fill(canvas, mark, shift, glideShare, EaseOut.transform(drawn))
                         is Disc -> disc(canvas, mark, shift, glideShare, EaseOut.transform(drawn), if (i == held) grip else 0f)
-                        is Words -> words(mark, shift, glideShare, EaseOut.transform(drawn))
+                        is Words -> words(mark, shift, glideShare, EaseOut.transform(drawn), halo = !liesOnShape(marks, i, mark))
                     }
                 }
             }
@@ -119,28 +124,42 @@ internal class Pen(
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = width
         paint.pathEffect = if (mark.dashed) dots(mark.width) else null
-        val whole = drawn >= 1f
-        if (!whole || mark.arrow) measure.setPath(path, false)
-        val length = if (!whole || mark.arrow) measure.length * drawn else 0f
-        if (whole) {
-            canvas.drawPath(path, paint)
-        } else {
-            piece.rewind()
-            measure.getSegment(0f, length, piece, true)
-            canvas.drawPath(piece, paint)
+        var shown = path
+        if (drawn < 1f || mark.arrow) {
+            measure.setPath(path, false)
+            val length = measure.length * drawn
+            if (drawn < 1f) {
+                piece.rewind()
+                measure.getSegment(0f, length, piece, true)
+                shown = piece
+            }
+            if (mark.arrow) {
+                // One path for the line and its head, so that a faint arrow is equally faint where they meet.
+                if (mark.dashed) {
+                    canvas.drawPath(shown, paint)
+                    paint.pathEffect = null
+                    piece.rewind()
+                    shown = piece
+                }
+                head(shown, length, min((1.8f * mark.width + 6) * dp, length / 2))
+            }
         }
+        canvas.drawPath(shown, paint)
         paint.pathEffect = null
-        if (mark.arrow && measure.getPosTan(length, tip, along)) head(canvas, min((2.1f * mark.width + 6) * dp, length / 2))
     }
 
-    /** Two short lines back from the tip, like the open arrows elsewhere in the app. */
-    private fun head(canvas: Canvas, arm: Float) {
-        if (arm <= 0f) return
-        piece.rewind()
-        piece.moveTo(tip[0] - arm * (along[0] * ARM_COS - along[1] * ARM_SIN), tip[1] - arm * (along[1] * ARM_COS + along[0] * ARM_SIN))
-        piece.lineTo(tip[0], tip[1])
-        piece.lineTo(tip[0] - arm * (along[0] * ARM_COS + along[1] * ARM_SIN), tip[1] - arm * (along[1] * ARM_COS - along[0] * ARM_SIN))
-        canvas.drawPath(piece, paint)
+    /** Two short lines back from the tip, even about the end of the line, which may be curved. */
+    private fun head(to: Path, length: Float, arm: Float) {
+        if (arm <= 0f || !measure.getPosTan(length, tip, null) || !measure.getPosTan(length - arm, back, null)) return
+        val x = tip[0] - back[0]
+        val y = tip[1] - back[1]
+        val away = hypot(x, y)
+        if (away == 0f) return
+        val cos = arm / away * ARM_COS
+        val sin = arm / away * ARM_SIN
+        to.moveTo(tip[0] - x * cos + y * sin, tip[1] - y * cos - x * sin)
+        to.lineTo(tip[0], tip[1])
+        to.lineTo(tip[0] - x * cos - y * sin, tip[1] - y * cos + x * sin)
     }
 
     private fun fill(canvas: Canvas, mark: Fill, shift: FloatArray?, share: Float, drawn: Float) {
@@ -186,13 +205,33 @@ internal class Pen(
         canvas.drawCircle(x, y, radius, paint)
     }
 
-    private fun DrawScope.words(mark: Words, shift: FloatArray?, share: Float, drawn: Float) {
+    private fun DrawScope.words(mark: Words, shift: FloatArray?, share: Float, drawn: Float, halo: Boolean) {
         val x = (mark.x + (shift?.get(0) ?: 0f) * share) * dp
         val y = (mark.y + (shift?.get(1) ?: 0f) * share) * dp
         if (mark.text.isEmpty() || !x.isFinite() || !y.isFinite()) return
         val letters = letter(mark.text, mark.size, mark.bold)
-        val left = x - letters.size.width * (mark.align + 1) / 2f
-        drawText(letters, Color(inks[mark.ink.ordinal]), Offset(left, y - letters.size.height / 2f), alpha = (mark.alpha * drawn).coerceIn(0f, 1f))
+        val at = Offset(x - letters.size.width * (mark.align + 1) / 2f, y - letters.size.height / 2f)
+        val alpha = (mark.alpha * drawn).coerceIn(0f, 1f)
+        // A line that passes behind words stops just short of them, as it does at a handle.
+        if (halo) drawText(letters, ground, at, alpha, drawStyle = gap)
+        drawText(letters, Color(inks[mark.ink.ordinal]), at, alpha, drawStyle = DrawFill)
+    }
+
+    /** Whether words lie on a filled shape, where a gap in the ground's colour would show. */
+    private fun liesOnShape(marks: List<Mark>, index: Int, words: Words): Boolean {
+        for (i in 0 until index) when (val mark = marks[i]) {
+            is Disc -> if (mark.ring == 0f && hypot(mark.x - words.x, mark.y - words.y) < mark.radius) return true
+            is Fill -> if (spans(mark.points, 0, words.x) && spans(mark.points, 1, words.y)) return true
+            else -> {}
+        }
+        return false
+    }
+
+    private fun spans(points: FloatArray, from: Int, place: Float): Boolean {
+        var less = false
+        var more = false
+        for (i in from until points.size step 2) if (points[i] < place) less = true else more = true
+        return less && more
     }
 
     private fun letter(text: String, size: Float, bold: Boolean): TextLayoutResult = lettering.getOrPut(Lettering(text, size, bold)) {

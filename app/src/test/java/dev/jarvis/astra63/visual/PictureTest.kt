@@ -70,7 +70,7 @@ abstract class PictureTest : ScreenTest() {
                     ) {
                         Text("Show me", Modifier.padding(horizontal = 24.dp), scheme.onSurfaceVariant, style = letters.bodyLarge)
                         content()
-                        Spacer(Modifier.height(700.dp))
+                        Spacer(Modifier.height(1200.dp))
                     }
                 }
             }

@@ -150,14 +150,28 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     fun describe(): String = picture?.describe(values).orEmpty()
 
     /**
-     * Sentences that the picture says for different sliders and fingers. They show how much room to keep for them.
-     * Empty when it never says anything.
+     * Sentences that the picture says for different sliders and fingers, to know how much room they need. Empty when it
+     * never says anything. It looks at as many as it can in [ms], the likeliest first.
      */
-    fun sentences(): List<String> {
+    fun sentences(ms: Long): List<String> {
         val picture = picture ?: return emptyList()
-        val ends = listOf<(Slider) -> Double>({ it.from }, { it.to }).map { end -> picture.sliders.associate { it.name to end(it) } }
-        val touched = (1..5).flatMap { across -> listOf(0.3f, 0.6f).map { down -> frame().touch(width * across / 6, height * down, true) } }
-        return (listOf(values) + (ends + touched).filter { it.isNotEmpty() }.map { values + it }).mapNotNull { picture.frame(moment(it)).readout }
+        val until = System.nanoTime() + ms * 1_000_000
+        val said = ArrayList<String>()
+        fun ask(changes: Map<String, Double>) {
+            if (System.nanoTime() < until) picture.frame(moment(values + changes)).readout?.let { said += it }
+        }
+        val frame = frame()
+        frame.readout?.let { said += it }
+        val fingers = (1..5).flatMap { x -> (1..5).map { y -> frame.touch(width * x / 6, height * y / 6, true) } }.filter { it.isNotEmpty() }.distinct()
+        fingers.firstOrNull()?.let { ask(it) }
+        if (picture.sliders.isNotEmpty()) for (end in listOf(Slider::from, Slider::to)) ask(picture.sliders.associate { it.name to end(it) })
+        fingers.drop(1).forEach { ask(it) }
+        fingers.firstOrNull()?.let { first ->
+            val held = picture.frame(moment(values + first))
+            // A half, a quarter, three quarters and so on, along a graph.
+            for (i in 1..31) ask(first + held.touch(width * (Integer.reverse(i) ushr 27) / 32, height / 2, false))
+        }
+        return said.distinct()
     }
 
     private fun moment(values: Map<String, Double>, seconds: Double = this.seconds) =

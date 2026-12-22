@@ -11,11 +11,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -61,6 +63,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.jarvis.astra63.core.visual.Picture
+import kotlin.math.max
 import kotlinx.coroutines.delay
 
 /**
@@ -69,9 +72,12 @@ import kotlinx.coroutines.delay
  *
  * @param writing The model is still adding to it.
  * @param edge The space on both sides of the words, sliders and buttons.
+ * @param drawing For the drawing alone, without its words, sliders and buttons, such as to learn where it is.
  */
 @Composable
-internal fun PictureView(picture: Picture, modifier: Modifier = Modifier, writing: Boolean = false, edge: Dp = 24.dp) {
+internal fun PictureView(
+    picture: Picture, modifier: Modifier = Modifier, writing: Boolean = false, edge: Dp = 24.dp, drawing: Modifier = Modifier,
+) {
     val scene = rememberSaveable(saver = Scene.Saver) { Scene() }
     val colours = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyLarge
@@ -87,11 +93,11 @@ internal fun PictureView(picture: Picture, modifier: Modifier = Modifier, writin
         scene.show(picture, pen, wide.value, writing, calm)
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
             Readout(scene, picture, writing, wide - edge * 2, Modifier.padding(horizontal = edge))
-            Drawing(scene, scene.height.dp)
+            Drawing(scene, scene.height.dp, drawing)
             Controls(scene, picture, wide - edge * 2, Modifier.padding(horizontal = edge))
         }
+        Motion(scene, picture, writing)
     }
-    Motion(scene, picture, writing)
 }
 
 /** Asks for frames only while something changes by itself. */
@@ -115,12 +121,12 @@ private fun Motion(scene: Scene, picture: Picture, writing: Boolean) {
 }
 
 @Composable
-private fun Drawing(scene: Scene, height: Dp) {
+private fun Drawing(scene: Scene, height: Dp, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val shown = animateDpAsState(height, tween(300, easing = EaseOut), label = "height")
     Canvas(
-        Modifier
+        modifier
             .fillMaxWidth()
             .layout { measurable, constraints ->
                 val tall = shown.value.roundToPx()
@@ -147,12 +153,11 @@ private fun Readout(scene: Scene, picture: Picture, writing: Boolean, width: Dp,
     val density = LocalDensity.current
     val expected = remember(picture, writing, width, style, density) {
         val room = Constraints(maxWidth = with(density) { width.roundToPx() }.coerceAtLeast(1))
-        (if (writing) listOfNotNull(scene.readout) else scene.sentences())
-            .maxOfOrNull { measurer.measure(it, style, constraints = room, density = density).lineCount } ?: 0
+        // Looking must not hold up a screen refresh for long, least of all while the picture still grows.
+        scene.sentences(if (writing) 3 else 10).maxOfOrNull { measurer.measure(it, style, constraints = room, density = density).size.height } ?: 0
     }
-    var lines by remember(picture, width, style) { mutableIntStateOf(expected) }
-    if (expected > lines) lines = expected
-    if (lines == 0 && said == null) return
+    var needed by remember(picture, width, style, density) { mutableIntStateOf(0) }
+    if (expected == 0 && said == null) return
 
     // Only what holds still is read out, so that a finger or a clock doesn't talk without end.
     val moving = picture.moves && scene.playing
@@ -161,17 +166,24 @@ private fun Readout(scene: Scene, picture: Picture, writing: Boolean, width: Dp,
         delay(600)
         settled = said
     }
-    Text(
-        said ?: "Touch the picture to explore it.",
-        modifier.fillMaxWidth().clearAndSetSemantics {
-            contentDescription = (if (moving) said else settled).orEmpty()
-            if (!moving) liveRegion = LiveRegionMode.Polite
-        },
-        color = if (said == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
-        minLines = lines.coerceAtLeast(1),
-        onTextLayout = { if (it.lineCount > lines) lines = it.lineCount },
-        style = style,
-    )
+    Box(modifier.fillMaxWidth().heightIn(min = with(density) { max(expected, needed).toDp() })) {
+        val text = said
+        if (text == null) {
+            val hint = MaterialTheme.typography.bodyLarge
+            if (!writing) Text("Touch the picture to explore it.", Modifier.clearAndSetSemantics {}, MaterialTheme.colorScheme.onSurfaceVariant, style = hint)
+        } else {
+            Text(
+                text,
+                Modifier.clearAndSetSemantics {
+                    contentDescription = if (moving) text else settled ?: text
+                    if (!moving) liveRegion = LiveRegionMode.Polite
+                },
+                MaterialTheme.colorScheme.onBackground,
+                onTextLayout = { needed = max(needed, it.size.height) },
+                style = style,
+            )
+        }
+    }
 }
 
 /** Play or pause, and the sliders. Everything is as low and as wide as it can be, for one thumb. */
