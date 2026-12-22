@@ -19,8 +19,8 @@ android {
         applicationId = if (sideBySide) "dev.jarvis.astra63.compare" else "dev.jarvis.astra63"
         minSdk = 29
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.4.1"
+        versionCode = 12
+        versionName = "0.4.2"
         buildConfigField("String", "LITERT_LM_VERSION", "\"$liteRtLmVersion\"")
         buildConfigField("String", "APP_LABEL", "\"$appLabel\"")
         manifestPlaceholders["appLabel"] = appLabel
@@ -59,9 +59,6 @@ kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
-// LiteRT-LM and MediaPipe each bring a build of LiteRT with the same classes. Keep the one that the models were tested with.
-configurations.configureEach { exclude(group = "com.google.ai.edge.litert", module = "litert") }
-
 dependencies {
     implementation(project(":core"))
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
@@ -72,7 +69,6 @@ dependencies {
     implementation("androidx.sqlite:sqlite-bundled:2.7.1")
     implementation("com.github.luben:zstd-jni:1.5.7-8@aar")
     implementation("com.k2fsa.sherpa.onnx:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
-    implementation("com.google.mediapipe:tasks-audio:1.5.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:$liteRtLmVersion")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")

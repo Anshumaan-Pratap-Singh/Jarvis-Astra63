@@ -12,8 +12,8 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.memory.MeaningModel
-import dev.jarvis.astra63.core.speaking.BritishSpeaker
-import dev.jarvis.astra63.core.speaking.BritishVoiceModel
+import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.memory.GemmaEmbedder
@@ -39,7 +39,6 @@ class JarvisApp : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        // The British voice has a process of its own, which has none of these parts.
         if (level >= TRIM_MEMORY_BACKGROUND && made.isInitialized()) background.launch { parts.restMeaning() }
     }
 }
@@ -49,9 +48,9 @@ internal class Parts(private val app: Application) {
     val history = HistoryFile(File(app.noBackupFilesDir, "chat/history.json"))
     val brain = LiteRtBrain(app)
     val settings: SharedPreferences = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    val voiceDownload = ModelDownload(File(app.noBackupFilesDir, "models"), BritishVoiceModel)
+    val voices = VoiceModels(File(app.noBackupFilesDir, "voices"))
     val voice = JarvisVoice(app, settings) {
-        VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voiceDownload.installed(), BritishSpeaker.named(settings.getString(SPEAKER, null)))
+        VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), Speaker.named(settings.getString(SPEAKER, null)))
     }
     val knowledge = AndroidKnowledge(app)
     val memory = openMemory(app, history::forget)
@@ -59,6 +58,11 @@ internal class Parts(private val app: Application) {
     private var meaning: GemmaEmbedder? = null
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))
     private var ears: SherpaEars? = null
+
+    /** Frees the 295 MB of the British voice, which the four newer voices replaced in 0.4.2. */
+    suspend fun removeOldVoice() = withContext(Dispatchers.IO) {
+        File(app.noBackupFilesDir, "models").listFiles { file -> "kokoro" in file.name }.orEmpty().forEach { it.delete() }
+    }
 
     /** The loaded speech recognition, or null until its files are downloaded. */
     @Synchronized fun ears(): SherpaEars? = ears ?: hearing.installed()?.let { SherpaEars(app, it) }.also { ears = it }

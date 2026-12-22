@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.memory.MeaningModel
-import dev.jarvis.astra63.core.speaking.BritishSpeaker
-import dev.jarvis.astra63.core.speaking.BritishVoiceModel
+import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.look.Choice
 import dev.jarvis.astra63.look.Downloading
 import dev.jarvis.astra63.look.Part
@@ -72,27 +72,23 @@ internal fun Talking(state: SettingsState, calls: SettingsCalls, remove: (Remova
 
 @Composable
 internal fun VoiceSettings(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Jarvis’s voice") {
-    val bytes = state.voiceBytes
-    when {
-        bytes != null -> Downloading(bytes, BritishVoiceModel.bytes, calls.cancel)
-        state.ownVoice -> FlowRow(
-            Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp),
-        ) {
-            for (speaker in BritishSpeaker.entries) {
-                Choice(speaker.name, speaker == state.speaker, { calls.setSpeaker(speaker) })
-            }
+    if (state.moreVoices) {
+        FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+            for (speaker in Speaker.entries) Choice(speaker.name, speaker == state.speaker, { calls.setSpeaker(speaker) })
         }
-        else -> {
-            Quiet("Give Jarvis a natural British man’s voice. It runs on this phone and works offline.")
-            Pill("Download the British voice (${bytesName(BritishVoiceModel.bytes)})", calls.installVoice, enabled = !state.busy)
-        }
+        Quiet(state.speaker.manner)
+    } else {
+        Quiet("Jarvis uses your phone’s own voice. Four natural voices are free to add: Arthur, Clara, Iris and Theo. They run on this phone and work offline.")
+        val bytes = state.voiceBytes
+        if (bytes != null) Downloading(bytes, VoiceModels.totalBytes, calls.cancel)
+        else Pill("Download four more voices (${bytesName(VoiceModels.totalBytes)})", calls.installVoices, enabled = !state.busy)
     }
     Setting("Speaking speed", "${String.format(Locale.UK, "%.2f", state.speed)} times normal", state.speed, 0.8f..1.6f, 0.05f) {
         calls.setSpeed((it * 20).roundToInt() / 20f)
     }
     Pill("Hear the voice", calls.tryVoice, filled = false, enabled = !state.busy)
     state.voice?.let { Quiet(it) }
-    if (state.ownVoice) WordButton("Remove the British voice", { remove(Removal.Voice) }, enabled = !state.busy)
+    if (state.moreVoices) WordButton("Remove the extra voices", { remove(Removal.Voices) }, enabled = !state.busy)
 }
 
 @Composable

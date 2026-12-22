@@ -1,0 +1,146 @@
+package dev.jarvis.astra63.speaking
+
+import android.util.Log
+import com.k2fsa.sherpa.onnx.GenerationConfig
+import com.k2fsa.sherpa.onnx.OfflineTts
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
+import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.Utterance
+import dev.jarvis.astra63.core.speaking.VoiceFiles
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** The voice works on this phone but can't keep up with speech. */
+internal class TooSlow(val pace: Float) : Exception("Speech is made at $pace times real time")
+
+/**
+ * One of the downloaded voices. It runs on the processor, because the language model and the screen share the graphics
+ * chip. The model does everything on one thread of its own, so that nothing has to wait when a reply is stopped, and it
+ * is never freed in the middle of its work.
+ */
+internal class OwnTalker private constructor(
+    private val files: VoiceFiles, @Volatile private var speaker: Speaker, @Volatile private var speed: Float, steps: Int,
+) : Talker {
+    override val name get() = "${speaker.name}, in $steps steps"
+
+    /** More steps sound smoother and take longer. */
+    @Volatile var steps = steps
+        private set
+
+    /** How many seconds of speech it makes in one second. */
+    var pace = 0f
+        private set
+
+    private val thread = Executors.newSingleThreadExecutor { Thread(it, "voice") }
+    private val worker = CoroutineScope(SupervisorJob() + thread.asCoroutineDispatcher())
+    private var model: OfflineTts? = null
+
+    override fun use(speaker: Speaker, speed: Float): Boolean {
+        if (speaker.id == null || thread.isShutdown) return false
+        this.speaker = speaker
+        this.speed = speed
+        return true
+    }
+
+    /** Gives up some smoothness to keep up. Returns false when there is none left to give. */
+    fun hurry(): Boolean = (steps > QUICK_STEPS).also { steps = QUICK_STEPS }
+
+    override fun make(text: String): Flow<Utterance> = flow { emit(onThread { say(text) }) }
+
+    /** Waits for [work], but not for the end of it when this is cancelled. */
+    private suspend fun <T> onThread(work: () -> T): T {
+        val result = CompletableDeferred<T>()
+        val job = worker.launch {
+            try {
+                result.complete(work())
+            } catch (error: Throwable) {
+                result.completeExceptionally(PartFailure(STOPPED, error))
+            }
+        }
+        // Once it is closed, nothing runs any more.
+        job.invokeOnCompletion { result.completeExceptionally(PartFailure(STOPPED)) }
+        try {
+            return result.await()
+        } finally {
+            job.cancel()
+        }
+    }
+
+    private fun say(text: String): Utterance.Sound {
+        val how = GenerationConfig(speed = speed, sid = checkNotNull(speaker.id), numSteps = steps, extra = mapOf("lang" to "en"))
+        val sound = checkNotNull(model).generateWithConfig(text, how)
+        return Utterance.Sound(ShortArray(sound.samples.size) { (sound.samples[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }, sound.sampleRate)
+    }
+
+    private fun load() {
+        model = OfflineTts(
+            config = OfflineTtsConfig(
+                model = OfflineTtsModelConfig(
+                    supertonic = OfflineTtsSupertonicModelConfig(
+                        durationPredictor = files.durationPredictor.path, textEncoder = files.textEncoder.path,
+                        vectorEstimator = files.vectorEstimator.path, vocoder = files.vocoder.path, ttsJson = files.settings.path,
+                        unicodeIndexer = files.characters.path, voiceStyle = files.voices.path,
+                    ),
+                    numThreads = THREADS,
+                ),
+            ),
+        )
+        // The first sentence is always slow.
+        say("Hello.")
+        pace = measure()
+        if (steps == BEST_STEPS && pace < COMFORTABLE) {
+            steps = QUICK_STEPS
+            pace = measure()
+        }
+    }
+
+    private fun measure(): Float {
+        val started = System.nanoTime()
+        val sound = say("This is about as long as most pieces are.")
+        return sound.samples.size / sound.samplesPerSecond.toFloat() / ((System.nanoTime() - started) / 1e9f)
+    }
+
+    override fun close() {
+        if (thread.isShutdown) return
+        thread.execute { model?.release() }
+        thread.shutdown()
+    }
+
+    companion object {
+        const val BEST_STEPS = 8
+        private const val QUICK_STEPS = 5
+
+        /** Below this, a voice that is quick enough alone could fall behind while a model writes. */
+        private const val COMFORTABLE = 3.5f
+        private const val SLOWEST = 1.5f
+
+        /** Leaves a fast core each for the screen and the language model. */
+        private const val THREADS = 3
+        private const val START_LIMIT_MS = 60_000L
+        private const val STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
+
+        /** Loads the voice, which takes a few seconds, so do it before the first reply. */
+        suspend fun start(files: VoiceFiles, speaker: Speaker, speed: Float, steps: Int): OwnTalker {
+            val talker = OwnTalker(files, speaker, speed, steps)
+            try {
+                withTimeoutOrNull(START_LIMIT_MS) { talker.onThread(talker::load); true } ?: throw PartFailure(STOPPED)
+                Log.i("JarvisVoice", "${talker.name}: ${talker.pace} times real time")
+                if (talker.pace < SLOWEST) throw TooSlow(talker.pace)
+                return talker
+            } catch (error: Throwable) {
+                talker.close()
+                throw error
+            }
+        }
+    }
+}

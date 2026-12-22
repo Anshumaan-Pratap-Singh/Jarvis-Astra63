@@ -22,6 +22,7 @@ import dev.jarvis.astra63.core.Lfm3
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
+import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.settings.AlarmNeeds
 import dev.jarvis.astra63.settings.MemoryCalls
 import dev.jarvis.astra63.settings.MemoryScreen
@@ -64,7 +65,7 @@ class OtherScreensTest : LookTest() {
     }
 
     private val settled = SettingsState(
-        hearing = true, ownVoice = true, webSearch = true, hasKey = true, voice = "Using George.",
+        hearing = true, moreVoices = true, speaker = Speaker.Arthur, webSearch = true, hasKey = true, voice = "Using Arthur, in 8 steps.",
         meaningBytes = 98_000_000, busy = true, message = "Downloading better memory search…",
     )
 

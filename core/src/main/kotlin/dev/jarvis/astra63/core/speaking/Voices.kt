@@ -1,0 +1,65 @@
+package dev.jarvis.astra63.core.speaking
+
+import dev.jarvis.astra63.core.DownloadProgress
+import dev.jarvis.astra63.core.FileSet
+import dev.jarvis.astra63.core.ModelDownload
+import dev.jarvis.astra63.core.ModelFile
+import java.io.File
+
+/**
+ * The voices that the owner can choose from. He picked the four downloaded ones by ear and asked for the names.
+ *
+ * @property manner How it sounds, in the words of the people who made it.
+ * @property id Its number in the downloaded model, or null for the voice that is already on the phone.
+ */
+enum class Speaker(val manner: String, val id: Int?) {
+    Jarvis("Your phone’s own voice.", null),
+    Arthur("A warm, soft-spoken man.", 9),
+    Clara("A gentle, soothing woman.", 4),
+    Iris("A calm woman with a lower voice.", 0),
+    Theo("A soft, youthful man.", 8);
+
+    companion object {
+        fun named(name: String?) = entries.find { it.name == name } ?: Jarvis
+    }
+}
+
+/** The verified files that the downloaded voices need. */
+data class VoiceFiles(
+    val vectorEstimator: File, val textEncoder: File, val vocoder: File, val durationPredictor: File,
+    val voices: File, val characters: File, val settings: File,
+)
+
+/** Supertonic 3 (OpenRAIL-M), made smaller by the sherpa-onnx project. The files are identical to those in its release. */
+private fun voice(name: String, bytes: Long, sha256: String) = ModelFile(
+    name = name,
+    url = "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11" +
+        "/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/$name",
+    bytes = bytes,
+    sha256 = sha256,
+)
+
+/** Everything that the four extra voices download. The largest file comes first, so a lack of space shows at once. */
+class VoiceModels(folder: File, download: (ModelFile) -> ModelDownload = { ModelDownload(folder, it) }) {
+    private val set = FileSet(files, download)
+
+    fun installed(): VoiceFiles? = set.installed()?.let { VoiceFiles(it[0], it[1], it[2], it[3], it[4], it[5], it[6]) }
+    fun downloadedBytes() = set.downloadedBytes()
+    suspend fun download(onProgress: (DownloadProgress) -> Unit) = set.download(onProgress)
+
+    /** Close the voice first. */
+    suspend fun delete() = set.delete()
+
+    companion object {
+        val files = listOf(
+            voice("vector_estimator.int8.onnx", 78_400_833L, "20cd86fa5c6effedfda0e7cffe5b0569ca401c440a0c3a1d72bf39286c0db3fd"),
+            voice("text_encoder.int8.onnx", 36_416_150L, "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff"),
+            voice("vocoder.int8.onnx", 25_991_073L, "e923d60f53f95eb1ce235f1dc33ec56d9c057823c96fa6f8acf98f32b0da6152"),
+            voice("duration_predictor.int8.onnx", 3_700_147L, "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db"),
+            voice("voice.bin", 517_168L, "67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8"),
+            voice("unicode_indexer.bin", 262_144L, "8402ca48e5189a8950138580b0fff64db6f072f24ac07cd54ba8b2fbb9883b30"),
+            voice("tts.json", 8_253L, "42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09"),
+        )
+        val totalBytes = files.sumOf { it.bytes }
+    }
+}

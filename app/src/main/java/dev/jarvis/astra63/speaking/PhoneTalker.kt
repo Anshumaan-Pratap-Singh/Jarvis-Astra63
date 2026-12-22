@@ -4,8 +4,8 @@ import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import dev.jarvis.astra63.core.PartFailure
-import dev.jarvis.astra63.core.speaking.BritishSpeaker
 import dev.jarvis.astra63.core.speaking.PhoneVoice
+import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.chooseVoice
 import java.io.File
@@ -16,19 +16,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal class PhoneTalker private constructor(
     private val tts: TextToSpeech, private val voice: Voice, engine: SpeechEngine, description: PhoneVoice, private val speed: Float,
 ) : Talker, SpeechEngine by engine {
-    override val name = "your phone’s voice, ${description.name}"
-    override val british = description.british
+    override val name = "your phone’s own voice, ${description.name}"
 
     // Setting the voice again also shows whether the engine is still there.
-    override fun suits(speaker: BritishSpeaker?, speed: Float) =
-        speaker == null && speed == this.speed && tts.setVoice(voice) == TextToSpeech.SUCCESS
+    override fun use(speaker: Speaker, speed: Float) =
+        speaker == Speaker.Jarvis && speed == this.speed && tts.setVoice(voice) == TextToSpeech.SUCCESS
 
     override fun close() = tts.shutdown()
 
     companion object {
         private const val START_LIMIT_MS = 10_000L
         private const val NO_ENGINE = "Your phone’s speech engine didn’t start. The reply is on your screen."
-        private const val NO_VOICE = "There’s no offline English voice on your phone. Download Jarvis’s British voice in " +
+        private const val NO_VOICE = "There’s no offline English voice on your phone. Download the extra voices in " +
             "Settings, or add English (United Kingdom) in your phone’s text-to-speech settings."
 
         suspend fun start(context: Context, speed: Float): PhoneTalker {

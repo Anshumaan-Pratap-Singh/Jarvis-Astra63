@@ -45,8 +45,8 @@ import dev.jarvis.astra63.actions.XiaomiStep
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.memory.MeaningModel
-import dev.jarvis.astra63.core.speaking.BritishSpeaker
-import dev.jarvis.astra63.core.speaking.BritishVoiceModel
+import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.look.Ask
 import dev.jarvis.astra63.look.Glyph
 import dev.jarvis.astra63.look.Look
@@ -68,10 +68,10 @@ internal class SettingsCalls(
     val removeHearing: () -> Unit = {},
     val setSilence: (Int) -> Unit = {},
     val setSpeed: (Float) -> Unit = {},
-    val setSpeaker: (BritishSpeaker) -> Unit = {},
+    val setSpeaker: (Speaker) -> Unit = {},
     val tryVoice: () -> Unit = {},
-    val installVoice: () -> Unit = {},
-    val removeVoice: () -> Unit = {},
+    val installVoices: () -> Unit = {},
+    val removeVoices: () -> Unit = {},
     val installMeaning: () -> Unit = {},
     val removeMeaning: () -> Unit = {},
     val findPacks: () -> Unit = {},
@@ -90,10 +90,10 @@ internal class AlarmNeeds(val missing: List<SetupNeed> = emptyList(), val xiaomi
 /** Things in the settings that take a while to get back once they are gone. */
 internal enum class Removal(val title: String, val text: String) {
     Hearing("Remove speech recognition?", "You’ll need to download it again before you can talk to Jarvis."),
-    Voice("Remove the British voice?", "Jarvis will use your phone’s own voice until you download it again."),
+    Voices("Remove the four extra voices?", "Jarvis will use your phone’s own voice until you download them again."),
     Meaning("Remove better memory search?", "Jarvis keeps your memories and still searches them by their words."),
     Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),
-    Key("Remove your key?", "Web search will be off until you add a key again."),
+    Key("Remove your key?", "Web search still works without one, with a lower limit."),
 }
 
 /** Connects the settings to the phone. */
@@ -115,7 +115,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
     }
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing, settings::setSilence,
-        settings::setSpeed, settings::setSpeaker, settings::tryVoice, settings::installVoice, settings::removeVoice,
+        settings::setSpeed, settings::setSpeaker, settings::tryVoice, settings::installVoices, settings::removeVoices,
         settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
         settings::setWebSearch, settings::saveKey, settings::removeKey,
         allow = { need ->
@@ -145,7 +145,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
             Ask(removing != null, shown?.title.orEmpty(), shown?.text.orEmpty(), "Remove", { removing = null }) {
                 when (shown) {
                     Removal.Hearing -> calls.removeHearing()
-                    Removal.Voice -> calls.removeVoice()
+                    Removal.Voices -> calls.removeVoices()
                     Removal.Meaning -> calls.removeMeaning()
                     Removal.Pack -> calls.removePack()
                     Removal.Key -> calls.removeKey()
@@ -170,7 +170,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
 private fun SettingsState.percent(): Int? {
     val (done, total) = when {
         hearingBytes != null -> hearingBytes to HearingModels.totalBytes
-        voiceBytes != null -> voiceBytes to BritishVoiceModel.bytes
+        voiceBytes != null -> voiceBytes to VoiceModels.totalBytes
         meaningBytes != null -> meaningBytes to MeaningModel.bytes
         packBytes != null -> packBytes to (packTotal() ?: return null)
         else -> return null

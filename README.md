@@ -26,7 +26,7 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 
 - **Switch model in the chat.** Tap the model's name at the top. Every model sees the same conversation and the same memories.
 - **Ask for a picture:** "plot x cubed minus 3x", "chart Monday 3, Tuesday 5", "show me a pendulum", then "make it faster". Touch it, drag its dot or move its sliders. Say exactly what to draw and it appears at once. Anything looser goes to the model, which is good at charts and diagrams and poor at drawings.
-- **Voice:** Jarvis starts speaking after the first few words. A British voice is an optional 295 MB download in **Settings**.
+- **Voice:** Jarvis starts speaking after the first few words. It uses your phone’s own voice, or one of four natural voices that are an optional 145 MB download in **Settings**: Arthur, Clara, Iris and Theo.
 - **Talk or type.** Jarvis listens only while the chat is on screen. It stops listening while it thinks or speaks, so tap **Stop** to interrupt.
 - **Commands** work without waiting for the language model: "set a timer for ten minutes", "remind me to call Mum at six", "what alarms do I have?", "torch on", "volume 40 per cent", "open Spotify".
 - **Memory:** "remember that my sister is called Priya", "what do you know about me?", "forget my old address", "don't save this". **Settings** has a screen to search, edit, export and delete memories.

@@ -27,11 +27,7 @@ On 22 December 2026 the owner reported that the voice was slow, choppy and silen
 
 **`Narrator` starts after the first few words.** While they play, more text arrives, so later pieces are whole sentences. It cuts a piece short only when the sound is about to run out. It removes the silence that an engine adds around each piece and plays everything through one `AudioTrack`, so the pieces join. Android's speech engine reports when each word starts, so the screen follows the voice. If a model writes more slowly than speech, as on the emulator, the phrases stay short.
 
-**An optional British voice: Kokoro-82M through MediaPipe 1.5.0** (295 MB, Apache-2.0, four British men). It needs no eSpeak NG. Its published speed is 2 to 8 times real time on flagship phones, and nothing is published for this one. The app therefore times it when it starts. Below 1.5 times real time it would stutter while the language model shares the graphics chip, so Jarvis keeps the phone's voice and says why.
-
-**One LiteRT.** LiteRT-LM and MediaPipe each bring a build of LiteRT with the same classes. The app keeps LiteRT-LM's, so the language models run on the same libraries as before. MediaPipe's library finds every symbol it needs there.
-
-**MediaPipe cannot report usage.** Its Android package includes Google's usage reporter. The manifest removes the three components and the permission it needs to send anything, and CI fails if one comes back.
+**Four optional voices: Supertonic 3 through sherpa-onnx 2.0.4** (145 MB, OpenRAIL-M). The owner picked them by ear from six samples and wanted something natural and soothing, not necessarily British. They replace Kokoro-82M, a British voice on the graphics chip, which paused on his phone because the language model and the screen use the same chip. On two cores of a Neoverse N2 server, Supertonic needed 0.39 s of work for each second of speech with 8 steps and 0.26 s with 5, and Kokoro 0.93 s. It runs on three processor threads. The app times it when it starts and uses 5 steps if 8 leave little to spare. If it still causes more than 1.5 s of silence in a reply, it drops to 5 steps, and then to the phone’s own voice. Settings says so. Its speed on the owner’s phone is not measured yet.
 
 ## Features before the redesign (v0.3.0)
 

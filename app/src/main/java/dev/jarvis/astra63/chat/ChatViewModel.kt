@@ -75,6 +75,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val alerts = JarvisAlerts.book(app)
 
     init {
+        viewModelScope.launch { parts.removeOldVoice() }
         viewModelScope.launch { parts.history.entries.collect { entries -> current.update { it.copy(entries = entries) } } }
         viewModelScope.launch { parts.brain.state.collect { brain -> current.update { it.copy(brain = brain) } } }
         viewModelScope.launch {

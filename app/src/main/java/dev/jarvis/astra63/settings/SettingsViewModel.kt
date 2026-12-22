@@ -10,14 +10,15 @@ import dev.jarvis.astra63.core.DownloadFailure
 import dev.jarvis.astra63.core.DownloadProgress
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.knowledge.PackOffer
-import dev.jarvis.astra63.core.speaking.BritishSpeaker
-import dev.jarvis.astra63.speaking.BritishTalker
+import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.look.FrameCount
+import dev.jarvis.astra63.speaking.OwnTalker
 import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,8 +41,9 @@ internal data class SettingsState(
     val speed: Float = Parts.DEFAULT_SPEED,
     /** Describes the voice in use once it has been heard. */
     val voice: String? = null,
-    val speaker: BritishSpeaker = BritishSpeaker.George,
-    val ownVoice: Boolean = false,
+    val speaker: Speaker = Speaker.Jarvis,
+    /** The four extra voices are downloaded. */
+    val moreVoices: Boolean = false,
     val voiceBytes: Long? = null,
     /** How speech and the screen have been doing, in numbers. */
     val report: List<String> = emptyList(),
@@ -61,7 +63,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         SettingsState(
             webSearch = web.enabled, hasKey = web.hasKey,
             speed = saved.getFloat(Parts.SPEED, Parts.DEFAULT_SPEED),
-            speaker = BritishSpeaker.named(saved.getString(Parts.SPEAKER, null)),
+            speaker = Speaker.named(saved.getString(Parts.SPEAKER, null)),
             silenceMs = saved.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS),
         )
     )
@@ -76,9 +78,9 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val (pack, unfinished) = withContext(Dispatchers.IO) { packs.installed() to packs.unfinished() }
         val hearing = parts.hearing.installed() != null
         val meaning = parts.meaningDownload.installed() != null
-        val ownVoice = parts.voiceDownload.installed() != null
+        val moreVoices = parts.voices.installed() != null
         current.update {
-            it.copy(pack = pack, unfinished = unfinished, hearing = hearing, meaning = meaning, ownVoice = ownVoice, webSearch = web.enabled, hasKey = web.hasKey, report = report())
+            it.copy(pack = pack, unfinished = unfinished, hearing = hearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, report = report())
         }
     }
 
@@ -122,34 +124,50 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         current.update { it.copy(speed = speed) }
     }
 
-    fun setSpeaker(speaker: BritishSpeaker) {
+    /** Changes the voice and lets the owner hear it. */
+    fun setSpeaker(speaker: Speaker) {
         saved.edit().putString(Parts.SPEAKER, speaker.name).apply()
         current.update { it.copy(speaker = speaker) }
+        viewModelScope.launch {
+            if (trying) job?.cancelAndJoin()
+            tryVoice()
+        }
     }
 
-    fun installVoice() = work("Downloading the British voice…") {
-        current.update { it.copy(voiceBytes = parts.voiceDownload.downloadedBytes()) }
-        parts.voiceDownload.fetch { progress ->
+    fun installVoices() = work("Downloading four more voices…") {
+        current.update { it.copy(voiceBytes = parts.voices.downloadedBytes()) }
+        parts.voices.download { progress ->
             if (progress is DownloadProgress.Transferring) current.update { it.copy(voiceBytes = progress.bytes) }
         }
-        "The British voice is ready. Tap Hear the voice. The first time takes a few seconds."
+        "Four more voices are ready. Tap a name to hear it."
     }
 
-    fun removeVoice() = work("Removing the British voice…") {
+    fun removeVoices() = work("Removing the extra voices…") {
         parts.voice.close()
-        parts.voiceDownload.delete()
-        current.update { it.copy(voice = null) }
-        "Jarvis now uses your phone’s voice."
+        parts.voices.delete()
+        saved.edit().remove(Parts.SPEAKER).apply()
+        current.update { it.copy(voice = null, speaker = Speaker.Jarvis) }
+        "Jarvis now uses your phone’s own voice."
     }
+
+    private var trying = false
 
     fun tryVoice() = work("Speaking…") {
+        trying = true
+        try {
+            speakSample()
+        } finally {
+            trying = false
+        }
+        null
+    }
+
+    private suspend fun speakSample() {
         parts.voice.ownVoiceProblem = null
         val voice = parts.voice.prepare()
         val advice = when {
-            voice is BritishTalker -> " It makes speech ${"%.1f".format(Locale.UK, voice.pace)} times faster than you hear it."
-            parts.voice.ownVoiceProblem != null -> " ${parts.voice.ownVoiceProblem}"
-            !voice.british -> " Download the British voice for a better one."
-            else -> ""
+            voice is OwnTalker -> " It makes speech ${"%.1f".format(Locale.UK, voice.pace)} times faster than you hear it."
+            else -> parts.voice.ownVoiceProblem?.let { " $it" }.orEmpty()
         }
         current.update { it.copy(voice = "Using ${voice.name}.$advice") }
         // The words arrive about as fast as a model writes them.
@@ -159,7 +177,6 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 delay(110)
             }
         })
-        null
     }
 
     fun setSilence(ms: Int) {

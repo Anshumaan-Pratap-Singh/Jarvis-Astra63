@@ -18,8 +18,7 @@
 | X-ASR streaming speech recognition, 480 ms int8, downloaded separately | [Apache-2.0](https://github.com/Gilgamesh-J/X-ASR/blob/838297cd47fed858e6cf72eaf5a52f948a3edd73/LICENSE). See the note below |
 | Silero VAD v6.3, downloaded separately | [MIT](https://github.com/snakers4/silero-vad/blob/v6.3/LICENSE) |
 | zstd-jni and the Zstandard library inside it | [BSD-2-Clause](https://github.com/luben/zstd-jni/blob/master/LICENSE) and [BSD-3-Clause](https://github.com/facebook/zstd/blob/dev/LICENSE) |
-| MediaPipe Tasks Audio 1.5.0 | [Apache-2.0](https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE) |
-| Kokoro-82M, LiteRT conversion with British voices, an optional download | [Apache-2.0](https://huggingface.co/litert-community/Kokoro-82M). See the note below |
+| Supertonic 3, 8-bit files from the sherpa-onnx project, an optional download | Weights: [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3), see the note below. Conversion: MIT |
 | Figtree typeface | [OFL-1.1](app/src/main/assets/licences/Figtree-OFL.txt), included in the app |
 | Wikipedia text packaged by [Kiwix](https://kiwix.org), an optional download | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Jarvis shows the article title, link and pack date with each answer |
 | Gradle Wrapper (build only) | [Apache-2.0](https://github.com/gradle/gradle/blob/v8.13.0/LICENSE) |
@@ -31,9 +30,9 @@ The LFM licence does not grant commercial use to organisations with annual reven
 
 **Speech recognition.** The model's author publishes it under Apache-2.0. The phone downloads the smaller int8 files from a Hugging Face mirror that carries no licence tag. Their SHA-256 hashes match the files in sherpa-onnx's own release, which were converted from the author's model.
 
-**Kokoro.** Its [model card](https://huggingface.co/hexgrad/Kokoro-82M) says that the training data includes speech made by other companies’ closed voices, without naming them. The app does not bundle the model: the phone downloads it from Hugging Face.
+**Supertonic.** The app does not bundle the voices: the phone downloads them from Hugging Face. OpenRAIL-M limits some uses, so read it before you share anything made with them.
 
-**eSpeak NG (GPL-3.0-or-later) is not included.** sherpa-onnx removed it in version 2.0.0, and MediaPipe turns text into sounds with its own word lists.
+**eSpeak NG (GPL-3.0-or-later) is not included.** sherpa-onnx removed it in version 2.0.0, and Supertonic reads letters directly.
 
 **Wikipedia reader.** Jarvis reads the pack format with its own code. It contains no code from libzim, libkiwix or Xapian, which are GPL.
 

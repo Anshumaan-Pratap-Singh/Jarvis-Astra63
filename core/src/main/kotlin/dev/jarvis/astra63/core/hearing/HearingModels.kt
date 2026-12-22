@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.core.hearing
 
 import dev.jarvis.astra63.core.DownloadProgress
+import dev.jarvis.astra63.core.FileSet
 import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.ModelFile
 import java.io.File
@@ -22,31 +23,19 @@ private fun speech(name: String, bytes: Long, sha256: String) = ModelFile(
 
 /** Everything speech input downloads. The largest file comes first, so a lack of space shows at once. */
 class HearingModels(folder: File, download: (ModelFile) -> ModelDownload = { ModelDownload(folder, it) }) {
-    private val downloads = files.map(download)
+    private val set = FileSet(files, download)
 
-    fun installed(): HearingFiles? {
-        val (encoder, decoder, joiner, tokens, detector) = downloads.map { it.installed() ?: return null }
-        return HearingFiles(encoder, decoder, joiner, tokens, detector)
-    }
-
-    /** Includes finished files and the part of an interrupted one. */
-    fun downloadedBytes(): Long = files.indices.sumOf(::bytesOf)
+    fun installed(): HearingFiles? = set.installed()?.let { HearingFiles(it[0], it[1], it[2], it[3], it[4]) }
+    fun downloadedBytes() = set.downloadedBytes()
 
     /** Resumes where it stopped. Transferred bytes count towards [totalBytes]. */
     suspend fun download(onProgress: (DownloadProgress) -> Unit): HearingFiles {
-        for ((index, download) in downloads.withIndex()) {
-            val others = files.indices.sumOf { if (it == index) 0 else bytesOf(it) }
-            download.fetch {
-                onProgress(if (it is DownloadProgress.Transferring) DownloadProgress.Transferring(others + it.bytes) else it)
-            }
-        }
+        set.download(onProgress)
         return checkNotNull(installed())
     }
 
     /** Close the ears first. */
-    suspend fun delete() = downloads.forEach { it.delete() }
-
-    private fun bytesOf(index: Int) = if (downloads[index].installed() != null) files[index].bytes else downloads[index].downloadedBytes()
+    suspend fun delete() = set.delete()
 
     companion object {
         val files = listOf(

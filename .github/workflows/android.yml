@@ -162,8 +162,8 @@ jobs:
         run: .github/scripts/emulator-smoke.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
       - name: Speak through the loudspeaker
         run: .github/scripts/emulator-voice.sh dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
-      - name: Download the British voice and try it
-        run: .github/scripts/emulator-british.sh dev.jarvis.astra63.compare screenshots
+      - name: Download more voices and switch between them
+        run: .github/scripts/emulator-voices.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Hold a conversation with two real models
         run: .github/scripts/emulator-chat.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
       - name: Ask for pictures and change them

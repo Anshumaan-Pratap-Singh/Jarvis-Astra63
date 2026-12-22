@@ -77,7 +77,7 @@ class UseTest : ScreenTest() {
         checkEverything()
     }
     @Test @Config(qualifiers = "w393dp-h2600dp-320dpi") fun settingsAreEasyToPress() {
-        open { SettingsScreen(SettingsState(hearing = true, ownVoice = true, hasKey = true), AlarmNeeds(), SettingsCalls()) }
+        open { SettingsScreen(SettingsState(hearing = true, moreVoices = true, hasKey = true), AlarmNeeds(), SettingsCalls()) }
         checkEverything()
     }
 

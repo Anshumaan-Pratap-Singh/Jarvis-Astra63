@@ -10,11 +10,11 @@ import android.util.Log
 import dev.jarvis.astra63.BuildConfig
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Voice
-import dev.jarvis.astra63.core.speaking.BritishSpeaker
 import dev.jarvis.astra63.core.speaking.Narrator
+import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.SpeechReport
-import java.io.File
+import dev.jarvis.astra63.core.speaking.VoiceFiles
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -32,16 +32,15 @@ import kotlinx.coroutines.withContext
 /** A speech engine that is loaded and ready. Closing it frees its memory. */
 internal interface Talker : SpeechEngine, AutoCloseable {
     val name: String
-    val british: Boolean
 
-    /** Whether it still works and matches the settings. A null [speaker] means the phone's own voice. */
-    fun suits(speaker: BritishSpeaker?, speed: Float): Boolean
+    /** Changes to these settings, or returns false if that needs another engine or this one has stopped. */
+    fun use(speaker: Speaker, speed: Float): Boolean
 }
 
-/** What the owner chose: how fast to talk, and the downloaded model with its speaker, if there is one. */
-internal class VoiceChoice(val speed: Float, val model: File?, val speaker: BritishSpeaker)
+/** What the owner chose: how fast to talk, who speaks, and the downloaded voices if they are here. */
+internal class VoiceChoice(val speed: Float, val files: VoiceFiles?, val speaker: Speaker)
 
-/** Reads replies aloud with Jarvis's own British voice if it is downloaded, or else with the phone's offline voice. */
+/** Reads replies aloud with the voice that the owner chose, or with the phone's offline voice if that one can't be used. */
 internal class JarvisVoice(context: Context, private val settings: SharedPreferences, private val choice: suspend () -> VoiceChoice) : Voice, AutoCloseable {
 
     private val appContext = context.applicationContext
@@ -59,8 +58,8 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
         private set
 
     /**
-     * Why Jarvis's own voice can't be used, for the owner to read, or null. It uses the phone's voice until this is
-     * cleared or a new version is installed, because starting it can be slow and crash its process every time.
+     * Why the downloaded voices can't be used, for the owner to read, or null. Jarvis uses the phone's voice until this
+     * is cleared or a new version is installed.
      */
     var ownVoiceProblem: String?
         get() = settings.getString(PROBLEM, null)
@@ -71,7 +70,7 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
 
     /**
      * Starts the speech engine ahead of the first reply, because that can take a few seconds.
-     * Returns the voice in use, so that the app can suggest a British one.
+     * Returns the voice in use.
      */
     suspend fun prepare(): Talker = turn.withLock { connect() }
 
@@ -86,7 +85,6 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
         } catch (error: PartFailure) {
             // These failures never contain what was said.
             Log.w("JarvisVoice", "The voice stopped", error)
-            if ((talker as? BritishTalker)?.alive == false) ownVoiceProblem = "The British voice stopped working on this phone."
             // A fresh connection next time clears an engine that stalled or was stopped by the phone.
             close()
             throw error
@@ -141,33 +139,35 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
             engine.name, report.pieces, report.pace, report.gaps, report.voiceGapMs / 1000f, report.textGapMs / 1000f,
         )
         // It can be quick enough alone and still fall behind while the language model writes.
-        if (engine is BritishTalker && report.voiceGapMs > MOST_GAP_MS) {
-            ownVoiceProblem = "The British voice couldn’t keep up while a model was writing, so Jarvis uses your phone’s voice."
+        if (engine is OwnTalker && report.voiceGapMs > MOST_GAP_MS) {
+            if (engine.hurry()) settings.edit().putInt(STEPS, engine.steps).apply()
+            else ownVoiceProblem = "The downloaded voices couldn’t keep up while a model was writing, so Jarvis uses your phone’s own voice."
         }
     }
 
     private suspend fun connect(): Talker = withContext(Dispatchers.IO) {
         val choice = choice()
-        val speaker = choice.speaker.takeIf { choice.model != null && ownVoiceProblem == null }
-        talker?.let { if (it.suits(speaker, choice.speed)) return@withContext it }
+        val files = choice.files.takeIf { choice.speaker.id != null && ownVoiceProblem == null }
+        val speaker = if (files == null) Speaker.Jarvis else choice.speaker
+        talker?.let { if (it.use(speaker, choice.speed)) return@withContext it }
         close()
-        val own = if (speaker != null && choice.model != null) startOwnVoice(choice.model, speaker, choice.speed) else null
+        val own = files?.let { startOwnVoice(it, speaker, choice.speed) }
         (own ?: PhoneTalker.start(appContext, choice.speed)).also { talker = it }
     }
 
-    private suspend fun startOwnVoice(model: File, speaker: BritishSpeaker, speed: Float): Talker? {
+    private suspend fun startOwnVoice(files: VoiceFiles, speaker: Speaker, speed: Float): Talker? {
         val error = try {
-            return BritishTalker.start(appContext, model, speaker, speed)
+            return OwnTalker.start(files, speaker, speed, settings.getInt(STEPS, OwnTalker.BEST_STEPS))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             error
         }
-        Log.w("JarvisVoice", "The British voice didn't start", error)
+        Log.w("JarvisVoice", "The downloaded voices didn't start", error)
         ownVoiceProblem = if (error is TooSlow) {
-            "The British voice runs at only ${"%.1f".format(Locale.UK, error.pace)} times the speed of speech here, so it would stutter."
+            "The downloaded voices run at only ${"%.1f".format(Locale.UK, error.pace)} times the speed of speech here, so they would stutter."
         } else {
-            "The British voice couldn’t start on this phone."
+            "The downloaded voices couldn’t start on this phone."
         }
         return null
     }
@@ -182,6 +182,7 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
 
     private companion object {
         const val PROBLEM = "voice_problem_${BuildConfig.VERSION_CODE}"
+        const val STEPS = "voice_steps_${BuildConfig.VERSION_CODE}"
         const val MOST_GAP_MS = 1_500
         const val TONE_MS = 400
         const val TONE_VOLUME = 70
