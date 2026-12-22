@@ -10,6 +10,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import dev.jarvis.astra63.chat.BrainState
@@ -59,6 +61,8 @@ class ChatScreensTest : LookTest() {
         chat("picture-before", Examples.answered("Show me the slope of x³ − 3x", "Drag the dot to see the slope anywhere."), picture = curve, dark = false)
         compose.onRoot().performTouchInput { click(Offset(width * 0.3f, height * 0.45f)) }
         save("picture-touched", 900)
+        compose.onNodeWithText("Drag the dot", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("the slope is", substring = true).assertExists()
     }
     @Test fun pictureArriving() = chat("picture-arriving", Examples.writing("Show me the slope of x³ − 3x", "Drag the dot to see the slope."), picture = curve, afterMs = 260, dark = false)
     @Test fun welcome() = chat("welcome", ChatState(visible = true), afterMs = 3_000)

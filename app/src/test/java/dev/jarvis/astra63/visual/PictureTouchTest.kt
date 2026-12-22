@@ -171,7 +171,7 @@ class PictureTouchTest : PictureTest() {
         notes.edit().putInt("hints", 2).commit()
         shown++
         Snapshot.sendApplyNotifications()
-        watch(100) // A finger can only choose what has been drawn.
+        watch(100)
         compose.onNodeWithText(hint).assertExists()
         picture("Hours").performTouchInput {
             down(center)

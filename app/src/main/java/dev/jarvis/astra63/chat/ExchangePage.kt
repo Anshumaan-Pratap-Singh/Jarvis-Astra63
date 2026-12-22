@@ -31,12 +31,15 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -298,7 +301,10 @@ internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, re
                 if (now.caption.isNotEmpty()) SelectionContainer { Quiet(now.caption, maxLines = 4) }
             }
             Spacer(Modifier.height(12.dp))
-            val touched = readout?.touched == true
+            // Followed outside composition, because the picture appears after these words and must still be noticed.
+            val touched by produceState(false, readout) {
+                if (readout == null) value = false else snapshotFlow { readout.touched }.collect { value = it }
+            }
             // Both keep their room, so that the picture doesn't move away from the first touch.
             Box(Modifier.onPlaced { wordsTop = it.positionInParent().y + 12 * density.density }) {
                 Box(Modifier.shownIf(!touched)) {
@@ -323,7 +329,9 @@ internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, re
                         )
                     }
                 }
-                if (readout != null) Box(Modifier.shownIf(touched)) { ReadoutText(readout, style = MaterialTheme.typography.headlineLarge) }
+                if (readout != null) key(touched) {
+                    Box(Modifier.shownIf(touched)) { ReadoutText(readout, style = MaterialTheme.typography.headlineLarge) }
+                }
             }
             if (now.more != null) Quiet(now.more, Modifier.padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
             if (now.step != null) {
