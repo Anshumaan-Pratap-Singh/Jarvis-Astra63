@@ -1,38 +1,38 @@
 package dev.jarvis.astra63.visual
 
 import android.animation.ValueAnimator
+import android.content.Context
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -47,14 +47,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
@@ -63,8 +59,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.jarvis.astra63.core.visual.Picture
-import kotlin.math.max
-import kotlinx.coroutines.delay
 
 /**
  * An interactive picture, with its sliders and its pause button. It fills the width and takes the height it needs.
@@ -73,10 +67,12 @@ import kotlinx.coroutines.delay
  * @param writing The model is still adding to it.
  * @param edge The space on both sides of the words, sliders and buttons.
  * @param drawing For the drawing alone, without its words, sliders and buttons, such as to learn where it is.
+ * @param readout Hand it one to show its sentence somewhere else.
  */
 @Composable
 internal fun PictureView(
     picture: Picture, modifier: Modifier = Modifier, writing: Boolean = false, edge: Dp = 24.dp, drawing: Modifier = Modifier,
+    readout: Readout? = null,
 ) {
     val scene = rememberSaveable(saver = Scene.Saver) { Scene() }
     val colours = MaterialTheme.colorScheme
@@ -88,13 +84,22 @@ internal fun PictureView(
     }
     val calm = animationsAreOff()
 
+    val says = readout ?: remember { Readout() }
+    DisposableEffect(says) { onDispose { says.scene = null } }
+
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val wide = maxWidth
         scene.show(picture, pen, wide.value, writing, calm)
-        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
-            Readout(scene, picture, writing, wide - edge * 2, Modifier.padding(horizontal = edge))
+        // Looking must not hold up a screen refresh for long, least of all while the picture still grows.
+        val answers = remember(picture, pen, wide, writing) { scene.answers(if (writing) 3 else 10) }
+        says.scene = scene
+        says.examples = answers.sentences
+        val sides = Modifier.padding(horizontal = edge)
+        Column(Modifier.fillMaxWidth()) {
+            if (readout == null) ReadoutText(says, sides.padding(bottom = 16.dp))
             Drawing(scene, scene.height.dp, drawing)
-            Controls(scene, picture, wide - edge * 2, Modifier.padding(horizontal = edge))
+            if (answers.needHint && !writing) Hint(scene, sides)
+            Controls(scene, picture, wide - edge * 2, sides.padding(top = 16.dp))
         }
         Motion(scene, picture, writing)
     }
@@ -104,7 +109,7 @@ internal fun PictureView(
 @Composable
 private fun Motion(scene: Scene, picture: Picture, writing: Boolean) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val runs = picture.moves && scene.playing && scene.onScreen && lifecycle.isAtLeast(Lifecycle.State.STARTED)
+    val runs = scene.runs && scene.onScreen && lifecycle.isAtLeast(Lifecycle.State.STARTED)
     LaunchedEffect(scene, picture, runs, writing) {
         // The language model shares the graphics chip. The margin allows for screens that aren't quite regular.
         val gap = (if (writing) 1_000_000_000L / 30 else 1_000_000_000L / 60) - 2_000_000L
@@ -144,45 +149,20 @@ private fun Drawing(scene: Scene, height: Dp, modifier: Modifier) {
     ) { scene.draw(this) }
 }
 
-/** What the picture says about the sliders or the finger, with room for its longest sentence so that nothing jumps. */
+/** Tells the owner that a picture answers a finger, but only the first few times, and never once they know. */
 @Composable
-private fun Readout(scene: Scene, picture: Picture, writing: Boolean, width: Dp, modifier: Modifier) {
-    val said by remember(scene) { derivedStateOf { scene.readout } }
-    val style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
-    val measurer = rememberTextMeasurer(0)
-    val density = LocalDensity.current
-    val expected = remember(picture, writing, width, style, density) {
-        val room = Constraints(maxWidth = with(density) { width.roundToPx() }.coerceAtLeast(1))
-        // Looking must not hold up a screen refresh for long, least of all while the picture still grows.
-        scene.sentences(if (writing) 3 else 10).maxOfOrNull { measurer.measure(it, style, constraints = room, density = density).size.height } ?: 0
-    }
-    var needed by remember(picture, width, style, density) { mutableIntStateOf(0) }
-    if (expected == 0 && said == null) return
-
-    // Only what holds still is read out, so that a finger or a clock doesn't talk without end.
-    val moving = picture.moves && scene.playing
-    var settled by remember { mutableStateOf(said) }
-    LaunchedEffect(said, moving) {
-        delay(600)
-        settled = said
-    }
-    Box(modifier.fillMaxWidth().heightIn(min = with(density) { max(expected, needed).toDp() })) {
-        val text = said
-        if (text == null) {
-            val hint = MaterialTheme.typography.bodyLarge
-            if (!writing) Text("Touch the picture to explore it.", Modifier.clearAndSetSemantics {}, MaterialTheme.colorScheme.onSurfaceVariant, style = hint)
-        } else {
-            Text(
-                text,
-                Modifier.clearAndSetSemantics {
-                    contentDescription = if (moving) text else settled ?: text
-                    if (!moving) liveRegion = LiveRegionMode.Polite
-                },
-                MaterialTheme.colorScheme.onBackground,
-                onTextLayout = { needed = max(needed, it.size.height) },
-                style = style,
-            )
-        }
+private fun Hint(scene: Scene, modifier: Modifier) {
+    val context = LocalContext.current
+    val notes = remember(context) { context.getSharedPreferences("pictures", Context.MODE_PRIVATE) }
+    val wanted = rememberSaveable { notes.getInt("hints", 3) > 0 }
+    if (!wanted) return
+    val knows by remember(scene) { derivedStateOf { scene.pointed } }
+    LaunchedEffect(knows) { notes.edit().putInt("hints", if (knows) 0 else notes.getInt("hints", 3) - 1).apply() }
+    AnimatedVisibility(!knows, exit = fadeOut(tween(120)) + shrinkVertically(tween(220, easing = EaseOut))) {
+        Text(
+            "Touch the picture to explore it.", modifier.padding(top = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
+        )
     }
 }
 

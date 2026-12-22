@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.provider.Settings
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -14,6 +15,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -150,6 +152,40 @@ class PictureTouchTest : PictureTest() {
         pass(500)
         assertTrue(scroll.value > 200)
         assertEquals("1.2\u00a0m", said("Height"))
+    }
+
+    @Test fun theHintGoesOnceTheOwnerKnows() {
+        val hint = "Touch the picture to explore it."
+        val pictures = List(6) { bars() }
+        var shown by mutableStateOf(0)
+        shoot("touch-hint") { Page(false) { key(shown) { PictureView(pictures[shown]) } } }
+        repeat(3) {
+            compose.onNodeWithText(hint).assertExists()
+            shown++
+            Snapshot.sendApplyNotifications()
+            pass(100)
+        }
+        compose.onNodeWithText(hint).assertDoesNotExist()
+
+        val notes = compose.activity.getSharedPreferences("pictures", 0)
+        notes.edit().putInt("hints", 2).commit()
+        shown++
+        Snapshot.sendApplyNotifications()
+        pass(100)
+        compose.onNodeWithText(hint).assertExists()
+        picture("Hours").performTouchInput {
+            down(center)
+            up()
+        }
+        pass(600)
+        compose.onNodeWithText(hint).assertDoesNotExist()
+        assertEquals(0, notes.getInt("hints", 9))
+    }
+
+    @Test fun aHandleNeedsNoHint() {
+        val graph = cubic()
+        show("touch-no-hint", { graph })
+        compose.onNodeWithText("Touch the picture to explore it.").assertDoesNotExist()
     }
 
     @Test fun timeRunsOnlyWhilePlayingAndInView() {

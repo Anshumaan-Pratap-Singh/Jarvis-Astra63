@@ -31,6 +31,7 @@ internal class Plane(
     override val bends get() = true
     private val shapes = things.filterIsInstance<ShapeThing>()
     private val plots = things.filterIsInstance<PlotThing>()
+    private val curves = plots.filter { !it.shade }
     private val parts = things.mapTo(HashSet()) { it.part }
     private val graph = axes != null || plots.isNotEmpty() || things.any { it is PointsThing }
     private val across = AxisName(axes?.x.orEmpty())
@@ -157,15 +158,31 @@ internal class Plane(
         val sorted = heights.filter { it.isFinite() && abs(it) < 1e12 }.sorted()
         if (sorted.isEmpty()) return Range()
         val all = Range(sorted.first(), sorted.last())
-        val low = sorted[(sorted.size * 0.06).toInt()]
-        val high = sorted[(sorted.size * 0.94).toInt()]
-        val most = Range(low, high)
-        if (all.size <= 5 * most.size || most.size <= 0) return all
-        return Range(maxOf(all.low, low - 0.4 * most.size), minOf(all.high, high + 0.4 * most.size))
+        fun middle(share: Double) = Range(sorted[(sorted.size * share).toInt()], sorted[(sorted.size * (1 - share)).toInt().coerceAtMost(sorted.size - 1)])
+        val usual = middle(0.06)
+        val leaps = sorted.let { heights.filter { it.isFinite() && abs(it) < 1e12 } }.zipWithNext().any { (a, b) -> a * b < 0 && abs(a - b) > usual.size }
+        if (all.size <= (if (leaps) 2 else 5) * usual.size || usual.size <= 0) return all
+        val most = middle(0.13)
+        return Range(maxOf(all.low, most.low - 0.5 * most.size), minOf(all.high, most.high + 0.5 * most.size))
     }
 
     /** What to show, for every time and near every slider's ends, so that nothing jumps while it moves. */
-    private val world: World by lazy {
+    private val base: World by lazy { window(emptyMap(), 33, near = true) }
+
+    /** The same, or a little more when the sliders have taken something out of it. */
+    private fun world(values: Map<String, Double>): World {
+        if (sliders.isEmpty() || view != null) return base
+        val key = sliders.map { values[it.name] ?: it.start }
+        seen?.let { if (it.first == key) return it.second }
+        val now = window(values, 9, near = false)
+        fun grown(base: Range, now: Range) = if (now.low >= base.low && now.high <= base.high) base else base.copy().also { it.add(now) }
+        return World(grown(base.x, now.x), grown(base.y, now.y)).also { seen = key to it }
+    }
+
+    @Volatile private var seen: Pair<List<Double>, World>? = null
+
+    /** @param near Whether to leave room for what the sliders can do. */
+    private fun window(set: Map<String, Double>, moments: Int, near: Boolean): World {
         val wide = Range()
         val now = Extent()
         val fixed = view?.invoke(start)
@@ -183,9 +200,9 @@ internal class Plane(
             }
             for (time in times.filterIndexed { i, _ -> i % 4 == 0 }) gatherPlots(setting.at(values, time), into, if (wide.some) wide else null)
         }
-        all(emptyMap(), now, 33)
+        all(set, now, moments)
         val full = Extent().also { it.x.add(now.x); it.y.add(now.y) }
-        for (slider in sliders.take(8)) for (end in listOf(slider.from, slider.to)) all(mapOf(slider.name to end), full, 8)
+        if (near) for (slider in sliders.take(8)) for (end in listOf(slider.from, slider.to)) all(mapOf(slider.name to end), full, 8)
         val x = now.x.towards(full.x)
         val y = now.y.towards(full.y)
         if (!x.some) { x.add(-5.0); x.add(5.0) }
@@ -201,7 +218,7 @@ internal class Plane(
             y.high += pad
             if (plots.isEmpty()) { val side = x.size * 0.05; if (x.low < 0 || x.low > side) x.low -= side else x.low = 0.0; x.high += side }
         }
-        World(fixed?.x?.takeIf { it.size > 0 } ?: x, fixed?.y?.takeIf { it.some && it.size > 0 } ?: y)
+        return World(fixed?.x?.takeIf { it.size > 0 } ?: x, fixed?.y?.takeIf { it.some && it.size > 0 } ?: y)
     }
 
     /** Gives a flat or thin picture some height or width. */
@@ -221,45 +238,40 @@ internal class Plane(
     private fun stretches() = shapes.any { it.sized } || things.any { it is CurveThing }
 
     /** Whether one unit is as long up as across. */
-    private val equal: Boolean by lazy { !graph || stretches() && world.y.size / world.x.size in 0.22..2.5 }
+    private val equal: Boolean by lazy { !graph || stretches() && base.y.size / base.x.size in 0.22..2.5 }
 
     // Arranging
 
     private class Margins(val left: Float, val top: Float, val right: Float, val bottom: Float)
-    private class Plan(val width: Float, val height: Float, val scale: Float, val margins: Margins, val places: Map<Long, Int>)
+    private class Plan(val width: Float, val height: Float, val scale: Float, val margins: Margins, val places: Map<Long, Int>, val still: Map<Long, Place>)
     @Volatile private var plan: Plan? = null
     @Volatile private var tall: Triple<Float, Float, Float>? = null
 
     override fun height(width: Float, type: Lettering): Float {
         tall?.let { if (it.first == width && it.second == type.scale) return it.third }
-        val shape = (world.y.size / world.x.size).toFloat()
+        val shape = (base.y.size / base.x.size).toFloat()
         val height = when {
             !graph -> {
                 val plan = plan(width, width * shape.coerceIn(0.1f, 1.2f) + 30, type)
                 val room = width - plan.margins.left - plan.margins.right
                 (room * shape).coerceIn(56f, minOf(1.15f * width, 480f)) + plan.margins.top + plan.margins.bottom
             }
-            equal -> { val side = margins(type, width); ((width - side.left - side.right) * shape).coerceIn(110f, minOf(1.1f * width, 440f)) + side.top + side.bottom }
-            else -> { val side = margins(type, width); (width * 0.72f).coerceIn(200f, 330f) + side.top + side.bottom }
+            equal -> { val side = margins(type, width, base); ((width - side.left - side.right) * shape).coerceIn(110f, minOf(1.1f * width, 440f)) + side.top + side.bottom }
+            else -> { val side = margins(type, width, base); (width * 0.72f).coerceIn(200f, 330f) + side.top + side.bottom }
         }
         return height.also { tall = Triple(width, type.scale, it) }
     }
 
     /** Room for the numbers and names of the axes. */
-    private fun margins(type: Lettering, width: Float): Margins {
+    private fun margins(type: Lettering, width: Float, world: World): Margins {
         if (!graph) return Margins(4f, 4f, 4f, 4f)
-        val labels = heights(5, type.scale)
-        val left = labels.maxOfOrNull { type.width(it.second, SMALL) } ?: 0f
+        val marks = ticks(world.y.low, world.y.high, if (type.scale > 1.4) 4 else 5)
+        val places = placesFor(if (marks.size > 1) marks[1] - marks[0] else 1.0)
+        val left = marks.maxOfOrNull { type.width(axisNumber(it, places), SMALL) } ?: 0f
         val line = type.high(SMALL)
         return Margins(
             minOf(left + 8, width * 0.3f), if (up.whole.isEmpty()) line / 2 + 2 else line + 10, 8f, line + 6 + if (across.whole.isEmpty()) 0f else line,
         )
-    }
-
-    private fun heights(most: Int, scale: Float): List<Pair<Double, String>> {
-        val marks = ticks(world.y.low, world.y.high, if (scale > 1.4) minOf(most, 4) else most)
-        val places = placesFor(if (marks.size > 1) marks[1] - marks[0] else 1.0)
-        return marks.map { it to axisNumber(it, places) }
     }
 
     private fun axisNumber(value: Double, places: Int) = written(value, if (abs(value) >= 1e12 || places > 6) null else places)
@@ -267,15 +279,17 @@ internal class Plane(
     /** Decides once where labels go, so that they do not jump from side to side while things move. */
     private fun plan(width: Float, height: Float, type: Lettering): Plan {
         plan?.let { if (it.width == width && it.height == height && it.scale == type.scale) return it }
-        var margins = margins(type, width)
+        var margins = margins(type, width, base)
         val end = if (moves) minOf(12.0, lasts(emptyMap()) - REST) else 0.0
         val times = if (moves) (0..5).map { it * end / 5.3 } else listOf(0.0)
         var places = emptyMap<Long, Int>()
+        val still = HashMap<Long, Place>()
         repeat(2) { round ->
-            val lens = lens(margins, width, 0f, height)
+            val lens = lens(base, margins, width, 0f, height)
             var scenes = times.map { scene(Sheet(width, type, setting.at(emptyMap(), it), emptyMap()), lens, null) }
             if (scenes[0].tags.size * scenes[0].lines.size > 400) scenes = scenes.take(1)
-            places = arrange(scenes)
+            still.clear()
+            places = arrange(scenes, still)
             if (round == 1 || graph) return@repeat
             // Labels outside the shapes need room round them.
             var left = 0f; var top = 0f; var right = 0f; var bottom = 0f
@@ -288,10 +302,10 @@ internal class Plane(
             margins = Margins(margins.left + minOf(left, side), margins.top + minOf(top, 90f), margins.right + minOf(right, side), margins.bottom + minOf(bottom, 90f))
             if (left + top + right + bottom < 1f) return@repeat
         }
-        return Plan(width, height, type.scale, margins, places).also { plan = it }
+        return Plan(width, height, type.scale, margins, places, still).also { plan = it }
     }
 
-    private fun lens(margins: Margins, width: Float, top: Float, height: Float) =
+    private fun lens(world: World, margins: Margins, width: Float, top: Float, height: Float) =
         Lens(world, Rect(margins.left, top + margins.top, width - margins.right, maxOf(top + margins.top + 20, top + height - margins.bottom)), equal, graph)
 
     /** Turns the picture's units into places on the screen. */
@@ -338,8 +352,16 @@ internal class Plane(
     // Labels
 
     /** One place a label could go, and how it is broken into lines there. */
-    private class Place(val x: Float, val y: Float, val lines: List<String>, val rect: Rect, val inside: Boolean, val cost: Float)
-    private class Tag(val key: Long, val part: Int, val ink: Ink, val size: Float, val bold: Boolean, val alpha: Float, val places: List<Place>)
+    private class Place(val x: Float, val y: Float, val lines: List<String>, val rect: Rect, val inside: Boolean, val cost: Float) {
+        fun moved(dx: Float, dy: Float) = Place(x + dx, y + dy, lines, Rect(rect.left + dx, rect.top + dy, rect.right + dx, rect.bottom + dy), inside, cost)
+    }
+
+    /** @property still Whether it stays where it is while the curve under it moves. */
+    private class Tag(
+        val key: Long, val part: Int, val ink: Ink, val size: Float, val bold: Boolean, val alpha: Float, val places: List<Place>, val still: Boolean,
+        /** Its own line, which may lie on something without the label having to keep off that too. */
+        val on: FloatArray?,
+    )
     private class Solid(val ink: Ink, val strong: Boolean, val box: Rect, val covers: (Float, Float) -> Boolean)
 
     private inner class Scene(val sheet: Sheet, val lens: Lens) {
@@ -360,49 +382,68 @@ internal class Plane(
             return place(x + dx * (gap + w / 2), y + dy * (gap + h * 0.42f), lines, size, bold, cost = cost)
         }
 
-        fun tag(part: Int, turn: Int, asked: Ink, size: Float, bold: Boolean, alpha: Float, places: List<Place>) {
-            if (tags.size < 150 && places.isNotEmpty()) tags += Tag(part * 1000L + turn, part, asked, size, bold, alpha, places)
+        fun tag(part: Int, turn: Int, asked: Ink, size: Float, bold: Boolean, alpha: Float, places: List<Place>, still: Boolean = false, on: FloatArray? = null) {
+            if (tags.size < 150 && places.isNotEmpty()) tags += Tag(part * 1000L + turn, part, asked, size, bold, alpha, places, still, on)
         }
     }
 
-    private fun arrange(scenes: List<Scene>): Map<Long, Int> {
+    private fun arrange(scenes: List<Scene>, still: MutableMap<Long, Place>): Map<Long, Int> {
         val found = HashMap<Long, Int>()
         val taken = scenes.map { ArrayList<Rect>() }
         for (first in scenes.flatMap { it.tags }.distinctBy { it.key }) {
             var best = 0
             var least = Float.MAX_VALUE
+            val same = scenes.map { scene -> scene.tags.firstOrNull { it.key == first.key } }
             for (choice in first.places.indices) {
                 var cost = 0f
+                val settled = if (first.still) clearOfAll(same, choice) else null
                 scenes.forEachIndexed { i, scene ->
-                    val tag = scene.tags.firstOrNull { it.key == first.key } ?: return@forEachIndexed
-                    val place = tag.places.getOrNull(choice) ?: return@forEachIndexed
-                    cost += place.cost + cost(place, scene, taken[i])
+                    val place = settled ?: same[i]?.places?.getOrNull(choice) ?: return@forEachIndexed
+                    cost += place.cost + cost(place, scene, taken[i], same[i]?.on)
                 }
                 if (cost < least - 0.5f) { least = cost; best = choice }
             }
             found[first.key] = best
-            scenes.forEachIndexed { i, scene -> scene.tags.firstOrNull { it.key == first.key }?.places?.getOrNull(best)?.let { taken[i] += it.rect } }
+            val settled = if (first.still) clearOfAll(same, best) else null
+            if (settled != null) still[first.key] = settled
+            scenes.indices.forEach { i -> (settled ?: same[i]?.places?.getOrNull(best))?.let { taken[i] += it.rect } }
         }
         return found
     }
 
-    private fun cost(place: Place, scene: Scene, taken: List<Rect>): Float {
+    /** Above the highest or below the lowest that a moving curve gets. */
+    private fun clearOfAll(same: List<Tag?>, choice: Int): Place? {
+        val all = same.mapNotNull { it?.places?.getOrNull(choice) }
+        // Every other place is above the curve.
+        return if (choice % 2 == 0) all.minByOrNull { it.y } else all.maxByOrNull { it.y }
+    }
+
+    /** How many times [line] passes through [at], counted about every 8 dp. */
+    private fun touches(line: FloatArray, at: Rect): Int {
+        var count = 0
+        val step = maxOf(1, line.size / 2 / 120)
+        for (i in 0 until line.size / 2 - 1 step step) {
+            val x = line[2 * i]; val y = line[2 * i + 1]
+            val j = minOf(line.size / 2 - 1, i + step)
+            val dx = line[2 * j] - x; val dy = line[2 * j + 1] - y
+            if (maxOf(x, x + dx) < at.left || minOf(x, x + dx) > at.right || maxOf(y, y + dy) < at.top || minOf(y, y + dy) > at.bottom) continue
+            val pieces = (hypot(dx, dy) / 8).toInt().coerceIn(1, 60)
+            for (k in 0..pieces) if (at.holds(x + dx * k / pieces, y + dy * k / pieces)) count++
+        }
+        return count
+    }
+
+    private fun cost(place: Place, scene: Scene, taken: List<Rect>, on: FloatArray?): Float {
         val at = place.rect
         val width = scene.sheet.width
-        var cost = 3 * maxOf(0f, -at.left, at.right - width) + 3 * maxOf(0f, scene.lens.area.top - 60 - at.top, at.bottom - scene.lens.area.bottom - 60)
+        val area = scene.lens.area
+        val slack = if (graph) 0 else 60
+        var cost = 3 * maxOf(0f, (if (graph) area.left else 0f) - at.left, at.right - width) + 3 * maxOf(0f, area.top - slack - at.top - if (graph) 12 else 0, at.bottom - area.bottom - slack)
         for (other in taken) if (at.meets(other)) cost += 60 + at.overlap(other) / 8
         val near = at.grown(2f)
-        for (line in scene.lines) {
-            val step = maxOf(1, line.size / 2 / 120)
-            for (i in 0 until line.size / 2 - 1 step step) {
-                val x = line[2 * i]; val y = line[2 * i + 1]
-                val j = minOf(line.size / 2 - 1, i + step)
-                val dx = line[2 * j] - x; val dy = line[2 * j + 1] - y
-                val pieces = (hypot(dx, dy) / 8).toInt().coerceIn(1, 60)
-                for (k in 0 until pieces) if (near.holds(x + dx * k / pieces, y + dy * k / pieces)) cost += if (place.inside) 1f else 7f
-            }
-        }
+        for (line in scene.lines) cost += touches(line, near) * if (place.inside) 1f else 7f
         if (!place.inside) for (solid in scene.solids) if (at.meets(solid.box)) {
+            if (on != null && solid.covers((on[0] + on[on.size - 2]) / 2, (on[1] + on[on.size - 1]) / 2)) continue
             for (i in 0..4) for (j in 0..1) if (solid.covers(at.left + at.width * i / 4, at.top + at.height * j)) cost += 6f
         }
         return cost
@@ -412,10 +453,15 @@ internal class Plane(
 
     override fun draw(sheet: Sheet, top: Float, height: Float) {
         val plan = plan(sheet.width, height, sheet.type)
-        val lens = lens(plan.margins, sheet.width, top, height)
+        val world = world(sheet.values)
+        val lens = lens(world, if (graph) margins(sheet.type, sheet.width, world) else plan.margins, sheet.width, top, height)
         val scene = scene(sheet, lens, plan)
+        val unmoved = sliders.all { slider -> sheet.values[slider.name].let { it == null || it == slider.start } }
+        val behindWords = sheet.marks.size
+        val covered = ArrayList<Mark>()
         for (tag in scene.tags) {
-            val place = tag.places[(plan.places[tag.key] ?: tag.places.indices.minBy { tag.places[it].cost + cost(tag.places[it], scene, emptyList()) }).coerceIn(tag.places.indices)]
+            val place = (if (tag.still && unmoved) plan.still[tag.key]?.moved(0f, top) else null)
+                ?: tag.places[(plan.places[tag.key] ?: tag.places.indices.minBy { tag.places[it].cost + cost(tag.places[it], scene, emptyList(), tag.on) }).coerceIn(tag.places.indices)]
             // Never over the edge.
             val dx = if (place.rect.left < 0) -place.rect.left else if (place.rect.right > sheet.width) sheet.width - place.rect.right else 0f
             val low = top + height - place.rect.bottom
@@ -423,8 +469,15 @@ internal class Plane(
             val x = place.x + if (place.rect.width > sheet.width) 0f else dx
             val behind = scene.solids.lastOrNull { it.strong && it.covers(x, place.y + dy) }
             val ink = if (behind == null) readable(tag.ink) else if (tag.ink == Ink.Line || tag.ink == behind.ink) readable(Ink.Ground, behind.ink) else readable(tag.ink, behind.ink)
+            // Lines behind a label stop short of it, so that it can be read.
+            val at = place.rect.moved(x - place.x, dy)
+            if (!place.inside && behind == null && scene.tags.size <= 40 && scene.solids.none { it.box.meets(at.grown(3f)) } && scene.lines.any { touches(it, at) > 0 }) {
+                covered += Fill(tag.part, Ink.Ground, at.grown(2f).let { floatArrayOf(it.left, it.top, it.right, it.top, it.right, it.bottom, it.left, it.bottom) }, 4f, 0.9f)
+            }
             sheet.lines(tag.part, ink, x, place.y + dy, place.lines, tag.size, bold = tag.bold, alpha = tag.alpha)
         }
+        // Under every label, so that no label covers another.
+        sheet.marks.addAll(behindWords, covered)
         handle(sheet, lens)
     }
 
@@ -510,6 +563,8 @@ internal class Plane(
         val part = thing.part
         val ink = style.ink ?: Ink.Line
         val alpha = strength(sheet, part, turn) * if (style.faint) 0.28f else 1f
+        // Quiet lines are there to help, not to be looked at.
+        val thread = alpha * if (style.ink == Ink.Quiet && !style.dashed) 0.45f else 1f
         val x = lens.px(of[0])
         val y = lens.py(of[1])
         val width = (if (many) 2.4f else 4f) * style.weight
@@ -531,8 +586,8 @@ internal class Plane(
             if (style.hollow || !closed) {
                 val path = if (closed) points + points.copyOf(2) else points
                 scene.lines += path
-                if (whole && closed) sheet.stroke(part, ink, points, width, style.dashed, closed = true, alpha = alpha)
-                else for (piece in clipLine(path, lens.area.grown(2f))) sheet.stroke(part, ink, piece, width, style.dashed, alpha = alpha)
+                if (whole && closed) sheet.stroke(part, ink, points, width, style.dashed, closed = true, alpha = thread)
+                else for (piece in clipLine(path, lens.area.grown(2f))) sheet.stroke(part, ink, piece, width, style.dashed, alpha = thread)
             } else {
                 val seen = if (whole) points else clipFill(points, lens.area.grown(2f))
                 sheet.fill(part, ink, seen, if (whole) round else 0f, alpha)
@@ -559,8 +614,8 @@ internal class Plane(
                 if (hollow) {
                     val path = arc(x, y, radius, radius, 0.0, 2 * PI)
                     scene.lines += path
-                    if (whole && !style.dashed) sheet.disc(part, ink, x, y, radius, width, alpha)
-                    else for (piece in clipLine(path, lens.area.grown(3f))) sheet.stroke(part, ink, piece, width, style.dashed, alpha = alpha)
+                    if (whole && !style.dashed) sheet.disc(part, ink, x, y, radius, width, thread)
+                    else for (piece in clipLine(path, lens.area.grown(3f))) sheet.stroke(part, ink, piece, width, style.dashed, alpha = thread)
                     if (text.isNotEmpty()) spot { px, py -> abs(hypot(px - x, py - y) - radius) }
                 } else {
                     if (whole) sheet.disc(part, ink, x, y, radius, alpha = alpha) else sheet.fill(part, ink, clipFill(arc(x, y, radius, radius, 0.0, 2 * PI), lens.area.grown(3f)), alpha = alpha)
@@ -572,6 +627,13 @@ internal class Plane(
                 val inside = type.wrap(text, size, !hollow, radius * 1.62f, 3)
                 if (inside.none { it.endsWith("-") } && inside.size * type.high(size) < radius * 1.5f) places += scene.place(x, y, inside, size, !hollow, inside = !hollow, cost = if (hollow) 3f else 0f)
                 around(scene, text, size, box, places, round = true)
+                if (thing.moves) {
+                    // Away from the middle of the picture, so that the names of things that go round stay apart.
+                    val dx = x - lens.area.middleX
+                    val dy = y - lens.area.middleY
+                    val far = hypot(dx, dy)
+                    if (far > 1) places += scene.beside(x + dx / far * radius, y + dy / far * radius, dx / far, dy / far, 4f, listOf(text), size, false, if (far < 14) 40f else 0f)
+                }
                 scene.tag(part, turn, style.ink ?: Ink.Line, size, !hollow && places.first().inside, alpha, places)
             }
             Shape.Ellipse -> {
@@ -597,7 +659,7 @@ internal class Plane(
                 val radius = (abs(of[2]) * lens.unit).toFloat()
                 val points = arc(x, y, radius, radius, of[3] + by, of[4] + by, close = thing.shape == Shape.Wedge)
                 if (thing.shape == Shape.Wedge) outline(points) else {
-                    for (piece in clipLine(points, lens.area.grown(3f))) sheet.stroke(part, ink, piece, width, style.dashed, alpha = alpha)
+                    for (piece in clipLine(points, lens.area.grown(3f))) sheet.stroke(part, ink, piece, width, style.dashed, alpha = thread)
                     scene.lines += points
                     val middle = (of[3] + of[4]) / 2 + by
                     if (text.isNotEmpty()) {
@@ -614,8 +676,13 @@ internal class Plane(
                 val points = if (thing.shape == Shape.Spring) coil(lens, of) else turnedInPlace(path(lens, of), by)
                 scene.lines += points
                 val pieces = clipLine(points, lens.area.grown(3f))
+                val covered = ink in PALE && listOf(0.06f, 0.5f, 0.94f).all { share ->
+                    val px = points[0] + (points[points.size - 2] - points[0]) * share
+                    val py = points[1] + (points[points.size - 1] - points[1]) * share
+                    scene.solids.any { it.strong && it.covers(px, py) }
+                }
                 for ((i, piece) in pieces.withIndex()) {
-                    sheet.stroke(part, ink, piece, if (thing.shape == Shape.Spring) minOf(width, 3f) else width, style.dashed, thing.shape == Shape.Arrow && i == pieces.size - 1, alpha = alpha)
+                    sheet.stroke(part, ink, piece, if (thing.shape == Shape.Spring) minOf(width, 3f) else width, style.dashed, thing.shape == Shape.Arrow && i == pieces.size - 1, alpha = if (thing.shape == Shape.Line) thread else alpha, cased = !covered)
                 }
                 if (text.isEmpty() || pieces.isEmpty()) return
                 spot { px, py -> away(points, px, py) }
@@ -645,6 +712,7 @@ internal class Plane(
         val lines = scene.sheet.type.wrap(text, size, false, 130f * scene.sheet.type.scale, 3)
         val places = ArrayList<Place>()
         val count = points.size / 2
+        val reach = hypot(points[points.size - 2] - points[0], points[points.size - 1] - points[1])
         for (share in listOf(0.5f, 0.3f, 0.7f)) {
             val i = ((count - 1) * share).toInt().coerceIn(0, count - 2)
             val part = (count - 1) * share - i
@@ -655,7 +723,7 @@ internal class Plane(
             val long = hypot(dx, dy).coerceAtLeast(0.01f)
             // Above first, or to the right of an upright line.
             val side = if (dx < 0 || dx == 0f && dy > 0) -1 else 1
-            val gap = if (thing.shape == Shape.Spring) 14f else 6f
+            val gap = if (thing.shape == Shape.Spring) 14f else if (thing.shape == Shape.Arrow && (share > 0.6f || reach < 60)) 12f else 7f
             places += scene.beside(x, y, side * dy / long, -side * dx / long, gap, lines, size, false, if (share == 0.5f) 0f else 2f)
             places += scene.beside(x, y, -side * dy / long, side * dx / long, gap, lines, size, false, if (share == 0.5f) 1f else 3f)
         }
@@ -663,9 +731,10 @@ internal class Plane(
         val dx = points[n - 2] - points[n - 4]
         val dy = points[n - 1] - points[n - 3]
         val long = hypot(dx, dy).coerceAtLeast(0.01f)
-        val tip = scene.beside(points[n - 2], points[n - 1], dx / long, dy / long, 9f, lines, size, false, if (thing.shape == Shape.Arrow) 0.4f else 3f)
-        if (thing.shape == Shape.Arrow && hypot(points[n - 2] - points[0], points[n - 1] - points[1]) < 90) places.add(0, tip) else places += tip
-        scene.tag(thing.part, turn, thing.style.ink ?: Ink.Line, size, false, alpha, places)
+        // Past the tip of an arrow, or behind its tail.
+        places += scene.beside(points[n - 2], points[n - 1], dx / long, dy / long, 8f, lines, size, false, if (thing.shape == Shape.Arrow) 1.5f else 3f)
+        if (thing.shape == Shape.Arrow) places += scene.beside(points[0], points[1], (points[0] - points[2]) / long, (points[1] - points[3]) / long, 6f, lines, size, false, 2.5f)
+        scene.tag(thing.part, turn, thing.style.ink ?: Ink.Line, size, false, alpha, places, on = points)
     }
 
     private fun path(lens: Lens, of: DoubleArray) = FloatArray(of.size) { i -> if (i % 2 == 0) lens.px(of[i]) else lens.py(of[i]) }
@@ -718,15 +787,25 @@ internal class Plane(
         if (sheet.chose(thing.part, turn)) sheet.readout = "$text."
     }
 
-    /** Places for the name of a curve: near its right end first, and always a little clear of it. */
+    /** Places for the name of a curve: just above or below it, near its right end first. */
     private fun along(scene: Scene, part: Int, turn: Int, ink: Ink, path: FloatArray, text: String, alpha: Float) {
-        val lines = listOf(scene.sheet.type.shorten(text, NORMAL, true, scene.sheet.width * 0.6f))
+        val type = scene.sheet.type
+        val area = scene.lens.area
+        val lines = listOf(type.shorten(text, NORMAL, true, scene.sheet.width * 0.6f))
+        val half = type.width(lines[0], NORMAL, true) / 2
+        val high = type.high(NORMAL)
         val places = ArrayList<Place>()
-        for ((i, share) in listOf(0.94f, 0.84f, 0.72f, 0.55f, 0.4f, 0.25f, 0.1f).withIndex()) {
+        for ((i, share) in listOf(0.96f, 0.84f, 0.72f, 0.55f, 0.4f, 0.25f, 0.05f).withIndex()) {
             val at = ((path.size / 2 - 1) * share).toInt()
-            for (side in listOf(-1f, 1f)) places += scene.beside(path[2 * at], path[2 * at + 1], 0f, side, 9f, lines, NORMAL, true, i * 1.5f + if (side > 0) 0.6f else 0f)
+            val x = path[2 * at].coerceIn(area.left + half, maxOf(area.left + half, area.right + 8 - half))
+            // Clear of the curve all along the words, which matters where it is steep.
+            var top = path[2 * at + 1]
+            var bottom = top
+            for (k in 0 until path.size / 2) if (path[2 * k] in x - half - 3..x + half + 3) { top = minOf(top, path[2 * k + 1]); bottom = maxOf(bottom, path[2 * k + 1]) }
+            places += scene.place(x, top - high * 0.5f - 5, lines, NORMAL, true, cost = i * 1.5f)
+            places += scene.place(x, bottom + high * 0.5f + 5, lines, NORMAL, true, cost = i * 1.5f + 0.6f)
         }
-        scene.tag(part, turn, ink, NORMAL, true, alpha, places)
+        scene.tag(part, turn, ink, NORMAL, true, alpha, places, still = moves)
     }
 
     // Graphs
@@ -747,12 +826,12 @@ internal class Plane(
             val (from, to) = rangeOf(plot, lens, slots)
             if (!(to > from)) return@everyTurn
             val own = slots.copyOf()
-            val ink = plot.style.ink ?: if (plots.size > 1 && !family) SERIES_INKS[plots.indexOf(plot).coerceAtLeast(0) % SERIES_INKS.size] else Ink.Line
-            val width = (if (family) 2.6f else if (plots.size > 1) 4f else 5f) * plot.style.weight
+            val ink = inks.getValue(plot)
+            val width = (if (family) 2.6f else if (curves.size > 1) 4f else 5f) * plot.style.weight
             val alpha = strength(sheet, plot.part, plot.item + turn) * if (plot.style.faint) 0.35f else 1f
             var longest: FloatArray? = null
             for (run in runs(plot.y, plot.slot, from, to, own, lens)) for (piece in clipLine(run, lens.area.grown(2f))) {
-                sheet.stroke(plot.part, ink, piece, width, plot.style.dashed, alpha = alpha)
+                sheet.stroke(plot.part, ink, piece, if (family) width else minOf(width, busy(piece, lens)), plot.style.dashed, alpha = alpha)
                 scene.lines += piece
                 if (piece.size >= (longest?.size ?: 0)) longest = piece
             }
@@ -763,6 +842,19 @@ internal class Plane(
                 if (own[plot.slot] in from - 6 / lens.sx..to + 6 / lens.sx) plot.y.at(own).let { if (it.isFinite()) lens.py(it).coerceIn(lens.area.top, lens.area.bottom) else null } else null
             }
         }
+    }
+
+    /** A line that goes up and down a lot is thinner, so that its turns can be seen. */
+    private fun busy(points: FloatArray, lens: Lens): Float {
+        var long = 0f
+        for (i in 0 until points.size / 2 - 1) long += abs(points[2 * i + 3] - points[2 * i + 1])
+        return (5f - (long / lens.area.height - 6) * 0.25f).coerceIn(2.4f, 9f)
+    }
+
+    /** Every graph's colour. The first one without a colour takes the line's own. */
+    private val inks: Map<PlotThing, Ink> by lazy {
+        val free = (SERIES_INKS - curves.mapNotNull { it.style.ink }.toSet()).iterator()
+        plots.associateWith { plot -> plot.style.ink ?: if (plot.shade) Ink.Line else if (free.hasNext()) free.next() else Ink.Line }
     }
 
     /**
@@ -906,7 +998,7 @@ internal class Plane(
     }
 
     private fun handle(sheet: Sheet, lens: Lens) {
-        val lines = plots.filter { !it.shade }
+        val lines = curves
         if (lines.isEmpty()) return
         val slots = sheet.slots
         val followed = lines.firstOrNull { sheet.trace >= 0 && sheet.trace / 100 == it.part && sheet.trace % 100 >= it.item && (it.loops.isNotEmpty() || sheet.trace % 100 == it.item) }
@@ -931,7 +1023,7 @@ internal class Plane(
         if (!y.isFinite()) { if (followed != null) sheet.readout = "At ${plot.name} = ${written(x, 2)} there is no value."; return }
         val px = lens.px(x)
         val py = lens.py(y)
-        val ink = plot.style.ink ?: Ink.Line
+        val ink = inks.getValue(plot)
         val slope = slope(plot, slots, x, lens)
         val alone = lines.size == 1 && shapes.isEmpty() && sliders.isEmpty()
         val named = across.name.isNotEmpty() || up.name.isNotEmpty()
@@ -951,7 +1043,7 @@ internal class Plane(
         val label = plot.style.label?.at(slots).orEmpty()
         sheet.readout = if (named) {
             val name = if (lines.size > 1 && label.isNotEmpty()) label else up.name.ifEmpty { "y" }
-            "At ${across.name.ifEmpty { plot.name }.lowercaseFirst()} ${withUnit(at, across.unit)}, ${name.lowercaseFirst()} is ${withUnit(high, up.unit)}."
+            "${across.name.ifEmpty { plot.name }.replaceFirstChar { it.uppercaseChar() }} ${withUnit(at, across.unit)}, ${name.lowercaseFirst()} ${withUnit(high, up.unit)}."
         } else {
             val name = if (lines.size > 1 && label.isNotEmpty()) label.lowercaseFirst() else "y"
             val lean = written(slope, placesFor(niceStep(lens.y.size / lens.x.size / 400)).coerceIn(2, 6))
@@ -1015,8 +1107,8 @@ internal class Plane(
             val now = slots.copyOf()
             everyTurn(plot.loops, now) { turn ->
                 if (turn >= 6) return@everyTurn
-                val from = plot.from?.at(now) ?: world.x.low
-                val to = plot.to?.at(now) ?: world.x.high
+                val from = plot.from?.at(now) ?: base.x.low
+                val to = plot.to?.at(now) ?: base.x.high
                 val heights = (0..200).map { now[plot.slot] = from + (to - from) * it / 200; plot.y.at(now) }
                 fun at(i: Int) = heights[i].let { if (it.isFinite()) written(it) else "no value" }
                 val name = plot.style.label?.at(now).orEmpty()
@@ -1032,8 +1124,8 @@ internal class Plane(
             }
         } else {
             val now = slots.copyOf()
-            val from = plot.from?.at(now) ?: world.x.low
-            val to = plot.to?.at(now) ?: world.x.high
+            val from = plot.from?.at(now) ?: base.x.low
+            val to = plot.to?.at(now) ?: base.x.high
             said += "The area from ${written(from)} to ${written(to)} is shaded. It is ${written(area(plot, now, from, to))}."
         }
         for (thing in things) if (thing is PointsThing) {
@@ -1155,7 +1247,7 @@ private fun figure(shape: Shape, sides: Int, count: Int?, x: Float, y: Float, r:
             val n = count ?: 12
             // The same tooth size for every gear whose teeth suit its radius, so that they mesh.
             val tooth = 2 * r / n
-            around(4 * n, { if (it % 4 == 1 || it % 4 == 2) r + 0.85f * tooth else r - 1.05f * tooth }) { (it / 4 + doubleArrayOf(-0.27, -0.13, 0.13, 0.27)[it % 4]) * 2 * PI / n }
+            around(4 * n, { if (it % 4 == 1 || it % 4 == 2) r + 0.85f * tooth else r - 1.05f * tooth }) { (it / 4 + doubleArrayOf(-0.32, -0.17, 0.17, 0.32)[it % 4]) * 2 * PI / n }
         }
         Shape.Heart -> FloatArray(120) { i ->
             val a = (i / 2) * 2 * PI / 60

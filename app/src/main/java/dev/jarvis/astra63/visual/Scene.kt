@@ -47,6 +47,10 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     private var choice: Boolean? by mutableStateOf(playing)
     private var calm = false
     val playing get() = choice ?: !calm
+    val runs get() = picture?.moves == true && playing
+
+    /** Whether a finger has chosen something in the picture, other than with a slider. */
+    val pointed get() = values.keys.any { name -> picture?.sliders.orEmpty().none { it.name == name } }
 
     /** Whether any of it can be seen. */
     var onScreen by mutableStateOf(false)
@@ -106,8 +110,9 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     fun advance(to: Long, by: Long) {
         if (settling) {
             val marks = frame().marks
-            if (arrivals.waiting) arrivals.begin(marks, to)
-            glide.begin(marks, to)
+            // What is new keeps out of the way until the rest has nearly moved over.
+            val glides = glide.begin(marks, to)
+            if (arrivals.waiting) arrivals.begin(marks, if (glides) to + 220_000_000L else to)
         }
         // After a pause of any kind it goes on from where it was.
         seconds += min(by, 100_000_000L) / 1e9
@@ -150,13 +155,17 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     fun describe(): String = picture?.describe(values).orEmpty()
 
     /**
-     * Sentences that the picture says for different sliders and fingers, to know how much room they need. Empty when it
-     * never says anything. It looks at as many as it can in [ms], the likeliest first.
+     * @property sentences What the picture says for different sliders and fingers, to know how much room that needs.
+     * Empty when it never says anything.
+     * @property needHint It answers a finger, but nothing in it shows that.
      */
-    fun sentences(ms: Long): List<String> {
-        val picture = picture ?: return emptyList()
+    class Answers(val sentences: List<String>, val needHint: Boolean)
+
+    /** Tries as many sliders and fingers as it can in [ms], the likeliest first. */
+    fun answers(ms: Long): Answers = Snapshot.withoutReadObservation {
+        val picture = picture!!
         val until = System.nanoTime() + ms * 1_000_000
-        val said = ArrayList<String>()
+        val said = LinkedHashSet<String>()
         fun ask(changes: Map<String, Double>) {
             if (System.nanoTime() < until) picture.frame(moment(values + changes)).readout?.let { said += it }
         }
@@ -171,7 +180,7 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
             // A half, a quarter, three quarters and so on, along a graph.
             for (i in 1..31) ask(first + held.touch(width * (Integer.reverse(i) ushr 27) / 32, height / 2, false))
         }
-        return said.distinct()
+        Answers(said.toList(), fingers.isNotEmpty() && frame.marks.none { it is Disc && it.handle })
     }
 
     private fun moment(values: Map<String, Double>, seconds: Double = this.seconds) =

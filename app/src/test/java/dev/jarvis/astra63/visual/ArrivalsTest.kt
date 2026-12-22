@@ -85,7 +85,7 @@ class ArrivalsTest {
         val glide = Glide()
         glide.expect(listOf(line(1, y = 10f), word(2)), 0f)
         val now = listOf(line(1, y = 50f), word(2))
-        glide.begin(now, ms(0))
+        assertTrue(glide.begin(now, ms(0)))
         val (line, word) = glide.at(now, 0)
         assertArrayEquals(floatArrayOf(0f, -40f, 0f, -40f), line, 0f)
         assertNull("the word did not move", word)
@@ -111,7 +111,7 @@ class ArrivalsTest {
         val glide = Glide()
         glide.expect(listOf(line(1), word(2)), 0f)
         val now = listOf(word(1), word(2, 5f), word(2, 9f))
-        glide.begin(now, ms(0))
+        assertFalse(glide.begin(now, ms(0)))
         assertEquals(listOf(null, null, null), glide.at(now, 0))
         assertFalse(glide.busy)
     }

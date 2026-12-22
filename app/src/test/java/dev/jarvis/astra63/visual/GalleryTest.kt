@@ -1,14 +1,25 @@
 package dev.jarvis.astra63.visual
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.jarvis.astra63.core.visual.Disc
+import dev.jarvis.astra63.core.visual.Frame
+import dev.jarvis.astra63.core.visual.Moment
+import dev.jarvis.astra63.core.visual.Words
 import dev.jarvis.astra63.core.visual.pictureReader
 import dev.jarvis.astra63.core.visual.readPicture
 import java.io.File
@@ -41,24 +52,54 @@ class GalleryTest : PictureTest() {
 
     @Test fun narrow() = gallery("-narrow", width = 320.dp, names = listOf("interest", "projectile", "languages", "law", "water"))
 
-    private fun touched(name: String, x: Float, y: Float) {
+    private fun touched(name: String, find: (Frame) -> Offset) {
         val picture = example(name)
+        val height = picture.height(393f, 1f)
+        val at = find(picture.frame(Moment(393f, height) { text, size, _ -> text.length * size * 0.5f }))
         shoot("touched-$name-before") { Page(false) { PictureView(picture) } }
         picture(picture.title).performTouchInput {
-            down(Offset(width * x, height * y))
+            down(at * density)
             advanceEventTime(150)
             moveBy(Offset(1f, 0f))
         }
         save("touched-$name", 400)
     }
 
-    @Test fun aGraph() = touched("cubic", 0.4f, 0.4f)
+    /** Where some words are, or else the middle of what they name. */
+    private fun word(text: String) = { frame: Frame -> frame.marks.first { it is Words && it.text == text }.let { it as Words; Offset(it.x, it.y) } }
 
-    @Test fun aBar() = touched("rainfall", 0.6f, 0.7f)
+    @Test fun aGraph() = touched("cubic") { Offset(150f, 170f) }
 
-    @Test fun aSlice() = touched("budget", 0.65f, 0.4f)
+    @Test fun aBar() = touched("rainfall", word("Fri"))
 
-    @Test fun aBox() = touched("foodweb", 0.5f, 0.5f)
+    @Test fun aSlice() = touched("budget", word("Food"))
+
+    @Test fun aBox() = touched("foodweb", word("Tadpole"))
+
+    @Test fun aDotAmongData() = touched("scatter") { frame -> frame.marks.first { it is Disc && it.handle }.let { it as Disc; Offset(it.x, it.y) } }
+
+    /** The reply gives its place to what the picture says, once there is a finger on it. */
+    @Test fun wordsElsewhere() {
+        val picture = example("cubic")
+        val readout = Readout()
+        shoot("elsewhere-before") {
+            Page(false) {
+                val style = MaterialTheme.typography.headlineMedium
+                Box(Modifier.padding(horizontal = 24.dp).heightIn(min = 96.dp)) {
+                    if (readout.touched) ReadoutText(readout, style = style)
+                    else Text("This curve turns twice, at −1 and at 1. Follow it with your finger to see its slope.", style = style)
+                }
+                PictureView(picture, readout = readout)
+            }
+        }
+        picture(picture.title).performTouchInput {
+            down(Offset(width * 0.6f, height * 0.5f))
+            advanceEventTime(150)
+            moveBy(Offset(1f, 0f))
+        }
+        save("elsewhere", 400)
+        compose.onNodeWithText("This curve turns twice", substring = true).assertDoesNotExist()
+    }
 
     /** A picture arriving line by line. */
     @Test fun arriving() {

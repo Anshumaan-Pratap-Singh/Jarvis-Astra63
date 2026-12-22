@@ -117,7 +117,7 @@ internal class Pen(
                     when (mark) {
                         is Stroke -> stroke(canvas, mark, shift, glideShare, EaseLine.transform(drawn))
                         is Fill -> fill(canvas, mark, shift, glideShare, EaseOut.transform(drawn))
-                        is Disc -> disc(canvas, mark, shift, glideShare, EaseOut.transform(drawn), if (i == held) grip else 0f)
+                        is Disc -> disc(canvas, mark, shift, glideShare, EaseOut.transform(drawn), if (i == held) grip else 0f, mark.handle && liesAmongDots(marks))
                         is Words -> words(mark, shift, glideShare, EaseOut.transform(drawn), halo = !liesOnShape(marks, i, mark))
                     }
                 }
@@ -196,23 +196,39 @@ internal class Pen(
         places[0] == places[6] && places[2] == places[4] && places[1] == places[3] && places[5] == places[7] ||
             places[0] == places[2] && places[4] == places[6] && places[1] == places[7] && places[3] == places[5]
 
-    private fun disc(canvas: Canvas, mark: Disc, shift: FloatArray?, share: Float, drawn: Float, grip: Float) {
+    private fun disc(canvas: Canvas, mark: Disc, shift: FloatArray?, share: Float, drawn: Float, grip: Float, open: Boolean) {
         val x = (mark.x + (shift?.get(0) ?: 0f) * share) * dp
         val y = (mark.y + (shift?.get(1) ?: 0f) * share) * dp
         var radius = (mark.radius + (shift?.get(2) ?: 0f) * share) * dp * (0.9f + 0.1f * drawn)
         if (!x.isFinite() || !y.isFinite() || !radius.isFinite() || radius <= 0) return
+        var ring = mark.ring * dp
         if (mark.handle) {
-            // A clear gap of ground around the handle keeps it apart from the line it sits on.
             radius = max(radius, HANDLE * dp) * (1 + 0.22f * grip)
+            if (open) {
+                ring = 5 * dp
+                radius -= ring / 2
+            }
+            // A clear gap of ground around the handle keeps it apart from the line it sits on.
             paint.color = ground.toArgb()
             paint.alpha = (255 * drawn).toInt()
-            paint.style = Paint.Style.FILL
-            canvas.drawCircle(x, y, radius + 5 * dp, paint)
+            paint.style = if (open) Paint.Style.STROKE else Paint.Style.FILL
+            paint.strokeWidth = ring + 6 * dp
+            canvas.drawCircle(x, y, if (open) radius else radius + 5 * dp, paint)
         }
         colour(mark.ink, mark.alpha * drawn)
-        paint.style = if (mark.ring > 0) Paint.Style.STROKE else Paint.Style.FILL
-        paint.strokeWidth = mark.ring * dp
+        paint.style = if (ring > 0) Paint.Style.STROKE else Paint.Style.FILL
+        paint.strokeWidth = ring
         canvas.drawCircle(x, y, radius, paint)
+    }
+
+    /** Whether the picture has several small dots. A handle among them is a ring, so that it hides none. */
+    private fun liesAmongDots(marks: List<Mark>): Boolean {
+        var dots = 0
+        for (i in marks.indices) {
+            val mark = marks[i]
+            if (mark is Disc && !mark.handle && mark.ring == 0f && mark.radius < 10) dots++
+        }
+        return dots >= 4
     }
 
     private fun DrawScope.words(mark: Words, shift: FloatArray?, share: Float, drawn: Float, halo: Boolean) {

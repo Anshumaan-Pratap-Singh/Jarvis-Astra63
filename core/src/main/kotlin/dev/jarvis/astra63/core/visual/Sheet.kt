@@ -30,6 +30,7 @@ internal class Rect(val left: Float, val top: Float, val right: Float, val botto
     fun holds(x: Float, y: Float) = x in left..right && y in top..bottom
     fun meets(other: Rect) = left < other.right && other.left < right && top < other.bottom && other.top < bottom
     fun overlap(other: Rect) = maxOf(0f, minOf(right, other.right) - maxOf(left, other.left)) * maxOf(0f, minOf(bottom, other.bottom) - maxOf(top, other.top))
+    fun moved(dx: Float, dy: Float) = Rect(left + dx, top + dy, right + dx, bottom + dy)
     fun grown(by: Float) = Rect(left - by, top - by, right + by, bottom + by)
 
     /** How far a point is from it, or 0 inside. */
@@ -49,7 +50,7 @@ internal class Track(val part: Int, item: Int, val area: Rect, val at: (x: Float
 }
 
 /** Collects the marks of one frame. */
-internal class Sheet(val width: Float, val type: Lettering, val slots: DoubleArray, private val values: Map<String, Double>) {
+internal class Sheet(val width: Float, val type: Lettering, val slots: DoubleArray, val values: Map<String, Double>) {
     val marks = ArrayList<Mark>()
     val spots = ArrayList<Spot>()
     val tracks = ArrayList<Track>()
@@ -67,16 +68,16 @@ internal class Sheet(val width: Float, val type: Lettering, val slots: DoubleArr
 
     fun add(mark: Mark) { if (marks.size < MOST_MARKS) marks += mark }
 
-    fun stroke(part: Int, ink: Ink, points: FloatArray, width: Float, dashed: Boolean = false, arrow: Boolean = false, closed: Boolean = false, alpha: Float = 1f) {
+    fun stroke(part: Int, ink: Ink, points: FloatArray, width: Float, dashed: Boolean = false, arrow: Boolean = false, closed: Boolean = false, alpha: Float = 1f, cased: Boolean = true) {
         if (points.size < 4 || points.any { !it.isFinite() }) return
-        if (ink in PALE) add(Stroke(part, Ink.Line, points, width + 3, dashed, arrow, closed, alpha))
+        if (ink in PALE && cased) add(Stroke(part, Ink.Line, points, width + 3, dashed, arrow, closed, alpha))
         add(Stroke(part, ink, points, width, dashed, arrow, closed, alpha))
     }
 
     fun fill(part: Int, ink: Ink, points: FloatArray, round: Float = 0f, alpha: Float = 1f) {
         if (points.size < 6 || points.any { !it.isFinite() }) return
-        add(Fill(part, ink, points, round, alpha))
-        if (ink in PALE && round == 0f) add(Stroke(part, Ink.Line, points, 2f, closed = true, alpha = alpha))
+        add(Fill(part, ink, points, if (ink in PALE) minOf(round, 2f) else round, alpha))
+        if (ink in PALE && round < 6f) add(Stroke(part, Ink.Line, points, 2f, closed = true, alpha = alpha))
     }
 
     fun box(part: Int, ink: Ink, at: Rect, round: Float = 0f, alpha: Float = 1f) {
