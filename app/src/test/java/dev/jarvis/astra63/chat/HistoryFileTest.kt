@@ -24,6 +24,24 @@ class HistoryFileTest {
         assertEquals(listOf(entry(2), entry(3)), open().entries.value)
     }
 
+    @Test fun picturesAreSavedAndOldChatsStillLoad() {
+        file.parentFile!!.mkdirs()
+        file.writeText("""[{"id":1,"request":"Hi","reply":"Hello.","model":"Gemma","atMs":1,"sources":[],"usable":true}]""")
+        val history = open()
+        assertEquals(null, history.entries.value.single().picture)
+        val drawn = entry(2).copy(picture = "title Sun\ncircle 0, 0, 2 yellow \"Sun\"")
+        history.add(drawn)
+        history.save()
+        assertEquals(drawn, open().entries.value.last())
+    }
+
+    @Test fun forgettingReachesPictures() {
+        val history = open()
+        history.add(entry(1, "Draw my family", "Here it is.").copy(picture = "link \"My sister is called Priya\" -> \"Me\""))
+        history.forget(listOf("My sister is called Priya"))
+        assertTrue(open().entries.value.isEmpty())
+    }
+
     @Test fun savingBeforeLoadingLosesNothing() {
         open().run { add(entry(1)); save() }
         HistoryFile(file).run { add(entry(2)); save() }

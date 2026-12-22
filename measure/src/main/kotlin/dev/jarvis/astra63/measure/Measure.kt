@@ -80,7 +80,7 @@ private class ComputerBrain(private val engine: Engine) : Brain {
 private class Result(val request: Request, val outcome: Outcome, val turns: List<Turn>) {
     private val answered = outcome as? Outcome.Answered
     val drew = answered?.picture != null && answered.picture != request.showing
-    val problems = turns.lastOrNull { it.prompt.drawing }?.let { turn -> pictureReader().apply { add(turn.reply.toString()); finish() }.problems }.orEmpty()
+    val problems = turns.lastOrNull { it.prompt.drawing }?.let { turn -> pictureReader(request.showing).apply { add(turn.reply.toString()); finish() }.problems }.orEmpty()
     val how = when {
         !drew -> "not drawn"
         turns.isEmpty() -> "without the model"
@@ -98,7 +98,8 @@ private class Result(val request: Request, val outcome: Outcome, val turns: List
         }
         for (problem in problems) appendLine("- $problem")
         appendLine("Shown: ${outcome.text}")
-        if (drew && turns.isEmpty()) appendLine("```").appendLine(answered?.picture).appendLine("```")
+        // The whole picture, because a change is written as a few lines.
+        if (drew) appendLine("```").appendLine(answered?.picture).appendLine("```")
         appendLine()
     }
 }

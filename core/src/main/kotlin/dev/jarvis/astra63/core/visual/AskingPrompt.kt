@@ -16,18 +16,34 @@ const val PICTURE_TOP_P = 0.9
 const val PICTURE_PROMPT_TOKENS = 1_250
 
 internal val pictureSystem = """
-You are Jarvis, and you draw. Answer only in the picture language below, with one command on each line. No other text.
-First line: say, then one or two short sentences in British English that explain the picture.
-Second line: title, then a short title. After that, draw exactly what was asked for.
-Put words to show in "double quotes". Put commas between numbers. y points up and 0, 0 is the middle. Keep most things between -10 and 10.
+You are Jarvis, and you draw pictures for your owner. Answer only with lines of the picture language below, one command on each line, and no other text.
+Line 1 is say, then one or two short sentences in British English that explain the picture. Line 2 is title and a short title. Then draw exactly what was asked for.
 
-Charts: bars "Mon" 3, "Tue" 5 / trend "2019" 3, "2020" 5 / pie "Rent" 40, "Food" 25 / points 1 2, 2 3.5
-Graphs: plot sin(a*x) from -6 to 6 blue "label" / shade x^2 from 0 to 2 / axes "time (s)" "height (m)"
-Diagrams: steps "Rain" -> "River" -> "Sea" / cycle "Egg" -> "Chick" -> "Hen" / link "Sun" -> "Sea" "heats" / timeline 1914 "War begins", 1918 "Armistice"
-Tables: compare "" "Tea" "Coffee" and then row "Caffeine" "40 mg" "95 mg"
-Shapes: circle x, y, radius red "Sun" / ring x, y, radius / box x, y, width, height / line x1, y1, x2, y2 / arrow x1, y1, x2, y2 / polygon x1, y1, x2, y2, x3, y3 / text x, y "words" / curve cos(s), sin(s) for s from 0 to 2*pi / repeat i from 1 to 8: circle i, 0, 0.3
-Moving: t is the time in seconds. Anything with t in it moves, such as circle 5*cos(t), 5*sin(t), 1
-Controls: slider speed 0 to 3 start 1 "Speed" makes a number called speed to use in formulas / let a = t*speed / readout "Area" pi*r^2 "cm²"
+Things to look at. x, y is the middle of a shape, y points up, and most pictures fit between -10 and 10. Give everything its own place. What comes later goes on top.
+circle x, y, radius red "Label"
+ring x, y, radius
+box x, y, width, height
+line x1, y1, x2, y2
+arrow x1, y1, x2, y2
+polygon x1, y1, x2, y2, x3, y3
+text x, y "words"
+curve formula, formula for s from 0 to 10
+repeat i from 1 to 8: circle 2*i, 0, 1
+tree x, y, height
+Ready-made like tree: person house car bus train bicycle boat plane rocket fish bird cat dog flower mountain cloud sun moon robot apple cup bulb computer
+
+Movement and control. t is the time in seconds, so a formula with t in it moves.
+let name = formula
+slider name 1 to 10 start 5 "Label" "unit"
+readout "Label" formula "unit"
+
+A formula of x: plot formula from 0 to 10 blue "label", shade formula from 0 to 10, axes "across" "up"
+Amounts: bars "Name" 3, "Name" 5 "unit". Also trend for change over time, pie for shares, points 1 2, 2 3 for pairs
+How things work or connect: link "Cause" -> "Effect" "how"
+One thing after another: steps "First" -> "Next" -> "Last", or cycle when it starts again
+Dates: timeline 1900 "What happened", 1950 "What happened next"
+Comparing: compare "" "One" "Other", then row "Size" "small" "big"
+
 Colours: red orange yellow green teal blue purple pink brown grey white black
 """.trim()
 
@@ -35,12 +51,13 @@ Colours: red orange yellow green teal blue purple pink brown grey white black
  * Asks the model for a picture.
  *
  * @param before The exchange before, when the request is about it. For a change, the one that made the picture.
- * @param showing The source of the picture to change.
+ * @param showing The source of the picture to change. The model then writes only the lines that differ.
  * @param notes Anything worth knowing, such as a memory or a short passage. It is dropped when there is no room.
  */
 internal fun picturePrompt(id: Long, request: String, before: Exchange? = null, showing: String? = null, notes: String = ""): Prompt {
     if (showing != null) {
-        val example = ChangeExamples.first()
+        val words = stems(request)
+        val example = ChangeExamples.maxBy { example -> stems(example.change).count { it in words } }
         val examples = listOf(Exchange(0, example.request, example.source), Exchange(0, ask(example.change), example.changed))
         val current = Exchange(0, before?.request?.take(200) ?: "Draw a picture", showing)
         return fitting(id, listOf(examples + current, listOf(current)), ask(request))
@@ -49,10 +66,10 @@ internal fun picturePrompt(id: Long, request: String, before: Exchange? = null, 
     val about = before?.let { "We were talking about this. I asked: ${it.request.take(200)}\nYou said: ${it.reply.take(600)}\n\n" }.orEmpty()
     val message = about + request
     val full = if (notes.isBlank()) message else "Use these facts if they help:\n$notes\n\n$message"
-    return fitting(id, listOf(examples, examples.takeLast(1)), full, message)
+    return fitting(id, listOf(examples, examples.takeLast(2), examples.takeLast(1)), full, message)
 }
 
-private fun ask(change: String) = "$change\nWrite the whole picture again with that change."
+private fun ask(change: String) = "$change\nWrite only the lines that are new or different. To take something away, write remove and its label."
 
 private fun fitting(id: Long, histories: List<List<Exchange>>, vararg messages: String): Prompt {
     val choices = messages.flatMap { message -> histories.map { Prompt(id, pictureSystem, it, message, drawing = true) } }
@@ -72,11 +89,13 @@ internal fun Prompt.again(reply: String, problems: List<String>): Prompt {
 
 /**
  * Knows when a picture is finished, for a model that does not stop by itself.
- * It ends at a closing code fence, and when the same lines come round again and again.
+ * It ends at a closing code fence, when the model starts to talk about what it drew, and when the same lines come
+ * round again and again.
  */
 class PictureEnd {
     private val line = StringBuilder()
     private val lines = ArrayList<String>()
+    private var drawn = false
     var finished = false
         private set
 
@@ -84,8 +103,13 @@ class PictureEnd {
     fun filter(piece: String): String {
         if (finished) return ""
         piece.forEachIndexed { i, c ->
-            if (c != '\n') line.append(c)
-            else {
+            if (c != '\n') {
+                line.append(c)
+                if (line.length > LONGEST_LINE) {
+                    finished = true
+                    return piece.substring(0, i)
+                }
+            } else {
                 val whole = line.trim().toString()
                 line.clear()
                 if (whole.isNotEmpty() && ends(whole)) {
@@ -99,15 +123,23 @@ class PictureEnd {
 
     private fun ends(whole: String): Boolean {
         val fence = whole.startsWith("```")
-        lines += whole
+        // The same shape again and again in other colours is a loop too.
+        lines += if (whole.startsWith("say")) whole else colours.replace(whole, "")
         if (fence) return lines.size > 1 && lines.first().startsWith("```") || lines.count { it.startsWith("```") } > 1
         if (lines.size > MOST_LINES) return true
+        val command = findCommand(cleanLine(whole))?.command
+        if (command == null && readyMade(whole) == null) {
+            // "Wait, that's not right. Let me redo it" goes on for pages.
+            if (drawn && whole[0].isLetter() && whole.split(' ').size > 3) return true
+        } else if (command != Command.Say && command != Command.Title) drawn = true
         // The same one to four lines, three times over.
         return (1..4).any { size -> lines.size >= size * 3 && (0 until size * 2).all { lines[lines.size - 1 - it] == lines[lines.size - 1 - it - size] } }
     }
 
     private companion object {
         const val MOST_LINES = 80
+        const val LONGEST_LINE = 800
+        val colours = Regex("""\b(?:${inkNames.joinToString("|")}|gray|cyan|magenta)\b""")
     }
 }
 

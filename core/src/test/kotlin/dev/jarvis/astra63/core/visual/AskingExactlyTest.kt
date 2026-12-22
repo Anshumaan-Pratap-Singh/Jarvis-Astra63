@@ -80,6 +80,16 @@ class AskingExactlyTest {
         "draw idea -> plan -> launch" to "steps \"Idea\" -> \"Plan\" -> \"Launch\"",
     )
 
+    @Test fun readsSimpleShapesAndThings() = check(
+        "draw a cat" to "cat 0, 0, 6\nline -6, 0, 6, 0 green thick",
+        "draw me a red car" to "car 0, 0, 6 red\nline -6, 0, 6, 0 green thick",
+        "draw a star" to "star 0, 0, 3",
+        "draw a square with a star inside it" to "box 0, 0, 9, 9 blue\nstar 0, 0, 2.2 yellow",
+        "draw a bird above a tree" to "tree 0, 0, 4\nbird 0, 4.5, 4",
+        "draw two hearts and a blue star" to "heart -4.4, 0, 1.2\nheart 0, 0, 1.2\nstar 4.4, 0, 1.2 blue",
+        "draw four circles in a ring" to "circle 0, 5, 1.1\ncircle 5, 0, 1.1\ncircle 0, -5, 1.1\ncircle -5, 0, 1.1",
+    )
+
     @Test fun readsDistributions() {
         assertTrue("plot normal(x, mean, sd) from -7 to 17 blue" in drawn("plot a normal distribution with mean 5 and standard deviation 2")!!)
         assertTrue(drawn("plot the binomial distribution with n = 4 and p = 0.3")!!.last().endsWith("\"4\" choose(4, 4)*p^4*(1 - p)^0"))
@@ -88,7 +98,7 @@ class AskingExactlyTest {
 
     @Test fun leavesTheRestToTheModel() {
         for (request in listOf(
-            "draw a cat", "draw x", "plot the population of France", "chart the five longest rivers", "graph my mood", "show me 5 circles and 3 squares",
+            "draw a dragon", "draw a cat on a mat", "draw a cup of tea", "draw a circle in the sand", "draw x", "plot the population of France", "chart the five longest rivers", "graph my mood",
             "plot x = 3", "plot the path of a ball", "chart rent and food", "timeline of the Tudors", "plot x^2 and the weather", "plot sin x from 5 to 1",
             "draw a house from 3 boxes", "show me the normal distribution of heights in Britain", "plot 2 3", "plot xy",
         )) assertNull(request, exactPicture(request))
