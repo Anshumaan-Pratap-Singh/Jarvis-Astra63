@@ -11,7 +11,9 @@ import dev.jarvis.astra63.core.DownloadProgress
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.speaking.BritishSpeaker
+import dev.jarvis.astra63.speaking.BritishTalker
 import java.io.IOException
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -132,10 +134,11 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun tryVoice() = work("Speaking…") {
-        parts.voice.ownVoiceFailed = false
+        parts.voice.ownVoiceProblem = null
         val voice = parts.voice.prepare()
         val advice = when {
-            parts.voice.ownVoiceFailed -> " Jarvis’s own voice couldn’t start on this phone."
+            voice is BritishTalker -> " It makes speech ${"%.1f".format(Locale.UK, voice.pace)} times faster than you hear it."
+            parts.voice.ownVoiceProblem != null -> " ${parts.voice.ownVoiceProblem}"
             !voice.british -> " Download the British voice for a better one."
             else -> ""
         }
