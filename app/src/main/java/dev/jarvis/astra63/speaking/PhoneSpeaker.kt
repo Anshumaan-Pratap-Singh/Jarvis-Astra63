@@ -43,6 +43,8 @@ internal class PhoneSpeaker(samplesPerSecond: Int, attributes: AudioAttributes) 
                     from += written
                 }
             }
+        } catch (_: InterruptedException) {
+            // Closed while waiting for more sound.
         } catch (_: IllegalStateException) {
             // Closed in the middle of a write.
         } finally {
