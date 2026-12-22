@@ -85,7 +85,7 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
         this.picture = picture
         this.pen = pen
         this.width = width
-        height = picture.height(width)
+        height = picture.height(width, pen.textScale)
         // What follows reads the state that the canvas draws from, and must not compose anything again when it changes.
         if (old !== picture) Snapshot.withoutReadObservation {
             if (old != null) values = kept(values, old, picture)

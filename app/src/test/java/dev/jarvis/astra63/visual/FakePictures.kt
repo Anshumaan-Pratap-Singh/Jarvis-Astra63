@@ -157,7 +157,7 @@ internal fun wave(): FakePicture {
 }
 
 /** Every colour, with its name, on its own and on a shape. */
-internal fun colours() = FakePicture("Every colour", tall = { 14 * 44f }) { m ->
+internal fun colours() = FakePicture("Every colour", tall = { Ink.entries.size * 44f }) { m ->
     Ink.entries.forEachIndexed { i, ink ->
         val y = 22 + 44f * i
         add(Disc(i, ink, 44f, y, 16f))

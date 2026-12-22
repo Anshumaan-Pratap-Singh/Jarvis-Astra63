@@ -36,6 +36,7 @@ import dev.jarvis.astra63.core.visual.Ink
 import dev.jarvis.astra63.core.visual.Mark
 import dev.jarvis.astra63.core.visual.Stroke
 import dev.jarvis.astra63.core.visual.Words
+import dev.jarvis.astra63.core.visual.shade
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -54,15 +55,24 @@ private val EaseLine: Easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 /**
  * Draws marks in one style. It keeps its path, paint and measured words, so that a frame needs almost no new memory.
  *
- * @property ground The colour behind the picture.
+ * @param ground The colour behind the picture.
  */
 internal class Pen(
     private val measurer: TextMeasurer, private val style: TextStyle, private val density: Density,
-    val ground: Color, val line: Color, val quiet: Color,
+    private val ground: Color, line: Color, quiet: Color,
 ) {
     private val dp = density.density
     val textScale = density.fontScale
-    private val inks = ground.luminance().let { light -> IntArray(Ink.entries.size) { shade(Ink.entries[it], light < 0.4f) } }
+    private val inks = (ground.luminance() < 0.4f).let { dark ->
+        IntArray(Ink.entries.size) {
+            when (val ink = Ink.entries[it]) {
+                Ink.Line -> line.toArgb()
+                Ink.Quiet -> quiet.toArgb()
+                Ink.Ground -> ground.toArgb()
+                else -> ink.shade(dark) or 0xFF000000.toInt()
+            }
+        }
+    }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeCap = Paint.Cap.ROUND
@@ -316,28 +326,11 @@ internal class Pen(
         return corners[key] ?: CornerPathEffect(round * dp).also { corners.put(key, it) }
     }
 
-    private fun shade(ink: Ink, dark: Boolean): Int = when (ink) {
-        Ink.Line -> line.toArgb()
-        Ink.Quiet -> quiet.toArgb()
-        else -> if (dark) DARK.getValue(ink) else LIGHT.getValue(ink)
-    }
-
     companion object {
         /** The smallest handle, in dp. */
         const val HANDLE = 15f
         private const val EDGE = 24f
         private val ARM_COS = cos(0.62f)
         private val ARM_SIN = sin(0.62f)
-
-        private val LIGHT = mapOf(
-            Ink.Red to 0xFFC81E32, Ink.Orange to 0xFFB24A00, Ink.Yellow to 0xFF8A6100, Ink.Green to 0xFF1F7A3D,
-            Ink.Teal to 0xFF00736E, Ink.Blue to 0xFF1F5FBF, Ink.Purple to 0xFF6B3FA0, Ink.Pink to 0xFFB8206F,
-            Ink.Brown to 0xFF6E4322, Ink.Grey to 0xFF6F5E60, Ink.White to 0xFFFFF8F6, Ink.Black to 0xFF1F060B,
-        ).mapValues { it.value.toInt() }
-        private val DARK = mapOf(
-            Ink.Red to 0xFFFF6B6B, Ink.Orange to 0xFFFF9A3D, Ink.Yellow to 0xFFFFD25A, Ink.Green to 0xFF7FD08A,
-            Ink.Teal to 0xFF5FD0C5, Ink.Blue to 0xFF8DB8FF, Ink.Purple to 0xFFC9A2FF, Ink.Pink to 0xFFFF8CC6,
-            Ink.Brown to 0xFFC99A6B, Ink.Grey to 0xFFB9A5A7, Ink.White to 0xFFFFF8F6, Ink.Black to 0xFF120306,
-        ).mapValues { it.value.toInt() }
     }
 }
