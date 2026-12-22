@@ -21,6 +21,7 @@ import dev.jarvis.astra63.core.visual.needsFacts
 import dev.jarvis.astra63.core.visual.picturePrompt
 import dev.jarvis.astra63.core.visual.pictureReader
 import dev.jarvis.astra63.core.visual.pictureWish
+import dev.jarvis.astra63.core.visual.readyPicture
 import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -95,7 +96,7 @@ class Assistant(
     private val knowledge: Knowledge? = null,
     private val today: () -> String,
     private val limits: Limits = Limits(),
-    private val reader: () -> PictureReader = ::pictureReader,
+    private val reader: (String?) -> PictureReader = ::pictureReader,
     // A stuck native call holds its thread, so use a pool with threads to spare.
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : AutoCloseable {
@@ -203,7 +204,7 @@ class Assistant(
         val wish = pictureWish(request, showing)
         if (wish != null) {
             // What is said exactly needs no model, so it works even before one is chosen.
-            val exact = if (wish == Wish.Change) exactChange(request, showing.orEmpty()) else exactPicture(request)
+            val exact = if (wish == Wish.Change) exactChange(request, showing.orEmpty()) else exactPicture(request) ?: readyPicture(request)
             exact?.let { drawExactly(it, page) }?.let { return it }
         }
         try {
@@ -237,7 +238,7 @@ class Assistant(
     // ---- Pictures ----
 
     private fun drawExactly(source: String, page: Page): Outcome? {
-        val reader = reader()
+        val reader = reader(null)
         reader.add(source)
         reader.finish()
         val picture = reader.picture?.takeIf { reader.problems.isEmpty() } ?: return null
@@ -261,7 +262,7 @@ class Assistant(
 
         var prompt = picturePrompt(id, request, history.lastOrNull().takeIf { wish != Wish.New }, change, notes.joinToString("\n"))
         repeat(2) {
-            val reader = reader()
+            val reader = reader(change)
             val reply = StringBuilder()
             val speaking = page.text.isEmpty()
             fun read(more: Boolean) {

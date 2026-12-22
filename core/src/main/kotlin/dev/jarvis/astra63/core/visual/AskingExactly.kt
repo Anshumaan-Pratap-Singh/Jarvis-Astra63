@@ -14,7 +14,7 @@ private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
  */
 fun exactPicture(request: String): String? {
     val asked = request.asked()
-    return curves(asked) ?: chance(asked) ?: scatter(asked) ?: years(asked) ?: arrows(asked) ?: chart(asked)
+    return curves(asked) ?: chance(asked) ?: scatter(asked) ?: years(asked) ?: arrows(asked) ?: chart(asked) ?: shapes(asked)
 }
 
 private fun picture(say: String, title: String, vararg lines: String) =
@@ -307,6 +307,98 @@ private fun arrows(asked: String): String? {
         (if (ring) "cycle " else "steps ") + shown.joinToString(" -> ") { quoted(it) },
     )
 }
+
+// ---- Shapes and ready-made things ----
+
+private val shapeWords = mapOf(
+    "circle" to "circle", "dot" to "circle", "disc" to "circle", "ball" to "circle", "ring" to "ring", "square" to "box", "box" to "box", "rectangle" to "rectangle", "oval" to "oval",
+    "triangle" to "triangle", "star" to "star", "heart" to "heart", "pentagon" to "pentagon", "hexagon" to "hexagon", "octagon" to "octagon",
+)
+private val drawPrefix = pattern("""^(?:draw|sketch|paint|doodle|show|show me|give me|make)\s+(?:me\s+)?(?:(?:a |the )?(?:picture|drawing|sketch) of\s+)?""")
+private val oneThing = pattern("""^(?:(a|an|the|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\s+)?(?:(big|large|small|little|tiny)\s+)?(?:($ink)\s+)?(?:(big|large|small|little|tiny)\s+)?(\p{L}+)$""")
+private val counts = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten").withIndex().associate { it.value to it.index + 1 }
+private val placed = pattern("""^(.+?)\s+(inside|in|within|on top of|above|over|below|under|underneath|next to|beside|to the left of|to the right of)\s+(.+)$""")
+private val holding = pattern("""^(.+?)\s+with\s+(.+?)\s+(?:inside(?: it)?|in it|in the middle)$""")
+private val arranged = pattern("""^(.+?)\s+(?:in|on)\s+(?:a\s+)?(row|line|column|ring|circle)$""")
+
+/** Some of one shape or thing, such as "three red apples". */
+private class Some(val count: Int, val name: String, val colour: String?, val size: Double) {
+    fun or(ink: String) = if (colour == null && name in shapeWords) Some(count, name, ink, size) else this
+
+    val standing = standing(name)
+    fun line(x: Double, y: Double, scale: Double): String {
+        val s = size * scale
+        val of = when (shapeWords[name]) {
+            null -> "$name ${plain(x)}, ${plain(y)}, ${plain(s * 2)}"
+            "circle", "ring" -> "${shapeWords[name]} ${plain(x)}, ${plain(y)}, ${plain(s)}"
+            "box" -> "box ${plain(x)}, ${plain(y)}, ${plain(s * 1.8)}, ${plain(s * 1.8)}"
+            "rectangle" -> "box ${plain(x)}, ${plain(y)}, ${plain(s * 2.4)}, ${plain(s * 1.5)}"
+            "oval" -> "ellipse ${plain(x)}, ${plain(y)}, ${plain(s * 1.3)}, ${plain(s * 0.8)}"
+            else -> "$name ${plain(x)}, ${plain(y)}, ${plain(s)}"
+        }
+        return if (colour == null) of else "$of $colour"
+    }
+}
+
+private fun some(text: String): Some? {
+    val match = oneThing.matchEntire(text.trim()) ?: return null
+    val word = match.groupValues[5].lowercase()
+    val name = sequenceOf(word, word.removeSuffix("s"), word.removeSuffix("es"), if (word == "people") "person" else if (word == "mice") "mouse" else word).firstOrNull { it in shapeWords || standing(it) != null } ?: return null
+    val number = match.groupValues[1].lowercase()
+    val count = counts[number] ?: number.toIntOrNull() ?: if (number.isEmpty() && word != name) return null else 1
+    val size = when ((match.groupValues[2] + match.groupValues[4]).lowercase()) { "big", "large" -> 1.4; "small", "little" -> 0.6; "tiny" -> 0.35; else -> 1.0 }
+    return if (count in 1..12) Some(count, name, match.groupValues[3].lowercase().ifEmpty { null }, size) else null
+}
+
+private fun shapes(asked: String): String? {
+    val prefix = drawPrefix.find(asked) ?: return null
+    var rest = asked.substring(prefix.range.last + 1).trim()
+    val title = rest.replace(pattern("""^(?:the|a|an)\s+"""), "").sentence()
+    fun drawn(vararg lines: String) = picture("Here${if (pattern("^(?:a|an|the|one)\\b").containsMatchIn(rest) && " and " !in rest) "’s" else " are"} ${rest.replaceFirstChar { it.lowercaseChar() }}.", title, *lines)
+
+    val within = holding.matchEntire(rest)?.let { it.groupValues[2] to it.groupValues[1] } ?: placed.matchEntire(rest)?.takeIf { it.groupValues[2].lowercase() in setOf("inside", "in", "within") }?.let { it.groupValues[1] to it.groupValues[3] }
+    if (within != null) {
+        val inner = some(within.first)?.takeIf { it.count == 1 }
+        val outer = some(within.second)?.takeIf { it.count == 1 && it.name in shapeWords }
+        if (inner != null && outer != null) return drawn(outer.or("blue").line(0.0, 0.0, 5.0 / outer.size), inner.or("yellow").line(0.0, if (inner.standing == true) -2.0 else if (outer.name == "triangle") -0.6 else 0.0, (if (outer.name in setOf("triangle", "star")) 1.4 else 2.2) / inner.size))
+        // "In a row" and "in a ring" are ways to arrange.
+        if (inner != null || outer != null && arranged.matchEntire(rest) == null) return null
+    }
+    placed.matchEntire(rest)?.takeIf { within == null }?.let { match ->
+        val one = some(match.groupValues[1])?.takeIf { it.count == 1 } ?: return null
+        val other = some(match.groupValues[3])?.takeIf { it.count == 1 } ?: return null
+        val (x, y) = when (match.groupValues[2].lowercase()) {
+            "on top of", "above", "over" -> 0.0 to 4.5
+            "below", "under", "underneath" -> 0.0 to -4.5
+            "to the left of" -> -4.5 to 0.0
+            else -> 4.5 to 0.0
+        }
+        return drawn(other.line(0.0, 0.0, 2.0), one.line(x, y, 2.0))
+    }
+    val way = arranged.matchEntire(rest)
+    val list = (way?.groupValues?.get(1) ?: rest).split(pattern("""\s*,\s*(?:and\s+)?|\s+and\s+""")).map { some(it) ?: return null }
+    val total = list.sumOf { it.count }
+    if (total == 1) {
+        val one = list[0]
+        return drawn(one.line(0.0, 0.0, if (one.name == "dot") 0.5 else 3.0), *(if (one.standing == true) arrayOf("line -6, 0, 6, 0 green thick") else emptyArray()))
+    }
+    if (total > 12) return null
+    val each = list.flatMap { some -> List(some.count) { some } }
+    val arrangement = way?.groupValues?.get(2)?.lowercase()
+    val grounded = each.any { it.standing == true } && arrangement == null
+    val lines = each.mapIndexed { i, one ->
+        val middle = (total - 1) / 2.0
+        when (arrangement) {
+            "column" -> one.line(0.0, (middle - i) * 2.6, 1.0)
+            "ring", "circle" -> (90 - 360.0 * i / total).let { Math.toRadians(it) }.let { one.line(r(5 * kotlin.math.cos(it)), r(5 * kotlin.math.sin(it)), if (total > 8) 0.9 else 1.1) }
+            else -> one.line(r((i - middle) * 4.4), if (one.standing == false && grounded) 5.0 else 0.0, if (one.standing == null && total > 1) 1.2 else 2.0)
+        }
+    }
+    val half = r(total * 2.2 + 1)
+    return drawn(*lines.toTypedArray(), *(if (grounded) arrayOf("line ${plain(-half)}, 0, ${plain(half)}, 0 green thick") else emptyArray()))
+}
+
+private fun r(value: Double) = Math.rint(value * 100) / 100
 
 // ---- Charts ----
 

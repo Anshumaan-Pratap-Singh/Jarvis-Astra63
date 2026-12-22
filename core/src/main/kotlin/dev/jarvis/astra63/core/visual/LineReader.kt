@@ -134,6 +134,7 @@ internal class LineReader(private val line: String, private val known: Set<Strin
     fun read(): List<Item> = read(line, emptyList())
 
     private fun read(line: String, loops: List<Loop>): List<Item> {
+        readyMade(line)?.let { lines -> return lines.flatMap { read(it, loops) } }
         val found = findCommand(line)
         if (found == null) {
             text = line

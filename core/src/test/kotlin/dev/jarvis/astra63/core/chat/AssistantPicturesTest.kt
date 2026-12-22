@@ -1,0 +1,154 @@
+package dev.jarvis.astra63.core.chat
+
+import dev.jarvis.astra63.core.Knowledge
+import dev.jarvis.astra63.core.Outcome
+import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.Passage
+import dev.jarvis.astra63.core.Source
+import dev.jarvis.astra63.core.Voice
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private const val DRAGON = "say Here is a dragon.\ntitle A dragon\ncircle 0, 0, 2 red\n"
+private const val SHOWING = "title A dragon\ncircle 0, 0, 2 red \"Head\"\nbox 0, -4, 2, 3 red"
+
+/** Answers each prompt with the next script. A failing or endless script is a function. */
+private class ScriptedBrain(vararg val replies: suspend (suspend (String) -> Unit) -> Unit) : Brain {
+    val prompts = CopyOnWriteArrayList<Prompt>()
+    override suspend fun awaitReady() = Unit
+    override suspend fun prepare(system: String, history: List<Exchange>) = Unit
+    override fun reply(prompt: Prompt): Flow<String> = flow { prompts += prompt; replies[prompts.size - 1] { emit(it) } }
+}
+
+private fun says(text: String): suspend (suspend (String) -> Unit) -> Unit = { emit -> text.chunked(4).forEach { emit(it) } }
+
+class AssistantPicturesTest {
+    private val progress = CopyOnWriteArrayList<Progress>()
+    private val spoken = CopyOnWriteArrayList<String>()
+    private val voice = object : Voice {
+        override suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit) = text.collect { spoken += it }
+        override suspend fun tone() = Unit
+    }
+    private val quick = Limits(commandMs = 500, lookUpMs = 500, recallMs = 500, loadMs = 500, firstWordMs = 500, betweenWordsMs = 500, replyMs = 2_000, slowMs = 5_000, speechPerCharacterMs = 0)
+
+    private fun ask(brain: Brain, request: String, showing: String? = null, history: List<Exchange> = emptyList(), knowledge: Knowledge? = null, limits: Limits = quick) = runBlocking {
+        Assistant(brain, voice, knowledge = knowledge, today = { "Tuesday" }, limits = limits).answer(7, request, history, true, showing) { progress += it }
+    }.also { outcome ->
+        assertEquals(listOf(outcome), progress.filterIsInstance<Progress.Finished>().map { it.outcome })
+        assertTrue(outcome.text.isNotBlank())
+        // Everything on the screen is said once, and nothing else is.
+        if (outcome !is Outcome.Cancelled) assertEquals(outcome.text, spoken.joinToString(""))
+    }
+
+    private val drawings get() = progress.filterIsInstance<Progress.Drawing>().map { it.picture }
+
+    @Test fun drawsWhileTheModelWritesAndSpeaksOnlyItsWords() {
+        val brain = ScriptedBrain(says(DRAGON))
+        val outcome = ask(brain, "Draw a dragon") as Outcome.Answered
+        assertEquals("Here is a dragon.", outcome.text)
+        assertTrue("circle 0, 0, 2 red" in outcome.picture!!)
+        assertTrue(spoken.size > 2)
+        assertTrue(progress.indexOfFirst { it is Progress.Drawing } < progress.indexOfFirst { it is Progress.Finished })
+        val prompt = brain.prompts.single()
+        assertTrue(prompt.drawing && prompt.message == "Draw a dragon" && prompt.history.all { it.id == 0L })
+    }
+
+    @Test fun exactPicturesNeedNoModel() {
+        val none = ScriptedBrain()
+        val outcome = ask(none, "Plot x squared minus three x") as Outcome.Answered
+        assertTrue("plot x^2 - 3*x" in outcome.picture!!)
+        assertEquals(1, drawings.size)
+        progress.clear(); spoken.clear()
+        assertTrue("circle" in (ask(none, "Show me the solar system") as Outcome.Answered).picture!!)
+        progress.clear(); spoken.clear()
+        val changed = ask(none, "Make the head blue", SHOWING) as Outcome.Answered
+        assertTrue("circle 0, 0, 2 blue \"Head\"" in changed.picture!! && "box 0, -4, 2, 3 red" in changed.picture!!)
+        assertTrue(none.prompts.isEmpty())
+    }
+
+    @Test fun triesOnceMoreAndSaysWhatWasWrong() {
+        val brain = ScriptedBrain(says("I would love to draw a dragon for you."), says("title A dragon\ncircle 0, 0, 2"))
+        val outcome = ask(brain, "Draw a dragon") as Outcome.Answered
+        assertTrue("circle 0, 0, 2" in outcome.picture!!)
+        assertEquals(2, brain.prompts.size)
+        assertTrue("I would love to draw" in brain.prompts[1].message)
+    }
+
+    @Test fun aPictureWithoutWordsUsesItsTitle() =
+        assertEquals("Here it is: A dragon.", ask(ScriptedBrain(says("title A dragon\ncircle 0, 0, 2")), "Draw a dragon").text)
+
+    @Test fun skippedLinesDoNotSpoilThePicture() =
+        assertTrue("circle" in (ask(ScriptedBrain(says("say Hi there.\nwibble wobble 3\ncircle 0, 0, 2")), "Draw a dragon") as Outcome.Answered).picture!!)
+
+    @Test fun answersInWordsWhenNothingCanBeDrawn() {
+        val brain = ScriptedBrain(says("wibble 3"), says("wobble 4"), says("A dragon is a big lizard."))
+        val outcome = ask(brain, "Draw a dragon") as Outcome.Answered
+        assertNull(outcome.picture)
+        assertEquals("I couldn’t draw that, so here it is in words. A dragon is a big lizard.", outcome.text)
+        assertTrue(!brain.prompts[2].drawing && "Draw a dragon" in brain.prompts[2].message)
+        progress.clear(); spoken.clear()
+        val talks = ScriptedBrain(says("say A dragon breathes fire."), says("say Truly it does."))
+        assertEquals("A dragon breathes fire.\n\nI couldn’t draw it, though.", ask(talks, "Draw a dragon").text)
+    }
+
+    @Test fun aChangeKeepsTheRest() {
+        val brain = ScriptedBrain(says("say It has a hat now.\ntriangle 0, 3, 1 green \"Hat\""))
+        val outcome = ask(brain, "Add a hat", SHOWING, listOf(Exchange(3, "Draw a dragon", "Here is a dragon."))) as Outcome.Answered
+        assertEquals("It has a hat now.", outcome.text)
+        for (part in listOf("\"Head\"", "box 0, -4, 2, 3 red", "\"Hat\"")) assertTrue(part, part in outcome.picture!!)
+        assertEquals("Draw a dragon" to SHOWING, brain.prompts.single().history.last().let { it.request to it.reply })
+    }
+
+    @Test fun aChangeThatChangesNothingIsAdmittedAndKeepsThePicture() {
+        val outcome = ask(ScriptedBrain(says("say It has a hat now.\ntitle A dragon"), says("circle 0, 0, 2 red \"Head\"")), "Add a hat", SHOWING) as Outcome.Answered
+        assertTrue(outcome.text, outcome.text.endsWith("The picture didn’t change, though. Try saying it another way."))
+        assertEquals(SHOWING, outcome.picture)
+    }
+
+    @Test fun drawThatReadsTheChatAndOtherPicturesDoNot() {
+        val history = listOf(Exchange(3, "How does a volcano work?", "Hot rock pushes up through a crack."))
+        val brain = ScriptedBrain(says(DRAGON), says(DRAGON))
+        ask(brain, "Draw that", history = history)
+        assertTrue("Hot rock pushes up" in brain.prompts[0].message)
+        progress.clear(); spoken.clear()
+        ask(brain, "Draw a dragon", history = history)
+        assertTrue("Hot rock" !in brain.prompts[1].message && brain.prompts[1].history.none { "volcano" in it.request })
+    }
+
+    @Test fun looksUpFactsAndNamesTheSource() {
+        val source = Source("Tudors", "2026-11")
+        val knowledge = object : Knowledge { override suspend fun lookUp(request: String) = listOf(Passage("Henry VII became king in 1485. " + "x".repeat(2_000), source)) }
+        val brain = ScriptedBrain(says("say The Tudors.\ntimeline 1485 \"Henry VII\", 1603 \"The end\""))
+        val outcome = ask(brain, "Give me a timeline of the Tudors", knowledge = knowledge) as Outcome.Answered
+        assertEquals(listOf(source), outcome.sources)
+        assertTrue("1485" in brain.prompts.single().message && brain.prompts.single().message.length < 1_600)
+    }
+
+    @Test fun troubleEndsTheRequestOnceAsItDoesForWords() {
+        val stops: suspend (suspend (String) -> Unit) -> Unit = { it("say Half.\ncircle 0, 0, 1\n"); throw PartFailure("The model stopped.") }
+        val hangs: suspend (suspend (String) -> Unit) -> Unit = { it("say Half.\n"); awaitCancellation() }
+        assertTrue(ask(ScriptedBrain(stops), "Draw a dragon").let { it is Outcome.Failed && it.text == "Half.\n\nThe model stopped." })
+        assertEquals(1, drawings.size)
+        progress.clear(); spoken.clear()
+        assertTrue(ask(ScriptedBrain(hangs), "Draw a dragon", limits = quick.copy(betweenWordsMs = 60)) is Outcome.TimedOut)
+    }
+
+    @Test fun stoppingGivesOneCancelledOutcome() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val assistant = Assistant(ScriptedBrain({ it("say Half.\ncircle 0, 0, 1\n"); started.complete(Unit); awaitCancellation() }), today = { "Tuesday" })
+        launch { started.await(); delay(50); assistant.stop() }
+        val outcome = assistant.answer(1, "Draw a dragon", emptyList(), false) { progress += it }
+        assertTrue(outcome is Outcome.Cancelled && outcome.text.startsWith("Half."))
+        assertEquals(1, progress.count { it is Progress.Finished })
+    }
+}
