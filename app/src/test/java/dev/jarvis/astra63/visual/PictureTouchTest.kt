@@ -163,7 +163,7 @@ class PictureTouchTest : PictureTest() {
             compose.onNodeWithText(hint).assertExists()
             shown++
             Snapshot.sendApplyNotifications()
-            pass(100)
+            watch(100)
         }
         compose.onNodeWithText(hint).assertDoesNotExist()
 
