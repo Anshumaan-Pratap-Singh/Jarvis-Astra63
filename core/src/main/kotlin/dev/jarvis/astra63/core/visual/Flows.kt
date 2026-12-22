@@ -410,8 +410,9 @@ internal class Diagram(private val stages: List<Stage>, private val bonds: List<
                 // Spread around where they want to be, without pushing everything to one side.
                 val placed = settle(row.map(size), want, from, to, gap)
                 val shift = (want.average() - placed.average()).toFloat()
-                val room = shift.coerceIn(from - (placed.first() - size(row.first()) / 2), to - (placed.last() + size(row.last()) / 2))
-                row.forEachIndexed { i, node -> at[node] = placed[i] + if (placed.first() - size(row.first()) / 2 + room >= from - 0.1f) room else 0f }
+                val least = from - (placed.first() - size(row.first()) / 2)
+                val most = to - (placed.last() + size(row.last()) / 2)
+                row.forEachIndexed { i, node -> at[node] = placed[i] + if (least <= most) shift.coerceIn(least, most) else 0f }
             }
         }
     }
