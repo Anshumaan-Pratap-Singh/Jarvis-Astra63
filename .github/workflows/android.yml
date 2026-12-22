@@ -165,8 +165,8 @@ jobs:
       fail-fast: false
       matrix:
         model: [gemma-4-e2b, lfm3-1.7b, qwen3-1.7b, gemma-4-e4b]
-        # The prompt and the examples may be tuned to the practice requests, and never to the held-out ones.
-        requests: [held-out, practice]
+        # For tuning the prompt and the examples, use "practice", and never the other two.
+        requests: [held-out, fresh]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

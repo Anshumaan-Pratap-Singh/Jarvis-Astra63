@@ -104,7 +104,7 @@ private class Result(val request: Request, val outcome: Outcome, val turns: List
     }
 }
 
-/** Usage: MODEL_ID held-out|practice FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES] */
+/** Usage: MODEL_ID held-out|fresh|practice FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES] */
 fun main(args: Array<String>) = runBlocking {
     val (id, set, models, results) = args
     val most = (args.getOrNull(4)?.toLong() ?: 100) * 60_000_000_000
@@ -118,7 +118,7 @@ fun main(args: Array<String>) = runBlocking {
     println("Downloaded and checked ${model.name} in ${seconds()} s")
 
     Engine.setNativeMinLogSeverity(LogSeverity.FATAL)
-    val requests = if (set == "practice") practice else heldOut
+    val requests = when (set) { "practice" -> practice; "fresh" -> fresh; else -> heldOut }
     val done = ArrayList<Result>()
     Engine(EngineConfig(modelPath = file.path, backend = Backend.CPU(), cacheDir = ":nocache", maxNumTokens = CONTEXT_TOKENS)).use { engine ->
         engine.initialize()

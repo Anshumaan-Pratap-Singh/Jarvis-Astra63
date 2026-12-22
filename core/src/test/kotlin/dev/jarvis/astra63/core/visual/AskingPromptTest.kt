@@ -50,6 +50,15 @@ class AskingPromptTest {
         assertEquals(3, examplesFor("").distinct().size)
     }
 
+    @Test fun hintsNameTheRightKind() {
+        for ((request, hint) in mapOf(
+            "Compare trains and planes in a table" to "(Use compare and row.)", "Give me a timeline of the Tudors" to "(Use timeline.)", "Explain how a solar panel powers a house with a diagram" to "(Use link.)",
+            "Show me a windmill with turning sails" to "(Use shapes. Make it move with t.)", "Animate a fish swimming across the sea" to "(Use fish and shapes. Make it move with t.)",
+            "Chart the five largest countries by area" to "(Use bars.)", "Show me a square with a slider for its size" to "(Use shapes. Give it a slider.)", "Show me the life cycle of a butterfly" to "(Use cycle.)",
+            "Draw a flowchart for fixing a broken lamp" to "(Use steps.)", "Draw a robot" to "(Use robot and shapes.)", "Show me how the number of cars has changed since 1950" to "(Use trend.)",
+        )) assertEquals(request, "\n$hint", hint(request))
+    }
+
     @Test fun promptsLeaveRoomForThePicture() {
         val long = "Draw " + "a very long request about many things ".repeat(20)
         val prompts = Examples.map { picturePrompt(1, it.request) } + picturePrompt(1, "Draw that", before = Exchange(1, long, "word ".repeat(900))) +

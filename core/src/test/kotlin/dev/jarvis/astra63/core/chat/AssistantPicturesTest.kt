@@ -60,7 +60,7 @@ class AssistantPicturesTest {
         assertTrue(spoken.size > 2)
         assertTrue(progress.indexOfFirst { it is Progress.Drawing } < progress.indexOfFirst { it is Progress.Finished })
         val prompt = brain.prompts.single()
-        assertTrue(prompt.drawing && prompt.message == "Draw a dragon" && prompt.history.all { it.id == 0L })
+        assertTrue(prompt.drawing && prompt.message == "Draw a dragon\n(Use shapes.)" && prompt.history.all { it.id == 0L })
     }
 
     @Test fun exactPicturesNeedNoModel() {
@@ -107,6 +107,16 @@ class AssistantPicturesTest {
         assertEquals("It has a hat now.", outcome.text)
         for (part in listOf("\"Head\"", "box 0, -4, 2, 3 red", "\"Hat\"")) assertTrue(part, part in outcome.picture!!)
         assertEquals("Draw a dragon" to SHOWING, brain.prompts.single().history.last().let { it.request to it.reply })
+    }
+
+    @Test fun aChangedPictureReadsBackTheSame() {
+        val ball = "title A ball\ncircle 4*cos(t), 4*sin(t), 0.6 red \"Ball\""
+        val sized = ask(ScriptedBrain(says("say Slide it.\nslider size 0.5 to 5 start 2 \"Size\"\ncircle 4*cos(t), 4*sin(t), size red \"Ball\"")), "Add a slider for the size of the ball", ball) as Outcome.Answered
+        assertTrue(sized.picture!!, "size red" in sized.picture!! && sized.picture!!.indexOf("slider") < sized.picture!!.indexOf("circle"))
+        progress.clear(); spoken.clear()
+        val wave = "title A wave\nplot 2*sin(x - t) from 0 to 12 blue"
+        val taller = ask(ScriptedBrain(says("say Taller.\nplot 4*sin(x - t) from 0 to 12 purple")), "Make the wave twice as tall and turn it purple", wave) as Outcome.Answered
+        assertEquals("say Taller.\ntitle A wave\nplot 4*sin(x - t) from 0 to 12 purple", taller.picture)
     }
 
     @Test fun aChangeThatChangesNothingIsAdmittedAndKeepsThePicture() {

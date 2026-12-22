@@ -19,7 +19,16 @@ internal val pictureSystem = """
 You are Jarvis, and you draw pictures for your owner. Answer only with lines of the picture language below, one command on each line, and no other text.
 Line 1 is say, then one or two short sentences in British English that explain the picture. Line 2 is title and a short title. Then draw exactly what was asked for.
 
-Things to look at. x, y is the middle of a shape, y points up, and most pictures fit between -10 and 10. Give everything its own place. What comes later goes on top.
+Use the kind that fits the request:
+How something works, or what causes or connects to what: link "Cause" -> "Effect" "how"
+One step after another: steps "First" -> "Next" -> "Last". If it starts again: cycle "First" -> "Next" -> "Last"
+Dates: timeline 1900 "What happened", 1950 "What happened next"
+Comparing: compare "" "One" "Other" and on the next lines row "Size" "small" "big"
+Amounts: bars "Name" 3, "Name" 5 "unit". Change over the years: trend. Shares of a whole: pie. Pairs: points 1 2, 2 3
+A formula of x: plot formula from 0 to 10 blue "label". Also shade formula from 0 to 10, and axes "across" "up"
+What something looks like, or how it moves: shapes
+
+Shapes. x, y is the middle of the shape, y points up, and most pictures fit between -10 and 10. Give every shape its own place. What comes later goes on top.
 circle x, y, radius red "Label"
 ring x, y, radius
 box x, y, width, height
@@ -29,21 +38,10 @@ polygon x1, y1, x2, y2, x3, y3
 text x, y "words"
 curve formula, formula for s from 0 to 10
 repeat i from 1 to 8: circle 2*i, 0, 1
-tree x, y, height
-Ready-made like tree: person house car bus train bicycle boat plane rocket fish bird cat dog flower mountain cloud sun moon robot apple cup bulb computer
+tree x, y, height, and in the same way person house car bus train bicycle boat plane rocket fish bird cat dog flower mountain cloud sun moon robot apple cup bulb computer
 
-Movement and control. t is the time in seconds, so a formula with t in it moves.
-let name = formula
-slider name 1 to 10 start 5 "Label" "unit"
-readout "Label" formula "unit"
-
-A formula of x: plot formula from 0 to 10 blue "label", shade formula from 0 to 10, axes "across" "up"
-Amounts: bars "Name" 3, "Name" 5 "unit". Also trend for change over time, pie for shares, points 1 2, 2 3 for pairs
-How things work or connect: link "Cause" -> "Effect" "how"
-One thing after another: steps "First" -> "Next" -> "Last", or cycle when it starts again
-Dates: timeline 1900 "What happened", 1950 "What happened next"
-Comparing: compare "" "One" "Other", then row "Size" "small" "big"
-
+Movement: t is the time in seconds, so any formula with t in it moves.
+Control: slider name 1 to 10 start 5 "Label" "unit" makes a number to use in formulas. Also let name = formula, and readout "Label" formula "unit"
 Colours: red orange yellow green teal blue purple pink brown grey white black
 """.trim()
 
@@ -62,12 +60,49 @@ internal fun picturePrompt(id: Long, request: String, before: Exchange? = null, 
         val current = Exchange(0, before?.request?.take(200) ?: "Draw a picture", showing)
         return fitting(id, listOf(examples + current, listOf(current)), ask(request))
     }
-    val examples = examplesFor(request).map { it.asExchange() }
+    val examples = examplesFor(request).map { Exchange(0, it.request + hintOf(it.source), it.source) }
     val about = before?.let { "We were talking about this. I asked: ${it.request.take(200)}\nYou said: ${it.reply.take(600)}\n\n" }.orEmpty()
-    val message = about + request
+    val message = about + request + hint(request)
     val full = if (notes.isBlank()) message else "Use these facts if they help:\n$notes\n\n$message"
     return fitting(id, listOf(examples, examples.takeLast(2), examples.takeLast(1)), full, message)
 }
+
+// ---- Hints ----
+
+// A small model often picks shapes for everything, so the words of the request pick the kind for it.
+private val kinds = listOf(
+    "compare and row" to """\btable\b|\bcompar|\bversus\b|\bvs\b|\bdifference between\b|\bpros and cons\b""",
+    "timeline" to """\btime ?line\b|\bhistory of\b|\blife of\b""",
+    "pie" to """\bpie\b|\bshares?\b|\bpercentages?\b|\bproportions?\b|\bmade (?:up )?of\b""",
+    "cycle" to """\bcycles?\b""",
+    "steps" to """\bflow ?chart\b|\bsteps?\b|\bstages?\b|\bprocess\b|\bstrokes\b|\brecipe\b|\border of\b|\bis made\b|\bbecomes?\b""",
+    "trend" to """\bsince (?:the )?\d{4}|\bover the (?:years|last|past)\b|\bhas (?:changed|grown|risen|fallen)\b""",
+    "bars" to """\bbars?\b|\bcharts?\b|\bhistogram\b|\b(?:big|larg|long|tall|high|fast|heavi|old|rich|deep|small|hott|cold)est\b|\bmost\b|\bchances? of (?:each|every)\b|\b(?:each|every|per) (?:month|day|year|week|country)\b""",
+    "plot" to """\bplot\b|\bgraph\b|\bcurves?\b|\bover time\b|\bslope\b|\btangent\b|\bderivative\b|\bintegral\b|\bfunction\b|\bwaves?\b|\bdistribution\b|\bdeviation\b|\bvariance\b|\bchances?\b|\bprobability\b|\binterest\b|\bdecay\b|\bgrowth\b|\bx (?:squared|cubed)\b|\bsine\b""",
+    "link" to """\bdiagram\b|\bexplain\b|\bfood (?:chain|web)\b|\bfamily tree\b|\bmind ?map\b|\b(?:how|why) .+ (?:works?|connects?|happens?|pumps?|powers?|causes?|spreads?|gets?|travels?|affects?|helps?|makes?|knows?)\b""",
+).map { (kind, words) -> kind to Regex(words, RegexOption.IGNORE_CASE) }
+private val moving = Regex("""\b(?:animat|mov(?!i)|turn|roll|driv|bounc|spin|swing|fly|fall|going round|goes round|swim|thrown?|simulat|rotat|orbit|spread|run(?:s|ning)\b|blink|puls|beat)""", RegexOption.IGNORE_CASE)
+private val slid = Regex("""\bsliders?\b|\blet me (?:change|move|control|set|pick|vary)\b|\b(?:when|as|if) i (?:change|move|vary|increase)\b|\bi can (?:move|change|drag|control)\b""", RegexOption.IGNORE_CASE)
+
+/** Which commands to reach for, such as "(Use link.)", judged by the words of the request. */
+internal fun hint(request: String): String {
+    val kind = kinds.firstOrNull { it.second.containsMatchIn(request) }?.first
+    val things = Regex("""\p{L}+""").findAll(request.lowercase()).map { it.value.removeSuffix("s") }.filter { standing(it) != null }.distinct().take(3).toList()
+    return hint(kind ?: if (things.isEmpty()) "shapes" else things.listed() + " and shapes", moving.containsMatchIn(request) && kind !in setOf("link", "steps", "cycle", "bars", "timeline"), slid.containsMatchIn(request))
+}
+
+/** The same for a picture that is there, so that the examples show what a hint means. */
+private fun hintOf(source: String): String {
+    val commands = source.lines().map { it.substringBefore(' ') }.toSet()
+    val kind = listOf("link", "steps", "cycle", "timeline", "bars", "trend", "pie", "plot").firstOrNull { it in commands } ?: if ("compare" in commands) "compare and row"
+        else commands.filter { standing(it) != null }.take(3).let { if (it.isEmpty()) "shapes" else it.listed() + " and shapes" }
+    return hint(kind, time.containsMatchIn(source.lines().filterNot { it.startsWith("say") || it.startsWith("title") }.joinToString("\n")), "slider" in commands)
+}
+
+private val time = Regex("""(?<![\p{L}\d_"])t(?![\p{L}\d_"])""")
+
+private fun hint(kind: String, moves: Boolean, slides: Boolean) =
+    "\n(Use $kind.${if (moves) " Make it move with t." else ""}${if (slides) " Give it a slider." else ""})"
 
 private fun ask(change: String) = "$change\nWrite only the lines that are new or different. To take something away, write remove and its label."
 
@@ -132,6 +167,8 @@ class PictureEnd {
             // "Wait, that's not right. Let me redo it" goes on for pages.
             if (drawn && whole[0].isLetter() && whole.split(' ').size > 3) return true
         } else if (command != Command.Say && command != Command.Title) drawn = true
+        // "line 0, -5, 10, -35", then -40, then -45 and so on for ever.
+        if (lines.size >= SAME_SHAPE && lines.takeLast(SAME_SHAPE).map { numbers.replace(it, "0") }.distinct().size == 1) return true
         // The same one to four lines, three times over.
         return (1..4).any { size -> lines.size >= size * 3 && (0 until size * 2).all { lines[lines.size - 1 - it] == lines[lines.size - 1 - it - size] } }
     }
@@ -139,8 +176,24 @@ class PictureEnd {
     private companion object {
         const val MOST_LINES = 80
         const val LONGEST_LINE = 800
+        const val SAME_SHAPE = 16
+        val numbers = Regex("""-?\d+(?:\.\d+)?""")
         val colours = Regex("""\b(?:${inkNames.joinToString("|")}|gray|cyan|magenta)\b""")
     }
+}
+
+private val adding = Regex("""\b(?:add|another|second|also|as well|too|extra|more|both|compare|and an?)\b""", RegexOption.IGNORE_CASE)
+
+/**
+ * The changed picture as it is saved. Its numbers come first, so that it reads back the same. When the owner changes
+ * the only curve, the new one takes the place of the old one.
+ */
+internal fun settled(source: String, before: String?, request: String): String {
+    fun String.command() = substringBefore(' ').lowercase()
+    var lines = source.lines().filter { it.isNotBlank() }
+    val old = before?.lines()?.filter { it.command() == "plot" }?.singleOrNull()?.takeIf { '"' !in it }
+    if (old != null && !adding.containsMatchIn(request) && lines.count { it.command() == "plot" } == 2) lines = lines - old
+    return lines.sortedBy { listOf("say", "title", "slider", "let").indexOf(it.command()).let { rank -> if (rank < 0) 9 else rank } }.joinToString("\n")
 }
 
 /** Whether the picture is about facts that a reference could supply, such as dates or sizes. */
