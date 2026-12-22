@@ -1,0 +1,4 @@
+# Show this week's rainfall: 3, 0, 5, 12, 8, 1 and 4 mm.
+say Thursday was the wettest day, with 12 mm.
+title Rain this week
+bars "Mon" 3, "Tue" 0, "Wed" 5, "Thu" 12, "Fri" 8, "Sat" 1, "Sun" 4 mm

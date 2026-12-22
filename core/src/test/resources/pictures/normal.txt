@@ -1,0 +1,7 @@
+# What is a normal distribution?
+say Most values lie near the mean. About two thirds are within one standard deviation of it.
+title The normal distribution
+slider mean -2 to 2 start 0 "Mean"
+slider sd 0.5 to 2 start 1 "Standard deviation"
+shade normal(x, mean, sd) from mean-sd to mean+sd "68%"
+plot normal(x, mean, sd) from -6 to 6

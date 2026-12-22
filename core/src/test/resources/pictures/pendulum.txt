@@ -1,0 +1,9 @@
+# Show me how a pendulum swings.
+say A pendulum swings to and fro. A longer string makes each swing take longer, whatever the weight.
+title A pendulum
+slider length 1 to 5 start 3 "Length" "m"
+let a = 0.6*cos(t*sqrt(9.81/length))
+line -2, 0, 2, 0 thick
+line 0, 0, length*sin(a), -length*cos(a)
+circle length*sin(a), -length*cos(a), 0.35 blue
+readout "One swing takes" 2*pi*sqrt(length/9.81) "s"

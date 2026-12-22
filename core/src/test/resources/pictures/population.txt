@@ -1,0 +1,4 @@
+# How has the UK population grown?
+say It has grown from about 38 million in 1901 to 67 million in 2021.
+title People in the UK
+trend 1901 38.2, 1921 44, 1951 50.3, 1971 55.9, 1991 57.4, 2001 59.1, 2011 63.3, 2021 67 million

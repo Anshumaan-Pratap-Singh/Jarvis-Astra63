@@ -1,0 +1,10 @@
+# Draw a clock that shows ten past ten, and let me move it.
+say The minute hand goes round once an hour, and the hour hand once every twelve hours.
+title A clock
+slider minutes 0 to 720 start 610 "Time" "min"
+ring 0, 0, 5 thick
+repeat i from 1 to 12: text 4.1*sin(i*30 deg), 4.1*cos(i*30 deg) "{i}" size 18
+repeat i from 0 to 59: line 4.6*sin(i*6 deg), 4.6*cos(i*6 deg), 4.85*sin(i*6 deg), 4.85*cos(i*6 deg) thin
+line 0, 0, 2.2*sin(minutes*0.5 deg), 2.2*cos(minutes*0.5 deg) thick
+line 0, 0, 3.3*sin(minutes*6 deg), 3.3*cos(minutes*6 deg) red
+circle 0, 0, 0.25
