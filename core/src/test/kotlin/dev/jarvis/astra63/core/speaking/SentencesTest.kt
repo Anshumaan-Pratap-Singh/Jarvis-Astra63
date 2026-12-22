@@ -1,0 +1,128 @@
+package dev.jarvis.astra63.core.speaking
+
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+class SentencesTest {
+    private fun cut(vararg chunks: String): List<String> = runBlocking { chunks.asList().asFlow().sentences().toList() }
+
+    private fun cuts(text: String, vararg expected: String) {
+        assertEquals(expected.asList(), cut(text))
+        assertEquals("one character at a time", expected.asList(), cut(*text.map(Char::toString).toTypedArray()))
+    }
+
+    /** What has been spoken by the time that [received] has arrived. */
+    private fun spokenAfter(received: String): List<String> = runBlocking {
+        val spoken = mutableListOf<String>()
+        var before = emptyList<String>()
+        flow { received.forEach { emit(it.toString()) }; before = spoken.toList() }.sentences().collect { spoken += it }
+        before
+    }
+
+    @Test fun splitsAtTheEndOfEachSentence() =
+        cuts("Hello there. How are you? I'm well! Good…", "Hello there.", "How are you?", "I'm well!", "Good…")
+
+    @Test fun speaksAsSoonAsTheNextSentenceBegins() {
+        assertEquals(emptyList<String>(), spokenAfter("It is raining. "))
+        assertEquals(listOf("It is raining."), spokenAfter("It is raining. T"))
+        assertEquals(listOf("It is raining."), spokenAfter("It is raining.\n"))
+        assertEquals(listOf("Here is the list:"), spokenAfter("Here is the list:\n"))
+    }
+
+    @Test fun shortFormsDoNotEndASentence() {
+        cuts("Dr. Patel met Mrs. Jones on Baker St. London. They spoke.", "Dr. Patel met Mrs. Jones on Baker St. London.", "They spoke.")
+        cuts("Take fruit, e.g. Apples. Eat it.", "Take fruit, for example Apples.", "Eat it.")
+        cuts("J. R. R. Tolkien wrote it. Read it.", "J. R. R. Tolkien wrote it.", "Read it.")
+        cuts("The U.K. Government agreed. It voted.", "The U.K. Government agreed.", "It voted.")
+        cuts("See No. 10 first. Then go.", "See No. 10 first.", "Then go.")
+        cuts("The answer is no. Then why ask?", "The answer is no.", "Then why ask?")
+        cuts("Bring pens, paper, etc. and arrive early. Bye.", "Bring pens, paper, etc. and arrive early.", "Bye.")
+    }
+
+    @Test fun decimalsAndTimesStayWhole() {
+        cuts("It is 3.5 km away. Walk.", "It is 3.5 km away.", "Walk.")
+        cuts("Meet at 10 a.m. on Friday. Bring a coat.", "Meet at 10 a.m. on Friday.", "Bring a coat.")
+        cuts("It shuts at 5 p.m. Bring cash.", "It shuts at 5 p.m.", "Bring cash.")
+        cuts("Pi is 3.14159. Use version 2.0. Now.", "Pi is 3.14159.", "Use version 2.0.", "Now.")
+        cuts("It costs £1,000.50 today. Buy it.", "It costs £1,000.50 today.", "Buy it.")
+    }
+
+    @Test fun quotesAndBracketsStayWithTheirSentence() {
+        cuts("He said \"Stop.\" Then he left.", "He said \"Stop.\"", "Then he left.")
+        cuts("“Why?” she asked. Nobody knew.", "“Why?” she asked.", "Nobody knew.")
+        cuts("(It was late.) We slept.", "(It was late.)", "We slept.")
+        cuts("Wait... what? Oh?! Right.", "Wait... what?", "Oh?!", "Right.")
+    }
+
+    @Test fun listsAndHeadingsAreSpokenLineByLine() {
+        cuts("## Plan\n1. Boil water\n2. **Add** tea.\n\nDone.", "Plan.", "1, Boil water.", "2, Add tea.", "Done.")
+        cuts("You need:\n- milk\n- eggs\n", "You need:", "milk.", "eggs.")
+    }
+
+    @Test fun wrappedLinesStayTogether() =
+        cuts("The train leaves at nine\nfrom platform two. Hurry.", "The train leaves at nine from platform two.", "Hurry.")
+
+    @Test fun boldSentencesAndLinksAreCleaned() {
+        cuts("**Yes.** It is [the. Best guide](https://example.com/a.b). Read it.", "Yes.", "It is the. Best guide.", "Read it.")
+        cuts("Great! 😀 Let me help. 👍", "Great!", "Let me help.")
+    }
+
+    @Test fun codeIsSkippedEvenWhenFencesAreSplit() {
+        cuts("Try this:\n```python\nprint('Hi. There.')\nx = 1\n```\nThen stop.", "Try this:", "The code is on your screen.", "Then stop.")
+        cuts("```\nnever closed. Really.", "The code is on your screen.")
+    }
+
+    @Test fun aLongClauseIsSplitAtAPause() {
+        val opening = "When the storm finally passed over the hills and the river began to fall back to its usual level,"
+        assertTrue(opening.length > 80)
+        assertEquals(listOf(opening), spokenAfter("$opening p"))
+        assertEquals(emptyList<String>(), spokenAfter("After lunch, which was long, w"))
+    }
+
+    @Test fun textWithoutAnyPauseIsStillSpoken() {
+        val words = List(120) { "word$it" }
+        val spoken = cut(*words.map { "$it " }.toTypedArray())
+        assertTrue(spoken.size > 2)
+        assertTrue(spoken.all { it.length <= 241 })
+        assertEquals(words.joinToString(" "), spoken.joinToString(" "))
+    }
+
+    @Test fun theUnfinishedTailIsSpoken() {
+        cuts("First. And then the", "First.", "And then the")
+        cuts("42", "42")
+        cuts("42.", "42.")
+    }
+
+    @Test fun silenceProducesNothing() {
+        cuts("")
+        cuts(" \n\n ")
+        cuts("👍")
+        cuts("---\n***\n")
+    }
+
+    @Test fun anUnclosedBracketDoesNotHoldBackTheReply() {
+        val spoken = cut(*("Press [ to begin. " + "Then keep going until you are finished. ".repeat(20)).chunked(3).toTypedArray())
+        assertTrue(spoken.size > 5)
+    }
+
+    @Test fun chunkingNeverLosesOrRepeatsWords() {
+        val reply = "Dr. Lee said **no**, i.e. \"Not at 10.30 a.m.\" Why? See [this page. Now](https://a.b/c.d), or call.\n" +
+            "1. Eggs\n2. Milk, bread and butter from the shop on the corner of the very long street, which shuts early.\n" +
+            "```\ncode. Here.\n```\nThat's it… I think 😀. Bye"
+        val whole = cut(reply).joinToString(" ")
+        val random = Random(63)
+        repeat(300) {
+            val chunks = buildList {
+                var rest = reply
+                while (rest.isNotEmpty()) { val n = random.nextInt(1, 9).coerceAtMost(rest.length); add(rest.take(n)); rest = rest.drop(n) }
+            }
+            assertEquals(whole, cut(*chunks.toTypedArray()).joinToString(" "))
+        }
+    }
+}
