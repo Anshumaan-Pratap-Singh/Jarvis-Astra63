@@ -52,20 +52,16 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.core.visual.Picture
@@ -75,6 +71,7 @@ import dev.jarvis.astra63.look.LineSpace
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Pill
 import dev.jarvis.astra63.look.Quiet
+import dev.jarvis.astra63.look.WordButton
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -351,21 +348,28 @@ private fun Follow(now: Now, page: PageState, layout: TextLayoutResult?, wordsTo
     }
 }
 
-/** Where a reply came from: its sources, with links, and the model. */
+/** Where a reply came from: its sources, to open in the browser when they are on the web, and the model. */
 @Composable
 private fun Origin(entry: ChatEntry, modifier: Modifier = Modifier) {
     if (entry.model == null && entry.sources.isEmpty()) return
-    val links = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))
-    val text = buildAnnotatedString {
+    val browser = LocalUriHandler.current
+    val style = MaterialTheme.typography.labelMedium
+    Column(modifier) {
         for (source in entry.sources) {
             val name = "${source.title} (${source.detail})"
             val url = source.url
-            if (url != null) withLink(LinkAnnotation.Url(url, links)) { append(name) } else append(name)
-            append("\n")
+            if (url == null) Quiet(name, style = style) else WordButton(name, { browser.open(url) }, style = style.copy(color = Look.quiet))
         }
-        entry.model?.let { append(it) }
+        entry.model?.let { Quiet(it, style = style) }
     }
-    Text(text, modifier, color = Look.quiet, style = MaterialTheme.typography.labelMedium)
+}
+
+private fun UriHandler.open(url: String) {
+    try {
+        openUri(url)
+    } catch (_: IllegalArgumentException) {
+        // No browser, or not an address after all. The name of the source is still on the screen.
+    }
 }
 
 @Composable

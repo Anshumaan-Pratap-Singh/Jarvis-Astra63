@@ -117,7 +117,7 @@ internal fun ThreadLine(
             onDrawBehind {
                 if (frame.intValue > 0) pen.draw(this, slide(), space.bottom, colour)
                 if (emerges && mode != LineMode.Picture) {
-                    drawRect(from, Offset(-20.dp.toPx(), space.top), Size(92.dp.toPx(), space.bottom - space.top))
+                    drawRect(from, Offset(-40.dp.toPx(), space.top), Size(112.dp.toPx(), space.bottom - space.top))
                 }
             }
         }

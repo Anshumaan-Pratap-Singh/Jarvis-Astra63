@@ -57,7 +57,7 @@ internal object Examples {
 
     val moon = writing("How far away is the Moon?", "About 384,000 kilometres, or thirty Earths side by side.", 28)
 
-    val timer = ended("Set a timer for ten minutes", Outcome.Succeeded("Timer set for 10 minutes.")).copy(rings = now)
+    val timer get() = ended("Set a timer for ten minutes", Outcome.Succeeded("Timer set for 10 minutes.")).copy(rings = now)
 
     val longReply = """
         Tides happen because the Moon pulls on the Earth, and it pulls harder on the side that is nearer to it. The sea on
