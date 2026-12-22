@@ -69,6 +69,10 @@
             android:showWhenLocked="true"
             android:taskAffinity=""
             android:turnScreenOn="true" />
+        <service
+            android:name=".speaking.BritishVoiceService"
+            android:exported="false"
+            android:process=":voice" />
         <!-- MediaPipe can report usage to Google through these. Without them nothing can be sent. -->
         <service
             android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"

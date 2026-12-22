@@ -33,12 +33,14 @@ import kotlinx.coroutines.withContext
 
 class JarvisApp : Application() {
     /** One set of parts for the whole process, because only one model fits in memory at a time. */
-    internal val parts by lazy { Parts(this) }
+    internal val parts get() = made.value
+    private val made = lazy { Parts(this) }
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_BACKGROUND) background.launch { parts.restMeaning() }
+        // The British voice has a process of its own, which has none of these parts.
+        if (level >= TRIM_MEMORY_BACKGROUND && made.isInitialized()) background.launch { parts.restMeaning() }
     }
 }
 
@@ -48,7 +50,7 @@ internal class Parts(private val app: Application) {
     val brain = LiteRtBrain(app)
     val settings: SharedPreferences = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val voiceDownload = ModelDownload(File(app.noBackupFilesDir, "models"), BritishVoiceModel)
-    val voice = JarvisVoice(app) {
+    val voice = JarvisVoice(app, settings) {
         VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voiceDownload.installed(), BritishSpeaker.named(settings.getString(SPEAKER, null)))
     }
     val knowledge = AndroidKnowledge(app)
