@@ -2,7 +2,7 @@
 
 Jarvis is a private voice assistant for Android. The language model, speech recognition, voice and memory all run on the phone. It answers questions, sets timers, alarms and reminders, remembers what you tell it, and controls the torch, volume and media.
 
-This is a development build for one owner. The screens are plain on purpose: a redesign comes after the features are proven on the phone. [PLANS.md](PLANS.md) says exactly what has been tested, and where.
+This is a development build for one owner. The screens are plain on purpose: a redesign comes after the features are proven on the phone. [PLANS.md](PLANS.md) says exactly what has been tested, and where. [TRACKER.md](TRACKER.md) is the checklist of what is done and what is left.
 
 | Chat | Settings |
 | --- | --- |
