@@ -33,11 +33,11 @@ private const val WIDE = "w873dp-h393dp-440dpi"
 /** The main screen in every state, and with the worst that real use can bring. */
 class ChatScreensTest : LookTest() {
     private fun chat(
-        name: String, state: ChatState, loudness: Float = 0.62f, picture: Picture? = null, over: Over? = null, typing: Boolean = false,
+        name: String, state: ChatState, picture: Picture? = null, over: Over? = null, typing: Boolean = false,
         textScale: Float = 1f, afterMs: Long = 1_200, still: Boolean = false, dark: Boolean = true,
     ) = both(name, textScale, afterMs, still, dark) {
         ChatScreen(
-            state, ChatCalls(), { loudness }, picture, { null }, over, typing,
+            state, ChatCalls(), null, picture, { null }, over, typing,
         )
     }
 
@@ -45,7 +45,7 @@ class ChatScreensTest : LookTest() {
     private val curve = cubic()
 
     @Test fun idle() = chat("idle", ready.copy(canHear = false, microphone = false, listening = false))
-    @Test fun quietRoom() = chat("listening-quiet", ready, loudness = 0.12f)
+    @Test fun quietRoom() = chat("listening-quiet", ready)
     @Test fun listening() = chat("listening", ready.copy(heard = "How far away is the Moon?"))
     @Test fun thinking() = chat("thinking", Examples.writing("How far away is the Moon?", ""), afterMs = 900)
     @Test fun slowThinking() = chat("thinking-slow", Examples.writing("How far away is the Moon?", "").copy(slow = true), afterMs = 2_000)
@@ -55,7 +55,7 @@ class ChatScreensTest : LookTest() {
     @Test fun error() = chat("error", Examples.ended("Open Spotify", Outcome.Failed("I couldn’t find Spotify on this phone.")))
     @Test fun muted() = chat("muted", ready.copy(microphone = false, listening = false))
     @Test fun loading() = chat("loading", ready.copy(brain = BrainState.Loading(GemmaE2B)), afterMs = 3_000)
-    @Test fun answered() = chat("answered", Examples.answered("How far away is the Moon?", "About 384,000 kilometres, or thirty Earths side by side.", sources = Examples.webSources), loudness = 0.1f)
+    @Test fun answered() = chat("answered", Examples.answered("How far away is the Moon?", "About 384,000 kilometres, or thirty Earths side by side.", sources = Examples.webSources))
     @Test fun picture() = chat("picture", Examples.answered("Show me the slope of x³ − 3x", "At x = −1.5 the slope is 3.75."), picture = curve)
     @Test fun pictureTouched() {
         chat("picture-before", Examples.answered("Show me the slope of x³ − 3x", "Drag the dot to see the slope anywhere."), picture = curve, dark = false)
@@ -67,9 +67,9 @@ class ChatScreensTest : LookTest() {
     }
     @Test fun pictureArriving() = chat("picture-arriving", Examples.writing("Show me the slope of x³ − 3x", "Drag the dot to see the slope."), picture = curve, afterMs = 260, dark = false)
     @Test fun welcome() = chat("welcome", ChatState(visible = true), afterMs = 3_000)
-    @Test fun slowProcessor() = chat("slow-processor", ready.copy(brain = BrainState.Ready(GemmaE2B, "CPU")), loudness = 0.1f)
+    @Test fun slowProcessor() = chat("slow-processor", ready.copy(brain = BrainState.Ready(GemmaE2B, "CPU")))
     @Test fun modelFailed() = chat("model-failed", ready.copy(brain = BrainState.Failed(GemmaE2B, "Gemma 4 E2B couldn’t start. Close other apps, then try again.")))
-    @Test fun missed() = chat("missed", ready.copy(missed = "You missed this: a reminder to take the bins out, at 7:30 am today."), loudness = 0.1f)
+    @Test fun missed() = chat("missed", ready.copy(missed = "You missed this: a reminder to take the bins out, at 7:30 am today."))
     @Test fun ringing() = chat("ringing", ready.copy(ringing = listOf(Examples.alert(AlertKind.Timer)), listening = false))
     @Test fun ringingFour() = chat("ringing-four", ready.copy(ringing = listOf(
         Examples.alert(AlertKind.Reminder, "Take the bins out", 1), Examples.alert(AlertKind.Timer, "Pasta", 2),
@@ -79,13 +79,16 @@ class ChatScreensTest : LookTest() {
         notice = "Jarvis can’t hear anything. Another app may be using the microphone.", microphone = false, listening = false,
     ))
 
+    @Test fun plato() = shoot("plato") { JarvisTheme(Persona.Plato) { ChatScreen(Examples.moon, ChatCalls()) } }
+    @Test fun searching() = chat("searching", Examples.writing("Who won the match?", "").copy(searching = true))
+
     @Test fun menu() = chat("menu", Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), over = Over.Menu)
     @Test fun models() = chat("model-menu", Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), over = Over.Models)
     @Test fun clear() = chat("clear", Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), over = Over.Clear)
 
     @Test fun typing() {
         insets(top = 36, bottom = 300)
-        chat("typing", Examples.answered("How far away is the Moon?", "About 384,000 kilometres, or thirty Earths side by side."), loudness = 0.1f, typing = true)
+        chat("typing", Examples.answered("How far away is the Moon?", "About 384,000 kilometres, or thirty Earths side by side."), typing = true)
     }
     @Test fun bars() {
         insets(top = 40, bottom = 24)
@@ -112,7 +115,7 @@ class ChatScreensTest : LookTest() {
 
     @Test fun earlier() {
         both("earlier-now") {
-            ChatScreen(ready.copy(entries = Examples.history), ChatCalls(), { 0.1f }, null, { if (it.id == 199L) curve else null })
+            ChatScreen(ready.copy(entries = Examples.history), ChatCalls(), null, null, { if (it.id == 199L) curve else null })
         }
         drag(260f)
         save("earlier-halfway")
@@ -123,12 +126,12 @@ class ChatScreensTest : LookTest() {
     }
 }
 
-/** Draws one screen in light and then in dark. */
+/** Draws one screen as Iris, which is light, and then as Brahma, which is dark. */
 abstract class LookTest : ScreenTest() {
     private var dark by mutableStateOf(false)
 
     protected fun both(name: String, textScale: Float = 1f, afterMs: Long = 1_200, still: Boolean = false, alsoDark: Boolean = true, content: @Composable () -> Unit) {
-        shoot(name, textScale = textScale, afterMs = afterMs) { JarvisTheme(dark, still) { content() } }
+        shoot(name, textScale = textScale, afterMs = afterMs) { JarvisTheme(if (dark) Persona.Brahma else Persona.Iris, still) { content() } }
         if (!alsoDark) return
         dark = true
         Snapshot.sendApplyNotifications()

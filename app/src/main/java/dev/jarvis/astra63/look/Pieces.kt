@@ -107,14 +107,14 @@ internal fun Pill(
     Box(
         modifier.gives(source, if (big) 0.975f else 0.97f)
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
-            .then(if (filled) Modifier.background(line, shape) else Modifier.border(2.dp, line, shape))
+            .then(if (filled) Modifier.background(Look.main, shape) else Modifier.border(1.5.dp, line, shape))
             .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = if (big) 84.dp else 56.dp)
+            .heightIn(min = if (big) 64.dp else 56.dp)
             .padding(horizontal = if (big) 20.dp else 24.dp, vertical = 12.dp),
         Alignment.Center,
     ) {
         Text(
-            text, color = if (filled) Look.ground else line, textAlign = TextAlign.Center,
+            text, color = if (filled) Look.on else line, textAlign = TextAlign.Center,
             style = if (big) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge,
         )
     }
@@ -131,7 +131,7 @@ internal fun WordButton(text: String, onClick: () -> Unit, modifier: Modifier = 
         Alignment.CenterStart,
     ) {
         val line = Look.line
-        Text(text, Modifier.drawBehind { slack(line, size.height + 2.dp.toPx(), 2.dp.toPx(), 1.5.dp.toPx()) }, style = style)
+        Text(text, Modifier.drawBehind { rule(line, size.height + 2.dp.toPx(), 1.5.dp.toPx()) }, style = style)
     }
 }
 
@@ -151,19 +151,19 @@ internal fun RoundButton(
     Box(
         modifier.size(size).gives(source, 0.94f).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.then(
             when (look) {
-                RoundLook.Outlined -> Modifier.border(2.dp, line, shape)
-                RoundLook.Filled -> Modifier.background(line, shape)
+                RoundLook.Outlined -> Modifier.background(line.copy(alpha = 0.10f), shape)
+                RoundLook.Filled -> Modifier.background(Look.main, shape)
                 RoundLook.Bare -> Modifier
             }
         ).clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         Alignment.Center,
-    ) { Drawn(glyph, colour = if (look == RoundLook.Filled) Look.ground else line) }
+    ) { Drawn(glyph, colour = if (look == RoundLook.Filled) Look.on else line) }
 }
 
 internal enum class RoundLook { Outlined, Filled, Bare }
 
-/** Drawn with the same round pen as the line. */
+/** Small drawings for buttons, all with the same round pen. */
 internal enum class Glyph(val box: Float, val path: String) {
     Menu(24f, "M4 8h16M4 16h10"),
     Down(14f, "M3 5l4 4 4-4"),
@@ -203,24 +203,24 @@ internal fun SwitchRow(text: String, on: Boolean, onChange: (Boolean) -> Unit, m
     }
 }
 
-/** The switch: a slack line that is pulled tight around its knob when it is on. */
+/** The switch. */
 @Composable
 private fun Knot(on: Boolean) {
     val line = Look.line
-    val ground = Look.ground
+    val main = Look.main
+    val dark = Look.on
     val at = animateFloatAsState(if (on) 1f else 0f, tween(220, easing = Look.easeOut), label = "switch")
     Spacer(
         Modifier.size(58.dp, 34.dp).drawBehind {
             val f = at.value
             val edge = 1.dp.toPx()
             val corner = CornerRadius(size.height / 2)
-            drawRoundRect(line.copy(alpha = f), cornerRadius = corner)
-            drawRoundRect(line, Offset(edge, edge), Size(size.width - 2 * edge, size.height - 2 * edge), CornerRadius(size.height / 2 - edge), Stroke(2 * edge))
+            drawRoundRect(main, cornerRadius = corner, alpha = f)
+            drawRoundRect(line, Offset(edge, edge), Size(size.width - 2 * edge, size.height - 2 * edge), CornerRadius(size.height / 2 - edge), Stroke(1.5f * edge), alpha = 0.7f * (1 - f))
             val r = size.height / 2
             val x = r + (size.width - 2 * r) * f
-            // The ground shows through under the knob as it crosses.
-            drawCircle(line, (8 + 1 * f).dp.toPx(), Offset(x, r), alpha = 1 - f)
-            drawCircle(ground, (8 + 3 * f).dp.toPx(), Offset(x, r), alpha = f)
+            drawCircle(line, 9.dp.toPx(), Offset(x, r), alpha = 1 - f)
+            drawCircle(dark, 11.dp.toPx(), Offset(x, r), alpha = f)
         }
     )
 }
@@ -232,14 +232,14 @@ internal fun Choice(text: String, chosen: Boolean, onClick: () -> Unit, modifier
     val shape = RoundedCornerShape(24.dp)
     Box(
         modifier.gives(source, 0.96f).graphicsLayer { alpha = if (enabled) 1f else 0.4f }
-            .then(if (chosen) Modifier.background(Look.line, shape) else Modifier.border(2.dp, Look.line, shape))
+            .then(if (chosen) Modifier.background(Look.line, shape) else Modifier.border(1.5.dp, Look.line, shape))
             .selectable(chosen, source, null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 10.dp),
         Alignment.Center,
     ) { Text(text, color = if (chosen) Look.ground else Look.line, style = MaterialTheme.typography.labelLarge) }
 }
 
-/** A place to write, with the line under it. */
+/** A place to write. */
 @Composable
 internal fun WritingLine(
     value: String,
@@ -250,7 +250,7 @@ internal fun WritingLine(
     maxLines: Int = if (singleLine) 1 else 5,
     showLabel: Boolean = true,
     hint: String = "",
-    style: TextStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
+    style: TextStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
     keyboard: KeyboardOptions = KeyboardOptions.Default,
     actions: KeyboardActions = KeyboardActions.Default,
     hide: VisualTransformation = VisualTransformation.None,
@@ -259,9 +259,10 @@ internal fun WritingLine(
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val line = Look.line
-    val pull = animateFloatAsState(if (focused) 1f else 0f, tween(220, easing = Look.easeOut), label = "field")
+    val main = Look.main
+    val shape = RoundedCornerShape(26.dp)
     Column(modifier) {
-        if (showLabel) Text(label, color = Look.quiet, style = MaterialTheme.typography.bodySmall)
+        if (showLabel) Text(label, Modifier.padding(bottom = 6.dp), color = Look.quiet, style = MaterialTheme.typography.bodySmall)
         BasicTextField(
             value, onChange,
             Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).semantics { contentDescription = label },
@@ -270,8 +271,8 @@ internal fun WritingLine(
             visualTransformation = hide, interactionSource = source, cursorBrush = SolidColor(line),
             decorationBox = { field ->
                 Box(
-                    Modifier.drawBehind { slack(line, size.height - 6.dp.toPx(), 5.dp.toPx() * (1 - pull.value), (1.5f + 1.5f * pull.value).dp.toPx()) }
-                        .heightIn(min = 52.dp).padding(top = 10.dp, bottom = 16.dp),
+                    Modifier.background(line.copy(alpha = 0.10f), shape).then(if (focused) Modifier.border(2.dp, main, shape) else Modifier)
+                        .heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 12.dp),
                     Alignment.CenterStart,
                 ) {
                     if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = Look.quiet, style = style, maxLines = 1)

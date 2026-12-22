@@ -8,5 +8,5 @@
 - Send the owner a build only after `emulator-ask.sh` has passed on it. A build that opens and speaks can still crash on the first question, as 0.4.3 did.
 - Scan the complete Git commits before every push. Never commit secrets, model files, private data, audio, databases or transcripts. Label phone and emulator evidence separately.
 - For a local diagnostic APK, create a draft release and temporarily tag its scanned Git blob as `apk-stage/vX.Y.Z`. Run `attach-apk.yml` on main with the draft tag and local SHA-256. Check both assets before publishing and remove the temporary tag.
-- On 22 December 2026 the owner chose the Thread design (`app/src/main/java/dev/jarvis/astra63/look`). New screens follow it.
+- On 22 December 2026 the owner replaced the Thread design with three characters, Iris, Plato and Brahma. `look/Persona.kt` holds their colours, which every screen uses, `look/Face.kt` puts them on the main screen, and `app/src/main/assets/look` draws them. That page has no internet access and must keep none.
 - `Contracts.kt` in `core/` defines the seams between parts. Change it only together with every implementation.

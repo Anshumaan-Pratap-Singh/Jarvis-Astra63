@@ -4,7 +4,7 @@ import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
-import dev.jarvis.astra63.look.LineMode
+import dev.jarvis.astra63.look.Mood
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,21 +22,23 @@ class NowTest {
         ready.copy(entries = listOf(ChatEntry(1, "Why?", outcome.text, null, 0)), outcome = outcome, busy = busy, listening = !busy)
 
     @Test fun oneShapeForEachThingItDoes() {
-        fun line(state: ChatState, fresh: Boolean = true) = state.now(fresh).line
-        assertEquals(LineMode.Listening, line(ready))
-        assertEquals(LineMode.Muted, line(ready.copy(microphone = false, listening = false)))
-        assertEquals(LineMode.Idle, line(ready.copy(canHear = false, microphone = false, listening = false)))
-        assertEquals(LineMode.Loading, line(ready.copy(brain = BrainState.Loading(GemmaE2B))))
-        assertEquals(LineMode.Thinking, line(asked))
-        assertEquals("Still thinking while the voice is silent", LineMode.Thinking, line(asked.copy(partial = "Because", spoken = 0)))
-        assertEquals(LineMode.Speaking, line(asked.copy(partial = "Because", spoken = 7)))
-        assertEquals("It carries on after the last word is written", LineMode.Speaking, line(ended(Outcome.Answered("Because."), busy = true)))
-        assertEquals(LineMode.Acting, line(ended(Outcome.Succeeded("The torch is on."))))
-        assertEquals(LineMode.Error, line(ended(Outcome.Failed("I couldn’t."))))
-        assertEquals(LineMode.Error, line(ready.copy(brain = BrainState.Failed(GemmaE2B, "It didn’t start."))))
-        assertEquals(LineMode.Ringing, line(asked.copy(ringing = listOf(Alert(1, AlertKind.Timer, 0)))))
-        assertEquals("It goes back to listening", LineMode.Listening, line(ended(Outcome.Failed("I couldn’t.")), fresh = false))
-        assertEquals("A question of its own is not a mistake", LineMode.Listening, line(ended(Outcome.NeedsClarification("For how long?"))))
+        fun mood(state: ChatState, fresh: Boolean = true) = state.now(fresh).mood
+        assertEquals(Mood.Listening, mood(ready))
+        assertEquals(Mood.Muted, mood(ready.copy(microphone = false, listening = false)))
+        assertEquals(Mood.Idle, mood(ready.copy(canHear = false, microphone = false, listening = false)))
+        assertEquals(Mood.Loading, mood(ready.copy(brain = BrainState.Loading(GemmaE2B))))
+        assertEquals(Mood.Thinking, mood(asked))
+        assertEquals(Mood.Searching, mood(asked.copy(searching = true)))
+        assertEquals("Looking it up…", asked.copy(searching = true).now(true).words)
+        assertEquals("Still thinking while the voice is silent", Mood.Thinking, mood(asked.copy(partial = "Because", spoken = 0)))
+        assertEquals(Mood.Speaking, mood(asked.copy(partial = "Because", spoken = 7)))
+        assertEquals("It carries on after the last word is written", Mood.Speaking, mood(ended(Outcome.Answered("Because."), busy = true)))
+        assertEquals(Mood.Acting, mood(ended(Outcome.Succeeded("The torch is on."))))
+        assertEquals(Mood.Error, mood(ended(Outcome.Failed("I couldn’t."))))
+        assertEquals(Mood.Error, mood(ready.copy(brain = BrainState.Failed(GemmaE2B, "It didn’t start."))))
+        assertEquals(Mood.Ringing, mood(asked.copy(ringing = listOf(Alert(1, AlertKind.Timer, 0)))))
+        assertEquals("It goes back to listening", Mood.Listening, mood(ended(Outcome.Failed("I couldn’t.")), fresh = false))
+        assertEquals("A question of its own is not a mistake", Mood.Listening, mood(ended(Outcome.NeedsClarification("For how long?"))))
     }
 
     @Test fun oneButtonForEachMoment() {

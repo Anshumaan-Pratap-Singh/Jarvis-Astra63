@@ -2,7 +2,7 @@ package dev.jarvis.astra63.chat
 
 import dev.jarvis.astra63.actions.inWords
 import dev.jarvis.astra63.core.Outcome
-import dev.jarvis.astra63.look.LineMode
+import dev.jarvis.astra63.look.Mood
 
 /** What the wide button at the bottom does. */
 internal enum class Main(val label: String) {
@@ -21,11 +21,12 @@ internal enum class Step(val label: String) { TryAgain("Try again"), GotIt("Got 
  * @property status A few words by the buttons about what is going on, when nothing else says so.
  * @property entry The finished exchange that [words] come from.
  * @property live It is happening now, so an owner who was reading earlier exchanges should see it.
+ * @property greets Nothing has been asked yet.
  * @property writing The model is still adding to [words], so nobody knows yet how long they will be.
- * @property done The circle holds the result, or the time in [rings].
+ * @property done It worked. If it set an alert, [rings] says when.
  */
 internal data class Now(
-    val line: LineMode,
+    val mood: Mood,
     val words: String,
     val main: Main,
     val caption: String = "",
@@ -38,12 +39,16 @@ internal data class Now(
     val rings: Long? = null,
     val live: Boolean = false,
     val writing: Boolean = false,
-)
+    val greets: Boolean = false,
+) {
+    /** Nothing to read yet, only what is going on, so the words belong right under him. */
+    val short get() = greets || (live && entry == null && spoken == null && !writing)
+}
 
 /**
  * Works out the main screen from the state alone. Whatever needs the owner most comes first.
  *
- * @param fresh The newest request has only just ended, so the line still shows how.
+ * @param fresh The newest request has only just ended, so the screen still shows how.
  */
 internal fun ChatState.now(fresh: Boolean): Now {
     val button = when {
@@ -57,10 +62,10 @@ internal fun ChatState.now(fresh: Boolean): Now {
     val failed = brain as? BrainState.Failed
     val cpu = "Running on the slower CPU, so replies take longer.".takeIf { (brain as? BrainState.Ready)?.backend == "CPU" }
     val rest = when {
-        loading != null -> LineMode.Loading
-        listening -> LineMode.Listening
-        canHear && !microphone -> LineMode.Muted
-        else -> LineMode.Idle
+        loading != null -> Mood.Loading
+        listening -> Mood.Listening
+        canHear && !microphone -> Mood.Muted
+        else -> Mood.Idle
     }
     val sound = when {
         !canHear || chosen == null -> null
@@ -80,32 +85,33 @@ internal fun ChatState.now(fresh: Boolean): Now {
         ringing.isNotEmpty() -> {
             val alert = ringing.inWords()
             Now(
-                LineMode.Ringing, alert.words, button, caption = alert.kinds, more = notice, done = true, rings = ringing.first().dueMs, live = true,
+                Mood.Ringing, alert.words, button, caption = alert.kinds, more = notice, done = true, rings = ringing.first().dueMs, live = true,
             )
         }
         busy && request != null -> Now(
-            line = when {
-                partial.isEmpty() && loading != null -> LineMode.Loading
-                (spoken ?: 0) > 0 -> LineMode.Speaking
-                else -> LineMode.Thinking
+            mood = when {
+                partial.isEmpty() && loading != null -> Mood.Loading
+                searching -> Mood.Searching
+                (spoken ?: 0) > 0 -> Mood.Speaking
+                else -> Mood.Thinking
             },
-            words = partial.ifEmpty { if (loading != null) "Loading $loading…" else if (this.slow) "Still thinking…" else "Thinking…" },
+            words = partial.ifEmpty { if (loading != null) "Loading $loading…" else if (searching) "Looking it up…" else if (this.slow) "Still thinking…" else "Thinking…" },
             main = button, caption = request, more = notice, spoken = spoken.takeIf { partial.isNotEmpty() },
             status = "Not listening while I reply".takeIf { microphone && canHear }, live = true, writing = partial.isNotEmpty(),
         )
-        heard.isNotEmpty() -> Now(LineMode.Listening, heard, button, caption = "Listening", live = true)
+        heard.isNotEmpty() -> Now(Mood.Listening, heard, button, caption = "Listening", live = true)
         chosen == null && visible -> Now(
-            LineMode.Loading, "Hello, I’m Jarvis.", button,
+            Mood.Idle, "Hello, I’m Jarvis.", button,
             more = "I listen, think and remember on this phone, and what you say stays here. To begin, choose a language model for me to think with.",
         )
         missed != null && !busy -> Now(rest, missed, button, caption = "While you were away", more = notice, status = status, step = Step.GotIt)
         last != null -> Now(
-            line = when {
-                busy && outcome is Outcome.Answered -> LineMode.Speaking
+            mood = when {
+                busy && outcome is Outcome.Answered -> Mood.Speaking
                 !fresh && !busy -> rest
-                outcome is Outcome.Failed || outcome is Outcome.TimedOut -> LineMode.Error
-                outcome is Outcome.Succeeded -> LineMode.Acting
-                busy -> LineMode.Speaking
+                outcome is Outcome.Failed || outcome is Outcome.TimedOut -> Mood.Error
+                outcome is Outcome.Succeeded -> Mood.Acting
+                busy -> Mood.Speaking
                 else -> rest
             },
             words = last.reply, main = button, caption = last.request, entry = last,
@@ -115,12 +121,13 @@ internal fun ChatState.now(fresh: Boolean): Now {
             spoken = spoken.takeIf { busy },
             done = outcome is Outcome.Succeeded && (fresh || busy), rings = rings,
         )
-        failed != null -> Now(LineMode.Error, failed.message, button, caption = failed.model.name, more = notice, status = sound, step = Step.TryAgain)
+        failed != null -> Now(Mood.Error, failed.message, button, caption = failed.model.name, more = notice, status = sound, step = Step.TryAgain)
         else -> Now(
-            line = rest,
-            words = if (rest == LineMode.Muted) "The microphone is off." else "Ready when you are.",
+            mood = rest,
+            words = if (rest == Mood.Muted) "The microphone is off." else "Ready when you are.",
             main = button,
             caption = if (listening && loading == null) "Listening" else "",
+            greets = true,
             more = listOfNotNull(notice, cpu).joinToString("\n\n").ifEmpty { null },
             status = if (loading != null) status else sound?.takeIf { it.endsWith("…") },
         )

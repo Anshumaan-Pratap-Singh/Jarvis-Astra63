@@ -14,6 +14,7 @@ import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Progress
 import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.look.Lips
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,8 @@ internal data class ChatState(
     /** How many characters of the newest reply have been spoken, or null when Jarvis isn't reading it aloud. */
     val spoken: Int? = null,
     val slow: Boolean = false,
+    /** Reading Wikipedia or the web for an answer. */
+    val searching: Boolean = false,
     /** Thinking or speaking. */
     val busy: Boolean = false,
     val speaks: Boolean = true,
@@ -73,6 +76,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val reading = viewModelScope.launch(Dispatchers.IO) { parts.history.load() }
     private var loading: Job? = null
     private val alerts = JarvisAlerts.book(app)
+
+    /** What Jarvis is saying, word by word, for his lips. It stays out of [state] for the same reason as [loudness]. */
+    val lips = Lips()
 
     init {
         viewModelScope.launch { parts.removeOldVoice() }
@@ -151,7 +157,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (request.isEmpty() || current.value.busy) return
         current.update {
             it.copy(
-                request = request, partial = "", picture = null, slow = false, busy = true, spoken = if (it.speaks) 0 else null,
+                request = request, partial = "", picture = null, slow = false, searching = false, busy = true, spoken = if (it.speaks) 0 else null,
                 notice = null, outcome = null, rings = null,
             )
         }
@@ -166,14 +172,24 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val outcome = parts.assistant.answer(id, request, exchanges(), current.value.speaks, showing) { progress ->
                     when (progress) {
                         Progress.Slow -> current.update { it.copy(slow = true) }
-                        is Progress.Partial -> current.update { it.copy(partial = progress.text, slow = false) }
-                        is Progress.Drawing -> current.update { it.copy(picture = progress.picture, slow = false) }
-                        is Progress.Spoken -> current.update {
-                            // Only whole words, because each change builds the screen again.
-                            val text = if (it.request == null) it.entries.lastOrNull()?.reply.orEmpty() else it.partial
-                            it.copy(spoken = if (progress.characters > text.length) progress.characters else wholeWord(text, progress.characters))
+                        is Progress.Searching -> current.update { it.copy(searching = progress.now) }
+                        is Progress.Partial -> {
+                            lips.say(progress.text)
+                            current.update { it.copy(partial = progress.text, slow = false, searching = false) }
                         }
-                        is Progress.Finished -> add(id, request, progress.outcome, model, parts.history.timesForgotten > forgotten, lastAlert)
+                        is Progress.Drawing -> current.update { it.copy(picture = progress.picture, slow = false) }
+                        is Progress.Spoken -> {
+                            lips.end = progress.characters
+                            current.update {
+                                // Only whole words, because each change builds the screen again.
+                                val text = if (it.request == null) it.entries.lastOrNull()?.reply.orEmpty() else it.partial
+                                it.copy(spoken = if (progress.characters > text.length) progress.characters else wholeWord(text, progress.characters))
+                            }
+                        }
+                        is Progress.Finished -> {
+                            if (progress.outcome !is Outcome.Cancelled) lips.say(progress.outcome.text)
+                            add(id, request, progress.outcome, model, parts.history.timesForgotten > forgotten, lastAlert)
+                        }
                         Progress.VoiceFailed -> current.update {
                             it.copy(spoken = null, notice = "Jarvis couldn’t speak that. Check the phone’s text-to-speech settings.")
                         }
@@ -183,7 +199,8 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // The model has not read what an action or a picture added, so let it catch up in the background.
                 if (outcome !is Outcome.Answered || outcome.picture != null) viewModelScope.launch { readAhead() }
             } finally {
-                current.update { it.copy(request = null, partial = "", picture = null, slow = false, busy = false, spoken = null) }
+                lips.rest()
+                current.update { it.copy(request = null, partial = "", picture = null, slow = false, searching = false, busy = false, spoken = null) }
             }
         }
     }
@@ -204,7 +221,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         parts.history.add(entry)
         current.update {
             it.copy(
-                entries = parts.history.entries.value, request = null, partial = "", picture = null, slow = false,
+                entries = parts.history.entries.value, request = null, partial = "", picture = null, slow = false, searching = false,
                 notice = if (forgot) outcome.text else it.notice,
                 outcome = outcome, rings = newestAlert()?.takeIf { alert -> outcome is Outcome.Succeeded && alert.id > lastAlert }?.dueMs,
             )
@@ -219,8 +236,8 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * From 0 to 1: Jarvis's voice while it speaks, and the owner's while it listens. The line reads it for every frame,
-     * so it stays out of [state], where each change would build the screen again.
+     * From 0 to 1: Jarvis's voice while it speaks, and the owner's while it listens. His face reads it for every
+     * frame, so it stays out of [state], where each change would build the screen again.
      */
     fun loudness() = maxOf(parts.voice.level.value, microphoneLevel)
 

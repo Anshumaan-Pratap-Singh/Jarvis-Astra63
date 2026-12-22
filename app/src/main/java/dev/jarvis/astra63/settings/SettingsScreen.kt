@@ -167,6 +167,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
         WebSearch(state, calls) { removing = it }
         AlarmSettings(alarms, calls)
         if (state.report.isNotEmpty()) SpeedReport(state.report)
+        Licences()
         // Room to scroll the last things out from under the message.
         if (message != null) Column(Modifier.padding(bottom = 96.dp)) {}
     }
@@ -222,6 +223,15 @@ private fun Need(title: String, text: String, button: String, onClick: () -> Uni
         Text(title, style = MaterialTheme.typography.titleMedium)
         Quiet(text)
         Pill(button, onClick, Modifier.padding(top = 8.dp, bottom = 8.dp), filled = false)
+    }
+}
+
+/** What the makers of the characters' sources ask for, or are owed. */
+@Composable
+private fun Licences() {
+    Part("Licences") {
+        Quiet("Plato is based on “Plato” by the Fitzwilliam Museum (sketchfab.com/fitzwilliammuseum), under CC BY 4.0. It was refitted, turned into dots and made to move.")
+        Quiet("Brahma’s face starts from the MakeHuman model (CC0). The characters are drawn with three.js (MIT).")
     }
 }
 

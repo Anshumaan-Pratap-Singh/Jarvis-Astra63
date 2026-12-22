@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.chat
 
+import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -7,11 +8,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,11 +25,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -39,23 +43,30 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -63,12 +74,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.look.Divide
 import dev.jarvis.astra63.look.Heading
-import dev.jarvis.astra63.look.LineSpace
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Pill
 import dev.jarvis.astra63.look.Quiet
@@ -76,58 +87,34 @@ import dev.jarvis.astra63.look.WordButton
 import dev.jarvis.astra63.visual.PictureView
 import dev.jarvis.astra63.visual.Readout
 import dev.jarvis.astra63.visual.ReadoutText
+import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Date
 import java.util.Locale
 import kotlin.math.max
-import kotlin.math.min
 import kotlinx.coroutines.launch
 
-/** Where things are on the page, for whatever moves with it. All in pixels. */
+/** Where things are on the page, in pixels. */
 @Stable
-internal class PageState(val list: LazyListState, private val space: LineSpace) {
+internal class PageState(val list: LazyListState) {
     /** The position of the newest exchange in [list]. Everything before it is earlier. */
     var index by mutableIntStateOf(0)
-    var paneLeft by mutableIntStateOf(0)
-    var pictureLeft = 0f
-    var pictureTop = 0f
-    var pictureWidth by mutableIntStateOf(0)
 
-    /** The words don't fit above the line, so they fade out just before it. */
-    var spills by mutableStateOf(false)
-        private set
-    private var viewTop = 0f
+    /** How tall the page is, and how much of it the words need. The character gets what is left. */
     var viewHeight by mutableFloatStateOf(0f)
-        private set
-    private var text = 0f
+    var text by mutableFloatStateOf(0f)
 
-    /** The least the line needs, and what the words get even when they are few, so that it seldom has to move. */
-    private var line = 0f
-    private var least = 0f
+    /** The rows above and below, which don't move. */
+    var top by mutableIntStateOf(0)
+    var controls by mutableIntStateOf(0)
 
-    /** Where the line's own space begins, from the top of the page. */
-    var lineTop by mutableFloatStateOf(0f)
-        private set
-
-    fun measure(view: Float? = null, height: Float? = null, text: Float? = null, line: Float = this.line, least: Float = this.least) {
-        viewTop = view ?: viewTop
-        viewHeight = height ?: viewHeight
-        this.text = text ?: this.text
-        this.line = line
-        this.least = least
-        if (line == 0f) return
-        val room = viewHeight - line
-        spills = this.text > room
-        lineTop = this.text.coerceAtLeast(least).coerceAtMost(room).coerceAtLeast(0f)
-        space.top = viewTop + lineTop
-        space.bottom = viewTop + viewHeight
-    }
+    val spills get() = text > viewHeight + 1
 
     /** How far the newest exchange was pushed down to see what came before. */
     fun slide(): Float {
-        if (line == 0f) return 0f
         val info = list.layoutInfo
         val item = info.visibleItemsInfo.lastOrNull() ?: return 0f
         return if (item.index >= index) max(0f, item.offset.toFloat()) else info.viewportSize.height.toFloat()
@@ -140,17 +127,12 @@ internal class PageState(val list: LazyListState, private val space: LineSpace) 
     suspend fun goToNow() = list.animateScrollToItem(index)
 }
 
-/**
- * The newest exchange, with every earlier one above it.
- *
- * @param upright The line has its space below the words. Otherwise it is beside them, and so are the words of a picture.
- */
+/** The newest exchange, with every earlier one above it. */
 @Composable
 internal fun ExchangePage(
     now: Now,
     earlier: List<ChatEntry>,
     page: PageState,
-    upright: Boolean,
     picture: Picture?,
     readout: Readout,
     writing: Boolean,
@@ -160,7 +142,6 @@ internal fun ExchangePage(
 ) {
     val list = page.list
     val index = earlier.size
-    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     SideEffect {
         if (page.index == index) return@SideEffect
@@ -170,69 +151,54 @@ internal fun ExchangePage(
     }
     // Something new to read or a voice to follow brings the page back, wherever it was.
     LaunchedEffect(now.caption, now.live) { if (now.live) page.goToNow() }
-    val away by remember { derivedStateOf { page.slide() > page.viewHeight * 0.5f || (list.firstVisibleItemIndex < page.index && page.lineTop == 0f) } }
+    val away by remember { derivedStateOf { list.firstVisibleItemIndex < page.index && page.slide() > page.viewHeight * 0.5f } }
     BackHandler(away) { scope.launch { page.goToNow() } }
 
-    BoxWithConstraints(
-        modifier.fillMaxWidth().onPlaced { page.measure(view = it.positionInRoot().y, height = it.size.height.toFloat()) }
-    ) {
+    BoxWithConstraints(modifier.fillMaxWidth().onSizeChanged { page.viewHeight = it.height.toFloat() }) {
         val tall = maxHeight
         val width = maxWidth - Look.edge * 2
-        val line = if (!upright || picture != null) 0.dp else (tall * 0.36f).coerceIn(minOf(96.dp, tall * 0.5f), 260.dp)
-        val least = if (upright) (tall * 0.32f).coerceAtMost(212.dp) else 0.dp
-        SideEffect {
-            with(density) { page.measure(line = if (picture != null && upright) 1f else line.toPx(), least = least.toPx()) }
-        }
-        LazyColumn(Modifier.fillMaxSize(), list) {
+        LazyColumn(Modifier.fillMaxSize().softEdges(list), list) {
             itemsIndexed(earlier, key = { _, entry -> entry.id }) { i, entry ->
                 Earlier(entry, day(entry, earlier.getOrNull(i - 1)), pictureOf(entry))
             }
             item(key = "now") {
-                Column(Modifier.fillMaxWidth().heightIn(min = tall)) {
-                    if (upright || picture == null) NowWords(now, page, calls, width, readout.takeIf { picture != null }, Modifier.onSizeChanged { page.measure(text = it.height.toFloat()) })
-                    if (picture != null) {
-                        PictureSlot(picture, writing, readout, page, Modifier.padding(top = 8.dp, bottom = 20.dp))
+                // It fills the page, so that nothing earlier shows above it.
+                Box(Modifier.fillMaxWidth().heightIn(min = tall)) {
+                    Column(Modifier.fillMaxWidth().onSizeChanged { page.text = it.height.toFloat() }) {
+                        NowWords(now, page, calls, width, readout.takeIf { picture != null }, Modifier)
+                        if (picture != null) Card(picture, Modifier.padding(top = 4.dp, bottom = 16.dp), writing, readout)
                     }
-                    Spacer(Modifier.height(if (page.spills) line + FADE else line))
                 }
             }
         }
-        Veil(page, upright && picture == null)
         AnimatedVisibility(
-            away, Modifier.align(Alignment.BottomEnd).padding(end = Look.edge, bottom = 24.dp),
+            away, Modifier.align(Alignment.BottomEnd).padding(end = Look.edge, bottom = 20.dp),
             enter = fadeIn(tween(160)) + slideInVertically(tween(220, easing = Look.easeOut)) { it / 3 }, exit = fadeOut(tween(100)),
         ) { Pill("Back to now", { scope.launch { page.goToNow() } }) }
     }
 }
 
-private val FADE = 28.dp
+/** Words fade away at an edge that they can scroll past. The character and his light show through. */
+private fun Modifier.softEdges(list: LazyListState) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val fade = 26.dp.toPx()
+    if (list.canScrollBackward) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, fade), size = Size(size.width, fade), blendMode = BlendMode.DstIn)
+    if (list.canScrollForward) {
+        val top = size.height - fade
+        drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), top, size.height), Offset(0f, top), Size(size.width, fade), blendMode = BlendMode.DstIn)
+    }
+}
 
-/** Hides the words where the line has its space, and softens the edges that they scroll under. */
+/** A picture on ground of its own, because it hides what lies behind its shapes. */
 @Composable
-private fun Veil(page: PageState, lineBelow: Boolean) {
-    val ground = Look.ground
-    Spacer(
-        Modifier.fillMaxSize().drawWithCache {
-            val fade = FADE.toPx()
-            val down = Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), 0f, fade)
-            val up = Brush.verticalGradient(listOf(ground, ground.copy(alpha = 0f)), 0f, fade)
-            onDrawBehind {
-                val list = page.list
-                val under = if (list.firstVisibleItemIndex < page.index) 1f else (list.firstVisibleItemScrollOffset / fade).coerceIn(0f, 1f)
-                if (under > 0f) drawRect(up, size = Size(size.width, fade), alpha = under)
-                val slide = page.slide()
-                val top = if (lineBelow) min(page.lineTop + slide, size.height) else size.height
-                val soft = when {
-                    lineBelow && page.spills -> 1f
-                    lineBelow -> (slide / fade).coerceIn(0f, 1f)
-                    list.canScrollForward -> 1f
-                    else -> 0f
-                }
-                drawRect(ground, Offset(0f, top), Size(size.width, size.height - top))
-                if (soft > 0f) translate(top = top - fade) { drawRect(down, size = Size(size.width, fade), alpha = soft) }
-            }
-        }
-    )
+private fun Card(picture: Picture, modifier: Modifier, writing: Boolean = false, readout: Readout? = null) {
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(320, 60, Look.easeOut)) }
+    val shape = RoundedCornerShape(28.dp)
+    Box(
+        modifier.padding(horizontal = 12.dp).fillMaxWidth().graphicsLayer { alpha = appear.value; translationY = (1 - appear.value) * 14.dp.toPx() }
+            .clip(shape).background(Look.ground).border(1.dp, Look.line.copy(alpha = 0.14f), shape).padding(vertical = 14.dp),
+    ) { PictureView(picture, writing = writing, edge = 16.dp, readout = readout) }
 }
 
 /** How many characters each size of the large words is for, from a short reply to a long one. */
@@ -273,7 +239,6 @@ internal fun wholeWord(text: String, said: Int): Int {
 @Composable
 internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, readout: Readout?, modifier: Modifier) {
     val density = LocalDensity.current
-    val ground = Look.ground
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var wordsTop by remember { mutableFloatStateOf(0f) }
     val appear = remember { Animatable(0f) }
@@ -292,44 +257,51 @@ internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, re
         shrink.animateTo(1f, tween(300, easing = Look.easeOut))
         from = size
     }
-    Box(modifier.fillMaxWidth().padding(start = Look.edge, end = Look.edge, top = 12.dp, bottom = 12.dp)) {
+    Box(modifier.fillMaxWidth().padding(start = Look.edge, end = Look.edge, top = 6.dp, bottom = 12.dp)) {
         Column(Modifier.fillMaxWidth().graphicsLayer { alpha = appear.value; translationY = (1 - appear.value) * 10.dp.toPx() }) {
-            Box(Modifier.heightIn(min = 24.dp)) {
-                if (now.caption.isNotEmpty()) SelectionContainer { Quiet(now.caption, maxLines = 4) }
+            // What is going on stands right under him. A reply reads like a page.
+            val side = if (now.short) Modifier.align(Alignment.CenterHorizontally) else Modifier
+            if (now.caption.isNotEmpty()) {
+                SelectionContainer(side) { Quiet(now.caption, maxLines = 4) }
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(12.dp))
+            if (now.rings != null) RingsAt(now.rings, Modifier.padding(bottom = 6.dp))
             val touched = readout?.touched == true
             // Both keep their room, so that the picture doesn't move away from the first touch.
-            Box(Modifier.onPlaced { wordsTop = it.positionInParent().y + 12 * density.density }) {
+            Box(Modifier.onPlaced { wordsTop = it.positionInParent().y + 6 * density.density }.then(side)) {
                 Box(Modifier.shownIf(!touched)) {
                     SelectionContainer {
                         Text(
-                            now.words, style = style, onTextLayout = { layout = it },
+                            now.words, style = if (now.short) style.copy(textAlign = TextAlign.Center) else style, onTextLayout = { layout = it },
                             modifier = Modifier.graphicsLayer {
                                 val left = 1 - shrink.value
                                 val scale = 1 + (from / size - 1) * 0.6f * left
-                                transformOrigin = TransformOrigin(0f, 0f)
+                                transformOrigin = TransformOrigin(if (now.short) 0.5f else 0f, 0f)
                                 scaleX = scale
                                 scaleY = scale
                                 alpha = 1 - 0.55f * left
                             }.drawWithContent {
-                                drawContent()
                                 // Words that Jarvis hasn't said yet are fainter, but still easy to read ahead.
-                                val text = layout ?: return@drawWithContent
-                                val said = wholeWord(text.layoutInput.text.text, now.spoken ?: return@drawWithContent)
-                                val end = text.layoutInput.text.length
-                                if (said < end) drawPath(text.getPathForRange(said, end), ground, alpha = if (style.fontSize.value >= 26) 0.42f else 0.3f)
+                                val text = layout
+                                val said = now.spoken?.let { wholeWord(now.words, it) } ?: Int.MAX_VALUE
+                                val end = text?.layoutInput?.text?.length ?: 0
+                                if (text == null || said >= end) return@drawWithContent drawContent()
+                                val rest = text.getPathForRange(said, end)
+                                clipPath(rest, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                                drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { alpha = 0.62f })
+                                clipPath(rest) { this@drawWithContent.drawContent() }
+                                drawContext.canvas.restore()
                             },
                         )
                     }
                 }
                 if (readout != null) Box(Modifier.shownIf(touched)) { ReadoutText(readout, style = MaterialTheme.typography.headlineLarge) }
             }
-            if (now.more != null) Quiet(now.more, Modifier.padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            if (now.more != null) Quiet(now.more, side.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite })
             if (now.step != null) {
                 Pill(
                     now.step.label, { if (now.step == Step.GotIt) calls.dismissMissed() else calls.tryAgain() },
-                    Modifier.padding(top = 20.dp), filled = false,
+                    side.padding(top = 16.dp), filled = false,
                 )
             }
             if (now.entry != null && now.spoken == null) Origin(now.entry, Modifier.padding(top = 14.dp))
@@ -355,7 +327,7 @@ private fun Follow(now: Now, page: PageState, layout: TextLayoutResult?, wordsTo
         val top = wordsTop + text.getLineTop(row)
         val bottom = wordsTop + text.getLineBottom(row)
         val from = page.list.firstVisibleItemScrollOffset
-        val seen = page.lineTop - (bottom - top)
+        val seen = page.viewHeight - (bottom - top)
         val inView = top >= from && bottom <= from + seen
         if (inView) following = true
         else if (following) page.list.animateScrollToItem(page.index, (top - seen * 0.2f).toInt().coerceAtLeast(0))
@@ -398,7 +370,7 @@ private fun Earlier(entry: ChatEntry, day: String?, picture: Picture?) {
                 }
             }
         }
-        if (picture != null) PictureView(picture, Modifier.padding(top = 12.dp))
+        if (picture != null) Card(picture, Modifier.padding(top = 12.dp))
         Column(Modifier.fillMaxWidth().padding(horizontal = Look.edge)) {
             Origin(entry, Modifier.padding(top = 10.dp))
             Divide(Modifier.padding(top = 22.dp, bottom = 14.dp))
@@ -418,21 +390,14 @@ private fun day(entry: ChatEntry, before: ChatEntry?): String? {
     }
 }
 
-/** The one place on the main screen where a picture goes. The line lays itself along it, and then it fades in. */
+/** When an alert that was just set goes off. */
 @Composable
-private fun PictureSlot(picture: Picture, writing: Boolean, readout: Readout, page: PageState, modifier: Modifier) {
-    val appear = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { appear.animateTo(1f, tween(280, 300)) }
-    DisposableEffect(Unit) { onDispose { page.pictureWidth = 0 } }
-    Box(modifier.fillMaxWidth().graphicsLayer { alpha = appear.value }) {
-        PictureView(
-            picture, writing = writing, edge = Look.edge, readout = readout,
-            drawing = Modifier.onPlaced {
-                val at = it.positionInRoot()
-                page.pictureLeft = at.x
-                page.pictureTop = at.y
-                page.pictureWidth = it.size.width
-            },
-        )
+private fun RingsAt(atMs: Long, modifier: Modifier) {
+    val whole = DateFormat.is24HourFormat(LocalContext.current)
+    val time = SimpleDateFormat(if (whole) "HH:mm" else "h:mm", Locale.UK).format(Date(atMs))
+    val half = if (whole) "" else SimpleDateFormat("a", Locale.UK).format(Date(atMs)).lowercase()
+    Row(modifier.clearAndSetSemantics { contentDescription = "Goes off at $time $half".trim() }, Arrangement.spacedBy(8.dp)) {
+        Text(time, Modifier.alignByBaseline(), color = Look.line, style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+        if (half.isNotEmpty()) Text(half, Modifier.alignByBaseline(), style = MaterialTheme.typography.titleLarge)
     }
 }

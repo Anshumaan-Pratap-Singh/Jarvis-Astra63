@@ -20,6 +20,10 @@
 | zstd-jni and the Zstandard library inside it | [BSD-2-Clause](https://github.com/luben/zstd-jni/blob/master/LICENSE) and [BSD-3-Clause](https://github.com/facebook/zstd/blob/dev/LICENSE) |
 | Parakeet Unified 0.6B for English, 8-bit files from the sherpa-onnx project, an optional download | [NVIDIA Open Model License](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) |
 | Supertonic 3, 8-bit files from the sherpa-onnx project, an optional download | Weights: [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3), see the note below. Conversion: MIT |
+| three.js r128, included in the app | [MIT](https://github.com/mrdoob/three.js/blob/r128/LICENSE) |
+| Shape of Plato: [“Plato” by the Fitzwilliam Museum](https://sketchfab.com/3d-models/plato-1df8376b55e347fb9bb4cf49375d6e5a), refitted and turned into dots | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The settings name the museum, as the licence asks |
+| Photograph [KAS2111](https://open.smk.dk/en/artwork/image/KAS2111), National Gallery of Denmark, which Plato was fitted to | Public domain |
+| Face of Brahma: the [MakeHuman](http://www.makehumancommunity.org/) base mesh, age shapes, expressions and skin photographs, reshaped and turned into dots | [CC0 1.0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md) |
 | Figtree typeface | [OFL-1.1](app/src/main/assets/licences/Figtree-OFL.txt), included in the app |
 | Wikipedia text packaged by [Kiwix](https://kiwix.org), an optional download | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Jarvis shows the article title, link and pack date with each answer |
 | Gradle Wrapper (build only) | [Apache-2.0](https://github.com/gradle/gradle/blob/v8.13.0/LICENSE) |

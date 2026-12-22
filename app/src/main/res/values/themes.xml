@@ -1,5 +1,5 @@
 <resources>
-    <!-- The colour field from the first moment, before any code has run. -->
+    <!-- What shows for a moment before any code has run. The app then takes the colours of whoever is on. -->
     <style name="Theme.Jarvis" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>
         <item name="android:colorBackground">@color/ground</item>

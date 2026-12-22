@@ -2,7 +2,6 @@ package dev.jarvis.astra63.look
 
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -30,28 +29,29 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.jarvis.astra63.R
 
-/** The three colours of a field: what everything lies on, the line and the main words, and the quieter words. */
-internal class Field(val ground: Color, val line: Color, val quiet: Color, val dark: Boolean) {
+/** The colours of a field: what everything lies on, the main words and lines, the quieter words, and [main] with what is written [on] it for the one thing to press. */
+internal class Field(val ground: Color, val line: Color, val quiet: Color, val main: Color, val on: Color, val dark: Boolean) {
     /** What falls over the field while a sheet is open: more of its own colour, not grey. */
-    val shade get() = if (dark) Color(0xFF0D0205) else line
+    val shade get() = if (dark) Color(0xFF05030A) else line
 
     /** The same field inside out, for a sheet that lies on top. */
-    fun turned() = Field(line, ground, ground.copy(alpha = 0.76f).compositeOver(line), !dark)
+    fun turned() = Field(line, ground, ground.copy(alpha = 0.76f).compositeOver(line), main, on, !dark)
 }
 
-private val Day = Field(Color(0xFFF7C4BE), Color(0xFF560D1C), Color(0xFF7A2B38), dark = false)
-private val Night = Field(Color(0xFF2A0810), Color(0xFFFFA99E), Color(0xFFD98A83), dark = true)
-
-private val LocalField = staticCompositionLocalOf { Day }
+private val LocalField = staticCompositionLocalOf { Persona.Iris.field }
+private val LocalWho = staticCompositionLocalOf { Persona.Iris }
 
 /** The owner has turned animations off, so shapes keep still and things fade instead of moving. */
 internal val LocalStill = staticCompositionLocalOf { false }
 
 /** The colours, words and habits that every screen shares. */
 internal object Look {
+    val who: Persona @Composable @ReadOnlyComposable get() = LocalWho.current
     val ground: Color @Composable @ReadOnlyComposable get() = LocalField.current.ground
     val line: Color @Composable @ReadOnlyComposable get() = LocalField.current.line
     val quiet: Color @Composable @ReadOnlyComposable get() = LocalField.current.quiet
+    val main: Color @Composable @ReadOnlyComposable get() = LocalField.current.main
+    val on: Color @Composable @ReadOnlyComposable get() = LocalField.current.on
     val still: Boolean @Composable @ReadOnlyComposable get() = LocalStill.current
 
     /** The space at the sides of every screen. */
@@ -116,10 +116,10 @@ private fun Field.scheme(): ColorScheme {
 
 @Composable
 internal fun JarvisTheme(
-    dark: Boolean = isSystemInDarkTheme(),
+    who: Persona = Persona.Iris,
     still: Boolean = !ValueAnimator.areAnimatorsEnabled(),
     content: @Composable () -> Unit,
-) = OnField(if (dark) Night else Day, still, content)
+) = CompositionLocalProvider(LocalWho provides who) { OnField(who.field, still, content) }
 
 /** Turns the colours inside out for whatever lies on top. */
 @Composable

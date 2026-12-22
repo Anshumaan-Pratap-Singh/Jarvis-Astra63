@@ -124,7 +124,7 @@ internal fun BoxScope.Sheet(shown: Boolean, title: String, close: () -> Unit, co
             val line = Look.line
             Spacer(
                 Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).size(44.dp, 14.dp)
-                    .drawBehind { slack(line, 3.dp.toPx(), 4.dp.toPx(), 3.dp.toPx()) }
+                    .drawBehind { rule(line, 5.dp.toPx(), 5.dp.toPx(), alpha = 0.35f) }
             )
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState())

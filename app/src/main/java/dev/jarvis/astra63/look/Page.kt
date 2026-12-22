@@ -95,7 +95,7 @@ internal fun Modifier.underEdge(scrolled: () -> Float): Modifier {
     }
 }
 
-/** A part of a page, below a slack line unless it is the [first]. */
+/** A part of a page, below a line unless it is the [first]. */
 @Composable
 internal fun Part(title: String, first: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     if (!first) Divide(Modifier.padding(top = 32.dp))
@@ -115,7 +115,7 @@ internal fun Downloading(done: Long, total: Long, pause: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Text("${(part * 100).toInt()}%", style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"))
         Quiet("${bytesName(done)} of ${bytesName(total)}", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
-        ThreadProgress(part, Modifier.padding(top = 14.dp))
+        ProgressLine(part, Modifier.padding(top = 14.dp))
         Pill("Pause download", pause, Modifier.padding(top = 6.dp), filled = false)
     }
 }

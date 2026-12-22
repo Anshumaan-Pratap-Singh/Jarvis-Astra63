@@ -60,6 +60,7 @@ data class Limits(
     val betweenWordsMs: Long = 20_000,
     val replyMs: Long = 300_000,
     val slowMs: Long = 2_000,
+    val searchShownMs: Long = 400,
     val speechGraceMs: Long = 20_000,
     val speechPerCharacterMs: Long = 150,
 )
@@ -71,6 +72,9 @@ sealed interface Progress {
 
     /** The picture so far. A new one arrives each time the model finishes a line of it. */
     data class Drawing(val picture: Picture) : Progress
+
+    /** Jarvis has begun to look something up, or has stopped. Quick looks are never mentioned. */
+    data class Searching(val now: Boolean) : Progress
 
     /** The voice has reached this many characters of the reply. Can come before or after [Finished], on any thread. */
     data class Spoken(val characters: Int) : Progress
@@ -140,7 +144,7 @@ class Assistant(
             if (visible.isEmpty()) onProgress(Progress.Slow)
         }
         val speech = if (speak && voice != null) async { voice.speaks(words.receiveAsFlow()) { onProgress(Progress.Spoken(it)) } } else null
-        val page = Page(::show, { visible }) { onProgress(Progress.Drawing(it)) }
+        val page = Page(::show, { visible }, { onProgress(Progress.Drawing(it)) }) { onProgress(Progress.Searching(it)) }
         val work = async { decide(id, request, history, showing, page) }
         current = listOfNotNull(work, speech)
 
@@ -196,7 +200,9 @@ class Assistant(
     }
 
     /** Where a reply appears. [text] is what it says so far. */
-    private class Page(val show: (String) -> Unit, private val visible: () -> CharSequence, val draw: (Picture) -> Unit) {
+    private class Page(
+        val show: (String) -> Unit, private val visible: () -> CharSequence, val draw: (Picture) -> Unit, val searching: (Boolean) -> Unit,
+    ) {
         val text get() = visible().toString()
     }
 
@@ -239,7 +245,7 @@ class Assistant(
         val (profile, memories, passages) = coroutineScope {
             val profile = async { profile() }
             val memories = async { recall(request) }
-            val passages = async { knowledge?.let { within(limits.lookUpMs) { it.lookUp(request) } }.orEmpty() }
+            val passages = async { lookUp(request, page) }
             Triple(profile.await(), memories.await(), passages.await())
         }
         val asked = if (couldNotDraw) "$request\n(There is no picture this time, so answer in words.)" else request
@@ -253,6 +259,24 @@ class Assistant(
         }
         if (page.text.drop(before).isBlank()) throw PartFailure("I couldn’t come up with an answer. Try asking again.")
         return Outcome.Answered(page.text, passages.map { it.source })
+    }
+
+    private suspend fun lookUp(request: String, page: Page): List<Passage> {
+        val knowledge = knowledge ?: return emptyList()
+        return coroutineScope {
+            var shown = false
+            val tell = launch {
+                delay(limits.searchShownMs)
+                shown = true
+                page.searching(true)
+            }
+            try {
+                within(limits.lookUpMs) { knowledge.lookUp(request) }
+            } finally {
+                tell.cancel()
+                if (shown) page.searching(false)
+            }
+        }
     }
 
     // ---- Pictures ----
@@ -306,7 +330,7 @@ class Assistant(
             val memories = async { if (change == null) recall(request).take(3) else emptyList() }
             val passages = async {
                 if (change != null || !needsFacts(request)) emptyList()
-                else ignoringFailure { knowledge?.let { within(limits.lookUpMs) { it.lookUp(request) } } }.orEmpty().take(1).map { it.copy(text = it.text.take(800)) }
+                else ignoringFailure { lookUp(request, page) }.orEmpty().take(1).map { it.copy(text = it.text.take(800)) }
             }
             memories.await() to passages.await()
         }

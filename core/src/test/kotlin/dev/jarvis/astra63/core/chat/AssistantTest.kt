@@ -24,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private val quick = Limits(
+    searchShownMs = 40,
     commandMs = 150, lookUpMs = 150, recallMs = 100, loadMs = 150, firstWordMs = 150, betweenWordsMs = 150,
     replyMs = 600, slowMs = 40, speechGraceMs = 200, speechPerCharacterMs = 0,
 )
@@ -147,6 +148,14 @@ class AssistantTest {
         progress.clear()
         val endless = FakeBrain { while (true) { it("on "); delay(20) } }
         assertTrue(ask(assistant(brain = endless)) is Outcome.TimedOut)
+    }
+
+    @Test fun aLongSearchIsMentionedAndAQuickOneIsNot() {
+        ask(assistant(knowledge = knowledge { emptyList() }))
+        assertEquals(0, progress.count { it is Progress.Searching })
+        progress.clear()
+        ask(assistant(knowledge = knowledge { delay(120); emptyList() }))
+        assertEquals(listOf(Progress.Searching(true), Progress.Searching(false)), progress.filterIsInstance<Progress.Searching>())
     }
 
     @Test fun stoppingGivesOneCancelledOutcomeAndSilence() = runBlocking {

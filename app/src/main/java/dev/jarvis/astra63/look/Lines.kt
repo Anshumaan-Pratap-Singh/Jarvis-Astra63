@@ -25,10 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -46,44 +44,39 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-// The line at work elsewhere: between things, showing how far a download is, and setting a value.
+// Plain lines: between things, showing how far a download is, and setting a value.
 
-/** A thread hung from [from] to [to], sagging by [sag] in the middle. */
-internal fun DrawScope.slack(colour: Color, y: Float, sag: Float, weight: Float, from: Float = 0f, to: Float = size.width) {
-    if (to - from < 1f) return
-    val path = Path().apply {
-        moveTo(from, y)
-        quadraticTo((from + to) / 2, y + 2 * sag, to, y)
-    }
-    drawPath(path, colour, style = Stroke(weight, cap = StrokeCap.Round))
+/** A straight line with round ends, from [from] to [to]. */
+internal fun DrawScope.rule(colour: Color, y: Float, weight: Float, from: Float = 0f, to: Float = size.width, alpha: Float = 1f) {
+    if (to - from > weight) drawLine(colour, Offset(from + weight / 2, y), Offset(to - weight / 2, y), weight, StrokeCap.Round, alpha = alpha)
 }
 
 /** Keeps two things apart. */
 @Composable
 internal fun Divide(modifier: Modifier = Modifier) {
-    val colour = Look.quiet.copy(alpha = 0.55f)
-    Spacer(modifier.fillMaxWidth().height(12.dp).drawBehind { slack(colour, 2.dp.toPx(), 4.dp.toPx(), 1.5.dp.toPx()) })
+    val colour = Look.quiet
+    Spacer(modifier.fillMaxWidth().height(12.dp).drawBehind { rule(colour, 2.dp.toPx(), 1.dp.toPx(), alpha = 0.4f) })
 }
 
-/** How far something is: what is done is pulled tight, and the rest still hangs slack. */
+/** How far something is. */
 @Composable
-internal fun ThreadProgress(done: Float, modifier: Modifier = Modifier) {
+internal fun ProgressLine(done: Float, modifier: Modifier = Modifier) {
     val line = Look.line
+    val main = Look.main
     val shown = animateFloatAsState(done.coerceIn(0f, 1f), tween(400, easing = Look.easeOut), label = "progress")
     Spacer(
-        modifier.fillMaxWidth().height(36.dp).progressSemantics(done.coerceIn(0f, 1f)).drawBehind {
-            val y = 6.dp.toPx()
-            val edge = 5.dp.toPx()
-            val x = edge + (size.width - 2 * edge) * shown.value
-            slack(line, y, 22.dp.toPx() * (1 - shown.value), 2.dp.toPx(), x, size.width - edge)
-            drawLine(line, Offset(edge, y), Offset(x, y), 9.dp.toPx(), StrokeCap.Round)
+        modifier.fillMaxWidth().height(28.dp).progressSemantics(done.coerceIn(0f, 1f)).drawBehind {
+            val y = 8.dp.toPx()
+            val weight = 10.dp.toPx()
+            rule(line, y, weight, alpha = 0.16f)
+            rule(main, y, weight, to = (size.width * shown.value).coerceAtLeast(weight * 1.01f))
         }
     )
 }
 
-/** Sets a value by moving a bead along the line. */
+/** Sets a value by moving a bead along a line. */
 @Composable
-internal fun ThreadSlider(
+internal fun BeadSlider(
     value: Float,
     onChange: (Float) -> Unit,
     range: ClosedFloatingPointRange<Float>,
@@ -93,6 +86,7 @@ internal fun ThreadSlider(
     modifier: Modifier = Modifier,
 ) {
     val line = Look.line
+    val main = Look.main
     val ground = Look.ground
     val feel = LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
@@ -144,8 +138,8 @@ internal fun ThreadSlider(
                 val y = size.height / 2
                 val f = ((value - range.start) / length).coerceIn(0f, 1f)
                 val x = inset + (size.width - 2 * inset) * f
-                slack(line, y, 7.dp.toPx() * (1 - f), 2.dp.toPx(), x, size.width - 2.dp.toPx())
-                drawLine(line, Offset(4.dp.toPx(), y), Offset(x, y), 8.dp.toPx(), StrokeCap.Round)
+                rule(line, y, 8.dp.toPx(), alpha = 0.18f)
+                rule(main, y, 8.dp.toPx(), to = x)
                 drawCircle(ground, (18 + 4 * grip.value).dp.toPx(), Offset(x, y))
                 drawCircle(line, (13 + 4 * grip.value).dp.toPx(), Offset(x, y))
             }

@@ -28,7 +28,7 @@ import dev.jarvis.astra63.look.Part
 import dev.jarvis.astra63.look.Pill
 import dev.jarvis.astra63.look.Quiet
 import dev.jarvis.astra63.look.SwitchRow
-import dev.jarvis.astra63.look.ThreadSlider
+import dev.jarvis.astra63.look.BeadSlider
 import dev.jarvis.astra63.look.WordButton
 import dev.jarvis.astra63.look.WritingLine
 import dev.jarvis.astra63.look.bytesName
@@ -47,7 +47,7 @@ private fun Setting(name: String, reading: String, value: Float, range: ClosedFl
     Column {
         Text(name, style = MaterialTheme.typography.titleMedium)
         Quiet(reading)
-        ThreadSlider(value, onChange, range, step, name, reading)
+        BeadSlider(value, onChange, range, step, name, reading)
     }
 }
 

@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.text.format.DateFormat
 import android.view.Gravity
@@ -20,11 +19,11 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
 import dev.jarvis.astra63.R
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertBook
-import dev.jarvis.astra63.look.LineMode
-import dev.jarvis.astra63.look.LineMotion
+import dev.jarvis.astra63.look.Persona
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -33,17 +32,19 @@ import kotlin.math.min
 /** Everything on the full-screen alert. The buttons stay in place, and only the words above them scroll. */
 @SuppressLint("ViewConstructor", "SetTextI18n")
 internal class AlertView(context: Context) : LinearLayout(context) {
-    private val kinds = text(17f, 400, R.color.quiet)
-    private val words = text(44f, 600, R.color.line)
-    private val problem = text(17f, 600, R.color.line).apply { visibility = GONE }
-    private val bell = BellView(context)
+    private val look = Persona.saved(context).field
+    private val line = look.line.toArgb()
+    private val kinds = text(17f, 400, look.quiet.toArgb())
+    private val words = text(44f, 600, line)
+    private val problem = text(17f, 600, line).apply { visibility = GONE }
+    private val bell = BellView(context, line, look.main.toArgb())
     val snooze = button("Snooze ${AlertBook.SNOOZE.toMinutes()} minutes", filled = false, tall = 64, size = 18f)
-    val stop = button("Stop", filled = true, tall = 84, size = 22f)
+    val stop = button("Stop", filled = true, tall = 72, size = 22f)
 
     init {
         val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         orientation = if (wide) HORIZONTAL else VERTICAL
-        setBackgroundColor(context.getColor(R.color.ground))
+        setBackgroundColor(look.ground.toArgb())
         // Keeps clear of the status and navigation bars, which overlap apps from Android 15.
         fitsSystemWindows = true
         val page = LinearLayout(context).apply {
@@ -89,7 +90,7 @@ internal class AlertView(context: Context) : LinearLayout(context) {
     private fun text(size: Float, weight: Int, colour: Int) = TextView(context).apply {
         textSize = size
         figtree(weight)
-        setTextColor(context.getColor(colour))
+        setTextColor(colour)
         letterSpacing = if (size > 30) -0.025f else 0f
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
@@ -101,10 +102,10 @@ internal class AlertView(context: Context) : LinearLayout(context) {
         figtree(700)
         minHeight = dp(tall)
         setPadding(dp(20), dp(10), dp(20), dp(10))
-        setTextColor(context.getColor(if (filled) R.color.ground else R.color.line))
+        setTextColor(if (filled) look.on.toArgb() else line)
         background = GradientDrawable().apply {
             cornerRadius = dp(42).toFloat()
-            if (filled) setColor(context.getColor(R.color.line)) else setStroke(dp(2), context.getColor(R.color.line))
+            if (filled) setColor(look.main.toArgb()) else setStroke(dp(2), line)
         }
         val states = StateListAnimator()
         states.addState(intArrayOf(android.R.attr.state_pressed), sized(0.97f, 90))
@@ -134,20 +135,16 @@ private fun TextView.figtree(weight: Int) {
     )
 }
 
-/** The line as a bell around the time that has come, drawn with the same shapes as on the main screen. */
+/** The time that has come, with rings that spread from it like the sound of a bell. */
 @SuppressLint("ViewConstructor")
-private class BellView(context: Context) : View(context) {
+private class BellView(context: Context, line: Int, main: Int) : View(context) {
     private val density = resources.displayMetrics.density
-    private val motion = LineMotion()
-    private val path = Path()
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = context.getColor(R.color.line)
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = main
         style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
     }
     private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = context.getColor(R.color.line)
+        color = line
         typeface = resources.getFont(R.font.figtree_bold)
         textAlign = Paint.Align.CENTER
         letterSpacing = -0.035f
@@ -156,10 +153,9 @@ private class BellView(context: Context) : View(context) {
     private val still = !ValueAnimator.areAnimatorsEnabled()
     private var time = ""
     private var half = ""
-    private var last = 0L
 
     init {
-        minimumHeight = (230 * density).toInt()
+        minimumHeight = (250 * density).toInt()
     }
 
     fun setTime(atMs: Long) {
@@ -177,26 +173,21 @@ private class BellView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val wide = width / density
-        val tall = height / density
-        if (still) {
-            motion.settle(LineMode.Ringing, 0f, wide, 0f, tall)
-        } else {
-            val now = drawingTime
-            motion.step(if (last == 0L) 16f else (now - last).toFloat(), LineMode.Ringing, 0f, wide, 0f, tall)
-            last = now
+        val middle = height / 2f
+        val r = min(120 * min(1f, height / density / 380), width / density * 0.30f) * density
+        ring.strokeWidth = 5 * density
+        ring.alpha = 255
+        canvas.drawCircle(width / 2f, middle, r, ring)
+        if (!still) {
+            // Three rings are always on their way out, each fainter as it grows.
+            for (i in 0..2) {
+                val out = (drawingTime % RING_MS / RING_MS.toFloat() + i / 3f) % 1f
+                ring.strokeWidth = (5 - 3.5f * out) * density
+                ring.alpha = ((1 - out) * (1 - out) * 190).toInt()
+                canvas.drawCircle(width / 2f, middle, r * (1 + 0.62f * out), ring)
+            }
             postInvalidateOnAnimation()
         }
-        val middle = motion.middle * density
-        line.strokeWidth = motion.weight * density
-        path.rewind()
-        for (i in 0 until LineMotion.COUNT) {
-            val x = motion.x[i] * density
-            val y = middle + motion.y[i] * density
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        canvas.drawPath(path, line)
-        val r = min(128 * min(1f, tall / 380), wide * 0.33f) * density
         letters.textSize = r * 0.6f
         val shift = if (half.isEmpty()) 0f else r * 0.1f
         canvas.drawText(time, width / 2f, middle - (letters.ascent() + letters.descent()) / 2 - shift, letters)
@@ -204,5 +195,9 @@ private class BellView(context: Context) : View(context) {
             letters.textSize = r * 0.2f
             canvas.drawText(half, width / 2f, middle + r * 0.46f, letters)
         }
+    }
+
+    private companion object {
+        const val RING_MS = 2_400L
     }
 }
