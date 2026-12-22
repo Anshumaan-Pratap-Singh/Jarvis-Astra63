@@ -12,6 +12,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.speaking.BritishSpeaker
 import dev.jarvis.astra63.core.speaking.Narrator
+import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.SpeechReport
 import java.io.File
 import java.util.Locale
