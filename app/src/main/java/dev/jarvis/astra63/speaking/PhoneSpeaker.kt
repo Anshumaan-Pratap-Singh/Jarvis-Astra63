@@ -20,8 +20,8 @@ internal class PhoneSpeaker(samplesPerSecond: Int, attributes: AudioAttributes) 
             .setSampleRate(samplesPerSecond).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
         val least = AudioTrack.getMinBufferSize(samplesPerSecond, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
-            // A quarter of a second, so that a busy phone doesn't make the sound stutter.
-            .setBufferSizeInBytes(maxOf(least * 2, samplesPerSecond / 2)).build()
+            // A quarter of a second of two-byte samples, so that a busy phone doesn't make the sound stutter.
+            .setBufferSizeInBytes(maxOf(least * 2, samplesPerSecond / 4 * 2)).build()
             .also {
                 // Android otherwise waits for a full buffer before it makes any sound.
                 if (Build.VERSION.SDK_INT >= 31) it.setStartThresholdInFrames(samplesPerSecond / 20)

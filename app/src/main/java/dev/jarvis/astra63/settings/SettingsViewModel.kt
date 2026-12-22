@@ -15,9 +15,10 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -108,7 +109,13 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun tryVoice() = work("Speaking…") {
         val voice = parts.voice.prepare()
         current.update { it.copy(voice = voice) }
-        parts.voice.speak(flowOf("Hello, this is how I sound. I start speaking after the first few words, and carry on while the rest is written."))
+        // The words arrive about as fast as a model writes them.
+        parts.voice.speak(flow {
+            for (word in "Hello, this is how I sound. I start speaking after the first few words, and carry on while the rest is written.".split(" ")) {
+                emit("$word ")
+                delay(110)
+            }
+        })
         null
     }
 

@@ -14,7 +14,7 @@ open_app() { adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
 adb uninstall "$package" > /dev/null 2>&1 || true
 adb install "$apk"
 # The emulator has no offline voice, so use the stand-in, which logs what it is asked to say.
-adb install "$voice"
+adb install -r "$voice"
 adb shell settings put secure tts_default_synth dev.jarvis.testvoice
 adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 adb logcat -c
@@ -78,7 +78,7 @@ assert len(said) >= 2, "the reply was not spoken in pieces"
 assert reply not in texts("early.xml"), "the reply was already complete when Jarvis started to speak"
 assert len(said[0]) < len(reply) / 2, "Jarvis waited for most of the reply"
 PY
-if grep -q 'speak that' late.xml; then echo "The voice failed"; exit 1; fi
+if adb logcat -d -s JarvisVoice:W | grep -A3 'The voice stopped'; then echo "The voice failed." >&2; exit 1; fi
 
 # The follow-up only makes sense if the new model has read the earlier exchange.
 tap 'LFM3 1.7B ▾'

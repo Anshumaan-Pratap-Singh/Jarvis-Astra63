@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.speech.tts.TextToSpeech
+import android.util.Log
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.speaking.Narrator
@@ -61,6 +62,8 @@ class JarvisVoice(context: Context, private val speed: () -> Float = { 1f }) : V
             now.tts.setSpeechRate(speed())
             say(now.engine, text, onSpoken)
         } catch (error: PartFailure) {
+            // These failures never contain what was said.
+            Log.w("JarvisVoice", "The voice stopped", error)
             // A fresh connection next time clears an engine that stalled or was stopped by the phone.
             close()
             throw error

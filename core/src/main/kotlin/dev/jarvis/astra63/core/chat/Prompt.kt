@@ -46,7 +46,7 @@ fun systemText(today: String, profile: String): String = buildString {
     // Small models repeat any mention of what they can't do in every reply, so keep this short.
     append("Never make up an answer, and never say that you have done something on the phone. ")
     append("Today is $today.")
-    if (profile.isNotBlank()) append("\n\nAbout the owner:\n").append(profile.trim())
+    if (profile.isNotBlank()) append("\n\nBackground about the owner. Bring it up only when the request is about it:\n").append(profile.trim())
 }
 
 /** Adds only what this request needs. Reference text is fenced because it comes from outside. */
