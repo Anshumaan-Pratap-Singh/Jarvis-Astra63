@@ -41,7 +41,7 @@ class UseTest : ScreenTest() {
 
     private fun open(textScale: Float = 1f, content: @Composable () -> Unit) = shoot("use", textScale = textScale) { JarvisTheme { content() } }
 
-    private fun wait(ms: Long = 500) = compose.mainClock.advanceTimeBy(ms)
+    private fun pass(ms: Long = 500) = compose.mainClock.advanceTimeBy(ms)
 
     private fun chat(state: ChatState = answered, over: Over? = null, textScale: Float = 1f) = open(textScale) {
         ChatScreen(
@@ -84,11 +84,11 @@ class UseTest : ScreenTest() {
     @Test fun typesAndSends() {
         chat()
         compose.onNodeWithContentDescription("Type instead").performClick()
-        wait()
+        pass()
         compose.onNode(hasSetTextAction()).performTextInput("And the Sun?")
-        wait()
+        pass()
         compose.onNodeWithContentDescription("Send").performClick()
-        wait()
+        pass()
         assertEquals(listOf("send And the Sun?"), done)
         // The reply has the whole screen again.
         compose.onNodeWithContentDescription("Type instead").assertIsDisplayed()
@@ -97,9 +97,9 @@ class UseTest : ScreenTest() {
     @Test fun backLeavesTypingBeforeTheApp() {
         chat()
         compose.onNodeWithContentDescription("Type instead").performClick()
-        wait()
+        pass()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        wait()
+        pass()
         compose.onNodeWithText("Mute").assertIsDisplayed()
         assertTrue(!compose.activity.isFinishing)
     }
@@ -107,22 +107,22 @@ class UseTest : ScreenTest() {
     @Test fun switchesModelFromTheTop() {
         chat()
         compose.onNodeWithContentDescription("Model: Gemma 4 E2B. Change model").performClick()
-        wait()
+        pass()
         compose.onNodeWithText("Qwen3 1.7B", substring = true).performClick()
-        wait()
+        pass()
         assertEquals(listOf("choose ${Qwen3.name}"), done)
     }
 
     @Test fun asksBeforeClearing() {
         chat()
         compose.onNodeWithContentDescription("Menu").performClick()
-        wait()
+        pass()
         compose.onNodeWithText("Clear chat").performClick()
-        wait()
+        pass()
         compose.onNodeWithText("Clear this chat?").assertIsDisplayed()
         assertTrue(done.isEmpty())
         compose.onNodeWithText("Keep").performClick()
-        wait()
+        pass()
         assertTrue(done.isEmpty())
     }
 
@@ -131,11 +131,11 @@ class UseTest : ScreenTest() {
         chat()
         repeat(4) {
             compose.onNodeWithContentDescription("Menu").performClick()
-            wait(90)
+            pass(90)
             compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-            wait(60)
+            pass(60)
         }
-        wait(800)
+        pass(800)
         compose.onNodeWithText("Clear chat").assertDoesNotExist()
         compose.onNodeWithText("Mute").performClick()
         assertEquals(listOf("mute"), done)
