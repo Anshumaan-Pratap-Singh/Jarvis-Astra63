@@ -1,0 +1,102 @@
+package dev.jarvis.astra63.core
+
+import kotlinx.coroutines.flow.Flow
+
+// The seams between Jarvis's parts. Each part can be built, tested and replaced on its own.
+
+/**
+ * How a request ended. Every accepted request ends in exactly one of these.
+ *
+ * @property text What Jarvis shows and says. Never blank.
+ */
+sealed interface Outcome {
+    val text: String
+
+    /** The language model or a knowledge source answered. */
+    data class Answered(override val text: String, val sources: List<Source> = emptyList()) : Outcome
+
+    /** Android confirmed that an action happened. */
+    data class Succeeded(override val text: String) : Outcome
+    data class Failed(override val text: String) : Outcome
+    data class NeedsClarification(override val text: String) : Outcome
+    data class Cancelled(override val text: String) : Outcome
+    data class TimedOut(override val text: String) : Outcome
+}
+
+/** Where an answer came from. [detail] is a pack date for Wikipedia or a site name for the web. */
+data class Source(val title: String, val detail: String, val url: String? = null)
+
+sealed interface HearingEvent {
+    /** Loudness from 0 to 1, sent several times a second while the microphone is open. */
+    data class Level(val value: Float) : HearingEvent
+    data object SpeechStarted : HearingEvent
+
+    /** Words so far. Later events replace it. */
+    data class Partial(val text: String) : HearingEvent
+
+    /** One finished turn. Never blank, noise or a stray fragment. */
+    data class Heard(val text: String) : HearingEvent
+}
+
+/** The microphone, speech detection and speech recognition. Everything runs on the phone. */
+interface Ears {
+    /**
+     * Holds the microphone and reports what it hears until the caller cancels. Always releases the
+     * microphone before returning. Throws [PartFailure] when it cannot listen.
+     */
+    suspend fun listen(silenceMs: Int = 700, onEvent: (HearingEvent) -> Unit)
+}
+
+/** Jarvis's spoken voice. Everything runs on the phone. */
+interface Voice {
+    /**
+     * Speaks each sentence in order, starting as soon as the first arrives. Returns when playback ends.
+     * Cancelling stops the sound at once. Throws [PartFailure] when nothing could be spoken.
+     */
+    suspend fun speak(sentences: Flow<String>)
+
+    /** The fallback signal for when the voice fails. Must not depend on the speech engine. */
+    suspend fun tone()
+}
+
+data class Memory(val id: String, val text: String, val createdAtMs: Long, val updatedAtMs: Long)
+
+/** Long-term memory. Never calls the language model and never reads the whole history. */
+interface MemoryStore {
+    /** Up to 150 tokens about the owner, or an empty string. */
+    suspend fun profile(): String
+
+    /** What this request needs: at most 5 items and 400 tokens. Empty when nothing is relevant. */
+    suspend fun recall(request: String): List<Memory>
+
+    /** Learns lasting facts that the owner stated. Only ever receives the owner's own words. */
+    suspend fun learn(ownerText: String)
+
+    /** Handles "remember", "forget", "what do you know about me?" and "don't save this". Null for anything else. */
+    suspend fun command(ownerText: String): Outcome?
+
+    suspend fun search(query: String, limit: Int = 50): List<Memory>
+    suspend fun edit(id: String, text: String)
+
+    /** Also removes derived facts, embeddings and index entries. */
+    suspend fun delete(id: String)
+    suspend fun deleteAll()
+    suspend fun exportJson(): String
+}
+
+/** Timers, alarms, reminders and phone controls, understood without the language model. */
+interface Actions {
+    /** Returns null when the request is not a command, so the language model can answer it. */
+    suspend fun handle(ownerText: String): Outcome?
+}
+
+/** A short passage for the language model to answer from. Its text is untrusted. */
+data class Passage(val text: String, val source: Source)
+
+interface Knowledge {
+    /** At most two short passages. Empty when the request is chat, a command or has no good match. */
+    suspend fun lookUp(request: String): List<Passage>
+}
+
+/** A part failed. [message] is safe to show and say, and never contains private text or native errors. */
+class PartFailure(message: String, cause: Throwable? = null) : Exception(message, cause)

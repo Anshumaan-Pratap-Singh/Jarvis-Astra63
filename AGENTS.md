@@ -7,4 +7,5 @@
 - Each accepted request has one terminal outcome with text and voice or the fallback tone. Bound memory retrieval and never ingest facts from assistant or retrieved content.
 - Scan the complete Git commits before every push. Never commit secrets, model files, private data, audio, databases or transcripts. Label phone and emulator evidence separately.
 - For a local diagnostic APK, create a draft release and temporarily tag its scanned Git blob as `apk-stage/vX.Y.Z`. Run `attach-apk.yml` on main with the draft tag and local SHA-256. Check both assets before publishing and remove the temporary tag.
-- Pause at Step 3 after sending the APK, screenshots and benchmark instructions. Wait for the owner's approval before starting Step 4.
+- On 22 December 2026 the owner asked for every feature before the redesign. Do not wait for design approval before Steps 4 to 6. Keep screens plain and usable until the owner starts the redesign.
+- `Contracts.kt` in `core/` defines the seams between parts. Change it only together with every implementation.
