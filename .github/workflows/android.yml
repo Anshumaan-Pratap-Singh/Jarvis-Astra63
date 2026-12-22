@@ -71,6 +71,11 @@ jobs:
           path: app/build/screens/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Try every pattern with Android's engine
+        run: |
+          sudo apt-get install -yq libicu-dev pkg-config > /dev/null
+          pip install --break-system-packages -q PyICU
+          python3 .github/scripts/check-patterns.py
       # Not a test of the app, so it never fails the build: it shows whether the free web services still answer like this.
       - name: Ask each free web service one question
         continue-on-error: true
@@ -162,6 +167,8 @@ jobs:
         run: .github/scripts/emulator-smoke.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
       - name: Speak through the loudspeaker
         run: .github/scripts/emulator-voice.sh dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
+      - name: Ask questions and draw pictures
+        run: .github/scripts/emulator-ask.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Download more voices and switch between them
         run: .github/scripts/emulator-voices.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Hold a conversation with two real models

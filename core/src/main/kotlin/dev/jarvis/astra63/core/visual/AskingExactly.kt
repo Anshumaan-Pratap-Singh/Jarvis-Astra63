@@ -23,7 +23,7 @@ private fun read(asked: String): String? =
 /** "Draw sine x again and remember to keep it short" asks for one picture. The rest is about how, so it can't be drawn. */
 private val remark = pattern(
     """[\s,.;!]+(?:(?:and|but|then|so|also|please)\b[\s,]*)*\b(?:remember|never|don't|do not|always|from now on|next time|when(?:ever)? i|only (?:explain|show|draw|give)|just (?:the|show|draw|give)|""" +
-        """no (?:need|expla|words|talking)|without|explain|tell me|keep (?:it|in mind)|make sure|this time|you don't|i (?:don't|only|just) )\b?.*$""",
+        """no (?:need|expla|words|talking)|without|explain|tell me|keep (?:it|in mind)|make sure|this time|you don't|i (?:don't|only|just) ).*$""",
 )
 
 private fun String.withoutRemark(): String? = remark.find(this)?.let { substring(0, it.range.first) }?.asked()?.takeIf { it.isNotBlank() }

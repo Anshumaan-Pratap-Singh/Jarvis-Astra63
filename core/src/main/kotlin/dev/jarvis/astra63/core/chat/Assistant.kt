@@ -151,6 +151,10 @@ class Assistant(
             Outcome.Cancelled(visible.endingWith("Stopped."))
         } catch (failure: Exception) {
             failure.toOutcome(visible)
+        } catch (fault: LinkageError) {
+            IllegalStateException(fault).toOutcome(visible)
+        } catch (fault: StackOverflowError) {
+            IllegalStateException(fault).toOutcome(visible)
         }
         slow.cancel()
         // The model's words are already queued. Queue whatever the outcome adds to them.
@@ -197,7 +201,7 @@ class Assistant(
     }
 
     private suspend fun decide(id: Long, said: String, history: List<Exchange>, showing: String?, page: Page): Outcome {
-        val request = agreedOrder(said, history.lastOrNull()?.reply, ZonedDateTime.now()) ?: said
+        val request = guarded { agreedOrder(said, history.lastOrNull()?.reply, ZonedDateTime.now()) } ?: said
         memory?.let { store ->
             try {
                 within(limits.commandMs) { store.command(request) }?.let { return it }
@@ -209,15 +213,17 @@ class Assistant(
         }
         actions?.let { phone -> within(limits.commandMs) { phone.handle(request) }?.let { return it } }
 
-        val asked = agreedPicture(request, history.map { it.request to it.reply }) ?: request
-        val wish = pictureWish(asked, showing)
+        val asked = guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
+        val wish = guarded { pictureWish(asked, showing) }
         if (wish != null) {
             // What is said exactly needs no model, so it works even before one is chosen.
-            val exact = when {
-                wish == Wish.Change -> exactChange(asked, showing.orEmpty())
-                // "Make me a bar chart" means the numbers that were just said.
-                wish == Wish.NewFromChat && hasNumbers(history.lastOrNull()?.reply) -> null
-                else -> exactPicture(asked) ?: readyPicture(asked)
+            val exact = guarded {
+                when {
+                    wish == Wish.Change -> exactChange(asked, showing.orEmpty())
+                    // "Make me a bar chart" means the numbers that were just said.
+                    wish == Wish.NewFromChat && hasNumbers(history.lastOrNull()?.reply) -> null
+                    else -> exactPicture(asked) ?: readyPicture(asked)
+                }
             }
             exact?.let { drawExactly(it, asked, page) }?.let { return it }
         }
@@ -251,19 +257,31 @@ class Assistant(
 
     // ---- Pictures ----
 
+    /** Null if reading the words of a request goes wrong in any way, so that the model still answers it. */
+    private fun <T> guarded(read: () -> T?): T? = try {
+        read()
+    } catch (_: Exception) {
+        null
+    } catch (_: LinkageError) {
+        // A class whose patterns this phone rejects.
+        null
+    } catch (_: StackOverflowError) {
+        null
+    }
+
     /**
      * A model can't do anything in an ordinary reply, but sometimes says that it has. Then a picture is drawn after all,
      * and for anything else the app says that it hasn't happened and offers to do it.
      */
     private suspend fun keepPromise(id: Long, request: String, said: Outcome, history: List<Exchange>, page: Page): Outcome {
         if (said !is Outcome.Answered) return said
-        val promised = promisedPicture(said.text)
+        val promised = guarded { promisedPicture(said.text) }
         if (promised == null) {
-            val correction = correction(said.text, request, ZonedDateTime.now()).takeIf { said.sources.isEmpty() } ?: return said
+            val correction = guarded { correction(said.text, request, ZonedDateTime.now()) }?.takeIf { said.sources.isEmpty() } ?: return said
             page.show("\n\n$correction")
             return Outcome.Answered(page.text)
         }
-        val exact = (exactPicture(promised) ?: readyPicture(promised))?.let { readPicture(it) }
+        val exact = guarded { (exactPicture(promised) ?: readyPicture(promised))?.let { readPicture(it) } }
         if (exact != null) {
             page.draw(exact)
             return Outcome.Answered(said.text, said.sources, exact.source)

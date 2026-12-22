@@ -1,14 +1,19 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 22 December 2026 at 17:52.
+What is done and what is left. Updated on 22 December 2026 at 18:02.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
-## Now
+## Now: 0.4.4
 
-- [ ] About 200 more ready-made pictures, many for Probability 1, Analysis 1 and Sets and Numbers (being drawn)
-- [ ] Try the microphone again without sound effects when it hears only silence (written, for the next build)
-- [ ] Fix whatever the owner reports about 0.4.3
+- [ ] **0.4.3 crashes on almost any question.** Android rejected one of its text patterns, which Java had accepted. Fixed, being tested
+- [ ] Every pattern is now tried with Android's own engine in each build, and one bad pattern can no longer close the app (built, being tested)
+- [ ] The emulator asks real questions and draws pictures before a build is sent (built, being tested)
+- [ ] Try the microphone again without sound effects when it hears only silence (built, being tested)
+
+## Being made
+
+- [ ] About 200 more ready-made pictures, many for Probability 1, Analysis 1 and Sets and Numbers
 
 ## Sent, waiting for the owner's verdict
 
@@ -89,4 +94,4 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | [51106123208](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51106123208) | 0.4.0 | Opened and spoke. The long chat stopped when a reply reached the time limit on the slow emulator. The test now tries again |
 | [51116212912](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51116212912) | 0.4.1 | Built, opened and spoke. The long chat reached the time limit on the slow emulator |
 | [51118191791](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51118191791) | 0.4.2 | Built, opened, spoke, downloaded the four voices, spoke as Arthur and went back to Jarvis. The long chat stopped at a mistake in the test, since fixed |
-| [51126118545](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51126118545) | 0.4.3 | Built, with all tests passing, and opened. The rest is running |
+| [51126118545](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51126118545) | 0.4.3 | Built, opened, spoke and switched voices. **Crashed on the first question on the owner's phone**, which the emulator had not reached |

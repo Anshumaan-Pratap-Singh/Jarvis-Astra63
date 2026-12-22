@@ -5,6 +5,7 @@
 - `core/` is platform-independent Kotlin. `app/` contains Android, Compose and device adapters. Keep Android imports out of `core/`.
 - All inference, speech, voice and embeddings stay local. Disable backup. Record only when Jarvis is visible and unlocked. Never retain raw audio.
 - Each accepted request has one terminal outcome with text and voice or the fallback tone. Bound memory retrieval and never ingest facts from assistant or retrieved content.
+- Send the owner a build only after `emulator-ask.sh` has passed on it. A build that opens and speaks can still crash on the first question, as 0.4.3 did.
 - Scan the complete Git commits before every push. Never commit secrets, model files, private data, audio, databases or transcripts. Label phone and emulator evidence separately.
 - For a local diagnostic APK, create a draft release and temporarily tag its scanned Git blob as `apk-stage/vX.Y.Z`. Run `attach-apk.yml` on main with the draft tag and local SHA-256. Check both assets before publishing and remove the temporary tag.
 - On 22 December 2026 the owner chose the Thread design (`app/src/main/java/dev/jarvis/astra63/look`). New screens follow it.
