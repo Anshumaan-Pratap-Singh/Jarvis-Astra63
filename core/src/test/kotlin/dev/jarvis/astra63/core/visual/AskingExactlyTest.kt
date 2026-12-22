@@ -42,6 +42,28 @@ class AskingExactlyTest {
         "what's the graph of x squared" to "plot x^2 from -5 to 5 blue",
     )
 
+    @Test fun readsInverseAndHyperbolicFunctionsHoweverTheyAreHeard() {
+        for (request in listOf(
+            "Could you plot arc sign of X?", "plot arcsine x", "plot arcsin(x)", "plot arc sine of x", "draw the inverse sine of x", "plot sin^-1(x)", "plot sin⁻¹ x", "graph arc sin x",
+            "plot sine inverse x", "plot the graph of arcsine x again", "Draw the arc sign of x again and remember when I ask for something like this, never explain it only explain it if I specifically ask you to.",
+            "plot arcsine of x, don't explain it", "Plot arcsine of x. Never explain it.",
+        )) assertEquals(request, listOf("plot asin(x) from -1 to 1 blue"), drawn(request))
+        check(
+            "plot arc cosine x" to "plot acos(x) from -1 to 1 blue",
+            "plot arctan of x" to "plot atan(x) from -5 to 5 blue",
+            "plot arc tan 2x" to "plot atan(2*x) from -5 to 5 blue",
+            "plot sec x" to "plot sec(x) from -2*pi to 2*pi blue",
+            "plot cotangent of x" to "plot cot(x) from -2*pi to 2*pi blue",
+            "plot sinh x" to "plot sinh(x) from -3 to 3 blue",
+            "plot hyperbolic sine of x" to "plot sinh(x) from -3 to 3 blue",
+            "plot inverse hyperbolic tan x" to "plot atanh(x) from -1 to 1 blue",
+            "plot sign of x" to "plot sin(x) from -2*pi to 2*pi blue",
+            "plot one over sine x" to "plot 1/sin(x) from -2*pi to 2*pi blue",
+        )
+        assertEquals("Here’s arcsine x. It crosses zero at 0.", say("plot arc sign x"))
+        assertTrue("title y = arcsin x" in exactPicture("plot arcsine x")!!)
+    }
+
     @Test fun readsRangesColoursAndSeveralCurves() = check(
         "plot x^3 - 3x + 1 in red" to "plot x^3 - 3*x + 1 from -4 to 4 red",
         "plot sin x from minus pi to pi in green" to "plot sin(x) from -pi to pi green",

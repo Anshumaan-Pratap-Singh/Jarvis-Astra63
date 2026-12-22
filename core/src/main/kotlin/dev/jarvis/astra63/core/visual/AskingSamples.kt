@@ -97,19 +97,47 @@ fun hasNumbers(reply: String?) = reply != null && number.findAll(reply).take(3).
 // ---- "Yes, go ahead" ----
 
 private val goOn = pattern(
-    """^(?:\W*(?:yes|yeah|yep|sure|ok(?:ay)?|please|actually|well|no|but|so|then|now|right|come on|jarvis|and|just|properly|instead|again|for me|""" +
+    """^(?:\W*(?:i(?:['’]m| am)(?: still)? waiting|(?:so )?where(?:['’]s| is)(?: it| that| the (?:image|picture|graph|chart|histogram|diagram|plot|drawing))?|i (?:can['’]?t|cannot|don['’]?t|still can['’]?t) see (?:it|anything|that|(?:a|the|any) (?:image|picture|graph|chart|histogram|diagram|plot|drawing))|""" +
+        """(?:there(?:['’]s| is) )?nothing(?: (?:there|here|happened|appeared|showed up|came up))?|hurry up|yes|yeah|yep|sure|ok(?:ay)?|please|actually|well|no|but|so|then|now|right|come on|jarvis|and|just|properly|instead|again|for me|""" +
         """you can(?: actually)?(?: (?:draw|make|do|create|generate|show)(?: (?:images?|pictures?|graphs?|charts?|it|them|one|that|this))?)?|""" +
         """(?:please )?go (?:ahead|on|for it)|do (?:it|that|so|one)|try (?:again|it)|(?:$VERB)(?: me)? (?:it|one|that|this|the (?:image|picture|graph|chart|histogram|diagram|plot)))\b\W*)+$""",
+)
+private val wrongPicture = pattern(
+    """^(?:no|nope|wrong|jarvis|but|\W)*\b(?:that|this|it)(?:['’]s| is| was)?(?: (?:not|definitely not|still not)|n['’]t| isn['’]t| wasn['’]t) (?:how |what )?(?:(?:the|a|an|right|correct|actual|real) )*""" +
+        """(?:graph|plot|curve|chart|picture|drawing|diagram|shape) (?:of|for) (.+?)[.!?]*$""",
 )
 private val aboutPictures = pattern("""\b(?:draw|drawing|images?|pictures?|graphs?|charts?|histograms?|plots?|diagrams?|sketch|generate|visuals?|visuali[sz]e)\b""")
 
 /**
  * The request that "yes, generate one now" agrees to: the last picture that the owner asked for, when the latest reply
- * talked about drawing one. Null when [request] says anything more than to go on.
+ * talked about drawing one. "That is not the graph of arcsine x" asks for that graph again. Null when [request] says
+ * anything more.
  *
  * @param chat Earlier requests and their replies, oldest first.
  */
 fun agreedPicture(request: String, chat: List<Pair<String, String>>): String? {
+    wrongPicture.find(request.trim())?.takeIf { chat.takeLast(3).any { pictureWish(it.first) == Wish.New } }?.let { return "plot ${it.groupValues[1]}" }
     if (!goOn.containsMatchIn(request.trim()) || !aboutPictures.containsMatchIn(chat.lastOrNull()?.second ?: return null)) return null
-    return chat.takeLast(4).asReversed().map { it.first }.firstOrNull { pictureWish(it) == Wish.New }
+    return chat.takeLast(4).asReversed().map { it.first }.firstOrNull { pictureWish(it) == Wish.New } ?: promisedPicture(chat.last().second)
 }
+
+private val promise = pattern(
+    """(?:^|[.!:]\s+)(?:(?:sure|okay|ok|certainly|of course|absolutely|right|yes)[,.!]? )?(?:here(?:['’]s| is| are)|i(?:['’]ve| have) (?:drawn|plotted|made|created|generated|sketched)|i(?:['’]ll| will| am going to|['’]m going to) (?:draw|plot|sketch|generate|create)|i(?:['’]m| am) (?:drawing|plotting|generating|creating)) """ +
+        """(?:you )?(?:(?:the|a|an|your|that|this|quick|simple) )*(?:(?:graph|plot|chart|drawing|picture|sketch|diagram|visuali[sz]ation|image|curve) (?:of|for|showing) )(.+?)(?:[.!?:](?:\s|$)|,? (?:for you|below|now|showing|with its|which)\b|$)""",
+)
+
+/**
+ * What a [reply] in words says that it has drawn or is about to draw, as a request. The model can't draw in an ordinary
+ * reply, so the app has to keep its word. Null when it promises nothing.
+ */
+fun promisedPicture(reply: String): String? = promise.find(reply)?.groupValues?.get(1)?.trim(' ', '*', '"', ',')?.takeIf { it.length in 1..120 }?.let { "draw the graph of $it".takeIf { _ -> exactPicture("plot $it") != null } ?: "draw $it" }
+
+// ---- What Jarvis says next to a picture ----
+
+private val wantsWords = pattern("""\b(?:explain|explaining|explanation|describe|tell me|teach|talk|walk me through|how|why|what|which|meaning|means|work|works|understand|about)\b""")
+private val declined = pattern("""\b(?:never|don['’]t|do not|no|without|only)\b[^.]*\b(?:explain|explaining|explanations?|describe|words|talk)""")
+private val firstSentence = Regex("""^.*?[.!?](?=\s|$)""", RegexOption.DOT_MATCHES_ALL)
+
+/** One short sentence, unless [request] asks for more. The owner wants the picture, not a description of it. */
+fun String.forPicture(request: String): String =
+    if (wantsWords.containsMatchIn(request) && !declined.containsMatchIn(request)) this else firstSentence.find(this)?.value ?: this

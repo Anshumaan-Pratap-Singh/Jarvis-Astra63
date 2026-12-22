@@ -11,6 +11,7 @@ import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.hearing.HearingModels
+import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
@@ -57,6 +58,7 @@ internal class Parts(private val app: Application) {
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
     private var meaning: GemmaEmbedder? = null
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))
+    val secondHearing = SecondHearingModels(File(app.noBackupFilesDir, "hearing"))
     private var ears: SherpaEars? = null
 
     /** Frees the 295 MB of the British voice, which the four newer voices replaced in 0.4.2. */
@@ -65,7 +67,10 @@ internal class Parts(private val app: Application) {
     }
 
     /** The loaded speech recognition, or null until its files are downloaded. */
-    @Synchronized fun ears(): SherpaEars? = ears ?: hearing.installed()?.let { SherpaEars(app, it) }.also { ears = it }
+    @Synchronized fun ears(): SherpaEars? = ears ?: hearing.installed()?.let { SherpaEars(app, it, secondHearing.installed()) }.also { ears = it }
+
+    /** How long the second hearing took last time, for the speed report. */
+    @Synchronized fun secondHearingMs() = ears?.secondMs
 
     @Synchronized fun closeEars() {
         ears?.close()

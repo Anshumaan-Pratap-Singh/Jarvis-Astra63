@@ -18,6 +18,7 @@
 | X-ASR streaming speech recognition, 480 ms int8, downloaded separately | [Apache-2.0](https://github.com/Gilgamesh-J/X-ASR/blob/838297cd47fed858e6cf72eaf5a52f948a3edd73/LICENSE). See the note below |
 | Silero VAD v6.3, downloaded separately | [MIT](https://github.com/snakers4/silero-vad/blob/v6.3/LICENSE) |
 | zstd-jni and the Zstandard library inside it | [BSD-2-Clause](https://github.com/luben/zstd-jni/blob/master/LICENSE) and [BSD-3-Clause](https://github.com/facebook/zstd/blob/dev/LICENSE) |
+| Parakeet Unified 0.6B for English, 8-bit files from the sherpa-onnx project, an optional download | [NVIDIA Open Model License](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) |
 | Supertonic 3, 8-bit files from the sherpa-onnx project, an optional download | Weights: [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3), see the note below. Conversion: MIT |
 | Figtree typeface | [OFL-1.1](app/src/main/assets/licences/Figtree-OFL.txt), included in the app |
 | Wikipedia text packaged by [Kiwix](https://kiwix.org), an optional download | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Jarvis shows the article title, link and pack date with each answer |

@@ -166,7 +166,9 @@ jobs:
         run: .github/scripts/emulator-voices.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Hold a conversation with two real models
         run: .github/scripts/emulator-chat.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
+      # Worth knowing even when the conversation stopped half-way, because the models are there by then.
       - name: Ask for pictures and change them
+        if: ${{ !cancelled() }}
         run: .github/scripts/emulator-picture.sh dev.jarvis.astra63.compare screenshots
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

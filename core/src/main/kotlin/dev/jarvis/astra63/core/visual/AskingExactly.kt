@@ -14,8 +14,19 @@ private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
  */
 fun exactPicture(request: String): String? {
     val asked = request.asked()
-    return sampleChart(asked) ?: curves(asked) ?: chance(asked) ?: scatter(asked) ?: years(asked) ?: arrows(asked) ?: chart(asked) ?: shapes(asked)
+    return read(asked) ?: asked.withoutRemark()?.let(::read)
 }
+
+private fun read(asked: String): String? =
+    sampleChart(asked) ?: curves(asked) ?: chance(asked) ?: scatter(asked) ?: years(asked) ?: arrows(asked) ?: chart(asked) ?: shapes(asked)
+
+/** "Draw sine x again and remember to keep it short" asks for one picture. The rest is about how, so it can't be drawn. */
+private val remark = pattern(
+    """[\s,.;!]+(?:(?:and|but|then|so|also|please)\b[\s,]*)*\b(?:remember|never|don't|do not|always|from now on|next time|when(?:ever)? i|only (?:explain|show|draw|give)|just (?:the|show|draw|give)|""" +
+        """no (?:need|expla|words|talking)|without|explain|tell me|keep (?:it|in mind)|make sure|this time|you don't|i (?:don't|only|just) )\b?.*$""",
+)
+
+private fun String.withoutRemark(): String? = remark.find(this)?.let { substring(0, it.range.first) }?.asked()?.takeIf { it.isNotBlank() }
 
 private fun picture(say: String, title: String, vararg lines: String) =
     (listOf("say $say", "title $title") + lines).joinToString("\n")
@@ -32,7 +43,7 @@ private val curvePrefixes = pattern(
     """^\W*(?:(?:please|just|plot|plots|plod|blot|graph|graphs|graft|graf|chart|draw|sketch|show|display|visuali[sz]e|see|make|give|create|what's|what|is|does|do|how|me|us|out|the|a|an|both|of|for|function|functions|equation|equations|curve|curves|line|lines|and|against)\b|(?:y|why|f\s*\(\s*x\s*\)|f of x|g\s*\(\s*x\s*\))\s*(?:=|equals?\b(?:\s+to\b)?|is\b)|looks? like\b|:)\s*""",
 )
 private val curveSuffixes = pattern(
-    """[\s,]*(?:please|for me|thanks|thank you|together|on (?:the )?(?:same|one|a|the) (?:graph|axes|axis|chart|plot|picture)|on a graph|as a graph|(?:against|versus|vs\.?) (?:x|ex|t)|in one (?:graph|picture)|looks? like|[?.!])\s*$""",
+    """[\s,]*(?:please|for me|thanks|thank you|together|on (?:the )?(?:same|one|a|the) (?:graph|axes|axis|chart|plot|picture)|on a graph|as a graph|again|once more|one more time|properly|correctly|instead|(?:against|versus|vs\.?) (?:x|ex|t)|in one (?:graph|picture)|looks? like|[?.!])\s*$""",
 )
 private val given = pattern("""^\W*(?:[a-z]+\W+){0,6}?(?:y|why|f\s*\(\s*x\s*\)|f of x)\s*(?:=|equals?\b)""")
 private val fromTo = pattern("""[\s,]*(?:\b(?:for|with|where|when|and|as)\s+(?:x|ex|t|theta|θ)\s+)?(?:\b(?:goes|going|runs|running|is|ranges|ranging|in|for)\s+)?\b(?:from|between)\s+(.+?)\s+(?:to|and|up to|till|until)\s+(?!the\b)(.+?)\s*$""")
@@ -137,11 +148,11 @@ private fun Maths.uses(vararg names: String): Boolean = when (this) {
 }
 
 private fun usualRange(curves: List<Maths>, sliders: List<String>, facts: Facts?): Pair<String, String> {
-    if (curves.any { it.uses("sin", "cos", "tan") }) return "-2*pi" to "2*pi"
+    if (curves.any { it.uses("sin", "cos", "tan", "sec", "cosec", "cot") }) return "-2*pi" to "2*pi"
     val one = sliders.associateWith { 1.0 }
     val onlyPositive = curves.any { curve -> (1..8).all { curve.value(one + ("x" to -it / 2.0)).isNaN() } }
     if (onlyPositive) return "0" to "10"
-    if (curves.any { it.uses("asin", "acos") }) return "-1" to "1"
+    if (curves.any { it.uses("asin", "acos", "atanh") }) return "-1" to "1"
     val points = facts?.points.orEmpty()
     val dies = curves.any { it.hasPowerOfX() }
     if (facts != null && facts.turns.isNotEmpty() && points.max() > points.min() && !dies) {
@@ -166,7 +177,7 @@ private class Facts(val roots: List<Double>, val turns: List<Double>, private va
     val points get() = roots + turns + 0.0
 
     fun said(): String? {
-        if (maths.uses("sin", "cos", "tan") || roots.size > 3 || turns.size > 2 || roots.isEmpty() && turns.isEmpty()) return null
+        if (maths.uses("sin", "cos", "tan", "sec", "cosec", "cot", "floor", "ceil", "sgn") || roots.size > 3 || turns.size > 2 || roots.isEmpty() && turns.isEmpty()) return null
         val zeros = if (roots.isEmpty()) null else "crosses zero at " + roots.map(::near).listed()
         val turn = if (turns.isEmpty()) null else "turns at " + turns.map(::near).listed()
         // A curve that only touches zero does not cross it.

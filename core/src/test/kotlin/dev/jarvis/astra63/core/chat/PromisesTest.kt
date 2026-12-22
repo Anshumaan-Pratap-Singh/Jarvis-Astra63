@@ -1,0 +1,54 @@
+package dev.jarvis.astra63.core.chat
+
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PromisesTest {
+    private val now = ZonedDateTime.of(2026, 12, 22, 17, 30, 0, 0, ZoneId.of("Europe/London"))
+
+    /** The reply, what the app adds, and what a yes then does. */
+    private fun offers(reply: String, question: String, order: String) {
+        val added = correction(reply, "wake me up", now)
+        assertEquals(reply, "That hasn’t happened yet. Shall I $question?", added)
+        for (yes in listOf("Yes", "yes please", "Go ahead", "ok, do it", "I'm waiting")) assertEquals(yes, order, agreedOrder(yes, "$reply\n\n$added", now))
+    }
+
+    @Test fun `a claimed command becomes a question, and yes carries it out`() {
+        offers("Of course. I've set an alarm for 7 am tomorrow.", "set an alarm for 7 am tomorrow", "set an alarm for 7 am tomorrow")
+        offers("I will set a timer for ten minutes. Enjoy your tea!", "set a timer for ten minutes", "set a timer for ten minutes")
+        offers("Sure, I’ll remind you to call your mum at 6 pm.", "remind you to call your mum at 6 pm", "remind me to call my mum at 6 pm")
+        offers("I have turned on the torch.", "turn on the torch", "turn on the torch")
+    }
+
+    @Test fun `a claimed search is offered`() {
+        val added = correction("Let me look that up for you.", "Who won the match last night?", now)!!
+        assertEquals("I haven’t looked yet. Shall I search the web for “Who won the match last night”?", added)
+        assertEquals("Search the web for Who won the match last night", agreedOrder("yes", added, now))
+    }
+
+    @Test fun `what can't be done is said plainly`() {
+        for (reply in listOf("I've sent a message to your sister.", "I will email your tutor now.", "I have booked a table for two.", "I’ll add it to your calendar.")) {
+            assertTrue(reply, correction(reply, "do it", now)!!.startsWith("I can’t actually do that"))
+        }
+    }
+
+    @Test fun `ordinary replies are left alone`() {
+        for (reply in listOf(
+            "I will explain it in three steps.", "I’ll start with the basics. A limit is a value that a function approaches.", "I can set a timer if you like.",
+            "An alarm clock was first made in 1787.", "I have added an example to make it clearer.", "I'll call this number n.", "You could send your tutor an email.",
+            "I will give you the short version.", "I’ve made the answer shorter.", "I will play devil's advocate.", "I'll turn to the second question.",
+        )) assertNull(reply, correction(reply, "why", now))
+    }
+
+    @Test fun `yes to anything else is just talk`() {
+        assertNull(agreedOrder("yes", "Would you like me to explain that further?", now))
+        assertNull(agreedOrder("yes", "It is raining.", now))
+        assertNull(agreedOrder("no", "Shall I set an alarm for 7 am tomorrow?", now))
+        assertNull(agreedOrder("yes but make it eight", "Shall I set an alarm for 7 am tomorrow?", now))
+        assertNull(agreedOrder("yes", null, now))
+    }
+}

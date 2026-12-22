@@ -1,0 +1,64 @@
+package dev.jarvis.astra63.core.chat
+
+import dev.jarvis.astra63.core.actions.Spoken
+import dev.jarvis.astra63.core.actions.isYes
+import dev.jarvis.astra63.core.actions.plain
+import dev.jarvis.astra63.core.actions.understand
+import java.time.ZonedDateTime
+
+// A model can only write. When it writes that it has set an alarm or will search the web, nothing has happened, so the app
+// says so and asks. The owner's yes is what carries it out: a reply never acts by itself, because web pages shape replies.
+
+private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
+
+private const val BY_ME = """\bI(?:['’](?:ll|ve|m going to)| (?:will|have|am going to|shall))?(?: (?:now|just|also|already|gladly|happily|quickly|certainly|gone ahead and|go ahead and))* """
+private const val REST = """([^.!?\n]*)"""
+
+private val alerts = pattern("""$BY_ME(set|setting|start|started|create|created|make|made|add|added|schedule|scheduled|cancel|cancelled|delete|deleted) $REST""")
+private val alertName = pattern("""\b(?:timer|alarm|reminder|countdown)s?\b""")
+private val reminds = pattern("""$BY_ME(?:remind|reminded) you $REST""")
+private val controls = pattern("""$BY_ME(turn|turned|switch|switched|open|opened|launch|launched|play|pause|paused|skip|skipped|resume|mute|muted|unmute) $REST""")
+private val searches = pattern("""(?:$BY_ME|\blet me )(?:(?:quickly|just) )?(?:search(?:ed)?(?: the web| online| the internet)?|look(?:ed)?(?: that| this| it)? up|google|check(?:ed)? (?:the web|online|the internet|the latest|the news))\b""")
+private val impossible = pattern(
+    """$BY_ME(?:(?:send|sent|write|wrote) (?:(?:a|an|the|your|that|this) )?(?:\w+ )?(?:message|text|email|e-mail|whatsapp)|(?:email|emailed|text|texted|message|messaged|call|called|ring|phone|phoned) (?:your|him|her|them|(?-i:\p{Lu}\p{Ll}))""" +
+        """|(?:book|booked|order|ordered|buy|bought|pay|paid) |(?:add|added|put|schedule|scheduled) [^.!?\n]*\b(?:calendar|diary)\b)""",
+)
+private val base = mapOf(
+    "setting" to "set", "started" to "start", "created" to "create", "made" to "make", "added" to "add", "scheduled" to "schedule", "cancelled" to "cancel",
+    "deleted" to "delete", "turned" to "turn", "switched" to "switch", "opened" to "open", "launched" to "launch", "paused" to "pause", "skipped" to "skip", "muted" to "mute",
+)
+
+/** What to add to a model's [reply] to [request] that claims more than words can do, or null when it claims nothing. */
+internal fun correction(reply: String, request: String, now: ZonedDateTime): String? {
+    val orders = listOfNotNull(
+        reminds.find(reply)?.let { "remind you ${it.groupValues[1]}" },
+        alerts.find(reply)?.takeIf { alertName.containsMatchIn(it.groupValues[2]) }?.let(::order),
+        controls.find(reply)?.let(::order),
+    ).map { it.trim().trimEnd(',') }
+    orders.firstOrNull { understand(it.asOwner(), now) != null }?.let { return "That hasn’t happened yet. Shall I $it?" }
+    if (searches.containsMatchIn(reply)) return "I haven’t looked yet. Shall I search the web for ${topic(request) ?: return null}?"
+    if (impossible.containsMatchIn(reply)) return "I can’t actually do that from here, so nothing has been sent, booked or changed."
+    if (orders.isNotEmpty() && alertName.containsMatchIn(orders[0])) return "That hasn’t happened, though. Tell me the time, as in “set an alarm for 7 am”, and I’ll do it."
+    return null
+}
+
+private fun order(match: MatchResult): String {
+    val verb = match.groupValues[1].lowercase()
+    return "${base[verb] ?: verb} ${match.groupValues[2]}"
+}
+
+private fun String.asOwner() = replace(pattern("""\byou\b"""), "me").replace(pattern("""\byour\b"""), "my").replace(pattern("""\byourself\b"""), "myself")
+
+private fun topic(request: String) = request.trim().trimEnd('.', '?', '!').takeIf { it.split(' ').size in 2..25 }?.let { "“$it”" }
+
+private val asked = pattern("""\b(?:shall I|should I|would you like me to|do you want me to|want me to) ([^?]+)\?\s*$""")
+private val quoted = pattern("""^search the web for “(.+)”$""")
+private val agreeing = pattern("""^\W*(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|go (?:ahead|on|for it)|do (?:it|that|so)|absolutely|definitely|of course|sounds good|perfect|jarvis|then|i(?:['’]m| am)(?: still)? waiting)\b\W*)+$""")
+
+/** The command that a yes to the question at the end of [lastReply] stands for, in the owner's words, or null. */
+internal fun agreedOrder(request: String, lastReply: String?, now: ZonedDateTime): String? {
+    if (!agreeing.matches(request) && !Spoken.of(request).plain().isYes()) return null
+    val order = asked.find(lastReply ?: return null)?.groupValues?.get(1)?.trim() ?: return null
+    quoted.matchEntire(order)?.let { return "Search the web for ${it.groupValues[1]}" }
+    return order.asOwner().takeIf { understand(it, now) != null }
+}

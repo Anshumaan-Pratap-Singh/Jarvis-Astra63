@@ -60,4 +60,26 @@ class TranscriptTest {
             assertTrue(text, Transcript.isMeaningful(text))
         }
     }
+
+    @Test
+    fun hearsMathsWhereTheWordsCanOnlyMeanMaths() {
+        for ((raw, expected) in listOf(
+            "Could you plot arc sign of X?" to "Could you plot arcsine of X?",
+            "Could you plot arcs in of x?" to "Could you plot arcsine of x?",
+            "Could you plot arcsen of x" to "Could you plot arcsine of x",
+            "Draw the graph of Arcton X again." to "Draw the graph of arctan X again.",
+            "Draw the graph of Arctinex again." to "Draw the graph of arctan x again.",
+            "Plot sign of axe and cosian of x" to "Plot sine of x and cosine of x",
+            "What is a cochy sequence?" to "What is a Cauchy sequence?",
+            "What is a coti sequence?" to "What is a Cauchy sequence?",
+            "Explain the poison distribution" to "Explain the Poisson distribution",
+            "What's base theorem?" to "What's Bayes’ theorem?",
+            "Give me the tailor series of e to the x" to "Give me the Taylor series of e to the x",
+            "Use hospital's rule" to "Use L’Hôpital's rule",
+        )) assertTidy(expected, raw)
+        for (plain in listOf(
+            "That is a good sign of progress", "Read the sign on the door", "Set a timer for ten minutes", "Is the poison dangerous?", "Find a tailor in Coventry",
+            "Where is the nearest hospital?", "Who lives in the Arctic?", "Tell me about Noah's ark in ten words", "What is the base rate?", "He has a cushy job",
+        )) assertTidy(plain, plain)
+    }
 }

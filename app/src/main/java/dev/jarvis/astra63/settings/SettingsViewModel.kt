@@ -35,6 +35,9 @@ internal data class SettingsState(
     val packBytes: Long? = null,
     val hearing: Boolean = false,
     val hearingBytes: Long? = null,
+    /** Jarvis hears every sentence a second time, with the larger model. */
+    val sharpHearing: Boolean = false,
+    val sharpBytes: Long? = null,
     val meaning: Boolean = false,
     val meaningBytes: Long? = null,
     val silenceMs: Int = ChatViewModel.DEFAULT_SILENCE_MS,
@@ -77,16 +80,18 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun refresh() {
         val (pack, unfinished) = withContext(Dispatchers.IO) { packs.installed() to packs.unfinished() }
         val hearing = parts.hearing.installed() != null
+        val sharpHearing = parts.secondHearing.installed() != null
         val meaning = parts.meaningDownload.installed() != null
         val moreVoices = parts.voices.installed() != null
         current.update {
-            it.copy(pack = pack, unfinished = unfinished, hearing = hearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, report = report())
+            it.copy(pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, report = report())
         }
     }
 
     private fun report() = listOfNotNull(
         parts.voice.lastReply?.let { "Last speech: $it" } ?: "Speech: nothing spoken yet.",
         parts.voice.ownVoiceProblem,
+        parts.secondHearingMs()?.let { "Hearing the last sentence again took ${"%.1f".format(Locale.UK, it / 1000f)} s." },
         FrameCount.describe(),
     )
 
@@ -101,7 +106,24 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun removeHearing() = work("Removing speech recognition…") {
         parts.closeEars()
         parts.hearing.delete()
+        parts.secondHearing.delete()
         "Speech recognition removed."
+    }
+
+    fun installSharpHearing() = work("Downloading sharper hearing…") {
+        current.update { it.copy(sharpBytes = parts.secondHearing.downloadedBytes()) }
+        parts.secondHearing.download { progress ->
+            if (progress is DownloadProgress.Transferring) current.update { it.copy(sharpBytes = progress.bytes) }
+        }
+        // It loads with the rest the next time Jarvis listens.
+        parts.closeEars()
+        "Jarvis now checks every sentence you say. The first one takes a few seconds longer."
+    }
+
+    fun removeSharpHearing() = work("Removing sharper hearing…") {
+        parts.closeEars()
+        parts.secondHearing.delete()
+        "Sharper hearing removed. Jarvis can still listen."
     }
 
     fun installMeaning() = work("Downloading better memory search…") {
@@ -246,7 +268,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 message = "The connection failed. Check it, then try again."
             } finally {
                 val shown = message
-                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, meaningBytes = null, voiceBytes = null, message = shown) }
+                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, sharpBytes = null, meaningBytes = null, voiceBytes = null, message = shown) }
                 viewModelScope.launch { refresh() }
             }
         }

@@ -17,6 +17,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.core.hearing.HearingModels
+import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.Speaker
@@ -61,6 +62,18 @@ internal fun Talking(state: SettingsState, calls: SettingsCalls, remove: (Remova
                 "How long to wait", "${String.format(Locale.UK, "%.1f", state.silenceMs / 1000.0)} seconds of silence before replying",
                 state.silenceMs.toFloat(), 500f..2_000f, 100f,
             ) { calls.setSilence((it / 100).roundToInt() * 100) }
+            val sharp = state.sharpBytes
+            when {
+                sharp != null -> Downloading(sharp, SecondHearingModels.totalBytes, calls.cancel)
+                state.sharpHearing -> {
+                    Quiet("Sharper hearing is on. Jarvis hears each sentence a second time before it answers.")
+                    WordButton("Remove sharper hearing", { remove(Removal.SharpHearing) }, enabled = !state.busy)
+                }
+                else -> {
+                    Quiet("Sharper hearing makes fewer mistakes. It hears each sentence a second time, on this phone, before Jarvis answers.")
+                    Pill("Download sharper hearing (${bytesName(SecondHearingModels.totalBytes)})", calls.installSharpHearing, filled = false, enabled = !state.busy)
+                }
+            }
             WordButton("Remove speech recognition", { remove(Removal.Hearing) }, enabled = !state.busy)
         }
         else -> {

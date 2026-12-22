@@ -38,10 +38,18 @@ private val opening = pattern(
 )
 private val closing = pattern("""[\s,]*(?:\b(?:please|for me|for us|jarvis|thanks|thank you|if you can|if you could|if possible|mate|would you|could you|can you|will you|right now|quickly)\b[\s.!?]*|[.!?]+)$""")
 
+/** Only as the first word, where nothing but an order to draw makes sense. */
+private val misheard = listOf(
+    pattern("""^(?:drew|drawer|draws|drawn|drawl|dror|draught|drore|drone)(?= (?!(?:is|was|were|are|has|had|did|does|he|she|they|barrymore|carey|a blank)\b))""") to "draw",
+    pattern("""^(?:plotted|plop|plots|plod|blot|plough|flot|plut)(?= )""") to "plot",
+    pattern("""^(?:shown|shore|shall|sure|showed|so) me\b""") to "show me",
+)
+
 /** Without greetings and politeness, so that every rule can start with the word that matters. */
 internal fun String.asked(): String {
     var text = trim().replace('’', '\'').replace('‘', '\'').replace(Regex("""\s+"""), " ")
     while (true) text = opening.find(text)?.let { text.substring(it.range.last + 1) } ?: break
+    text = misheard.fold(text) { fixed, (heard, meant) -> fixed.replaceFirst(heard, meant) }
     while (true) text = closing.find(text)?.takeIf { it.value.isNotEmpty() }?.let { text.substring(0, it.range.first) } ?: break
     return text
 }

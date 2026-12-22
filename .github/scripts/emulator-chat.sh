@@ -101,7 +101,11 @@ shot 7-model-menu
 tap 'Qwen3 1.7B'
 wait_for 'content-desc="Model: Qwen3 1.7B\. Change model"'
 type_message 'And of Spain?'
-wait_for 'text="[^"]*Madrid' 420
+# The emulator has only a slow processor, where the first try can reach Jarvis's limit. The second starts further on.
+if ! wait_for 'text="([^"]*Madrid|That took too long)' 420 || dump | grep -q 'That took too long'; then
+  type_message 'And of Spain?'
+  wait_for 'text="[^"]*Madrid' 420
+fi
 wait_free 120
 shot 8-second-model
 

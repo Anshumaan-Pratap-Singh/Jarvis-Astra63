@@ -41,7 +41,7 @@ class TurnListenerTest {
 
     private fun TurnListener.hear(probability: Float, windows: Int) = repeat(windows) { accept(window(probability)) }
 
-    private fun listener(recogniser: Recogniser) = TurnListener(detector, recogniser, 700) { events += it }
+    private fun listener(recogniser: Recogniser, second: SecondHearing? = null) = TurnListener(detector, recogniser, 700, second) { events += it }
 
     private fun words() = events.filter { it !is HearingEvent.Level }
 
@@ -120,5 +120,22 @@ class TurnListenerTest {
         assertEquals(listOf(HearingEvent.Heard("First one"), HearingEvent.Heard("Second one")), words().filterIsInstance<HearingEvent.Heard>())
         val (first, second) = recogniser.turns.map(::windowsHeard)
         assertTrue(first.last() < second.first())
+    }
+
+    @Test
+    fun hearsTheWholeTurnAgainAndKeepsTheBetterWords() {
+        val recogniser = FakeRecogniser(listOf("plot arc sign"), listOf("plot the arc sign of eggs please", "plot the arc sign of eggs please", "um"))
+        val again = mutableListOf<List<Int>>()
+        val better = ArrayDeque(listOf("Plot the arc sine of x, please.", "Plot."))
+        listener(recogniser) { samples -> again += windowsHeard(samples.toList()); better.removeFirst() }.apply {
+            repeat(3) {
+                hear(0f, 30)
+                hear(1f, 20)
+                hear(0f, 30)
+            }
+        }
+        // The second time most of the words are missing, and the third time nothing was said, so nobody listens again.
+        assertEquals(listOf("Plot the arcsine of x, please.", "Plot the arcsine of x please"), events.filterIsInstance<HearingEvent.Heard>().map { it.text })
+        assertEquals(recogniser.turns.take(2).map(::windowsHeard), again)
     }
 }

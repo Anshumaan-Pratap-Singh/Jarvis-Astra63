@@ -18,15 +18,18 @@ import dev.jarvis.astra63.core.visual.agreedPicture
 import dev.jarvis.astra63.core.visual.drawsTheSame
 import dev.jarvis.astra63.core.visual.exactChange
 import dev.jarvis.astra63.core.visual.exactPicture
+import dev.jarvis.astra63.core.visual.forPicture
 import dev.jarvis.astra63.core.visual.hasNumbers
 import dev.jarvis.astra63.core.visual.needsFacts
 import dev.jarvis.astra63.core.visual.picturePrompt
 import dev.jarvis.astra63.core.visual.pictureReader
 import dev.jarvis.astra63.core.visual.pictureWish
+import dev.jarvis.astra63.core.visual.promisedPicture
 import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.core.visual.readyPicture
 import dev.jarvis.astra63.core.visual.settled
 import java.util.concurrent.TimeoutException
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -193,7 +196,8 @@ class Assistant(
         val text get() = visible().toString()
     }
 
-    private suspend fun decide(id: Long, request: String, history: List<Exchange>, showing: String?, page: Page): Outcome {
+    private suspend fun decide(id: Long, said: String, history: List<Exchange>, showing: String?, page: Page): Outcome {
+        val request = agreedOrder(said, history.lastOrNull()?.reply, ZonedDateTime.now()) ?: said
         memory?.let { store ->
             try {
                 within(limits.commandMs) { store.command(request) }?.let { return it }
@@ -215,10 +219,10 @@ class Assistant(
                 wish == Wish.NewFromChat && hasNumbers(history.lastOrNull()?.reply) -> null
                 else -> exactPicture(asked) ?: readyPicture(asked)
             }
-            exact?.let { drawExactly(it, page) }?.let { return it }
+            exact?.let { drawExactly(it, asked, page) }?.let { return it }
         }
         try {
-            return if (wish == null) reply(id, request, history, page) else draw(id, asked, wish, history, showing, page)
+            return if (wish == null) keepPromise(id, request, reply(id, request, history, page), history, page) else draw(id, asked, wish, history, showing, page)
         } finally {
             // What the owner said is worth learning even when the reply fails.
             memory?.let { store -> background.launch { ignoringFailure { store.learn(request) } } }
@@ -247,13 +251,34 @@ class Assistant(
 
     // ---- Pictures ----
 
-    private fun drawExactly(source: String, page: Page): Outcome? {
+    /**
+     * A model can't do anything in an ordinary reply, but sometimes says that it has. Then a picture is drawn after all,
+     * and for anything else the app says that it hasn't happened and offers to do it.
+     */
+    private suspend fun keepPromise(id: Long, request: String, said: Outcome, history: List<Exchange>, page: Page): Outcome {
+        if (said !is Outcome.Answered) return said
+        val promised = promisedPicture(said.text)
+        if (promised == null) {
+            val correction = correction(said.text, request, ZonedDateTime.now()).takeIf { said.sources.isEmpty() } ?: return said
+            page.show("\n\n$correction")
+            return Outcome.Answered(page.text)
+        }
+        val exact = (exactPicture(promised) ?: readyPicture(promised))?.let { readPicture(it) }
+        if (exact != null) {
+            page.draw(exact)
+            return Outcome.Answered(said.text, said.sources, exact.source)
+        }
+        val drawn = draw(id, promised, Wish.New, history, null, page) as? Outcome.Answered ?: return said
+        return Outcome.Answered(drawn.text, said.sources, drawn.picture)
+    }
+
+    private fun drawExactly(source: String, request: String, page: Page): Outcome? {
         val reader = reader(null)
         reader.add(source)
         reader.finish()
         val picture = reader.picture?.takeIf { reader.problems.isEmpty() } ?: return null
         page.draw(picture)
-        page.show(reader.say)
+        page.show(reader.say.forPicture(request))
         return Outcome.Answered(page.text, picture = picture.source)
     }
 
@@ -277,7 +302,7 @@ class Assistant(
             val speaking = page.text.isEmpty()
             fun read(more: Boolean) {
                 // The second try would only say the same thing again.
-                if (speaking) reader.say.trimEnd('*', '_', ' ').let { if (it.startsWith(page.text)) page.show(it.substring(page.text.length)) }
+                if (speaking) reader.say.trimEnd('*', '_', ' ').forPicture(request).let { if (it.startsWith(page.text)) page.show(it.substring(page.text.length)) }
                 if (more) reader.picture?.let(page.draw)
             }
             write(prompt) { text ->

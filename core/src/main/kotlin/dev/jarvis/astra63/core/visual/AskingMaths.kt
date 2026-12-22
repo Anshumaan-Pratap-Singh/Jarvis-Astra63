@@ -2,15 +2,21 @@ package dev.jarvis.astra63.core.visual
 
 import kotlin.math.abs
 import kotlin.math.acos
+import kotlin.math.acosh
 import kotlin.math.asin
+import kotlin.math.asinh
+import kotlin.math.atanh
 import kotlin.math.atan
 import kotlin.math.cbrt
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.cosh
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sinh
 import kotlin.math.sqrt
@@ -90,7 +96,7 @@ internal sealed interface Maths {
                 left.printed(5) + (small(power) ?: "^${right.printed(5)}")
             }
         }
-        is Call -> if (name == "sqrt") "√" + of.printed(5) else if (name == "abs") "|${of.printed()}|" else "$name " + of.printed(3).let { if (it.startsWith("−")) "($it)" else it }
+        is Call -> if (name == "sqrt") "√" + of.printed(5) else if (name == "abs") "|${of.printed()}|" else "${books[name] ?: name} " + of.printed(3).let { if (it.startsWith("−")) "($it)" else it }
     }
 
     /** As someone says it. */
@@ -139,11 +145,21 @@ internal sealed interface Maths {
         private val spoken = mapOf(
             "sin" to "sine", "cos" to "cosine", "sqrt" to "the square root of", "cbrt" to "the cube root of", "abs" to "the size of", "tan" to "tan",
             "exp" to "e to the", "ln" to "the natural log of", "log" to "log",
+            "asin" to "arcsine", "acos" to "arccosine", "atan" to "arctan", "sec" to "sec", "cosec" to "cosec", "cot" to "cot",
+            "sinh" to "hyperbolic sine", "cosh" to "hyperbolic cosine", "tanh" to "hyperbolic tan",
+            "asinh" to "inverse hyperbolic sine", "acosh" to "inverse hyperbolic cosine", "atanh" to "inverse hyperbolic tan",
+            "sgn" to "the sign of", "floor" to "the floor of", "ceil" to "the ceiling of",
+        )
+        private val books = mapOf(
+            "asin" to "arcsin", "acos" to "arccos", "atan" to "arctan", "asinh" to "arsinh", "acosh" to "arcosh", "atanh" to "artanh",
         )
         internal val functions: Map<String, (Double) -> Double> = mapOf(
             "sin" to ::sin, "cos" to ::cos, "tan" to ::tan, "asin" to ::asin, "acos" to ::acos, "atan" to ::atan,
             "sinh" to ::sinh, "cosh" to ::cosh, "tanh" to ::tanh, "exp" to ::exp, "ln" to ::ln, "log" to ::log10,
             "sqrt" to ::sqrt, "cbrt" to ::cbrt, "abs" to { x: Double -> abs(x) },
+            "sec" to { x: Double -> 1 / cos(x) }, "cosec" to { x: Double -> 1 / sin(x) }, "cot" to { x: Double -> 1 / tan(x) },
+            "asinh" to { x: Double -> asinh(x) }, "acosh" to { x: Double -> acosh(x) }, "atanh" to { x: Double -> atanh(x) },
+            "sgn" to { x: Double -> sign(x) }, "floor" to { x: Double -> floor(x) }, "ceil" to { x: Double -> ceil(x) },
         )
 
         /** The formula that these words are, from the first to the last. Null if anything in them is not maths. */
@@ -169,16 +185,32 @@ private val phrases: List<Pair<List<String>, String>> = listOf(
     "cube root of" to "cbrt of", "the cube root of" to "cbrt of", "cube root" to "cbrt",
     "all over" to "//", "all divided by" to "//", "divided by" to "/", "over" to "/", "multiplied by" to "*", "times" to "*", "plus" to "+", "add" to "+", "minus" to "-", "negative" to "-", "take away" to "-",
     "squared" to "^ 2", "square" to "^ 2", "cubed" to "^ 3", "cube" to "^ 3",
-    "inverse sine" to "asin", "inverse sin" to "asin", "arc sine" to "asin", "arcsin" to "asin", "arcsine" to "asin",
-    "inverse cosine" to "acos", "inverse cos" to "acos", "arccos" to "acos", "inverse tan" to "atan", "inverse tangent" to "atan", "arctan" to "atan", "arc tan" to "atan",
+    "secant" to "sec", "cosecant" to "cosec", "co secant" to "cosec", "csc" to "cosec", "cotangent" to "cot", "co tangent" to "cot",
+    "signum" to "sgn", "ceiling" to "ceil",
     "sine" to "sin", "sines" to "sin", "sign" to "sin", "signs" to "sin", "signed" to "sin",
     "cosine" to "cos", "co sine" to "cos", "co sign" to "cos", "cosign" to "cos", "cause" to "cos", "coz" to "cos", "tangent" to "tan",
     "natural logarithm of" to "ln", "natural log of" to "ln", "the natural log of" to "ln", "natural log" to "ln", "logarithm of" to "log", "logarithm" to "log",
     "exponential of" to "exp", "the absolute value of" to "abs", "absolute value of" to "abs", "modulus of" to "abs", "mod" to "abs",
     "open brackets" to "(", "open bracket" to "(", "close brackets" to ")", "close bracket" to ")",
-    "ex" to "x", "eggs" to "x", "pie" to "pi", "theta" to "x", "a half" to "( 1 / 2 )", "half" to "( 1 / 2 )", "a third" to "( 1 / 3 )", "a quarter" to "( 1 / 4 )", "quarter" to "( 1 / 4 )",
+    "ex" to "x", "eggs" to "x", "axe" to "x", "ax" to "x", "ecks" to "x", "cosian" to "cos", "pie" to "pi", "theta" to "x", "a half" to "( 1 / 2 )", "half" to "( 1 / 2 )", "a third" to "( 1 / 3 )", "a quarter" to "( 1 / 4 )", "quarter" to "( 1 / 4 )",
     "two thirds" to "( 2 / 3 )", "three quarters" to "( 3 / 4 )",
 ).map { (words, tokens) -> words.split(' ') to tokens }.sortedByDescending { it.first.size }
+
+private val sines = listOf("sine", "sin", "sign", "signs", "sines", "signed", "sighing")
+private val cosines = listOf("cosine", "cos", "cosign", "co sine", "co sign", "cause", "coz", "coast")
+private val tangents = listOf("tan", "tangent", "tam")
+
+/** "Sine" and "sign" sound the same, and "arc sign" can only be the maths one. Here are all the ways to say an inverse. */
+private val inverses: List<Pair<List<String>, String>> = buildList {
+    for ((heard, name) in listOf(sines to "sin", cosines to "cos", tangents to "tan")) for (word in heard) {
+        for (before in listOf("arc", "ark", "arch", "art", "inverse", "the inverse", "inverse of", "the inverse of", "ac")) add("$before $word" to "a$name")
+        for (joined in listOf("arc", "ark", "arch")) if (' ' !in word) add("$joined$word" to "a$name")
+        for (after in listOf("inverse", "to the minus one", "to the minus 1", "to the power of minus one", "to the power of minus 1")) add("$word $after" to "a$name")
+        for (before in listOf("hyperbolic")) add("$before $word" to "${name}h")
+        for (before in listOf("inverse hyperbolic", "arc hyperbolic")) add("$before $word" to "a${name}h")
+    }
+    for ((word, name) in listOf("shine" to "sinh", "sinch" to "sinh", "cosh" to "cosh", "tanch" to "tanh", "than" to "tanh")) add(word to name)
+}.map { (words, name) -> words.split(' ') to name }.sortedByDescending { it.first.size }
 
 private val small = listOf(
     "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen",
@@ -235,13 +267,13 @@ private val names = Maths.functions.keys + setOf("pi", "^^", "of")
 private fun mathsTokens(text: String): List<String>? {
     var plain = text.lowercase()
     for ((from, to) in unicode) plain = plain.replace(from, to)
-    plain = plain.replace(Regex("""\bx(\d)\b"""), "x^$1")
+    plain = plain.replace(Regex("""\bx(\d)\b"""), "x^$1").replace(Regex("""\b(sin|cos|tan)\s*(?:\^\s*(?:\(\s*-\s*1\s*\)|-\s*1)|⁻¹)"""), "a$1")
     if (token.replace(plain, "").isNotBlank()) return null
     val words = digits(token.findAll(plain).map { it.value }.toList())
     val tokens = ArrayList<String>()
     var i = 0
     while (i < words.size) {
-        val phrase = phrases.firstOrNull { (say, _) -> i + say.size <= words.size && say.indices.all { words[i + it] == say[it] } }
+        val phrase = (inverses.asSequence() + phrases).firstOrNull { (say, _) -> i + say.size <= words.size && say.indices.all { words[i + it] == say[it] } }
         if (phrase != null) {
             tokens += phrase.second.split(' ')
             i += phrase.first.size

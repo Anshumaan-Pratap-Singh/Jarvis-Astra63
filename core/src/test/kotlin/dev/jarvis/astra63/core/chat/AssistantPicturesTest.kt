@@ -74,6 +74,18 @@ class AssistantPicturesTest {
         assertEquals(1, brain.prompts.size)
     }
 
+    @Test fun aPictureThatWasPromisedInWordsIsDrawn() {
+        val exact = ask(ScriptedBrain(says("Here is the plot of the arc tangent of x.")), "What does it do near zero, arc tangent I mean") as Outcome.Answered
+        assertEquals("Here is the plot of the arc tangent of x.", exact.text)
+        assertTrue("plot atan(x)" in exact.picture!!)
+        progress.clear(); spoken.clear()
+        val brain = ScriptedBrain(says("Sure. Here is a picture of a dragon."), says(DRAGON))
+        val drawn = ask(brain, "I love dragons") as Outcome.Answered
+        assertTrue("circle 0, 0, 2 red" in drawn.picture!!)
+        assertEquals("Sure. Here is a picture of a dragon.", drawn.text)
+        assertEquals(2, brain.prompts.size)
+    }
+
     @Test fun exactPicturesNeedNoModel() {
         val none = ScriptedBrain()
         val outcome = ask(none, "Plot x squared minus three x") as Outcome.Answered

@@ -30,7 +30,7 @@ class QuestionTest {
 
     @Test fun datedQuestionsPreferTheWeb() {
         expect(
-            Need.Recent, "tell me about levent alpurgee's new breakthroughs in number theory", "who is the current prime minister", "what's the latest iPhone", "who's the president right now",
+            Need.Recent, "tell me about andrew wiles's new breakthroughs in number theory", "who is the current prime minister", "what's the latest iPhone", "who's the president right now",
             "is the Queen's corgi still alive",
         )
         expect(
@@ -68,7 +68,7 @@ class QuestionTest {
             "who is jo@example.com" to "who is",
             "my friend Sam" to "",
             "what's the weather near me" to "what's the weather",
-            "tell me about levent alpurgee's new breakthroughs in number theory" to "levent alpurgee's new breakthroughs in number theory",
+            "tell me about andrew wiles's new breakthroughs in number theory" to "andrew wiles's new breakthroughs in number theory",
             "I live in Leeds. Tell me more about the latest iPhone." to "the latest iPhone",
             "tell me the latest news on Mars" to "the latest news on Mars",
             "give me a quick summary of the budget" to "the budget",

@@ -47,6 +47,51 @@ class AskingSamplesTest {
         )) assertNull(request, sampleChart(request))
     }
 
+    @Test fun `being told that a graph is wrong draws the right one`() {
+        val chat = listOf("Could you plot arc sign of X?" to "This function shows the sign of x.")
+        for (request in listOf("That is not the graph of arcsine x", "No, that's not the graph of arcsine x.", "That isn't the right graph of arcsine x")) {
+            assertEquals(request, "plot arcsine x", agreedPicture(request, chat))
+        }
+        assertNull(agreedPicture("That is not the graph of arcsine x", listOf("hello" to "Hi.")))
+        assertNull(agreedPicture("That is not the point of it", chat))
+    }
+
+    @Test fun `a picture gets one short sentence unless he asks for more`() {
+        val words = "Here’s arcsine x. It crosses zero at 0. Slide a to 3.5 to change it."
+        assertEquals("Here’s arcsine x.", words.forPicture("plot arcsine x"))
+        assertEquals("Here’s arcsine x.", words.forPicture("plot arcsine x and never explain it"))
+        assertEquals(words, words.forPicture("plot arcsine x and explain it"))
+        assertEquals(words, words.forPicture("show me how arcsine works"))
+        assertEquals("Slide a to 3.5", "Slide a to 3.5".forPicture("plot a sine x"))
+    }
+
+    @Test fun `draw is understood when it is misheard`() {
+        for (request in listOf("Jarvis, drew arc tangent of x", "drawer arctan of x", "Plop arctan x", "plotted arctan of x")) {
+            assertEquals(request, Wish.New, pictureWish(request))
+            assertTrue(request, "plot atan(x) from -5 to 5" in exactPicture(request)!!)
+        }
+        for (request in listOf("Drew is my cousin", "drawers are hard to fix", "Drew Barrymore films")) assertNull(request, exactPicture(request))
+    }
+
+    @Test fun `a promised picture is known`() {
+        for ((reply, wanted) in listOf(
+            "Here is the plot of the arc tangent of x." to "arc tangent of x", "Sure! Here's a graph of y = x^2, with its lowest point at zero." to "x^2",
+            "I’ve drawn a diagram of the water cycle for you." to "the water cycle", "I will generate a picture of a red car now." to "a red car",
+        )) assertTrue(reply, promisedPicture(reply)!!.endsWith(wanted))
+        for (reply in listOf(
+            "Here is the answer.", "A graph of supply and demand has two lines.", "Here are three facts about tea.", "I will remind you about the plot of the film.", "The plot of Dracula is about a count.",
+        )) assertNull(reply, promisedPicture(reply))
+    }
+
+    @Test fun `waiting for a picture asks for it again`() {
+        val chat = listOf("Jarvis, drew arc tangent of x" to "Here is the plot of the arc tangent of x.")
+        for (request in listOf("I'm waiting", "Where is it?", "I can't see it", "I don't see a graph", "nothing happened", "where's the picture")) {
+            assertEquals(request, "Jarvis, drew arc tangent of x", agreedPicture(request, chat))
+        }
+        assertEquals("draw the graph of arctan of x", agreedPicture("I'm still waiting", listOf("I want arctan" to "Here is the graph of arctan of x.")))
+        assertNull(agreedPicture("I'm waiting for the bus", chat))
+    }
+
     @Test fun `yes means the picture he asked for`() {
         val asked = "Could you draw a random histogram for me, please?"
         val offered = "I'll draw one with bars. Would you like me to generate one now?"

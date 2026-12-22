@@ -39,6 +39,12 @@ On 22 December 2026 the owner asked for every feature first and the redesign lat
 
 **Speech recognition: X-ASR 480 ms with Silero VAD, through sherpa-onnx 2.0.4.** It made the fewest errors on short British commands of the five models tested, streams, and has a permissive licence. [THIRD_PARTY.md](../THIRD_PARTY.md) records its licence chain. The library comes from the project's GitHub release, because it is not on Maven Central, and the build checks its SHA-256. Versions before 2.0.0 contained GPL code from eSpeak NG.
 
+**A second hearing: Parakeet Unified 0.6B, optional** (663 MB, NVIDIA Open Model License, through sherpa-onnx). X-ASR writes words while the owner speaks. When he stops, Parakeet hears the whole sentence again, and its words are the ones that count, unless many are missing. On 60 recordings of women from the Midlands (OpenSLR 83), X-ASR got 8.5% of 840 words wrong and Parakeet Unified 3.5%. On 60 synthetic clips of requests to Jarvis it was 6.6% and 4.5%, and with noise 9.4% and 5.5%. Parakeet TDT v3 made fewer mistakes on the synthetic clips (3.1%) and more on the real people (4.3%). It also knows 24 other languages, which a mumble could turn into. It took 0.06 s of work for each second of speech on a server with three Arm cores. Its time on the owner's phone is in the speed report and not measured yet.
+
+**Maths words have a glossary.** No recogniser wrote "arcsine" or "arctan" correctly for synthetic voices, and "sine" and "sign" sound the same. `Glossary` puts such words right only where the words around them leave no doubt.
+
+**A reply never acts by itself.** Models write "I've set an alarm" when nothing has happened. The app draws a promised picture, because that is harmless. For anything else it says that it hasn't happened and asks, and only the owner's yes carries it out, because web pages can shape a reply.
+
 **Voice: superseded in v0.4.0.** The first version spoke with the phone’s own offline voice, a whole sentence at a time.
 
 **Listening pauses while Jarvis thinks or speaks.** Echo cancelling is unproven on this phone, so this is the brief's fallback. Tapping **Stop** interrupts. The microphone starts off, and the choice is remembered.

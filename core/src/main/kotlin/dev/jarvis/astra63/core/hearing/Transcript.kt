@@ -31,6 +31,7 @@ object Transcript {
             .trimStart(' ', ',', '.', '?', '!', '-')
             .trimEnd()
         if (text.length > 4 && text.none { it.isLowerCase() }) text = text.lowercase(Locale.UK)
+        text = Glossary.fix(text)
         text = collapseRepeats(text.split(' ').filter { it.isNotEmpty() }).joinToString(" ")
         return text.replace(lonelyI, "I").replace(sentenceStart) { it.groupValues[1] + it.groupValues[2].uppercase(Locale.UK) }
     }
