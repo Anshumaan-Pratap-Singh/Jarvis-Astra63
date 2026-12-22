@@ -13,6 +13,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Progress
+import dev.jarvis.astra63.core.visual.Picture
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,8 @@ internal data class ChatState(
     /** The request being answered. */
     val request: String? = null,
     val partial: String = "",
+    /** The picture so far, while Jarvis draws one. Finished pictures are in [ChatEntry.picture]. */
+    val picture: Picture? = null,
     /** How many characters of the newest reply have been spoken, or null when Jarvis isn't reading it aloud. */
     val spoken: Int? = null,
     val slow: Boolean = false,
@@ -145,7 +148,12 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun send(text: String) {
         val request = text.trim()
         if (request.isEmpty() || current.value.busy) return
-        current.update { it.copy(request = request, partial = "", slow = false, busy = true, spoken = if (it.speaks) 0 else null, notice = null, outcome = null, rings = null) }
+        current.update {
+            it.copy(
+                request = request, partial = "", picture = null, slow = false, busy = true, spoken = if (it.speaks) 0 else null,
+                notice = null, outcome = null, rings = null,
+            )
+        }
         viewModelScope.launch {
             try {
                 val lastAlert = withContext(Dispatchers.IO) { newestAlert()?.id ?: 0 }
@@ -153,10 +161,12 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val id = maxOf(System.currentTimeMillis(), (parts.history.entries.value.lastOrNull()?.id ?: 0) + 1)
                 val forgotten = parts.history.timesForgotten
                 val model = current.value.chosen?.name
-                val outcome = parts.assistant.answer(id, request, exchanges(), current.value.speaks) { progress ->
+                val showing = parts.history.entries.value.lastOrNull()?.picture
+                val outcome = parts.assistant.answer(id, request, exchanges(), current.value.speaks, showing) { progress ->
                     when (progress) {
                         Progress.Slow -> current.update { it.copy(slow = true) }
                         is Progress.Partial -> current.update { it.copy(partial = progress.text, slow = false) }
+                        is Progress.Drawing -> current.update { it.copy(picture = progress.picture, slow = false) }
                         is Progress.Spoken -> current.update { it.copy(spoken = progress.characters) }
                         is Progress.Finished -> add(id, request, progress.outcome, model, parts.history.timesForgotten > forgotten, lastAlert)
                         Progress.VoiceFailed -> current.update {
@@ -165,10 +175,10 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 save()
-                // The model has not read what an action added, so let it catch up in the background.
-                if (outcome !is Outcome.Answered) viewModelScope.launch { readAhead() }
+                // The model has not read what an action or a picture added, so let it catch up in the background.
+                if (outcome !is Outcome.Answered || outcome.picture != null) viewModelScope.launch { readAhead() }
             } finally {
-                current.update { it.copy(request = null, partial = "", slow = false, busy = false, spoken = null) }
+                current.update { it.copy(request = null, partial = "", picture = null, slow = false, busy = false, spoken = null) }
             }
         }
     }
@@ -182,12 +192,14 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             ChatEntry(
                 id, request, outcome.text, model.takeIf { answered != null }, System.currentTimeMillis(),
                 answered?.sources.orEmpty(), usable = answered != null || outcome is Outcome.Succeeded,
+                // If he stops Jarvis half-way, what was drawn stays.
+                picture = answered?.picture ?: current.value.picture?.source,
             )
         }
         parts.history.add(entry)
         current.update {
             it.copy(
-                entries = parts.history.entries.value, request = null, partial = "", slow = false,
+                entries = parts.history.entries.value, request = null, partial = "", picture = null, slow = false,
                 notice = if (forgot) outcome.text else it.notice,
                 outcome = outcome, rings = newestAlert()?.takeIf { alert -> outcome is Outcome.Succeeded && alert.id > lastAlert }?.dueMs,
             )

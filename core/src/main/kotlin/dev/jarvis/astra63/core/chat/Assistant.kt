@@ -8,6 +8,19 @@ import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.Voice
+import dev.jarvis.astra63.core.knowledge.asReference
+import dev.jarvis.astra63.core.memory.toldToOwner
+import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.core.visual.PictureReader
+import dev.jarvis.astra63.core.visual.Wish
+import dev.jarvis.astra63.core.visual.again
+import dev.jarvis.astra63.core.visual.drawsTheSame
+import dev.jarvis.astra63.core.visual.exactChange
+import dev.jarvis.astra63.core.visual.exactPicture
+import dev.jarvis.astra63.core.visual.needsFacts
+import dev.jarvis.astra63.core.visual.picturePrompt
+import dev.jarvis.astra63.core.visual.pictureReader
+import dev.jarvis.astra63.core.visual.pictureWish
 import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -48,6 +61,9 @@ sealed interface Progress {
     data object Slow : Progress
     data class Partial(val text: String) : Progress
 
+    /** The picture so far. A new one arrives each time the model finishes a line of it. */
+    data class Drawing(val picture: Picture) : Progress
+
     /** The voice has reached this many characters of the reply. Can come before or after [Finished], on any thread. */
     data class Spoken(val characters: Int) : Progress
 
@@ -79,6 +95,7 @@ class Assistant(
     private val knowledge: Knowledge? = null,
     private val today: () -> String,
     private val limits: Limits = Limits(),
+    private val reader: () -> PictureReader = ::pictureReader,
     // A stuck native call holds its thread, so use a pool with threads to spare.
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : AutoCloseable {
@@ -94,11 +111,13 @@ class Assistant(
     /** Lets the model read the conversation before the next request arrives. */
     suspend fun prepare(history: List<Exchange>) = brain.prepare(systemText(today(), profile()), recent(history))
 
+    /** @param showing The source of the picture in the latest reply, which this request may want to change. */
     suspend fun answer(
         id: Long,
         request: String,
         history: List<Exchange>,
         speak: Boolean,
+        showing: String? = null,
         onProgress: (Progress) -> Unit,
     ): Outcome = supervisorScope {
         val words = Channel<String>(Channel.UNLIMITED)
@@ -113,7 +132,8 @@ class Assistant(
             if (visible.isEmpty()) onProgress(Progress.Slow)
         }
         val speech = if (speak && voice != null) async { voice.speaks(words.receiveAsFlow()) { onProgress(Progress.Spoken(it)) } } else null
-        val work = async { decide(id, request, history, ::show) }
+        val page = Page(::show, { visible }) { onProgress(Progress.Drawing(it)) }
+        val work = async { decide(id, request, history, showing, page) }
         current = listOfNotNull(work, speech)
 
         val outcome = try {
@@ -163,12 +183,12 @@ class Assistant(
         false
     }
 
-    private suspend fun decide(
-        id: Long,
-        request: String,
-        history: List<Exchange>,
-        show: (String) -> Unit,
-    ): Outcome {
+    /** Where a reply appears. [text] is what it says so far. */
+    private class Page(val show: (String) -> Unit, private val visible: () -> CharSequence, val draw: (Picture) -> Unit) {
+        val text get() = visible().toString()
+    }
+
+    private suspend fun decide(id: Long, request: String, history: List<Exchange>, showing: String?, page: Page): Outcome {
         memory?.let { store ->
             try {
                 within(limits.commandMs) { store.command(request) }?.let { return it }
@@ -180,23 +200,102 @@ class Assistant(
         }
         actions?.let { phone -> within(limits.commandMs) { phone.handle(request) }?.let { return it } }
 
-        val (profile, memories, passages) = coroutineScope {
-            val profile = async { profile() }
-            val memories = async { recall(request) }
-            val passages = async { knowledge?.let { within(limits.lookUpMs) { it.lookUp(request) } }.orEmpty() }
-            Triple(profile.await(), memories.await(), passages.await())
+        val wish = pictureWish(request, showing)
+        if (wish != null) {
+            // What is said exactly needs no model, so it works even before one is chosen.
+            val exact = if (wish == Wish.Change) exactChange(request, showing.orEmpty()) else exactPicture(request)
+            exact?.let { drawExactly(it, page) }?.let { return it }
         }
-        val prompt = Prompt(id, systemText(today(), profile), recent(history), messageText(request, memories, passages))
-        within(limits.loadMs) { brain.awaitReady() }
         try {
-            return think(prompt, passages, show)
+            return if (wish == null) reply(id, request, history, page) else draw(id, request, wish, history, showing, page)
         } finally {
             // What the owner said is worth learning even when the reply fails.
             memory?.let { store -> background.launch { ignoringFailure { store.learn(request) } } }
         }
     }
 
-    private suspend fun think(prompt: Prompt, passages: List<Passage>, show: (String) -> Unit): Outcome {
+    private suspend fun reply(id: Long, request: String, history: List<Exchange>, page: Page, couldNotDraw: Boolean = false): Outcome {
+        val (profile, memories, passages) = coroutineScope {
+            val profile = async { profile() }
+            val memories = async { recall(request) }
+            val passages = async { knowledge?.let { within(limits.lookUpMs) { it.lookUp(request) } }.orEmpty() }
+            Triple(profile.await(), memories.await(), passages.await())
+        }
+        val asked = if (couldNotDraw) "$request\n(There is no picture this time, so answer in words.)" else request
+        val prompt = Prompt(id, systemText(today(), profile), recent(history), messageText(asked, memories, passages))
+        within(limits.loadMs) { brain.awaitReady() }
+        val before = page.text.length
+        write(prompt) { text ->
+            // Leading blank space would show as an empty reply.
+            val visible = if (page.text.length == before) text.trimStart() else text
+            if (visible.isNotEmpty()) page.show(visible)
+        }
+        if (page.text.drop(before).isBlank()) throw PartFailure("I couldn’t come up with an answer. Try asking again.")
+        return Outcome.Answered(page.text, passages.map { it.source })
+    }
+
+    // ---- Pictures ----
+
+    private fun drawExactly(source: String, page: Page): Outcome? {
+        val reader = reader()
+        reader.add(source)
+        reader.finish()
+        val picture = reader.picture?.takeIf { reader.problems.isEmpty() } ?: return null
+        page.draw(picture)
+        page.show(reader.say)
+        return Outcome.Answered(page.text, picture = picture.source)
+    }
+
+    private suspend fun draw(id: Long, request: String, wish: Wish, history: List<Exchange>, showing: String?, page: Page): Outcome {
+        val change = showing.takeIf { wish == Wish.Change }
+        val (memories, passages) = coroutineScope {
+            val memories = async { if (change == null) recall(request).take(3) else emptyList() }
+            val passages = async {
+                if (change != null || !needsFacts(request)) emptyList()
+                else ignoringFailure { knowledge?.let { within(limits.lookUpMs) { it.lookUp(request) } } }.orEmpty().take(1).map { it.copy(text = it.text.take(800)) }
+            }
+            memories.await() to passages.await()
+        }
+        val notes = memories.map { "- ${toldToOwner(it.text)}" } + listOfNotNull(passages.takeIf { it.isNotEmpty() }?.asReference())
+        within(limits.loadMs) { brain.awaitReady() }
+
+        var prompt = picturePrompt(id, request, history.lastOrNull().takeIf { wish != Wish.New }, change, notes.joinToString("\n"))
+        repeat(2) {
+            val reader = reader()
+            val reply = StringBuilder()
+            val speaking = page.text.isEmpty()
+            fun read(more: Boolean) {
+                // The second try would only say the same thing again.
+                if (speaking) reader.say.trimEnd('*', '_', ' ').let { if (it.startsWith(page.text)) page.show(it.substring(page.text.length)) }
+                if (more) reader.picture?.let(page.draw)
+            }
+            write(prompt) { text ->
+                reply.append(text)
+                if (reader.add(text)) read('\n' in text)
+            }
+            reader.finish()
+            read(true)
+            val picture = reader.picture
+            if (picture != null && (change == null || !drawsTheSame(picture.source, change))) {
+                if (page.text.isBlank()) page.show(if (picture.title.isBlank()) "Here it is." else "Here it is: ${picture.title.trimEnd('.')}.")
+                return Outcome.Answered(page.text, passages.map { it.source }, picture.source)
+            }
+            prompt = prompt.again(reply.toString(), if (picture == null) reader.problems else listOf("Nothing changed. Make the change that was asked for."))
+        }
+        if (change != null) {
+            page.show(if (page.text.isBlank()) "I couldn’t work out that change, so the picture is as it was." else "\n\nThe picture didn’t change, though. Try saying it another way.")
+            return Outcome.Answered(page.text, picture = change)
+        }
+        if (page.text.isNotBlank()) {
+            page.show("\n\nI couldn’t draw it, though.")
+            return Outcome.Answered(page.text, passages.map { it.source })
+        }
+        page.show("I couldn’t draw that, so here it is in words. ")
+        return reply(id, request, history, page, couldNotDraw = true)
+    }
+
+    /** Hands over each piece that the model writes. Throws when it fails or goes quiet. */
+    private suspend fun write(prompt: Prompt, take: (String) -> Unit) {
         val pieces = Channel<String>(Channel.UNLIMITED)
         val writing = background.launch {
             try {
@@ -206,19 +305,16 @@ class Assistant(
                 pieces.close(failure)
             }
         }
-        val reply = StringBuilder()
+        var started = false
         try {
             val finished = withTimeoutOrNull(limits.replyMs) {
                 while (true) {
-                    val patience = if (reply.isEmpty()) limits.firstWordMs else limits.betweenWordsMs
+                    val patience = if (started) limits.betweenWordsMs else limits.firstWordMs
                     val piece = withTimeoutOrNull(patience) { pieces.receiveCatching() } ?: throw TimeoutException()
                     piece.exceptionOrNull()?.let { throw it.asPartFailure() }
                     val text = piece.getOrNull() ?: break
-                    // Leading blank space would show as an empty reply.
-                    val visible = if (reply.isEmpty()) text.trimStart() else text
-                    if (visible.isEmpty()) continue
-                    reply.append(visible)
-                    show(visible)
+                    if (text.isNotBlank()) started = true
+                    take(text)
                 }
                 true
             }
@@ -226,8 +322,6 @@ class Assistant(
         } finally {
             writing.cancel()
         }
-        if (reply.isBlank()) throw PartFailure("I couldn’t come up with an answer. Try asking again.")
-        return Outcome.Answered(reply.toString(), passages.map { it.source })
     }
 
     private suspend fun profile(): String =

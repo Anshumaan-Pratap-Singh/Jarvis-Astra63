@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.em
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.visual.Moment
 import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.look.Ask
 import dev.jarvis.astra63.look.Divide
 import dev.jarvis.astra63.look.Drawn
@@ -164,7 +165,11 @@ internal fun ChatRoute(
         stopAlerts = chat::stopAlerts, snoozeAlerts = chat::snoozeAlerts, dismissMissed = chat::dismissMissed,
         openModels = openModels, openMemories = openMemories, openSettings = openSettings,
     )
-    ChatScreen(state, calls, chat::loudness)
+    // Each picture is read once, however often the screen changes.
+    val pictures = remember { HashMap<String, Picture?>() }
+    val pictureOf: (ChatEntry) -> Picture? = { entry -> entry.picture?.let { pictures.getOrPut(it) { readPicture(it) } } }
+    val newest = if (state.request != null) state.picture else state.entries.lastOrNull()?.let(pictureOf)
+    ChatScreen(state, calls, chat::loudness, newest, pictureOf)
 }
 
 /**

@@ -12,8 +12,12 @@ import kotlinx.coroutines.flow.Flow
 sealed interface Outcome {
     val text: String
 
-    /** The language model or a knowledge source answered. */
-    data class Answered(override val text: String, val sources: List<Source> = emptyList()) : Outcome
+    /**
+     * The language model or a knowledge source answered.
+     *
+     * @property picture What Jarvis drew, in the picture language, or null.
+     */
+    data class Answered(override val text: String, val sources: List<Source> = emptyList(), val picture: String? = null) : Outcome
 
     /** Android confirmed that an action happened. */
     data class Succeeded(override val text: String) : Outcome

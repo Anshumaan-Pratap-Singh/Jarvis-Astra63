@@ -23,4 +23,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Jarvis-Astra63"
-include(":app", ":core", ":testvoice")
+include(":app", ":core", ":testvoice", ":measure")

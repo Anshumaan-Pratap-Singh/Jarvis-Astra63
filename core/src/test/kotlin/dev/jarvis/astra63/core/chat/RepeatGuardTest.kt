@@ -1,4 +1,4 @@
-package dev.jarvis.astra63.chat
+package dev.jarvis.astra63.core.chat
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
