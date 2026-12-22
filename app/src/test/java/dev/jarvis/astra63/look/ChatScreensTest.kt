@@ -33,7 +33,7 @@ class ChatScreensTest : LookTest() {
         textScale: Float = 1f, afterMs: Long = 1_200, still: Boolean = false, dark: Boolean = true,
     ) = both(name, textScale, afterMs, still, dark) {
         ChatScreen(
-            state, ChatCalls(), { loudness }, picture, { null }, { it, modifier, _ -> StandIn(it, modifier) }, over, typing,
+            state, ChatCalls(), { loudness }, picture, { null }, { it, modifier, _, drawing -> StandIn(it, modifier, drawing) }, over, typing,
         )
     }
 
@@ -99,7 +99,7 @@ class ChatScreensTest : LookTest() {
 
     @Test fun earlier() {
         both("earlier-now") {
-            ChatScreen(ready.copy(entries = Examples.history), ChatCalls(), { 0.1f }, null, { if (it.id == 199L) Cubic else null }, { it, modifier, _ -> StandIn(it, modifier) })
+            ChatScreen(ready.copy(entries = Examples.history), ChatCalls(), { 0.1f }, null, { if (it.id == 199L) Cubic else null }, { it, modifier, _, drawing -> StandIn(it, modifier, drawing) })
         }
         drag(260f)
         save("earlier-halfway")

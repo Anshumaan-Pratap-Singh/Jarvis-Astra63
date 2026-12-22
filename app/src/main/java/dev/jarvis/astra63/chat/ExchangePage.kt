@@ -380,7 +380,7 @@ private fun Earlier(entry: ChatEntry, day: String?, picture: Picture?, draw: Dra
                 }
             }
         }
-        if (picture != null) draw(picture, Modifier.fillMaxWidth().padding(top = 12.dp), false)
+        if (picture != null) draw(picture, Modifier.fillMaxWidth().padding(top = 12.dp), false, Modifier)
         Column(Modifier.fillMaxWidth().padding(horizontal = Look.edge)) {
             Origin(entry, Modifier.padding(top = 10.dp))
             Divide(Modifier.padding(top = 22.dp, bottom = 14.dp))
@@ -406,12 +406,15 @@ private fun PictureSlot(picture: Picture, writing: Boolean, draw: DrawPicture, p
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(280, 300)) }
     DisposableEffect(Unit) { onDispose { page.pictureWidth = 0 } }
-    Box(
-        modifier.fillMaxWidth().onPlaced {
-            val at = it.positionInRoot()
-            page.pictureLeft = at.x
-            page.pictureTop = at.y
-            page.pictureWidth = it.size.width
-        }.graphicsLayer { alpha = appear.value }
-    ) { draw(picture, Modifier.fillMaxWidth(), writing) }
+    Box(modifier.fillMaxWidth().graphicsLayer { alpha = appear.value }) {
+        draw(
+            picture, Modifier.fillMaxWidth(), writing,
+            Modifier.onPlaced {
+                val at = it.positionInRoot()
+                page.pictureLeft = at.x
+                page.pictureTop = at.y
+                page.pictureWidth = it.size.width
+            },
+        )
+    }
 }

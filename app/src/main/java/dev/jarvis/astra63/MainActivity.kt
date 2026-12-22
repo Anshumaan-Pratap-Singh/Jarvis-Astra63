@@ -121,8 +121,8 @@ private fun Pages(path: List<Screen>, canLeave: Boolean, back: () -> Unit, conte
         transitionSpec = {
             val way = if (targetState.depth > initialState.depth) 1 else -1
             ContentTransform(
-                slideInHorizontally(tween(320, easing = Look.easeOut)) { way * it / if (way > 0) 4 else 8 } + fadeIn(tween(200)),
-                slideOutHorizontally(tween(320, easing = Look.easeOut)) { -way * it / if (way > 0) 8 else 4 } + fadeOut(tween(140)),
+                slideInHorizontally(tween(280, easing = Look.easeOut)) { way * it / if (way > 0) 4 else 8 } + fadeIn(tween(200)),
+                slideOutHorizontally(tween(280, easing = Look.easeOut)) { -way * it / if (way > 0) 8 else 4 } + fadeOut(tween(140)),
                 targetContentZIndex = targetState.depth.toFloat(), sizeTransform = null,
             )
         },

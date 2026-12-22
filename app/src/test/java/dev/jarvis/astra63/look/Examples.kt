@@ -115,10 +115,10 @@ internal object Cubic : Picture {
 
 /** Stands in for the view that draws pictures. */
 @Composable
-internal fun StandIn(picture: Picture, modifier: Modifier) {
+internal fun StandIn(picture: Picture, modifier: Modifier, drawing: Modifier) {
     val line = Look.line
     Box(
-        modifier.fillMaxWidth().height(picture.height(393f).dp).drawBehind {
+        modifier.then(drawing).fillMaxWidth().height(picture.height(393f).dp).drawBehind {
             val marks = picture.frame(Moment(size.width / density, size.height / density) { text, size, _ -> text.length * size * 0.55f }).marks
             for (mark in marks) when (mark) {
                 is Stroke -> {

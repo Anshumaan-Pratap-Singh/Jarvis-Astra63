@@ -128,10 +128,13 @@ internal class ChatCalls(
 /** What lies over the main screen. */
 internal enum class Over { Models, Menu, Clear }
 
-/** Draws a picture that Jarvis made. A parameter, so that tests can stand something in for it. */
-internal typealias DrawPicture = @Composable (picture: Picture, modifier: Modifier, writing: Boolean) -> Unit
+/**
+ * Draws a picture that Jarvis made. A parameter, so that tests can stand something in for it. The last modifier is for
+ * the drawing alone, without any words or sliders around it, because the line has to know where that is.
+ */
+internal typealias DrawPicture = @Composable (picture: Picture, modifier: Modifier, writing: Boolean, drawing: Modifier) -> Unit
 
-private val drawPicture: DrawPicture = { picture, modifier, writing -> PictureView(picture, modifier, writing) }
+private val drawPicture: DrawPicture = { picture, modifier, writing, _ -> PictureView(picture, modifier, writing) }
 
 /** Connects the main screen to the phone. */
 @Composable
@@ -250,9 +253,10 @@ internal fun ChatScreen(
                             ) {
                                 // The picture has the other side to itself, and the line has gone into it.
                                 if (shown != null) {
+                                    val room = maxWidth - Look.edge * 2
                                     val scroll = rememberScrollState()
                                     Box(Modifier.fillMaxSize().underEdge { scroll.value.toFloat() }.verticalScroll(scroll)) {
-                                        NowWords(now, page, calls, maxWidth - Look.edge * 2, Modifier)
+                                        NowWords(now, page, calls, room, Modifier)
                                     }
                                 }
                             }
