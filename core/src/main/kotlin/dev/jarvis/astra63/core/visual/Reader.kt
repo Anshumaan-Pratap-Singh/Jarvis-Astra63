@@ -175,7 +175,7 @@ private class StreamReader : PictureReader {
         return changed
     }
 
-    private fun isArrow(text: String) = text[0] in "\"“" && tokens(text).any { it.sign("->") }
+    private fun isArrow(text: String) = tokens(text).let { all -> all.any { it.sign("->") } && (all[0].kind == Kind.Word || all[0].kind == Kind.Quote) }
 
     private fun bodyless(text: String): Boolean {
         var rest = text

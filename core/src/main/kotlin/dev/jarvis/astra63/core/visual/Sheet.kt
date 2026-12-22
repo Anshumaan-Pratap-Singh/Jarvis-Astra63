@@ -49,8 +49,12 @@ internal class Track(val part: Int, item: Int, val area: Rect, val at: (x: Float
     val id = part * 100 + item
 }
 
-/** Collects the marks of one frame. */
-internal class Sheet(val width: Float, val type: Lettering, val slots: DoubleArray, val values: Map<String, Double>) {
+/**
+ * Collects the marks of one frame.
+ *
+ * @property bleed How far lines may go beyond both sides, to the edge of the screen.
+ */
+internal class Sheet(val width: Float, val bleed: Float, val type: Lettering, val slots: DoubleArray, val values: Map<String, Double>) {
     val marks = ArrayList<Mark>()
     val spots = ArrayList<Spot>()
     val tracks = ArrayList<Track>()
@@ -110,8 +114,15 @@ internal class Sheet(val width: Float, val type: Lettering, val slots: DoubleArr
     fun touch(x: Float, y: Float, down: Boolean): Map<String, Double> {
         if (!x.isFinite() || !y.isFinite()) return emptyMap()
         // A finger that is already following a curve keeps it, wherever it goes.
-        if (!down) tracks.firstOrNull { it.id == trace }?.let { return trace(it, x) }
+        if (!down) tracks.firstOrNull { it.id == trace }?.let { return changed(trace(it, x)) }
 
+        return changed(under(x, y, down))
+    }
+
+    /** Nothing at all when everything would stay as it is. */
+    private fun changed(to: Map<String, Double>) = if (to.all { (name, value) -> values[name] == value }) emptyMap() else to
+
+    private fun under(x: Float, y: Float, down: Boolean): Map<String, Double> {
         val spot = spots.minByOrNull { it.away(x, y) }?.takeIf { it.away(x, y) <= REACH }
         val track = tracks.filter { it.area.grown(8f).holds(x, y) }.nearest(x, y)
         val gap = track?.lift?.invoke(x)?.let { abs(it - y) } ?: Float.MAX_VALUE

@@ -50,7 +50,7 @@ internal class Bars(part: Int, data: List<Datum>, loop: Turns?, unit: String, in
         if (counted) return true
         val slot = width / first.size
         return first.size <= 14 && first.all { bar ->
-            type.width(figure(bar.value), NORMAL, true) <= slot - 2 && type.wrap(bar.label, SMALL + 1, false, slot - 6, 2).let { lines -> lines.none { it.endsWith("-") && it !in bar.label || it.endsWith("…") } }
+            type.width(figure(bar.value), NORMAL, true) <= slot - 2 && type.wrap(bar.label, SMALL + 1, false, slot - 6, 2).let { lines -> lines.none { type.isBroken(it, bar.label) } }
         }
     }
 
@@ -86,7 +86,7 @@ internal class Bars(part: Int, data: List<Datum>, loop: Turns?, unit: String, in
         val wide = if (counted) maxOf(1f, slot - (slot * 0.2f).coerceIn(1f, 6f)) else minOf(slot * 0.68f, 64f)
         val showAll = bars.all { type.width(figure(it.value), NORMAL, true) <= slot - 2 }
         val best = bars.indices.maxByOrNull { bars[it].value.let { value -> if (value.isFinite()) value else Double.NEGATIVE_INFINITY } }
-        sheet.add(Stroke(part, Ink.Line, floatArrayOf(0f, nought, sheet.width, nought), 1.6f, alpha = 0.45f))
+        sheet.add(Stroke(part, Ink.Line, floatArrayOf(-sheet.bleed, nought, sheet.width + sheet.bleed, nought), 1.6f, alpha = 0.45f))
         var last = -100f
         bars.forEachIndexed { i, bar ->
             val x = slot * (i + 0.5f)
@@ -175,7 +175,7 @@ internal class Trend(part: Int, data: List<Datum>, loop: Turns?, unit: String, i
         val spread = years.all { it != null } && years.zipWithNext().all { (a, b) -> b!! > a!! }
         val last = points.size - 1
         val from = left + 8
-        val to = sheet.width - 12
+        val to = sheet.width - 8
         fun x(i: Int) = when {
             last == 0 -> (from + to) / 2
             spread -> from + (to - from) * ((years[i]!! - years[0]!!) / (years[last]!! - years[0]!!)).toFloat()
@@ -183,7 +183,7 @@ internal class Trend(part: Int, data: List<Datum>, loop: Turns?, unit: String, i
         }
         fun y(value: Double) = (area0.bottom - (value - low) / (high - low) * area0.height).toFloat()
         for (mark in marks) {
-            sheet.add(Stroke(part, Ink.Line, floatArrayOf(left, y(mark), sheet.width, y(mark)), if (mark == 0.0) 1.6f else 1.2f, alpha = if (mark == 0.0) 0.45f else 0.14f))
+            sheet.add(Stroke(part, Ink.Line, floatArrayOf(left, y(mark), sheet.width + sheet.bleed, y(mark)), if (mark == 0.0) 1.6f else 1.2f, alpha = if (mark == 0.0) 0.45f else 0.14f))
             sheet.words(part, Ink.Quiet, left - 12, y(mark), written(mark, places), SMALL, align = 1)
         }
         val run = ArrayList<Float>()
@@ -208,8 +208,10 @@ internal class Trend(part: Int, data: List<Datum>, loop: Turns?, unit: String, i
                     sheet.disc(part, ink ?: Ink.Line, x(i), y(point.value), 8f)
                     val text = figure(point.value)
                     val w = type.width(text, NORMAL, true) / 2
-                    val below = i > 0 && points[i - 1].value > point.value && y(point.value) + head < area0.bottom - 4
-                    sheet.words(part, Ink.Line, x(i).coerceIn(w, sheet.width - w), if (below && !chosen) y(point.value) + head - 2 else y(point.value) - head + 6, text, NORMAL, bold = true)
+                    // On the side where the line does not go.
+                    val around = listOfNotNull(points.getOrNull(i - 1)?.value, points.getOrNull(i + 1)?.value).filter { it.isFinite() }
+                    val below = around.isNotEmpty() && around.average() > point.value && y(point.value) + head < area0.bottom + 6
+                    sheet.words(part, Ink.Line, x(i).coerceIn(w, sheet.width - w), if (below) y(point.value) + head - 4 else y(point.value) - head + 6, text, NORMAL, bold = true)
                 } else if (points.size <= 16) sheet.disc(part, ink ?: Ink.Line, x(i), y(point.value), 5f, alpha = if (quiet) 0.45f else 1f)
                 if (chosen) sheet.readout = spoken(point) + "."
             }
@@ -244,11 +246,27 @@ internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<Do
 
     private fun percent(share: Double) = (share * 100).let { if (it > 0 && it < 1) "under 1%" else written(it, 0) + "%" }
 
-    private fun radius(width: Float, type: Lettering) = (width * if (type.scale > 1.5) 0.16f else if (type.scale > 1.15) 0.185f else 0.21f).coerceAtMost(120f)
+    private fun radius(width: Float, type: Lettering) = (width * if (type.scale > 1.15) 0.185f else 0.21f).coerceAtMost(120f)
+
+    /** Whether every name fits beside the ring. If not, the names go under it. */
+    private fun fits(width: Float, type: Lettering): Boolean {
+        val room = width / 2 - radius(width, type) - 17
+        return slices(start).all { slice -> type.wrap(slice.label, NORMAL, true, room, 2).none { type.isBroken(it, slice.label) } && type.width(figure(slice.value), NORMAL) <= room }
+    }
+
+    private class Listed(val name: List<String>, val amount: String, val high: Float)
+
+    private fun list(slices: List<Slice>, width: Float, type: Lettering): List<Listed> {
+        val amounts = slices.map { amount(it).let { text -> if (type.width(text, NORMAL) < width * 0.5f) text else figure(it.value) } }
+        val room = width - 30 - amounts.maxOf { type.width(it, NORMAL) } - 12
+        return slices.mapIndexed { i, slice -> type.wrap(slice.label, NORMAL, true, maxOf(60f, room), 3).let { Listed(it, amounts[i], it.size * type.high(NORMAL) + 10) } }
+    }
 
     override fun height(width: Float, type: Lettering): Float {
-        val radius = radius(width, type)
         val slices = slices(start)
+        if (slices.isEmpty()) return 40f
+        if (!fits(width, type)) return 2 * width * 0.27f + 24 + list(slices, width, type).sumOf { it.high.toDouble() }.toFloat()
+        val radius = radius(width, type)
         val room = width / 2 - radius - 17
         // Every label needs room beside its slice, and those on one side need room above each other.
         val sides = floatArrayOf(0f, 0f)
@@ -270,10 +288,11 @@ internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<Do
         val slices = slices(sheet.slots)
         if (slices.isEmpty()) return
         val type = sheet.type
-        val radius = minOf(radius(sheet.width, type), height / 2 - 4)
+        val beside = fits(sheet.width, type)
+        val radius = if (beside) minOf(radius(sheet.width, type), height / 2 - 4) else sheet.width * 0.27f
         val hole = radius * 0.6f
         val x = sheet.width / 2
-        val y = top + height / 2
+        val y = if (beside) top + height / 2 else top + radius + 4
         val given = slices.any { it.ink != null }
         var from = PI / 2
 
@@ -301,7 +320,7 @@ internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<Do
             if (chosen) sheet.readout = "${slice.label}: ${if (unit == "%") figure(slice.value) else "${figure(slice.value)}, ${percent(slice.share)} of it"}."
             from = to
         }
-        for (right in listOf(true, false)) {
+        if (!beside) under(sheet, slices, y + radius + 20, given) else for (right in listOf(true, false)) {
             val side = labels.filter { (cos(it.angle) >= 0) == right }.sortedBy { it.y }
             settle(side.map { it.high }, side.map { it.y }, top, top + height, 6f).forEachIndexed { i, at -> side[i].y = at }
             for (label in side) {
@@ -318,6 +337,21 @@ internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<Do
             }
         }
         middle(sheet, slices, x, y, hole)
+    }
+
+    private fun under(sheet: Sheet, slices: List<Slice>, top: Float, given: Boolean) {
+        val type = sheet.type
+        var y = top
+        list(slices, sheet.width, type).forEachIndexed { i, row ->
+            val slice = slices[i]
+            val strong = sheet.strength(part, slice.item)
+            val first = y + 5 + type.high(NORMAL) / 2
+            sheet.disc(part, slice.ink ?: Ink.Line, 9f, first, 8f, alpha = (if (given) 1f else TINTS[minOf(i, TINTS.size - 1)]) * strong)
+            sheet.lines(part, Ink.Line, 30f, y + row.high / 2, row.name, NORMAL, align = -1, bold = true, alpha = strong)
+            sheet.words(part, Ink.Quiet, sheet.width, first, row.amount, NORMAL, align = 1, alpha = strong)
+            sheet.spot(part, slice.item, Rect(0f, y, sheet.width, y + row.high))
+            y += row.high
+        }
     }
 
     private fun amount(slice: Slice) = when {

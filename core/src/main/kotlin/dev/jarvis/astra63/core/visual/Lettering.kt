@@ -55,6 +55,9 @@ internal class Lettering(val scale: Float, private val measure: (text: String, s
         return lines
     }
 
+    /** Whether [line], cut from [text], ends in the middle of a word. */
+    fun isBroken(line: String, text: String) = line.endsWith("…") && line !in text || line.endsWith("-") && line !in text
+
     fun shorten(text: String, size: Float, bold: Boolean, room: Float): String {
         if (width(text, size, bold) <= room) return text
         var low = 0
@@ -73,7 +76,6 @@ internal class Lettering(val scale: Float, private val measure: (text: String, s
             var all = 0
             for (c in text) all += when {
                 c.code in 32..126 -> WIDTHS[c.code - 32]
-                c == '\u2009' -> 20
                 c.isLowSurrogate() -> 0
                 c.isHighSurrogate() || c.code > 0x2e80 -> 100
                 else -> 60

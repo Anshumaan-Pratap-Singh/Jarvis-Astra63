@@ -12,6 +12,9 @@ import kotlin.math.sqrt
 private const val LONGEST_LOOP = 20.0
 private const val REST = 0.8
 
+/** The place of a label that is left out. */
+private const val HIDDEN = -1
+
 /** The part of the plane that shows, in the picture's own units. */
 internal class World(val x: Range, val y: Range)
 
@@ -21,6 +24,12 @@ internal class AxisName(words: String) {
     val name = match?.groupValues?.get(1)?.trim().orEmpty()
     val unit = match?.let { it.groupValues[2].ifEmpty { it.groupValues[3] } }.orEmpty()
     val whole = words.trim()
+
+    /** A value on it, in words: 2.5 hours, or height 11 m. */
+    fun said(figure: String, otherwise: String): String {
+        val low = name.replaceFirstChar { if (name.length > 1 && name[1].isLowerCase()) it.lowercaseChar() else it }
+        return if (unit.isEmpty() && low.endsWith("s") && low.length > 2) "$figure $low" else low.ifEmpty { otherwise } + " " + withUnit(figure, unit)
+    }
 }
 
 /** Shapes and graphs, which share one plane. */
@@ -270,7 +279,7 @@ internal class Plane(
         val left = marks.maxOfOrNull { type.width(axisNumber(it, places), SMALL) } ?: 0f
         val line = type.high(SMALL)
         return Margins(
-            minOf(left + 8, width * 0.3f), if (up.whole.isEmpty()) line / 2 + 2 else line + 10, 8f, line + 6 + if (across.whole.isEmpty()) 0f else line,
+            minOf(left + 8, width * 0.3f), if (up.whole.isEmpty()) line / 2 + 2 else line + 10, 4f, line + 6 + if (across.whole.isEmpty()) 0f else line,
         )
     }
 
@@ -281,12 +290,13 @@ internal class Plane(
         plan?.let { if (it.width == width && it.height == height && it.scale == type.scale) return it }
         var margins = margins(type, width, base)
         val end = if (moves) minOf(12.0, lasts(emptyMap()) - REST) else 0.0
-        val times = if (moves) (0..5).map { it * end / 5.3 } else listOf(0.0)
+        // Uneven moments, so that they do not keep step with something that goes round.
+        val times = if (moves) (0..11).map { it * 0.618034 % 1 * end } else listOf(0.0)
         var places = emptyMap<Long, Int>()
         val still = HashMap<Long, Place>()
         repeat(2) { round ->
             val lens = lens(base, margins, width, 0f, height)
-            var scenes = times.map { scene(Sheet(width, type, setting.at(emptyMap(), it), emptyMap()), lens, null) }
+            var scenes = times.map { scene(Sheet(width, 0f, type, setting.at(emptyMap(), it), emptyMap()), lens, null) }
             if (scenes[0].tags.size * scenes[0].lines.size > 400) scenes = scenes.take(1)
             still.clear()
             places = arrange(scenes, still)
@@ -294,11 +304,11 @@ internal class Plane(
             // Labels outside the shapes need room round them.
             var left = 0f; var top = 0f; var right = 0f; var bottom = 0f
             for (scene in scenes) for (tag in scene.tags) {
-                val at = tag.places[places[tag.key]?.coerceAtMost(tag.places.size - 1) ?: 0].rect
+                val at = tag.places[places[tag.key]?.coerceIn(0, tag.places.size - 1) ?: 0].rect
                 left = maxOf(left, -at.left); right = maxOf(right, at.right - width)
                 top = maxOf(top, -at.top); bottom = maxOf(bottom, at.bottom - height)
             }
-            val side = width * 0.22f
+            val side = width * if (type.scale > 1.4f) 0.12f else 0.22f
             margins = Margins(margins.left + minOf(left, side), margins.top + minOf(top, 90f), margins.right + minOf(right, side), margins.bottom + minOf(bottom, 90f))
             if (left + top + right + bottom < 1f) return@repeat
         }
@@ -352,13 +362,13 @@ internal class Plane(
     // Labels
 
     /** One place a label could go, and how it is broken into lines there. */
-    private class Place(val x: Float, val y: Float, val lines: List<String>, val rect: Rect, val inside: Boolean, val cost: Float) {
-        fun moved(dx: Float, dy: Float) = Place(x + dx, y + dy, lines, Rect(rect.left + dx, rect.top + dy, rect.right + dx, rect.bottom + dy), inside, cost)
+    private class Place(val x: Float, val y: Float, val lines: List<String>, val size: Float, val rect: Rect, val inside: Boolean, val cost: Float) {
+        fun moved(dx: Float, dy: Float) = Place(x + dx, y + dy, lines, size, rect.moved(dx, dy), inside, cost)
     }
 
     /** @property still Whether it stays where it is while the curve under it moves. */
     private class Tag(
-        val key: Long, val part: Int, val ink: Ink, val size: Float, val bold: Boolean, val alpha: Float, val places: List<Place>, val still: Boolean,
+        val key: Long, val part: Int, val ink: Ink, val bold: Boolean, val alpha: Float, val places: List<Place>, val still: Boolean,
         /** Its own line, which may lie on something without the label having to keep off that too. */
         val on: FloatArray?,
     )
@@ -372,7 +382,7 @@ internal class Plane(
 
         fun place(x: Float, y: Float, lines: List<String>, size: Float, bold: Boolean, inside: Boolean = false, cost: Float = 0f): Place {
             val w = lines.maxOf { type.width(it, size, bold) }
-            return Place(x, y, lines, Rect.around(x, y, w, lines.size * type.high(size)), inside, cost)
+            return Place(x, y, lines, size, Rect.around(x, y, w, lines.size * type.high(size)), inside, cost)
         }
 
         /** Beside a point, in the direction (dx, dy). */
@@ -382,8 +392,8 @@ internal class Plane(
             return place(x + dx * (gap + w / 2), y + dy * (gap + h * 0.42f), lines, size, bold, cost = cost)
         }
 
-        fun tag(part: Int, turn: Int, asked: Ink, size: Float, bold: Boolean, alpha: Float, places: List<Place>, still: Boolean = false, on: FloatArray? = null) {
-            if (tags.size < 150 && places.isNotEmpty()) tags += Tag(part * 1000L + turn, part, asked, size, bold, alpha, places, still, on)
+        fun tag(part: Int, turn: Int, asked: Ink, bold: Boolean, alpha: Float, places: List<Place>, still: Boolean = false, on: FloatArray? = null) {
+            if (tags.size < 150 && places.isNotEmpty()) tags += Tag(part * 1000L + turn, part, asked, bold, alpha, places, still, on)
         }
     }
 
@@ -402,6 +412,11 @@ internal class Plane(
                     cost += place.cost + cost(place, scene, taken[i], same[i]?.on)
                 }
                 if (cost < least - 0.5f) { least = cost; best = choice }
+            }
+            // A label that would lie on another one is left out. Tapping the shape still says its name.
+            if (least > 60f * scenes.size && !first.still && scenes.indices.count { i -> same[i]?.places?.getOrNull(best)?.let { place -> taken[i].any { it.overlap(place.rect) > 0.2f * place.rect.width * place.rect.height } } == true } * 4 > scenes.size) {
+                found[first.key] = HIDDEN
+                continue
             }
             found[first.key] = best
             val settled = if (first.still) clearOfAll(same, best) else null
@@ -438,13 +453,14 @@ internal class Plane(
         val width = scene.sheet.width
         val area = scene.lens.area
         val slack = if (graph) 0 else 60
-        var cost = 3 * maxOf(0f, (if (graph) area.left else 0f) - at.left, at.right - width) + 3 * maxOf(0f, area.top - slack - at.top - if (graph) 12 else 0, at.bottom - area.bottom - slack)
-        for (other in taken) if (at.meets(other)) cost += 60 + at.overlap(other) / 8
+        val dear = if (graph) 8 else 3
+        var cost = 3 * maxOf(0f, (if (graph) area.left else 0f) - at.left, at.right - width) + dear * maxOf(0f, area.top - slack - at.top - if (graph) 12 else 0, at.bottom - area.bottom - slack)
+        for (other in taken) if (at.meets(other)) cost += 90 + at.overlap(other) / 8
         val near = at.grown(2f)
-        for (line in scene.lines) cost += touches(line, near) * if (place.inside) 1f else 7f
+        for (line in scene.lines) cost += touches(line, near) * if (place.inside) 1f else if (graph) 7f else 4f
         if (!place.inside) for (solid in scene.solids) if (at.meets(solid.box)) {
             if (on != null && solid.covers((on[0] + on[on.size - 2]) / 2, (on[1] + on[on.size - 1]) / 2)) continue
-            for (i in 0..4) for (j in 0..1) if (solid.covers(at.left + at.width * i / 4, at.top + at.height * j)) cost += 6f
+            for (i in 0..4) for (j in 0..1) if (solid.covers(at.left + at.width * i / 4, at.top + at.height * j)) cost += 14f
         }
         return cost
     }
@@ -459,7 +475,9 @@ internal class Plane(
         val unmoved = sliders.all { slider -> sheet.values[slider.name].let { it == null || it == slider.start } }
         val behindWords = sheet.marks.size
         val covered = ArrayList<Mark>()
+        val written = ArrayList<Rect>()
         for (tag in scene.tags) {
+            if (plan.places[tag.key] == HIDDEN) continue
             val place = (if (tag.still && unmoved) plan.still[tag.key]?.moved(0f, top) else null)
                 ?: tag.places[(plan.places[tag.key] ?: tag.places.indices.minBy { tag.places[it].cost + cost(tag.places[it], scene, emptyList(), tag.on) }).coerceIn(tag.places.indices)]
             // Never over the edge.
@@ -467,14 +485,20 @@ internal class Plane(
             val low = top + height - place.rect.bottom
             val dy = if (place.rect.top < top) top - place.rect.top else if (low < 0) low else 0f
             val x = place.x + if (place.rect.width > sheet.width) 0f else dx
-            val behind = scene.solids.lastOrNull { it.strong && it.covers(x, place.y + dy) }
+            val at = place.rect.moved(x - place.x, dy)
+            val under = (0..4).map { i -> (if (place.inside) x else at.left + at.width * i / 4).let { px -> scene.solids.lastOrNull { it.strong && it.covers(px, place.y + dy) } } }
+            // Words that are only partly on a shape get their own ground, because no colour suits both.
+            val partly = under.toSet().size > 1
+            val behind = if (partly) null else under[0]
             val ink = if (behind == null) readable(tag.ink) else if (tag.ink == Ink.Line || tag.ink == behind.ink) readable(Ink.Ground, behind.ink) else readable(tag.ink, behind.ink)
             // Lines behind a label stop short of it, so that it can be read.
-            val at = place.rect.moved(x - place.x, dy)
-            if (!place.inside && behind == null && scene.tags.size <= 40 && scene.solids.none { it.box.meets(at.grown(3f)) } && scene.lines.any { touches(it, at) > 0 }) {
+            if (partly || !place.inside && behind == null && scene.tags.size <= 40 && scene.solids.none { it.strong && it.box.meets(at.grown(3f)) } && scene.lines.any { touches(it, at) > 0 }) {
                 covered += Fill(tag.part, Ink.Ground, at.grown(2f).let { floatArrayOf(it.left, it.top, it.right, it.top, it.right, it.bottom, it.left, it.bottom) }, 4f, 0.9f)
             }
-            sheet.lines(tag.part, ink, x, place.y + dy, place.lines, tag.size, bold = tag.bold, alpha = tag.alpha)
+            // Things that move past each other let one name fade under the other.
+            val hidden = if (moves) written.maxOfOrNull { it.overlap(at) }?.let { it / (at.width * at.height) } ?: 0f else 0f
+            written += at
+            sheet.lines(tag.part, ink, x, place.y + dy, place.lines, place.size, bold = tag.bold, alpha = tag.alpha * (1 - 1.6f * hidden).coerceAtLeast(0f))
         }
         // Under every label, so that no label covers another.
         sheet.marks.addAll(behindWords, covered)
@@ -516,7 +540,7 @@ internal class Plane(
             val y = lens.py(value)
             if (y < area.top - 1 || y > area.bottom + 1) continue
             val nought = value == 0.0
-            sheet.add(Stroke(part, Ink.Line, floatArrayOf(area.left, y, area.right, y), if (nought) 1.6f else 1.2f, alpha = if (nought) 0.45f else 0.14f))
+            sheet.add(Stroke(part, Ink.Line, floatArrayOf(area.left, y, sheet.width + sheet.bleed, y), if (nought) 1.6f else 1.2f, alpha = if (nought) 0.45f else 0.14f))
             sheet.words(part, Ink.Quiet, area.left - 8, y, axisNumber(value, places), SMALL, align = 1)
         }
         if (lens.x.low < 0 && lens.x.high > 0) lens.px(0.0).let { sheet.add(Stroke(part, Ink.Line, floatArrayOf(it, area.top, it, area.bottom), 1.6f, alpha = 0.45f)) }
@@ -545,7 +569,9 @@ internal class Plane(
         while (true) {
             val marks = ticks(lens.x.low, lens.x.high, most)
             val places = placesFor(if (marks.size > 1) marks[1] - marks[0] else 1.0)
-            val labels = marks.map { it to axisNumber(it, places) }
+            // From 1900 to 2020 are years.
+            val years = marks.isNotEmpty() && marks.all { it in 1000.0..2999.0 }
+            val labels = marks.map { it to if (years) written(it, places, commas = false) else axisNumber(it, places) }
             val widest = labels.maxOfOrNull { type.width(it.second, SMALL) } ?: 0f
             if (most <= 2 || marks.size < 2 || (marks[1] - marks[0]) * lens.sx > widest + 18) return labels
             most--
@@ -595,13 +621,14 @@ internal class Plane(
             }
             spot { px, py -> if (covers(points, px, py)) 0f else box.away(px, py) + 1 }
             if (text.isEmpty()) return
-            val inside = type.wrap(text, size, !style.hollow, maxOf(20f, box.width * if (thing.shape == Shape.Box && by == 0.0) 0.92f else 0.62f), 4)
-            val high = inside.size * type.high(size)
-            val fits = inside.none { it.endsWith("-") && !text.contains(it) } && high < box.height * if (thing.shape == Shape.Box) 0.96f else 0.55f
+            val square = thing.shape == Shape.Box && by == 0.0
             val places = ArrayList<Place>()
-            if (fits) places += scene.place(centreX(points, box), centreY(points, box), inside, size, !style.hollow, inside = true)
+            within(type, text, size, !style.hollow, box.width * if (square) 0.92f else 0.62f, box.height * if (thing.shape == Shape.Box) 0.96f else 0.55f)?.let { (lines, fitting) ->
+                places += scene.place(centreX(points, box), centreY(points, box), lines, fitting, !style.hollow, inside = true)
+            }
+            val fits = places.isNotEmpty()
             around(scene, text, size, box, places)
-            scene.tag(part, turn, style.ink ?: Ink.Line, size, fits && !style.hollow, alpha, places)
+            scene.tag(part, turn, style.ink ?: Ink.Line, fits && !style.hollow, alpha, places)
         }
 
         when (thing.shape) {
@@ -624,8 +651,7 @@ internal class Plane(
                 }
                 if (text.isEmpty()) return
                 val places = ArrayList<Place>()
-                val inside = type.wrap(text, size, !hollow, radius * 1.62f, 3)
-                if (inside.none { it.endsWith("-") } && inside.size * type.high(size) < radius * 1.5f) places += scene.place(x, y, inside, size, !hollow, inside = !hollow, cost = if (hollow) 3f else 0f)
+                within(type, text, size, !hollow, radius * 1.62f, radius * 1.5f)?.let { (lines, fitting) -> places += scene.place(x, y, lines, fitting, !hollow, inside = !hollow, cost = if (hollow) 3f else 0f) }
                 around(scene, text, size, box, places, round = true)
                 if (thing.moves) {
                     // Away from the middle of the picture, so that the names of things that go round stay apart.
@@ -634,7 +660,7 @@ internal class Plane(
                     val far = hypot(dx, dy)
                     if (far > 1) places += scene.beside(x + dx / far * radius, y + dy / far * radius, dx / far, dy / far, 4f, listOf(text), size, false, if (far < 14) 40f else 0f)
                 }
-                scene.tag(part, turn, style.ink ?: Ink.Line, size, !hollow && places.first().inside, alpha, places)
+                scene.tag(part, turn, style.ink ?: Ink.Line, !hollow && places.first().inside, alpha, places)
             }
             Shape.Ellipse -> {
                 val rx = (abs(of[2]) * lens.sx).toFloat()
@@ -664,7 +690,7 @@ internal class Plane(
                     val middle = (of[3] + of[4]) / 2 + by
                     if (text.isNotEmpty()) {
                         val dx = cos(middle).toFloat(); val dy = -sin(middle).toFloat()
-                        scene.tag(part, turn, style.ink ?: Ink.Line, size, false, alpha, listOf(
+                        scene.tag(part, turn, style.ink ?: Ink.Line, false, alpha, listOf(
                             scene.beside(x + dx * radius, y + dy * radius, dx, dy, 5f, listOf(text), size, false),
                             scene.beside(x + dx * radius, y + dy * radius, -dx, -dy, 5f, listOf(text), size, false, 2f),
                         ))
@@ -690,9 +716,22 @@ internal class Plane(
             }
             Shape.Text -> {
                 val lines = type.wrap(text, size, style.weight > 1, sheet.width * 0.96f, 6)
-                scene.tag(part, turn, style.ink ?: Ink.Line, size, style.weight > 1 || size >= 22, alpha, listOf(scene.place(x, y, lines, size, style.weight > 1 || size >= 22, inside = true)))
+                val bold = style.weight > 1 || size >= 22
+                val high = lines.size * type.high(size)
+                // Words in the very same place move apart.
+                scene.tag(part, turn, style.ink ?: Ink.Line, bold, alpha, listOf(0, 1, -1, 2, -2).map { scene.place(x, y + it * high, lines, size, bold, inside = true, cost = 25f * abs(it)) })
             }
         }
+    }
+
+    /** [text] broken into lines that fit inside a shape, a little smaller if it must be, or null. */
+    private fun within(type: Lettering, text: String, size: Float, bold: Boolean, wide: Float, high: Float): Pair<List<String>, Float>? {
+        for (share in listOf(1f, 0.86f, 0.74f)) {
+            if (size * share < 10) return null
+            val lines = type.wrap(text, size * share, bold, maxOf(8f, wide), 4)
+            if (lines.none { type.isBroken(it, text) } && lines.size * type.high(size * share) <= high) return lines to size * share
+        }
+        return null
     }
 
     /** Places for a label outside a shape: below, above, then to its sides. */
@@ -723,7 +762,7 @@ internal class Plane(
             val long = hypot(dx, dy).coerceAtLeast(0.01f)
             // Above first, or to the right of an upright line.
             val side = if (dx < 0 || dx == 0f && dy > 0) -1 else 1
-            val gap = if (thing.shape == Shape.Spring) 14f else if (thing.shape == Shape.Arrow && (share > 0.6f || reach < 60)) 12f else 7f
+            val gap = if (thing.shape == Shape.Spring) 14f else if (thing.shape == Shape.Arrow && (share > 0.6f || reach < 60)) 14f else 10f
             places += scene.beside(x, y, side * dy / long, -side * dx / long, gap, lines, size, false, if (share == 0.5f) 0f else 2f)
             places += scene.beside(x, y, -side * dy / long, side * dx / long, gap, lines, size, false, if (share == 0.5f) 1f else 3f)
         }
@@ -734,7 +773,7 @@ internal class Plane(
         // Past the tip of an arrow, or behind its tail.
         places += scene.beside(points[n - 2], points[n - 1], dx / long, dy / long, 8f, lines, size, false, if (thing.shape == Shape.Arrow) 1.5f else 3f)
         if (thing.shape == Shape.Arrow) places += scene.beside(points[0], points[1], (points[0] - points[2]) / long, (points[1] - points[3]) / long, 6f, lines, size, false, 2.5f)
-        scene.tag(thing.part, turn, thing.style.ink ?: Ink.Line, size, false, alpha, places, on = points)
+        scene.tag(thing.part, turn, thing.style.ink ?: Ink.Line, false, alpha, places, on = points)
     }
 
     private fun path(lens: Lens, of: DoubleArray) = FloatArray(of.size) { i -> if (i % 2 == 0) lens.px(of[i]) else lens.py(of[i]) }
@@ -797,15 +836,16 @@ internal class Plane(
         val places = ArrayList<Place>()
         for ((i, share) in listOf(0.96f, 0.84f, 0.72f, 0.55f, 0.4f, 0.25f, 0.05f).withIndex()) {
             val at = ((path.size / 2 - 1) * share).toInt()
-            val x = path[2 * at].coerceIn(area.left + half, maxOf(area.left + half, area.right + 8 - half))
+            val x = path[2 * at].coerceIn(area.left + half, maxOf(area.left + half, area.right + 4 - half))
             // Clear of the curve all along the words, which matters where it is steep.
             var top = path[2 * at + 1]
             var bottom = top
             for (k in 0 until path.size / 2) if (path[2 * k] in x - half - 3..x + half + 3) { top = minOf(top, path[2 * k + 1]); bottom = maxOf(bottom, path[2 * k + 1]) }
-            places += scene.place(x, top - high * 0.5f - 5, lines, NORMAL, true, cost = i * 1.5f)
-            places += scene.place(x, bottom + high * 0.5f + 5, lines, NORMAL, true, cost = i * 1.5f + 0.6f)
+            fun kept(y: Float) = if (graph) y.coerceIn(area.top - high * 0.3f, maxOf(area.top, area.bottom - high * 0.5f)) else y
+            places += scene.place(x, kept(top - high * 0.5f - 6), lines, NORMAL, true, cost = i * 1.5f)
+            places += scene.place(x, kept(bottom + high * 0.5f + 6), lines, NORMAL, true, cost = i * 1.5f + 0.6f)
         }
-        scene.tag(part, turn, ink, NORMAL, true, alpha, places, still = moves)
+        scene.tag(part, turn, ink, true, alpha, places, still = moves)
     }
 
     // Graphs
@@ -950,7 +990,7 @@ internal class Plane(
                 val lines = sheet.type.wrap(text, NORMAL, false, maxOf(60f, box.width * 0.8f), 3)
                 val i = count / 2
                 val y = if (upper.size / 2 > i) (upper[2 * i + 1] + lower[2 * i + 1]) / 2 else box.middleY
-                scene.tag(plot.part, item, Ink.Line, NORMAL, false, 1f, listOf(scene.place(box.middleX, y, lines, NORMAL, false, inside = true)))
+                scene.tag(plot.part, item, Ink.Line, false, 1f, listOf(scene.place(box.middleX, y, lines, NORMAL, false, inside = true)))
             }
         }
     }
@@ -993,7 +1033,7 @@ internal class Plane(
             val round = niceStep(lens.x.size / 1e4)
             return Math.rint(flat / round) * round + 0.0
         }
-        val step = niceStep(lens.x.size / 260)
+        val step = niceStep(lens.x.size / 110)
         return (Math.rint(x / step) * step + 0.0).coerceIn(from, to)
     }
 
@@ -1037,13 +1077,12 @@ internal class Plane(
             sheet.disc(plot.part, ink, px, py, 11f, handle = true)
         }
         if (waiting && !alone) return
-        val step = niceStep(lens.x.size / 260)
-        val at = written(x, maxOf(placesFor(step), if (Math.rint(x / step) * step - x < 1e-9 && x - Math.rint(x / step) * step < 1e-9) 0 else 3))
-        val high = written(y, placesFor(niceStep(lens.y.size / 400)).coerceAtLeast(if (abs(y) < 10) 2 else 0))
+        val step = niceStep(lens.x.size / 110)
+        val at = written(x, commas = !(lens.x.low >= 1000 && lens.x.high < 3000), places = maxOf(placesFor(step), if (Math.rint(x / step) * step - x < 1e-9 && x - Math.rint(x / step) * step < 1e-9) 0 else 3))
+        val high = written(y, placesFor(niceStep(lens.y.size / 200)))
         val label = plot.style.label?.at(slots).orEmpty()
         sheet.readout = if (named) {
-            val name = if (lines.size > 1 && label.isNotEmpty()) label else up.name.ifEmpty { "y" }
-            "${across.name.ifEmpty { plot.name }.replaceFirstChar { it.uppercaseChar() }} ${withUnit(at, across.unit)}, ${name.lowercaseFirst()} ${withUnit(high, up.unit)}."
+            across.said(at, plot.name) + ": " + (if (lines.size > 1 && label.isNotEmpty()) label.lowercaseFirst() + " " + withUnit(high, up.unit) else up.said(high, "y")) + "."
         } else {
             val name = if (lines.size > 1 && label.isNotEmpty()) label.lowercaseFirst() else "y"
             val lean = written(slope, placesFor(niceStep(lens.y.size / lens.x.size / 400)).coerceIn(2, 6))
@@ -1087,12 +1126,11 @@ internal class Plane(
                 if (label.isNotEmpty()) {
                     val places = ArrayList<Place>()
                     around(scene, label, NORMAL, box, places)
-                    scene.tag(thing.part, item, Ink.Line, NORMAL, false, alpha, places.sortedBy { if (it === places[2]) 0 else 1 })
+                    scene.tag(thing.part, item, Ink.Line, false, alpha, places.sortedBy { if (it === places[2]) 0 else 1 })
                 }
                 sheet.spots += Spot(thing.part, item) { a, b -> maxOf(0f, hypot(a - px, b - py) - radius) }
                 if (sheet.chose(thing.part, item)) {
-                    val where = "${withUnit(written(x), across.unit)} across and ${withUnit(written(y), up.unit)} up"
-                    val named = if (across.name.isEmpty() && up.name.isEmpty()) where else "${across.name.ifEmpty { "x" }.lowercaseFirst()} ${withUnit(written(x), across.unit)}, ${up.name.ifEmpty { "y" }.lowercaseFirst()} ${withUnit(written(y), up.unit)}"
+                    val named = if (across.name.isEmpty() && up.name.isEmpty()) "${written(x)} across and ${written(y)} up" else across.said(written(x), "x") + ": " + up.said(written(y), "y")
                     sheet.readout = if (label.isNotEmpty()) "$label: $named." else named.replaceFirstChar { it.uppercaseChar() } + "."
                 }
             }
