@@ -9,6 +9,7 @@ out=$3
 trap 'adb logcat -d -s JarvisVoice AndroidRuntime libc DEBUG > "$out/ask-log.txt" || true; adb logcat -d -b crash > "$out/ask-crash.txt" || true' EXIT
 drawn() { wait_for 'content-desc="Close the picture"' "$1"; wait_free 120; sleep 2; shot "$2"; no_crash "$package"; }
 
+mkdir -p "$out"
 adb install -r "$apk"
 adb logcat -b all -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"

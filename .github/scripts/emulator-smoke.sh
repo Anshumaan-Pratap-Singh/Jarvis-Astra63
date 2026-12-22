@@ -9,6 +9,7 @@ mkdir -p "$out"
 
 . "$(dirname "$0")/emulator-lib.sh"
 
+adb uninstall "$package" > /dev/null 2>&1 || true
 adb install "$apk"
 adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"

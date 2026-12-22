@@ -19,7 +19,8 @@ internal enum class Form(words: String) {
     Chance("probability chance random dice coin distribution normal spread average mean median deviation sample likely toss flip roll statistic"),
     ;
 
-    val words = words.split(' ').map(::stem).toSet()
+    /** Worked out late, because [stem] belongs to the file whose examples need these forms first. */
+    val words by lazy { words.split(' ').map(::stem).toSet() }
 }
 
 /**
