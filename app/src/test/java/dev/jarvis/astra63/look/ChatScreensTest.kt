@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import dev.jarvis.astra63.chat.BrainState
@@ -20,6 +21,7 @@ import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.visual.cubic
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -33,11 +35,12 @@ class ChatScreensTest : LookTest() {
         textScale: Float = 1f, afterMs: Long = 1_200, still: Boolean = false, dark: Boolean = true,
     ) = both(name, textScale, afterMs, still, dark) {
         ChatScreen(
-            state, ChatCalls(), { loudness }, picture, { null }, { it, modifier, _, drawing -> StandIn(it, modifier, drawing) }, over, typing,
+            state, ChatCalls(), { loudness }, picture, { null }, over, typing,
         )
     }
 
     private val ready = Examples.ready
+    private val curve = cubic()
 
     @Test fun idle() = chat("idle", ready.copy(canHear = false, microphone = false, listening = false))
     @Test fun quietRoom() = chat("listening-quiet", ready, loudness = 0.12f)
@@ -51,8 +54,13 @@ class ChatScreensTest : LookTest() {
     @Test fun muted() = chat("muted", ready.copy(microphone = false, listening = false))
     @Test fun loading() = chat("loading", ready.copy(brain = BrainState.Loading(GemmaE2B)), afterMs = 3_000)
     @Test fun answered() = chat("answered", Examples.answered("How far away is the Moon?", "About 384,000 kilometres, or thirty Earths side by side.", sources = Examples.webSources), loudness = 0.1f)
-    @Test fun picture() = chat("picture", Examples.answered("Show me the slope of x³ − 3x", "At x = −1.5 the slope is 3.75."), picture = Cubic)
-    @Test fun pictureArriving() = chat("picture-arriving", Examples.writing("Show me the slope of x³ − 3x", "Drag the dot to see the slope."), picture = Cubic, afterMs = 260, dark = false)
+    @Test fun picture() = chat("picture", Examples.answered("Show me the slope of x³ − 3x", "At x = −1.5 the slope is 3.75."), picture = curve)
+    @Test fun pictureTouched() {
+        chat("picture-before", Examples.answered("Show me the slope of x³ − 3x", "Drag the dot to see the slope anywhere."), picture = curve, dark = false)
+        compose.onRoot().performTouchInput { click(Offset(width * 0.3f, height * 0.45f)) }
+        save("picture-touched", 900)
+    }
+    @Test fun pictureArriving() = chat("picture-arriving", Examples.writing("Show me the slope of x³ − 3x", "Drag the dot to see the slope."), picture = curve, afterMs = 260, dark = false)
     @Test fun welcome() = chat("welcome", ChatState(visible = true), afterMs = 3_000)
     @Test fun slowProcessor() = chat("slow-processor", ready.copy(brain = BrainState.Ready(GemmaE2B, "CPU")), loudness = 0.1f)
     @Test fun modelFailed() = chat("model-failed", ready.copy(brain = BrainState.Failed(GemmaE2B, "Gemma 4 E2B couldn’t start. Close other apps, then try again.")))
@@ -88,18 +96,18 @@ class ChatScreensTest : LookTest() {
     @Test fun stillThinking() = chat("still-thinking", Examples.writing("How far away is the Moon?", ""), still = true, dark = false)
 
     @Test @Config(qualifiers = SMALL) fun smallSpeaking() = chat("small-speaking", Examples.moon, dark = false)
-    @Test @Config(qualifiers = SMALL) fun smallPicture() = chat("small-picture", Examples.answered("Show me the slope of x³ − 3x", "At x = −1.5 the slope is 3.75."), picture = Cubic, dark = false)
+    @Test @Config(qualifiers = SMALL) fun smallPicture() = chat("small-picture", Examples.answered("Show me the slope of x³ − 3x", "At x = −1.5 the slope is 3.75."), picture = curve, dark = false)
     @Test @Config(qualifiers = SMALL) fun smallLarge() = chat("small-large-text", Examples.answered("How far away is the Moon?", "About 384,000 kilometres, or thirty Earths side by side.", sources = Examples.webSources), textScale = 2f, dark = false)
     @Test @Config(qualifiers = SMALL) fun smallWelcome() = chat("small-large-welcome", ChatState(visible = true), textScale = 2f, dark = false)
     @Test @Config(qualifiers = SMALL) fun smallRinging() = chat("small-ringing", ready.copy(ringing = listOf(Examples.alert(AlertKind.Alarm, "Leave for the station")), listening = false), textScale = 1.5f, dark = false)
     @Test @Config(qualifiers = WIDE) fun wideSpeaking() = chat("wide-speaking", Examples.moon, dark = false)
     @Test @Config(qualifiers = WIDE) fun wideActing() = chat("wide-acting", Examples.timer, dark = false)
     @Test @Config(qualifiers = WIDE) fun wideLong() = chat("wide-long-reply", Examples.writing("Why are there tides?", Examples.longReply, 60), dark = false)
-    @Test @Config(qualifiers = WIDE) fun widePicture() = chat("wide-picture", Examples.answered("Show me the slope of x³ − 3x", "At x = −1.5 the slope is 3.75."), picture = Cubic, dark = false)
+    @Test @Config(qualifiers = WIDE) fun widePicture() = chat("wide-picture", Examples.answered("Show me the slope of x³ − 3x", "At x = −1.5 the slope is 3.75."), picture = curve, dark = false)
 
     @Test fun earlier() {
         both("earlier-now") {
-            ChatScreen(ready.copy(entries = Examples.history), ChatCalls(), { 0.1f }, null, { if (it.id == 199L) Cubic else null }, { it, modifier, _, drawing -> StandIn(it, modifier, drawing) })
+            ChatScreen(ready.copy(entries = Examples.history), ChatCalls(), { 0.1f }, null, { if (it.id == 199L) curve else null })
         }
         drag(260f)
         save("earlier-halfway")

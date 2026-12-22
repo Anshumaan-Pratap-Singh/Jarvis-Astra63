@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -72,6 +73,9 @@ import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Pill
 import dev.jarvis.astra63.look.Quiet
 import dev.jarvis.astra63.look.WordButton
+import dev.jarvis.astra63.visual.PictureView
+import dev.jarvis.astra63.visual.Readout
+import dev.jarvis.astra63.visual.ReadoutText
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -148,9 +152,9 @@ internal fun ExchangePage(
     page: PageState,
     upright: Boolean,
     picture: Picture?,
+    readout: Readout,
     writing: Boolean,
     pictureOf: (ChatEntry) -> Picture?,
-    draw: DrawPicture,
     calls: ChatCalls,
     modifier: Modifier,
 ) {
@@ -181,13 +185,13 @@ internal fun ExchangePage(
         }
         LazyColumn(Modifier.fillMaxSize(), list) {
             itemsIndexed(earlier, key = { _, entry -> entry.id }) { i, entry ->
-                Earlier(entry, day(entry, earlier.getOrNull(i - 1)), pictureOf(entry), draw)
+                Earlier(entry, day(entry, earlier.getOrNull(i - 1)), pictureOf(entry))
             }
             item(key = "now") {
                 Column(Modifier.fillMaxWidth().heightIn(min = tall)) {
-                    if (upright || picture == null) NowWords(now, page, calls, width, Modifier.onSizeChanged { page.measure(text = it.height.toFloat()) })
+                    if (upright || picture == null) NowWords(now, page, calls, width, readout.takeIf { picture != null }, Modifier.onSizeChanged { page.measure(text = it.height.toFloat()) })
                     if (picture != null) {
-                        PictureSlot(picture, writing, draw, page, Modifier.padding(top = 8.dp, bottom = 20.dp))
+                        PictureSlot(picture, writing, readout, page, Modifier.padding(top = 8.dp, bottom = 20.dp))
                     }
                     Spacer(Modifier.height(if (page.spills) line + FADE else line))
                 }
@@ -267,7 +271,7 @@ internal fun wholeWord(text: String, said: Int): Int {
 }
 
 @Composable
-internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, modifier: Modifier) {
+internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, readout: Readout?, modifier: Modifier) {
     val density = LocalDensity.current
     val ground = Look.ground
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -294,25 +298,32 @@ internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, mo
                 if (now.caption.isNotEmpty()) SelectionContainer { Quiet(now.caption, maxLines = 4) }
             }
             Spacer(Modifier.height(12.dp))
-            SelectionContainer {
-                Text(
-                    now.words, style = style, onTextLayout = { layout = it },
-                    modifier = Modifier.onPlaced { wordsTop = it.positionInParent().y }.graphicsLayer {
-                        val left = 1 - shrink.value
-                        val scale = 1 + (from / size - 1) * 0.6f * left
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = 1 - 0.55f * left
-                    }.drawWithContent {
-                        drawContent()
-                        // Words that Jarvis hasn't said yet are fainter, but still easy to read ahead.
-                        val text = layout ?: return@drawWithContent
-                        val said = wholeWord(text.layoutInput.text.text, now.spoken ?: return@drawWithContent)
-                        val end = text.layoutInput.text.length
-                        if (said < end) drawPath(text.getPathForRange(said, end), ground, alpha = if (style.fontSize.value >= 26) 0.42f else 0.3f)
-                    },
-                )
+            val touched = readout?.touched == true
+            // Both keep their room, so that the picture doesn't move away from the first touch.
+            Box(Modifier.onPlaced { wordsTop = it.positionInParent().y + 12 * density.density }) {
+                Box(Modifier.shownIf(!touched)) {
+                    SelectionContainer {
+                        Text(
+                            now.words, style = style, onTextLayout = { layout = it },
+                            modifier = Modifier.graphicsLayer {
+                                val left = 1 - shrink.value
+                                val scale = 1 + (from / size - 1) * 0.6f * left
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = 1 - 0.55f * left
+                            }.drawWithContent {
+                                drawContent()
+                                // Words that Jarvis hasn't said yet are fainter, but still easy to read ahead.
+                                val text = layout ?: return@drawWithContent
+                                val said = wholeWord(text.layoutInput.text.text, now.spoken ?: return@drawWithContent)
+                                val end = text.layoutInput.text.length
+                                if (said < end) drawPath(text.getPathForRange(said, end), ground, alpha = if (style.fontSize.value >= 26) 0.42f else 0.3f)
+                            },
+                        )
+                    }
+                }
+                if (readout != null) Box(Modifier.shownIf(touched)) { ReadoutText(readout, style = MaterialTheme.typography.headlineLarge) }
             }
             if (now.more != null) Quiet(now.more, Modifier.padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
             if (now.step != null) {
@@ -325,6 +336,9 @@ internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, mo
         }
     }
 }
+
+/** Hides something from the eye and from a screen reader, but leaves its place empty. */
+private fun Modifier.shownIf(shown: Boolean) = if (shown) this else graphicsLayer { alpha = 0f }.clearAndSetSemantics {}
 
 /** Keeps the word being spoken in view, unless the owner has scrolled somewhere else. */
 @Composable
@@ -373,7 +387,7 @@ private fun UriHandler.open(url: String) {
 }
 
 @Composable
-private fun Earlier(entry: ChatEntry, day: String?, picture: Picture?, draw: DrawPicture) {
+private fun Earlier(entry: ChatEntry, day: String?, picture: Picture?) {
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Look.edge)) {
             if (day != null) Heading(day, Modifier.padding(top = 28.dp, bottom = 16.dp), MaterialTheme.typography.titleMedium)
@@ -384,7 +398,7 @@ private fun Earlier(entry: ChatEntry, day: String?, picture: Picture?, draw: Dra
                 }
             }
         }
-        if (picture != null) draw(picture, Modifier.fillMaxWidth().padding(top = 12.dp), false, Modifier)
+        if (picture != null) PictureView(picture, Modifier.padding(top = 12.dp))
         Column(Modifier.fillMaxWidth().padding(horizontal = Look.edge)) {
             Origin(entry, Modifier.padding(top = 10.dp))
             Divide(Modifier.padding(top = 22.dp, bottom = 14.dp))
@@ -406,14 +420,14 @@ private fun day(entry: ChatEntry, before: ChatEntry?): String? {
 
 /** The one place on the main screen where a picture goes. The line lays itself along it, and then it fades in. */
 @Composable
-private fun PictureSlot(picture: Picture, writing: Boolean, draw: DrawPicture, page: PageState, modifier: Modifier) {
+private fun PictureSlot(picture: Picture, writing: Boolean, readout: Readout, page: PageState, modifier: Modifier) {
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(280, 300)) }
     DisposableEffect(Unit) { onDispose { page.pictureWidth = 0 } }
     Box(modifier.fillMaxWidth().graphicsLayer { alpha = appear.value }) {
-        draw(
-            picture, Modifier.fillMaxWidth(), writing,
-            Modifier.onPlaced {
+        PictureView(
+            picture, writing = writing, edge = Look.edge, readout = readout,
+            drawing = Modifier.onPlaced {
                 val at = it.positionInRoot()
                 page.pictureLeft = at.x
                 page.pictureTop = at.y

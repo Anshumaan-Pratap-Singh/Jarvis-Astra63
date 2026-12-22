@@ -98,7 +98,7 @@ import dev.jarvis.astra63.look.gives
 import dev.jarvis.astra63.look.lastOf
 import dev.jarvis.astra63.look.traceOf
 import dev.jarvis.astra63.look.underEdge
-import dev.jarvis.astra63.visual.PictureView
+import dev.jarvis.astra63.visual.Readout
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -127,14 +127,6 @@ internal class ChatCalls(
 
 /** What lies over the main screen. */
 internal enum class Over { Models, Menu, Clear }
-
-/**
- * Draws a picture that Jarvis made. A parameter, so that tests can stand something in for it. The last modifier is for
- * the drawing alone, without any words or sliders around it, because the line has to know where that is.
- */
-internal typealias DrawPicture = @Composable (picture: Picture, modifier: Modifier, writing: Boolean, drawing: Modifier) -> Unit
-
-private val drawPicture: DrawPicture = { picture, modifier, writing, _ -> PictureView(picture, modifier, writing) }
 
 /** Connects the main screen to the phone. */
 @Composable
@@ -181,7 +173,6 @@ internal fun ChatScreen(
     loudness: () -> Float = { 0f },
     picture: Picture? = null,
     pictureOf: (ChatEntry) -> Picture? = { null },
-    draw: DrawPicture = drawPicture,
     opensWith: Over? = null,
     opensTyping: Boolean = false,
 ) {
@@ -215,6 +206,8 @@ internal fun ChatScreen(
     var closed by remember(subject) { mutableStateOf(false) }
     val shown = picture.takeUnless { closed || state.ringing.isNotEmpty() }
     val writing = state.request != null
+    // What the picture says under a finger takes the place of the large words.
+    val readout = remember(subject) { Readout() }
     val space = remember { LineSpace() }
     val earlier = remember(state.entries, now.entry) { if (now.entry != null) state.entries.dropLast(1) else state.entries }
     val list = rememberLazyListState(earlier.size)
@@ -227,7 +220,7 @@ internal fun ChatScreen(
         Box(if (over == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics {}) {
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 val exchanges: @Composable (Modifier, Boolean) -> Unit = { modifier, upright ->
-                    ExchangePage(now, earlier, page, upright, shown, writing, pictureOf, draw, calls, modifier)
+                    ExchangePage(now, earlier, page, upright, shown, readout, writing, pictureOf, calls, modifier)
                 }
                 val controls: @Composable () -> Unit = {
                     Controls(
@@ -256,7 +249,7 @@ internal fun ChatScreen(
                                     val room = maxWidth - Look.edge * 2
                                     val scroll = rememberScrollState()
                                     Box(Modifier.fillMaxSize().underEdge { scroll.value.toFloat() }.verticalScroll(scroll)) {
-                                        NowWords(now, page, calls, room, Modifier)
+                                        NowWords(now, page, calls, room, readout, Modifier)
                                     }
                                 }
                             }
