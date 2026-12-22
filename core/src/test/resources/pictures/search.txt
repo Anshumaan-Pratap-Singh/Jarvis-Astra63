@@ -1,0 +1,11 @@
+# Show binary search on eight boxes.
+say Look in the middle, and throw away the half that cannot hold it. Eight boxes take three looks at most.
+title Looking for 11
+slider step 1 to 3 start 1 "Look"
+let low = if(step < 2, 0, if(step < 3, 4, 4))
+let high = if(step < 2, 7, if(step < 3, 7, 4))
+let middle = if(step < 2, 3, if(step < 3, 5, 4))
+repeat i from 0 to 7: box i, 0, 0.9, 0.9 "{2*i + 3}" faint when i < low or i > high
+repeat i from 0 to 7: box i, 0, 0.9, 0.9 "{2*i + 3}" when i >= low and i <= high and i != middle
+box middle, 0, 0.9, 0.9 "{2*middle + 3}" red
+arrow middle, 1.6, middle, 0.6 red "Look here"

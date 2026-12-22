@@ -1,0 +1,7 @@
+# Explain Pythagoras' theorem with a picture.
+say In a right-angled triangle, the two smaller squares together are as big as the largest one.
+title Pythagoras
+polygon 0, 0, 4, 0, 0, 3 "" yellow
+polygon 0, 0, 4, 0, 4, -4, 0, -4 blue "4² = 16"
+polygon 0, 0, 0, 3, -3, 3, -3, 0 green "3² = 9"
+polygon 4, 0, 0, 3, 3, 7, 7, 4 red "5² = 25"

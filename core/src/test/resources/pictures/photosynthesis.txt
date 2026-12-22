@@ -1,0 +1,8 @@
+# Draw a diagram of photosynthesis.
+say A leaf uses sunlight to turn water and carbon dioxide into sugar and oxygen.
+title Photosynthesis
+link "Sunlight" -> "Leaf" "gives energy"
+link "Water" -> "Leaf" "from the roots"
+link "Carbon dioxide" -> "Leaf" "from the air"
+link "Leaf" -> "Sugar" "feeds the plant"
+link "Leaf" -> "Oxygen" "into the air"

@@ -3,8 +3,11 @@ package dev.jarvis.astra63.core.visual
 // The seam between the picture language and the screen. The language model writes short lines of text, PictureReader
 // turns them into a Picture, a Picture works out what one moment of it looks like, and the app only draws marks.
 
-/** A colour by meaning. The app picks the exact shade for light and dark, so every picture suits the design. */
-enum class Ink { Line, Quiet, Red, Orange, Yellow, Green, Teal, Blue, Purple, Pink, Brown, Grey, White, Black }
+/**
+ * A colour by meaning. The app picks the exact shade for light and dark, so every picture suits the design.
+ * [Ground] is the colour behind the picture: it is for words on filled shapes and for gaps between them.
+ */
+enum class Ink { Line, Quiet, Red, Orange, Yellow, Green, Teal, Blue, Purple, Pink, Brown, Grey, White, Black, Ground }
 
 /** Something the owner can change. [name] is the name used in the picture's formulas. */
 data class Slider(val name: String, val label: String, val from: Double, val to: Double, val start: Double, val step: Double, val unit: String = "")
@@ -83,6 +86,9 @@ interface Picture {
 
     /** The height it would like for this width, in dp. */
     fun height(width: Float): Float
+
+    /** The same for larger text, which needs more room. */
+    fun height(width: Float, textScale: Float): Float = height(width)
 
     /** Quick enough to call for every screen refresh. */
     fun frame(moment: Moment): Frame

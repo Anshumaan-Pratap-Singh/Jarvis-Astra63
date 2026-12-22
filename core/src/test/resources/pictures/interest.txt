@@ -1,0 +1,8 @@
+# How does compound interest grow?
+say Interest earns interest, so the curve gets steeper every year.
+title Compound interest
+slider rate 0 to 10 start 5 "Interest" "%"
+plot 1000*(1 + rate/100)^x from 0 to 40 "With interest"
+plot 1000 from 0 to 40 quiet "In a drawer"
+axes "years" "savings (£)"
+readout "After 40 years" 1000*(1 + rate/100)^40 "£"

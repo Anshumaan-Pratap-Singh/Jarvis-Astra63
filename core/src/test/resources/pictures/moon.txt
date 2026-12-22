@@ -1,0 +1,6 @@
+# How does the Moon go round the Earth?
+say The Moon takes about 27 days to go round the Earth, and always shows us the same side.
+title The Moon’s orbit
+ring 0, 0, 6 quiet dashed
+circle 0, 0, 1.6 blue "Earth"
+circle 6*cos(t), 6*sin(t), 0.55 grey "Moon"

@@ -1,0 +1,8 @@
+# Draw me a flower.
+say A flower with twelve petals, swaying a little.
+title A flower
+let sway = 0.25*sin(t)
+curve sway*(s/5)^2, s - 5 for s from 0 to 5 green thick
+ellipse 0.9, -3.4, 0.9, 0.4 green turn 30 deg
+repeat i from 0 to 11: ellipse sway + 1.7*cos(i*30 deg), 1.7*sin(i*30 deg), 1.1, 0.42 pink turn i*30 deg
+circle sway, 0, 0.8 yellow

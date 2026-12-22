@@ -1,0 +1,6 @@
+# Show the first three notes of a guitar string.
+say A string can swing in one, two or three parts at once. That is why notes sound rich.
+title A guitar string
+repeat n from 1 to 3: curve s, 0.8*sin(n*pi*s/6)*cos(n*t*2) + 7 - 2.4*n for s from 0 to 6 blue thick
+repeat n from 1 to 3: circle 0, 7 - 2.4*n
+repeat n from 1 to 3: circle 6, 7 - 2.4*n
