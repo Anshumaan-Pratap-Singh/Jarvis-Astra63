@@ -255,7 +255,7 @@ internal class FormulaReader(val tokens: List<Token>, private val known: Set<Str
             parts += deeper { choice() }
             if (!take(",") && !peek().sign(")", "}") && !done) throw Puzzled("there should be a comma or a closing bracket before “${peek().text}”")
         }
-        at++
+        if (!done) at++
         brackets--
         return parts
     }

@@ -744,25 +744,27 @@ internal class LineReader(private val line: String, private val known: Set<Strin
         val word = kind.name.lowercase()
         val help = "$word needs a name and a number for each one, such as $word \"Mon\" 3, \"Tue\" 5"
         loopAt()?.let { at -> return chartFromFormula(kind, at) }
-        val entries = ArrayList<Entry>()
-        val waiting = ArrayList<Pair<String, Ink?>>()
-        var unit = ""
-        for (chunk in chunks(withThousands(tokens))) {
-            val part = part(chunk)
-            if (part.unit.isNotEmpty() && unit.isEmpty() && (part.label != null || waiting.isNotEmpty() || entries.isNotEmpty())) unit = part.unit
-            when {
-                part.value == null -> part.label?.let { waiting += it to part.ink }
-                part.label != null -> entries += Entry(label(part.label), part.value, part.ink)
-                waiting.isNotEmpty() -> waiting.removeAt(0).let { entries += Entry(label(it.first), part.value, part.ink ?: it.second) }
-                part.unit.isNotEmpty() -> entries += Entry(label(part.unit), part.value, part.ink)
-                else -> entries += Entry(null, part.value, part.ink)
-            }
+        val parts = chunks(withThousands(tokens)).map { part(it) }.filter { it.label != null || it.value != null }.toMutableList()
+        var unit = parts.firstOrNull { it.value != null && it.unit.isNotEmpty() && (it.label != null || parts.any { other -> other.value == null }) }?.unit.orEmpty()
+        val valued = parts.count { it.value != null }
+        // One word at the end is what the numbers count.
+        val last = parts.lastOrNull()
+        if (last != null && last.value == null && parts.size > 2 && parts.count { it.label != null } == valued + 1 && last.label!!.length < 20) {
+            unit = unit.ifEmpty { last.label }
+            parts.removeAt(parts.size - 1)
         }
-        if (waiting.size == 1 && entries.size > 1 && waiting[0].first.length < 20) unit = unit.ifEmpty { waiting[0].first }
-        else if (waiting.isNotEmpty()) throw Puzzled(if (entries.isEmpty()) help else "“${waiting[0].first}” has no number. $help")
+        val named = parts.count { it.label != null }
+        val entries = if (named == valued && parts.any { it.value == null }) {
+            // All the names and then all the numbers, or each name before its number.
+            val inks = parts.filter { it.label != null }.map { it.ink }
+            parts.mapNotNull { it.label }.zip(parts.mapNotNull { it.value }).mapIndexed { i, (name, value) -> Entry(label(name), value, inks[i]) }
+        } else {
+            parts.firstOrNull { it.value == null }?.let { throw Puzzled(if (valued == 0) help else "“${it.label}” has no number. $help") }
+            parts.map { Entry((it.label ?: it.unit.ifEmpty { null })?.let(::label), it.value, it.ink) }
+        }
         if (entries.isEmpty()) throw Puzzled(help)
         if (entries.size > MOST_ENTRIES) throw Puzzled("that is too many. Use at most $MOST_ENTRIES")
-        return ChartItem(kind, entries, unit, Look())
+        return ChartItem(kind, entries, unit.take(LONGEST_UNIT), Look())
     }
 
     /** Where for k from 1 to 5 begins, when a chart is made by a formula. */
@@ -782,7 +784,7 @@ internal class LineReader(private val line: String, private val known: Set<Strin
             return ChartItem(kind, listOf(Entry(null, sums[1], x = sums[0])), "", look, loop)
         }
         if (sums.size != 1) throw Puzzled("this chart needs one formula before for, such as bars k^2 for k from 1 to 5")
-        return ChartItem(kind, listOf(Entry(null, sums[0])), look.label?.plain.orEmpty(), look, loop)
+        return ChartItem(kind, listOf(Entry(null, sums[0])), look.label?.plain.orEmpty().take(LONGEST_UNIT), look, loop)
     }
 
     private fun points(): Item {
@@ -880,7 +882,7 @@ internal class LineReader(private val line: String, private val known: Set<Strin
         val help = "timeline needs a time and words for each event, such as timeline 1914 \"War begins\", 1918 \"Armistice\""
         val events = ArrayList<Event>()
         for (chunk in splitAt(tokens) { it.sign(",", ";", "|") }.flatMap { pairs(it) }) {
-            val list = chunk.dropWhile { it.sign(":", "->", "-") }
+            val list = chunk.dropWhile { it.sign(":", "->") || it.sign("-") && chunk.getOrNull(1)?.kind != Kind.Number }
             if (list.isEmpty()) continue
             val quotes = list.filter { it.kind == Kind.Quote }
             val mark = list.indexOfFirst { it.sign(":", "->", "=") }
@@ -965,10 +967,11 @@ internal class LineReader(private val line: String, private val known: Set<Strin
         val quotes = left.filter { it.kind == Kind.Quote }.map { it.text }
         var unit = quotes.firstOrNull() ?: raw(left)
         if (label == null && (quotes.size > 1 || unit.length > 5 && '/' !in unit)) { label = unit; unit = quotes.getOrElse(1) { "" } }
-        return ReadoutItem(label?.let { label(it) }, value, unit, written)
+        return ReadoutItem(label?.let { label(it) }, value, unit.take(LONGEST_UNIT), written.take(40))
     }
 }
 
+private const val LONGEST_UNIT = 16
 internal const val MOST_ENTRIES = 60
 internal const val MOST_STEPS = 24
 

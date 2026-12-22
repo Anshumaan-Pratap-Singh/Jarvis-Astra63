@@ -279,7 +279,7 @@ internal class Plane(
         val left = marks.maxOfOrNull { type.width(axisNumber(it, places), SMALL) } ?: 0f
         val line = type.high(SMALL)
         return Margins(
-            minOf(left + 8, width * 0.3f), if (up.whole.isEmpty()) line / 2 + 2 else line + 10, 4f, line + 6 + if (across.whole.isEmpty()) 0f else line,
+            minOf(left + 8, width * 0.42f), if (up.whole.isEmpty()) line / 2 + 2 else line + 10, 4f, line + 6 + if (across.whole.isEmpty()) 0f else line,
         )
     }
 
@@ -914,7 +914,7 @@ internal class Plane(
             points[size++] = lens.py(y).coerceIn(-20_000f, 20_000f)
         }
         fun end() { if (size >= 4) found += points.copyOf(size); size = 0 }
-        val leap = 0.25 * lens.area.height / lens.sy
+        val leap = 0.05 * lens.area.height / lens.sy
         var lastX = from
         var lastY = value(from)
         if (lastY.isFinite()) put(from, lastY)

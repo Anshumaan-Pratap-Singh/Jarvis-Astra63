@@ -29,9 +29,13 @@ internal abstract class DataChart(val part: Int, private val fixed: List<Datum>,
     val reach: Range by lazy {
         val now = Range()
         val all = Range()
+        if (this is Bars) { now.add(0.0); all.add(0.0) }
         extremes.forEachIndexed { i, slots -> for (bar in data(slots)) if (abs(bar.value) < 1e15) { if (i == 0) now.add(bar.value); all.add(bar.value) } }
         if (!now.some) Range(0.0, 1.0) else now.towards(all)
     }
+
+    /** The same, or more when the sliders have taken a value further. */
+    fun reach(bars: List<Bar>) = reach.copy().also { for (bar in bars) if (abs(bar.value) < 1e15) it.add(bar.value) }
 
     val places: Int by lazy {
         val whole = extremes.all { slots -> data(slots).all { !it.value.isFinite() || it.value == Math.rint(it.value) } }
@@ -78,6 +82,7 @@ internal class Bars(part: Int, data: List<Datum>, loop: Turns?, unit: String, in
         val names = bars.map { type.wrap(it.label, size, false, maxOf(slot - 6, 24f), 2) }
         val foot = (if (counted) 1 else names.maxOf { it.size }) * type.high(size) + 8
         val head = type.high(NORMAL) + 6
+        val reach = reach(bars)
         val low = minOf(0.0, reach.low)
         val high = maxOf(0.0, reach.high).let { if (it == low) low + 1 else it }
         val floor = top + height - foot - if (low < 0) head else 0f
@@ -108,7 +113,8 @@ internal class Bars(part: Int, data: List<Datum>, loop: Turns?, unit: String, in
                 last = x + half
             }
             val y = top + height - foot + 8 + names[i].size * type.high(size) / 2
-            sheet.lines(part, Ink.Quiet, x, y, names[i], size, alpha = if (strong < 1) 0.6f else 1f)
+            val side = minOf(sheet.width / 2, names[i].maxOf { type.width(it, size) } / 2)
+            sheet.lines(part, Ink.Quiet, x.coerceIn(side, sheet.width - side), y, names[i], size, alpha = if (strong < 1) 0.6f else 1f)
         }
     }
 
@@ -132,6 +138,7 @@ internal class Bars(part: Int, data: List<Datum>, loop: Turns?, unit: String, in
         val thick = if (beside) minOf(row * 0.66f, 34f) else (row - type.high(NORMAL) - 12).coerceIn(8f, 26f)
         val names = if (beside) bars.maxOf { type.width(it.label, NORMAL) } + 12 else 0f
         val figures = bars.maxOf { type.width(figure(it.value), NORMAL, true) } + 10
+        val reach = reach(bars)
         val low = minOf(0.0, reach.low)
         val high = maxOf(0.0, reach.high).let { if (it == low) low + 1 else it }
         val left = names + if (low < 0) figures else 0f
@@ -162,6 +169,7 @@ internal class Trend(part: Int, data: List<Datum>, loop: Turns?, unit: String, i
         if (points.isEmpty()) return
         val type = sheet.type
         val line = type.high(SMALL)
+        val reach = reach(points)
         val pad = reach.size.let { if (it > 0) it * 0.1 else maxOf(1.0, abs(reach.high) * 0.1) }
         val low = if (reach.low >= 0 && reach.low < 0.45 * reach.high) 0.0 else reach.low - pad
         val high = reach.high + pad
@@ -211,7 +219,7 @@ internal class Trend(part: Int, data: List<Datum>, loop: Turns?, unit: String, i
                     // On the side where the line does not go.
                     val around = listOfNotNull(points.getOrNull(i - 1)?.value, points.getOrNull(i + 1)?.value).filter { it.isFinite() }
                     val below = around.isNotEmpty() && around.average() > point.value && y(point.value) + head < area0.bottom + 6
-                    sheet.words(part, Ink.Line, x(i).coerceIn(w, sheet.width - w), if (below) y(point.value) + head - 4 else y(point.value) - head + 6, text, NORMAL, bold = true)
+                    sheet.words(part, Ink.Line, x(i).coerceIn(w, maxOf(w, sheet.width - w)), if (below) y(point.value) + head - 4 else y(point.value) - head + 6, text, NORMAL, bold = true)
                 } else if (points.size <= 16) sheet.disc(part, ink ?: Ink.Line, x(i), y(point.value), 5f, alpha = if (quiet) 0.45f else 1f)
                 if (chosen) sheet.readout = spoken(point) + "."
             }
@@ -232,6 +240,8 @@ internal class Trend(part: Int, data: List<Datum>, loop: Turns?, unit: String, i
 
 /** A ring cut into slices, with the names beside it. */
 internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<DoubleArray>) : DataChart(part, data, null, unit, null, extremes) {
+    override val bends get() = false
+
     private class Slice(val item: Int, val label: String, val value: Double, val ink: Ink?, val share: Double)
 
     /** At most seven slices: the smallest ones become Other. */
