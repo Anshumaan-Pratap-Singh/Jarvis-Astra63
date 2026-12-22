@@ -28,6 +28,8 @@ internal data class SettingsState(
     val packBytes: Long? = null,
     val hearing: Boolean = false,
     val hearingBytes: Long? = null,
+    val meaning: Boolean = false,
+    val meaningBytes: Long? = null,
     val silenceMs: Int = ChatViewModel.DEFAULT_SILENCE_MS,
     val webSearch: Boolean = false,
     val hasKey: Boolean = false,
@@ -35,7 +37,7 @@ internal data class SettingsState(
     val message: String? = null,
 )
 
-/** Everything in Settings that takes time: the Wikipedia pack and the web search key. */
+/** Everything in Settings that takes time: downloads and the web search key. */
 internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val parts = (app as JarvisApp).parts
     private val packs = parts.knowledge.packs
@@ -57,8 +59,9 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun refresh() {
         val (pack, unfinished) = withContext(Dispatchers.IO) { packs.installed() to packs.unfinished() }
         val hearing = parts.hearing.installed() != null
+        val meaning = parts.meaningDownload.installed() != null
         current.update {
-            it.copy(pack = pack, unfinished = unfinished, hearing = hearing, webSearch = web.enabled, hasKey = web.hasKey)
+            it.copy(pack = pack, unfinished = unfinished, hearing = hearing, meaning = meaning, webSearch = web.enabled, hasKey = web.hasKey)
         }
     }
 
@@ -74,6 +77,21 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.closeEars()
         parts.hearing.delete()
         "Speech recognition removed."
+    }
+
+    fun installMeaning() = work("Downloading better memory search…") {
+        current.update { it.copy(meaningBytes = parts.meaningDownload.downloadedBytes()) }
+        parts.meaningDownload.download { progress ->
+            if (progress is DownloadProgress.Transferring) current.update { it.copy(meaningBytes = progress.bytes) }
+        }
+        current.update { it.copy(meaningBytes = null, message = "Reading your memories…") }
+        parts.startMeaning()
+        "Better memory search is on."
+    }
+
+    fun removeMeaning() = work("Removing better memory search…") {
+        parts.removeMeaning()
+        "Better memory search removed. Jarvis still searches your memories by their words."
     }
 
     fun setSilence(ms: Int) {
@@ -143,7 +161,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 message = "The connection failed. Check it, then try again."
             } finally {
                 val shown = message
-                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, message = shown) }
+                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, meaningBytes = null, message = shown) }
                 viewModelScope.launch { refresh() }
             }
         }

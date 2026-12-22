@@ -16,6 +16,14 @@ tap() {
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 }
 
+# Drags the page up until the text is on screen.
+scroll_to() {
+  for _ in $(seq 12); do
+    if dump | grep -qE "text=\"$1\""; then return 0; fi
+    adb shell input swipe 500 1500 500 900 400
+  done
+  echo "Never scrolled to: $1" >&2; shot failure; return 1
+}
 type_message() { tap 'Message'; adb shell input text "${1// /%s}"; tap 'Send'; }
 no_crash() {
   if adb logcat -d -b crash | grep -q "$1"; then adb logcat -d -b crash > "$out/crash.txt"; echo "The app crashed." >&2; return 1; fi

@@ -185,9 +185,12 @@ class Assistant(
         }
         val prompt = Prompt(id, systemText(today(), profile), recent(history), messageText(request, memories, passages))
         within(limits.loadMs) { brain.awaitReady() }
-        val outcome = think(prompt, passages, show)
-        memory?.let { store -> background.launch { ignoringFailure { store.learn(request) } } }
-        return outcome
+        try {
+            return think(prompt, passages, show)
+        } finally {
+            // What the owner said is worth learning even when the reply fails.
+            memory?.let { store -> background.launch { ignoringFailure { store.learn(request) } } }
+        }
     }
 
     private suspend fun think(prompt: Prompt, passages: List<Passage>, show: (String) -> Unit): Outcome {

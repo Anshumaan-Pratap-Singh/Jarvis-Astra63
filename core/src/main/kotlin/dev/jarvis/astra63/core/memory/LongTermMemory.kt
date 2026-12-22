@@ -6,10 +6,14 @@ import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -25,6 +29,11 @@ class LongTermMemory(
     private val open: () -> Sql,
     private val clock: Clock = Clock.systemDefaultZone(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /**
+     * Called with the words just forgotten, or null for everything, before the call that forgot them returns.
+     * Other places that hold the owner's words, such as the chat, must drop them too.
+     */
+    private val onForgotten: (List<String>?) -> Unit = {},
 ) : MemoryStore {
     /** Adds search by meaning. Without it, or when it fails, keyword search works alone. */
     @Volatile
@@ -33,6 +42,9 @@ class LongTermMemory(
     private val lock = Mutex()
     private val meaningLock = Mutex()
     private var database: Sql? = null
+
+    // A native model ignores cancellation, so a slow one is left to finish here.
+    private val background = CoroutineScope(SupervisorJob() + io)
 
     @Volatile
     private var crowd: Crowd? = null
@@ -276,10 +288,12 @@ class LongTermMemory(
     }
 
     private fun erase(sql: Sql, ids: List<String>) {
+        val words = ids.mapNotNull { byId(sql, it)?.text }
         sql.transaction { ids.forEach { remove(sql, it) } }
         lastSaved = lastSaved - ids.toSet()
         lastStatement = null
         scrub(sql)
+        if (words.isNotEmpty()) onForgotten(words)
     }
 
     private fun eraseAll(sql: Sql) {
@@ -290,6 +304,7 @@ class LongTermMemory(
         lastSaved = emptyList()
         lastStatement = null
         scrub(sql)
+        onForgotten(null)
     }
 
     /** Rebuilds the index and the file from what is left, so no copy of deleted text survives in either. */
@@ -348,7 +363,7 @@ class LongTermMemory(
         val count = count(sql)
         if (count == 0L) return Outcome.Succeeded("I don’t have any memories to forget.")
         question = Question(emptyList(), clock.millis())
-        return Outcome.NeedsClarification("That deletes ${if (count == 1L) "my only memory" else "all $count memories"} for good. Shall I go ahead?")
+        return Outcome.NeedsClarification("That deletes ${if (count == 1L) "my only memory" else "all $count memories"} and this chat for good. Shall I go ahead?")
     }
 
     private fun answer(sql: Sql, asked: Question, reply: String): Outcome? {
@@ -356,7 +371,7 @@ class LongTermMemory(
             Choice.None -> Outcome.Cancelled("OK, I’ve kept everything.")
             is Choice.At, Choice.All -> {
                 eraseAll(sql)
-                Outcome.Succeeded("I’ve forgotten everything you told me.")
+                Outcome.Succeeded("I’ve forgotten everything you told me, and cleared the chat.")
             }
             null -> null
         }
@@ -399,7 +414,9 @@ class LongTermMemory(
     private suspend fun nearest(request: String): List<String> {
         val embedder = embedder ?: return emptyList()
         return try {
-            val wanted = pack(embedder.embed(request, isQuestion = true))
+            val asked = background.async { embedder.embed(request, isQuestion = true) }
+            // The first use loads the model, which can take longer than the owner should wait.
+            val wanted = pack(withTimeoutOrNull(MEANING_MS) { asked.await() } ?: return emptyList())
             val others = (crowd?.takeIf { it.isOf(embedder) } ?: Crowd(embedder).also { crowd = it }).closenessTo(wanted)
             val candidates = use { sql ->
                 sql.read("SELECT id, vector FROM vectors JOIN memories ON row = memory WHERE model = ?", embedder.id) {
@@ -442,7 +459,15 @@ class LongTermMemory(
         const val MANY = 20
         const val SPOKEN_ITEMS = 5
         const val QUESTION_LASTS_MS = 2 * 60 * 1000L
+        const val MEANING_MS = 800L
     }
+}
+
+/** Whether [text] repeats a forgotten [memory]: two of its telling words, or its only one. */
+fun repeats(text: String, memory: String): Boolean {
+    val telling = terms(memory).toSet()
+    val shared = terms(text).toSet().count { it in telling }
+    return telling.isNotEmpty() && shared >= minOf(2, telling.size)
 }
 
 private fun listed(items: List<String>) = when (items.size) {

@@ -48,6 +48,39 @@ class LongTermMemoryTest {
     }
 
     @Test
+    fun tellsTheChatWhatWasForgotten() = runBlocking {
+        val told = mutableListOf<List<String>?>()
+        store.close()
+        store = LongTermMemory({ JdbcSql(file) }, clock, onForgotten = told::add)
+        learnAll("My sister is called Priya", "I live in Leeds", "I love olives")
+        assertTrue(told.isEmpty())
+        store.command("Forget that my sister is called Priya")
+        store.delete(store.search("Leeds").single().id)
+        store.deleteAll()
+        assertEquals(3, told.size)
+        assertTrue(repeats("What’s my sister’s name?\nYour sister is Priya.", told[0]!!.single()))
+        assertTrue(repeats("Where do I live?\nYou live in Leeds.", told[1]!!.single()))
+        assertFalse(repeats("Is Priya a common name?\nQuite common.", told[0]!!.single()))
+        assertFalse(repeats("How tall is Everest?\n8,849 metres.", told[1]!!.single()))
+        assertEquals(null, told[2])
+    }
+
+    @Test
+    fun aSlowMeaningModelNeverHoldsUpTheAnswer() = runBlocking {
+        learnAll("My sister is called Priya")
+        store.embedder = object : Embedder {
+            override val id = "slow"
+            override suspend fun embed(text: String, isQuestion: Boolean): FloatArray {
+                if (isQuestion) Thread.sleep(3_000)
+                return floatArrayOf(1f, 0f)
+            }
+        }
+        val started = System.nanoTime()
+        store.recall("Who should I ring about my family tree?")
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 2_000)
+    }
+
+    @Test
     fun startsEmptyAndSaysSo() = runBlocking {
         assertEquals("", store.profile())
         assertTrue(store.recall("What's my sister called?").isEmpty())
@@ -213,11 +246,11 @@ class LongTermMemoryTest {
             learnAll("I live in Leeds", "I love olives")
             val asked = store.command(words)
             assertTrue(words, asked is Outcome.NeedsClarification)
-            assertEquals("That deletes all 2 memories for good. Shall I go ahead?", asked!!.text)
+            assertEquals("That deletes all 2 memories and this chat for good. Shall I go ahead?", asked!!.text)
             assertTrue(store.command("No") is Outcome.Cancelled)
             assertEquals(2, texts().size)
             store.command(words)
-            assertEquals(Outcome.Succeeded("I’ve forgotten everything you told me."), store.command("Yes please"))
+            assertEquals(Outcome.Succeeded("I’ve forgotten everything you told me, and cleared the chat."), store.command("Yes please"))
             assertTrue(texts().isEmpty())
         }
     }

@@ -57,17 +57,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.jarvis.astra63.chat.ChatScreen
 import dev.jarvis.astra63.chat.ChatViewModel
+import dev.jarvis.astra63.settings.MemoryScreen
+import dev.jarvis.astra63.settings.MemoryViewModel
 import dev.jarvis.astra63.settings.SettingsScreen
 import dev.jarvis.astra63.settings.SettingsViewModel
 import java.text.NumberFormat
 import java.util.Locale
 
-private enum class Screen { Chat, Models, Settings }
+private enum class Screen { Chat, Models, Settings, Memories }
 
 class MainActivity : ComponentActivity() {
     private val setup by viewModels<SetupViewModel>()
     private val chat by viewModels<ChatViewModel>()
     private val settings by viewModels<SettingsViewModel>()
+    private val memories by viewModels<MemoryViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,12 +96,13 @@ class MainActivity : ComponentActivity() {
             }
             val colours = if (isSystemInDarkTheme()) NightColours else DayColours
             MaterialTheme(colorScheme = colours) {
-                val back = { screen = Screen.Chat }
+                val back = { screen = if (screen == Screen.Memories) Screen.Settings else Screen.Chat }
                 BackHandler(enabled = screen != Screen.Chat && state.operation == null, onBack = back)
                 when (screen) {
                     Screen.Chat -> ChatScreen(talk, chat, { screen = Screen.Models }, { screen = Screen.Settings })
                     Screen.Models -> SetupScreen(state, setup, back) { export.launch("jarvis-comparison.json") }
-                    Screen.Settings -> SettingsScreen(settings, back)
+                    Screen.Settings -> SettingsScreen(settings, { screen = Screen.Memories }, back)
+                    Screen.Memories -> MemoryScreen(memories, back)
                 }
             }
         }

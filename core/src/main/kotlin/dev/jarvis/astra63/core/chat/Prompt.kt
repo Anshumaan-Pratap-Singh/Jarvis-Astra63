@@ -55,8 +55,8 @@ fun messageText(request: String, memories: List<Memory>, passages: List<Passage>
     if (memories.isEmpty() && passages.isEmpty()) return request
     return buildString {
         if (memories.isNotEmpty()) {
-            appendLine("The owner told you these things earlier. Use them only if they help:")
-            for (memory in memories) appendLine("- ${memory.text.oneLine()}")
+            appendLine("The owner said these things to you earlier. “I” means the owner. Use them only if they help:")
+            for (memory in memories) appendLine("- “${memory.text.oneLine()}”")
             appendLine()
         }
         if (passages.isNotEmpty()) {

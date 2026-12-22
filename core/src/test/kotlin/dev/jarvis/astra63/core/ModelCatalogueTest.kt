@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.core
 
+import dev.jarvis.astra63.core.memory.MeaningModel
 import java.net.HttpURLConnection
 import java.net.URI
 import org.junit.Assert.assertEquals
@@ -20,16 +21,16 @@ class ModelCatalogueTest {
     // Needs the network, so it only runs when CI asks for it.
     @Test fun publishedFilesMatchThePins() {
         assumeTrue(System.getenv("CHECK_MODEL_PINS") == "true")
-        for (model in JarvisModels) {
-            val connection = URI(model.file.url).toURL().openConnection() as HttpURLConnection
+        for (file in JarvisModels.map { it.file } + MeaningModel) {
+            val connection = URI(file.url).toURL().openConnection() as HttpURLConnection
             connection.instanceFollowRedirects = false
             connection.requestMethod = "HEAD"
             connection.connectTimeout = 30_000
             connection.readTimeout = 30_000
             try {
-                assertTrue(model.id, connection.responseCode in setOf(200, 302, 307))
-                assertEquals(model.id, model.file.bytes.toString(), connection.getHeaderField("X-Linked-Size"))
-                assertEquals(model.id, model.file.sha256, connection.getHeaderField("X-Linked-ETag")?.trim('"'))
+                assertTrue(file.name, connection.responseCode in setOf(200, 302, 307))
+                assertEquals(file.name, file.bytes.toString(), connection.getHeaderField("X-Linked-Size"))
+                assertEquals(file.name, file.sha256, connection.getHeaderField("X-Linked-ETag")?.trim('"'))
             } finally {
                 connection.disconnect()
             }

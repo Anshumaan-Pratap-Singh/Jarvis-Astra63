@@ -9,12 +9,15 @@ import dev.jarvis.astra63.core.memory.SqlRow
 import java.io.File
 
 /** Jarvis's memory in the folder that Android never backs up. The file opens on first use. */
-internal fun openMemory(context: Context): LongTermMemory {
+internal fun openMemory(context: Context, onForgotten: (List<String>?) -> Unit): LongTermMemory {
     val folder = File(context.applicationContext.noBackupFilesDir, "memory")
-    return LongTermMemory(open = {
-        check(folder.isDirectory || folder.mkdirs())
-        BundledSql(File(folder, "memories.db"))
-    })
+    return LongTermMemory(
+        open = {
+            check(folder.isDirectory || folder.mkdirs())
+            BundledSql(File(folder, "memories.db"))
+        },
+        onForgotten = onForgotten,
+    )
 }
 
 /** SQLite from the app itself, because the phone's own copy may lack FTS5. */

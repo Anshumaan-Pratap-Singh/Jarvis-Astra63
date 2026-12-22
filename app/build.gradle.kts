@@ -54,6 +54,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4")
+    implementation("androidx.sqlite:sqlite-bundled:2.7.1")
     implementation("com.github.luben:zstd-jni:1.5.7-8@aar")
     implementation("com.k2fsa.sherpa.onnx:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
     implementation("com.google.ai.edge.litertlm:litertlm-android:$liteRtLmVersion")

@@ -63,14 +63,12 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     )
     val state = current.asStateFlow()
 
-    private val reading = viewModelScope.launch {
-        val entries = withContext(Dispatchers.IO) { parts.history.read() }
-        current.update { it.copy(entries = entries) }
-    }
+    private val reading = viewModelScope.launch(Dispatchers.IO) { parts.history.load() }
     private var loading: Job? = null
     private val alerts = JarvisAlerts.book(app)
 
     init {
+        viewModelScope.launch { parts.history.entries.collect { entries -> current.update { it.copy(entries = entries) } } }
         viewModelScope.launch { parts.brain.state.collect { brain -> current.update { it.copy(brain = brain) } } }
         viewModelScope.launch {
             // collectLatest waits for the microphone to be released before going on.
@@ -88,6 +86,13 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(installed = installed, chosen = chosen, canHear = parts.hearing.installed() != null, visible = true)
         }
         if (chosen != null) load(chosen)
+        viewModelScope.launch {
+            try {
+                parts.startMeaning()
+            } catch (failure: PartFailure) {
+                current.update { it.copy(notice = failure.message) }
+            }
+        }
         viewModelScope.launch {
             // Android forgets alarms after a force stop, so set them again every time.
             val missed = withContext(Dispatchers.IO) { JarvisAlerts.restore(getApplication()) }
@@ -131,7 +136,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (parts.brain.state.value is BrainState.Ready) parts.assistant.prepare(exchanges())
     }
 
-    private fun exchanges() = current.value.entries.filter { it.usable }.map { Exchange(it.id, it.request, it.reply) }
+    private fun exchanges() = parts.history.entries.value.filter { it.usable }.map { Exchange(it.id, it.request, it.reply) }
 
     fun send(text: String) {
         val request = text.trim()
@@ -140,13 +145,14 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 reading.join()
-                val id = maxOf(System.currentTimeMillis(), (current.value.entries.lastOrNull()?.id ?: 0) + 1)
+                val id = maxOf(System.currentTimeMillis(), (parts.history.entries.value.lastOrNull()?.id ?: 0) + 1)
+                val forgotten = parts.history.timesForgotten
                 val model = current.value.chosen?.name
                 val outcome = parts.assistant.answer(id, request, exchanges(), current.value.speaks) { progress ->
                     when (progress) {
                         Progress.Slow -> current.update { it.copy(slow = true) }
                         is Progress.Partial -> current.update { it.copy(partial = progress.text, slow = false) }
-                        is Progress.Finished -> add(id, request, progress.outcome, model)
+                        is Progress.Finished -> add(id, request, progress.outcome, model, parts.history.timesForgotten > forgotten)
                         Progress.VoiceFailed -> current.update {
                             it.copy(notice = "Jarvis couldn’t speak that. Check the phone’s text-to-speech settings.")
                         }
@@ -161,19 +167,29 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun add(id: Long, request: String, outcome: Outcome, model: String?) {
+    private fun add(id: Long, request: String, outcome: Outcome, model: String?, forgot: Boolean) {
         val answered = outcome as? Outcome.Answered
-        val entry = ChatEntry(
-            id, request, outcome.text, model.takeIf { answered != null }, System.currentTimeMillis(),
-            answered?.sources.orEmpty(), usable = answered != null || outcome is Outcome.Succeeded,
-        )
-        current.update { it.copy(entries = it.entries + entry, request = null, partial = "", slow = false) }
+        val entry = if (forgot) {
+            // Both the request and the reply repeat what was forgotten, so only the notice shows them, once.
+            ChatEntry(id, "(removed)", "I’ve forgotten it, and removed it from this chat.", null, System.currentTimeMillis(), usable = false)
+        } else {
+            ChatEntry(
+                id, request, outcome.text, model.takeIf { answered != null }, System.currentTimeMillis(),
+                answered?.sources.orEmpty(), usable = answered != null || outcome is Outcome.Succeeded,
+            )
+        }
+        parts.history.add(entry)
+        current.update {
+            it.copy(
+                entries = parts.history.entries.value, request = null, partial = "", slow = false,
+                notice = if (forgot) outcome.text else it.notice,
+            )
+        }
     }
 
     private suspend fun save() {
         try {
-            val kept = withContext(Dispatchers.IO) { parts.history.write(current.value.entries) }
-            current.update { it.copy(entries = kept) }
+            withContext(Dispatchers.IO) { parts.history.save() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: IOException) {
@@ -235,7 +251,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (current.value.busy) return
         viewModelScope.launch {
             withContext(Dispatchers.IO) { parts.history.clear() }
-            current.update { it.copy(entries = emptyList(), notice = null) }
+            current.update { it.copy(notice = null) }
             readAhead()
         }
     }

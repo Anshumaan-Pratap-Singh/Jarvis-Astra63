@@ -196,7 +196,7 @@ class AssistantTest {
         assertEquals(listOf("Hi"), memory.learned)
         val prompt = hello.prompts.single()
         assertTrue("Called Sam." in prompt.system)
-        assertTrue("- Sam likes tea" in prompt.message)
+        assertTrue("- “Sam likes tea”" in prompt.message)
         assertEquals(1, prompt.message.split("</reference>").size - 1)
         assertTrue(prompt.message.endsWith("The owner says: Hi"))
     }

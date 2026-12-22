@@ -35,11 +35,17 @@ wait_for 'text="Download speech recognition \(171 MB\)"'
 shot 4b-settings
 tap 'Download speech recognition \(171 MB\)'
 wait_for 'text="Remove speech recognition"' 300
+scroll_to 'Download better memory search \(164 MB\)'
+tap 'Download better memory search \(164 MB\)'
+wait_for 'text="Better memory search is on' 300
+shot 4c-memory-search
 adb shell input keyevent KEYCODE_BACK
 
 # Everything after this must work without a connection.
 adb shell cmd connectivity airplane-mode enable
 wait_for 'text="LFM3 1.7B ▾"' 30
+type_message 'Remember that my cat is called Biscuit'
+wait_for 'text="I’ll remember that your cat is called Biscuit' 60
 type_message 'What is the capital of France?'
 shot 5-waiting
 wait_for 'text="[^"]*Paris' 420
@@ -102,5 +108,22 @@ tap 'Clear chat'
 wait_for 'text="Clear this chat\?"'
 tap 'Clear chat'
 wait_for 'text="Ask Jarvis anything\."'
+
+# The chat is empty, so the name can only come from memory, after a restart.
+type_message 'What is my cat called?'
+wait_for 'text="[^"]*Biscuit' 420
+wait_for 'text="Send"' 120
+shot 9b-remembered
+type_message 'Forget that my cat is called Biscuit'
+wait_for 'text="I’ve forgotten that your cat is called Biscuit' 60
+wait_for 'text="\(removed\)"'
+shot 9c-forgotten
+tap 'Menu'
+wait_for 'text="Settings"'
+tap 'Settings'
+wait_for 'text="See what Jarvis remembers"'
+tap 'See what Jarvis remembers'
+wait_for 'text="Nothing yet'
+shot 9d-memories
 no_crash "$package"
 echo "Emulator chat test passed."

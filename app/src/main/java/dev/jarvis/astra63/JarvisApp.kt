@@ -6,20 +6,36 @@ import dev.jarvis.astra63.chat.HistoryFile
 import dev.jarvis.astra63.chat.LiteRtBrain
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.ModelDownload
+import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.hearing.HearingModels
+import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.sentences
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
+import dev.jarvis.astra63.memory.GemmaEmbedder
+import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.speaking.JarvisVoice
 import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class JarvisApp : Application() {
     /** One set of parts for the whole process, because only one model fits in memory at a time. */
     internal val parts by lazy { Parts(this) }
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_BACKGROUND) background.launch { parts.restMeaning() }
+    }
 }
 
 internal class Parts(private val app: Application) {
@@ -28,6 +44,9 @@ internal class Parts(private val app: Application) {
     val brain = LiteRtBrain(app)
     val voice = JarvisVoice(app)
     val knowledge = AndroidKnowledge(app)
+    val memory = openMemory(app, history::forget)
+    val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
+    private var meaning: GemmaEmbedder? = null
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))
     private var ears: SherpaEars? = null
 
@@ -39,9 +58,40 @@ internal class Parts(private val app: Application) {
         ears = null
     }
 
+    /**
+     * Turns on search by meaning if its model is downloaded, and reads any memories it has not seen.
+     * Throws [PartFailure] if the model can't start.
+     */
+    suspend fun startMeaning() {
+        val file = withContext(Dispatchers.IO) { meaningDownload.installed() } ?: return
+        val embedder = synchronized(this) {
+            meaning ?: GemmaEmbedder(file, File(app.cacheDir, "meaning")).also { meaning = it }
+        }
+        try {
+            embedder.embed("Hello", isQuestion = false)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            throw PartFailure("This phone couldn’t start better memory search. Jarvis still searches your memories by their words.")
+        }
+        memory.embedder = embedder
+        memory.catchUp()
+    }
+
+    /** Frees the meaning model's memory. It loads again when next needed. */
+    suspend fun restMeaning() = withContext(Dispatchers.IO) { synchronized(this@Parts) { meaning }?.close() }
+
+    suspend fun removeMeaning() {
+        memory.embedder = null
+        restMeaning()
+        synchronized(this) { meaning = null }
+        meaningDownload.delete()
+    }
+
     val assistant = Assistant(
         brain = brain,
         voice = voice,
+        memory = memory,
         actions = JarvisAlerts.actions(app),
         knowledge = knowledge,
         sentences = { it.sentences() },

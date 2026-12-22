@@ -35,7 +35,7 @@ import dev.jarvis.astra63.actions.ActionSetup
 import dev.jarvis.astra63.actions.SetupNeed
 
 @Composable
-internal fun SettingsScreen(settings: SettingsViewModel, back: () -> Unit) {
+internal fun SettingsScreen(settings: SettingsViewModel, openMemories: () -> Unit, back: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -44,7 +44,7 @@ internal fun SettingsScreen(settings: SettingsViewModel, back: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(28.dp),
             ) {
                 Button(back) { Text("Back to chat") }
-                DownloadSettings(settings)
+                DownloadSettings(settings, openMemories)
                 AlarmSettings()
             }
         }

@@ -3,12 +3,17 @@ package dev.jarvis.astra63.chat
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.google.gson.reflect.TypeToken
+import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Source
+import dev.jarvis.astra63.core.memory.repeats
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** A finished request as the owner sees it. */
 internal data class ChatEntry(
@@ -27,33 +32,69 @@ internal data class ChatEntry(
  * The oldest entries are dropped once there are more than [limit].
  */
 internal class HistoryFile(private val file: File, private val limit: Int = 500) {
-    fun read(): List<ChatEntry> = try {
-        if (file.isFile) {
-            Gson().fromJson<List<ChatEntry>>(file.readText(), object : TypeToken<List<ChatEntry>>() {}.type).orEmpty()
-        } else {
-            emptyList()
+    private val current = MutableStateFlow<List<ChatEntry>>(emptyList())
+    val entries = current.asStateFlow()
+    private var loaded = false
+
+    /** Goes up each time something is forgotten, so a request can tell that it caused that. */
+    @Volatile var timesForgotten = 0
+        private set
+
+    @Synchronized fun load() {
+        if (loaded) return
+        try {
+            if (file.isFile) {
+                val saved: List<ChatEntry>? = Gson().fromJson(file.readText(), object : TypeToken<List<ChatEntry>>() {}.type)
+                current.update { saved.orEmpty() + it }
+            }
+        } catch (_: JsonParseException) {
+            // Keep the damaged file for recovery and start again.
+            file.renameTo(damaged)
         }
-    } catch (_: JsonParseException) {
-        // Keep the damaged file for recovery and start again.
-        file.renameTo(File("${file.path}.damaged"))
-        emptyList()
+        loaded = true
     }
 
+    /** Shows the entry at once. Call [save] afterwards, away from the main thread. */
+    fun add(entry: ChatEntry) = current.update { (it + entry).takeLast(limit) }
+
     /** Replaces the file in one step, so a crash leaves either the old history or the new one. */
-    @Throws(IOException::class)
-    fun write(entries: List<ChatEntry>): List<ChatEntry> {
-        val kept = entries.takeLast(limit)
+    @Synchronized @Throws(IOException::class)
+    fun save() {
+        load() // Never replace saved entries that have not been read yet.
         file.absoluteFile.parentFile?.mkdirs()
-        val next = File("${file.path}.new")
         FileOutputStream(next).use { output ->
-            output.write(Gson().toJson(kept).toByteArray())
+            output.write(Gson().toJson(current.value).toByteArray())
             output.fd.sync()
         }
         Files.move(next.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        return kept
     }
 
-    fun clear() {
-        for (path in listOf(file.path, "${file.path}.new", "${file.path}.damaged")) File(path).delete()
+    /**
+     * Drops everything that repeats the forgotten [memories], or the whole chat when they are null.
+     * What is left stays on screen, but no model reads it again, because it may still hint at them.
+     */
+    @Synchronized fun forget(memories: List<String>?) {
+        timesForgotten++
+        if (memories == null) return clear()
+        try {
+            load()
+            current.update { entries ->
+                entries.filterNot { entry -> memories.any { repeats("${entry.request}\n${entry.reply}", it) } }
+                    .map { it.copy(usable = false) }
+            }
+            damaged.delete()
+            save()
+        } catch (_: IOException) {
+            throw PartFailure("I’ve forgotten it, but I couldn’t update the saved chat. Clear the chat to remove it there.")
+        }
     }
+
+    @Synchronized fun clear() {
+        loaded = true
+        current.value = emptyList()
+        for (path in listOf(file, next, damaged)) path.delete()
+    }
+
+    private val next get() = File("${file.path}.new")
+    private val damaged get() = File("${file.path}.damaged")
 }

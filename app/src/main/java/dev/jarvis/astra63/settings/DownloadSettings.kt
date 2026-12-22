@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
+import dev.jarvis.astra63.core.memory.MeaningModel
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -40,12 +41,13 @@ private fun PackOffer.describe(): String {
 }
 
 @Composable
-internal fun DownloadSettings(settings: SettingsViewModel) {
+internal fun DownloadSettings(settings: SettingsViewModel, openMemories: () -> Unit) {
     val state by settings.state.collectAsState()
     LaunchedEffect(Unit) { settings.open() }
 
     state.message?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     Section("Talking to Jarvis") { Talking(state, settings) }
+    Section("Memory") { MemorySettings(state, settings, openMemories) }
     Section("Offline Wikipedia") { Wikipedia(state, settings) }
     Section("Web search") { WebSearch(state, settings) }
 }
@@ -72,6 +74,30 @@ private fun Talking(state: SettingsState, settings: SettingsViewModel) {
         else -> {
             Text("Download speech recognition to talk instead of typing. It works without a connection.", color = quiet)
             Button(settings::installHearing, enabled = !state.busy) { Text("Download speech recognition ($size)") }
+        }
+    }
+}
+
+@Composable
+private fun MemorySettings(state: SettingsState, settings: SettingsViewModel, openMemories: () -> Unit) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Text("Jarvis remembers lasting facts that you tell it. They stay on this phone.", color = quiet)
+    Button(openMemories) { Text("See what Jarvis remembers") }
+    val bytes = state.meaningBytes
+    when {
+        bytes != null -> {
+            LinearProgressIndicator({ (bytes.toDouble() / MeaningModel.bytes).toFloat() }, Modifier.fillMaxWidth())
+            OutlinedButton(settings::cancel) { Text("Pause download") }
+        }
+        state.meaning -> {
+            Text("Better memory search is on. Jarvis can find a memory when you use different words.", color = quiet)
+            TextButton(settings::removeMeaning, enabled = !state.busy) { Text("Remove better memory search") }
+        }
+        else -> {
+            Text("Experimental: finds a memory when you use different words, and uses more of the phone’s memory.", color = quiet)
+            OutlinedButton(settings::installMeaning, enabled = !state.busy) {
+                Text("Download better memory search (${MeaningModel.bytes / 1_000_000} MB)")
+            }
         }
     }
 }
