@@ -1,0 +1,463 @@
+package dev.jarvis.astra63.core.memory
+
+import dev.jarvis.astra63.core.Memory
+import dev.jarvis.astra63.core.MemoryStore
+import dev.jarvis.astra63.core.Outcome
+import dev.jarvis.astra63.core.PartFailure
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.time.Clock
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * What Jarvis remembers about the owner, kept in one SQLite file.
+ *
+ * Safe to call from any thread. Opens the database on first use.
+ *
+ * @param open Opens the database. Called at most once unless it fails or [close] is called.
+ */
+class LongTermMemory(
+    private val open: () -> Sql,
+    private val clock: Clock = Clock.systemDefaultZone(),
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : MemoryStore {
+    /** Adds search by meaning. Without it, or when it fails, keyword search works alone. */
+    @Volatile
+    var embedder: Embedder? = null
+
+    private val lock = Mutex()
+    private val meaningLock = Mutex()
+    private var database: Sql? = null
+
+    @Volatile
+    private var crowd: Crowd? = null
+
+    // What the last few turns were about. Never written to storage.
+    private var question: Question? = null
+    private var lastSaved = emptyList<String>()
+    private var lastStatement: String? = null
+    private var skipNextTurn = false
+
+    /** @property ids What "yes" or "the second one" refers to. Empty means everything. */
+    private class Question(val ids: List<String>, val askedAt: Long)
+
+    override suspend fun profile(): String = use { sql ->
+        val lines = sql.read("SELECT text FROM memories WHERE rank < ${Rank.OTHER} ORDER BY rank, updated DESC LIMIT 25") { it.text(0) }
+        var used = estimateTokens(PROFILE_OPENING)
+        val kept = lines.filter { line -> (used + estimateTokens(line) <= PROFILE_TOKENS).also { if (it) used += estimateTokens(line) } }
+        if (kept.isEmpty()) "" else kept.joinToString("\n", PROFILE_OPENING) { it.trimEnd('.') + "." }
+    }
+
+    override suspend fun recall(request: String): List<Memory> {
+        val need = use { sql -> needFor(request) { word, misheard -> knows(sql, word, misheard) } }
+        if (need == Need.NOTHING) return emptyList()
+        val byWord = use { sql -> KeywordSearch(sql).find(request, if (need == Need.FACT) FACT_FLOOR else PERSONAL_FLOOR, MAX_ITEMS) }
+        // Meaning search costs far more than keywords, so it runs only when they leave doubt.
+        val byMeaning = if (need == Need.PERSONAL && (byWord.firstOrNull()?.score ?: 0.0) < SURE) nearest(request) else emptyList()
+        val both = byWord.map { it.id }.filter { it in byMeaning }
+        val ids = (both + byWord.map { it.id } + byMeaning).distinct().take(MAX_ITEMS)
+        var used = 0
+        return use { sql -> ids.mapNotNull { byId(sql, it) } }.takeWhile { memory ->
+            used += estimateTokens(memory.text)
+            used <= RECALL_TOKENS
+        }
+    }
+
+    override suspend fun learn(ownerText: String) {
+        use { sql ->
+            if (withoutDontSave(ownerText) != null || memoryCommand(ownerText) != null) return@use
+            lastSaved = emptyList()
+            lastStatement = ownerText.takeIf { !holdsSecret(it) && it.length <= MAX_LENGTH && !it.trimEnd().endsWith("?") }
+            if (skipNextTurn) {
+                skipNextTurn = false
+                lastStatement = null
+                return@use
+            }
+            lastSaved = facts(sql).find(ownerText).mapNotNull { save(sql, it).saved?.id }
+        }
+        catchUp()
+    }
+
+    override suspend fun command(ownerText: String): Outcome? = use { sql ->
+        question?.let { asked ->
+            question = null
+            if (clock.millis() - asked.askedAt <= QUESTION_LASTS_MS) answer(sql, asked, ownerText)?.let { return@use it }
+        }
+        when (val command = memoryCommand(ownerText)) {
+            null -> null
+            MemoryCommand.DontSave -> dontSave(sql)
+            is MemoryCommand.Remember -> remember(sql, command.statement)
+            MemoryCommand.RememberLast -> lastStatement?.let { remember(sql, it) }
+                ?: Outcome.NeedsClarification("What should I remember?")
+            is MemoryCommand.Forget -> forget(sql, command.topic)
+            MemoryCommand.ForgetLast -> forgetLast(sql)
+            MemoryCommand.ForgetEverything -> askToForgetEverything(sql)
+            MemoryCommand.AboutMe -> aboutMe(sql)
+            is MemoryCommand.About -> about(sql, command)
+        }
+    }
+
+    /** For the memory screen. A blank query lists the newest first. */
+    override suspend fun search(query: String, limit: Int): List<Memory> = use { sql ->
+        val typed = query.trim()
+        if (typed.isEmpty()) return@use sql.read("$SELECT ORDER BY updated DESC, row DESC LIMIT ?", limit, row = ::memory)
+        val literal = "%" + typed.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        val exact = sql.read("$SELECT WHERE text LIKE ? ESCAPE '\\' ORDER BY updated DESC, row DESC LIMIT ?", literal, limit, row = ::memory)
+        val related = KeywordSearch(sql).find(typed, SCREEN_FLOOR, limit).mapNotNull { byId(sql, it.id) }
+        (exact + related).distinctBy { it.id }.take(limit)
+    }
+
+    override suspend fun edit(id: String, text: String) {
+        use { sql ->
+            val plain = tidy(text)
+            if (plain.isEmpty()) throw PartFailure("Write something to remember, or delete this memory instead.")
+            if (holdsSecret(plain)) throw PartFailure("Jarvis never keeps passwords, PINs or card numbers.")
+            if (plain.length > MAX_LENGTH) throw PartFailure("Shorten this to $MAX_LENGTH characters or fewer.")
+            val row = sql.read("SELECT row FROM memories WHERE id = ?", id) { it.long(0) }.singleOrNull()
+                ?: throw PartFailure("That memory no longer exists.")
+            // One memory stays one memory, whatever the new words say.
+            val fact = facts(sql).told(plain).singleOrNull()
+            sql.transaction {
+                sql.run("UPDATE memories SET text = ?, slot = ?, rank = ?, updated = ? WHERE row = ?", plain, fact?.slots?.firstOrNull(), fact?.rank ?: Rank.OTHER, clock.millis(), row)
+                sql.run("DELETE FROM people WHERE memory = ?", row)
+                sql.run("DELETE FROM vectors WHERE memory = ?", row)
+                sql.run("DELETE FROM memory_index WHERE rowid = ?", row)
+                index(sql, row, plain, fact?.people ?: namesIn(plain))
+            }
+            scrub(sql)
+        }
+        catchUp()
+    }
+
+    override suspend fun delete(id: String) = use { sql -> erase(sql, listOf(id)) }
+
+    override suspend fun deleteAll() = use(::eraseAll)
+
+    override suspend fun exportJson(): String = use { sql ->
+        val memories = sql.read("$SELECT ORDER BY created, row", row = ::memory)
+        memories.joinToString(",\n", "{\"schema\":$MEMORY_SCHEMA,\"exportedAtMs\":${clock.millis()},\"memories\":[\n", "\n]}\n") {
+            "{\"id\":${json(it.id)},\"text\":${json(it.text)},\"createdAtMs\":${it.createdAtMs},\"updatedAtMs\":${it.updatedAtMs}}"
+        }
+    }
+
+    /**
+     * Gives meaning search every memory it has not seen yet. Runs after [learn]. Also call it in the
+     * background when the app opens with the meaning model installed, and after setting [embedder].
+     */
+    suspend fun catchUp() {
+        val embedder = embedder ?: return
+        meaningLock.withLock {
+            try {
+                while (true) {
+                    val waiting = use { sql ->
+                        sql.run("DELETE FROM vectors WHERE model <> ?", embedder.id)
+                        sql.read("$SELECT WHERE row NOT IN (SELECT memory FROM vectors) LIMIT 16", row = ::memory)
+                    }
+                    if (waiting.isEmpty()) break
+                    for (memory in waiting) {
+                        val vector = pack(embedder.embed(memory.text, isQuestion = false))
+                        // The memory may have changed or gone while the model was working.
+                        use { sql ->
+                            sql.run(
+                                "INSERT OR REPLACE INTO vectors SELECT row, ?, ? FROM memories WHERE id = ? AND text = ?",
+                                embedder.id, vector, memory.id, memory.text,
+                            )
+                        }
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Keyword search still works, and the next call tries again.
+            }
+        }
+    }
+
+    /** Lets go of the database. The next call opens it again. */
+    suspend fun close() = withContext(io) {
+        lock.withLock {
+            database?.close()
+            database = null
+        }
+    }
+
+    private suspend fun <T> use(work: (Sql) -> T): T = withContext(io) {
+        lock.withLock {
+            try {
+                work(database ?: connect())
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: PartFailure) {
+                throw error
+            } catch (_: Exception) {
+                // SQLite's own message could quote what the owner said.
+                throw PartFailure("Jarvis couldn’t use its memory just now.")
+            }
+        }
+    }
+
+    private fun connect(): Sql {
+        val sql = open()
+        var ready = false
+        try {
+            if (!sql.prepareSchema()) throw PartFailure("These memories were saved by a newer version of Jarvis. Update the app to use them.")
+            ready = true
+            return sql.also { database = it }
+        } finally {
+            if (!ready) sql.close()
+        }
+    }
+
+    private fun facts(sql: Sql) = FactFinder(
+        object : KnownPeople {
+            override fun named(relation: String) = sql.read("SELECT name FROM people WHERE relation_term = ? GROUP BY term LIMIT 5", relation) { it.text(0) }
+            override fun relationOf(name: String) =
+                sql.read("SELECT relation FROM people WHERE term = ? AND relation IS NOT NULL LIMIT 1", term(name.lowercase())) { it.text(0) }.firstOrNull()
+            override fun knows(name: String) = relationOf(name) != null
+        },
+        LocalDate.now(clock),
+    )
+
+    /** Whether [word] is, or sounds like, the name of someone in memory. */
+    private fun knows(sql: Sql, word: String, misheard: Boolean): Boolean {
+        val term = term(word)
+        if (sql.read("SELECT 1 FROM people WHERE term = ? LIMIT 1", term) { it.long(0) }.isNotEmpty()) return true
+        if (!misheard || word.length < 4) return false
+        return sql.read("SELECT DISTINCT name FROM people WHERE sound = ? LIMIT 40", sound(word)) { it.text(0) }.any { soundAlike(it, word) }
+    }
+
+    private class Saved(val saved: Memory?, val replaced: List<Memory>, val alreadyKnown: Boolean = false)
+
+    private fun save(sql: Sql, fact: Fact): Saved {
+        val same = fact.text?.let { sql.read("$SELECT WHERE text = ? COLLATE NOCASE", it, row = ::memory).firstOrNull() }
+        if (same != null) return Saved(same, emptyList(), alreadyKnown = true)
+        val outdated = if (fact.slots.isEmpty()) emptyList() else {
+            sql.read("$SELECT WHERE slot IN (${fact.slots.joinToString { "?" }})", *fact.slots.toTypedArray(), row = ::memory)
+                .filter { old -> fact.retracts == null || terms(old.text).containsAll(fact.retracts) }
+        }
+        val now = clock.millis()
+        val id = UUID.randomUUID().toString()
+        sql.transaction {
+            for (old in outdated) remove(sql, old.id)
+            if (fact.text != null) {
+                sql.run(
+                    "INSERT INTO memories(id, text, slot, rank, created, updated) VALUES(?, ?, ?, ?, ?, ?)",
+                    id, fact.text, fact.slots.firstOrNull(), fact.rank, now, now,
+                )
+                index(sql, sql.read("SELECT last_insert_rowid()") { it.long(0) }.single(), fact.text, fact.people)
+            }
+        }
+        if (outdated.isNotEmpty()) scrub(sql)
+        return Saved(fact.text?.let { Memory(id, it, now, now) }, outdated)
+    }
+
+    private fun index(sql: Sql, row: Long, text: String, people: List<Person>) {
+        for (person in people) {
+            val term = terms(person.name).firstOrNull() ?: continue
+            sql.run(
+                "INSERT INTO people VALUES(?, ?, ?, ?, ?, ?)",
+                row, person.name, term, person.relation, person.relation?.let(::term), sound(plainWords(person.name).first()),
+            )
+        }
+        val entry = IndexEntry(text, people)
+        sql.run("INSERT INTO memory_index(rowid, words, topics, sounds) VALUES(?, ?, ?, ?)", row, entry.words, entry.topics, entry.sounds)
+        for (word in entry.words.split(' ')) sql.run("INSERT OR IGNORE INTO lexicon VALUES(?)", word)
+    }
+
+    /** Names and vectors go with the memory, by foreign key. */
+    private fun remove(sql: Sql, id: String) {
+        sql.run("DELETE FROM memory_index WHERE rowid IN (SELECT row FROM memories WHERE id = ?)", id)
+        sql.run("DELETE FROM memories WHERE id = ?", id)
+    }
+
+    private fun erase(sql: Sql, ids: List<String>) {
+        sql.transaction { ids.forEach { remove(sql, it) } }
+        lastSaved = lastSaved - ids.toSet()
+        lastStatement = null
+        scrub(sql)
+    }
+
+    private fun eraseAll(sql: Sql) {
+        sql.transaction {
+            sql.run("DELETE FROM memory_index")
+            sql.run("DELETE FROM memories")
+        }
+        lastSaved = emptyList()
+        lastStatement = null
+        scrub(sql)
+    }
+
+    /** Rebuilds the index and the file from what is left, so no copy of deleted text survives in either. */
+    private fun scrub(sql: Sql) {
+        sql.run("INSERT INTO memory_index(memory_index) VALUES('rebuild')")
+        sql.run("DELETE FROM lexicon WHERE term NOT IN (SELECT term FROM index_terms WHERE col = 'words')")
+        sql.run("VACUUM")
+    }
+
+    private fun remember(sql: Sql, statement: String): Outcome {
+        if (holdsSecret(statement)) return Outcome.Failed("I never keep passwords, PINs or card numbers, so I haven’t saved that.")
+        if (statement.length > MAX_LENGTH) return Outcome.NeedsClarification("That’s a lot to remember in one go. What’s the main point?")
+        val saved = facts(sql).told(statement).map { save(sql, it) }
+        lastSaved = saved.filter { !it.alreadyKnown }.mapNotNull { it.saved?.id }
+        val known = saved.mapNotNull { it.saved }.map { spokenBack(it.text) }
+        if (saved.all { it.alreadyKnown }) return Outcome.Succeeded("I already remember that ${listed(known)}.")
+        val replaced = saved.flatMap { it.replaced }.map { spokenBack(it.text) }
+        val instead = if (replaced.isEmpty()) "" else " That replaces: ${listed(replaced)}."
+        return Outcome.Succeeded("I’ll remember that ${listed(known)}.$instead")
+    }
+
+    private fun dontSave(sql: Sql): Outcome {
+        val saved = lastSaved.mapNotNull { byId(sql, it) }
+        if (saved.isEmpty()) {
+            // "Don't save this" may also introduce what comes next, after a pause.
+            skipNextTurn = true
+            lastStatement = null
+            return Outcome.Succeeded("Nothing from that was saved, and I won’t save the next thing you say.")
+        }
+        return forgotten(sql, saved)
+    }
+
+    private fun forgetLast(sql: Sql): Outcome {
+        val saved = lastSaved.mapNotNull { byId(sql, it) }
+        if (saved.isEmpty()) return Outcome.NeedsClarification("I didn’t save anything from that. What should I forget?")
+        return forgotten(sql, saved)
+    }
+
+    private fun forget(sql: Sql, topic: String): Outcome {
+        val about = spokenBack(topic)
+        val near = KeywordSearch(sql).find(topic, MAYBE, MANY)
+        if (near.isEmpty()) return Outcome.Failed("I couldn’t find anything about “$about” in my memory, so I haven’t removed anything.")
+        val sure = near.filter { it.score >= CERTAIN }
+        if (sure.size == 1) return forgotten(sql, listOfNotNull(byId(sql, sure[0].id)))
+        val options = sure.ifEmpty { near.take(CHOICES) }
+        question = Question(options.map { it.id }, clock.millis())
+        val spoken = options.map { spokenBack(it.text) }
+        if (options.size == 1) return Outcome.NeedsClarification("The closest thing I remember is that ${spoken[0]}. Should I forget that?")
+        val choices = spoken.take(CHOICES).mapIndexed { index, text -> "${index + 1}, $text" }.joinToString("; ")
+        val count = if (options.size == MANY) "at least $MANY" else "${options.size}"
+        val more = if (options.size > CHOICES) " The rest are on the memory screen." else ""
+        return Outcome.NeedsClarification("I found $count memories about that: $choices.$more Which one should I forget, or all of them?")
+    }
+
+    private fun askToForgetEverything(sql: Sql): Outcome {
+        val count = count(sql)
+        if (count == 0L) return Outcome.Succeeded("I don’t have any memories to forget.")
+        question = Question(emptyList(), clock.millis())
+        return Outcome.NeedsClarification("That deletes ${if (count == 1L) "my only memory" else "all $count memories"} for good. Shall I go ahead?")
+    }
+
+    private fun answer(sql: Sql, asked: Question, reply: String): Outcome? {
+        if (asked.ids.isEmpty()) return when (choiceFrom(reply, listOf(""))) {
+            Choice.None -> Outcome.Cancelled("OK, I’ve kept everything.")
+            is Choice.At, Choice.All -> {
+                eraseAll(sql)
+                Outcome.Succeeded("I’ve forgotten everything you told me.")
+            }
+            null -> null
+        }
+        val options = asked.ids.mapNotNull { byId(sql, it) }
+        if (options.isEmpty()) return null
+        return when (val choice = choiceFrom(reply, options.map { it.text })) {
+            Choice.None -> Outcome.Cancelled("OK, I’ve kept ${if (options.size == 1) "it" else "them"}.")
+            Choice.All -> forgotten(sql, options)
+            is Choice.At -> forgotten(sql, listOf(options[choice.index]))
+            null -> null
+        }
+    }
+
+    private fun forgotten(sql: Sql, memories: List<Memory>): Outcome {
+        erase(sql, memories.map { it.id })
+        val spoken = memories.map { spokenBack(it.text) }
+        if (spoken.size <= CHOICES) return Outcome.Succeeded("I’ve forgotten that ${listed(spoken)}.")
+        return Outcome.Succeeded("I’ve forgotten ${spoken.size} things: ${spoken.joinToString("; ")}.")
+    }
+
+    private fun aboutMe(sql: Sql): Outcome {
+        val total = count(sql)
+        if (total == 0L) return Outcome.Answered("I don’t remember anything about you yet. Tell me something, or say “remember that”.")
+        val top = sql.read("$SELECT ORDER BY rank, updated DESC LIMIT $SPOKEN_ITEMS", row = ::memory)
+        val more = total - top.size
+        val rest = if (more > 0) " There ${if (more == 1L) "is 1 more" else "are $more more"} on the memory screen." else ""
+        return Outcome.Answered("You told me that ${listed(top.map { spokenBack(it.text) })}.$rest")
+    }
+
+    private fun about(sql: Sql, asked: MemoryCommand.About): Outcome? {
+        val hits = KeywordSearch(sql).find(asked.topic, FACT_FLOOR, SPOKEN_ITEMS)
+        if (hits.isEmpty()) {
+            // "What do you know about France?" is a question for the language model.
+            if (!asked.onlyMemory && !Regex("\\b(?:my|our)\\b", RegexOption.IGNORE_CASE).containsMatchIn(asked.topic)) return null
+            return Outcome.Answered("I don’t remember anything about ${spokenBack(asked.topic)}.")
+        }
+        return Outcome.Answered("You told me that ${listed(hits.map { spokenBack(it.text) })}.")
+    }
+
+    private suspend fun nearest(request: String): List<String> {
+        val embedder = embedder ?: return emptyList()
+        return try {
+            val wanted = pack(embedder.embed(request, isQuestion = true))
+            val others = (crowd?.takeIf { it.isOf(embedder) } ?: Crowd(embedder).also { crowd = it }).closenessTo(wanted)
+            val candidates = use { sql ->
+                sql.read("SELECT id, vector FROM vectors JOIN memories ON row = memory WHERE model = ?", embedder.id) {
+                    it.text(0) to closeness(wanted, it.bytes(1))
+                }
+            }
+            standouts(candidates, others, STANDS_OUT)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun count(sql: Sql) = sql.read("SELECT count(*) FROM memories") { it.long(0) }.single()
+    private fun byId(sql: Sql, id: String) = sql.read("$SELECT WHERE id = ?", id, row = ::memory).firstOrNull()
+    private fun memory(row: SqlRow) = Memory(row.text(0), row.text(1), row.long(2), row.long(3))
+
+    private companion object {
+        const val SELECT = "SELECT id, text, created, updated FROM memories"
+        const val PROFILE_OPENING = "In the owner's own words:\n"
+        const val PROFILE_TOKENS = 150
+        const val RECALL_TOKENS = 400
+        const val MAX_ITEMS = 5
+        const val MAX_LENGTH = 300
+
+        /** How much of a request a memory must account for. Tuned on the practice questions in the tests. */
+        const val PERSONAL_FLOOR = 0.64
+        const val FACT_FLOOR = 0.75
+
+        /** For "forget": enough to delete without asking, and enough to ask about. */
+        const val CERTAIN = 0.85
+        const val MAYBE = 0.5
+        const val SCREEN_FLOOR = 0.3
+        const val SURE = 0.9
+
+        /** In standard deviations. Chosen with a small stand-in model, so check it on the phone. */
+        const val STANDS_OUT = 7.5
+        const val CHOICES = 3
+        const val MANY = 20
+        const val SPOKEN_ITEMS = 5
+        const val QUESTION_LASTS_MS = 2 * 60 * 1000L
+    }
+}
+
+private fun listed(items: List<String>) = when (items.size) {
+    0, 1 -> items.joinToString()
+    2 -> if (items.any { " and " in it }) items.joinToString("; ") else items.joinToString(" and ")
+    else -> items.dropLast(1).joinToString("; ") + "; and " + items.last()
+}
+
+private fun json(text: String) = buildString {
+    append('"')
+    for (letter in text) when {
+        letter == '"' || letter == '\\' -> append('\\').append(letter)
+        letter == '\n' -> append("\\n")
+        letter < ' ' -> append("\\u%04x".format(letter.code))
+        else -> append(letter)
+    }
+    append('"')
+}
