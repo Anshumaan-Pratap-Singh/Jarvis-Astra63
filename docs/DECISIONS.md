@@ -1,5 +1,17 @@
 # Decisions
 
+## Speaking while the reply is written (v0.4.0)
+
+On 22 December 2026 the owner reported that the voice was slow, choppy and silent until the whole reply was on screen. Most replies are one sentence, and the first version waited for whole sentences.
+
+**`Narrator` starts after the first few words.** While they play, more text arrives, so later pieces are whole sentences. It cuts a piece short only when the sound is about to run out. It removes the silence that an engine adds around each piece and plays everything through one `AudioTrack`, so the pieces join. Android's speech engine reports when each word starts, so the screen follows the voice. If a model writes more slowly than speech, as on the emulator, the phrases stay short.
+
+**An optional British voice: Kokoro-82M through MediaPipe 1.5.0** (295 MB, Apache-2.0, four British men). It needs no eSpeak NG. Its published speed is 2 to 8 times real time on flagship phones, and nothing is published for this one. The app therefore times it when it starts. Below 1.5 times real time it would stutter while the language model shares the graphics chip, so Jarvis keeps the phone's voice and says why.
+
+**One LiteRT.** LiteRT-LM and MediaPipe each bring a build of LiteRT with the same classes. The app keeps LiteRT-LM's, so the language models run on the same libraries as before. MediaPipe's library finds every symbol it needs there.
+
+**MediaPipe cannot report usage.** Its Android package includes Google's usage reporter. The manifest removes the three components and the permission it needs to send anything, and CI fails if one comes back.
+
 ## Features before the redesign (v0.3.0)
 
 On 22 December 2026 the owner asked for every feature first and the redesign later, and allowed changes to `main` once the checks pass. The choices below were made while he slept. He can reverse any of them.
@@ -10,7 +22,7 @@ On 22 December 2026 the owner asked for every feature first and the redesign lat
 
 **Speech recognition: X-ASR 480 ms with Silero VAD, through sherpa-onnx 2.0.4.** It made the fewest errors on short British commands of the five models tested, streams, and has a permissive licence. [THIRD_PARTY.md](../THIRD_PARTY.md) records its licence chain. The library comes from the project's GitHub release, because it is not on Maven Central, and the build checks its SHA-256. Versions before 2.0.0 contained GPL code from eSpeak NG.
 
-**Voice: the phone's own offline voice.** This is the brief's fallback for Piper. The nearest Piper voice silently skips any word missing from its dictionary, so names would vanish. Alan was trained from recordings licensed for research only. Kokoro is slower than speech on mid-range phones. A better voice can replace this one behind the `Voice` interface.
+**Voice: superseded in v0.4.0.** The first version spoke with the phone’s own offline voice, a whole sentence at a time.
 
 **Listening pauses while Jarvis thinks or speaks.** Echo cancelling is unproven on this phone, so this is the brief's fallback. Tapping **Stop** interrupts. The microphone starts off, and the choice is remembered.
 

@@ -12,6 +12,7 @@ import dev.jarvis.astra63.core.speaking.BritishSpeaker
 import dev.jarvis.astra63.core.speaking.Narrator
 import dev.jarvis.astra63.core.speaking.SpeechEngine
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -50,8 +51,11 @@ internal class JarvisVoice(context: Context, private val choice: suspend () -> V
 
     @Volatile private var talker: Talker? = null
 
-    /** Jarvis's own voice didn't start, so use the phone's until the app restarts or the owner tries again. */
-    @Volatile var ownVoiceFailed = false
+    /**
+     * Why Jarvis's own voice can't be used, for the owner to read, or null. It uses the phone's voice until the app
+     * restarts or this is cleared.
+     */
+    @Volatile var ownVoiceProblem: String? = null
 
     /** Ends the reply in progress with a reason. */
     @Volatile private var interrupt: ((String) -> Unit)? = null
@@ -118,24 +122,28 @@ internal class JarvisVoice(context: Context, private val choice: suspend () -> V
 
     private suspend fun connect(): Talker = withContext(Dispatchers.IO) {
         val choice = choice()
-        val speaker = choice.speaker.takeIf { choice.model != null && !ownVoiceFailed }
+        val speaker = choice.speaker.takeIf { choice.model != null && ownVoiceProblem == null }
         talker?.let { if (it.suits(speaker, choice.speed)) return@withContext it }
         close()
         val own = if (speaker != null && choice.model != null) startOwnVoice(choice.model, speaker, choice.speed) else null
         (own ?: PhoneTalker.start(appContext, choice.speed)).also { talker = it }
     }
 
-    private fun startOwnVoice(model: File, speaker: BritishSpeaker, speed: Float): Talker? = try {
-        BritishTalker(model, File(appContext.cacheDir, "voice"), speaker, speed)
-    } catch (error: Exception) {
+    private fun startOwnVoice(model: File, speaker: BritishSpeaker, speed: Float): Talker? {
+        val error = try {
+            return BritishTalker(model, File(appContext.cacheDir, "voice"), speaker, speed)
+        } catch (error: Exception) {
+            error
+        } catch (error: LinkageError) {
+            error // The engine only supports 64-bit ARM phones.
+        }
         Log.w("JarvisVoice", "The British voice didn't start", error)
-        ownVoiceFailed = true
-        null
-    } catch (error: LinkageError) {
-        // The engine only supports 64-bit ARM phones.
-        Log.w("JarvisVoice", "The British voice didn't start", error)
-        ownVoiceFailed = true
-        null
+        ownVoiceProblem = if (error is TooSlow) {
+            "The British voice runs at only ${"%.1f".format(Locale.UK, error.pace)} times the speed of speech here, so it would stutter."
+        } else {
+            "The British voice couldn’t start on this phone."
+        }
+        return null
     }
 
     private fun audioFocus(onLost: () -> Unit) =
