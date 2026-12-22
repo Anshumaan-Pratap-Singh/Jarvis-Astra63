@@ -128,11 +128,11 @@ internal class Cycle(private val stages: List<Stage>, private val start: DoubleA
                 for (i in 0 until n) for (j in i + 1 until n) {
                     val a = Rect.around(now.x(i), now.y(i), boxes[i].width, boxes[i].height)
                     val b = Rect.around(now.x(j), now.y(j), boxes[j].width, boxes[j].height)
-                    if (a.grown(9f).meets(b.grown(9f))) return true
+                    if (a.grown(8f).meets(b.grown(8f))) return true
                 }
-                return false
+                return n > 1 && (0 until n).any { i -> length(between(now, i, (i + 1) % n, 0f)) < 32 }
             }
-            while (touching() && ry < rx * 3.2f + 60 * n * type.scale) ry += 6
+            while (touching() && ry < rx * (if (room > 110 * type.scale) 1.25f else 3.2f) + if (room > 110 * type.scale) 0f else 60 * n * type.scale) ry += 6
             val high = boxes.indices.maxOf { ry * abs(cos(2 * PI * it / n)).toFloat() + boxes[it].height / 2 }
             found = Ring(boxes, rx, ry, width, 2 * high)
             if (!touching() || room < 60) break
@@ -151,7 +151,7 @@ internal class Cycle(private val stages: List<Stage>, private val start: DoubleA
         val high = stages.indices.minOf { ring.y(it) - ring.boxes[it].height / 2 }
         val low = stages.indices.maxOf { ring.y(it) + ring.boxes[it].height / 2 }
         val y = top + (height - (low - high)) / 2 - high
-        for (i in 0 until n) if (n > 1) arcBetween(sheet, ring, part, i, (i + 1) % n, y)
+        for (i in 0 until n) if (n > 1) sheet.stroke(part, Ink.Line, between(ring, i, (i + 1) % n, y), 4f, arrow = true)
         for (i in 0 until n) {
             val stage = stages[i]
             drawBox(sheet, Boxed(stage, ring.boxes[i].lines, ring.boxes[i].width, ring.boxes[i].height), ring.x(i), y + ring.y(i), sheet.strength(part, stage.item))
@@ -160,7 +160,7 @@ internal class Cycle(private val stages: List<Stage>, private val start: DoubleA
     }
 
     /** The part of the ring that shows between two boxes, with an arrow at its end. */
-    private fun arcBetween(sheet: Sheet, ring: Ring, part: Int, i: Int, j: Int, y: Float) {
+    private fun between(ring: Ring, i: Int, j: Int, y: Float): FloatArray {
         val a = Rect.around(ring.x(i), y + ring.y(i), ring.boxes[i].width, ring.boxes[i].height).grown(4f)
         val b = Rect.around(ring.x(j), y + ring.y(j), ring.boxes[j].width, ring.boxes[j].height).grown(6f)
         val n = ring.boxes.size
@@ -171,7 +171,13 @@ internal class Cycle(private val stages: List<Stage>, private val start: DoubleA
             val py = y - ring.ry * cos(angle).toFloat()
             if (a.holds(px, py)) points.clear() else if (b.holds(px, py)) break else { points += px; points += py }
         }
-        if (points.size >= 6) sheet.stroke(part, Ink.Line, points.toFloatArray(), 4f, arrow = true)
+        return points.toFloatArray()
+    }
+
+    private fun length(points: FloatArray): Float {
+        var all = 0f
+        for (i in 0 until points.size / 2 - 1) all += hypot(points[2 * i + 2] - points[2 * i], points[2 * i + 3] - points[2 * i + 1])
+        return all
     }
 
     override fun describe(slots: DoubleArray) = "A cycle of ${stages.size} stages. " + stages.joinToString(", then ") { sentence(it, slots).trimEnd('.') } + ", and round again."
@@ -183,7 +189,7 @@ internal class Bond(val part: Int, val from: Int, val to: Int, val label: Wordin
 /** Boxes joined by arrows, in rows that follow the arrows. */
 internal class Diagram(private val stages: List<Stage>, private val bonds: List<Bond>, private val start: DoubleArray) : Block() {
     private class Spotted(val box: Boxed, val x: Float, val y: Float)
-    private class Route(val bond: Bond, val points: FloatArray, val label: List<String>, val x: Float, val y: Float)
+    private class Route(val bond: Bond, val points: FloatArray, val label: List<String>, var x: Float, var y: Float)
     private class Layout(val boxes: List<Spotted>, val routes: List<Route>, val width: Float, val height: Float, val scale: Float)
     @Volatile private var layout: Layout? = null
 
@@ -287,8 +293,18 @@ internal class Diagram(private val stages: List<Stage>, private val bonds: List<
     private fun place(width: Float, type: Lettering, aside: Boolean): Layout {
         val rows = ranks.rows
         val n = stages.size
-        val words = bonds.map { it.label?.let { label -> type.wrap(label.at(start), SMALL, false, if (aside) 76f * type.scale else 104f * type.scale, 3) }.orEmpty() }
+        val words = bonds.map { it.label?.let { label -> type.wrap(label.at(start), SMALL, false, if (aside) 76f * type.scale else minOf(104f * type.scale, width / 3 - 8), 3) }.orEmpty() }
         val gap = 14f
+        // Arrows spread out at the end where they do not share a box, so that is where there is room for their words.
+        val leaving = IntArray(ranks.count)
+        val coming = IntArray(ranks.count)
+        for (chain in ranks.chains) if (chain.size > 1) { leaving[chain.first()]++; coming[chain.last()]++ }
+        val ends = ranks.chains.map { chain -> if (chain.size < 2) 0 else if (coming[chain.last()] > 1 && leaving[chain.first()] == 1) -1 else if (leaving[chain.first()] > 1 && coming[chain.last()] == 1) 1 else 0 }
+        val besides = FloatArray(ranks.count)
+        ranks.chains.forEachIndexed { i, chain ->
+            val node = if (ends[i] < 0) chain.first() else if (ends[i] > 0) chain.last() else return@forEachIndexed
+            if (words[i].isNotEmpty()) besides[node] = maxOf(besides[node], words[i].maxOf { type.width(it, SMALL) } + 6)
+        }
         val x = FloatArray(ranks.count)
         val y = FloatArray(ranks.count)
         val boxes: List<Boxed>
@@ -315,9 +331,11 @@ internal class Diagram(private val stages: List<Stage>, private val bonds: List<
             boxes = stages.indices.map { i ->
                 val row = rows.first { i in it }
                 val real = row.count { it < n }
-                boxed(stages[i], start, type, minOf(200f * type.scale, (width - gap * (row.size - 1) - 10f * (row.size - real)) / maxOf(1, real)))
+                val box = boxed(stages[i], start, type, minOf(200f * type.scale, (width - gap * (row.size - 1) - 10f * (row.size - real)) / maxOf(1, real)))
+                // A box that many arrows meet is wide enough for them.
+                Boxed(box.stage, box.lines, maxOf(box.width, 26f * maxOf(leaving[i], coming[i]).coerceAtMost(6) + 10), box.height)
             }
-            fun wide(node: Int) = if (node < n) boxes[node].width else 10f
+            fun wide(node: Int) = if (node < n) maxOf(boxes[node].width, besides[node]) else 10f
             var top = 0f
             rows.forEachIndexed { r, row ->
                 val high = row.maxOf { if (it < n) boxes[it].height else 0f }
@@ -326,12 +344,24 @@ internal class Diagram(private val stages: List<Stage>, private val bonds: List<
                 var left = (width - total - open * (row.size - 1)) / 2
                 for (node in row) { x[node] = left + wide(node) / 2; y[node] = top + high / 2; left += wide(node) + open }
                 val named = ranks.chains.withIndex().filter { (i, chain) -> words[i].isNotEmpty() && chain.zipWithNext().any { (a, _) -> a in row } }.maxOfOrNull { words[it.index].size } ?: 0
-                top += high + if (r == rows.size - 1) 0f else maxOf(38f, named * type.high(SMALL) + 30f)
+                top += high + if (r == rows.size - 1) 0f else if (named == 0) 40f else named * type.high(SMALL) + 56f
             }
             height = top
             relax(rows, x, ::wide, 0f, width, gap)
         }
-        val routes = bonds.mapIndexed { i, bond -> route(i, bond, x, y, boxes, words[i], aside, width) }
+        // Arrows that share a side of a box each get their own place on it, in the order that keeps them from crossing.
+        val out = FloatArray(bonds.size)
+        val into = FloatArray(bonds.size)
+        val across = if (aside) y else x
+        for (node in 0 until n) for (first in listOf(true, false)) {
+            val here = ranks.chains.indices.filter { i -> ranks.chains[i].let { it.size > 1 && (if (first) it.first() else it.last()) == node } }
+                .sortedBy { i -> ranks.chains[i].let { across[if (first) it[1] else it[it.size - 2]] } }
+            val room = (if (aside) boxes[node].height - 18 else boxes[node].width - 34).coerceAtLeast(0f)
+            val open = if (here.size < 2) 0f else minOf(if (aside) 9f else 40f, room / (here.size - 1))
+            here.forEachIndexed { at, i -> (if (first) out else into)[i] = (at - (here.size - 1) / 2f) * open }
+        }
+        val routes = bonds.mapIndexed { i, bond -> route(i, bond, x, y, boxes, words[i], aside, width, ends[i], type, out[i], into[i]) }
+        settleWords(routes, stages.indices.map { Rect.around(x[it], y[it], boxes[it].width, boxes[it].height) }, type, width)
         return Layout(stages.indices.map { Spotted(boxes[it], x[it], y[it]) }, routes, width, height, type.scale)
     }
 
@@ -351,7 +381,25 @@ internal class Diagram(private val stages: List<Stage>, private val bonds: List<
         }
     }
 
-    private fun route(i: Int, bond: Bond, x: FloatArray, y: FloatArray, boxes: List<Boxed>, label: List<String>, aside: Boolean, width: Float): Route {
+    /** Moves words along their arrows until they keep clear of the boxes and of each other. */
+    private fun settleWords(routes: List<Route>, boxes: List<Rect>, type: Lettering, width: Float) {
+        val taken = ArrayList<Rect>()
+        for (route in routes) if (route.label.isNotEmpty()) {
+            val wide = route.label.maxOf { type.width(it, SMALL) }
+            val high = route.label.size * type.high(SMALL)
+            fun at(x: Float, y: Float) = Rect.around(x.coerceIn(wide / 2, maxOf(wide / 2, width - wide / 2)), y, wide, high)
+            fun cost(rect: Rect) = taken.sumOf { rect.overlap(it.grown(3f)).toDouble() } + boxes.sumOf { rect.overlap(it.grown(2f)).toDouble() }
+            var least = cost(at(route.x, route.y))
+            if (least > 0) for (share in listOf(0.5f, 0.4f, 0.6f, 0.3f, 0.7f, 0.2f, 0.8f, 0.12f, 0.88f)) {
+                val k = ((route.points.size / 2 - 1) * share).toInt()
+                val now = cost(at(route.points[2 * k], route.points[2 * k + 1]))
+                if (now < least - 1) { least = now; route.x = route.points[2 * k]; route.y = route.points[2 * k + 1] }
+            }
+            taken += at(route.x, route.y)
+        }
+    }
+
+    private fun route(i: Int, bond: Bond, x: FloatArray, y: FloatArray, boxes: List<Boxed>, label: List<String>, aside: Boolean, width: Float, end: Int, type: Lettering, out: Float, into: Float): Route {
         val chain = if (ranks.turned[i]) ranks.chains[i].reversed() else ranks.chains[i]
         val a = chain.first()
         val b = chain.last()
@@ -362,9 +410,17 @@ internal class Diagram(private val stages: List<Stage>, private val bonds: List<
             return Route(bond, arc(cx, cy, 13f, 13f, PI, -PI / 3), label, cx, cy - 26)
         }
         val corners = chain.map { x[it] to y[it] }
-        val from = edge(corners[0], corners[1], boxes[a], aside, 4f)
-        val to = edge(corners[corners.size - 1], corners[corners.size - 2], boxes[b], aside, 6f)
-        val path = listOf(from) + corners.subList(1, corners.size - 1) + to
+        val side = if (ranks.turned[i]) -end else end
+        val room = if (label.isEmpty()) 0f else if (aside) label.maxOf { type.width(it, SMALL) } / 2 + 8 else label.size * type.high(SMALL) / 2 + 6
+        val from = edge(corners[0], corners[1], boxes[a], aside, 4f, if (ranks.turned[i]) into else out)
+        val to = edge(corners[corners.size - 1], corners[corners.size - 2], boxes[b], aside, 6f, if (ranks.turned[i]) out else into)
+        // An arrow with words is straight where they are.
+        val path = ArrayList<Pair<Float, Float>>()
+        path += from
+        if (side < 0 && room > 0 && !aside) path += from.first to from.second + (if (to.second > from.second) 2 else -2) * room
+        path += corners.subList(1, corners.size - 1)
+        if (side > 0 && room > 0 && !aside) path += to.first to to.second - (if (to.second > from.second) 1 else -1) * (2 * room + 12)
+        path += to
         val points = ArrayList<Float>()
         for ((p, q) in path.zipWithNext()) {
             // An S between two rows, so that arrows leave and arrive straight.
@@ -377,20 +433,25 @@ internal class Diagram(private val stages: List<Stage>, private val bonds: List<
             }
         }
         val all = points.toFloatArray()
-        val middle = all.size / 4 * 2
-        val (mx, my) = if (all.size == 4) (all[0] + all[2]) / 2 to (all[1] + all[3]) / 2 else all[middle] to all[middle + 1]
-        return Route(bond, all, label, mx, my)
+        // Where along the arrow its words go: next to the end where it is on its own, or in the middle.
+        val long = if (aside) abs(all[all.size - 2] - all[0]) else abs(all[all.size - 1] - all[1])
+        if (side != 0 && !aside && label.isNotEmpty()) {
+            val down = if (to.second > from.second) 1 else -1
+            return if (side < 0) Route(bond, all, label, from.first, from.second + down * room) else Route(bond, all, label, to.first, to.second - down * (room + 12))
+        }
+        val part = if (side == 0 || long < 1) 0.5f else if (side < 0) minOf(0.5f, room / long) else maxOf(0.5f, 1 - (room + 10) / long)
+        val at = part * (all.size / 2 - 1)
+        val k = at.toInt().coerceIn(0, all.size / 2 - 2)
+        return Route(bond, all, label, all[2 * k] + (all[2 * k + 2] - all[2 * k]) * (at - k), all[2 * k + 1] + (all[2 * k + 3] - all[2 * k + 1]) * (at - k))
     }
 
-    private fun edge(from: Pair<Float, Float>, towards: Pair<Float, Float>, box: Boxed, aside: Boolean, gap: Float): Pair<Float, Float> =
+    private fun edge(from: Pair<Float, Float>, towards: Pair<Float, Float>, box: Boxed, aside: Boolean, gap: Float, along: Float): Pair<Float, Float> =
         if (aside) {
             val sign = if (towards.first > from.first) 1 else -1
-            from.first + sign * (box.width / 2 + gap) to from.second
+            from.first + sign * (box.width / 2 + gap) to from.second + along
         } else {
             val sign = if (towards.second > from.second) 1 else -1
-            // Arrows to far sides leave from nearer to that side.
-            val lean = (towards.first - from.first).coerceIn(-(box.width / 2 - 16).coerceAtLeast(0f), (box.width / 2 - 16).coerceAtLeast(0f)) * 0.5f
-            from.first + lean to from.second + sign * (box.height / 2 + gap)
+            from.first + along to from.second + sign * (box.height / 2 + gap)
         }
 
     override fun height(width: Float, type: Lettering) = layout(width, type).height
@@ -406,12 +467,12 @@ internal class Diagram(private val stages: List<Stage>, private val bonds: List<
             sheet.stroke(route.bond.part, Ink.Line, points, 3f, arrow = true, alpha = if (near) 1f else 0.25f)
             if (route.bond.both) sheet.stroke(route.bond.part, Ink.Line, floatArrayOf(points[2], points[3], points[0], points[1]), 3f, arrow = true, alpha = if (near) 1f else 0.25f)
         }
-        for (route in layout.routes) if (route.label.isNotEmpty()) {
+        val named = layout.routes.filter { it.label.isNotEmpty() }
+        for (words in listOf(false, true)) for (route in named) {
             val wide = route.label.maxOf { type.width(it, SMALL) }
-            val high = route.label.size * type.high(SMALL)
-            val x = route.x.coerceIn(wide / 2 + 4, maxOf(wide / 2 + 4, sheet.width - wide / 2 - 4))
-            sheet.box(route.bond.part, Ink.Ground, Rect.around(x, y + route.y, wide + 10, high + 2), 4f)
-            sheet.lines(route.bond.part, Ink.Quiet, x, y + route.y, route.label, SMALL)
+            val x = route.x.coerceIn(wide / 2, maxOf(wide / 2, sheet.width - wide / 2))
+            if (words) sheet.lines(route.bond.part, Ink.Quiet, x, y + route.y, route.label, SMALL)
+            else sheet.box(route.bond.part, Ink.Ground, Rect.around(x, y + route.y, wide + 8, route.label.size * type.high(SMALL) + 2), 4f)
         }
         for (one in layout.boxes) {
             val stage = one.box.stage
