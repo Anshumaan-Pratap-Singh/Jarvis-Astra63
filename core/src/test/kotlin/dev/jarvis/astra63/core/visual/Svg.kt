@@ -19,15 +19,15 @@ internal object Figtree {
         font?.let { (it.getStringBounds(text, plain).width / 100 * size).toFloat() * if (bold) 1.08f else 1.03f } ?: Lettering.rough(text, size, bold)
 }
 
-internal fun moment(width: Float = 345f, height: Float = 0f, values: Map<String, Double> = emptyMap(), seconds: Double = 0.0, scale: Float = 1f) =
+internal fun moment(width: Float = 393f, height: Float = 0f, values: Map<String, Double> = emptyMap(), seconds: Double = 0.0, scale: Float = 1f) =
     Moment(width, height, values, seconds, scale) { text, size, bold -> Figtree.width(text, size, bold) * scale }
 
 /** Writes a frame as SVG, much as the app draws it, so that people can look at it. */
-internal fun svg(picture: Picture, dark: Boolean, width: Float = 345f, seconds: Double = 0.0, values: Map<String, Double> = emptyMap(), scale: Float = 1f): String {
+internal fun svg(picture: Picture, dark: Boolean, width: Float = 393f, seconds: Double = 0.0, values: Map<String, Double> = emptyMap(), scale: Float = 1f): String {
     val height = picture.height(width, scale)
     val frame = picture.frame(moment(width, height, values, seconds, scale))
     val out = StringBuilder()
-    val edge = 24f
+    val edge = if (width < 340) 16f else 24f
     val head = 64f * scale + if (frame.readout == null) 0f else 30f
     fun colour(ink: Ink) = "#%06X".format(ink.shade(dark))
     fun n(value: Float) = String.format(Locale.ROOT, "%.2f", value)
@@ -36,10 +36,10 @@ internal fun svg(picture: Picture, dark: Boolean, width: Float = 345f, seconds: 
         out.append("<text x=\"${n(x)}\" y=\"${n(y + size * scale * 0.35f)}\" font-family=\"Figtree, DejaVu Sans\" font-size=\"${n(size * scale)}\" font-weight=\"${if (bold) 700 else 500}\" ")
             .append("text-anchor=\"${listOf("start", "middle", "end")[align + 1]}\" fill=\"${colour(ink)}\" fill-opacity=\"${n(alpha)}\">$safe</text>\n")
     }
-    out.append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${n(width + 2 * edge)}\" height=\"${n(height + head + edge)}\">\n<rect width=\"100%\" height=\"100%\" fill=\"${colour(Ink.Ground)}\"/>\n")
+    out.append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${n(width)}\" height=\"${n(height + head + 24f)}\">\n<rect width=\"100%\" height=\"100%\" fill=\"${colour(Ink.Ground)}\"/>\n")
     words(edge, 32f * scale, picture.title, 22f, Ink.Line, -1, true, 1f)
     frame.readout?.let { words(edge, 32f * scale + 28f * scale, it, 15f, Ink.Quiet, -1, false, 1f) }
-    out.append("<g transform=\"translate(${n(edge)} ${n(head)})\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n")
+    out.append("<g transform=\"translate(0 ${n(head)})\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n")
     for (mark in frame.marks) when (mark) {
         is Stroke -> {
             var points = mark.points

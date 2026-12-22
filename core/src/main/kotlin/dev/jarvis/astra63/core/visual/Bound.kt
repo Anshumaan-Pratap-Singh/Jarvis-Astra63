@@ -9,7 +9,7 @@ internal class Wording(private val parts: List<Any>) {
     private val whole = if (fixed) parts.joinToString("") else null
 
     fun at(slots: DoubleArray): String = whole ?: buildString {
-        for (part in parts) append(if (part is Formula) written(part.at(slots), keep = part.moves && !isWhole(part, slots)) else part)
+        for (part in parts) append(if (part is Formula) written(part.at(slots), keep = part.moves && !isWhole(part, slots), commas = false) else part)
     }.take(300)
 
     private fun isWhole(part: Formula, slots: DoubleArray) = part.at(slots).let { it == Math.rint(it) }

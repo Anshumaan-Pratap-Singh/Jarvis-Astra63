@@ -312,8 +312,12 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
 
     override fun height(width: Float, textScale: Float): Float {
         val type = rough?.takeIf { it.scale == textScale } ?: Lettering(textScale) { text, size, bold -> Lettering.rough(text, size, bold) * textScale }.also { rough = it }
-        return Math.ceil(wanted(maxOf(120f, width), type).toDouble()).toFloat()
+        val full = maxOf(120f, width)
+        return Math.ceil(wanted(full - 2 * edge(full), type).toDouble()).toFloat()
     }
+
+    /** Words keep this far from the sides of the screen, like the rest of the page. Only lines may go further. */
+    private fun edge(width: Float) = if (width < 340) 16f else 24f
 
     private fun wanted(width: Float, type: Lettering) = blocks.sumOf { it.height(width, type).toDouble() }.toFloat() + SPACE * maxOf(0, blocks.size - 1)
 
@@ -338,26 +342,28 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
     }
 
     override fun frame(moment: Moment): Frame {
-        val width = if (moment.width.isFinite()) moment.width.coerceIn(80f, 4000f) else 345f
+        val full = if (moment.width.isFinite()) moment.width.coerceIn(80f, 4000f) else 393f
+        val edge = edge(full)
+        val width = full - 2 * edge
         val scale = if (moment.textScale.isFinite()) moment.textScale.coerceIn(0.5f, 4f) else 1f
         val type = lettering?.takeIf { it.scale == scale } ?: Lettering(scale, moment.textWidth).also { lettering = it }
         val fit = fit(width, moment.height, type)
         val lasts = plane?.lasts(moment.values) ?: Double.POSITIVE_INFINITY
         val seconds = if (moment.seconds.isFinite()) maxOf(0.0, moment.seconds) else 0.0
         val time = if (lasts.isInfinite()) seconds else minOf(seconds % lasts, lasts - 0.8)
-        val sheet = Sheet(width, type, slots(moment.values, time), moment.values)
+        val sheet = Sheet(width, edge, type, slots(moment.values, time), moment.values)
         blocks.forEachIndexed { i, block -> block.draw(sheet, fit.tops[i], fit.heights[i]) }
-        return Shown(sheet, fit.shrink, width)
+        return Shown(sheet, fit.shrink, edge + width * (1 - fit.shrink) / 2)
     }
 
-    private class Shown(private val sheet: Sheet, private val shrink: Float, private val width: Float) : Frame {
-        private val left = width * (1 - shrink) / 2
-        override val marks: List<Mark> = if (shrink == 1f) sheet.marks else sheet.marks.map { smaller(it) }
+    /** @param left How far the sheet is from the left of the screen. */
+    private class Shown(private val sheet: Sheet, private val shrink: Float, private val left: Float) : Frame {
+        override val marks: List<Mark> = sheet.marks.map { placed(it) }
         override val readout: String? = sheet.readout?.replace("..", ".")
         override fun touch(x: Float, y: Float, down: Boolean) = sheet.touch((x - left) / shrink, y / shrink, down)
 
         private fun points(of: FloatArray) = FloatArray(of.size) { i -> of[i] * shrink + if (i % 2 == 0) left else 0f }
-        private fun smaller(mark: Mark): Mark = when (mark) {
+        private fun placed(mark: Mark): Mark = when (mark) {
             is Stroke -> Stroke(mark.part, mark.ink, points(mark.points), mark.width * shrink, mark.dashed, mark.arrow, mark.closed, mark.alpha)
             is Fill -> Fill(mark.part, mark.ink, points(mark.points), mark.round * shrink, mark.alpha)
             is Disc -> Disc(mark.part, mark.ink, mark.x * shrink + left, mark.y * shrink, mark.radius * shrink, mark.ring * shrink, mark.handle, mark.alpha)
