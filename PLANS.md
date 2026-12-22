@@ -14,7 +14,8 @@ The owner requested Gemma 4 E4B first. After measuring it, the owner asked for f
 - Gradle built the arm64-v8a APK. All ten JVM tests passed (four download tests and six benchmark-report tests). Android lint reported no errors for v0.1.1. Android SDK tools verified the APK signature and ZIP alignment.
 - After a report of repeated cooling advice in v0.1.0, v0.1.1 ties the warning to Android thermal status and adds exportable failure reports. The model download and application ID are unchanged.
 - **Linux JVM** — verified the full E4B file against its SHA-256. Tested the quick benchmark with simulated Android services. LiteRT-LM 0.16.1 failed at CPU startup. With 0.21.0 the CPU fallback generated output and recorded decode counters. This provides no phone performance estimate.
-- **Emulator: not tested.** The image extraction ran out of disk space and the host lacks KVM acceleration. **Real phone: v0.1.2 not tested.** Speech metrics become measurable in Step 2.
+- **Emulator — v0.1.2 launch and picker tested.** On an Android 14 x86_64 emulator in GitHub Actions, the Jarvis Test build launched, switched model, started a real download, paused it, kept the partial file across a restart in dark mode, and deleted it. No model was loaded, so this gives no evidence about speed, memory or the GPU.
+- **Real phone: v0.1.2 not tested.** Speech metrics become measurable in Step 2.
 
 ## Real-phone results: Gemma 4 E4B, v0.1.1
 
