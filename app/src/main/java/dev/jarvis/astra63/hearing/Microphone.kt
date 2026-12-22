@@ -49,13 +49,17 @@ internal class Microphone private constructor(private val record: AudioRecord) :
         }
     }
 
-    private fun start() {
+    private fun start(effects: Boolean) {
+        if (effects) improve()
+        record.startRecording()
+        if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw PartFailure(MicrophoneWatch.BUSY)
+    }
+
+    private fun improve() {
         val session = record.audioSessionId
         if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(session)?.let(effects::add)
         if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(session)?.let(effects::add)
         effects.forEach { it.enabled = true }
-        record.startRecording()
-        if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw PartFailure(MicrophoneWatch.BUSY)
     }
 
     companion object {
@@ -65,9 +69,11 @@ internal class Microphone private constructor(private val record: AudioRecord) :
         /**
          * VOICE_RECOGNITION rather than VOICE_COMMUNICATION: Android asks phones to leave it free of gain control
          * and telephone filtering, which recognisers are not trained on.
+         *
+         * @param effects Whether the phone may remove echo and noise.
          */
         @SuppressLint("MissingPermission")
-        fun open(context: Context): Microphone {
+        fun open(context: Context, effects: Boolean = true): Microphone {
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 throw PartFailure(MicrophoneWatch.NO_PERMISSION)
             }
@@ -85,7 +91,7 @@ internal class Microphone private constructor(private val record: AudioRecord) :
                     .setBufferSizeInBytes(BUFFER_BYTES)
                     .build()
                 microphone = Microphone(record)
-                microphone.start()
+                microphone.start(effects)
                 return microphone
             } catch (error: Exception) {
                 microphone?.close()

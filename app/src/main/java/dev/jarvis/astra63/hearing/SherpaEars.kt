@@ -6,6 +6,7 @@ import dev.jarvis.astra63.core.Ears
 import dev.jarvis.astra63.core.HearingEvent
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.hearing.HearingFiles
+import dev.jarvis.astra63.core.hearing.MicrophoneWatch
 import dev.jarvis.astra63.core.hearing.SecondHearing
 import dev.jarvis.astra63.core.hearing.SecondHearingFiles
 import dev.jarvis.astra63.core.hearing.TurnListener
@@ -44,7 +45,17 @@ class SherpaEars(
     suspend fun load() = withEngine { }
 
     override suspend fun listen(silenceMs: Int, onEvent: (HearingEvent) -> Unit) = withEngine { engine ->
-        Microphone.open(context).use { microphone ->
+        try {
+            hear(engine, silenceMs, effects = true, onEvent)
+        } catch (failure: PartFailure) {
+            // The effects may be what leaves nothing but silence, so try once without them before giving up.
+            if (failure.message != MicrophoneWatch.NOTHING) throw failure
+            hear(engine, silenceMs, effects = false, onEvent)
+        }
+    }
+
+    private suspend fun hear(engine: SherpaEngine, silenceMs: Int, effects: Boolean, onEvent: (HearingEvent) -> Unit) {
+        Microphone.open(context, effects).use { microphone ->
             val listener = TurnListener(engine, engine, silenceMs, if (secondFiles == null) null else SecondHearing(::hearAgain), onEvent)
             val samples = ShortArray(WINDOW_SAMPLES)
             while (true) {
