@@ -160,6 +160,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
         Wikipedia(state, calls) { removing = it }
         WebSearch(state, calls) { removing = it }
         AlarmSettings(alarms, calls)
+        if (state.report.isNotEmpty()) SpeedReport(state.report)
         // Room to scroll the last things out from under the message.
         if (message != null) Column(Modifier.padding(bottom = 96.dp)) {}
     }

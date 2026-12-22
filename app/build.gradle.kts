@@ -19,8 +19,8 @@ android {
         applicationId = if (sideBySide) "dev.jarvis.astra63.compare" else "dev.jarvis.astra63"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.4.0"
+        versionCode = 11
+        versionName = "0.4.1"
         buildConfigField("String", "LITERT_LM_VERSION", "\"$liteRtLmVersion\"")
         buildConfigField("String", "APP_LABEL", "\"$appLabel\"")
         manifestPlaceholders["appLabel"] = appLabel
@@ -34,6 +34,11 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    buildTypes {
+        // What the owner installs. Android runs a debuggable app many times slower, above all its Compose screens.
+        release { signingConfig = signingConfigs.getByName("debug") }
     }
 
     testOptions {

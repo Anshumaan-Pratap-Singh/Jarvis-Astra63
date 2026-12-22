@@ -12,6 +12,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.speaking.BritishSpeaker
 import dev.jarvis.astra63.speaking.BritishTalker
+import dev.jarvis.astra63.look.FrameCount
 import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -42,6 +43,8 @@ internal data class SettingsState(
     val speaker: BritishSpeaker = BritishSpeaker.George,
     val ownVoice: Boolean = false,
     val voiceBytes: Long? = null,
+    /** How speech and the screen have been doing, in numbers. */
+    val report: List<String> = emptyList(),
     val webSearch: Boolean = false,
     val hasKey: Boolean = false,
     val busy: Boolean = false,
@@ -75,9 +78,15 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val meaning = parts.meaningDownload.installed() != null
         val ownVoice = parts.voiceDownload.installed() != null
         current.update {
-            it.copy(pack = pack, unfinished = unfinished, hearing = hearing, meaning = meaning, ownVoice = ownVoice, webSearch = web.enabled, hasKey = web.hasKey)
+            it.copy(pack = pack, unfinished = unfinished, hearing = hearing, meaning = meaning, ownVoice = ownVoice, webSearch = web.enabled, hasKey = web.hasKey, report = report())
         }
     }
+
+    private fun report() = listOfNotNull(
+        parts.voice.lastReply?.let { "Last speech: $it" } ?: "Speech: nothing spoken yet.",
+        parts.voice.ownVoiceProblem,
+        FrameCount.describe(),
+    )
 
     fun installHearing() = work("Downloading speech recognition…") {
         current.update { it.copy(hearingBytes = parts.hearing.downloadedBytes()) }

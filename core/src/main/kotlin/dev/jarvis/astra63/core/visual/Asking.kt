@@ -23,6 +23,7 @@ fun pictureWish(request: String, showing: String? = null): Wish? {
     return when {
         draws(asked) -> if (aboutTheChat.containsMatchIn(asked)) Wish.NewFromChat else Wish.New
         showing != null && exactPicture(asked) != null -> Wish.New
+        sampleChart(asked) != null -> Wish.New
         else -> null
     }
 }

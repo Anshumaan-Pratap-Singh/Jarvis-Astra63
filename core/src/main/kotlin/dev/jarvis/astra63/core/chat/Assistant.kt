@@ -14,9 +14,11 @@ import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.core.visual.PictureReader
 import dev.jarvis.astra63.core.visual.Wish
 import dev.jarvis.astra63.core.visual.again
+import dev.jarvis.astra63.core.visual.agreedPicture
 import dev.jarvis.astra63.core.visual.drawsTheSame
 import dev.jarvis.astra63.core.visual.exactChange
 import dev.jarvis.astra63.core.visual.exactPicture
+import dev.jarvis.astra63.core.visual.hasNumbers
 import dev.jarvis.astra63.core.visual.needsFacts
 import dev.jarvis.astra63.core.visual.picturePrompt
 import dev.jarvis.astra63.core.visual.pictureReader
@@ -203,14 +205,20 @@ class Assistant(
         }
         actions?.let { phone -> within(limits.commandMs) { phone.handle(request) }?.let { return it } }
 
-        val wish = pictureWish(request, showing)
+        val asked = agreedPicture(request, history.map { it.request to it.reply }) ?: request
+        val wish = pictureWish(asked, showing)
         if (wish != null) {
             // What is said exactly needs no model, so it works even before one is chosen.
-            val exact = if (wish == Wish.Change) exactChange(request, showing.orEmpty()) else exactPicture(request) ?: readyPicture(request)
+            val exact = when {
+                wish == Wish.Change -> exactChange(asked, showing.orEmpty())
+                // "Make me a bar chart" means the numbers that were just said.
+                wish == Wish.NewFromChat && hasNumbers(history.lastOrNull()?.reply) -> null
+                else -> exactPicture(asked) ?: readyPicture(asked)
+            }
             exact?.let { drawExactly(it, page) }?.let { return it }
         }
         try {
-            return if (wish == null) reply(id, request, history, page) else draw(id, request, wish, history, showing, page)
+            return if (wish == null) reply(id, request, history, page) else draw(id, asked, wish, history, showing, page)
         } finally {
             // What the owner said is worth learning even when the reply fails.
             memory?.let { store -> background.launch { ignoringFailure { store.learn(request) } } }

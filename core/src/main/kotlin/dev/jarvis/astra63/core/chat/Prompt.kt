@@ -52,6 +52,7 @@ fun systemText(today: String, profile: String): String = buildString {
     append("Greetings, small talk and simple facts need only a sentence or two. Do not use Markdown, lists or emoji. ")
     // Small models repeat any mention of what they can't do in every reply, so keep this short.
     append("Never make up an answer, and never say that you have done something on the phone. ")
+    append("Pictures appear when the owner says \"draw\", so never describe one instead. ")
     append("Today is $today.")
     if (profile.isNotBlank()) append("\n\nBackground about the owner. Bring it up only when the request is about it:\n").append(profile.trim())
 }

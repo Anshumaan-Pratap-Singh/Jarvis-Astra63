@@ -41,6 +41,15 @@ interface Loudspeaker : AutoCloseable {
 }
 
 /**
+ * How speaking a reply went, in numbers only.
+ *
+ * @property pace Seconds of speech made in one second of work.
+ * @property voiceGapMs Silence while the voice was still making the next words.
+ * @property textGapMs Silence while the reply had not got any further.
+ */
+class SpeechReport(val pieces: Int, val pace: Float, val gaps: Int, val voiceGapMs: Long, val textGapMs: Long)
+
+/**
  * Reads a reply aloud while it is still being written.
  *
  * It starts with the first few words. While that sound plays, more text arrives, so later pieces are whole
@@ -62,7 +71,7 @@ class Narrator(
      * @param onSpoken How many characters of the reply have been spoken, counting the current word.
      * @param onLevel Loudness from 0 to 1 while Jarvis speaks, then a final 0.
      */
-    suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit = {}, onLevel: (Float) -> Unit = {}) =
+    suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit = {}, onLevel: (Float) -> Unit = {}): SpeechReport =
         // One thread at a time, so that the parts below can share a reply without locks.
         withContext(Dispatchers.Default.limitedParallelism(1)) { Reply(onSpoken, onLevel).speak(text) }
 
@@ -79,10 +88,20 @@ class Narrator(
         private var passed = 0
         private var spoken = 0
 
+        private var pieces = 0
+        private var workMs = 0L
+        private var soundMs = 0L
+        private var gaps = 0
+        private var voiceGapMs = 0L
+        private var textGapMs = 0L
+        private var silent = false
+        private var making = false
+        private var allMade = false
+
         /** Ask for the next piece when this much sound is left. It allows for how long the engine takes to begin. */
         private var marginMs = 2 * leastMarginMs
 
-        suspend fun speak(text: Flow<String>) = try {
+        suspend fun speak(text: Flow<String>): SpeechReport = try {
             coroutineScope {
                 launch {
                     text.collect {
@@ -100,9 +119,11 @@ class Narrator(
                 }
                 while (true) say(next() ?: break)
                 if (queued == 0L) throw PartFailure("There was nothing to say aloud.")
+                allMade = true
                 finishPlaying()
                 follower.cancel()
             }
+            SpeechReport(pieces, soundMs.toFloat() / workMs.coerceAtLeast(1), gaps, voiceGapMs, textGapMs)
         } finally {
             output?.close()
             onLevel(0f)
@@ -126,6 +147,7 @@ class Narrator(
             val asked = System.nanoTime()
             var samples = 0
             var timed = false
+            making = true
             val made = engine.make(text).catch { throw it as? PartFailure ?: PartFailure(VOICE_STOPPED) }.produceIn(this)
             try {
                 while (true) {
@@ -145,7 +167,11 @@ class Narrator(
                 }
             } finally {
                 made.cancel()
+                making = false
             }
+            pieces++
+            workMs += (System.nanoTime() - asked) / 1_000_000
+            soundMs += samples * 1000L / rate
             if (samples == 0) throw PartFailure(VOICE_STOPPED)
             if (!timed) words.spread((queued - start).toInt()).forEach { (at, end) -> marks += Mark(start, trim, trim.removed + at, end) }
             queue(ShortArray(rate * piece.pauseMs / 1000), rate)
@@ -175,6 +201,12 @@ class Narrator(
         private fun follow() {
             val heard = output?.heard() ?: return
             while (passed < marks.size && marks[passed].place() <= heard) spoken = maxOf(spoken, marks[passed++].end)
+            val quiet = !allMade && leftMs() <= 0
+            if (quiet) {
+                if (!silent) gaps++
+                if (making) voiceGapMs += FOLLOW_MS else textGapMs += FOLLOW_MS
+            }
+            silent = quiet
             onSpoken(spoken)
             onLevel(loudness.getOrElse((heard / (rate * LEVEL_STEP_MS / 1000).coerceAtLeast(1)).toInt()) { 0f })
         }

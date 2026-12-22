@@ -124,8 +124,14 @@ internal class AlertView(context: Context) : LinearLayout(context) {
 }
 
 private fun TextView.figtree(weight: Int) {
-    typeface = resources.getFont(R.font.figtree)
-    fontVariationSettings = "'wght' $weight"
+    typeface = resources.getFont(
+        when {
+            weight >= 700 -> R.font.figtree_bold
+            weight >= 600 -> R.font.figtree_semibold
+            weight >= 500 -> R.font.figtree_medium
+            else -> R.font.figtree_regular
+        },
+    )
 }
 
 /** The line as a bell around the time that has come, drawn with the same shapes as on the main screen. */
@@ -142,8 +148,7 @@ private class BellView(context: Context) : View(context) {
     }
     private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = context.getColor(R.color.line)
-        typeface = resources.getFont(R.font.figtree)
-        fontVariationSettings = "'wght' 700"
+        typeface = resources.getFont(R.font.figtree_bold)
         textAlign = Paint.Align.CENTER
         letterSpacing = -0.035f
         fontFeatureSettings = "tnum"

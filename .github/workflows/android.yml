@@ -60,7 +60,7 @@ jobs:
           done
           # Robolectric fetches its own Android from Maven while the tests run.
           for wait in 120 300 0; do
-            ./gradlew --no-daemon $VARIANT :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug 2>&1 | tee build.log && exit 0
+            ./gradlew --no-daemon $VARIANT :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease 2>&1 | tee build.log && exit 0
             grep -q 'MavenArtifactFetcher' build.log && [ "$wait" -gt 0 ] || exit 1
             sleep "$wait"
           done
@@ -79,14 +79,14 @@ jobs:
             -d '{"query":"height of Ben Nevis","country":"united kingdom","max_results":5,"safe_search":true}' | cut -c1-1500
       - name: Verify and fingerprint the APK
         run: |
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/release/app-release.apk
           # Nothing in the app may report usage to anyone.
-          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump xmltree --file AndroidManifest.xml app/build/outputs/apk/debug/app-debug.apk > manifest.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump xmltree --file AndroidManifest.xml app/build/outputs/apk/release/app-release.apk > manifest.txt
           if grep -iE 'datatransport|analytics|crashlytics' manifest.txt; then echo "A usage reporter is in the manifest." >&2; exit 1; fi
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep '\.so$'
+          unzip -l app/build/outputs/apk/release/app-release.apk | grep '\.so$'
           grep -oE '"android.permission[^"]*"' manifest.txt | sort -u
           mkdir dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Jarvis-Astra63-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/Jarvis-Astra63-debug.apk
           cd dist
           sha256sum Jarvis-Astra63-debug.apk > Jarvis-Astra63-debug.apk.sha256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -97,10 +97,10 @@ jobs:
       - name: Build the emulator variant
         if: inputs.emulator && github.ref != 'refs/heads/main'
         run: |
-          ./gradlew --no-daemon -PsideBySide -PemulatorAbi :app:assembleDebug :testvoice:assembleDebug
+          ./gradlew --no-daemon -PsideBySide -PemulatorAbi :app:assembleRelease :testvoice:assembleDebug
           mkdir emulator
           cp testvoice/build/outputs/apk/debug/testvoice-debug.apk emulator/TestVoice.apk
-          cp app/build/outputs/apk/debug/app-debug.apk emulator/Jarvis-emulator.apk
+          cp app/build/outputs/apk/release/app-release.apk emulator/Jarvis-emulator.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: inputs.emulator && github.ref != 'refs/heads/main'
         with:

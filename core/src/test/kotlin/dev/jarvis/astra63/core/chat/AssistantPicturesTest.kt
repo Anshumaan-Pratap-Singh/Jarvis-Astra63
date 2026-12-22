@@ -63,6 +63,17 @@ class AssistantPicturesTest {
         assertTrue(prompt.drawing && prompt.message == "Draw a dragon\n(Use shapes.)" && prompt.history.all { it.id == 0L })
     }
 
+    @Test fun goingAheadDrawsWhatWasAskedFor() {
+        val offered = listOf(Exchange(1, "Draw a random histogram", "I can’t draw images, but I can describe one. Shall I generate it?"))
+        val drawn = ask(ScriptedBrain(), "Actually, you can draw images. So go ahead", history = offered) as Outcome.Answered
+        assertTrue("bars " in drawn.picture!!)
+        progress.clear(); spoken.clear()
+        val numbers = listOf(Exchange(1, "How tall are they?", "Ann is 150 cm, Bob is 160 cm and Cy is 170 cm."))
+        val brain = ScriptedBrain(says("say Here are their heights.\ntitle Heights\nbars \"Ann\" 150, \"Bob\" 160, \"Cy\" 170\n"))
+        ask(brain, "Make me a bar chart", history = numbers)
+        assertEquals(1, brain.prompts.size)
+    }
+
     @Test fun exactPicturesNeedNoModel() {
         val none = ScriptedBrain()
         val outcome = ask(none, "Plot x squared minus three x") as Outcome.Answered

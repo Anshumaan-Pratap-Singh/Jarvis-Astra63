@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.jarvis.astra63.chat.ChatRoute
 import dev.jarvis.astra63.chat.ChatViewModel
+import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.look.JarvisTheme
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.settings.MemoryRoute
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        FrameCount.watch(window) { chat.state.value.busy }
         setContent {
             val state by setup.state.collectAsState()
             val talk by chat.state.collectAsState()

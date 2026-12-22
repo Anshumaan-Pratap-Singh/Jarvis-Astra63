@@ -152,3 +152,9 @@ internal fun WebSearch(state: SettingsState, calls: SettingsCalls, remove: (Remo
         WordButton("Add your own Tavily key for more searches", { adding = true }, enabled = !state.busy)
     }
 }
+
+/** For the owner to read out or photograph when something is slow. */
+@Composable
+internal fun SpeedReport(lines: List<String>) = Part("Speed report") {
+    for (line in lines) Quiet(line)
+}

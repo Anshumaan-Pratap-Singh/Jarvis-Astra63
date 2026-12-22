@@ -36,7 +36,7 @@ internal class BritishTalker private constructor(
     private val context: Context, private val model: File, private val speaker: BritishSpeaker, private val speed: Float,
     private val gpu: Boolean,
 ) : Talker {
-    override val name = "Jarvis’s own voice, ${speaker.name}"
+    override val name = "Jarvis’s own voice, ${speaker.name}, on the ${if (gpu) "graphics chip" else "processor"}"
     override val british = true
 
     /** How many seconds of speech it makes in one second. */
@@ -106,8 +106,9 @@ internal class BritishTalker private constructor(
     }
 
     companion object {
-        /** The language model uses the same chip while it writes, so a voice that only just keeps up would stutter. */
-        private const val SLOWEST = 1.5f
+        /** The language model and the screen share the graphics chip, so a voice there has to be much faster than speech. */
+        private const val SLOWEST_ON_GPU = 3f
+        private const val SLOWEST_ON_CPU = 1.5f
 
         private const val START_LIMIT_MS = 120_000L
         private const val STOPPED = "Jarvis’s own voice stopped working. The reply is on your screen."
@@ -115,21 +116,22 @@ internal class BritishTalker private constructor(
         /** Loads the voice, which takes a few seconds, so do it before the first reply. */
         suspend fun start(context: Context, model: File, speaker: BritishSpeaker, speed: Float): BritishTalker {
             var problem: Exception? = null
-            // Some phones can't run it on the graphics chip. A crash there leaves the processor to try, in a new process.
-            for (gpu in listOf(true, false)) {
+            // The processor first, because the language model and the screen don't need much of it. A crash on one leaves the
+            // other to try, in a new process.
+            for (gpu in listOf(false, true)) {
                 val talker = BritishTalker(context, model, speaker, speed, gpu)
                 try {
                     val intent = Intent(context, BritishVoiceService::class.java)
                     if (!context.bindService(intent, talker.connection, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)) throw PartFailure(STOPPED)
                     withTimeoutOrNull(START_LIMIT_MS) { talker.ask(null).collect {}; true } ?: throw PartFailure(STOPPED)
                     Log.i("JarvisVoice", "British voice on the ${if (gpu) "GPU" else "CPU"}: ${talker.pace} times real time")
-                    if (talker.pace < SLOWEST) throw TooSlow(talker.pace)
+                    if (talker.pace < if (gpu) SLOWEST_ON_GPU else SLOWEST_ON_CPU) throw TooSlow(talker.pace)
                     return talker
                 } catch (error: Throwable) {
                     talker.close()
                     if (error !is PartFailure && error !is TooSlow) throw error
                     // Being slow says more to the owner than a crash on the other chip.
-                    if (problem !is TooSlow) problem = error as Exception
+                    if (problem !is TooSlow || (error is TooSlow && error.pace > problem.pace)) problem = error as Exception
                 }
             }
             throw problem!!

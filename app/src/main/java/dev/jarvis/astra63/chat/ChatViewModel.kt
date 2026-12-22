@@ -167,7 +167,11 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         Progress.Slow -> current.update { it.copy(slow = true) }
                         is Progress.Partial -> current.update { it.copy(partial = progress.text, slow = false) }
                         is Progress.Drawing -> current.update { it.copy(picture = progress.picture, slow = false) }
-                        is Progress.Spoken -> current.update { it.copy(spoken = progress.characters) }
+                        is Progress.Spoken -> current.update {
+                            // Only whole words, because each change builds the screen again.
+                            val text = if (it.request == null) it.entries.lastOrNull()?.reply.orEmpty() else it.partial
+                            it.copy(spoken = if (progress.characters > text.length) progress.characters else wholeWord(text, progress.characters))
+                        }
                         is Progress.Finished -> add(id, request, progress.outcome, model, parts.history.timesForgotten > forgotten, lastAlert)
                         Progress.VoiceFailed -> current.update {
                             it.copy(spoken = null, notice = "Jarvis couldn’t speak that. Check the phone’s text-to-speech settings.")

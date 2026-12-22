@@ -12,7 +12,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.speaking.BritishSpeaker
 import dev.jarvis.astra63.core.speaking.Narrator
-import dev.jarvis.astra63.core.speaking.SpeechEngine
+import dev.jarvis.astra63.core.speaking.SpeechReport
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -53,6 +53,10 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
 
     @Volatile private var talker: Talker? = null
 
+    /** How the last reply was spoken, for the speed report in settings. It never says what was spoken. */
+    @Volatile var lastReply: String? = null
+        private set
+
     /**
      * Why Jarvis's own voice can't be used, for the owner to read, or null. It uses the phone's voice until this is
      * cleared or a new version is installed, because starting it can be slow and crash its process every time.
@@ -70,7 +74,12 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
      */
     suspend fun prepare(): Talker = turn.withLock { connect() }
 
-    override suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit) = turn.withLock {
+    // Away from the thread that draws the screen, or every busy moment there would be a pause in the speech.
+    override suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit) = withContext(Dispatchers.Default) {
+        turn.withLock { speakInTurn(text, onSpoken) }
+    }
+
+    private suspend fun speakInTurn(text: Flow<String>, onSpoken: (Int) -> Unit) {
         try {
             say(connect(), text, onSpoken)
         } catch (error: PartFailure) {
@@ -110,18 +119,29 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
         old?.close()
     }
 
-    private suspend fun say(engine: SpeechEngine, text: Flow<String>, onSpoken: (Int) -> Unit) = coroutineScope {
+    private suspend fun say(engine: Talker, text: Flow<String>, onSpoken: (Int) -> Unit) = coroutineScope {
         val lost = CompletableDeferred<PartFailure>()
         val focus = audioFocus { lost.complete(PartFailure(SOUND_IN_USE)) }
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw PartFailure(SOUND_IN_USE)
         interrupt = { reason -> lost.complete(PartFailure(reason)) }
         val watch = launch { throw lost.await() }
         try {
-            Narrator(engine, { rate -> PhoneSpeaker(rate, SPEECH) }).speak(text, onSpoken) { loudness.value = it }
+            note(engine, Narrator(engine, { rate -> PhoneSpeaker(rate, SPEECH) }).speak(text, onSpoken) { loudness.value = it })
         } finally {
             watch.cancel()
             interrupt = null
             audio.abandonAudioFocusRequest(focus)
+        }
+    }
+
+    private fun note(engine: Talker, report: SpeechReport) {
+        lastReply = String.format(
+            Locale.UK, "%s. %d pieces, made at %.1f times the speed of speech. %d pauses: %.1f s for the voice, %.1f s for the model.",
+            engine.name, report.pieces, report.pace, report.gaps, report.voiceGapMs / 1000f, report.textGapMs / 1000f,
+        )
+        // It can be quick enough alone and still fall behind while the language model writes.
+        if (engine is BritishTalker && report.voiceGapMs > MOST_GAP_MS) {
+            ownVoiceProblem = "The British voice couldn’t keep up while a model was writing, so Jarvis uses your phone’s voice."
         }
     }
 
@@ -161,6 +181,7 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
 
     private companion object {
         const val PROBLEM = "voice_problem_${BuildConfig.VERSION_CODE}"
+        const val MOST_GAP_MS = 1_500
         const val TONE_MS = 400
         const val TONE_VOLUME = 70
         const val BLUETOOTH_DELAY_MS = 300L

@@ -161,6 +161,9 @@ open_app
 wait_free 120
 open_menu
 tap 'Earlier'
+# A short exchange fits on the screen with the newest one, so go further up before looking for the way back.
+adb shell input swipe 500 900 500 1900 400
+sleep 1
 wait_for 'text="Back to now"'
 shot 9-after-restart
 # What was said before the restart is a short way up the page.

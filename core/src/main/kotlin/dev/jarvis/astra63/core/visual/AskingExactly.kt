@@ -14,7 +14,7 @@ private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
  */
 fun exactPicture(request: String): String? {
     val asked = request.asked()
-    return curves(asked) ?: chance(asked) ?: scatter(asked) ?: years(asked) ?: arrows(asked) ?: chart(asked) ?: shapes(asked)
+    return sampleChart(asked) ?: curves(asked) ?: chance(asked) ?: scatter(asked) ?: years(asked) ?: arrows(asked) ?: chart(asked) ?: shapes(asked)
 }
 
 private fun picture(say: String, title: String, vararg lines: String) =
