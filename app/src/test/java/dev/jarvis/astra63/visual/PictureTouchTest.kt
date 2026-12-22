@@ -39,7 +39,7 @@ class PictureTouchTest : PictureTest() {
 
     private fun Int.dp() = this * compose.density.density
 
-    private fun wait(ms: Long) = compose.mainClock.advanceTimeBy(ms)
+    private fun pass(ms: Long) = compose.mainClock.advanceTimeBy(ms)
 
     /** Lets time pass and draws every frame of it, like a phone. */
     private fun watch(ms: Int) {
@@ -59,7 +59,7 @@ class PictureTouchTest : PictureTest() {
             down(Offset(width * 0.5f, height * 0.2f))
             repeat(5) { moveBy(Offset(width * 0.05f, 0f)) }
         }
-        wait(32)
+        pass(32)
         val part = described("x³")
         assertTrue(part, part != "x³ − 3x, {}")
         picture("x³").performTouchInput {
@@ -67,7 +67,7 @@ class PictureTouchTest : PictureTest() {
             moveTo(Offset(width * 1.5f, -900f))
             up()
         }
-        wait(700)
+        pass(700)
         assertEquals("x³ − 3x, {x=2.2}", described("x³"))
         assertEquals("the page stayed where it was", 0, scroll.value)
         compose.onNodeWithContentDescription("At x = 2.2 the slope is 11.52.").assertIsDisplayed()
@@ -78,7 +78,7 @@ class PictureTouchTest : PictureTest() {
         val graph = cubic()
         show("touch-flick", { graph })
         picture("x³").performTouchInput { swipe(Offset(width * 0.7f, height * 0.8f), Offset(width * 0.72f, height * 0.1f), 150) }
-        wait(500)
+        pass(500)
         assertTrue(scroll.value > 200)
         assertEquals("x³ − 3x, {}", described("x³"))
     }
@@ -101,7 +101,7 @@ class PictureTouchTest : PictureTest() {
             moveBy(Offset(0f, -1f))
             up()
         }
-        wait(500)
+        pass(500)
         val scrolled = scroll.value
         assertTrue(scrolled > 100)
         assertEquals("A dot, {}", described("A dot"))
@@ -112,7 +112,7 @@ class PictureTouchTest : PictureTest() {
             repeat(5) { moveBy(Offset(0f, -10.dp())) }
             up()
         }
-        wait(500)
+        pass(500)
         assertEquals(scrolled, scroll.value)
         assertTrue(described("A dot"), Regex("x=(99\\.\\d+|100\\.\\d+), y=(149\\.\\d+|150\\.\\d+)").containsMatchIn(described("A dot")))
     }
@@ -125,13 +125,13 @@ class PictureTouchTest : PictureTest() {
             down(Offset(width * 0.2f, height * 0.7f))
             repeat(12) { moveBy(Offset(width * 0.05f, 0f)) }
         }
-        wait(32)
+        pass(32)
         assertEquals("5", said("Waves"))
         compose.onNodeWithContentDescription("Waves").performTouchInput {
             repeat(10) { moveBy(Offset(width * 0.1f, -height.toFloat())) }
             up()
         }
-        wait(700)
+        pass(700)
         assertEquals("6", said("Waves"))
         assertEquals(0, scroll.value)
         compose.onNodeWithContentDescription("It rises 1.2 m, 6 times.").assertExists()
@@ -143,7 +143,7 @@ class PictureTouchTest : PictureTest() {
         show("touch-reader", { wave })
         assertEquals("−45°", said("Shift"))
         compose.onNodeWithContentDescription("Shift").performSemanticsAction(SemanticsActions.SetProgress) { it(92f) }
-        wait(700)
+        pass(700)
         assertEquals("90°", said("Shift"))
         assertEquals("A wave, {c=90.0}", described("A wave"))
     }
@@ -152,7 +152,7 @@ class PictureTouchTest : PictureTest() {
         val wave = wave()
         show("touch-slider-flick", { wave })
         compose.onNodeWithContentDescription("Height").performTouchInput { swipe(Offset(width * 0.7f, height * 0.7f), Offset(width * 0.7f, -900f), 200) }
-        wait(500)
+        pass(500)
         assertTrue(scroll.value > 200)
         assertEquals("1.2\u00a0m", said("Height"))
     }
@@ -209,10 +209,10 @@ class PictureTouchTest : PictureTest() {
         var shown: Picture by mutableStateOf(wave())
         show("touch-edit", { shown })
         compose.onNodeWithContentDescription("Waves").performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
-        wait(500)
+        pass(500)
         shown = wave()
         Snapshot.sendApplyNotifications()
-        wait(500)
+        pass(500)
         assertEquals("4", said("Waves"))
     }
 
