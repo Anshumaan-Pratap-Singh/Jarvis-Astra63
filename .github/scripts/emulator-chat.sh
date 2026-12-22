@@ -50,10 +50,10 @@ shot 8-second-model
 type_message 'Set a timer for 20 seconds'
 wait_for 'text="[^"]*[Tt]imer[^"]*20 seconds' 60
 shot 8b-timer-set
-wait_for 'text="(Stop alert|Stop|STOP)"' 60
+wait_for 'text="Stop alert"' 60
 shot 8c-timer-ringing
 adb shell dumpsys activity services "$package" | grep -A3 AlertService | head -8 || true
-tap '(Stop alert|Stop|STOP)'
+tap 'Stop alert'
 sleep 3
 adb shell input keyevent KEYCODE_WAKEUP
 open_app

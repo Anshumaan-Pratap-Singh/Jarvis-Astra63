@@ -130,8 +130,8 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 save()
-                // The model has not read what an action or a failure added, so catch it up now.
-                if (outcome !is Outcome.Answered) readAhead()
+                // The model has not read what an action added, so let it catch up in the background.
+                if (outcome !is Outcome.Answered) viewModelScope.launch { readAhead() }
             } finally {
                 current.update { it.copy(request = null, partial = "", slow = false, busy = false) }
             }

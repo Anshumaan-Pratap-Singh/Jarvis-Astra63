@@ -31,9 +31,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -45,6 +47,40 @@ internal sealed interface BrainState {
     data class Loading(val model: LocalModel) : BrainState
     data class Ready(val model: LocalModel, val backend: String) : BrainState
     data class Failed(val model: LocalModel, val message: String) : BrainState
+}
+
+/**
+ * With thinking off, LFM3 can answer, write a stray closing tag and then answer again.
+ * This keeps the first answer and drops the repeat.
+ */
+internal class RepeatGuard {
+    private val tail = StringBuilder()
+    private var answered = false
+    var finished = false
+        private set
+
+    /** Returns what may be shown now. A piece that could be the start of the tag is held back. */
+    fun filter(piece: String): String {
+        if (finished) return ""
+        tail.append(piece)
+        val at = tail.indexOf(TAG)
+        val show = if (at >= 0) {
+            val before = tail.substring(0, at)
+            finished = answered || before.isNotBlank()
+            val after = if (finished) "" else tail.substring(at + TAG.length)
+            tail.clear()
+            before + after
+        } else {
+            val held = (minOf(TAG.length - 1, tail.length) downTo 1).firstOrNull { TAG.startsWith(tail.takeLast(it)) } ?: 0
+            tail.substring(0, tail.length - held).also { tail.delete(0, it.length) }
+        }
+        if (show.isNotBlank()) answered = true
+        return show
+    }
+
+    private companion object {
+        const val TAG = "</think>"
+    }
 }
 
 /** Keeps one language model loaded, and swaps it for another on request. */
@@ -184,12 +220,20 @@ internal class LiteRtBrain(context: Context) : Brain {
                     it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= CONTEXT_TOKENS
                 }
                 val open = usable ?: open(ready, prompt.system, prompt.history, readAhead = false)
-                open.conversation.sendMessageStream(prompt.message, maxOutputToken = REPLY_TOKENS).collect { part ->
-                    // LFM3 can leave this tag behind when thinking is off.
-                    val text = part.toString().replace("</think>", "")
-                    if (text.isNotEmpty()) emit(text)
+                val guard = RepeatGuard()
+                open.conversation.sendMessageStream(prompt.message, maxOutputToken = REPLY_TOKENS)
+                    .takeWhile { part ->
+                        val text = guard.filter(part.toString())
+                        if (text.isNotEmpty()) emit(text)
+                        !guard.finished
+                    }.collect()
+                if (guard.finished) {
+                    // The rest is a repeat, so stop writing it. The conversation can't continue after that.
+                    open.conversation.cancelProcess()
+                    endTalk()
+                } else {
+                    open.lastId = prompt.id
                 }
-                open.lastId = prompt.id
             } catch (failure: Throwable) {
                 // Half a reply leaves the model out of step with the history, so start afresh next time.
                 try {

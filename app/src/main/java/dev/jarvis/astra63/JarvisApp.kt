@@ -8,6 +8,7 @@ import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.speaking.sentences
+import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.speaking.JarvisVoice
 import java.io.File
 import java.time.LocalDate
@@ -24,10 +25,12 @@ internal class Parts(app: Application) {
     val history = HistoryFile(File(app.noBackupFilesDir, "chat/history.json"))
     val brain = LiteRtBrain(app)
     val voice = JarvisVoice(app)
+    val knowledge = AndroidKnowledge(app)
     val assistant = Assistant(
         brain = brain,
         voice = voice,
         actions = JarvisAlerts.actions(app),
+        knowledge = knowledge,
         sentences = { it.sentences() },
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
     )

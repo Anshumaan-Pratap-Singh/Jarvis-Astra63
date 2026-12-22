@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.jarvis.astra63.chat.ChatScreen
 import dev.jarvis.astra63.chat.ChatViewModel
 import dev.jarvis.astra63.settings.SettingsScreen
+import dev.jarvis.astra63.settings.SettingsViewModel
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -66,6 +67,7 @@ private enum class Screen { Chat, Models, Settings }
 class MainActivity : ComponentActivity() {
     private val setup by viewModels<SetupViewModel>()
     private val chat by viewModels<ChatViewModel>()
+    private val settings by viewModels<SettingsViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,7 +83,8 @@ class MainActivity : ComponentActivity() {
             val export = rememberLauncherForActivityResult(
                 ActivityResultContracts.CreateDocument("application/json")
             ) { uri -> if (uri != null) setup.export(uri) }
-            val working = state.operation != null || talk.busy
+            val extras by settings.state.collectAsState()
+            val working = state.operation != null || talk.busy || extras.busy
             DisposableEffect(working) {
                 if (working) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -95,7 +98,7 @@ class MainActivity : ComponentActivity() {
                 when (screen) {
                     Screen.Chat -> ChatScreen(talk, chat, { screen = Screen.Models }, { screen = Screen.Settings })
                     Screen.Models -> SetupScreen(state, setup, back) { export.launch("jarvis-comparison.json") }
-                    Screen.Settings -> SettingsScreen(back)
+                    Screen.Settings -> SettingsScreen(settings, back)
                 }
             }
         }
@@ -108,6 +111,8 @@ private val DayColours = lightColorScheme(
     surface = Color(0xFFF7F5EA), onSurface = Color(0xFF17241D),
     surfaceVariant = Color(0xFFE3E7D8), onSurfaceVariant = Color(0xFF424F44),
     outline = Color(0xFF68776A), outlineVariant = Color(0xFFBFCABB),
+    secondaryContainer = Color(0xFFDCE5D3), onSecondaryContainer = Color(0xFF17241D),
+    surfaceContainer = Color(0xFFEFEEE1), surfaceContainerHigh = Color(0xFFE9E9DB), surfaceContainerHighest = Color(0xFFE3E7D8),
 )
 
 private val NightColours = darkColorScheme(
@@ -116,6 +121,8 @@ private val NightColours = darkColorScheme(
     surface = Color(0xFF15211C), onSurface = Color(0xFFECF3EA),
     surfaceVariant = Color(0xFF27372F), onSurfaceVariant = Color(0xFFBBCABF),
     outline = Color(0xFF8A9C8F), outlineVariant = Color(0xFF48594E),
+    secondaryContainer = Color(0xFF30433A), onSecondaryContainer = Color(0xFFECF3EA),
+    surfaceContainer = Color(0xFF1C2A24), surfaceContainerHigh = Color(0xFF22322B), surfaceContainerHighest = Color(0xFF27372F),
 )
 
 private fun gigabytes(bytes: Long) = String.format(Locale.UK, "%.2f GB", bytes / 1e9)
