@@ -1,0 +1,15 @@
+<resources>
+    <!-- The colour field from the first moment, before any code has run. -->
+    <style name="Theme.Jarvis" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:colorBackground">@color/ground</item>
+        <item name="android:colorAccent">@color/line</item>
+        <item name="android:colorPrimary">@color/ground</item>
+        <item name="android:textColorPrimary">@color/line</item>
+        <item name="android:textColorSecondary">@color/quiet</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

@@ -9,9 +9,10 @@ wait_for() {
   done
   echo "Never saw: $1" >&2; shot failure; dump > "$out/failure.xml"; return 1
 }
+# Taps what has these words, either on screen or as its label for a screen reader.
 tap() {
   local bounds
-  bounds=$(dump | grep -oE "<node[^>]* text=\"$1\"[^>]*>" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ') || true
+  bounds=$(dump | grep -oE "<node[^>]* (text|content-desc)=\"$1\"[^>]*>" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ') || true
   read -r x1 y1 x2 y2 <<< "$bounds"
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 }
@@ -24,7 +25,23 @@ scroll_to() {
   done
   echo "Never scrolled to: $1" >&2; shot failure; return 1
 }
-type_message() { tap 'Message'; adb shell input text "${1// /%s}"; tap 'Send'; }
+# Moves what was just found away from the bottom edge, where a message can lie on top of it.
+nudge() { adb shell input swipe 500 1500 500 1050 400; sleep 1; }
+# Jarvis keeps what it said at the bottom of the settings until it is closed.
+close_message() { wait_for 'content-desc="Close this message"' "${1:-30}"; tap 'Close this message'; sleep 1; }
+# Jarvis is free again once the wide button no longer says Stop.
+wait_free() { wait_for 'text="(Talk|Mute)"' "${1:-120}"; }
+type_message() {
+  wait_free 60
+  if ! dump | grep -q 'content-desc="Send"\|content-desc="Stop typing"'; then tap 'Type instead'; fi
+  wait_for 'content-desc="Message"'
+  tap 'Message'
+  adb shell input text "${1// /%s}"
+  wait_for 'content-desc="Send"'
+  tap 'Send'
+}
+# Sheets slide in, so let them settle before tapping what is on them.
+open_menu() { tap 'Menu'; wait_for 'text="Settings"'; sleep 1; }
 no_crash() {
   if adb logcat -d -b crash | grep -q "$1"; then adb logcat -d -b crash > "$out/crash.txt"; echo "The app crashed." >&2; return 1; fi
 }

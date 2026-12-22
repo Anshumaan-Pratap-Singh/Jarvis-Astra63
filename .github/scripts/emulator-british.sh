@@ -10,15 +10,14 @@ trap 'adb logcat -d -s JarvisVoice TestVoice AndroidRuntime libc DEBUG > "$out/b
 adb shell am force-stop "$package"
 adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
-wait_for 'text="Gemma 4 E2B"' 60
-adb shell input keyevent KEYCODE_BACK
-wait_for 'text="Menu"'
-tap 'Menu'
-wait_for 'text="Settings"'
+wait_for 'text="Hello, I’m Jarvis\."' 60
+open_menu
 tap 'Settings'
-scroll_to 'Download the British voice \([0-9]+ MB\)'
-tap 'Download the British voice \([0-9]+ MB\)'
-wait_for 'text="Remove the British voice"' 300
+scroll_to 'Download the British voice \([0-9]+.MB\)'
+nudge
+tap 'Download the British voice \([0-9]+.MB\)'
+close_message 300
+scroll_to 'Remove the British voice'
 shot british-ready
 tap 'Hear the voice'
 wait_for 'text="Using [^"]*"' 400

@@ -4,26 +4,23 @@ import android.app.Application
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -31,18 +28,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.JarvisApp
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.look.Ask
+import dev.jarvis.astra63.look.Divide
+import dev.jarvis.astra63.look.Heading
+import dev.jarvis.astra63.look.Look
+import dev.jarvis.astra63.look.News
+import dev.jarvis.astra63.look.Page
+import dev.jarvis.astra63.look.Pill
+import dev.jarvis.astra63.look.Quiet
+import dev.jarvis.astra63.look.Sheet
+import dev.jarvis.astra63.look.Title
+import dev.jarvis.astra63.look.WritingLine
+import dev.jarvis.astra63.look.gives
+import dev.jarvis.astra63.look.lastOf
+import dev.jarvis.astra63.look.underEdge
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -110,86 +119,103 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
     }
 }
 
+/** What the owner can do with the memories. */
+internal class MemoryCalls(
+    val back: () -> Unit = {},
+    val search: (String) -> Unit = {},
+    val edit: (id: String, text: String) -> Unit = { _, _ -> },
+    val delete: (String) -> Unit = {},
+    val deleteAll: () -> Unit = {},
+    val export: () -> Unit = {},
+)
+
+/** Connects the memories to the phone. */
 @Composable
-internal fun MemoryScreen(memories: MemoryViewModel, back: () -> Unit) {
+internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit) {
     val state by memories.state.collectAsState()
-    var editing by remember { mutableStateOf<Memory?>(null) }
-    var deleting by remember { mutableStateOf<Memory?>(null) }
-    var deletingAll by remember { mutableStateOf(false) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) memories.export(uri)
     }
     LaunchedEffect(Unit) { memories.search("") }
+    MemoryScreen(
+        state,
+        MemoryCalls(back, memories::search, memories::edit, memories::delete, memories::deleteAll) { export.launch("jarvis-memories.json") },
+    )
+}
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                Modifier.widthIn(max = 560.dp).fillMaxSize().padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    Column(Modifier.padding(top = 28.dp), Arrangement.spacedBy(12.dp)) {
-                        Button(back) { Text("Back to settings") }
-                        Text("What Jarvis remembers", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                        OutlinedTextField(state.query, memories::search, Modifier.fillMaxWidth(), label = { Text("Search") }, singleLine = true)
-                        state.message?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-                        if (state.found.isEmpty()) {
-                            Text(
-                                if (state.query.isBlank()) "Nothing yet. Say “remember that…” or just chat." else "No matches.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+@Composable
+internal fun MemoryScreen(state: MemoryState, calls: MemoryCalls, opened: Memory? = null) {
+    var open by remember { mutableStateOf(opened) }
+    var deletingAll by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
+
+    Page(
+        calls.back, covered = open != null || deletingAll,
+        sheets = {
+            val memory = lastOf(open)
+            var text by remember(memory?.id) { mutableStateOf(memory?.text.orEmpty()) }
+            Sheet(open != null, "Memory", { open = null }) {
+                Heading("Change this memory", Modifier.padding(top = 6.dp, bottom = 14.dp))
+                WritingLine(
+                    text, { text = it }, "Memory", showLabel = false, maxLines = 8,
+                    keyboard = KeyboardOptions(KeyboardCapitalization.Sentences),
+                )
+                Row(Modifier.fillMaxWidth().padding(top = 24.dp), Arrangement.spacedBy(12.dp)) {
+                    Pill("Delete", { open = null; memory?.let { calls.delete(it.id) } }, Modifier.weight(1f), filled = false)
+                    Pill(
+                        "Save", { open = null; memory?.let { calls.edit(it.id, text) } }, Modifier.weight(1.4f),
+                        enabled = text.isNotBlank() && text != memory?.text,
+                    )
                 }
-                items(state.found, key = { it.id }) { memory ->
-                    Column {
-                        Text(memory.text)
-                        Row {
-                            TextButton({ editing = memory }) { Text("Edit") }
-                            TextButton({ deleting = memory }) { Text("Delete") }
-                        }
-                        HorizontalDivider()
-                    }
+            }
+            Ask(
+                deletingAll, "Delete every memory?", "Jarvis will forget everything it has learned about you. You can’t undo this.",
+                "Delete everything", { deletingAll = false }, calls.deleteAll,
+            )
+        },
+    ) { end ->
+        LazyColumn(
+            Modifier.fillMaxSize().underEdge { if (list.firstVisibleItemIndex > 0) 1_000f else list.firstVisibleItemScrollOffset.toFloat() },
+            list, PaddingValues(start = Look.edge, end = Look.edge, bottom = end.calculateBottomPadding() + 32.dp),
+        ) {
+            item {
+                Title("What Jarvis remembers")
+                WritingLine(
+                    state.query, calls.search, "Search your memories", Modifier.padding(top = 8.dp), singleLine = true,
+                    showLabel = false, hint = "Search",
+                )
+                state.message?.let { News(it, Modifier.padding(top = 8.dp)) }
+                if (state.found.isEmpty()) {
+                    Quiet(
+                        if (state.query.isBlank()) "Nothing yet. Say “remember that…” or just chat." else "No matches.",
+                        Modifier.padding(top = 20.dp),
+                    )
                 }
-                item {
-                    Row(Modifier.padding(vertical = 20.dp), Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton({ export.launch("jarvis-memories.json") }) { Text("Export") }
-                        TextButton({ deletingAll = true }) { Text("Delete everything") }
-                    }
+            }
+            items(state.found, key = { it.id }) { memory -> MemoryRow(memory.text) { open = memory } }
+            if (state.found.isNotEmpty()) item {
+                FlowRow(
+                    Modifier.padding(top = 28.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(12.dp),
+                ) {
+                    Pill("Save a copy", calls.export, filled = false)
+                    Pill("Delete everything", { deletingAll = true }, filled = false)
                 }
             }
         }
     }
-    editing?.let { memory ->
-        var text by remember(memory.id) { mutableStateOf(memory.text) }
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text("Edit memory") },
-            text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth()) },
-            confirmButton = {
-                TextButton({ editing = null; memories.edit(memory.id, text) }, enabled = text.isNotBlank()) { Text("Save") }
-            },
-            dismissButton = { TextButton({ editing = null }) { Text("Cancel") } },
-        )
-    }
-    deleting?.let { memory ->
-        Confirm("Delete this memory?", memory.text, "Delete", { deleting = null }) { memories.delete(memory.id) }
-    }
-    if (deletingAll) {
-        Confirm(
-            "Delete every memory?", "Jarvis will forget everything it has learned about you. You can’t undo this.",
-            "Delete everything", { deletingAll = false },
-        ) { memories.deleteAll() }
-    }
 }
 
 @Composable
-private fun Confirm(title: String, text: String, action: String, close: () -> Unit, confirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = { TextButton({ close(); confirm() }) { Text(action) } },
-        dismissButton = { TextButton(close) { Text("Keep") } },
-    )
+private fun MemoryRow(text: String, open: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Column {
+        Text(
+            text,
+            Modifier.fillMaxWidth().gives(source, 0.985f)
+                .clickable(source, null, onClickLabel = "Change or delete", role = Role.Button, onClick = open)
+                .heightIn(min = 56.dp).padding(vertical = 14.dp),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
+        )
+        Divide()
+    }
 }

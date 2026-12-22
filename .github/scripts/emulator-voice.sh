@@ -12,13 +12,11 @@ adb shell settings put secure tts_default_synth dev.jarvis.testvoice
 adb shell am force-stop "$package"
 adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
-wait_for 'text="Gemma 4 E2B"' 60
-adb shell input keyevent KEYCODE_BACK
-wait_for 'text="Menu"'
-tap 'Menu'
-wait_for 'text="Settings"'
+wait_for 'text="Hello, I’m Jarvis\."' 60
+open_menu
 tap 'Settings'
 scroll_to 'Hear the voice'
+nudge
 tap 'Hear the voice'
 wait_for 'text="Using your phone’s voice, en-gb-test-male\.' 30
 sleep 14
