@@ -1,0 +1,6 @@
+# Plot my revision hours against my marks: 1 42, 2 48, 3 55, 4 53, 5 64, 6 70, 8 78.
+say Each extra hour goes with about five more marks.
+title Revision and marks
+points 1 42, 2 48, 3 55, 4 53, 5 64, 6 70, 8 78
+plot 37.4 + 5.2x from 0 to 9 quiet dashed
+axes "hours" "marks"

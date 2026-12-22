@@ -1,0 +1,4 @@
+# How does the heart pump blood?
+say Your heart is two pumps side by side. One sends blood to the lungs and the other to the whole body.
+title How a heart pumps
+cycle "Body uses the oxygen" blue -> "Right side of the heart" blue -> "Lungs add oxygen" red -> "Left side of the heart" red

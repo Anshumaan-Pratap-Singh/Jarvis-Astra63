@@ -1,0 +1,4 @@
+# How does a bill become law in the UK?
+say A bill must pass both Houses of Parliament and then be signed by the King.
+title How a bill becomes law
+steps "First reading" "The bill is introduced" -> "Second reading" "MPs debate the main idea" -> "Committee stage" "A small group checks every line" -> "Third reading" "The final vote in the Commons" -> "House of Lords" "The Lords go through the same stages" -> "Royal Assent" "The King agrees, and it becomes law" green

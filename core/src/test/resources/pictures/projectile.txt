@@ -1,0 +1,14 @@
+# Let me throw a ball and change the angle and the speed.
+say The ball goes furthest at 45 degrees. Try a steeper throw, or a faster one.
+title Throwing a ball
+slider angle 10 to 80 start 45 "Angle" "°"
+slider speed 5 to 25 start 18 "Speed" "m/s"
+let vx = speed*cos(angle*deg)
+let vy = speed*sin(angle*deg)
+let time = 2*vy/9.81
+plot x*vy/vx - 4.9*(x/vx)^2 from 0 to vx*time
+let now = mod(t, time)
+circle vx*now, vy*now - 4.9*now^2, 0.4 red
+axes "distance (m)" "height (m)"
+readout "Distance" vx*time "m"
+readout "Highest" vy^2/19.62 "m"

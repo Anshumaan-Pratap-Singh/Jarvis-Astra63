@@ -1,0 +1,4 @@
+# I spend 640 on rent, 220 on food, 90 on travel, 60 on my phone and bills, and save 150. Draw it.
+say Rent takes more than half of what you spend each month.
+title Your month
+pie "Rent" 640, "Food" 220, "Travel" 90, "Phone and bills" 60, "Savings" 150 "£"
