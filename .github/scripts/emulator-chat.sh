@@ -20,40 +20,50 @@ adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell cmd uimode night no
 open_app
+wait_for 'text="Hello, I’m Jarvis\."' 60
+tap 'Choose a model'
 
+here=0
 for model in 'LFM3 1.7B' 'Qwen3 1.7B'; do
   wait_for "text=\"$model\"" 60
   tap "$model"
-  wait_for "text=\"Download $model\""
-  tap "Download $model"
+  wait_for 'text="Download \([0-9.]*.[GM]B\)"'
+  tap 'Download \([0-9.]*.[GM]B\)'
   sleep 5
-  # The finished row says so. The status line can be below the visible part of the screen.
-  wait_for "text=\"$model\".*Downloaded\"" 600
+  here=$((here + 1))
+  # Each finished row says so. The rows are in order on the page, so count them.
+  for _ in $(seq 300); do
+    if [ "$(dump | grep -o 'On this phone"' | wc -l)" -ge "$here" ]; then break; fi
+    sleep 2
+  done
+  [ "$(dump | grep -o 'On this phone"' | wc -l)" -ge "$here" ] || { echo "$model never arrived" >&2; shot failure; exit 1; }
+  echo "Downloaded: $model"
 done
-tap 'Open chat'
-wait_for 'text="Menu"'
-tap 'Menu'
-wait_for 'text="Settings"'
+shot 4a-models
+tap 'Talk to Jarvis'
+wait_free 120
+open_menu
 tap 'Settings'
-wait_for 'text="Download speech recognition \(171 MB\)"'
+wait_for 'text="Download speech recognition \(171.MB\)"'
 shot 4b-settings
-tap 'Download speech recognition \(171 MB\)'
+tap 'Download speech recognition \(171.MB\)'
 wait_for 'text="Remove speech recognition"' 300
-scroll_to 'Download better memory search \(164 MB\)'
-tap 'Download better memory search \(164 MB\)'
+scroll_to 'Download better memory search \(164.MB\)'
+tap 'Download better memory search \(164.MB\)'
 wait_for 'text="Better memory search is on' 300
 shot 4c-memory-search
 adb shell input keyevent KEYCODE_BACK
 
 # Everything after this must work without a connection.
 adb shell cmd connectivity airplane-mode enable
-wait_for 'text="LFM3 1.7B ▾"' 30
+wait_for 'content-desc="Model: LFM3 1.7B\. Change model"' 30
+wait_free 120
 type_message 'Remember that my cat is called Biscuit'
 wait_for 'text="I’ll remember that your cat is called Biscuit' 60
 type_message 'What is the capital of France?'
 shot 5-waiting
 wait_for 'text="[^"]*Paris' 420
-wait_for 'text="Send"' 120
+wait_free 120
 shot 6-first-model
 
 # Jarvis must start speaking while the reply is still being written.
@@ -65,7 +75,7 @@ for _ in $(seq 400); do
 done
 dump > early.xml
 shot 6b-speaking
-wait_for 'text="Send"' 300
+wait_free 300
 dump > late.xml
 adb logcat -d -v time -s TestVoice:I | tee "$out/voice.txt"
 python3 - <<'PY'
@@ -81,14 +91,15 @@ PY
 if adb logcat -d -s JarvisVoice:W | grep -A3 'The voice stopped'; then echo "The voice failed." >&2; exit 1; fi
 
 # The follow-up only makes sense if the new model has read the earlier exchange.
-tap 'LFM3 1.7B ▾'
+tap 'Model: LFM3 1.7B\. Change model'
 wait_for 'text="Qwen3 1.7B"'
+sleep 1
 shot 7-model-menu
 tap 'Qwen3 1.7B'
-wait_for 'text="Qwen3 1.7B ▾"'
+wait_for 'content-desc="Model: Qwen3 1.7B\. Change model"'
 type_message 'And of Spain?'
 wait_for 'text="[^"]*Madrid' 420
-wait_for 'text="Send"' 120
+wait_free 120
 shot 8-second-model
 
 type_message 'Set a timer for 20 seconds'
@@ -101,7 +112,7 @@ tap 'Stop alert'
 sleep 3
 adb shell input keyevent KEYCODE_WAKEUP
 open_app
-wait_for 'text="Send"' 60
+wait_free 60
 
 # Speak into the emulator's microphone.
 adb shell pm grant "$package" android.permission.RECORD_AUDIO
@@ -112,7 +123,7 @@ speaker=$!
 sleep 5
 adb shell input keyevent KEYCODE_ESCAPE
 tap 'Talk'
-wait_for 'text="Listening…"' 120
+wait_for 'text="Listening"' 120
 shot 8d-listening
 sleep 2
 if kill -0 "$speaker" 2> /dev/null; then
@@ -120,7 +131,7 @@ if kill -0 "$speaker" 2> /dev/null; then
   if wait_for 'text="[^"]*[Cc]apital of Italy' 60; then
     shot 8e-heard
     wait_for 'text="[^"]*Rome' 420
-    wait_for 'text="Send"' 120
+    wait_free 120
     shot 8f-spoken-question-answered
   else
     cat speak.log
@@ -144,30 +155,38 @@ wait_for 'text="[^"]*Stopped\."' 30
 
 adb shell am force-stop "$package"
 open_app
-wait_for 'text="[^"]*Madrid' 60
+wait_free 120
+open_menu
+tap 'Earlier'
+wait_for 'text="Back to now"'
 shot 9-after-restart
-tap 'Menu'
+# What was said before the restart is a short way up the page.
+for _ in $(seq 8); do
+  if dump | grep -q 'text="[^"]*Madrid'; then break; fi
+  adb shell input swipe 500 900 500 1500 400
+done
+wait_for 'text="[^"]*Madrid' 10
+tap 'Back to now'
+open_menu
 wait_for 'text="Clear chat"'
 tap 'Clear chat'
 wait_for 'text="Clear this chat\?"'
+sleep 1
 tap 'Clear chat'
-wait_for 'text="Ask Jarvis anything\."'
+wait_for 'text="(The microphone is off|Ready when you are)\."'
 
 # The chat is empty, so the name can only come from memory, after a restart.
 type_message 'What is my cat called?'
 # "Your", because the cat is not Jarvis's.
 wait_for 'text="[^"]*Your cat[^"]*Biscuit' 420
-wait_for 'text="Send"' 120
+wait_free 120
 shot 9b-remembered
 type_message 'Forget that my cat is called Biscuit'
 wait_for 'text="I’ve forgotten that your cat is called Biscuit' 60
 wait_for 'text="\(removed\)"'
 shot 9c-forgotten
-tap 'Menu'
-wait_for 'text="Settings"'
-tap 'Settings'
-wait_for 'text="See what Jarvis remembers"'
-tap 'See what Jarvis remembers'
+open_menu
+tap 'Memories'
 wait_for 'text="Nothing yet'
 shot 9d-memories
 no_crash "$package"

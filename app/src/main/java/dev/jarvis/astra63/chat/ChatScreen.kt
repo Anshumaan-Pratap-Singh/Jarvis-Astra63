@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,8 +36,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,6 +97,7 @@ import dev.jarvis.astra63.look.WritingLine
 import dev.jarvis.astra63.look.gives
 import dev.jarvis.astra63.look.lastOf
 import dev.jarvis.astra63.look.traceOf
+import dev.jarvis.astra63.look.underEdge
 import dev.jarvis.astra63.visual.PictureView
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -185,9 +187,13 @@ internal fun ChatScreen(
     var draft by rememberSaveable { mutableStateOf("") }
 
     // The circle or the break stays for a while after a request ends. Then the line goes back to what Jarvis is doing.
-    var fresh by remember { mutableStateOf(state.outcome != null) }
+    var fresh by remember {
+        mutableStateOf(state.outcome != null && System.currentTimeMillis() - (state.entries.lastOrNull()?.atMs ?: 0) < RESULT_MS)
+    }
+    val before = remember { state.outcome }
     LaunchedEffect(state.outcome, state.busy) {
-        fresh = state.outcome != null
+        // Coming back from another screen doesn't make an old result new again.
+        if (state.outcome !== before) fresh = state.outcome != null
         if (!state.busy) {
             delay(RESULT_MS)
             fresh = false
@@ -217,8 +223,8 @@ internal fun ChatScreen(
         // A screen reader must not wander behind an open sheet.
         Box(if (over == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics {}) {
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                val words: @Composable (Modifier, Boolean) -> Unit = { modifier, lineBelow ->
-                    ExchangePage(now, earlier, page, lineBelow, shown, writing, pictureOf, draw, calls, modifier)
+                val exchanges: @Composable (Modifier, Boolean) -> Unit = { modifier, upright ->
+                    ExchangePage(now, earlier, page, upright, shown, writing, pictureOf, draw, calls, modifier)
                 }
                 val controls: @Composable () -> Unit = {
                     Controls(
@@ -230,18 +236,26 @@ internal fun ChatScreen(
                     Row(Modifier.fillMaxSize()) {
                         Column(Modifier.weight(1.15f).fillMaxHeight()) {
                             ModelName(state, calls.openModels) { over = Over.Models }
-                            words(Modifier.weight(1f), false)
+                            exchanges(Modifier.weight(1f), false)
                         }
                         Column(Modifier.weight(1f).fillMaxHeight()) {
                             RoundButton(Glyph.Menu, "Menu", { over = Over.Menu }, Modifier.align(Alignment.End).padding(end = 12.dp), 48.dp, RoundLook.Bare)
-                            Spacer(
+                            BoxWithConstraints(
                                 Modifier.weight(1f).fillMaxWidth().onPlaced {
                                     val at = it.positionInRoot()
                                     page.paneLeft = at.x.toInt()
                                     space.top = at.y
                                     space.bottom = at.y + it.size.height
                                 }
-                            )
+                            ) {
+                                // The picture has the other side to itself, and the line has gone into it.
+                                if (shown != null) {
+                                    val scroll = rememberScrollState()
+                                    Box(Modifier.fillMaxSize().underEdge { scroll.value.toFloat() }.verticalScroll(scroll)) {
+                                        NowWords(now, page, calls, maxWidth - Look.edge * 2, Modifier)
+                                    }
+                                }
+                            }
                             controls()
                         }
                     }
@@ -251,7 +265,7 @@ internal fun ChatScreen(
                             ModelName(state, calls.openModels, Modifier.weight(1f, fill = false)) { over = Over.Models }
                             RoundButton(Glyph.Menu, "Menu", { over = Over.Menu }, size = 48.dp, look = RoundLook.Bare)
                         }
-                        words(Modifier.weight(1f), true)
+                        exchanges(Modifier.weight(1f), true)
                         controls()
                     }
                 }
@@ -259,7 +273,7 @@ internal fun ChatScreen(
             ThreadLine(
                 if (shown != null && trace.ready) LineMode.Picture else now.line, space,
                 Modifier.fillMaxSize().padding(start = with(density) { page.paneLeft.toDp() }),
-                loudness, calm = writing, slide = page::slide, trace = trace.points,
+                loudness, calm = writing, slide = page::slide, trace = trace.points, emerges = page.paneLeft > 0,
             )
             Result(now, space, page::slide, Modifier.padding(start = with(density) { page.paneLeft.toDp() }))
         }
@@ -364,7 +378,7 @@ private fun Controls(
 ) {
     Column(Modifier.fillMaxWidth().padding(start = Look.edge, end = Look.edge, bottom = 12.dp)) {
         // Always there, so that the line doesn't shift when the words come and go.
-        Box(Modifier.fillMaxWidth().heightIn(min = 32.dp).semantics { liveRegion = LiveRegionMode.Polite }, Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 34.dp).padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Alignment.CenterStart) {
             if (now.status != null) Quiet(now.status, style = MaterialTheme.typography.bodySmall)
         }
         AnimatedContent(

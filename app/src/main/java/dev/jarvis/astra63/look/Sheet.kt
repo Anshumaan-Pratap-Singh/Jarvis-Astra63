@@ -91,7 +91,7 @@ internal fun BoxScope.Sheet(shown: Boolean, title: String, close: () -> Unit, co
     }
     val shade = MaterialTheme.colorScheme.scrim
     Spacer(
-        Modifier.fillMaxSize().drawBehind { drawRect(shade, alpha = 0.45f * (1 - motion.gone).coerceIn(0f, 1f)) }
+        Modifier.fillMaxSize().drawBehind { drawRect(shade, alpha = 0.42f * (1 - motion.gone).coerceIn(0f, 1f)) }
             // Once it is on its way out, touches reach what is underneath.
             .then(if (shown) Modifier.pointerInput(Unit) { detectTapGestures { motion.close() } } else Modifier)
             .clearAndSetSemantics {}

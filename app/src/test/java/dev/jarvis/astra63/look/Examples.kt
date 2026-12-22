@@ -44,18 +44,20 @@ internal object Examples {
     fun entry(request: String, reply: String, id: Long = 1, model: String? = "Gemma 4 E2B", sources: List<Source> = emptyList(), usable: Boolean = true) =
         ChatEntry(id, request, reply, model, now - 60_000 * (1_000 - id), sources, usable)
 
-    fun answered(request: String, reply: String, state: ChatState = ready, sources: List<Source> = emptyList()) =
-        state.copy(entries = state.entries + entry(request, reply, 900, sources = sources), outcome = Outcome.Answered(reply, sources))
+    /** An exchange that ended just now. */
+    fun ended(request: String, outcome: Outcome, model: String? = null, sources: List<Source> = emptyList()) = ready.copy(
+        entries = listOf(entry(request, outcome.text, model = model, sources = sources).copy(atMs = System.currentTimeMillis())), outcome = outcome,
+    )
+
+    fun answered(request: String, reply: String, sources: List<Source> = emptyList()) =
+        ended(request, Outcome.Answered(reply, sources), "Gemma 4 E2B", sources)
 
     fun writing(request: String, partial: String, spoken: Int? = null) =
         ready.copy(request = request, partial = partial, busy = true, spoken = spoken, listening = false)
 
-    val moon = writing("How far away is the Moon?", "About 384,000 kilometres, or thirty Earths side by side.", 27)
+    val moon = writing("How far away is the Moon?", "About 384,000 kilometres, or thirty Earths side by side.", 28)
 
-    val timer = ready.copy(
-        entries = listOf(entry("Set a timer for ten minutes", "Timer set for 10 minutes.", model = null)),
-        outcome = Outcome.Succeeded("Timer set for 10 minutes."), rings = now,
-    )
+    val timer = ended("Set a timer for ten minutes", Outcome.Succeeded("Timer set for 10 minutes.")).copy(rings = now)
 
     val longReply = """
         Tides happen because the Moon pulls on the Earth, and it pulls harder on the side that is nearer to it. The sea on

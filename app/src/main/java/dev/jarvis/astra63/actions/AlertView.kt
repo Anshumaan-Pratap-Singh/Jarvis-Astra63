@@ -48,8 +48,9 @@ internal class AlertView(context: Context) : LinearLayout(context) {
         fitsSystemWindows = true
         val page = LinearLayout(context).apply {
             orientation = VERTICAL
-            addView(kinds, at(top = 28))
-            addView(words, at(top = 8))
+            setPadding(0, dp(32), 0, 0)
+            addView(kinds, at(bottom = 8))
+            addView(words, at())
             addView(problem, at(top = 16))
             addView(bell, LayoutParams(MATCH_PARENT, 0, 1f))
         }

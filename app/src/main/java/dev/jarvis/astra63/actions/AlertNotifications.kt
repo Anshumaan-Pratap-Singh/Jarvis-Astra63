@@ -117,9 +117,10 @@ internal fun Alert.title() = when (kind) {
 internal class AlertWords(val kinds: String, val words: String)
 
 internal fun List<Alert>.inWords(): AlertWords {
-    val kinds = map { it.title() }.distinct().mapIndexed { i, kind -> if (i == 0) kind else kind.lowercase() }.joinToString(" and ")
-    val labels = mapNotNull { it.label ?: if (it.labelLocked && it.kind == AlertKind.Reminder) UNREAD else null }
-    return if (labels.isEmpty()) AlertWords("", kinds) else AlertWords(kinds, labels.joinToString("\n"))
+    val kinds = map { it.title() }.distinct().let { if (it.size == 1) it.single() else "Ringing now" }
+    // An alert without words of its own still has to be named beside the others.
+    val words = map { it.label ?: if (it.labelLocked && it.kind == AlertKind.Reminder) UNREAD else it.title() }.distinct()
+    return AlertWords(if (words == listOf(kinds)) "" else kinds, words.joinToString("\n"))
 }
 
 private const val UNREAD = "Unlock your phone and open Jarvis to read it."

@@ -78,7 +78,7 @@ internal fun ModelsScreen(state: SetupState, calls: ModelCalls) {
         Column(Modifier.padding(top = 12.dp).selectableGroup()) {
             for (entry in state.models) {
                 val chosen = entry.model.id == state.selectedId
-                ModelRow(entry, chosen, idle) { calls.select(entry.model) }
+                ModelRow(entry, chosen, idle, busy = entry.model.id == state.busyId && state.operation == Operation.Download) { calls.select(entry.model) }
                 if (entry.model.id == (state.busyId ?: state.selectedId)) {
                     Column(Modifier.padding(top = 4.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp)) {
                         ModelActions(state, entry, calls) { asking = true }
@@ -102,7 +102,7 @@ internal fun ModelsScreen(state: SetupState, calls: ModelCalls) {
 }
 
 @Composable
-private fun ModelRow(entry: ModelState, chosen: Boolean, idle: Boolean, select: () -> Unit) {
+private fun ModelRow(entry: ModelState, chosen: Boolean, idle: Boolean, busy: Boolean, select: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Row(
         Modifier.fillMaxWidth().gives(source, 0.985f).graphicsLayer { alpha = if (idle || chosen) 1f else 0.4f }
@@ -112,7 +112,8 @@ private fun ModelRow(entry: ModelState, chosen: Boolean, idle: Boolean, select: 
     ) {
         Column(Modifier.weight(1f)) {
             Text(entry.model.name, style = MaterialTheme.typography.headlineMedium)
-            Quiet("${entry.model.summary} · ${entry.status()}")
+            Quiet(entry.model.summary)
+            if (!busy) Quiet(entry.status())
         }
         if (chosen) Drawn(Glyph.Tick, size = 28.dp, weight = 2.4f)
     }
@@ -142,7 +143,8 @@ private fun ColumnScope.ModelActions(state: SetupState, entry: ModelState, calls
     }
     // While a test runs, its own part of the page says so.
     if (state.operation != Operation.Benchmark) {
-        state.status?.let { News(it) }
+        // The numbers above say that it is downloading.
+        state.status?.takeUnless { it.startsWith("Downloading") }?.let { News(it) }
         state.error?.let { News(it) }
     }
 }

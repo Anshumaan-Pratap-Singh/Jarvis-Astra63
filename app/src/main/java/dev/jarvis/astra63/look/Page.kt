@@ -95,10 +95,10 @@ internal fun Modifier.underEdge(scrolled: () -> Float): Modifier {
     }
 }
 
-/** A part of a page, below a slack line. */
+/** A part of a page, below a slack line unless it is the [first]. */
 @Composable
-internal fun Part(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Divide(Modifier.padding(top = 32.dp))
+internal fun Part(title: String, first: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    if (!first) Divide(Modifier.padding(top = 32.dp))
     Heading(title, Modifier.padding(top = 20.dp, bottom = 10.dp))
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), content = content)
 }

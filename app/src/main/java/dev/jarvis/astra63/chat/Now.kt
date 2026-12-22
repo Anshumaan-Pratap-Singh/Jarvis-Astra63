@@ -21,6 +21,7 @@ internal enum class Step(val label: String) { TryAgain("Try again"), GotIt("Got 
  * @property status A few words by the buttons about what is going on, when nothing else says so.
  * @property entry The finished exchange that [words] come from.
  * @property live It is happening now, so an owner who was reading earlier exchanges should see it.
+ * @property writing The model is still adding to [words], so nobody knows yet how long they will be.
  * @property done The circle holds the result, or the time in [rings].
  */
 internal data class Now(
@@ -36,6 +37,7 @@ internal data class Now(
     val done: Boolean = false,
     val rings: Long? = null,
     val live: Boolean = false,
+    val writing: Boolean = false,
 )
 
 /**
@@ -89,7 +91,7 @@ internal fun ChatState.now(fresh: Boolean): Now {
             },
             words = partial.ifEmpty { if (loading != null) "Loading $loading…" else if (this.slow) "Still thinking…" else "Thinking…" },
             main = button, caption = request, more = notice, spoken = spoken.takeIf { partial.isNotEmpty() },
-            status = "Not listening while I reply".takeIf { microphone && canHear }, live = true,
+            status = "Not listening while I reply".takeIf { microphone && canHear }, live = true, writing = partial.isNotEmpty(),
         )
         heard.isNotEmpty() -> Now(LineMode.Listening, heard, button, caption = "Listening", live = true)
         chosen == null && visible -> Now(

@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
@@ -137,13 +139,17 @@ internal class PageState(val list: LazyListState, private val space: LineSpace) 
     suspend fun goToNow() = list.animateScrollToItem(index)
 }
 
-/** The newest exchange, with every earlier one above it. */
+/**
+ * The newest exchange, with every earlier one above it.
+ *
+ * @param upright The line has its space below the words. Otherwise it is beside them, and so are the words of a picture.
+ */
 @Composable
 internal fun ExchangePage(
     now: Now,
     earlier: List<ChatEntry>,
     page: PageState,
-    lineBelow: Boolean,
+    upright: Boolean,
     picture: Picture?,
     writing: Boolean,
     pictureOf: (ChatEntry) -> Picture?,
@@ -171,10 +177,10 @@ internal fun ExchangePage(
     ) {
         val tall = maxHeight
         val width = maxWidth - Look.edge * 2
-        val line = if (!lineBelow || picture != null) 0.dp else (tall * 0.36f).coerceIn(minOf(96.dp, tall * 0.5f), 260.dp)
-        val least = if (lineBelow) (tall * 0.32f).coerceAtMost(212.dp) else 0.dp
+        val line = if (!upright || picture != null) 0.dp else (tall * 0.36f).coerceIn(minOf(96.dp, tall * 0.5f), 260.dp)
+        val least = if (upright) (tall * 0.32f).coerceAtMost(212.dp) else 0.dp
         SideEffect {
-            with(density) { page.measure(line = if (picture != null && lineBelow) 1f else line.toPx(), least = least.toPx()) }
+            with(density) { page.measure(line = if (picture != null && upright) 1f else line.toPx(), least = least.toPx()) }
         }
         LazyColumn(Modifier.fillMaxSize(), list) {
             itemsIndexed(earlier, key = { _, entry -> entry.id }) { i, entry ->
@@ -182,7 +188,7 @@ internal fun ExchangePage(
             }
             item(key = "now") {
                 Column(Modifier.fillMaxWidth().heightIn(min = tall)) {
-                    Words(now, page, calls, width, Modifier.onSizeChanged { page.measure(text = it.height.toFloat()) })
+                    if (upright || picture == null) NowWords(now, page, calls, width, Modifier.onSizeChanged { page.measure(text = it.height.toFloat()) })
                     if (picture != null) {
                         PictureSlot(picture, writing, draw, page, Modifier.padding(top = 8.dp, bottom = 20.dp))
                     }
@@ -190,7 +196,7 @@ internal fun ExchangePage(
                 }
             }
         }
-        Veil(page, lineBelow && picture == null)
+        Veil(page, upright && picture == null)
         AnimatedVisibility(
             away, Modifier.align(Alignment.BottomEnd).padding(end = Look.edge, bottom = 24.dp),
             enter = fadeIn(tween(160)) + slideInVertically(tween(220, easing = Look.easeOut)) { it / 3 }, exit = fadeOut(tween(100)),
@@ -228,24 +234,43 @@ private fun Veil(page: PageState, lineBelow: Boolean) {
     )
 }
 
-/** The large sizes for the words, from a short reply to a long one. */
+/** How many characters each size of the large words is for, from a short reply to a long one. */
 private val Sizes = listOf(80, 170, 320, Int.MAX_VALUE)
 
+/** For more than a few lines: lighter, and with full lines instead of evenly broken ones. */
+private fun reading(style: TextStyle) = style.copy(fontWeight = FontWeight.Medium, lineBreak = LineBreak.Paragraph)
+
+/**
+ * The size for some words. While a reply is being written nobody knows how long it will be, so it starts at the size
+ * that suits most of them. After that it only ever gets smaller, because words that grow and shrink are hard to read.
+ */
 @Composable
-private fun sizeFor(text: String, width: Int): TextStyle {
+private fun sizeFor(now: Now, width: Int): TextStyle {
     val type = MaterialTheme.typography
-    val styles = listOf(type.displaySmall, type.headlineLarge, type.headlineMedium.copy(fontWeight = FontWeight.Medium), type.headlineSmall.copy(fontWeight = FontWeight.Medium))
+    val styles = listOf(type.displaySmall, type.headlineLarge, reading(type.headlineMedium), reading(type.headlineSmall))
     val measurer = rememberTextMeasurer(8)
-    val first = Sizes.indexOfFirst { text.length <= it }
-    val longest = text.split(' ', '\n').maxBy { it.length }
+    val longest = now.words.split(' ', '\n').maxBy { it.length }
     // A long word in large letters would be cut in two on a narrow screen or with large text.
-    return remember(first, longest, width) {
-        styles.drop(first).firstOrNull { measurer.measure(longest, it, softWrap = false, maxLines = 1).size.width <= width } ?: styles.last()
+    val fits = remember(longest, width, type) {
+        styles.indexOfFirst { measurer.measure(longest, it, softWrap = false, maxLines = 1).size.width <= width }.let { if (it < 0) styles.lastIndex else it }
     }
+    val likely = if (now.writing) 1 else 0
+    val needed = maxOf(Sizes.indexOfFirst { now.words.length <= it }, fits, likely)
+    val smallest = remember(now.caption, width) { intArrayOf(0) }
+    smallest[0] = maxOf(smallest[0], needed)
+    return styles[smallest[0]]
+}
+
+/** The end of the word that [said] falls in. */
+internal fun wholeWord(text: String, said: Int): Int {
+    if (said <= 0) return 0
+    var end = said.coerceAtMost(text.length)
+    while (end < text.length && !text[end].isWhitespace() && !text[end - 1].isWhitespace()) end++
+    return end
 }
 
 @Composable
-private fun Words(now: Now, page: PageState, calls: ChatCalls, width: Dp, modifier: Modifier) {
+internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, width: Dp, modifier: Modifier) {
     val density = LocalDensity.current
     val ground = Look.ground
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -257,7 +282,17 @@ private fun Words(now: Now, page: PageState, calls: ChatCalls, width: Dp, modifi
     }
     Follow(now, page, layout, wordsTop)
 
-    val style = sizeFor(now.words, with(density) { width.roundToPx() })
+    val style = sizeFor(now, with(density) { width.roundToPx() })
+    // A change of size is a new layout, so the words shrink into it instead of jumping.
+    val size = style.fontSize.value
+    var from by remember(now.caption) { mutableFloatStateOf(size) }
+    val shrink = remember(now.caption) { Animatable(1f) }
+    LaunchedEffect(size) {
+        if (from == size) return@LaunchedEffect
+        shrink.snapTo(0f)
+        shrink.animateTo(1f, tween(300, easing = Look.easeOut))
+        from = size
+    }
     Box(modifier.fillMaxWidth().padding(start = Look.edge, end = Look.edge, top = 12.dp, bottom = 12.dp)) {
         Column(Modifier.fillMaxWidth().graphicsLayer { alpha = appear.value; translationY = (1 - appear.value) * 10.dp.toPx() }) {
             Box(Modifier.heightIn(min = 24.dp)) {
@@ -267,11 +302,18 @@ private fun Words(now: Now, page: PageState, calls: ChatCalls, width: Dp, modifi
             SelectionContainer {
                 Text(
                     now.words, style = style, onTextLayout = { layout = it },
-                    modifier = Modifier.onPlaced { wordsTop = it.positionInParent().y }.drawWithContent {
+                    modifier = Modifier.onPlaced { wordsTop = it.positionInParent().y }.graphicsLayer {
+                        val left = if (from == size) 0f else 1 - shrink.value
+                        val scale = 1 + (from / size - 1) * 0.6f * left
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 1 - 0.55f * left
+                    }.drawWithContent {
                         drawContent()
                         // Words that Jarvis hasn't said yet are fainter, but still easy to read ahead.
-                        val said = now.spoken ?: return@drawWithContent
                         val text = layout ?: return@drawWithContent
+                        val said = wholeWord(text.layoutInput.text.text, now.spoken ?: return@drawWithContent)
                         val end = text.layoutInput.text.length
                         if (said < end) drawPath(text.getPathForRange(said, end), ground, alpha = if (style.fontSize.value >= 26) 0.42f else 0.3f)
                     },
@@ -336,7 +378,7 @@ private fun Earlier(entry: ChatEntry, day: String?, picture: Picture?, draw: Dra
             SelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Quiet(entry.request)
-                    Text(entry.reply, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium))
+                    Text(entry.reply, style = reading(MaterialTheme.typography.headlineSmall))
                 }
             }
         }

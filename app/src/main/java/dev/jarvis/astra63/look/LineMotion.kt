@@ -186,7 +186,7 @@ internal class LineMotion {
     private fun pull(mode: LineMode) = when (mode) {
         LineMode.Muted -> 0.025f
         LineMode.Picture -> 0.014f
-        LineMode.Acting, LineMode.Ringing -> 0.0135f
+        LineMode.Acting, LineMode.Ringing, LineMode.Thinking -> 0.0135f
         else -> 0.016f
     }
 
@@ -229,20 +229,28 @@ internal class LineMotion {
                 }
             }
             LineMode.Thinking -> {
+                // Loops follow one another, so one is always in sight and thinking never looks like silence. Each one takes up 4a of its length.
                 val a = 58 * scale
-                val length = span + 4 * a
-                val travel = length + 6 * a
-                val c = (((t + HEAD_START_MS) * TRAVEL_SPEED / travel) % 1 - 0.5).toFloat() * travel
+                val apart = span + 1.2f * a
+                val start = apart / 2 - width / 2
+                val centre = (((t * TRAVEL_SPEED + start) % apart) - apart / 2).toFloat()
+                val length = span + 12 * a
                 each { i, s ->
-                    val u = (s - 0.5f) * length
-                    val v = (u - c) / a
-                    set(i, width / 2 + u - 2 * a * tanh(v), 62 * scale - 2 * a / cosh(v))
+                    val u = (s - 0.5f) * length - centre
+                    var px = width / 2 + centre + u
+                    var py = 62 * scale
+                    for (k in -1..1) {
+                        val v = (u - k * (apart + 4 * a)) / a
+                        px -= 2 * a * tanh(v)
+                        py -= 2 * a / cosh(v)
+                    }
+                    set(i, px, py)
                 }
             }
             LineMode.Acting, LineMode.Ringing -> {
                 val r = min(128 * scale, width * 0.33f)
                 val since = (t % STRIKE_MS).toFloat()
-                val ring = if (mode == LineMode.Ringing) 0.09f * exp(-since / 260) * sin(since / 21) else 0f
+                val ring = if (mode == LineMode.Ringing) 0.055f * exp(-since / 260) * sin(since / 21) else 0f
                 each { i, s ->
                     when {
                         s < 0.16f -> set(i, -OVER + span / 2 * (s / 0.16f), r)
@@ -307,7 +315,7 @@ internal class LineMotion {
 
     /** The moment that shows each shape best when it can't move. */
     private fun stillAt(mode: LineMode, width: Float): Double = when (mode) {
-        LineMode.Thinking -> (width + 2 * OVER + 10 * 58 * scale) / 2.0 / TRAVEL_SPEED - HEAD_START_MS
+        LineMode.Thinking -> width / 2 / TRAVEL_SPEED
         LineMode.Loading -> 4000.0
         LineMode.Speaking, LineMode.Listening -> 300.0
         LineMode.Picture -> HANDED_OVER_MS + 1.0
@@ -326,10 +334,7 @@ internal class LineMotion {
         private const val PI_F = PI.toFloat()
 
         /** In dp per millisecond. */
-        private const val TRAVEL_SPEED = 0.587f
-
-        /** The first loop starts near the edge of the screen, so it shows at once. */
-        private const val HEAD_START_MS = 330
+        private const val TRAVEL_SPEED = 0.587
 
         /** The bell is struck in time with the phone's vibration. */
         private const val STRIKE_MS = 1200

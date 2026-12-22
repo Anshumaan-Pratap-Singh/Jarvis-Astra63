@@ -34,6 +34,9 @@ import dev.jarvis.astra63.R
 
 /** The three colours of a field: what everything lies on, the line and the main words, and the quieter words. */
 internal class Field(val ground: Color, val line: Color, val quiet: Color, val dark: Boolean) {
+    /** What falls over the field while a sheet is open: more of its own colour, not grey. */
+    val shade get() = if (dark) Color(0xFF0D0205) else line
+
     /** The same field inside out, for a sheet that lies on top. */
     fun turned() = Field(line, ground, ground.copy(alpha = 0.76f).compositeOver(line), !dark)
 }
@@ -109,7 +112,7 @@ private fun Field.scheme(): ColorScheme {
         surfaceVariant = soft, onSurfaceVariant = quiet, surfaceTint = line,
         inverseSurface = line, inverseOnSurface = ground,
         error = line, onError = ground, errorContainer = soft, onErrorContainer = line,
-        outline = quiet, outlineVariant = faint, scrim = Color(0xFF14030A),
+        outline = quiet, outlineVariant = faint, scrim = shade,
         surfaceBright = ground, surfaceDim = ground, surfaceContainerLowest = ground, surfaceContainerLow = ground,
         surfaceContainer = ground, surfaceContainerHigh = soft, surfaceContainerHighest = soft,
     )

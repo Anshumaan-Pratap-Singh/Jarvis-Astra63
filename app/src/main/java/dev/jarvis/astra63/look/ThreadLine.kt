@@ -12,7 +12,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
@@ -24,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.delay
@@ -45,6 +49,7 @@ internal class LineSpace {
  * @param calm Leaves more of the graphics chip to the language model, by drawing about 30 times a second.
  * @param slide How far the page it belongs to was pushed down, in pixels. At the bottom the line lies flat.
  * @param trace The curve it turns into for [LineMode.Picture], in dp.
+ * @param emerges It begins inside the screen, so its start fades in from the ground instead of being cut off.
  */
 @Composable
 internal fun ThreadLine(
@@ -55,9 +60,11 @@ internal fun ThreadLine(
     calm: Boolean = false,
     slide: () -> Float = { 0f },
     trace: FloatArray? = null,
+    emerges: Boolean = false,
 ) {
     val still = Look.still
     val colour = Look.line
+    val ground = Look.ground
     val density = LocalDensity.current.density
     val pen = remember { Pen() }
     var width by remember { mutableIntStateOf(0) }
@@ -105,8 +112,14 @@ internal fun ThreadLine(
 
     Spacer(
         // A layer of its own, so that a new frame draws nothing but the line again.
-        modifier.onSizeChanged { width = it.width }.graphicsLayer {}.drawBehind {
-            if (frame.intValue > 0) pen.draw(this, slide(), colour)
+        modifier.onSizeChanged { width = it.width }.graphicsLayer {}.drawWithCache {
+            val from = Brush.horizontalGradient(listOf(ground, ground.copy(alpha = 0f)), 0f, 72.dp.toPx())
+            onDrawBehind {
+                if (frame.intValue > 0) pen.draw(this, slide(), space.bottom, colour)
+                if (emerges && mode != LineMode.Picture) {
+                    drawRect(from, Offset(-20.dp.toPx(), space.top), Size(92.dp.toPx(), space.bottom - space.top))
+                }
+            }
         }
     )
 }
@@ -122,9 +135,9 @@ private class Pen {
         strokeJoin = StrokeJoin.Round
     }
 
-    fun draw(scope: DrawScope, slide: Float, colour: Color) = with(scope) {
+    fun draw(scope: DrawScope, slide: Float, bottom: Float, colour: Color) = with(scope) {
         val middle = motion.middle * density
-        val floor = size.height - FLOOR * density
+        val floor = bottom - FLOOR * density
         // 1 where it belongs, and 0 once it rests at the bottom as a plain dividing line.
         val free = if (slide <= 0f || floor <= middle) 1f else ((floor - middle - slide) / (floor - middle)).coerceIn(0f, 1f)
         val y = if (free == 1f) middle else min(middle + slide, floor)

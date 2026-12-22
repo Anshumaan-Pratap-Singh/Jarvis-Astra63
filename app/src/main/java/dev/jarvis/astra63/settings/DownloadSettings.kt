@@ -47,7 +47,7 @@ private fun Setting(name: String, reading: String, value: Float, range: ClosedFl
 }
 
 @Composable
-internal fun Talking(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Talking to Jarvis") {
+internal fun Talking(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Talking to Jarvis", first = true) {
     val bytes = state.hearingBytes
     when {
         bytes != null -> Downloading(bytes, HearingModels.totalBytes, calls.cancel)

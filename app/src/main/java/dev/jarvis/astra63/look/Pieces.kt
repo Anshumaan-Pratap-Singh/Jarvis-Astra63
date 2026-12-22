@@ -129,7 +129,10 @@ internal fun WordButton(text: String, onClick: () -> Unit, modifier: Modifier = 
             .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
             .defaultMinSize(48.dp, 48.dp),
         Alignment.CenterStart,
-    ) { Text(text, style = style) }
+    ) {
+        val line = Look.line
+        Text(text, Modifier.drawBehind { slack(line, size.height + 2.dp.toPx(), 2.dp.toPx(), 1.5.dp.toPx()) }, style = style)
+    }
 }
 
 @Composable
