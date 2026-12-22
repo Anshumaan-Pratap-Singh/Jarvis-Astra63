@@ -81,7 +81,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun installMeaning() = work("Downloading better memory search…") {
         current.update { it.copy(meaningBytes = parts.meaningDownload.downloadedBytes()) }
-        parts.meaningDownload.download { progress ->
+        parts.meaningDownload.fetch { progress ->
             if (progress is DownloadProgress.Transferring) current.update { it.copy(meaningBytes = progress.bytes) }
         }
         current.update { it.copy(meaningBytes = null, message = "Reading your memories…") }
