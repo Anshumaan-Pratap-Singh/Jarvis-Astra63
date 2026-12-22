@@ -6,18 +6,24 @@ plugins {
 
 val liteRtLmVersion = "0.21.0"
 
+// A side-by-side build has its own name, storage and models, so it never touches an installed Jarvis.
+val sideBySide = providers.gradleProperty("sideBySide").isPresent
+val appLabel = if (sideBySide) "Jarvis Test" else "Jarvis"
+
 android {
     namespace = "dev.jarvis.astra63"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "dev.jarvis.astra63"
+        applicationId = if (sideBySide) "dev.jarvis.astra63.compare" else "dev.jarvis.astra63"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.1.2"
         buildConfigField("String", "LITERT_LM_VERSION", "\"$liteRtLmVersion\"")
+        buildConfigField("String", "APP_LABEL", "\"$appLabel\"")
+        manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
     }
 

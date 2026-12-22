@@ -5,7 +5,7 @@ import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CancellationException
 
 internal enum class BenchmarkStage(val label: String) {
-    LOAD("loading Gemma 4 E4B"),
+    LOAD("loading the model"),
     CONVERSATION("starting the test conversation"),
     GENERATION("generating the test response"),
     METRICS("reading performance counters"),
@@ -20,7 +20,7 @@ internal enum class FailureReason(val description: String) {
     CACHE("The runtime couldn’t use its model cache."),
     CONFIGURATION("The runtime rejected the test settings."),
     MODEL_FILE("The runtime couldn’t read the model file."),
-    EMPTY_OUTPUT("Gemma returned no output."),
+    EMPTY_OUTPUT("The model returned no output."),
     RUNTIME("The on-device runtime reported an error."),
     UNEXPECTED("An unexpected error interrupted the test."),
 }

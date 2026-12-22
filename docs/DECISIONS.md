@@ -1,6 +1,25 @@
 # Decisions
 
-## Model for the first APK
+## Four switchable models (v0.1.2)
+
+On 22 December 2026 the owner asked for quick replies and four models to switch between. All four run on the pinned LiteRT-LM 0.21.0, need no account to download and are pinned by revision, size and SHA-256.
+
+| Model | Download | Why it is included | Published mid-range evidence (Pixel 8a GPU) |
+| --- | --- | --- | --- |
+| Gemma 4 E2B | 2.48 GB | The brief's original choice. Bundles a drafter | None published |
+| LFM3 1.7B, int4 GPU file | 0.99 GB | 273 of 300 on GSM8K on a Mac, for the smallest download | None for this file. The int8 file decoded 11.7 tokens/s |
+| Qwen3 1.7B, int8 | 1.75 GB | Fast prefill, which dominates the delay when memories are added | 754 tokens/s prefill, 14.8 tokens/s decode |
+| Gemma 4 E4B | 3.49 GB | The largest of the four. Already measured on the target phone | None published |
+
+These figures come from the model cards and are not predictions for the Redmi. Qwen3.5 0.8B and 2B were left out because their cards report slower GPU decoding, GPU start-up of about 90 seconds and more than 4 GB of peak memory on a Galaxy S26. LFM2.5 1.2B was left out because it scored lower than LFM3.
+
+**Drafting.** Both Gemma files bundle a drafter for speculative decoding. The E4B card reports 21.9 tokens/s without it and 36.7 to 49.4 with it on a Galaxy S26 Ultra GPU. Version 0.1.1 turned it off, so v0.1.2 tests it in the runtime's adaptive mode. Drafting is lossless at the default setting. If the engine cannot start with the drafter, the app tries the plain GPU engine and then the CPU.
+
+**What the test measures.** The quick test runs a short prompt and a synthetic long prompt that imitates a profile, recent turns and memories. It times the first complete sentence, because that is when the voice could begin. Thinking is turned off for every model. The context is 2,048 tokens, up from 1,024, to leave room for memories, so v0.1.2 results are not directly comparable with v0.1.1.
+
+**Side-by-side builds.** The v0.1.1 signing key is not available to every builder. CI builds outside `main` therefore use the `sideBySide` Gradle property, which installs a separate app named Jarvis Test with its own storage.
+
+## Model for the first APK (superseded)
 
 The owner selected Gemma 4 E4B instruction-tuned first and will decide whether to downgrade. The app uses Google's Android-recommended LiteRT-LM file from the pinned [model revision](https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/tree/b36a48015f01c40eb6f973fc4dd3b7e67d1f734e). The downloaded file is 3,486,040,064 bytes. The SHA-256 matches the published LFS object ID. The same artifact is used for GPU and CPU. The benchmark tries GPU first, with CPU fallback on recoverable GPU startup or initial-generation errors.
 

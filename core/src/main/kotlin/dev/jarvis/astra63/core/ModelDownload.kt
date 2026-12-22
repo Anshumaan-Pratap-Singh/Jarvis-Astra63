@@ -22,14 +22,6 @@ data class ModelFile(val name: String, val url: String, val bytes: Long, val sha
     }
 }
 
-val GemmaE4B = ModelFile(
-    name = "gemma-4-E4B-it.litertlm",
-    url = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/" +
-        "b36a48015f01c40eb6f973fc4dd3b7e67d1f734e/gemma-4-E4B-it.litertlm",
-    bytes = 3_486_040_064L,
-    sha256 = "5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d",
-)
-
 sealed interface DownloadProgress {
     data class Transferring(val bytes: Long) : DownloadProgress
     data object Verifying : DownloadProgress
@@ -49,6 +41,15 @@ class ModelDownload(
 
     fun installed(): File? = finalFile.takeIf { it.isFile && it.length() == model.bytes }
     fun downloadedBytes(): Long = partial.length().coerceIn(0, model.bytes)
+
+    /** Removes the installed file and any partial download. */
+    suspend fun delete() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            for (file in listOf(finalFile, partial)) {
+                if (file.exists() && !file.delete()) throw DownloadFailure("Jarvis couldn’t delete the model.")
+            }
+        }
+    }
 
     suspend fun fetch(progress: (DownloadProgress) -> Unit): File = withContext(Dispatchers.IO) {
         mutex.withLock {

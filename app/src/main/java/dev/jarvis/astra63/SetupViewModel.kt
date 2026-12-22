@@ -1,14 +1,18 @@
 package dev.jarvis.astra63
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.benchmark.BenchmarkReport
 import dev.jarvis.astra63.benchmark.BenchmarkRunner
+import dev.jarvis.astra63.benchmark.runtimeCache
+import dev.jarvis.astra63.benchmark.toJson
 import dev.jarvis.astra63.core.DownloadFailure
 import dev.jarvis.astra63.core.DownloadProgress
-import dev.jarvis.astra63.core.GemmaE4B
+import dev.jarvis.astra63.core.JarvisModels
+import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.ModelDownload
 import java.io.File
 import java.io.IOException
@@ -21,43 +25,108 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class Operation { Download, Benchmark }
+internal enum class Operation(val starting: String, val stopped: String, val failed: String) {
+    Download(
+        "Connecting to the model server…",
+        "Download paused. You can resume it.",
+        "The download stopped. Check your connection, then resume.",
+    ),
+    Benchmark(
+        "Starting the test…",
+        "Test cancelled.",
+        "Jarvis couldn’t complete the test. Reopen the app and test one model at a time.",
+    ),
+    Delete("Deleting the model…", "Deletion stopped.", "Jarvis couldn’t delete the model."),
+}
+
+internal data class ModelState(val model: LocalModel, val installed: Boolean, val bytes: Long)
 
 internal data class SetupState(
-    val installed: Boolean = false,
-    val bytes: Long = 0,
+    val models: List<ModelState>,
+    val selectedId: String,
     val operation: Operation? = null,
+    /** The model that the current operation is working on. */
+    val busyId: String? = null,
     val status: String? = null,
     val error: String? = null,
-    val report: BenchmarkReport? = null,
-)
+    val reports: List<BenchmarkReport> = emptyList(),
+) {
+    val selected get() = models.first { it.model.id == selectedId }
+}
 
 internal class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
-    private val models = ModelDownload(File(app.noBackupFilesDir, "models"), GemmaE4B)
+    private val downloads = JarvisModels.associate {
+        it.id to ModelDownload(File(app.noBackupFilesDir, "models"), it.file)
+    }
+    private val settings = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val current = MutableStateFlow(
-        SetupState(installed = models.installed() != null, bytes = models.downloadedBytes())
+        SetupState(
+            models = readModels(),
+            selectedId = settings.getString(SELECTED, null)
+                ?.takeIf { saved -> JarvisModels.any { it.id == saved } } ?: JarvisModels.first().id,
+        )
     )
     val state = current.asStateFlow()
     private var job: Job? = null
 
-    fun download() = start(Operation.Download) {
-        models.fetch { progress ->
-            current.update {
-                when (progress) {
-                    is DownloadProgress.Transferring -> it.copy(bytes = progress.bytes)
-                    DownloadProgress.Verifying -> it.copy(status = "Checking the model checksum…")
-                }
-            }
-        }
-        current.update { it.copy(status = "Model ready for offline use.") }
+    private fun readModels() = JarvisModels.map {
+        val files = downloads.getValue(it.id)
+        ModelState(it, installed = files.installed() != null, bytes = files.downloadedBytes())
     }
 
-    fun benchmark(sustained: Boolean) = start(Operation.Benchmark) {
-        val model = models.installed() ?: throw DownloadFailure("Download Gemma 4 E4B first.")
-        val result = BenchmarkRunner(app).run(model, sustained) { status ->
-            current.update { it.copy(status = status) }
+    fun select(model: LocalModel) {
+        if (current.value.operation != null) return
+        settings.edit().putString(SELECTED, model.id).apply()
+        current.update { it.copy(selectedId = model.id) }
+    }
+
+    fun download() = downloadEach(listOf(current.value.selected.model))
+
+    fun downloadAll() = downloadEach(current.value.models.filterNot { it.installed }.map { it.model })
+
+    private fun downloadEach(models: List<LocalModel>) = start(Operation.Download) {
+        for (model in models) {
+            current.update { it.copy(busyId = model.id, status = "Downloading ${model.name}…") }
+            downloads.getValue(model.id).fetch { progress ->
+                current.update { state ->
+                    when (progress) {
+                        is DownloadProgress.Transferring -> state.copy(models = state.models.map {
+                            if (it.model.id == model.id) it.copy(bytes = progress.bytes) else it
+                        })
+                        DownloadProgress.Verifying -> state.copy(status = "Checking the ${model.name} checksum…")
+                    }
+                }
+            }
+            current.update { it.copy(models = readModels()) }
         }
-        current.update { it.copy(report = result, status = null) }
+        current.update { it.copy(status = "Ready for offline use.") }
+    }
+
+    fun delete() = start(Operation.Delete) {
+        val model = current.value.selected.model
+        downloads.getValue(model.id).delete()
+        withContext(Dispatchers.IO) { runtimeCache(app.cacheDir, model).deleteRecursively() }
+        current.update { it.copy(status = "${model.name} deleted.") }
+    }
+
+    fun quickTest() = benchmark(listOf(current.value.selected.model), sustained = false)
+
+    fun compare() = benchmark(current.value.models.filter { it.installed }.map { it.model }, sustained = false)
+
+    fun sustainedTest() = benchmark(listOf(current.value.selected.model), sustained = true)
+
+    private fun benchmark(models: List<LocalModel>, sustained: Boolean) = start(Operation.Benchmark) {
+        current.update { it.copy(reports = emptyList()) }
+        for (model in models) {
+            val file = downloads.getValue(model.id).installed() ?: throw DownloadFailure("Download ${model.name} first.")
+            current.update { it.copy(busyId = model.id) }
+            val report = BenchmarkRunner(app).run(model, file, sustained) { status ->
+                current.update { it.copy(status = status) }
+            }
+            // Keep finished reports if a later model fails or the owner cancels.
+            current.update { it.copy(reports = it.reports + report) }
+        }
+        current.update { it.copy(status = null) }
     }
 
     fun cancel() {
@@ -66,7 +135,7 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
     }
 
     fun export(uri: Uri) {
-        val json = current.value.report?.toJson() ?: return
+        val json = current.value.reports.ifEmpty { return }.toJson()
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -85,36 +154,32 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
 
     private fun start(operation: Operation, run: suspend () -> Unit) {
         if (current.value.operation != null) return
-        val starting = if (operation == Operation.Download) "Connecting to the model server…" else "Starting benchmark…"
-        current.update { it.copy(operation = operation, status = starting, error = null, report = null) }
+        current.update { it.copy(operation = operation, status = operation.starting, error = null) }
         job = viewModelScope.launch {
             try {
                 run()
             } catch (cancelled: CancellationException) {
-                val status = if (operation == Operation.Download) "Download paused. You can resume it." else "Benchmark cancelled."
-                current.update { it.copy(status = status) }
+                current.update { it.copy(status = operation.stopped) }
                 throw cancelled
             } catch (failure: DownloadFailure) {
-                showError(failure.message ?: "Jarvis couldn’t prepare the model.")
+                showError(failure.message ?: operation.failed)
             } catch (_: LinkageError) {
                 showError("This device couldn’t start the on-device runtime.")
             } catch (_: OutOfMemoryError) {
-                showError("Gemma 4 E4B ran out of memory. Close other apps before you retry.")
+                showError("The model ran out of memory. Close other apps before you retry.")
             } catch (_: Exception) {
-                val error = when (operation) {
-                    Operation.Download -> "The download stopped. Check your connection, then resume."
-                    Operation.Benchmark -> "Jarvis couldn’t complete the benchmark. Reopen the app and try the quick test."
-                }
-                showError(error)
+                showError(operation.failed)
             } finally {
-                current.update {
-                    it.copy(operation = null, installed = models.installed() != null, bytes = models.downloadedBytes())
-                }
+                current.update { it.copy(operation = null, busyId = null, models = readModels()) }
             }
         }
     }
 
     private fun showError(error: String) {
         current.update { it.copy(error = error, status = null) }
+    }
+
+    private companion object {
+        const val SELECTED = "selected_model"
     }
 }

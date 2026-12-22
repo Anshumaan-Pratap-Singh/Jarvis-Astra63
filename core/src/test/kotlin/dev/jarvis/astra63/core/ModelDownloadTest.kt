@@ -57,6 +57,18 @@ class ModelDownloadTest {
         assertEquals(content, runBlocking { download.fetch {} }.readText())
     }
 
+    @Test fun deletingRemovesInstalledAndPartialFiles() {
+        val download = downloader(Response(200, content), Response(200, content.take(4)))
+        runBlocking { download.fetch {} }
+        runBlocking { download.delete() }
+        assertNull(download.installed())
+        assertThrows(DownloadFailure::class.java) { runBlocking { download.fetch {} } }
+        assertEquals(4L, download.downloadedBytes())
+        runBlocking { download.delete() }
+        assertEquals(0L, download.downloadedBytes())
+        assertEquals(0, storage.root.listFiles()!!.size)
+    }
+
     private fun downloader(vararg responses: Response): ModelDownload {
         val pending = responses.iterator()
         return ModelDownload(storage.root, model) { url ->
