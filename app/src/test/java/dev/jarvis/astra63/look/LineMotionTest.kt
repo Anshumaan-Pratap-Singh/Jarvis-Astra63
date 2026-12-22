@@ -44,6 +44,15 @@ class LineMotionTest {
         for (mode in listOf(LineMode.Idle, LineMode.Listening, LineMode.Thinking, LineMode.Speaking, LineMode.Loading)) assertTrue("$mode", run(mode, 3_000))
     }
 
+    @Test fun disappearsIntoThePictureEvenWithoutRoom() {
+        run(LineMode.Speaking, 500, 0.9f)
+        val trace = FloatArray(2 * LineMotion.COUNT) { it.toFloat() }
+        var moving = true
+        repeat(200) { moving = line.step(16f, LineMode.Picture, 0f, 390f, 300f, 300f, trace) }
+        assertFalse(moving)
+        assertEquals(0f, line.alpha, 0f)
+    }
+
     @Test fun isAsLoudAsTheVoice() {
         fun height(mode: LineMode, level: Float): Float {
             run(mode, 1_500, level)
@@ -93,7 +102,7 @@ class LineMotionTest {
         assertEquals("It must stay in sight until it arrives", 1f, line.alpha)
         assertTrue(line.y.indices.all { hypot(line.x[it] - trace[2 * it], line.y[it] + line.middle - trace[2 * it + 1]) < 12 })
         assertFalse(run(LineMode.Picture, 1_500, trace = trace))
-        assertEquals(0f, line.alpha)
+        assertEquals(0f, line.alpha, 0f)
         run(LineMode.Idle, 200)
         assertEquals(1f, line.alpha)
     }

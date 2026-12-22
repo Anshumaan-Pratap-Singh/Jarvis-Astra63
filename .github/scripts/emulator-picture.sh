@@ -16,7 +16,7 @@ wait_free 120
 # Read exactly, without a model.
 type_message 'Plot x squared minus 3'
 drawn 30 p1-graph
-adb shell input swipe 300 1150 760 1150 1500
+adb shell input swipe 300 1300 760 1300 1500
 sleep 1
 shot p2-traced
 if cmp -s "$out/p1-graph.png" "$out/p2-traced.png"; then echo "A finger changed nothing." >&2; exit 1; fi

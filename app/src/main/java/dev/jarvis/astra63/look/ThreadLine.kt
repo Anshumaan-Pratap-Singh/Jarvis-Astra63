@@ -73,10 +73,11 @@ internal fun ThreadLine(
     val loudness by rememberUpdatedState(level)
 
     LaunchedEffect(mode, trace, still, calm, width, space.top, space.bottom, density) {
-        if (width == 0 || space.bottom <= space.top) return@LaunchedEffect
+        if (width == 0 || space.bottom <= 0f) return@LaunchedEffect
         val wide = width / density
         val top = space.top / density
-        val bottom = space.bottom / density
+        // Long words can leave it no room. It still has to finish turning into the picture, or it stays there as a stray curve.
+        val bottom = max(space.top, space.bottom) / density
         if (still) {
             // No travel: the old shape fades out and the new one fades in.
             val swap = pen.shown != null && pen.shown != mode
