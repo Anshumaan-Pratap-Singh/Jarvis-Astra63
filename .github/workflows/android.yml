@@ -47,7 +47,8 @@ jobs:
             grep -q '429' fetch.log || break
             sleep "$wait"
           done
-          grep -m 6 'mediapipe' dependencies.log || true
+          sed -n '/^debugRuntimeClasspath/,/^$/p' dependencies.log | grep -A45 'tasks-audio' | head -60 || true
+          ./gradlew --no-daemon $VARIANT :app:dependencyInsight --configuration debugRuntimeClasspath --dependency litert-ynnpack | head -50 || true
           ./gradlew --no-daemon $VARIANT :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - name: Verify and fingerprint the APK
         run: |
