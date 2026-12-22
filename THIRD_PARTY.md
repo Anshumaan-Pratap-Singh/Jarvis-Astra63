@@ -37,4 +37,4 @@ The LFM licence does not grant commercial use to organisations with annual reven
 
 **Wikipedia reader.** Jarvis reads the pack format with its own code. It contains no code from libzim, libkiwix or Xapian, which are GPL.
 
-**Brave Search** is an online service used only with the owner's own key.
+**Tavily** is an online search service, used only while web search is turned on. It needs no account, and the owner can add a free key.

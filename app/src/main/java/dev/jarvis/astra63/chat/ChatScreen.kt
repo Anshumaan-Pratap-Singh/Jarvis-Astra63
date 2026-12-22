@@ -165,7 +165,12 @@ internal fun ChatRoute(
     val last = state.entries.lastOrNull()
     // While Jarvis works on a change, the picture to change stays in view.
     val changing = remember(state.request, last?.picture) { state.request?.let { pictureWish(it, last?.picture) } == Wish.Change }
-    val newest = if (state.request == null || (state.picture == null && changing)) last?.let(pictureOf) else state.picture
+    val newest = when {
+        state.request != null -> state.picture ?: last?.takeIf { changing }?.let(pictureOf)
+        // The app opens on a greeting, with everything earlier above it.
+        state.outcome != null -> last?.let(pictureOf)
+        else -> null
+    }
     ChatScreen(state, calls, chat::loudness, newest, pictureOf)
 }
 
