@@ -1,5 +1,26 @@
 # Decisions
 
+## The Thread design (v0.4.0)
+
+The owner chose direction B, Thread, from three on 22 December 2026: one unbroken line on a single field of colour, with large Figtree type and no cards. The line shows what Jarvis is doing. It hangs slack when idle, waves with the real microphone level, loops while thinking, closes into a circle when something is done, swells with the real voice level, breaks on an error and lies thin when muted. `look/LineMotion.kt` holds every shape as plain arithmetic. The line is drawn without recomposing the screen, at about 30 frames a second while the model writes, because the model shares the graphics chip.
+
+## Pictures (v0.4.0)
+
+**The model writes short lines of a small picture language, not code.** `core/visual` reads them one at a time, so each part appears as soon as its line is finished, and a line that makes no sense is skipped. The app draws the result natively. Nothing that a model writes is run. A picture has at most 200 lines and 500 repeats.
+
+**What can be read exactly never reaches a model.** Formulas, numbers that the owner gives, and simple changes such as "make it blue" are drawn at once and are always right.
+
+**The models are the weak part.** On 56 requests that they had not seen, run with the app's prompts on a CI processor, these showed what was asked for. One person's judgement, one run each.
+
+| Model | First prompt | Second prompt |
+| --- | ---: | ---: |
+| Gemma 4 E2B | 16 | 14 |
+| Qwen3 1.7B | 17 | 20 |
+| LFM3 1.7B | 8 | 10 |
+| Gemma 4 E4B | 30 | not finished |
+
+The second column is flattered, because three of those requests are now answered without a model. Charts, timelines and steps go best. Free drawing, movement and facts go wrong most.
+
 ## Speaking while the reply is written (v0.4.0)
 
 On 22 December 2026 the owner reported that the voice was slow, choppy and silent until the whole reply was on screen. Most replies are one sentence, and the first version waited for whole sentences.

@@ -47,7 +47,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private const val REPLY_TOKENS = 512
+private const val REPLY_TOKENS = 640
 
 internal sealed interface BrainState {
     data object Unloaded : BrainState

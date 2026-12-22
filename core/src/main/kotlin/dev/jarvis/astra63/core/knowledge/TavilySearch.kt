@@ -152,7 +152,7 @@ class TavilySearch(
         const val STEP_TIMEOUT_MS = 6_000
         const val TOTAL_TIMEOUT_MS = 10_000L
         const val MAX_REPLY = 512 * 1024
-        const val MAX_PASSAGES = 2
+        const val MAX_PASSAGES = 3
         const val MAX_LINK = 500
         const val MAX_AGE = 40
         val WANTED = setOf("title", "url", "content", "published_date")

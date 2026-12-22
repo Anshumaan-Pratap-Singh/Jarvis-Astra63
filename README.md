@@ -1,14 +1,14 @@
 # Jarvis
 
-Jarvis is a private voice assistant for Android. The language model, speech recognition, voice and memory all run on the phone. It answers questions, sets timers, alarms and reminders, remembers what you tell it, and controls the torch, volume and media.
+Jarvis is a private voice assistant for Android. The language model, speech recognition, voice and memory all run on the phone. It answers questions, draws interactive pictures, sets timers, alarms and reminders, remembers what you tell it, and controls the torch, volume and media.
 
-This is a development build for one owner. The screens are plain on purpose: a redesign comes after the features are proven on the phone. [PLANS.md](PLANS.md) says exactly what has been tested, and where.
+This is a development build for one owner. [PLANS.md](PLANS.md) says exactly what has been tested, and where.
 
-| Chat | Settings |
-| --- | --- |
-| ![Two models sharing one conversation offline](docs/images/chat.png) | ![Listening, memory and Wikipedia settings](docs/images/settings.png) |
+| Speaking | A graph to touch | Settings |
+| --- | --- | --- |
+| ![Jarvis speaking, with the words it hasn't said yet fainter](docs/images/chat.png) | ![A graph whose dot follows a finger](docs/images/picture.png) | ![Settings for listening and the voice](docs/images/settings.png) |
 
-Screenshots are from an Android emulator, not a phone.
+These are drawn by the app's own code in a test, not photographed on a phone.
 
 ## Install
 
@@ -25,6 +25,8 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 ## Use
 
 - **Switch model in the chat.** Tap the model's name at the top. Every model sees the same conversation and the same memories.
+- **Ask for a picture:** "plot x cubed minus 3x", "chart Monday 3, Tuesday 5", "show me a pendulum", then "make it faster". Touch it, drag its dot or move its sliders. Say exactly what to draw and it appears at once. Anything looser goes to the model, which is good at charts and diagrams and poor at drawings.
+- **Voice:** Jarvis starts speaking after the first few words. A British voice is an optional 295 MB download in **Settings**.
 - **Talk or type.** Jarvis listens only while the chat is on screen. It stops listening while it thinks or speaks, so tap **Stop** to interrupt.
 - **Commands** work without waiting for the language model: "set a timer for ten minutes", "remind me to call Mum at six", "what alarms do I have?", "torch on", "volume 40 per cent", "open Spotify".
 - **Memory:** "remember that my sister is called Priya", "what do you know about me?", "forget my old address", "don't save this". **Settings** has a screen to search, edit, export and delete memories.
@@ -35,7 +37,7 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 ## Privacy
 
 - Chats, memories and speech are processed on the phone. There is no account and no analytics.
-- Jarvis connects to the internet only to download files you ask for (from Hugging Face, GitHub and Kiwix) and to search the web if you turned that on.
+- Jarvis connects to the internet only to download files you ask for (from Hugging Face, GitHub and Kiwix) and to search the web with Tavily if you turned that on.
 - A web search sends only the words of the question, after removing emails, long numbers, postcodes, street addresses and "my …" phrases. It cannot recognise a friend's name, so take care what you ask it to search for.
 - Audio is never stored. The microphone closes when you leave the chat.
 - Chats and memories are left out of Android's backup. Deleting the app deletes them, so export your memories first if you want to keep them.
@@ -45,6 +47,7 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 ## Limits
 
 - Small models make mistakes. Check anything that matters.
+- A picture shows what you asked for about a quarter of the time with Gemma 4 E2B, and about half with E4B, in a test of 56 unusual requests.
 - Memory found the right fact for about 83% of test questions, so Jarvis will sometimes miss something you told it.
 - Jarvis cannot make calls, send messages, pay for anything or delete files.
 - It cannot set repeating alarms, change an existing alarm, or choose music.

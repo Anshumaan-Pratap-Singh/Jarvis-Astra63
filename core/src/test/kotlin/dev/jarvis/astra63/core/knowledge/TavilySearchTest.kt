@@ -32,14 +32,15 @@ class TavilySearchTest {
     private fun results(vararg results: String) =
         """{"query":"x","answer":null,"images":[1,2,{"a":null}],"results":[${results.joinToString(",")}],"response_time":1.2,"usage":{}}"""
 
-    @Test fun returnsAtMostTwoPassagesWithSiteAndLink() {
+    @Test fun returnsAtMostThreePassagesWithSiteAndLink() {
         val passages = search(reply(results(
             """{"title":"No link","content":"x"}""",
             """{"title":"Mars &amp; more","url":"https://www.bbc.co.uk/mars?a=1","content":"Mars is a <strong>planet</strong>.","published_date":"2 days ago","images":{"name":"Totally NASA"}}""",
             """{"title":"","url":"http://example.org/","content":"Second"}""",
             """{"title":"Third","url":"https://example.net/","content":"Third"}""",
+            """{"title":"Fourth","url":"https://example.net/4","content":"Fourth"}""",
         )))
-        assertEquals(2, passages.size)
+        assertEquals(3, passages.size)
         assertEquals("2 days ago: Mars is a planet.", passages[0].text)
         assertEquals("Mars & more", passages[0].source.title)
         assertEquals("bbc.co.uk", passages[0].source.detail)

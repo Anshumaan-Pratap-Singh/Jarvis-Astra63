@@ -159,6 +159,7 @@ private val RECENT = words(
     """
     \b(?:today|tonight|tomorrow|yesterday|currently|latest|newest|recent|recently|nowadays|at the moment|right now|these days|so far|up to date|upcoming
     |(?<!electric |electrical |alternating |direct |ocean |rip |eddy )current (?!in\b|flow)
-    |this (?:week|weekend|month|year|season)|next (?:week|month|year|season)|last (?:night|week|month)|still alive)\b
+    |this (?:week|weekend|month|year|season)|next (?:week|month|year|season)|last (?:night|week|month)|still alive
+    |breakthroughs?|new (?:research|results?|papers?|work|theor(?:y|em)|proofs?|discover(?:y|ies)|book|album|films?|movies?|songs?|games?|phones?|models?|versions?|releases?|series))\b
     """
 )

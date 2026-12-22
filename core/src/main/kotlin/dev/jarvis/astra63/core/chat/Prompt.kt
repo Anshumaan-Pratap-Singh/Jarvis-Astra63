@@ -47,8 +47,9 @@ fun recent(history: List<Exchange>, tokens: Int = HISTORY_TOKENS): List<Exchange
 /** Changes at most once a day unless the profile does, so the model can keep what it has already read. */
 fun systemText(today: String, profile: String): String = buildString {
     append("You are Jarvis, the owner's private assistant. ")
-    append("Reply in plain, natural British English. Give the answer alone, usually in one short sentence and ")
-    append("never more than three unless the owner asks for detail. Do not use Markdown, lists or emoji. ")
+    append("Reply in plain, natural British English, as if speaking. Give the answer first, then explain it fully: ")
+    append("usually five to eight sentences with the main facts, the reasons and an example. ")
+    append("Greetings, small talk and simple facts need only a sentence or two. Do not use Markdown, lists or emoji. ")
     // Small models repeat any mention of what they can't do in every reply, so keep this short.
     append("Never make up an answer, and never say that you have done something on the phone. ")
     append("Today is $today.")
