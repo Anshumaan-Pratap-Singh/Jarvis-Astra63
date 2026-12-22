@@ -1,7 +1,6 @@
 package dev.jarvis.astra63.chat
 
 import android.app.Application
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.JarvisApp
@@ -35,6 +34,8 @@ internal data class ChatState(
     /** The request being answered. */
     val request: String? = null,
     val partial: String = "",
+    /** How many characters of the newest reply have been spoken, or null when Jarvis isn't reading it aloud. */
+    val spoken: Int? = null,
     val slow: Boolean = false,
     /** Thinking or speaking. */
     val busy: Boolean = false,
@@ -57,7 +58,7 @@ internal data class ChatState(
 
 internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val parts = (app as JarvisApp).parts
-    private val settings = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val settings = parts.settings
     private val current = MutableStateFlow(
         ChatState(speaks = settings.getBoolean(SPEAKS, true), microphone = settings.getBoolean(MICROPHONE, false))
     )
@@ -141,7 +142,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun send(text: String) {
         val request = text.trim()
         if (request.isEmpty() || current.value.busy) return
-        current.update { it.copy(request = request, partial = "", slow = false, busy = true, notice = null) }
+        current.update { it.copy(request = request, partial = "", slow = false, busy = true, spoken = if (it.speaks) 0 else null, notice = null) }
         viewModelScope.launch {
             try {
                 reading.join()
@@ -152,9 +153,10 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     when (progress) {
                         Progress.Slow -> current.update { it.copy(slow = true) }
                         is Progress.Partial -> current.update { it.copy(partial = progress.text, slow = false) }
+                        is Progress.Spoken -> current.update { it.copy(spoken = progress.characters) }
                         is Progress.Finished -> add(id, request, progress.outcome, model, parts.history.timesForgotten > forgotten)
                         Progress.VoiceFailed -> current.update {
-                            it.copy(notice = "Jarvis couldn’t speak that. Check the phone’s text-to-speech settings.")
+                            it.copy(spoken = null, notice = "Jarvis couldn’t speak that. Check the phone’s text-to-speech settings.")
                         }
                     }
                 }
@@ -162,7 +164,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // The model has not read what an action added, so let it catch up in the background.
                 if (outcome !is Outcome.Answered) viewModelScope.launch { readAhead() }
             } finally {
-                current.update { it.copy(request = null, partial = "", slow = false, busy = false) }
+                current.update { it.copy(request = null, partial = "", slow = false, busy = false, spoken = null) }
             }
         }
     }

@@ -1,21 +1,23 @@
 package dev.jarvis.astra63.settings
 
 import android.app.Application
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.JarvisApp
+import dev.jarvis.astra63.Parts
 import dev.jarvis.astra63.chat.ChatViewModel
 import dev.jarvis.astra63.core.DownloadFailure
 import dev.jarvis.astra63.core.DownloadProgress
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.knowledge.PackOffer
+import dev.jarvis.astra63.core.speaking.PhoneVoice
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,6 +33,9 @@ internal data class SettingsState(
     val meaning: Boolean = false,
     val meaningBytes: Long? = null,
     val silenceMs: Int = ChatViewModel.DEFAULT_SILENCE_MS,
+    val speed: Float = Parts.DEFAULT_SPEED,
+    /** The voice in use, or null until it has been checked. */
+    val voice: PhoneVoice? = null,
     val webSearch: Boolean = false,
     val hasKey: Boolean = false,
     val busy: Boolean = false,
@@ -42,10 +47,11 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val parts = (app as JarvisApp).parts
     private val packs = parts.knowledge.packs
     private val web = parts.knowledge.webSearch
-    private val saved = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val saved = parts.settings
     private val current = MutableStateFlow(
         SettingsState(
             webSearch = web.enabled, hasKey = web.hasKey,
+            speed = saved.getFloat(Parts.SPEED, Parts.DEFAULT_SPEED),
             silenceMs = saved.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS),
         )
     )
@@ -92,6 +98,18 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun removeMeaning() = work("Removing better memory search…") {
         parts.removeMeaning()
         "Better memory search removed. Jarvis still searches your memories by their words."
+    }
+
+    fun setSpeed(speed: Float) {
+        saved.edit().putFloat(Parts.SPEED, speed).apply()
+        current.update { it.copy(speed = speed) }
+    }
+
+    fun tryVoice() = work("Speaking…") {
+        val voice = parts.voice.prepare()
+        current.update { it.copy(voice = voice) }
+        parts.voice.speak(flowOf("Hello, this is how I sound. I start speaking after the first few words, and carry on while the rest is written."))
+        null
     }
 
     fun setSilence(ms: Int) {

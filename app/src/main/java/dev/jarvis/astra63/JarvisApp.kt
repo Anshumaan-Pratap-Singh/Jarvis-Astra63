@@ -1,6 +1,8 @@
 package dev.jarvis.astra63
 
 import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
 import dev.jarvis.astra63.actions.JarvisAlerts
 import dev.jarvis.astra63.chat.HistoryFile
 import dev.jarvis.astra63.chat.LiteRtBrain
@@ -10,7 +12,6 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.memory.MeaningModel
-import dev.jarvis.astra63.core.speaking.sentences
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.memory.GemmaEmbedder
@@ -42,7 +43,8 @@ internal class Parts(private val app: Application) {
     val downloads = JarvisModels.associate { it.id to ModelDownload(File(app.noBackupFilesDir, "models"), it.file) }
     val history = HistoryFile(File(app.noBackupFilesDir, "chat/history.json"))
     val brain = LiteRtBrain(app)
-    val voice = JarvisVoice(app)
+    val settings: SharedPreferences = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    val voice = JarvisVoice(app) { settings.getFloat(SPEED, DEFAULT_SPEED) }
     val knowledge = AndroidKnowledge(app)
     val memory = openMemory(app, history::forget)
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
@@ -94,7 +96,13 @@ internal class Parts(private val app: Application) {
         memory = memory,
         actions = JarvisAlerts.actions(app),
         knowledge = knowledge,
-        sentences = { it.sentences() },
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
     )
+
+    companion object {
+        const val SPEED = "voice_speed"
+
+        /** The owner found the phone's own speed too slow. */
+        const val DEFAULT_SPEED = 1.15f
+    }
 }

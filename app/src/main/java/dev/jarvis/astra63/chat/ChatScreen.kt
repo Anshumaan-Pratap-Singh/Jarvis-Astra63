@@ -47,6 +47,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
@@ -193,18 +195,20 @@ private fun Conversation(state: ChatState, modifier: Modifier) {
                     state.slow -> "Still thinking…"
                     else -> "Thinking…"
                 }
-                Exchange(request, state.partial.ifEmpty { waiting }, null)
+                Exchange(request, state.partial.ifEmpty { waiting }, null, state.spoken.takeIf { state.partial.isNotEmpty() })
             }
         }
         items(state.entries.asReversed(), key = { it.id }) { entry ->
             val sources = entry.sources.map { "${it.title} (${it.detail})" }
-            Exchange(entry.request, entry.reply, (listOfNotNull(entry.model) + sources).joinToString(" · "))
+            // Speech usually carries on after the reply is finished and saved.
+            val spoken = state.spoken.takeIf { state.request == null && entry.id == state.entries.last().id }
+            Exchange(entry.request, entry.reply, (listOfNotNull(entry.model) + sources).joinToString(" · "), spoken)
         }
     }
 }
 
 @Composable
-private fun Exchange(request: String, reply: String, footer: String?) {
+private fun Exchange(request: String, reply: String, footer: String?, spoken: Int?) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
             Modifier.align(Alignment.End).padding(start = 48.dp),
@@ -212,7 +216,13 @@ private fun Exchange(request: String, reply: String, footer: String?) {
             color = MaterialTheme.colorScheme.surfaceVariant,
         ) { SelectionContainer { Text(request, Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) } }
         SelectionContainer {
-            Text(reply, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
+            // Words that Jarvis hasn't said yet are fainter, but still easy to read ahead.
+            val ahead = SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f))
+            val shown = buildAnnotatedString {
+                append(reply)
+                if (spoken != null && spoken < reply.length) addStyle(ahead, spoken, reply.length)
+            }
+            Text(shown, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
         }
         if (!footer.isNullOrEmpty()) {
             Text(

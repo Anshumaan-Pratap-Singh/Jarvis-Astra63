@@ -3,25 +3,24 @@ package dev.jarvis.astra63.speaking
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
-import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.ToneGenerator
-import android.os.SystemClock
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Voice
+import dev.jarvis.astra63.core.speaking.Narrator
 import dev.jarvis.astra63.core.speaking.PhoneVoice
-import dev.jarvis.astra63.core.speaking.Speech
 import dev.jarvis.astra63.core.speaking.SpeechEngine
-import dev.jarvis.astra63.core.speaking.SpokenLevel
 import dev.jarvis.astra63.core.speaking.chooseVoice
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,18 +31,23 @@ import android.speech.tts.Voice as AndroidVoice
 /**
  * Speaks with a voice that is already on the phone, and never with one that needs a network.
  *
- * @param onLevel Loudness from 0 to 1 while Jarvis speaks, about 20 times a second, then a final 0.
+ * @param speed How fast to talk, where 1 is the voice's own speed.
  */
-class JarvisVoice(context: Context, private val onLevel: (Float) -> Unit = {}) : Voice, AutoCloseable {
-    private class Connection(val tts: TextToSpeech, val voice: AndroidVoice, val description: PhoneVoice)
+class JarvisVoice(context: Context, private val speed: () -> Float = { 1f }) : Voice, AutoCloseable {
+    private class Connection(val tts: TextToSpeech, val voice: AndroidVoice, val description: PhoneVoice, val engine: SpeechEngine)
 
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
     private val turn = Mutex()
-    private val level = SpokenLevel()
+    private val loudness = MutableStateFlow(0f)
+
+    /** Loudness from 0 to 1 while Jarvis speaks, about 25 times a second, and otherwise 0. */
+    val level = loudness.asStateFlow()
 
     @Volatile private var connection: Connection? = null
-    @Volatile private var speech: Speech? = null
+
+    /** Ends the reply in progress with a reason. */
+    @Volatile private var interrupt: ((String) -> Unit)? = null
 
     /**
      * Starts the speech engine ahead of the first reply, because that can take a second or more.
@@ -51,9 +55,11 @@ class JarvisVoice(context: Context, private val onLevel: (Float) -> Unit = {}) :
      */
     suspend fun prepare(): PhoneVoice = turn.withLock { connect().description }
 
-    override suspend fun speak(sentences: Flow<String>) = turn.withLock {
+    override suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit) = turn.withLock {
         try {
-            say(connect().tts, sentences)
+            val now = connect()
+            now.tts.setSpeechRate(speed())
+            say(now.engine, text, onSpoken)
         } catch (error: PartFailure) {
             // A fresh connection next time clears an engine that stalled or was stopped by the phone.
             close()
@@ -82,43 +88,24 @@ class JarvisVoice(context: Context, private val onLevel: (Float) -> Unit = {}) :
 
     /** Frees the speech engine and ends any reply in progress. The next reply starts the engine again. */
     override fun close() {
-        speech?.interrupt("Jarvis stopped speaking.")
+        interrupt?.invoke("Jarvis stopped speaking.")
         val old = connection
         connection = null
         old?.tts?.shutdown()
     }
 
-    private suspend fun say(tts: TextToSpeech, sentences: Flow<String>) {
-        val reply = Speech(object : SpeechEngine {
-            override fun play(id: String, text: String) =
-                tts.speak(text, TextToSpeech.QUEUE_ADD, null, id) == TextToSpeech.SUCCESS
-
-            override fun stop() {
-                tts.stop()
-            }
-        })
-        val focus = audioFocus { reply.interrupt(SOUND_IN_USE) }
+    private suspend fun say(engine: SpeechEngine, text: Flow<String>, onSpoken: (Int) -> Unit) = coroutineScope {
+        val lost = CompletableDeferred<PartFailure>()
+        val focus = audioFocus { lost.complete(PartFailure(SOUND_IN_USE)) }
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw PartFailure(SOUND_IN_USE)
-        speech = reply
+        interrupt = { reason -> lost.complete(PartFailure(reason)) }
+        val watch = launch { throw lost.await() }
         try {
-            coroutineScope {
-                val meter = launch {
-                    while (true) {
-                        onLevel(level.at(SystemClock.elapsedRealtime()))
-                        delay(SpokenLevel.STEP_MS.toLong())
-                    }
-                }
-                try {
-                    reply.speak(sentences)
-                } finally {
-                    meter.cancel()
-                }
-            }
+            Narrator(engine, { rate -> PhoneSpeaker(rate, SPEECH) }).speak(text, onSpoken) { loudness.value = it }
         } finally {
-            speech = null
+            watch.cancel()
+            interrupt = null
             audio.abandonAudioFocusRequest(focus)
-            level.clear()
-            onLevel(0f)
         }
     }
 
@@ -135,11 +122,9 @@ class JarvisVoice(context: Context, private val onLevel: (Float) -> Unit = {}) :
                 val voices = tts.voices.orEmpty().associateBy(::describe)
                 val description = chooseVoice(voices.keys) ?: throw PartFailure(NO_VOICE)
                 val voice = voices.getValue(description)
-                tts.setAudioAttributes(SPEECH)
-                if (tts.setVoice(voice) != TextToSpeech.SUCCESS ||
-                    tts.setOnUtteranceProgressListener(progress) != TextToSpeech.SUCCESS
-                ) throw PartFailure(NO_ENGINE)
-                Connection(tts, voice, description).also { connection = it }
+                val engine = AndroidSpeech(tts, File(appContext.cacheDir, "speech/piece.wav"))
+                if (tts.setVoice(voice) != TextToSpeech.SUCCESS || !engine.listening) throw PartFailure(NO_ENGINE)
+                Connection(tts, voice, description, engine).also { connection = it }
             } catch (error: Throwable) {
                 tts.shutdown()
                 throw error
@@ -163,29 +148,6 @@ class JarvisVoice(context: Context, private val onLevel: (Float) -> Unit = {}) :
                 if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) onLost()
             }
             .build()
-
-    private val progress = object : UtteranceProgressListener() {
-        override fun onBeginSynthesis(id: String, sampleRate: Int, format: Int, channels: Int) {
-            if (format == AudioFormat.ENCODING_PCM_16BIT) level.begin(id, sampleRate * channels)
-        }
-
-        override fun onAudioAvailable(id: String, sound: ByteArray) = level.add(id, sound)
-        override fun onStart(id: String) = level.started(id, SystemClock.elapsedRealtime())
-
-        override fun onDone(id: String) {
-            speech?.finished(id)
-        }
-
-        override fun onStop(id: String, interrupted: Boolean) = failed(id)
-        override fun onError(id: String, code: Int) = failed(id)
-
-        @Deprecated("Required by Android")
-        override fun onError(id: String) = failed(id)
-
-        private fun failed(id: String) {
-            speech?.failed(id)
-        }
-    }
 
     private companion object {
         const val START_LIMIT_MS = 10_000L

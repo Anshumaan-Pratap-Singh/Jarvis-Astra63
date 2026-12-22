@@ -1,0 +1,277 @@
+package dev.jarvis.astra63.core.speaking
+
+import dev.jarvis.astra63.core.PartFailure
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.produceIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** What a speech engine makes from some text. */
+sealed interface Utterance {
+    /** 16-bit sound on one channel. */
+    class Sound(val samples: ShortArray, val samplesPerSecond: Int) : Utterance
+
+    /** The word that begins [at] characters into the text starts at [sample]. Optional. */
+    class Word(val at: Int, val sample: Int) : Utterance
+}
+
+interface SpeechEngine {
+    /** Makes the sound of [text], handing it over while the rest is still being made. Cancelling stops the work. */
+    fun make(text: String): Flow<Utterance>
+}
+
+interface Loudspeaker : AutoCloseable {
+    /** Queues sound to play straight after what is already queued. Returns at once. */
+    fun play(samples: ShortArray)
+
+    /** How many samples have been heard. */
+    fun heard(): Long
+
+    /** Stops the sound at once. */
+    override fun close()
+}
+
+/**
+ * Reads a reply aloud while it is still being written.
+ *
+ * It starts with the first few words. While that sound plays, more text arrives, so later pieces are whole
+ * sentences. A piece is cut short only when the sound is about to run out. The silence that an engine adds around
+ * each piece is removed, so that the pieces join up.
+ */
+class Narrator(
+    private val engine: SpeechEngine,
+    private val speaker: (samplesPerSecond: Int) -> Loudspeaker,
+    /** How long an engine or loudspeaker may do nothing before it counts as stalled. */
+    private val patienceMs: Long = 10_000,
+    /** Never let less sound than this remain before asking for more. */
+    private val leastMarginMs: Long = 500,
+) {
+    /**
+     * Returns when the last word has been heard. Cancelling stops the sound at once.
+     * Throws [PartFailure] when the voice stops working, or when there was nothing to say.
+     *
+     * @param onSpoken How many characters of the reply have been spoken, counting the current word.
+     * @param onLevel Loudness from 0 to 1 while Jarvis speaks, then a final 0.
+     */
+    suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit = {}, onLevel: (Float) -> Unit = {}) =
+        // One thread at a time, so that the parts below can share a reply without locks.
+        withContext(Dispatchers.Default.limitedParallelism(1)) { Reply(onSpoken, onLevel).speak(text) }
+
+    private inner class Reply(private val onSpoken: (Int) -> Unit, private val onLevel: (Float) -> Unit) {
+        private val cutter = PieceCutter()
+        private var ended = false
+        private val news = Channel<Unit>(Channel.CONFLATED)
+
+        private var output: Loudspeaker? = null
+        private var rate = 1
+        private var queued = 0L
+        private val loudness = ArrayList<Float>()
+        private val marks = ArrayList<Mark>()
+        private var passed = 0
+        private var spoken = 0
+
+        /** Ask for the next piece when this much sound is left. It allows for how long the engine takes to begin. */
+        private var marginMs = 2 * leastMarginMs
+
+        suspend fun speak(text: Flow<String>) = try {
+            coroutineScope {
+                launch {
+                    text.collect {
+                        cutter.add(it)
+                        news.trySend(Unit)
+                    }
+                    ended = true
+                    news.trySend(Unit)
+                }
+                val follower = launch {
+                    while (true) {
+                        follow()
+                        delay(FOLLOW_MS)
+                    }
+                }
+                while (true) say(next() ?: break)
+                if (queued == 0L) throw PartFailure("There was nothing to say aloud.")
+                finishPlaying()
+                follower.cancel()
+            }
+        } finally {
+            output?.close()
+            onLevel(0f)
+        }
+
+        private suspend fun next(): Piece? {
+            while (true) {
+                val left = leftMs()
+                cutter.next(hurry = left < marginMs)?.let { return it }
+                if (ended) return cutter.finish()
+                if (left < marginMs) news.receive() else withTimeoutOrNull(left - marginMs + 1) { news.receive() }
+            }
+        }
+
+        private suspend fun say(piece: Piece) = coroutineScope {
+            // A comma tells the voice that the sentence goes on, so it doesn't drop its pitch.
+            val text = if (piece.text.last().isLetterOrDigit()) "${piece.text}," else piece.text
+            val words = Words(piece)
+            val trim = Trimmer()
+            val start = queued
+            val asked = System.nanoTime()
+            var samples = 0
+            var timed = false
+            val made = engine.make(text).catch { throw it as? PartFailure ?: PartFailure(VOICE_STOPPED) }.produceIn(this)
+            try {
+                while (true) {
+                    val part = withTimeoutOrNull(patienceMs) { made.receiveCatching() } ?: throw PartFailure(VOICE_STOPPED)
+                    part.exceptionOrNull()?.let { throw it }
+                    when (val utterance = part.getOrNull() ?: break) {
+                        is Utterance.Sound -> {
+                            if (samples == 0) marginMs = ((System.nanoTime() - asked) / 1_000_000 * 2 + 300).coerceIn(leastMarginMs, 2_500)
+                            samples += utterance.samples.size
+                            queue(trim.add(utterance.samples), utterance.samplesPerSecond)
+                        }
+                        is Utterance.Word -> {
+                            timed = true
+                            marks += Mark(start, trim, utterance.sample, words.endAt(utterance.at))
+                        }
+                    }
+                }
+            } finally {
+                made.cancel()
+            }
+            if (samples == 0) throw PartFailure(VOICE_STOPPED)
+            if (!timed) words.spread((queued - start).toInt()).forEach { (at, end) -> marks += Mark(start, trim, trim.removed + at, end) }
+            queue(ShortArray(rate * piece.pauseMs / 1000), rate)
+        }
+
+        private suspend fun queue(samples: ShortArray, samplesPerSecond: Int) {
+            if (samples.isEmpty()) return
+            if (output != null && samplesPerSecond != rate) throw PartFailure(VOICE_STOPPED)
+            rate = samplesPerSecond
+            val speaker = output ?: speaker(rate).also { output = it }
+            speaker.play(samples)
+            val step = (rate * LEVEL_STEP_MS / 1000).coerceAtLeast(1)
+            for (from in samples.indices step step) {
+                val to = min(from + step, samples.size)
+                var energy = 0.0
+                for (i in from until to) energy += (samples[i] / 32768.0).let { it * it }
+                // Each entry covers one step of the reply, so a short piece shares its step with the next.
+                val place = ((queued + from) / step).toInt()
+                while (loudness.size <= place) loudness += 0f
+                loudness[place] = maxOf(loudness[place], min(1.0, LOUDNESS * sqrt(energy / (to - from))).toFloat())
+            }
+            queued += samples.size
+        }
+
+        private fun leftMs() = output?.let { (queued - it.heard()) * 1000 / rate } ?: 0L
+
+        private fun follow() {
+            val heard = output?.heard() ?: return
+            while (passed < marks.size && marks[passed].place() <= heard) spoken = maxOf(spoken, marks[passed++].end)
+            onSpoken(spoken)
+            onLevel(loudness.getOrElse((heard / (rate * LEVEL_STEP_MS / 1000).coerceAtLeast(1)).toInt()) { 0f })
+        }
+
+        private suspend fun finishPlaying() {
+            var last = -1L
+            var stillMs = 0L
+            while (leftMs() > 0) {
+                val left = leftMs()
+                stillMs = if (left == last) stillMs + FOLLOW_MS else 0
+                last = left
+                // Some phones never report the last few milliseconds.
+                if (stillMs > 500 && left < 300) break
+                if (stillMs > patienceMs) throw PartFailure(VOICE_STOPPED)
+                delay(FOLLOW_MS)
+            }
+            follow()
+        }
+    }
+
+    /** Where a spoken word ends in the reply, and when it starts in the sound. */
+    private class Mark(private val start: Long, private val trim: Trimmer, private val sample: Int, val end: Int) {
+        fun place() = start + (sample - trim.removed).coerceAtLeast(0)
+    }
+
+    private companion object {
+        const val FOLLOW_MS = 40L
+        const val LEVEL_STEP_MS = 50
+
+        /** Ordinary speech averages about a quarter of full scale at most, so this fills the 0 to 1 range. */
+        const val LOUDNESS = 4
+        const val VOICE_STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
+    }
+}
+
+/** Matches the words an engine says with the words on screen, which can differ where Markdown or a link was. */
+private class Words(piece: Piece) {
+    private val said = WORD.findAll(piece.text).toList()
+    private val shown = WORD.findAll(piece.raw).map { piece.from + it.range.last + 1 }.toList()
+
+    private fun shownEnd(index: Int): Int = when {
+        shown.isEmpty() -> 0
+        shown.size == said.size -> shown[index]
+        else -> shown[(index * shown.size / said.size).coerceAtMost(shown.lastIndex)]
+    }
+
+    fun endAt(character: Int): Int =
+        shownEnd(said.indexOfLast { it.range.first <= character }.coerceAtLeast(0))
+
+    /** Guesses when each word starts, for an engine that doesn't say. Longer words take longer. */
+    fun spread(samples: Int): List<Pair<Int, Int>> {
+        val total = said.sumOf { it.value.length + 2 }.coerceAtLeast(1)
+        var before = 0
+        return said.mapIndexed { index, word ->
+            val start = (samples.toLong() * before / total).toInt()
+            before += word.value.length + 2
+            start to shownEnd(index)
+        }
+    }
+
+    private companion object {
+        val WORD = Regex("\\S+")
+    }
+}
+
+/** Removes the silence before and after a piece of speech, but keeps the pauses inside it. */
+private class Trimmer {
+    private var begun = false
+    private var quiet = ShortArray(0)
+
+    /** How many samples were dropped from the start. */
+    var removed = 0
+        private set
+
+    /** The part of the sound so far that is certainly not trailing silence. */
+    fun add(samples: ShortArray): ShortArray {
+        val last = samples.indexOfLast { abs(it.toInt()) > SILENCE }
+        if (last < 0) {
+            if (begun) quiet += samples else removed += samples.size
+            return ShortArray(0)
+        }
+        var from = 0
+        if (!begun) {
+            from = (samples.indexOfFirst { abs(it.toInt()) > SILENCE } - EDGE).coerceAtLeast(0)
+            removed += from
+            begun = true
+        }
+        val to = min(last + 1 + EDGE, samples.size)
+        val ready = quiet + samples.copyOfRange(from, to)
+        quiet = samples.copyOfRange(to, samples.size)
+        return ready
+    }
+
+    private companion object {
+        const val SILENCE = 160
+
+        /** Keeps soft consonants at the edges, about 10 milliseconds. */
+        const val EDGE = 240
+    }
+}

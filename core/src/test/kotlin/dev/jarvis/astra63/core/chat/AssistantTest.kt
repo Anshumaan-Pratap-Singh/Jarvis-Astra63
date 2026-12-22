@@ -38,7 +38,7 @@ private class FakeBrain(val ready: suspend () -> Unit = {}, val write: suspend (
 private class FakeVoice(val onSpeak: suspend (String) -> Unit = {}) : Voice {
     val spoken = CopyOnWriteArrayList<String>()
     var tones = 0
-    override suspend fun speak(sentences: Flow<String>) = sentences.collect { onSpeak(it); spoken += it }
+    override suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit) = text.collect { onSpeak(it); spoken += it }
     override suspend fun tone() { tones++ }
 }
 

@@ -50,10 +50,12 @@ interface Ears {
 /** Jarvis's spoken voice. Everything runs on the phone. */
 interface Voice {
     /**
-     * Speaks each sentence in order, starting as soon as the first arrives. Returns when playback ends.
-     * Cancelling stops the sound at once. Throws [PartFailure] when nothing could be spoken.
+     * Reads a reply aloud while it is still being written, starting after its first few words. Returns when the last
+     * word has been heard. Cancelling stops the sound at once. Throws [PartFailure] when nothing could be spoken.
+     *
+     * @param onSpoken How many characters of the reply have been spoken, counting the current word. Any thread.
      */
-    suspend fun speak(sentences: Flow<String>)
+    suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit = {})
 
     /** The fallback signal for when the voice fails. Must not depend on the speech engine. */
     suspend fun tone()

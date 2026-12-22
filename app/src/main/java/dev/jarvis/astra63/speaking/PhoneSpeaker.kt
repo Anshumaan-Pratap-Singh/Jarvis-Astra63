@@ -1,0 +1,75 @@
+package dev.jarvis.astra63.speaking
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.os.Build
+import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.speaking.Loudspeaker
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/** Plays 16-bit sound on one channel without a break, as long as more arrives in time. */
+internal class PhoneSpeaker(samplesPerSecond: Int, attributes: AudioAttributes) : Loudspeaker {
+    private val queue = LinkedBlockingQueue<ShortArray>()
+    @Volatile private var closed = false
+
+    private val track = try {
+        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(samplesPerSecond).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
+        val least = AudioTrack.getMinBufferSize(samplesPerSecond, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
+            // A quarter of a second, so that a busy phone doesn't make the sound stutter.
+            .setBufferSizeInBytes(maxOf(least * 2, samplesPerSecond / 2)).build()
+            .also {
+                // Android otherwise waits for a full buffer before it makes any sound.
+                if (Build.VERSION.SDK_INT >= 31) it.setStartThresholdInFrames(samplesPerSecond / 20)
+                it.play()
+            }
+    } catch (error: RuntimeException) {
+        throw PartFailure("Your phone couldn’t play Jarvis’s voice. The reply is on your screen.", error)
+    }
+
+    private val feeder = thread(name = "jarvis-speaker") {
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
+        try {
+            while (!closed) {
+                val samples = queue.poll(100, TimeUnit.MILLISECONDS) ?: continue
+                var from = 0
+                while (from < samples.size && !closed) {
+                    val written = track.write(samples, from, samples.size - from)
+                    if (written < 0) return@thread // The narrator notices that nothing more is heard.
+                    from += written
+                }
+            }
+        } catch (_: IllegalStateException) {
+            // Closed in the middle of a write.
+        } finally {
+            track.release()
+        }
+    }
+
+    override fun play(samples: ShortArray) {
+        queue += samples
+    }
+
+    override fun heard(): Long = try {
+        track.playbackHeadPosition.toLong() and 0xffffffffL
+    } catch (_: IllegalStateException) {
+        0
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        try {
+            // Also wakes the feeder from a write.
+            track.pause()
+            track.flush()
+        } catch (_: IllegalStateException) {
+            // Already released.
+        }
+        feeder.interrupt()
+    }
+}

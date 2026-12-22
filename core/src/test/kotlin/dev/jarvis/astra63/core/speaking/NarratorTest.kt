@@ -1,0 +1,168 @@
+package dev.jarvis.astra63.core.speaking
+
+import dev.jarvis.astra63.core.PartFailure
+import java.util.Collections
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private const val RATE = 8_000
+
+/** Plays in real time, like a loudspeaker, and notes how long it had nothing to play. */
+private class FakeSpeaker : Loudspeaker {
+    private var startedAt = 0L
+    private var queued = 0L
+    private var silentNs = 0L
+    val sound = ArrayList<Short>()
+    @Volatile var closed = false
+    var startedPlaying = 0L
+    val gapsMs get() = silentNs / 1_000_000
+
+    @Synchronized override fun play(samples: ShortArray) {
+        val now = System.nanoTime()
+        if (startedAt == 0L) {
+            startedAt = now
+            startedPlaying = now
+        }
+        val runsOutAt = startedAt + queued * 1_000_000_000 / RATE
+        if (now > runsOutAt) {
+            silentNs += now - runsOutAt
+            startedAt += now - runsOutAt
+        }
+        queued += samples.size
+        samples.forEach { sound += it }
+    }
+
+    @Synchronized override fun heard() =
+        if (startedAt == 0L) 0 else minOf(queued, (System.nanoTime() - startedAt) * RATE / 1_000_000_000)
+
+    override fun close() { closed = true }
+}
+
+/** Says each letter for a fixed time, between two long silences, as phone voices do. */
+private class FakeEngine(
+    private val letterMs: Int = 6, private val startMs: Long = 30, private val timed: Boolean = true,
+    private val before: suspend (String) -> Unit = {},
+) : SpeechEngine {
+    val said: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    override fun make(text: String): Flow<Utterance> = flow {
+        before(text)
+        delay(startMs)
+        said += text
+        val edge = ShortArray(RATE / 5)
+        emit(Utterance.Sound(edge, RATE))
+        val letter = RATE * letterMs / 1000
+        text.forEachIndexed { index, _ ->
+            if (timed && (index == 0 || text[index - 1] == ' ')) emit(Utterance.Word(index, edge.size + index * letter))
+            emit(Utterance.Sound(ShortArray(letter) { 8_000 }, RATE))
+        }
+        emit(Utterance.Sound(edge, RATE))
+    }
+}
+
+class NarratorTest {
+    private val speaker = FakeSpeaker()
+    private fun narrator(engine: SpeechEngine, patienceMs: Long = 10_000, leastMarginMs: Long = 500) = Narrator(engine, { rate ->
+        assertEquals(RATE, rate)
+        speaker
+    }, patienceMs, leastMarginMs)
+
+    private fun words(text: String, everyMs: Long) = flow {
+        for (word in text.split(" ")) {
+            emit("$word ")
+            delay(everyMs)
+        }
+    }
+
+    private val reply = "Tea comes from the leaves of one plant, which grows best on cool hills. " +
+        "Green tea is steamed soon after picking, while black tea is left to darken in the air first. " +
+        "Both of them keep for about a year if they stay dry."
+
+    @Test fun startsLongBeforeTheReplyIsWrittenAndNeverRunsDry() = runBlocking {
+        // Four times real speed: speech at 160 words a minute, and a model that writes three times faster than that.
+        val engine = FakeEngine(letterMs = 16)
+        val began = System.nanoTime()
+        var written = 0L
+        narrator(engine, leastMarginMs = 125).speak(flow {
+            words(reply, everyMs = 28).collect { emit(it) }
+            written = System.nanoTime()
+        })
+        val startMs = (speaker.startedPlaying - began) / 1_000_000
+        assertTrue("started after $startMs ms", startMs < 350)
+        assertTrue("the reply took ${(written - began) / 1_000_000} ms to write", speaker.startedPlaying < written - 500_000_000)
+        println("Voice: first sound after $startMs ms, ${speaker.gapsMs} ms of gaps, ${engine.said}")
+        assertTrue("${speaker.gapsMs} ms of gaps in ${engine.said}", speaker.gapsMs < 60)
+        assertEquals(reply, engine.said.joinToString(" ").replace(Regex(",(?= (?!which|while))"), ""))
+        assertTrue("later pieces are whole sentences: ${engine.said}", engine.said.last().endsWith("stay dry.") && engine.said.size <= 5)
+    }
+
+    @Test fun theSilenceAroundEachPieceIsRemoved() = runBlocking {
+        narrator(FakeEngine()).speak(flowOf("One two three. Four five six."))
+        var longest = 0
+        var run = 0
+        for (sample in speaker.sound) {
+            run = if (sample.toInt() == 0) run + 1 else 0
+            longest = maxOf(longest, run)
+        }
+        val pauseMs = longest * 1000 / RATE
+        assertTrue("$pauseMs ms between sentences, not 400", pauseMs in 200..320)
+        assertTrue("starts at once", speaker.sound.indexOfFirst { it.toInt() != 0 } <= 240)
+    }
+
+    @Test fun wordsLightUpAsTheyAreSpoken() = runBlocking {
+        for (timed in listOf(true, false)) {
+            val seen = ArrayList<Int>()
+            val text = "One **two** three four five."
+            Narrator(FakeEngine(letterMs = 25, timed = timed), { FakeSpeaker() }).speak(flowOf(text), onSpoken = { seen += it })
+            assertEquals("never goes back", seen.sorted(), seen)
+            assertEquals("ends with everything lit", text.length, seen.last())
+            assertEquals("each word has its turn", setOf(3, 11, 17, 22, 28), seen.toSet() - 0)
+        }
+    }
+
+    @Test fun theLevelFollowsWhatIsHeard() = runBlocking {
+        val levels = ArrayList<Float>()
+        narrator(FakeEngine(letterMs = 25)).speak(flowOf("Hello there."), onLevel = { levels += it })
+        assertTrue(levels.any { it > 0.8f })
+        assertEquals(0f, levels.last(), 0f)
+    }
+
+    @Test fun cancellingStopsTheSoundAtOnce() = runBlocking {
+        val job = launch { narrator(FakeEngine()).speak(words(reply, 10)) }
+        while (speaker.heard() == 0L) delay(5)
+        val asked = System.nanoTime()
+        job.cancelAndJoin()
+        assertTrue((System.nanoTime() - asked) / 1_000_000 < 300)
+        assertTrue(speaker.closed)
+    }
+
+    @Test fun aBrokenOrSilentVoiceIsAFailure() {
+        fun fails(engine: SpeechEngine, text: Flow<String> = flowOf("Hello there.")) = assertThrows(PartFailure::class.java) {
+            runBlocking { narrator(engine, patienceMs = 200).speak(text) }
+        }
+        fails(FakeEngine { throw PartFailure("Broken.") })
+        fails(FakeEngine { throw IllegalStateException("private words") }).also { assertFalse("private" in it.message.orEmpty()) }
+        fails(FakeEngine { awaitCancellation() })
+        fails(object : SpeechEngine { override fun make(text: String) = emptyFlow<Utterance>() })
+        fails(FakeEngine(), flowOf("👍"))
+        fails(FakeEngine(), emptyFlow())
+    }
+
+    @Test fun anErrorInTheReplyItselfIsPassedOn() {
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { narrator(FakeEngine()).speak(flow { emit("Hello there my friend "); throw IllegalStateException() }) }
+        }
+        assertTrue(speaker.closed || speaker.sound.isEmpty())
+    }
+}

@@ -47,6 +47,7 @@ internal fun DownloadSettings(settings: SettingsViewModel, openMemories: () -> U
 
     state.message?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     Section("Talking to Jarvis") { Talking(state, settings) }
+    Section("Jarvis’s voice") { VoiceSettings(state, settings) }
     Section("Memory") { MemorySettings(state, settings, openMemories) }
     Section("Offline Wikipedia") { Wikipedia(state, settings) }
     Section("Web search") { WebSearch(state, settings) }
@@ -75,6 +76,21 @@ private fun Talking(state: SettingsState, settings: SettingsViewModel) {
             Text("Download speech recognition to talk instead of typing. It works without a connection.", color = quiet)
             Button(settings::installHearing, enabled = !state.busy) { Text("Download speech recognition ($size)") }
         }
+    }
+}
+
+@Composable
+private fun VoiceSettings(state: SettingsState, settings: SettingsViewModel) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Text("Speaking speed: ${String.format(Locale.UK, "%.2f", state.speed)} times normal")
+    Slider(state.speed, { settings.setSpeed((it * 20).roundToInt() / 20f) }, valueRange = 0.8f..1.6f, steps = 15)
+    OutlinedButton(settings::tryVoice, enabled = !state.busy) { Text("Hear the voice") }
+    state.voice?.let { voice ->
+        Text(
+            if (voice.british) "Using your phone’s British voice, ${voice.name}."
+            else "Using ${voice.name}. For a British voice, add English (United Kingdom) in your phone’s text-to-speech settings.",
+            color = quiet,
+        )
     }
 }
 

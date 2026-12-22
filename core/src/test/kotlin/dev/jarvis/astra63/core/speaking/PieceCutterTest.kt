@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.core.speaking
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -9,7 +10,68 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
-class SentencesTest {
+/** Every piece that is ready after each chunk, as when the voice always has plenty left to say. */
+private fun Flow<String>.sentences(): Flow<String> = flow {
+    val cutter = PieceCutter()
+    collect { chunk ->
+        cutter.add(chunk)
+        while (true) emit((cutter.next(hurry = false) ?: break).text)
+    }
+    cutter.finish()?.let { emit(it.text) }
+}
+
+class PieceCutterTest {
+    /** What the voice would say first if it is silent while [text] arrives one word at a time. */
+    private fun hurried(text: String): List<String> {
+        val cutter = PieceCutter()
+        val said = mutableListOf<String>()
+        for (word in text.split(" ")) {
+            cutter.add("$word ")
+            while (true) said += (cutter.next(hurry = true) ?: break).text
+        }
+        cutter.finish()?.let { said += it.text }
+        return said
+    }
+
+    @Test fun aHurryStartsAfterAFewWordsButNeverInAnAwkwardPlace() {
+        assertEquals(listOf("The capital of France", "is Paris."), hurried("The capital of France is Paris.").let { listOf(it.first(), it.drop(1).joinToString(" ")) })
+        for (text in listOf(
+            "The Moon is about 384,000 kilometres away from the Earth.",
+            "You should ask Dr. Patel about the results on Monday.",
+            "It was built in the 1930s by a team of engineers.",
+        )) {
+            val pieces = hurried(text)
+            assertEquals(text, pieces.joinToString(" "))
+            for (piece in pieces.dropLast(1)) {
+                val last = piece.substringAfterLast(' ').lowercase()
+                assertTrue(piece, last !in setOf("the", "a", "of", "about", "in", "by", "dr.", "is", "was") && last.none(Char::isDigit))
+            }
+        }
+    }
+
+    @Test fun aHurryPrefersACommaThenAJoiningWord() {
+        fun first(text: String) = PieceCutter().apply { add(text) }.next(hurry = true)?.text
+        assertEquals("Yes it does,", first("Yes it does, although the effect is quite sm"))
+        assertEquals("Plants make their own food", first("Plants make their own food from sunl ight wat"))
+        assertEquals(null, first("Plants make"))
+        assertEquals("a whole sentence still comes first", "It rained.", first("It rained. Then the sun came out and"))
+    }
+
+    @Test fun piecesCoverTheWholeReplyInOrder() {
+        val text = "**Tea** is a drink, and it comes from China. Try `this`:\n```\nx = 1\n```\nIt works well."
+        for (hurry in listOf(true, false)) {
+            val cutter = PieceCutter()
+            val pieces = mutableListOf<Piece>()
+            for (letter in text) {
+                cutter.add(letter.toString())
+                while (true) pieces += cutter.next(hurry) ?: break
+            }
+            cutter.finish()?.let { pieces += it }
+            for (piece in pieces) assertEquals(piece.raw, text.substring(piece.from, piece.from + piece.raw.length))
+            assertEquals("It works well.", pieces.takeLastWhile { "x = 1" !in it.raw && "```" !in it.raw }.joinToString(" ") { it.text })
+        }
+    }
+
     private fun cut(vararg chunks: String): List<String> = runBlocking { chunks.asList().asFlow().sentences().toList() }
 
     private fun cuts(text: String, vararg expected: String) {

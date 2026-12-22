@@ -48,6 +48,9 @@ sealed interface Progress {
     data object Slow : Progress
     data class Partial(val text: String) : Progress
 
+    /** The voice has reached this many characters of the reply. Can come before or after [Finished], on any thread. */
+    data class Spoken(val characters: Int) : Progress
+
     /** The one outcome. Speech may continue after it. */
     data class Finished(val outcome: Outcome) : Progress
 
@@ -74,7 +77,6 @@ class Assistant(
     private val memory: MemoryStore? = null,
     private val actions: Actions? = null,
     private val knowledge: Knowledge? = null,
-    private val sentences: (Flow<String>) -> Flow<String> = { it },
     private val today: () -> String,
     private val limits: Limits = Limits(),
     // A stuck native call holds its thread, so use a pool with threads to spare.
@@ -110,7 +112,7 @@ class Assistant(
             delay(limits.slowMs)
             if (visible.isEmpty()) onProgress(Progress.Slow)
         }
-        val speech = if (speak && voice != null) async { voice.speaks(words.receiveAsFlow()) } else null
+        val speech = if (speak && voice != null) async { voice.speaks(words.receiveAsFlow()) { onProgress(Progress.Spoken(it)) } } else null
         val work = async { decide(id, request, history, ::show) }
         current = listOfNotNull(work, speech)
 
@@ -152,8 +154,8 @@ class Assistant(
         outcome
     }
 
-    private suspend fun Voice.speaks(words: Flow<String>): Boolean = try {
-        speak(sentences(words))
+    private suspend fun Voice.speaks(words: Flow<String>, onSpoken: (Int) -> Unit): Boolean = try {
+        speak(words, onSpoken)
         true
     } catch (cancelled: CancellationException) {
         throw cancelled

@@ -5,6 +5,7 @@ set -euo pipefail
 apk=$1
 package=$2
 out=$3
+voice=$4
 mkdir -p "$out"
 . "$(dirname "$0")/emulator-lib.sh"
 trap 'cp speak.log "$out/" 2> /dev/null || true; adb logcat -d -t 400 > "$out/logcat.txt" || true' EXIT
@@ -12,6 +13,9 @@ trap 'cp speak.log "$out/" 2> /dev/null || true; adb logcat -d -t 400 > "$out/lo
 open_app() { adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"; }
 adb uninstall "$package" > /dev/null 2>&1 || true
 adb install "$apk"
+# The emulator has no offline voice, so use the stand-in, which logs what it is asked to say.
+adb install "$voice"
+adb shell settings put secure tts_default_synth dev.jarvis.testvoice
 adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell cmd uimode night no
@@ -51,6 +55,30 @@ shot 5-waiting
 wait_for 'text="[^"]*Paris' 420
 wait_for 'text="Send"' 120
 shot 6-first-model
+
+# Jarvis must start speaking while the reply is still being written.
+adb logcat -c
+type_message 'Tell me three facts about tea'
+for _ in $(seq 400); do
+  if adb logcat -d -s TestVoice:I | grep -q ' say '; then break; fi
+  sleep 0.5
+done
+dump > early.xml
+shot 6b-speaking
+wait_for 'text="Send"' 300
+dump > late.xml
+adb logcat -d -v time -s TestVoice:I | tee "$out/voice.txt"
+python3 - <<'PY'
+import re
+texts = lambda name: re.findall(r' text="([^"]*)"', open(name, encoding="utf-8").read())
+said = re.findall(r"TestVoice.*?: say (.*)", open("screenshots/voice.txt", encoding="utf-8").read())
+reply = max(texts("late.xml"), key=len)
+print(f"Spoken in {len(said)} pieces. First: {said[0]!r}")
+assert len(said) >= 2, "the reply was not spoken in pieces"
+assert reply not in texts("early.xml"), "the reply was already complete when Jarvis started to speak"
+assert len(said[0]) < len(reply) / 2, "Jarvis waited for most of the reply"
+PY
+if grep -q 'speak that' late.xml; then echo "The voice failed"; exit 1; fi
 
 # The follow-up only makes sense if the new model has read the earlier exchange.
 tap 'LFM3 1.7B ▾'

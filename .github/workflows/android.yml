@@ -50,8 +50,9 @@ jobs:
       - name: Build the emulator variant
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
         run: |
-          ./gradlew --no-daemon -PsideBySide -PemulatorAbi :app:assembleDebug
+          ./gradlew --no-daemon -PsideBySide -PemulatorAbi :app:assembleDebug :testvoice:assembleDebug
           mkdir emulator
+          cp testvoice/build/outputs/apk/debug/testvoice-debug.apk emulator/TestVoice.apk
           cp app/build/outputs/apk/debug/app-debug.apk emulator/Jarvis-emulator.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
@@ -99,7 +100,7 @@ jobs:
       - name: Launch the app and use the picker
         run: .github/scripts/emulator-smoke.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
       - name: Hold a conversation with two real models
-        run: .github/scripts/emulator-chat.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
+        run: .github/scripts/emulator-chat.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
