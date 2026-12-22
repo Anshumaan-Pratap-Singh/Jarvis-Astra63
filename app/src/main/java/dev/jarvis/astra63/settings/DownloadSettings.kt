@@ -10,6 +10,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,8 +29,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private fun PackOffer.describe(): String {
     val size = String.format(Locale.UK, if (file.bytes >= 1e9) "%.2f GB" else "%.0f MB", file.bytes / (if (file.bytes >= 1e9) 1e9 else 1e6))
@@ -37,13 +40,40 @@ private fun PackOffer.describe(): String {
 }
 
 @Composable
-internal fun KnowledgeSettings(settings: SettingsViewModel) {
+internal fun DownloadSettings(settings: SettingsViewModel) {
     val state by settings.state.collectAsState()
     LaunchedEffect(Unit) { settings.open() }
 
     state.message?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+    Section("Talking to Jarvis") { Talking(state, settings) }
     Section("Offline Wikipedia") { Wikipedia(state, settings) }
     Section("Web search") { WebSearch(state, settings) }
+}
+
+@Composable
+private fun Talking(state: SettingsState, settings: SettingsViewModel) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val size = "${HearingModels.totalBytes / 1_000_000} MB"
+    val bytes = state.hearingBytes
+    when {
+        bytes != null -> {
+            LinearProgressIndicator({ (bytes.toDouble() / HearingModels.totalBytes).toFloat() }, Modifier.fillMaxWidth())
+            OutlinedButton(settings::cancel) { Text("Pause download") }
+        }
+        state.hearing -> {
+            Text("Jarvis can listen. Your voice is recognised on this phone and never saved.", color = quiet)
+            Text("Wait ${String.format(Locale.UK, "%.1f", state.silenceMs / 1000.0)} seconds of silence before replying")
+            Slider(
+                state.silenceMs.toFloat(), { settings.setSilence((it / 100).roundToInt() * 100) },
+                valueRange = 500f..2_000f, steps = 14,
+            )
+            TextButton(settings::removeHearing, enabled = !state.busy) { Text("Remove speech recognition") }
+        }
+        else -> {
+            Text("Download speech recognition to talk instead of typing. It works without a connection.", color = quiet)
+            Button(settings::installHearing, enabled = !state.busy) { Text("Download speech recognition ($size)") }
+        }
+    }
 }
 
 @Composable

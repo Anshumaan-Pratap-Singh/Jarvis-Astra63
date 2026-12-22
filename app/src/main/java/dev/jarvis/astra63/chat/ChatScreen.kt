@@ -1,5 +1,9 @@
 package dev.jarvis.astra63.chat
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -34,7 +39,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -50,7 +57,8 @@ internal fun ChatScreen(state: ChatState, chat: ChatViewModel, openModels: () ->
                 Alerts(state, chat)
                 Status(state)
                 Conversation(state, Modifier.weight(1f))
-                Composer(state, chat)
+                Hearing(state)
+                Composer(state, chat, openSettings)
             }
         }
     }
@@ -212,7 +220,35 @@ private fun Exchange(request: String, reply: String, footer: String?) {
 }
 
 @Composable
-private fun Composer(state: ChatState, chat: ChatViewModel) {
+private fun Hearing(state: ChatState) {
+    if (!state.microphone || !state.canHear) return
+    val text = when {
+        state.busy -> "Not listening while Jarvis replies. Tap Stop to interrupt."
+        state.heard.isNotEmpty() -> state.heard
+        state.listening -> "Listening…"
+        state.mayListen -> "Getting ready to listen…"
+        else -> return
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+        if (state.listening) LinearProgressIndicator({ state.level }, Modifier.fillMaxWidth().clearAndSetSemantics {})
+    }
+}
+
+@Composable
+private fun Composer(state: ChatState, chat: ChatViewModel, openSettings: () -> Unit) {
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        // If it was refused, listening fails and says what to allow.
+        chat.setMicrophone(true)
+    }
+    fun talk() = when {
+        !state.canHear -> openSettings()
+        state.microphone -> chat.setMicrophone(false)
+        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
+            ask.launch(Manifest.permission.RECORD_AUDIO)
+        else -> chat.setMicrophone(true)
+    }
     var draft by rememberSaveable { mutableStateOf("") }
     val ready = draft.isNotBlank() && !state.busy && state.chosen != null
     fun send() {
@@ -232,6 +268,7 @@ private fun Composer(state: ChatState, chat: ChatViewModel) {
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { send() }),
         )
+        OutlinedButton(::talk) { Text(if (state.microphone && state.canHear) "Mute" else "Talk") }
         if (state.busy) {
             OutlinedButton(chat::stop) { Text("Stop") }
         } else {

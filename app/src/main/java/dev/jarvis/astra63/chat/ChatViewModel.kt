@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.JarvisApp
 import dev.jarvis.astra63.actions.JarvisAlerts
+import dev.jarvis.astra63.core.HearingEvent
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.Outcome
@@ -19,6 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,12 +43,24 @@ internal data class ChatState(
     /** Alerts that went off while the phone was off or Jarvis was stopped. Shown until dismissed. */
     val missed: String? = null,
     val ringing: List<Alert> = emptyList(),
-)
+    val canHear: Boolean = false,
+    /** The owner wants Jarvis to listen. The microphone is only open while [listening] is true. */
+    val microphone: Boolean = false,
+    val listening: Boolean = false,
+    val heard: String = "",
+    val level: Float = 0f,
+    val visible: Boolean = false,
+) {
+    // Jarvis must never hear its own voice or an alarm.
+    val mayListen get() = microphone && canHear && visible && !busy && chosen != null && ringing.isEmpty()
+}
 
 internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val parts = (app as JarvisApp).parts
     private val settings = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private val current = MutableStateFlow(ChatState(speaks = settings.getBoolean(SPEAKS, true)))
+    private val current = MutableStateFlow(
+        ChatState(speaks = settings.getBoolean(SPEAKS, true), microphone = settings.getBoolean(MICROPHONE, false))
+    )
     val state = current.asStateFlow()
 
     private val reading = viewModelScope.launch {
@@ -56,6 +72,10 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { parts.brain.state.collect { brain -> current.update { it.copy(brain = brain) } } }
+        viewModelScope.launch {
+            // collectLatest waits for the microphone to be released before going on.
+            current.map { it.mayListen }.distinctUntilChanged().collectLatest { if (it) listen() }
+        }
         viewModelScope.launch { alerts.ringing.collect { ringing -> current.update { it.copy(ringing = ringing) } } }
     }
 
@@ -64,7 +84,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val installed = JarvisModels.filter { parts.downloads.getValue(it.id).installed() != null }
         val saved = settings.getString(MODEL, null)
         val chosen = installed.find { it.id == saved } ?: installed.firstOrNull()
-        current.update { it.copy(installed = installed, chosen = chosen) }
+        current.update {
+            it.copy(installed = installed, chosen = chosen, canHear = parts.hearing.installed() != null, visible = true)
+        }
         if (chosen != null) load(chosen)
         viewModelScope.launch {
             // Android forgets alarms after a force stop, so set them again every time.
@@ -80,8 +102,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Call when the app leaves the screen. A reply in progress still finishes. */
+    /** Call when the app leaves the screen. The microphone closes, but a reply in progress still finishes. */
     fun leave() {
+        current.update { it.copy(visible = false) }
         if (!current.value.busy) parts.voice.close()
     }
 
@@ -158,6 +181,30 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private suspend fun listen() {
+        val ears = parts.ears() ?: return
+        try {
+            ears.listen(settings.getInt(SILENCE, DEFAULT_SILENCE_MS)) { event ->
+                when (event) {
+                    is HearingEvent.Level -> current.update { it.copy(listening = true, level = event.value) }
+                    HearingEvent.SpeechStarted -> Unit
+                    is HearingEvent.Partial -> current.update { it.copy(heard = event.text) }
+                    is HearingEvent.Heard -> viewModelScope.launch { send(event.text) }
+                }
+            }
+        } catch (failure: PartFailure) {
+            // Leave the owner's choice saved, so Jarvis listens again next time.
+            current.update { it.copy(microphone = false, notice = failure.message) }
+        } finally {
+            current.update { it.copy(listening = false, heard = "", level = 0f) }
+        }
+    }
+
+    fun setMicrophone(on: Boolean) {
+        settings.edit().putBoolean(MICROPHONE, on).apply()
+        current.update { it.copy(microphone = on, notice = null) }
+    }
+
     fun stop() = parts.assistant.stop()
 
     fun dismissMissed() {
@@ -193,8 +240,11 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private companion object {
-        const val MODEL = "chat_model"
-        const val SPEAKS = "speak_replies"
+    companion object {
+        const val SILENCE = "silence_ms"
+        const val DEFAULT_SILENCE_MS = 700
+        private const val MICROPHONE = "microphone"
+        private const val MODEL = "chat_model"
+        private const val SPEAKS = "speak_replies"
     }
 }

@@ -13,6 +13,6 @@ kotlin {
 dependencies {
     implementation("com.google.code.gson:gson:2.14.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-    testImplementation("com.github.luben:zstd-jni:1.5.7-16")
+    testImplementation("com.github.luben:zstd-jni:1.5.7-8")
     testImplementation("junit:junit:4.13.2")
 }

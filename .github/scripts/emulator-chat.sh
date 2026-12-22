@@ -26,9 +26,19 @@ for model in 'LFM3 1.7B' 'Qwen3 1.7B'; do
   # The finished row says so. The status line can be below the visible part of the screen.
   wait_for "text=\"$model\".*Downloaded\"" 600
 done
+tap 'Open chat'
+wait_for 'text="Menu"'
+tap 'Menu'
+wait_for 'text="Settings"'
+tap 'Settings'
+wait_for 'text="Download speech recognition \(171 MB\)"'
+shot 4b-settings
+tap 'Download speech recognition \(171 MB\)'
+wait_for 'text="Remove speech recognition"' 300
+adb shell input keyevent KEYCODE_BACK
+
 # Everything after this must work without a connection.
 adb shell cmd connectivity airplane-mode enable
-tap 'Open chat'
 wait_for 'text="LFM3 1.7B ▾"' 30
 type_message 'What is the capital of France?'
 shot 5-waiting
@@ -58,6 +68,23 @@ sleep 3
 adb shell input keyevent KEYCODE_WAKEUP
 open_app
 wait_for 'text="Send"' 60
+
+# Speak through the emulator's microphone. The workflow plays this into a virtual cable.
+adb shell pm grant "$package" android.permission.RECORD_AUDIO
+espeak-ng -v en-gb -s 145 -w question.wav 'What is the capital of Italy?'
+adb shell input keyevent KEYCODE_ESCAPE
+tap 'Talk'
+wait_for 'text="Listening…"' 120
+sleep 3
+shot 8d-listening
+paplay --device=speech question.wav
+wait_for 'text="[^"]*[Cc]apital of Italy' 60
+shot 8e-heard
+wait_for 'text="[^"]*Rome' 420
+wait_for 'text="Send"' 120
+shot 8f-spoken-question-answered
+tap 'Mute'
+wait_for 'text="Talk"'
 
 type_message 'Tell me a long story about a lighthouse.'
 wait_for 'text="Stop"' 10

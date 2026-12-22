@@ -1,9 +1,11 @@
 package dev.jarvis.astra63.settings
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.JarvisApp
+import dev.jarvis.astra63.chat.ChatViewModel
 import dev.jarvis.astra63.core.DownloadFailure
 import dev.jarvis.astra63.core.DownloadProgress
 import dev.jarvis.astra63.core.PartFailure
@@ -24,6 +26,9 @@ internal data class SettingsState(
     val offers: List<PackOffer> = emptyList(),
     /** Bytes of the pack downloaded so far, or null when nothing is downloading. */
     val packBytes: Long? = null,
+    val hearing: Boolean = false,
+    val hearingBytes: Long? = null,
+    val silenceMs: Int = ChatViewModel.DEFAULT_SILENCE_MS,
     val webSearch: Boolean = false,
     val hasKey: Boolean = false,
     val busy: Boolean = false,
@@ -32,9 +37,16 @@ internal data class SettingsState(
 
 /** Everything in Settings that takes time: the Wikipedia pack and the web search key. */
 internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
-    private val packs = (app as JarvisApp).parts.knowledge.packs
-    private val web = app.parts.knowledge.webSearch
-    private val current = MutableStateFlow(SettingsState(webSearch = web.enabled, hasKey = web.hasKey))
+    private val parts = (app as JarvisApp).parts
+    private val packs = parts.knowledge.packs
+    private val web = parts.knowledge.webSearch
+    private val saved = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val current = MutableStateFlow(
+        SettingsState(
+            webSearch = web.enabled, hasKey = web.hasKey,
+            silenceMs = saved.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS),
+        )
+    )
     val state = current.asStateFlow()
     private var job: Job? = null
 
@@ -44,7 +56,29 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun refresh() {
         val (pack, unfinished) = withContext(Dispatchers.IO) { packs.installed() to packs.unfinished() }
-        current.update { it.copy(pack = pack, unfinished = unfinished, webSearch = web.enabled, hasKey = web.hasKey) }
+        val hearing = parts.hearing.installed() != null
+        current.update {
+            it.copy(pack = pack, unfinished = unfinished, hearing = hearing, webSearch = web.enabled, hasKey = web.hasKey)
+        }
+    }
+
+    fun installHearing() = work("Downloading speech recognition…") {
+        current.update { it.copy(hearingBytes = parts.hearing.downloadedBytes()) }
+        parts.hearing.download { progress ->
+            if (progress is DownloadProgress.Transferring) current.update { it.copy(hearingBytes = progress.bytes) }
+        }
+        "Jarvis can listen now. Tap Talk in the chat."
+    }
+
+    fun removeHearing() = work("Removing speech recognition…") {
+        parts.closeEars()
+        parts.hearing.delete()
+        "Speech recognition removed."
+    }
+
+    fun setSilence(ms: Int) {
+        saved.edit().putInt(ChatViewModel.SILENCE, ms).apply()
+        current.update { it.copy(silenceMs = ms) }
     }
 
     fun findPacks() = work("Asking Kiwix for the newest packs…") {
@@ -109,7 +143,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 message = "The connection failed. Check it, then try again."
             } finally {
                 val shown = message
-                current.update { it.copy(busy = false, packBytes = null, message = shown) }
+                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, message = shown) }
                 viewModelScope.launch { refresh() }
             }
         }

@@ -44,8 +44,8 @@ internal fun SettingsScreen(settings: SettingsViewModel, back: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(28.dp),
             ) {
                 Button(back) { Text("Back to chat") }
+                DownloadSettings(settings)
                 AlarmSettings()
-                KnowledgeSettings(settings)
             }
         }
     }
