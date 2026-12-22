@@ -76,7 +76,7 @@ def say(tts, name, sid, steps=None, speed=1.0, keep=True):
 
 
 os.makedirs(OUT, exist_ok=True)
-results = {"processor": open("/proc/cpuinfo").read().split("model name")[1].split("\n")[0].strip("\t: "), "timing": [], "voices": []}
+results = {"processor": subprocess.run(["lscpu"], capture_output=True, text=True).stdout.split("Model name:")[1].split("\n")[0].strip(), "timing": [], "voices": []}
 for label, make, steps in (("supertonic", supertonic, 5), ("supertonic-8-steps", supertonic, 8), ("kokoro", kokoro, None)):
     for threads in (1, 2):
         tts, megabytes = make(threads)
