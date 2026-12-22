@@ -56,14 +56,14 @@ wait_for 'text="[^"]*Paris' 420
 wait_for 'text="Send"' 120
 shot 6-first-model
 
-# Jarvis must start speaking while the reply is still being written.
+# Jarvis must start speaking while the reply is still being written. Reading the screen waits until nothing moves, so
+# the proof is in the pieces: with the whole reply in hand, the second piece would run to the end of its sentence.
 adb logcat -c
 type_message 'Tell me three facts about tea'
 for _ in $(seq 400); do
   if adb logcat -d -s TestVoice:I | grep -q ' say '; then break; fi
   sleep 0.5
 done
-dump > early.xml
 shot 6b-speaking
 wait_for 'text="Send"' 300
 dump > late.xml
@@ -75,8 +75,8 @@ said = re.findall(r"TestVoice.*?: say (.*)", open("screenshots/voice.txt", encod
 reply = max(texts("late.xml"), key=len)
 print(f"Spoken in {len(said)} pieces. First: {said[0]!r}")
 assert len(said) >= 2, "the reply was not spoken in pieces"
-assert reply not in texts("early.xml"), "the reply was already complete when Jarvis started to speak"
-assert len(said[0]) < len(reply) / 2, "Jarvis waited for most of the reply"
+assert len(said[0]) < len(reply) / 3, "Jarvis waited for much of the reply"
+assert said[1].rstrip()[-1] not in ".!?", "the reply seems to have been complete when Jarvis started to speak"
 PY
 if adb logcat -d -s JarvisVoice:W | grep -A3 'The voice stopped'; then echo "The voice failed." >&2; exit 1; fi
 
