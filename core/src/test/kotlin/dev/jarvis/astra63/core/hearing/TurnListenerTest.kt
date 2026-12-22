@@ -1,0 +1,124 @@
+package dev.jarvis.astra63.core.hearing
+
+import dev.jarvis.astra63.core.HearingEvent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TurnListenerTest {
+    /** The first sample of each window doubles as its speech probability. */
+    private class FakeDetector : SpeechDetector {
+        var resets = 0
+        override fun probability(window: FloatArray) = window[0]
+        override fun reset() {
+            resets++
+        }
+    }
+
+    private class FakeRecogniser(private val partials: List<String>, private val finals: List<String>) : Recogniser {
+        val turns = mutableListOf<MutableList<Float>>()
+        private var calls = 0
+
+        override fun start() {
+            turns += mutableListOf<Float>()
+            calls = 0
+        }
+
+        override fun accept(samples: FloatArray): String {
+            turns.last() += samples.toList()
+            return partials.getOrElse(calls++) { partials.lastOrNull().orEmpty() }
+        }
+
+        override fun finish() = finals[turns.lastIndex]
+    }
+
+    private val events = mutableListOf<HearingEvent>()
+    private val detector = FakeDetector()
+    private var clock = 0
+
+    /** Each window carries its own number, so tests can see exactly which audio arrived. */
+    private fun window(probability: Float) = FloatArray(WINDOW_SAMPLES) { if (it == 0) probability else clock.toFloat() }.also { clock++ }
+
+    private fun TurnListener.hear(probability: Float, windows: Int) = repeat(windows) { accept(window(probability)) }
+
+    private fun listener(recogniser: Recogniser) = TurnListener(detector, recogniser, 700) { events += it }
+
+    private fun words() = events.filter { it !is HearingEvent.Level }
+
+    private fun windowsHeard(turn: List<Float>) = turn.chunked(WINDOW_SAMPLES).map { it[1].toInt() }
+
+    @Test
+    fun reportsOneTurnInOrder() {
+        val recogniser = FakeRecogniser(listOf("", "set", "set", "set a timer"), listOf("Set a timer."))
+        listener(recogniser).apply {
+            hear(0f, 30)
+            hear(1f, 20)
+            hear(0f, 30)
+        }
+        assertEquals(
+            listOf(
+                HearingEvent.SpeechStarted,
+                HearingEvent.Partial("Set"),
+                HearingEvent.Partial("Set a timer"),
+                HearingEvent.Heard("Set a timer."),
+            ),
+            words(),
+        )
+        assertEquals(80, events.count { it is HearingEvent.Level })
+        assertEquals(1, detector.resets)
+    }
+
+    @Test
+    fun preRollKeepsTheFirstWordAndNothingEarlier() {
+        val recogniser = FakeRecogniser(emptyList(), listOf("Stop"))
+        listener(recogniser).apply {
+            hear(0f, 30)
+            hear(1f, 20)
+            hear(0f, 40)
+        }
+        // Speech began at window 30 and was noticed at 32. The silence that ended the turn is included once.
+        assertEquals((20..71).toList(), windowsHeard(recogniser.turns.single()))
+    }
+
+    @Test
+    fun speechFromTheFirstWindowIsKept() {
+        val recogniser = FakeRecogniser(emptyList(), listOf("Stop"))
+        listener(recogniser).apply {
+            hear(1f, 10)
+            hear(0f, 22)
+        }
+        assertEquals((0..31).toList(), windowsHeard(recogniser.turns.single()))
+    }
+
+    @Test
+    fun noiseClearsTheScreenAndIsNeverHeard() {
+        val recogniser = FakeRecogniser(listOf("um"), listOf("Um."))
+        listener(recogniser).apply {
+            hear(1f, 5)
+            hear(0f, 30)
+        }
+        assertEquals(listOf(HearingEvent.SpeechStarted, HearingEvent.Partial("Um"), HearingEvent.Partial("")), words())
+    }
+
+    @Test
+    fun quietRoomsNeverReachTheRecogniser() {
+        val recogniser = FakeRecogniser(emptyList(), emptyList())
+        listener(recogniser).hear(0.1f, 500)
+        assertTrue(recogniser.turns.isEmpty())
+        assertTrue(words().isEmpty())
+    }
+
+    @Test
+    fun turnsDoNotShareAudio() {
+        val recogniser = FakeRecogniser(emptyList(), listOf("First one", "Second one"))
+        listener(recogniser).apply {
+            repeat(2) {
+                hear(1f, 10)
+                hear(0f, 25)
+            }
+        }
+        assertEquals(listOf(HearingEvent.Heard("First one"), HearingEvent.Heard("Second one")), words().filterIsInstance<HearingEvent.Heard>())
+        val (first, second) = recogniser.turns.map(::windowsHeard)
+        assertTrue(first.last() < second.first())
+    }
+}
