@@ -34,9 +34,10 @@ data class Limits(
     val lookUpMs: Long = 10_000,
     val recallMs: Long = 1_500,
     val loadMs: Long = 240_000,
-    val firstWordMs: Long = 60_000,
+    /** A model that was just switched on must first read the conversation, which is slow without the GPU. */
+    val firstWordMs: Long = 120_000,
     val betweenWordsMs: Long = 20_000,
-    val replyMs: Long = 180_000,
+    val replyMs: Long = 300_000,
     val slowMs: Long = 2_000,
     val speechGraceMs: Long = 20_000,
     val speechPerCharacterMs: Long = 150,
