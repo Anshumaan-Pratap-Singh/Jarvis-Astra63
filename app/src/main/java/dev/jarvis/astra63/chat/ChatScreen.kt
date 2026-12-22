@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -175,8 +177,12 @@ private fun Conversation(state: ChatState, modifier: Modifier) {
         return
     }
     // Newest first in a reversed list, so the latest words stay in view while they arrive.
+    val list = rememberLazyListState()
+    // The list otherwise stays with the exchange that was at the bottom, leaving a new one out of sight.
+    LaunchedEffect(state.request, state.entries.lastOrNull()?.id) { list.scrollToItem(0) }
     LazyColumn(
         modifier.fillMaxWidth(),
+        state = list,
         reverseLayout = true,
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
     ) {
