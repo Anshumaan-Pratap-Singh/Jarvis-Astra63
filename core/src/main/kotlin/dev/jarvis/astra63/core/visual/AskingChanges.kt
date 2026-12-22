@@ -10,7 +10,7 @@ fun exactChange(request: String, showing: String): String? {
     val whole = request.asked()
     val asked = whole.replace(alongside, "").trim()
     return with(Source(showing)) {
-        title(asked) ?: kind(asked) ?: colour(asked) ?: range(asked) ?: zoom(asked) ?: speed(asked) ?: slider(asked) ?: entries(asked) ?: size(asked) ?: remove(asked) ?: curves(asked, pattern("""^(?:and|also|plus)\b""").containsMatchIn(whole))
+        title(asked) ?: kind(asked) ?: colour(asked) ?: range(asked) ?: zoom(asked) ?: speed(asked) ?: slider(asked) ?: entries(asked) ?: size(asked) ?: remove(asked) ?: curves(asked, pattern("""^(?:and|also|plus|add)\b""").containsMatchIn(whole))
     }
 }
 

@@ -57,7 +57,7 @@ internal sealed interface Maths {
     fun formula(): String = when (this) {
         is Number -> plain(value)
         is Letter -> name
-        is Minus -> "-" + of.formula(3)
+        is Minus -> "-" + of.formula(2)
         is Pair -> when (sign) {
             '+' -> "${left.formula()} + ${right.formula()}"
             '-' -> "${left.formula()} - ${right.formula(2)}"
@@ -294,6 +294,7 @@ private class MathsReader(private val tokens: List<String>) {
     }
 
     private fun product(): Maths {
+        if (take("-")) return product().let { if (it is Maths.Number) Maths.Number(-it.value) else Maths.Minus(it) }
         var left = signed()
         while (true) {
             left = when {
