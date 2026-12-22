@@ -40,7 +40,9 @@ private val SHAPES: Map<String, Pair<Shape, Int>> = buildMap {
     put(Shape.Spring, "spring coil")
 }
 
-private val BEFORE_COMMANDS = setOf("draw", "add", "create", "make", "put", "place", "show", "a", "an", "the")
+private val BEFORE_COMMANDS = setOf(
+    "draw", "add", "create", "make", "put", "place", "show", "a", "an", "the", "diagram", "chart", "graph", "picture", "drawing", "image", "figure", "animate",
+)
 private val KINDS_OF_CHART = setOf("chart", "graph", "plot", "diagram")
 private val FILLERS = setOf(
     "from", "to", "at", "radius", "centre", "center", "centred", "centered", "by", "of", "middle", "position", "and", "through", "via", "width", "height",
@@ -78,12 +80,15 @@ internal fun withoutComment(line: String): String {
     return line.substring(0, cut).trim()
 }
 
-/** Several commands on one line, with semicolons between them. */
+/** Several commands on one line, with semicolons between them, or slashes when a command follows. */
 internal fun splitCommands(line: String): List<String> {
-    if (';' !in line) return listOf(line)
+    if (';' !in line && " / " !in line) return listOf(line)
     val parts = ArrayList<String>()
     var from = 0
-    outsideQuotes(line) { i -> if (line[i] == ';') { parts += line.substring(from, i).trim(); from = i + 1 }; true }
+    outsideQuotes(line) { i ->
+        if (line[i] == ';' || line.startsWith(" / ", i) && findCommand(line.substring(i + 3).trim()) != null) { parts += line.substring(from, i).trim(); from = i + if (line[i] == ';') 1 else 3 }
+        true
+    }
     parts += line.substring(from).trim()
     return parts.filter { it.isNotEmpty() }
 }
@@ -111,6 +116,8 @@ internal fun findCommand(line: String): Found? {
         // An arrow between two boxes, not one drawn from numbers.
         if (word == "arrow" && tokens(after).let { all -> all.any { it.sign("->") } && all.none { it.kind == Kind.Number } }) return Found(Command.Link, word, after)
         if (word == "loop" && '"' in after && "->" in after) return Found(Command.Cycle, word, after)
+        if (word == "diagram" && tokens(after).any { it.sign("->") }) return Found(Command.Steps, word, after)
+        if (word == "chart") return Found(Command.Bars, word, after)
         val command = COMMANDS[word] ?: if (word in SHAPES) Command.Draw else return null
         val body = after.trimStart().let { if (it.startsWith(":") || it.startsWith("=")) it.substring(1) else it }.trimStart()
         if (next in KINDS_OF_CHART && command in setOf(Command.Bars, Command.Pie, Command.Points, Command.Steps)) {
@@ -235,7 +242,7 @@ internal class LineReader(private val line: String, private val known: Set<Strin
                 next.kind == Kind.Quote -> { words += next.text; r.at++ }
                 next.kind == Kind.Number || next.sign("-", "+") && r.peek(1).kind == Kind.Number -> numbers += number()
                 next.kind != Kind.Word -> r.at++
-                name == null && lower != "from" -> { name = next.text; r.at++ }
+                name == null && numbers.isEmpty() && words.isEmpty() && lower !in setOf("from", "to", "between") -> { name = next.text; r.at++ }
                 lower in setOf("start", "starting", "starts", "default", "value", "initial", "initially", "begin", "at", "min", "max", "minimum", "maximum", "step", "steps") -> {
                     r.at++
                     while (r.peek().sign("=", ":") || r.peek().word("at", "from", "of", "value")) r.at++
@@ -406,6 +413,13 @@ internal class LineReader(private val line: String, private val known: Set<Strin
             val item = shape(kind, sides, word, numbers, style, loops)
             if (item != null) return item
         } catch (e: Puzzled) { trouble = trouble ?: e }
+        // One number too many, such as a thickness, is left out.
+        if (trouble == null && kind in setOf(Shape.Line, Shape.Arrow, Shape.Polygon)) {
+            val r = FormulaReader(tokens, known)
+            val style = Style(r)
+            val numbers = numbers(r, style, kind)
+            if (numbers.size > kind.least) shape(kind, sides, word, numbers.dropLast(1), style, loops)?.let { return it }
+        }
         throw Puzzled(trouble?.message?.let { "$it. ${kind.help}" } ?: kind.help)
     }
 
@@ -450,7 +464,16 @@ internal class LineReader(private val line: String, private val known: Set<Strin
         if (word == "triangle" && numbers.size == 3) return ShapeItem(Shape.Sides, numbers, style.look(), loops, 3)
         if (numbers.size < kind.least) return null
         return when (kind) {
-            Shape.Line, Shape.Arrow, Shape.Polygon -> if (numbers.size % 2 == 0) ShapeItem(kind, numbers, style.look(), loops) else null
+            Shape.Line, Shape.Arrow, Shape.Polygon -> {
+                if (numbers.size % 2 == 1) return null
+                val corners = if (kind == Shape.Polygon) withoutRepeats(numbers) else numbers
+                if (corners.size < kind.least) null else ShapeItem(kind, corners, style.look(), loops)
+            }
+            Shape.Box -> {
+                val flat = numbers.size > 3 && numbers.subList(2, 4).any { it is Constant && it.value == 0.0 }
+                // A box without a height is more likely two corners, which make a line.
+                if (flat && numbers.subList(0, 4).all { it is Constant }) ShapeItem(Shape.Line, numbers.take(4), style.look(), loops) else ShapeItem(kind, numbers, style.look(), loops)
+            }
             Shape.Text -> {
                 val third = numbers.getOrNull(2)
                 val look = style.look()
@@ -462,6 +485,15 @@ internal class LineReader(private val line: String, private val known: Set<Strin
             }
             else -> ShapeItem(kind, numbers, style.look(), loops, sides)
         }
+    }
+
+    /** A polygon's corners up to where it closes or starts to repeat itself. */
+    private fun withoutRepeats(numbers: List<Node>): List<Node> {
+        if (numbers.any { it !is Constant }) return numbers
+        val corners = numbers.chunked(2) { (x, y) -> (x as Constant).value to (y as Constant).value }
+        val kept = LinkedHashSet<Pair<Double, Double>>()
+        for (corner in corners) if (!kept.add(corner) && corner == kept.first() && kept.size > 2) break
+        return kept.flatMap { listOf(Constant(it.first), Constant(it.second)) }
     }
 
     private fun span(r: FormulaReader): Span? {
@@ -518,14 +550,16 @@ internal class LineReader(private val line: String, private val known: Set<Strin
             when {
                 sums.isEmpty() && next.sign("(", "[") && r.isTuple() -> r.at++
                 sums.size < 2 && next.kind == Kind.Word && (r.peek(1).sign("=")) -> r.at += 2
-                sums.size == 2 && span == null && spanNext(r) -> span = span(r) ?: run { r.at++; null }
+                sums.isNotEmpty() && span == null && spanNext(r) && !(sums.size == 1 && next.sign("(")) -> span = span(r) ?: run { r.at++; null }
                 next.kind == Kind.Sign && !next.sign("-", "+", "(", "|", "#", "[") -> r.at++
-                sums.size == 2 && style.take() -> {}
+                sums.isNotEmpty() && style.take() -> {}
                 sums.size < 2 -> sums += r.read()
                 else -> { style.keep(next); r.at++ }
             }
         }
-        if (sums.size < 2) throw Puzzled(help)
+        // One formula is a graph.
+        if (sums.size == 1) return PlotItem(sums[0], false, null, span?.name, span?.from, span?.to, style.look(), loops)
+        if (sums.isEmpty()) throw Puzzled(help)
         return CurveItem(sums[0], sums[1], span?.name, span?.from, span?.to, style.look(), loops)
     }
 
@@ -561,6 +595,7 @@ internal class LineReader(private val line: String, private val known: Set<Strin
                 ready && startsNumber(r, needed = true) -> {
                     if (drafts.isNotEmpty() && drafts.last().second === style) style = Style(r)
                     drafts += r.read() to style
+                    if (r.peek().word("to")) throw Puzzled("this is a range, not a formula. For what to show use view -5 to 5, 0 to 10")
                     ready = false
                 }
                 style.take() -> {}
@@ -606,6 +641,8 @@ internal class LineReader(private val line: String, private val known: Set<Strin
                 } else span(r)?.let { Span(it.name ?: "i", it.from, it.to, it.step) }
             }
         } ?: throw Puzzled(help)
+        // Repeating for t means as time goes by, which happens anyway.
+        if (span.name == "t" || span.name == "time") return splitCommands(body).flatMap { read(it, loops) }
         return splitCommands(body).flatMap { read(it, loops + Loop(span.name ?: "i", span.from, span.to, span.step)) }
     }
 
@@ -641,6 +678,8 @@ internal class LineReader(private val line: String, private val known: Set<Strin
             }
             token.sign(")", "]", "}") -> if (open.removeLastOrNull() != false) cut() else chunk += token
             token.sign(",", ";", "|") && open.all { it } -> cut()
+            // "Mon" 3 "Tue" 5
+            token.kind == Kind.Quote && chunk.size > 1 && chunk[0].kind == Kind.Quote && all.getOrNull(i + 1)?.let { it.kind == Kind.Number || it.sign("-", "£", "$", "€") } == true -> { cut(); chunk += token }
             else -> chunk += token
         }
         cut()
@@ -705,25 +744,27 @@ internal class LineReader(private val line: String, private val known: Set<Strin
         val word = kind.name.lowercase()
         val help = "$word needs a name and a number for each one, such as $word \"Mon\" 3, \"Tue\" 5"
         loopAt()?.let { at -> return chartFromFormula(kind, at) }
-        val entries = ArrayList<Entry>()
-        val waiting = ArrayList<Pair<String, Ink?>>()
-        var unit = ""
-        for (chunk in chunks(withThousands(tokens))) {
-            val part = part(chunk)
-            if (part.unit.isNotEmpty() && unit.isEmpty() && (part.label != null || waiting.isNotEmpty() || entries.isNotEmpty())) unit = part.unit
-            when {
-                part.value == null -> part.label?.let { waiting += it to part.ink }
-                part.label != null -> entries += Entry(label(part.label), part.value, part.ink)
-                waiting.isNotEmpty() -> waiting.removeAt(0).let { entries += Entry(label(it.first), part.value, part.ink ?: it.second) }
-                part.unit.isNotEmpty() -> entries += Entry(label(part.unit), part.value, part.ink)
-                else -> entries += Entry(null, part.value, part.ink)
-            }
+        val parts = chunks(withThousands(tokens)).map { part(it) }.filter { it.label != null || it.value != null }.toMutableList()
+        var unit = parts.firstOrNull { it.value != null && it.unit.isNotEmpty() && (it.label != null || parts.any { other -> other.value == null }) }?.unit.orEmpty()
+        val valued = parts.count { it.value != null }
+        // One word at the end is what the numbers count.
+        val last = parts.lastOrNull()
+        if (last != null && last.value == null && parts.size > 2 && parts.count { it.label != null } == valued + 1 && last.label!!.length < 20) {
+            unit = unit.ifEmpty { last.label }
+            parts.removeAt(parts.size - 1)
         }
-        if (waiting.size == 1 && entries.size > 1 && waiting[0].first.length < 20) unit = unit.ifEmpty { waiting[0].first }
-        else if (waiting.isNotEmpty()) throw Puzzled(if (entries.isEmpty()) help else "“${waiting[0].first}” has no number. $help")
+        val named = parts.count { it.label != null }
+        val entries = if (named == valued && parts.any { it.value == null }) {
+            // All the names and then all the numbers, or each name before its number.
+            val inks = parts.filter { it.label != null }.map { it.ink }
+            parts.mapNotNull { it.label }.zip(parts.mapNotNull { it.value }).mapIndexed { i, (name, value) -> Entry(label(name), value, inks[i]) }
+        } else {
+            parts.firstOrNull { it.value == null }?.let { throw Puzzled(if (valued == 0) help else "“${it.label}” has no number. $help") }
+            parts.map { Entry((it.label ?: it.unit.ifEmpty { null })?.let(::label), it.value, it.ink) }
+        }
         if (entries.isEmpty()) throw Puzzled(help)
         if (entries.size > MOST_ENTRIES) throw Puzzled("that is too many. Use at most $MOST_ENTRIES")
-        return ChartItem(kind, entries, unit, Look())
+        return ChartItem(kind, entries, unit.take(LONGEST_UNIT), Look())
     }
 
     /** Where for k from 1 to 5 begins, when a chart is made by a formula. */
@@ -743,7 +784,7 @@ internal class LineReader(private val line: String, private val known: Set<Strin
             return ChartItem(kind, listOf(Entry(null, sums[1], x = sums[0])), "", look, loop)
         }
         if (sums.size != 1) throw Puzzled("this chart needs one formula before for, such as bars k^2 for k from 1 to 5")
-        return ChartItem(kind, listOf(Entry(null, sums[0])), look.label?.plain.orEmpty(), look, loop)
+        return ChartItem(kind, listOf(Entry(null, sums[0])), look.label?.plain.orEmpty().take(LONGEST_UNIT), look, loop)
     }
 
     private fun points(): Item {
@@ -840,8 +881,8 @@ internal class LineReader(private val line: String, private val known: Set<Strin
     private fun timeline(): Item {
         val help = "timeline needs a time and words for each event, such as timeline 1914 \"War begins\", 1918 \"Armistice\""
         val events = ArrayList<Event>()
-        for (chunk in splitAt(tokens) { it.sign(",", ";", "|") }) {
-            val list = chunk.dropWhile { it.sign(":", "->", "-") }
+        for (chunk in splitAt(tokens) { it.sign(",", ";", "|") }.flatMap { pairs(it) }) {
+            val list = chunk.dropWhile { it.sign(":", "->") || it.sign("-") && chunk.getOrNull(1)?.kind != Kind.Number }
             if (list.isEmpty()) continue
             val quotes = list.filter { it.kind == Kind.Quote }
             val mark = list.indexOfFirst { it.sign(":", "->", "=") }
@@ -864,6 +905,17 @@ internal class LineReader(private val line: String, private val known: Set<Strin
         if (events.isEmpty()) throw Puzzled(help)
         if (events.size > MOST_STEPS) throw Puzzled("that is too many events. Use at most $MOST_STEPS")
         return TimelineItem(events)
+    }
+
+    /** Events without commas between them: 1485 "Henry VII" 1509 "Henry VIII". */
+    private fun pairs(chunk: List<Token>): List<List<Token>> {
+        if (chunk.count { it.kind == Kind.Quote } < 2 || chunk.firstOrNull()?.kind == Kind.Quote) return listOf(chunk)
+        val found = arrayListOf(ArrayList<Token>())
+        for (token in chunk) {
+            if (found.last().lastOrNull()?.kind == Kind.Quote && token.kind != Kind.Quote && token.text.lowercase() !in COLOURS) found += ArrayList<Token>()
+            found.last() += token
+        }
+        return found
     }
 
     private fun tidyTime(time: String): String {
@@ -915,10 +967,11 @@ internal class LineReader(private val line: String, private val known: Set<Strin
         val quotes = left.filter { it.kind == Kind.Quote }.map { it.text }
         var unit = quotes.firstOrNull() ?: raw(left)
         if (label == null && (quotes.size > 1 || unit.length > 5 && '/' !in unit)) { label = unit; unit = quotes.getOrElse(1) { "" } }
-        return ReadoutItem(label?.let { label(it) }, value, unit, written)
+        return ReadoutItem(label?.let { label(it) }, value, unit.take(LONGEST_UNIT), written.take(40))
     }
 }
 
+private const val LONGEST_UNIT = 16
 internal const val MOST_ENTRIES = 60
 internal const val MOST_STEPS = 24
 

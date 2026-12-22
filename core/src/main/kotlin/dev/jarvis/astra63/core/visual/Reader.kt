@@ -32,8 +32,12 @@ private class StreamReader : PictureReader {
     private var fences = 0
     private var drawing: Drawing? = null
 
-    /** A list that the next lines may go on with. */
-    private class Open(val text: String, val line: PictureLine?, val number: Int, val command: Command)
+    /**
+     * A list that the next lines may go on with.
+     *
+     * @property items How its lines began, when it had nothing after its command: with bullets or not.
+     */
+    private class Open(val text: String, val line: PictureLine?, val number: Int, val command: Command, val items: Boolean? = null)
     private var open: Open? = null
 
     /** A repeat whose commands are on the lines below it. */
@@ -153,7 +157,7 @@ private class StreamReader : PictureReader {
         }
 
         val found = findCommand(text)
-        if ((found == null || listed && open?.line == null) && goOn(text)) return true
+        if ((found == null || listed && open?.let { it.line == null || it.items == true } == true) && goOn(text, listed)) return true
         if (found == null && isArrow(text)) return accept("link $text")
         if (found == null && prose(text)) return true
         if (found?.command == Command.Repeat && bodyless(text)) {
@@ -175,7 +179,7 @@ private class StreamReader : PictureReader {
         return changed
     }
 
-    private fun isArrow(text: String) = text[0] in "\"“" && tokens(text).any { it.sign("->") }
+    private fun isArrow(text: String) = tokens(text).let { all -> all.any { it.sign("->") } && (all[0].kind == Kind.Word || all[0].kind == Kind.Quote) }
 
     private fun bodyless(text: String): Boolean {
         var rest = text
@@ -209,10 +213,10 @@ private class StreamReader : PictureReader {
     }
 
     /** Adds [more] to the list that an earlier line began. */
-    private fun goOn(more: String): Boolean {
+    private fun goOn(more: String, listed: Boolean): Boolean {
         val open = open ?: return false
         val arrow = more.startsWith("->") || more.startsWith("→") || more.startsWith("-->")
-        val bare = open.line == null || open.text.endsWith(",") || open.text.endsWith("->") || open.text.endsWith("→")
+        val bare = open.line == null || open.items == listed || open.text.endsWith(",") || open.text.endsWith("->") || open.text.endsWith("→")
         if (!arrow && !bare && more[0] !in "\"“‘'") return false
         if (open.command == Command.Compare && open.line != null) return accept("row $more", command = Command.Compare).also { this.open = open }
         if (open.command == Command.Link) return accept("link $more", command = Command.Link)
@@ -221,7 +225,7 @@ private class StreamReader : PictureReader {
             open.command == Command.Steps || open.command == Command.Cycle -> " -> "
             else -> ", "
         } + more.trimEnd()
-        return accept(text, instead = open.line, command = open.command)
+        return accept(text, instead = open.line, command = open.command).also { this.open = this.open?.let { Open(it.text, it.line, it.number, it.command, if (open.line == null) listed else open.items) } }
     }
 
     /** Markdown's way of writing a table. */

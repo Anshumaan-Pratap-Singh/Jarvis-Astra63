@@ -5,7 +5,7 @@ import java.io.File
 /** Writes every example as SVG. Usage: FOLDER_OF_PICTURES FOLDER_FOR_SVG [width] [text scale] [seconds] [name=value ...] */
 internal fun main(args: Array<String>) {
     val out = File(args[1]).apply { mkdirs() }
-    val width = args.getOrNull(2)?.toFloat() ?: 345f
+    val width = args.getOrNull(2)?.toFloat() ?: 393f
     val scale = args.getOrNull(3)?.toFloat() ?: 1f
     val seconds = args.getOrNull(4)?.toDouble() ?: 0.7
     val values = args.drop(5).associate { it.substringBefore('=') to it.substringAfter('=').toDouble() }

@@ -29,12 +29,13 @@ internal fun placesFor(step: Double): Int = if (!(step > 0) || step >= 1) 0 else
 private const val POWERS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
 
 /**
- * A number as people write it: −1.5, 12 000 or 6.02 × 10²³.
+ * A number as people write it: −1.5, 12,000 or 6.02 × 10²³.
  *
  * @param places How many decimal places at most, or null for a sensible number of them.
  * @param keep Whether to write noughts at the end, so that a changing number does not jump about.
+ * @param commas Whether 1914 is a quantity, as in 1,914 people, and not a year.
  */
-internal fun written(value: Double, places: Int? = null, keep: Boolean = false): String {
+internal fun written(value: Double, places: Int? = null, keep: Boolean = false, commas: Boolean = true): String {
     if (value.isNaN()) return "–"
     if (value.isInfinite()) return if (value > 0) "∞" else "−∞"
     val size = abs(value)
@@ -51,8 +52,7 @@ internal fun written(value: Double, places: Int? = null, keep: Boolean = false):
     var text = java.math.BigDecimal(size).setScale(most, java.math.RoundingMode.HALF_UP).toPlainString()
     if ('.' in text && !keep) text = text.trimEnd('0').trimEnd('.')
     val whole = text.substringBefore('.')
-    // Four figures read well without a gap.
-    val spaced = if (whole.length < 5) whole else whole.reversed().chunked(3).joinToString("\u2009").reversed()
+    val spaced = if (whole.length < 4 || whole.length == 4 && !commas) whole else whole.reversed().chunked(3).joinToString(",").reversed()
     val figure = if ('.' in text) spaced + "." + text.substringAfter('.') else spaced
     return if (value < 0 && figure.any { it in '1'..'9' }) "−$figure" else figure
 }
