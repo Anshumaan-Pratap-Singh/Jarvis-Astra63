@@ -78,6 +78,8 @@ import androidx.compose.ui.unit.em
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.visual.Moment
 import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.core.visual.Wish
+import dev.jarvis.astra63.core.visual.pictureWish
 import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.look.Ask
 import dev.jarvis.astra63.look.Divide
@@ -168,7 +170,10 @@ internal fun ChatRoute(
     // Each picture is read once, however often the screen changes.
     val pictures = remember { HashMap<String, Picture?>() }
     val pictureOf: (ChatEntry) -> Picture? = { entry -> entry.picture?.let { pictures.getOrPut(it) { readPicture(it) } } }
-    val newest = if (state.request != null) state.picture else state.entries.lastOrNull()?.let(pictureOf)
+    val last = state.entries.lastOrNull()
+    // While Jarvis works on a change, the picture to change stays in view.
+    val changing = remember(state.request, last?.picture) { state.request?.let { pictureWish(it, last?.picture) } == Wish.Change }
+    val newest = if (state.request == null || (state.picture == null && changing)) last?.let(pictureOf) else state.picture
     ChatScreen(state, calls, chat::loudness, newest, pictureOf)
 }
 
