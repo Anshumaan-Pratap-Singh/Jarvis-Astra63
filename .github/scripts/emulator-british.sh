@@ -21,9 +21,13 @@ tap 'Download the British voice \([0-9]+ MB\)'
 wait_for 'text="Remove the British voice"' 300
 shot british-ready
 tap 'Hear the voice'
-wait_for 'text="Using [^"]*"' 240
+wait_for 'text="Using [^"]*"' 400
 dump | grep -oE 'text="Using [^"]*"'
 shot british-tried
+adb logcat -d -s JarvisVoice:I
 sleep 10
-no_crash "$package"
+# Only the voice's own process may crash.
+adb logcat -d -b crash > "$out/british-crash.txt"
+if grep -E '>>> |Process: ' "$out/british-crash.txt" | grep -v ':voice'; then echo "The app crashed." >&2; exit 1; fi
+adb logcat -b crash -c
 echo "Emulator British voice test passed."

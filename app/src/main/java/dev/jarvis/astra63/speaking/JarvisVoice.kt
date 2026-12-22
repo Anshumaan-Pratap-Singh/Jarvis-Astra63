@@ -1,11 +1,13 @@
 package dev.jarvis.astra63.speaking
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.util.Log
+import dev.jarvis.astra63.BuildConfig
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.speaking.BritishSpeaker
@@ -39,7 +41,7 @@ internal interface Talker : SpeechEngine, AutoCloseable {
 internal class VoiceChoice(val speed: Float, val model: File?, val speaker: BritishSpeaker)
 
 /** Reads replies aloud with Jarvis's own British voice if it is downloaded, or else with the phone's offline voice. */
-internal class JarvisVoice(context: Context, private val choice: suspend () -> VoiceChoice) : Voice, AutoCloseable {
+internal class JarvisVoice(context: Context, private val settings: SharedPreferences, private val choice: suspend () -> VoiceChoice) : Voice, AutoCloseable {
 
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
@@ -52,10 +54,12 @@ internal class JarvisVoice(context: Context, private val choice: suspend () -> V
     @Volatile private var talker: Talker? = null
 
     /**
-     * Why Jarvis's own voice can't be used, for the owner to read, or null. It uses the phone's voice until the app
-     * restarts or this is cleared.
+     * Why Jarvis's own voice can't be used, for the owner to read, or null. It uses the phone's voice until this is
+     * cleared or a new version is installed, because starting it can be slow and crash its process every time.
      */
-    @Volatile var ownVoiceProblem: String? = null
+    var ownVoiceProblem: String?
+        get() = settings.getString(PROBLEM, null)
+        set(value) = settings.edit().putString(PROBLEM, value).apply()
 
     /** Ends the reply in progress with a reason. */
     @Volatile private var interrupt: ((String) -> Unit)? = null
@@ -72,6 +76,7 @@ internal class JarvisVoice(context: Context, private val choice: suspend () -> V
         } catch (error: PartFailure) {
             // These failures never contain what was said.
             Log.w("JarvisVoice", "The voice stopped", error)
+            if ((talker as? BritishTalker)?.alive == false) ownVoiceProblem = "The British voice stopped working on this phone."
             // A fresh connection next time clears an engine that stalled or was stopped by the phone.
             close()
             throw error
@@ -129,13 +134,13 @@ internal class JarvisVoice(context: Context, private val choice: suspend () -> V
         (own ?: PhoneTalker.start(appContext, choice.speed)).also { talker = it }
     }
 
-    private fun startOwnVoice(model: File, speaker: BritishSpeaker, speed: Float): Talker? {
+    private suspend fun startOwnVoice(model: File, speaker: BritishSpeaker, speed: Float): Talker? {
         val error = try {
-            return BritishTalker(model, File(appContext.cacheDir, "voice"), speaker, speed)
+            return BritishTalker.start(appContext, model, speaker, speed)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             error
-        } catch (error: LinkageError) {
-            error // The engine only supports 64-bit ARM phones.
         }
         Log.w("JarvisVoice", "The British voice didn't start", error)
         ownVoiceProblem = if (error is TooSlow) {
@@ -155,6 +160,7 @@ internal class JarvisVoice(context: Context, private val choice: suspend () -> V
             .build()
 
     private companion object {
+        const val PROBLEM = "voice_problem_${BuildConfig.VERSION_CODE}"
         const val TONE_MS = 400
         const val TONE_VOLUME = 70
         const val BLUETOOTH_DELAY_MS = 300L
