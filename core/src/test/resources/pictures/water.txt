@@ -1,0 +1,4 @@
+# Draw the water cycle.
+say Water goes round for ever: up from the sea as vapour, and down again as rain.
+title The water cycle
+cycle "Sun warms the sea" -> "Water evaporates" -> "Clouds form" -> "Rain falls" -> "Rivers run to the sea"

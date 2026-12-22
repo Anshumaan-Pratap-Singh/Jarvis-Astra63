@@ -1,0 +1,8 @@
+# Compare tea and coffee.
+say Coffee has about twice the caffeine of tea, so it wakes you up faster.
+title Tea or coffee?
+compare "" "Tea" "Coffee"
+row "Caffeine in a cup" "About 40 mg" "About 95 mg"
+row "How it feels" "Gentle, and lasts longer" "Quick and strong"
+row "Best at" "80 to 95 °C" "90 to 96 °C"
+row "First drunk" "China, over 2,000 years ago" "Yemen, in the 1400s"

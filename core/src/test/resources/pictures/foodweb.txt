@@ -1,0 +1,12 @@
+# Draw a food web for a pond.
+say Everything in the pond depends on the plants at the start.
+title Life in a pond
+link "Algae" -> "Tadpole"
+link "Algae" -> "Water flea"
+link "Pondweed" -> "Snail"
+link "Pondweed" -> "Tadpole"
+link "Water flea" -> "Small fish"
+link "Tadpole" -> "Small fish"
+link "Snail" -> "Duck"
+link "Small fish" -> "Heron"
+link "Tadpole" -> "Heron"

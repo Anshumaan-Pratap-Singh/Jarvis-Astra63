@@ -1,0 +1,9 @@
+# How big is a circle's area? Let me change the radius.
+say The area grows with the square of the radius, so twice the radius means four times the area.
+title The area of a circle
+slider r 1 to 5 start 3 "Radius" "cm"
+circle 0, 0, r teal
+line 0, 0, r, 0 white "{r} cm"
+view -5 to 5, -5 to 5
+readout "Area" pi*r^2 "cm²"
+readout "Round the edge" 2*pi*r "cm"

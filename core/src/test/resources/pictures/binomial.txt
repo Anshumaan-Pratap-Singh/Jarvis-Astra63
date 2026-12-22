@@ -1,0 +1,6 @@
+# Show a binomial distribution.
+say This is how many heads to expect. More tosses make the hump smoother and narrower.
+title Tossing coins
+slider n 2 to 40 start 20 "Tosses"
+slider p 0 to 1 start 0.5 "Chance of heads"
+bars binomial(k, n, p) for k from 0 to n

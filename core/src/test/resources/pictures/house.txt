@@ -1,0 +1,14 @@
+# Draw a house.
+say Here is a small house with a red roof and a tree.
+title A house
+box 0, 2, 6, 4 orange
+box 1.9, 6, 0.6, 1.6 brown
+polygon -3.6, 4, 3.6, 4, 0, 6.6 red
+box 0, 1.1, 1.2, 2.2 brown
+circle 0.35, 1.1, 0.1 yellow
+box -1.8, 2.5, 1.1, 1.1 white
+box 1.8, 2.5, 1.1, 1.1 white
+box 5.5, 1, 0.5, 2 brown
+circle 5.5, 3, 1.4 green
+circle -5, 7, 0.8 yellow
+line -7, 0, 7.5, 0 green thick

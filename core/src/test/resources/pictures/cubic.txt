@@ -1,0 +1,4 @@
+# Plot x cubed minus 3x.
+say This curve turns twice, at −1 and at 1. Follow it with your finger to see its slope.
+title x³ − 3x
+plot x^3 - 3x from -2.3 to 2.3

@@ -1,0 +1,9 @@
+# A weight bouncing on a spring.
+say The spring pulls hardest when it is stretched most, so the weight slows down, stops and comes back.
+title A weight on a spring
+slider mass 0.5 to 4 start 1 "Weight" "kg"
+let y = -4 - 1.2*cos(t*sqrt(12/mass))
+line -2, 0, 2, 0 thick
+spring 0, 0, 0, y + 0.5
+box 0, y, 1.6, 1 blue "{mass} kg"
+arrow 1.9, y, 1.9, y - 0.8 - (y + 4) quiet "Pull"

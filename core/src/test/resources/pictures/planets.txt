@@ -1,0 +1,13 @@
+# Show the solar system.
+say Eight planets go round the Sun. The nearer ones go faster. The distances here are squeezed to fit.
+title The solar system
+circle 0, 0, 0.8 yellow "Sun"
+repeat i from 1 to 8: ring 0, 0, 1 + i quiet thin
+circle 2*cos(4.1t), 2*sin(4.1t), 0.14 grey "Mercury"
+circle 3*cos(1.6t+1), 3*sin(1.6t+1), 0.24 orange "Venus"
+circle 4*cos(t+2), 4*sin(t+2), 0.25 blue "Earth"
+circle 5*cos(0.53t+3.6), 5*sin(0.53t+3.6), 0.18 red "Mars"
+circle 6*cos(0.2t+5), 6*sin(0.2t+5), 0.5 brown "Jupiter"
+circle 7*cos(0.14t+0.4), 7*sin(0.14t+0.4), 0.42 yellow "Saturn"
+circle 8*cos(0.09t+2.4), 8*sin(0.09t+2.4), 0.32 teal "Uranus"
+circle 9*cos(0.06t+4.2), 9*sin(0.06t+4.2), 0.32 blue "Neptune"

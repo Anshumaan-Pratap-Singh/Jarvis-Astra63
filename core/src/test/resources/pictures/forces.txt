@@ -1,0 +1,7 @@
+# Show the forces on a book on a table.
+say The table pushes up exactly as hard as gravity pulls down, so the book stays still.
+title A book on a table
+line -4, 0, 4, 0 brown thick
+box 0, 0.6, 3, 1.2 blue "Book"
+arrow 0, 1.2, 0, 3.6 green "Push of the table"
+arrow 0, 0, 0, -2.4 red "Gravity"
