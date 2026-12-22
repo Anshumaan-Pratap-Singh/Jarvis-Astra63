@@ -10,6 +10,10 @@ on:
         description: Also test on an emulator, which takes about 25 minutes
         type: boolean
         default: true
+      measure:
+        description: Also ask the four real models to draw, which takes about an hour
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -140,3 +144,38 @@ jobs:
           path: |
             screenshots/
             emulator.log
+
+  # The app's own models, prompts and settings, on a computer's CPU. It shows how well they draw, not how fast a phone is.
+  measure:
+    if: inputs.measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [gemma-4-e2b, lfm3-1.7b, qwen3-1.7b, gemma-4-e4b]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/**') }}-${{ github.run_id }}
+          restore-keys: gradle-
+      # The models are not cached: together they would push the build's own files out of the 10 GB limit.
+      - name: Ask ${{ matrix.model }} to draw
+        run: ./gradlew --no-daemon -q :measure:run --args="${{ matrix.model }} $RUNNER_TEMP/models $PWD/measured"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: measured-${{ matrix.model }}
+          path: measured/
+          if-no-files-found: ignore
+          retention-days: 14
