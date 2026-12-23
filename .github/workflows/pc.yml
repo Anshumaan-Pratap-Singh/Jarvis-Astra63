@@ -33,10 +33,12 @@ jobs:
             25
             21
       - name: Build and test
-        run: ./gradlew --no-daemon :link:test :desktop:test :desktop:createDistributable
+        run: ./gradlew --no-daemon :link:test :desktop:test :desktop:createDistributable --continue
       - name: Build the installer
+        if: ${{ !cancelled() }}
         run: ./gradlew --no-daemon :desktop:packageExe
       - name: Ask a real language model, over the link too
+        if: ${{ !cancelled() }}
         env:
           JARVIS_MODEL: ${{ runner.temp }}\LFM3-1.7B_int4_gpu_ekv2048.litertlm
         run: |
@@ -44,6 +46,7 @@ jobs:
           echo "b78c1171786072fe6a820df196392b7823822ab6206bb8df4113051642ecf7a0 *$RUNNER_TEMP/LFM3-1.7B_int4_gpu_ekv2048.litertlm" | sha256sum -c
           ./gradlew --no-daemon :desktop:test --tests '*WholeWayTest*' -i | grep -vE "^(INFO|ERROR|W0|I0)" | tail -60
       - name: Open the finished app
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: .github/scripts/open-pc-app.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

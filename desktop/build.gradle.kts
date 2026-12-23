@@ -57,7 +57,7 @@ val face by tasks.registering(Exec::class) {
     val own = java.resolve(if (name.endsWith("dll")) "win32" else if (name.endsWith("dylib")) "darwin" else "linux")
     val fast = if (System.getProperty("os.arch") in setOf("amd64", "x86_64")) listOf("-mavx2", "-mfma") else emptyList()
     val alone = when {
-        name.endsWith("dll") -> listOf("-fms-runtime-lib=static")
+        name.endsWith("dll") -> listOf("-fms-runtime-lib=static", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH") // GitHub's clang is one version behind its C++ library.
         name.endsWith("dylib") -> emptyList()
         else -> listOf("-fPIC", "-pthread")
     }
