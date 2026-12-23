@@ -1,11 +1,12 @@
 # Builds Jarvis for a Windows PC, because that can't be done on another system, and tries it there: the link with a phone,
-# the window, the finished app, and a real language model.
+# the window, the finished app, and a real language model. A version that has no release yet is then published as one, because
+# the owner asked for that. docs/PC.md holds its notes.
 name: PC
 
 on:
   push:
     branches: ['claude/**']
-    paths: [desktop/**, link/**, core/**, app/src/main/cpp/**, app/src/main/java/dev/jarvis/astra63/look/**, app/src/main/java/dev/jarvis/astra63/chat/**, build.gradle.kts, settings.gradle.kts, .github/workflows/pc.yml, '.github/scripts/*-pc-app.ps1', .github/scripts/compare-shells.py]
+    paths: [desktop/**, link/**, core/**, app/src/main/cpp/**, app/src/main/java/dev/jarvis/astra63/look/**, app/src/main/java/dev/jarvis/astra63/chat/**, build.gradle.kts, settings.gradle.kts, docs/PC.md, .github/workflows/pc.yml, '.github/scripts/*-pc-app.ps1', .github/scripts/compare-shells.py]
   workflow_dispatch:
 
 permissions:
@@ -69,3 +70,37 @@ jobs:
             desktop/build/screens
             desktop/build/opened
           retention-days: 14
+
+  publish:
+    needs: windows
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Publish a version that isn't yet
+        run: |
+          version=$(sed -n 's/^ *packageVersion = "\([0-9.]*\)"$/\1/p' desktop/build.gradle.kts | head -1)
+          [ -n "$version" ] || { echo "::error::There is no version in desktop/build.gradle.kts."; exit 1; }
+          title="Jarvis for PC $version"
+          if gh api "repos/$GH_REPO/releases/tags/pc-v$version" > /dev/null 2>&1; then echo "::notice::$title is published already."; exit 0; fi
+          if [ "$(head -1 docs/PC.md)" != "# $title" ]; then echo "::error::docs/PC.md must start with \"# $title\"."; exit 1; fi
+          gh run download "$GITHUB_RUN_ID" --name jarvis-pc --dir built
+          exe="Jarvis-PC-$version.exe"
+          mv "built/compose/binaries/main/exe/Jarvis-$version.exe" "$exe"
+          sha256sum "$exe" > "$exe.sha256"
+          { tail -n +2 docs/PC.md; printf '\nSHA-256: `%s`\n' "$(cut -d ' ' -f 1 "$exe.sha256")"; } > notes.md
+          # GitHub sometimes answers 404 to an upload into a release it has only just made. gh then removes the release.
+          for pause in 10 30 60 0; do
+            gh release create "pc-v$version" "$exe" "$exe.sha256" --target "$GITHUB_SHA" --prerelease --title "$title" --notes-file notes.md && exit 0
+            sleep "$pause"
+          done
+          exit 1
