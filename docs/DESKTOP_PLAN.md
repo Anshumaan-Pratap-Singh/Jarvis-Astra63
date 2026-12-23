@@ -26,6 +26,8 @@ Everything that isn't Java (the drawing, LiteRT-LM, iroh, SQLite, the shader com
 
 `Start.kt` notes whether a start got to an open window. After one that didn't, the next does without the graphics card for the window, and the one after that without the character as well. A new version tries everything again.
 
+The drawing is built twice, `face` with AVX2 and FMA and `face_old` with AVX only. Java's own look at the processor decides. To try an old one: `qemu-x86_64 -cpu IvyBridge java -Xint -XX:+UseSerialGC`, since the emulator doesn't get along with Java's compilers.
+
 ## Models
 
 The PC offers the phone's four and two larger ones (`ComputerModels`). The phone's list stays as it is.

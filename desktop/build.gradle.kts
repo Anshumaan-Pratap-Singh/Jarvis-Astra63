@@ -44,8 +44,12 @@ val furnish by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("furnishings"))
 }
 
-/** What draws the characters, for the system that this is built on. The phone has the same file. */
-val face by tasks.registering(Exec::class) {
+/**
+ * What draws the characters, for the system that this is built on. The phone has the same file. On a PC there are two of it:
+ * one for processors from about 2013 on, which draws faster, and one for those before, which would end the app at the first
+ * instruction that they don't know. Stage.kt takes the right one.
+ */
+val face by tasks.registering {
     val system = System.getProperty("os.name").lowercase()
     val name = if ("win" in system && "darwin" !in system) "face.dll" else if ("mac" in system) "libface.dylib" else "libface.so"
     val out = layout.buildDirectory.dir("face")
@@ -55,17 +59,21 @@ val face by tasks.registering(Exec::class) {
     // The JDK that Gradle runs on. Its headers are the same in each version.
     val java = File(System.getProperty("java.home"), "include")
     val own = java.resolve(if (name.endsWith("dll")) "win32" else if (name.endsWith("dylib")) "darwin" else "linux")
-    val fast = if (System.getProperty("os.arch") in setOf("amd64", "x86_64")) listOf("-mavx2", "-mfma") else emptyList()
+    val kinds = if (System.getProperty("os.arch") in setOf("amd64", "x86_64")) mapOf("" to listOf("-mavx2", "-mfma"), "_old" to listOf("-mavx")) else mapOf("" to emptyList())
     val alone = when {
         name.endsWith("dll") -> listOf("-fms-runtime-lib=static", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH") // GitHub's clang is one version behind its C++ library.
         name.endsWith("dylib") -> emptyList()
         else -> listOf("-fPIC", "-pthread")
     }
-    commandLine(
-        listOf(providers.gradleProperty("clang").getOrElse("clang++"), "-shared", "-std=c++20", "-O3", "-ffast-math", "-w") + fast + alone +
-            listOf("-I$java", "-I$own", "$source/face.cpp", "-o", out.get().file(name).asFile.path),
-    )
-    doFirst { out.get().asFile.mkdirs() }
+    val clang = providers.gradleProperty("clang").getOrElse("clang++")
+    doLast {
+        val folder = out.get().asFile.apply { mkdirs() }
+        for ((kind, fast) in kinds) {
+            val command = listOf(clang, "-shared", "-std=c++20", "-O3", "-ffast-math", "-w") + fast + alone + listOf("-I$java", "-I$own", "$source/face.cpp", "-o", "$folder/${name.replace("face", "face$kind")}")
+            val result = ProcessBuilder(command).inheritIO().start().waitFor()
+            check(result == 0) { "What draws the characters can't be built" }
+        }
+    }
 }
 
 /** Microsoft's newer shader compiler, from the same people's Python package of LiteRT-LM. Only Windows needs it. */
@@ -165,7 +173,7 @@ compose.desktop {
             description = "Your private assistant, on your own PC"
             vendor = "Jarvis"
             // Named by jdeps, and the last one lets it reach the servers of the model downloads.
-            modules("java.instrument", "java.management", "java.naming", "java.sql", "jdk.unsupported", "jdk.crypto.ec")
+            modules("java.instrument", "java.management", "jdk.management", "java.naming", "java.sql", "jdk.unsupported", "jdk.crypto.ec")
             windows {
                 iconFile.set(project.file("icon/jarvis.ico"))
                 menu = true

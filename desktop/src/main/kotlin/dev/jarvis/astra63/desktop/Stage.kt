@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import com.sun.management.HotSpotDiagnosticMXBean
 import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.things.Cloud
@@ -33,6 +34,7 @@ import dev.jarvis.astra63.look.figure.Theatre
 import dev.jarvis.astra63.look.figure.Wishes
 import java.io.File
 import java.io.IOException
+import java.lang.management.ManagementFactory
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.ArrayDeque
@@ -263,4 +265,19 @@ internal class Stage(private val draws: Boolean = true) : AutoCloseable {
     }
 }
 
-private fun loadFace() = System.load((library("face") ?: throw UnsatisfiedLinkError("What draws the characters is missing")).path)
+/** There are two of it, because processors from before about 2013 don't know every instruction that the faster one is made of. */
+private fun loadFace() {
+    val name = if (!onIntel || (hotspot("UseAVX")?.toIntOrNull() ?: 0) >= 2 && hotspot("UseFMA") == "true") "face" else "face_old"
+    if (name == "face_old" && hotspot("UseAVX") == "0") throw UnsatisfiedLinkError("This processor is too old to draw him")
+    Log.i("Start", "Drawing him with $name")
+    System.load((library(name) ?: throw UnsatisfiedLinkError("What draws him is missing")).path)
+}
+
+private val onIntel = System.getProperty("os.arch") in setOf("amd64", "x86_64")
+
+/** Java has looked at the processor already, and only uses what it has. */
+private fun hotspot(option: String): String? = try {
+    ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java)?.getVMOption(option)?.value
+} catch (_: IllegalArgumentException) {
+    null
+}
