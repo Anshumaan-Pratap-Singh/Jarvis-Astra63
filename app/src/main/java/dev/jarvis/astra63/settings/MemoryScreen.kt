@@ -53,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +87,7 @@ import dev.jarvis.astra63.look.News
 import dev.jarvis.astra63.look.Opening
 import dev.jarvis.astra63.look.Page
 import dev.jarvis.astra63.look.Persona
+import dev.jarvis.astra63.look.colour
 import dev.jarvis.astra63.look.Plate
 import dev.jarvis.astra63.look.Plates
 import dev.jarvis.astra63.look.Quiet
@@ -331,6 +331,8 @@ private fun Drawing(stage: MemoryStage, state: MemoryState, open: String?, only:
     val still = Look.still
     stage.picked = picked
     LaunchedEffect(stage, state.map) { state.map?.let(stage::load) }
+    val who = Look.who
+    LaunchedEffect(stage, who) { stage.dress(who) }
     LaunchedEffect(stage, open) { stage.open(open) }
     LaunchedEffect(stage, only) { stage.only(only) }
     LaunchedEffect(stage, still) { stage.still(still) }
@@ -453,12 +455,7 @@ private fun Tags(state: MemoryState, choose: (String) -> Unit) = Row(
 /** The colours of the dots, a little deeper where the ground is pale. */
 @Composable
 private fun Dot(kind: Kind) {
-    val colour = when (kind) {
-        Kind.Fact -> Color(0xFFE89C14)
-        Kind.Own -> Color(0xFF2FA394)
-        Kind.Reply -> Color(0xFFD9689F)
-    }
-    Spacer(Modifier.padding(end = 7.dp).size(9.dp).background(colour, CircleShape))
+    Spacer(Modifier.padding(end = 7.dp).size(9.dp).background(kind.colour(Look.who), CircleShape))
 }
 
 @Composable
