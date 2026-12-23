@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.core.chat
 
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.memory.mustKnow
 import dev.jarvis.astra63.core.memory.terms
 import dev.jarvis.astra63.core.notes.brief
 import kotlinx.coroutines.flow.takeWhile
@@ -40,7 +41,7 @@ suspend fun Brain.couldMatter(request: String, said: String): Boolean {
 /** Leaves out of [found] what shares no word with [request] and wouldn't help to answer it. What couldn't be judged within [limitMs] is left out too. */
 internal suspend fun <T> Brain.whatMatters(request: String, found: List<T>, limitMs: Long, text: (T) -> String): List<T> {
     val asked = terms(request).toSet()
-    val unsure = found.filter { one -> terms(text(one)).none { it in asked } }
+    val unsure = found.filter { one -> terms(text(one)).none { it in asked } && !mustKnow(request, text(one)) }
     if (unsure.isEmpty()) return found
     val kept = HashSet<T>()
     try {

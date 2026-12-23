@@ -53,7 +53,8 @@ internal class SearchExam(needles: List<Needle>, unanswerable: List<String>, siz
                     if (found.none { it.id == ids[needle.memory] }) missed += "${needle.question}  [${needle.memory}]  got ${found.map { it.text }}"
                 }
                 for (question in unanswerable) {
-                    val found = ask(store, question)
+                    // A diet or an allergy belongs with a question about what to cook. These questions are older than that rule.
+                    val found = ask(store, question).filterNot { mustKnow(question, it.text) }
                     if (found.isNotEmpty()) needless += "$question  got ${found.map { it.text }}"
                 }
                 averageTokens /= needles.size + unanswerable.size

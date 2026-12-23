@@ -191,6 +191,32 @@ internal fun mayBeOwn(request: String): Boolean {
         (aboutOwner.containsMatchIn(asked) || mine.containsMatchIn(asked))
 }
 
+private val food = pattern(
+    "\\b(?:eat|eating|cook|cooking|bake|baking|recipes?|meals?|dinner|lunch|breakfast|brunch|supper|tea time|snacks?|dish(?:es)?|food|menus?|restaurants?|caf[eé]s?|takeaways?|take-?away|starters?|desserts?|puddings?|" +
+        "drinks?|smoothies?|cakes?|sandwich(?:es)?|toasties?|curry|curries|pizzas?|soups?|salads?|ingredients?|groceries|shopping list|picnic|barbecue|bbq|hungry|order (?:here|in))\\b",
+)
+private val medicine = pattern("\\b(?:medicines?|medications?|tablets?|pills?|painkillers?|antibiotics?|ibuprofen|paracetamol|aspirin|penicillin|vaccines?|jabs?|prescriptions?|supplements?|vitamins?|antihistamines?|dose)\\b")
+private val choosing = pattern(
+    "^(?:suggest|recommend|give|find|plan|pick|choose|help|make|write|order)\\b|\\b(?:should|could|can|may|shall) (?:i|we)\\b|\\b(?:safe|ideas?|suggestions?|recommend\\w*|suggest)\\b|\\b(?:for me|for us)\\b|\\bwhat(?:'s| is) for\\b",
+)
+
+private val mustAvoid = pattern(
+    "\\b(?:allerg(?:y|ies|ic)|intoleran(?:t|ce)|coeliac|celiac|anaphyla\\w+|ulcers?|diabet(?:es|ic)|pregnant|(?:kidney|liver|heart) (?:disease|condition|failure)|blood thinners?|(?:makes?|made) me (?:ill|sick)|upsets? my stomach)\\b",
+)
+private val diet = pattern("\\b(?:vegetarian|vegan|pescatarian|teetotal|halal|kosher|gluten|dairy|(?:do not|don't|don’t|can't|can’t|cannot|never|gave up|given up|stopped) (?:eat(?:ing)?|drink(?:ing)?|have|having|meat|alcohol|sugar))\\b")
+
+/** Whether [said] must be known to answer [request] safely: what the owner can't or won't have, for anything about food or medicine. No search may miss it, and no model may wave it away. */
+internal fun mustKnow(request: String, said: String): Boolean = when {
+    choosesFood(request) -> mustAvoid.containsMatchIn(said) && !medicine.containsMatchIn(said) || diet.containsMatchIn(said)
+    medicine.containsMatchIn(request) -> mustAvoid.containsMatchIn(said)
+    else -> false
+}
+
+/** Whether [mustKnow] can be true of anything for [request]. */
+internal fun needsCare(request: String): Boolean = choosesFood(request) || medicine.containsMatchIn(request)
+
+private fun choosesFood(request: String) = food.containsMatchIn(request) && choosing.containsMatchIn(askingMe.replace(tidy(request), ""))
+
 private val whichThing = pattern("^(?:what(?:'s|s)?|which|where(?:'s|s)?|when(?:'s|s)?|who(?:'s|s)?|whose|how (?:far|much|many|often|long|old|tall|big|fast|heavy)|did i|do i|have i|had i|was i|were we|did we|have we)\\b")
 
 private val aboutAnyone = pattern("\\b(?:means?|called|bones?|muscles?|teeth|body|blood|organs?|brain|heart)\\b")

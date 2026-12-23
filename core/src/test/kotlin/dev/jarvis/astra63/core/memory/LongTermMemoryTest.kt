@@ -445,6 +445,18 @@ class LongTermMemoryTest {
     }
 
     @Test
+    fun whatTheOwnerCannotHaveComesWithFoodAndMedicine() = runBlocking {
+        for (text in listOf("I'm allergic to penicillin", "I'm vegetarian", "I'm allergic to walnuts", "I have a stomach ulcer", "My sofa is green")) store.command("Remember that $text")
+        for (asked in listOf("Suggest a quick dinner", "What should I cook tonight?", "Give me a recipe for two")) {
+            val found = store.recall(asked).map { it.text }
+            assertTrue("$asked $found", found.any { "vegetarian" in it } && found.any { "walnuts" in it } && found.none { "sofa" in it || "penicillin" in it })
+        }
+        val found = store.recall("Is it safe to take ibuprofen?").map { it.text }
+        assertTrue("$found", found.any { "ulcer" in it } && found.none { "vegetarian" in it })
+        for (asked in listOf("How tall is Everest?", "How long does pasta take to cook?")) assertTrue(asked, store.recall(asked).isEmpty())
+    }
+
+    @Test
     fun deletingAmongManyLeavesNothingInTheRawFile() = runBlocking {
         // Enough to split pages and index segments, where old copies could linger.
         for (text in SyntheticMemories(3).make(1500)) store.command("Remember that $text")

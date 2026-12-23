@@ -64,7 +64,8 @@ class LongTermMemory(
         val doubt = wide || (byWord.firstOrNull()?.score ?: 0.0) < SURE
         val byMeaning = if (doubt && (need != Need.NOTHING || mayBeOwn(request))) nearest(request, need == Need.PERSONAL || wide, most) else emptyList()
         val both = byWord.map { it.id }.filter { it in byMeaning }
-        val ids = (both + byWord.map { it.id } + byMeaning).distinct().take(most)
+        val careful = if (needsCare(request)) use { sql -> sql.read("SELECT id, text FROM memories WHERE rank < ${Rank.OTHER} ORDER BY rank, updated DESC") { it.text(0) to it.text(1) } }.filter { mustKnow(request, it.second) }.map { it.first }.take(MOST_CAREFUL) else emptyList()
+        val ids = (careful + both + byWord.map { it.id } + byMeaning).distinct().take(most)
         var used = 0
         return use { sql -> ids.mapNotNull { byId(sql, it) } }.takeWhile { memory ->
             used += estimateTokens(memory.text)
@@ -482,6 +483,9 @@ class LongTermMemory(
 
     private companion object {
         const val SELECT = "SELECT id, text, created, updated FROM memories"
+
+        /** What the owner can't have comes before anything else, and leaves room for one more. */
+        const val MOST_CAREFUL = 4
 
         /** Such as the owner's name and a short form of it. */
         const val MOST_NAMES = 3
