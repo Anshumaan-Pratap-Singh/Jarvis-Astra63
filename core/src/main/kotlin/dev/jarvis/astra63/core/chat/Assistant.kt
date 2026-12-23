@@ -4,12 +4,14 @@ import dev.jarvis.astra63.core.Actions
 import dev.jarvis.astra63.core.Knowledge
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.MemoryStore
+import dev.jarvis.astra63.core.Notes
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.knowledge.asReference
 import dev.jarvis.astra63.core.memory.toldToOwner
+import dev.jarvis.astra63.core.notes.noteCommand
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.core.visual.PictureReader
 import dev.jarvis.astra63.core.visual.Wish
@@ -105,6 +107,7 @@ class Assistant(
     private val memory: MemoryStore? = null,
     private val actions: Actions? = null,
     private val knowledge: Knowledge? = null,
+    private val notes: Notes? = null,
     private val today: () -> String,
     private val limits: Limits = Limits(),
     private val reader: (String?) -> PictureReader = ::pictureReader,
@@ -210,11 +213,25 @@ class Assistant(
         val request = guarded { agreedOrder(said, history.lastOrNull()?.reply, ZonedDateTime.now()) } ?: said
         memory?.let { store ->
             try {
-                within(limits.commandMs) { store.command(request) }?.let { return it }
+                within(limits.commandMs) { store.command(request) }?.let {
+                    ignoringFailure { within(limits.commandMs) { notes?.movedOn() } }
+                    return it
+                }
             } catch (failure: PartFailure) {
                 if (aboutMemory.containsMatchIn(request)) throw failure
             } catch (failure: TimeoutException) {
                 if (aboutMemory.containsMatchIn(request)) throw failure
+            }
+        }
+        notes?.let { kept ->
+            fun asked() = guarded { noteCommand(request, loose = true) } != null
+            try {
+                val last = history.lastOrNull()
+                within(limits.commandMs) { kept.command(request, last?.request, last?.reply) }?.let { return it }
+            } catch (failure: PartFailure) {
+                if (asked()) throw failure
+            } catch (failure: TimeoutException) {
+                if (asked()) throw failure
             }
         }
         actions?.let { phone -> within(limits.commandMs) { phone.handle(request) }?.let { return it } }

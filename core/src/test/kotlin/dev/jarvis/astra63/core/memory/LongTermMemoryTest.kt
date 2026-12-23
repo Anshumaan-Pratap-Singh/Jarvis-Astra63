@@ -250,7 +250,7 @@ class LongTermMemoryTest {
             assertTrue(store.command("No") is Outcome.Cancelled)
             assertEquals(2, texts().size)
             store.command(words)
-            assertEquals(Outcome.Succeeded("I’ve forgotten everything you told me, and cleared the chat."), store.command("Yes please"))
+            assertEquals(Outcome.Succeeded("I’ve deleted every memory and cleared the chat. Any notes you saved are still in your notes."), store.command("Yes please"))
             assertTrue(texts().isEmpty())
         }
     }

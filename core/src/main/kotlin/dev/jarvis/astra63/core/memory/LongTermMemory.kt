@@ -371,7 +371,7 @@ class LongTermMemory(
             Choice.None -> Outcome.Cancelled("OK, I’ve kept everything.")
             is Choice.At, Choice.All -> {
                 eraseAll(sql)
-                Outcome.Succeeded("I’ve forgotten everything you told me, and cleared the chat.")
+                Outcome.Succeeded("I’ve deleted every memory and cleared the chat. Any notes you saved are still in your notes.")
             }
             null -> null
         }
@@ -476,7 +476,7 @@ private fun listed(items: List<String>) = when (items.size) {
     else -> items.dropLast(1).joinToString("; ") + "; and " + items.last()
 }
 
-private fun json(text: String) = buildString {
+internal fun json(text: String) = buildString {
     append('"')
     for (letter in text) when {
         letter == '"' || letter == '\\' -> append('\\').append(letter)
