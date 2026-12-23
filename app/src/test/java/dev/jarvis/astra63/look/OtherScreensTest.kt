@@ -155,11 +155,11 @@ class OtherScreensTest : LookTest() {
         compose.onNodeWithContentDescription("I don’t listen for my name.").performClick()
         for (i in 1..5) save("sentence-$i", 80)
         save("sentence-6", 700)
-        compose.onNodeWithText("Listen for my name (6 MB)", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Listen for my name (6\u00A0MB)").assertIsDisplayed()
         compose.onNodeWithText("Back").performClick()
         for (i in 1..3) save("sentence-back-$i", 80)
         save("sentence-back-4", 600)
-        compose.onNodeWithText("Listen for my name (6 MB)", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Listen for my name (6\u00A0MB)").assertDoesNotExist()
     }
 
     /** The word that is touched in the menu goes along and becomes the name of the place. */

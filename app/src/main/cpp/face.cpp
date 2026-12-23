@@ -187,6 +187,8 @@ struct Program { const Made* made; Uniforms uniforms; };
 struct Layer {
   const Made* made; Uniforms uniforms; int layout, first, count; bool tests, writes; int parts = 0;
   std::vector<Sorted<Spot>> spots; std::vector<Sorted<Piece>> pieces; std::vector<Line> lines; std::function<void(Canvas&)> paint;
+  /** Sets [paint]. On Windows a function that keeps eight numbers at once would crash. */
+  template <class What> void paints(What what) { static_assert(alignof(What) <= 16); paint = std::move(what); }
 };
 
 /** Works out some dots, eight at a time, and keeps those that can be seen. */
@@ -421,7 +423,7 @@ class Face {
     const Uniforms& U = layer.uniforms; float want[21]; int n = 0; for (int d : {U_near, U_mid, U_late, U_far, U_glow}) for (int k = 0; k < 3; k++) want[n++] = U.u[d][k]; for (int k = 0; k < 4; k++) want[n++] = U.u[U_amid][k] * (k < 3 ? .004f : 1.f); want[n++] = U.u[U_room][0]; want[n++] = U.u[U_room][1];
     const int line = (wide + LANES - 1) / LANES * LANES; bool same = sky.size() == (size_t)line * high; for (int i = 0; i < n; i++) same = same && std::fabs(want[i] - skyNow[i]) < .0009f;
     if (!same) { sky.resize((size_t)line * high); memcpy(skyNow, want, sizeof want); }
-    layer.paint = [this, same, line, &U](Canvas& to) {
+    layer.paints([this, same, line, &U](Canvas& to) {
       const vec3 near = u3(near), mid = u3(mid), late = u3(late), far_ = u3(far), glow = u3(glow); const float *amid = U.u[U_amid], each = 1.f / amid[2], right = U.u[U_room][0] / wide * each, down = U.u[U_room][1] / high * each, round = amid[3];
       auto soft = [](F x, F y) { return exp((x * x + y * y) * -.85f); };
       for (int y = to.top; y < to.end; y++) {
@@ -436,12 +438,12 @@ class Face {
         }
         memcpy(&to.colours[to.at(y)], row, wide * 4);
       }
-    };
+    });
   }
 
   /** Where the look through a point of the screen meets the plane that he stands in, which gives a shadow its shape. */
   void shadow(Layer& layer) {
-    layer.paint = [](Canvas&) {}; const Uniforms& U = layer.uniforms; const float* m = U.view; const float ex = 1.f / U.lens[0], ey = 1.f / U.lens[5];
+    layer.paints([](Canvas&) {}); const Uniforms& U = layer.uniforms; const float* m = U.view; const float ex = 1.f / U.lens[0], ey = 1.f / U.lens[5];
     const float a[9] = {m[0], m[1], m[2], m[4], m[5], m[6], m[12], m[13], m[14]}; std::array<float, 9> b; // Columns: across, up, middle.
     float c0 = a[4] * a[8] - a[7] * a[5], c1 = a[7] * a[2] - a[1] * a[8], c2 = a[1] * a[5] - a[4] * a[2], det = a[0] * c0 + a[3] * c1 + a[6] * c2; if (std::fabs(det) < 1e-12f) return;
     b[0] = c0 / det; b[1] = c1 / det; b[2] = c2 / det; b[3] = (a[6] * a[5] - a[3] * a[8]) / det; b[4] = (a[0] * a[8] - a[6] * a[2]) / det; b[5] = (a[3] * a[2] - a[0] * a[5]) / det;
@@ -450,7 +452,7 @@ class Face {
     int x0 = std::max(0, (int)(((mx - size) * U.lens[0] * .5f + .5f) * wide)), x1 = std::min(wide, (int)(((mx + size) * U.lens[0] * .5f + .5f) * wide) + 1), y0 = std::max(0, (int)((.5f - (my + size) * U.lens[5] * .5f) * high)), y1 = std::min(high, (int)((.5f - (my - size) * U.lens[5] * .5f) * high) + 1);
     if (x1 <= x0) return;
     // It is so soft that it is only worked out for every sixteenth point of a row. Nothing has been drawn before it that could hide it.
-    layer.paint = [=, this, &U](Canvas& to) {
+    layer.paints([=, this, &U](Canvas& to) {
       const F open = u1(open); const int APART = 16, many = (x1 - x0 + APART - 1) / APART + 1; const Bits colour = packed(rgb(.12f, .07f, .10f)); const float *m = U.view, dark = .46f * (1.f - U.u[U_clearer][0]); thread_local std::vector<float> covers; if ((int)covers.size() < many + LANES) covers.resize(many + LANES);
       for (int y = std::max(y0, to.top); y < std::min(y1, to.end); y++) {
         uint32_t* row = &to.colours[to.at(y)]; float up = 1.f - (y + .5f) / high * 2.f, ry = up * ey;
@@ -463,21 +465,23 @@ class Face {
           Bits cover = __builtin_convertvector(from + each * (COUNT + (float)(x - x0 - i * APART)) + .5f, Bits) & (Bits)(__builtin_convertvector(COUNT, I) < x1 - x), under; memcpy(&under, row + x, 32); under = blend(under, colour, cover); memcpy(row + x, &under, 32);
         }
       }
-    };
+    });
   }
 
   // ---- Iris ----
 
   /** The lens is a part of a flattened ball, so the look through each point is followed to where it meets the ball. */
   void lens(Layer& layer) {
-    layer.paint = [](Canvas&) {}; const Uniforms& U = layer.uniforms; const float* m = U.view; std::array<float, 9> i; float det;
+    layer.paints([](Canvas&) {}); const Uniforms& U = layer.uniforms; const float* m = U.view; std::array<float, 9> i; float det;
     { const float a = m[0], b = m[1], c = m[2], d = m[4], e = m[5], f = m[6], g = m[8], h = m[9], k = m[10]; det = a * (e * k - f * h) - d * (b * k - c * h) + g * (b * f - c * e); if (std::fabs(det) < 1e-15f) return;
       i[0] = (e * k - f * h) / det; i[1] = (c * h - b * k) / det; i[2] = (b * f - c * e) / det; i[3] = (f * g - d * k) / det; i[4] = (a * k - c * g) / det; i[5] = (c * d - a * f) / det; i[6] = (d * h - e * g) / det; i[7] = (b * g - a * h) / det; i[8] = (a * e - b * d) / det; }
-    vec3 o = {(F)-(i[0] * m[12] + i[3] * m[13] + i[6] * m[14]), (F)-(i[1] * m[12] + i[4] * m[13] + i[7] * m[14]), (F)-(i[2] * m[12] + i[5] * m[13] + i[8] * m[14])};
+    // Plain numbers, because what a std::function keeps isn't lined up for eight at once on Windows.
+    const std::array<float, 3> eye = {-(i[0] * m[12] + i[3] * m[13] + i[6] * m[14]), -(i[1] * m[12] + i[4] * m[13] + i[7] * m[14]), -(i[2] * m[12] + i[5] * m[13] + i[8] * m[14])};
     float size = 0; for (int c = 0; c < 3; c++) size = std::fmax(size, std::sqrt(m[c * 4] * m[c * 4] + m[c * 4 + 1] * m[c * 4 + 1] + m[c * 4 + 2] * m[c * 4 + 2])); size = size * 1.1f / -m[14]; float mx = m[12] / -m[14], my = m[13] / -m[14];
     int x0 = std::max(0, (int)(((mx - size) * U.lens[0] * .5f + .5f) * wide)), x1 = std::min(wide, (int)(((mx + size) * U.lens[0] * .5f + .5f) * wide) + 1), y0 = std::max(0, (int)((.5f - (my + size) * U.lens[5] * .5f) * high)), y1 = std::min(high, (int)((.5f - (my - size) * U.lens[5] * .5f) * high) + 1);
     if (x1 <= x0) return;
-    layer.paint = [=, this, &U](Canvas& to) {
+    layer.paints([=, this, &U](Canvas& to) {
+      const vec3 o = {(F)eye[0], (F)eye[1], (F)eye[2]};
       const float* n = U.normal; vec3 tint = u3(tint), behind = u3(behind); F amount = u1(amount), level = u1(level), t = u1(t), bright = 1.f + u1(brighter), clear = u1(clearer); vec4 w = u4(w);
       auto pane = [](vec2 q, float cx, float cy, float sx, float sy) { return 1.f - smoothstep(-.03f, .035f, max(abs(q.x - cx) - sx, abs(q.y - cy) - sy)); };
       for (int y = std::max(y0, to.top); y < std::min(y1, to.end); y++) {
@@ -494,7 +498,7 @@ class Face {
           F depth = (z * U.lens[10] + U.lens[14]) / -z, was = load(deep + x); in &= was >= depth; store(deep + x, pick(in, depth, was)); Bits under, colour = packed(c); memcpy(&under, row + x, 32); under = (colour & (Bits)in) | (under & ~(Bits)in); memcpy(row + x, &under, 32);
         }
       }
-    };
+    });
   }
 
   static const int STEPS = 6, HAIRS = 256, TURNS = 4;

@@ -340,7 +340,7 @@ private fun PhonePlace(phones: Phones, state: PhonesState, copy: (String) -> Uni
     val code = lastOf(state.code)
     Opening(state.code != null) {
         ReadingPlate {
-            Heading("Scan this with Jarvis on your phone", style = MaterialTheme.typography.titleLarge)
+            Heading("Show this to Jarvis on your phone", style = MaterialTheme.typography.titleLarge)
             Quiet("There, open Settings and choose “Your PC”. The code is good for ten minutes and for one phone.")
             Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) { if (code != null) Qr(code, Look.palette.ground, Modifier.widthIn(max = 340.dp)) }
             Plates {

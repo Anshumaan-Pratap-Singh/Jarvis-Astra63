@@ -1,6 +1,5 @@
 package dev.jarvis.astra63.settings
 
-import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -8,11 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.google.android.gms.common.api.CommonStatusCodes
-import com.google.android.gms.common.api.ApiException
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import dev.jarvis.astra63.core.link.Pc
 import dev.jarvis.astra63.look.Plate
 import dev.jarvis.astra63.look.Said
@@ -20,22 +14,10 @@ import dev.jarvis.astra63.look.Stuff
 import dev.jarvis.astra63.look.WritingPlate
 
 /** What the owner can do about the PC. */
-internal class PcCalls(val scan: () -> Unit = {}, val pair: (code: String) -> Unit = {}, val look: () -> Unit = {})
+internal class PcCalls(val photograph: () -> Unit = {}, val pair: (code: String) -> Unit = {}, val look: () -> Unit = {})
 
-/** Google's own scanner reads the code, so Jarvis needs no camera permission and never sees the picture. */
-internal fun pcCalls(context: Context, settings: SettingsViewModel) = PcCalls(
-    scan = {
-        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
-        GmsBarcodeScanning.getClient(context, options).startScan()
-            .addOnSuccessListener { code -> code.rawValue?.let(settings::pairPc) }
-            .addOnFailureListener { failure ->
-                if ((failure as? ApiException)?.statusCode != CommonStatusCodes.CANCELED) {
-                    settings.tell("Google’s scanner isn’t ready on this phone. Try again in a minute, or paste the code instead.")
-                }
-            }
-    },
-    pair = settings::pairPc, look = settings::lookForPc,
-)
+/** The phone's own camera app takes a photo of the code, so Jarvis needs no camera permission and nobody else's scanner. */
+internal fun pcCalls(settings: SettingsViewModel, photograph: () -> Unit) = PcCalls(photograph, settings::pairPc, settings::lookForPc)
 
 internal fun Pc.says(): Said = when (this) {
     Pc.None -> Said("I ", "only think on this phone", ".")
@@ -58,7 +40,7 @@ internal fun YourPc(pc: Pc, busy: Boolean, calls: PcCalls, forget: () -> Unit) {
     var typing by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     Why("With Jarvis on your PC too, I can think with its larger language model, from anywhere. There, open “Your phone” and show the code.")
-    Plate("Scan the code", calls.scan, Modifier.fillMaxWidth(), Stuff.Solid, !busy)
+    Plate("Take a photo of the code", calls.photograph, Modifier.fillMaxWidth(), Stuff.Solid, !busy)
     if (typing) {
         WritingPlate(code, { code = it }, "The code from your PC", singleLine = true)
         Plate("Connect", { calls.pair(code); code = "" }, Modifier.fillMaxWidth(), Stuff.Live, code.isNotBlank() && !busy)

@@ -6,12 +6,13 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.BuildConfig
 import dev.jarvis.astra63.Falls
 import dev.jarvis.astra63.JarvisApp
 import dev.jarvis.astra63.Parts
+import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.chat.ChatViewModel
+import dev.jarvis.astra63.chat.forgetCameraFile
 import dev.jarvis.astra63.core.DownloadFailure
 import dev.jarvis.astra63.core.DownloadProgress
 import dev.jarvis.astra63.core.PartFailure
@@ -38,6 +39,7 @@ import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.look.Pace
 import dev.jarvis.astra63.look.Persona
+import dev.jarvis.astra63.pc.codeInPhoto
 import dev.jarvis.astra63.speaking.OwnTalker
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -235,6 +237,14 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pairPc(code: String) = work("Connecting to your PC…") {
+        withContext(Dispatchers.IO) { parts.pc.side.pair(code) }
+        "Connected. I think with your PC now, whenever it’s there."
+    }
+
+    /** Connects with the code in the photo that the owner has just taken, which is deleted at once. */
+    fun pairPc() = work("Looking for the code…") {
+        val code = withContext(Dispatchers.IO) { try { codeInPhoto(getApplication()) } finally { forgetCameraFile(getApplication()) } }
+        current.update { it.copy(message = "Connecting to your PC…") }
         withContext(Dispatchers.IO) { parts.pc.side.pair(code) }
         "Connected. I think with your PC now, whenever it’s there."
     }

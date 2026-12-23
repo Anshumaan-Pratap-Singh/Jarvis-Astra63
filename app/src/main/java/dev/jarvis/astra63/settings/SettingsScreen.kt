@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.settings
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -45,8 +46,10 @@ import dev.jarvis.astra63.actions.SetupNeed
 import dev.jarvis.astra63.actions.XiaomiStep
 import dev.jarvis.astra63.actions.opens
 import dev.jarvis.astra63.chat.ChatState
+import dev.jarvis.astra63.chat.cameraFile
 import dev.jarvis.astra63.chat.key
 import dev.jarvis.astra63.chat.now
+import dev.jarvis.astra63.core.backup.Snapshot
 import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Learned
@@ -63,7 +66,6 @@ import dev.jarvis.astra63.look.Opening
 import dev.jarvis.astra63.look.Page
 import dev.jarvis.astra63.look.Plate
 import dev.jarvis.astra63.look.ProgressPlate
-import dev.jarvis.astra63.core.backup.Snapshot
 import dev.jarvis.astra63.look.ReadingPlate
 import dev.jarvis.astra63.look.Sentence
 import dev.jarvis.astra63.look.asWords
@@ -199,7 +201,16 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
     val google = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { settings.signedIn(it.data) }
     val mail = remember { mailCalls(context, settings) { google.launch(IntentSenderRequest.Builder(it.intentSender).build()) } }
     val sharing = remember { sharingCalls(context, settings) }
-    val pc = remember { pcCalls(context, settings) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) settings.pairPc() }
+    val pc = remember {
+        pcCalls(settings) {
+            try {
+                camera.launch(cameraFile(context))
+            } catch (_: ActivityNotFoundException) {
+                settings.tell("This phone has no camera app that I can use. Paste the code instead.")
+            }
+        }
+    }
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
         settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing,
