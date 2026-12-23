@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.chat
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.JarvisApp
@@ -11,6 +12,7 @@ import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.actions.Alert
+import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Progress
 import dev.jarvis.astra63.core.visual.Picture
@@ -19,6 +21,7 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -45,6 +48,12 @@ internal data class ChatState(
     val slow: Boolean = false,
     /** Reading Wikipedia or the web for an answer. */
     val searching: Boolean = false,
+    /** Which part of a long file Jarvis is reading, and of how many. */
+    val reading: Pair<Int, Int>? = null,
+    /** What the owner has given Jarvis to look at. */
+    val attached: Attached? = null,
+    /** A file is being opened. */
+    val attaching: Boolean = false,
     /** Thinking or speaking. */
     val busy: Boolean = false,
     val speaks: Boolean = true,
@@ -176,14 +185,18 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val model = current.value.chosen?.name
                 // Brahma's four mouths speak together when he is asked to, and in a hymn.
                 parts.voice.together = { Persona.saved(settings) == Persona.Brahma && allFourSpeak(request, lips.text) }
+                val attached = current.value.attached
+                // The next request may be about something else.
+                (attached as? Attached.Paper)?.let { paper -> current.update { it.copy(attached = paper.copy(fresh = false)) } }
                 val showing = parts.history.entries.value.lastOrNull()?.picture
-                val outcome = parts.assistant.answer(id, request, exchanges(), current.value.speaks, showing) { progress ->
+                val outcome = parts.assistant.answer(id, request, exchanges(), current.value.speaks, showing, attached) { progress ->
                     when (progress) {
                         Progress.Slow -> current.update { it.copy(slow = true) }
                         is Progress.Searching -> current.update { it.copy(searching = progress.now) }
+                        is Progress.Reading -> current.update { it.copy(reading = progress.part to progress.of, slow = false) }
                         is Progress.Partial -> {
                             lips.say(progress.text)
-                            current.update { it.copy(partial = progress.text, slow = false, searching = false) }
+                            current.update { it.copy(partial = progress.text, slow = false, searching = false, reading = null) }
                         }
                         is Progress.Drawing -> current.update { it.copy(picture = progress.picture, slow = false) }
                         is Progress.Spoken -> {
@@ -208,7 +221,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 if (outcome !is Outcome.Answered || outcome.picture != null) viewModelScope.launch { readAhead() }
             } finally {
                 lips.rest()
-                current.update { it.copy(request = null, partial = "", picture = null, slow = false, searching = false, busy = false, spoken = null) }
+                current.update { it.copy(request = null, partial = "", picture = null, slow = false, searching = false, reading = null, busy = false, spoken = null) }
             }
         }
     }
@@ -289,6 +302,35 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         current.update { it.copy(microphone = on, notice = null) }
     }
 
+    /** Opens a photo or file for the next request. It is never saved. */
+    fun attach(uri: Uri) {
+        if (current.value.attaching) return
+        current.update { it.copy(attaching = true, notice = null) }
+        viewModelScope.launch {
+            try {
+                val attached = withContext(Dispatchers.IO) { readAttached(getApplication(), uri) }
+                val chosen = current.value.chosen
+                val blind = attached is Attached.Photo && chosen != null && !chosen.sees
+                val eyes = current.value.installed.filter { it.sees }.ifEmpty { JarvisModels.filter { it.sees } }
+                current.update {
+                    it.copy(attached = attached, notice = if (blind) "${chosen?.name} can’t look at photos. Tap its name below and choose ${eyes.joinToString(" or ") { model -> model.name }}." else null)
+                }
+            } catch (failure: PartFailure) {
+                current.update { it.copy(notice = failure.message) }
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { forgetCameraFile(getApplication()) }
+                current.update { it.copy(attaching = false) }
+            }
+        }
+    }
+
+    /** Words shared from another app. */
+    fun attach(text: String) = current.update { it.copy(attached = Attached.Paper("Shared text", text.take(100_000)), notice = null) }
+
+    fun detach() = current.update { it.copy(attached = null) }
+
+    fun tell(notice: String) = current.update { it.copy(notice = notice) }
+
     fun stop() = parts.assistant.stop()
 
     fun dismissMissed() {
@@ -319,7 +361,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (current.value.busy) return
         viewModelScope.launch {
             withContext(Dispatchers.IO) { parts.history.clear() }
-            current.update { it.copy(notice = null, outcome = null, rings = null) }
+            current.update { it.copy(attached = null, notice = null, outcome = null, rings = null) }
             readAhead()
         }
     }

@@ -91,11 +91,11 @@ internal fun ChatState.now(fresh: Boolean): Now {
         busy && request != null -> Now(
             mood = when {
                 partial.isEmpty() && loading != null -> Mood.Loading
-                searching -> Mood.Searching
+                searching || reading != null -> Mood.Searching
                 (spoken ?: 0) > 0 -> Mood.Speaking
                 else -> Mood.Thinking
             },
-            words = partial.ifEmpty { if (loading != null) "Loading $loading…" else if (searching) "Looking it up…" else if (this.slow) "Still thinking…" else "Thinking…" },
+            words = partial.ifEmpty { if (loading != null) "Loading $loading…" else if (searching) "Looking it up…" else if (reading != null) "Reading part ${reading.first} of ${reading.second}…" else if (this.slow) "Still thinking…" else "Thinking…" },
             main = button, caption = request, more = notice, spoken = spoken.takeIf { partial.isNotEmpty() },
             status = "Not listening while I reply".takeIf { microphone && canHear }, live = true, writing = partial.isNotEmpty(),
         )

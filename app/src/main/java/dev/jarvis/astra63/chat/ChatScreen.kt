@@ -1,9 +1,11 @@
 package dev.jarvis.astra63.chat
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -98,6 +100,7 @@ import dev.jarvis.astra63.look.SwitchRow
 import dev.jarvis.astra63.look.WritingLine
 import dev.jarvis.astra63.look.gives
 import dev.jarvis.astra63.look.sky
+import dev.jarvis.astra63.opening.Opening
 import dev.jarvis.astra63.visual.Readout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -119,10 +122,14 @@ internal class ChatCalls(
     val openMemories: () -> Unit = {},
     val openSettings: () -> Unit = {},
     val become: (Persona) -> Unit = {},
+    val attachPhoto: () -> Unit = {},
+    val takePhoto: () -> Unit = {},
+    val attachFile: () -> Unit = {},
+    val detach: () -> Unit = {},
 )
 
 /** What lies over the main screen. */
-internal enum class Over { Models, Menu, Clear }
+internal enum class Over { Models, Menu, Clear, Attach }
 
 /** Connects the main screen to the phone. */
 @Composable
@@ -134,11 +141,21 @@ internal fun ChatRoute(
     openModels: () -> Unit,
     openMemories: () -> Unit,
     openSettings: () -> Unit,
+    wanted: Opening? = null,
+    done: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         // If it was refused, listening fails and says what to allow.
         chat.setMicrophone(true)
+    }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) chat.attach(it) }
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) chat.attach(it) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) chat.attach(cameraFile(context)) }
+    fun launching(open: () -> Unit) = try {
+        open()
+    } catch (_: ActivityNotFoundException) {
+        chat.tell("This phone has no app for that.")
     }
     val calls = ChatCalls(
         send = chat::send, stop = chat::stop,
@@ -153,7 +170,13 @@ internal fun ChatRoute(
         choose = chat::choose, tryAgain = { state.chosen?.let(chat::choose) }, setSpeaks = chat::setSpeaks, clear = chat::clear,
         stopAlerts = chat::stopAlerts, snoozeAlerts = chat::snoozeAlerts, dismissMissed = chat::dismissMissed,
         openModels = openModels, openMemories = openMemories, openSettings = openSettings, become = become,
+        attachPhoto = { launching { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
+        takePhoto = { launching { camera.launch(cameraFile(context)) } },
+        attachFile = { launching { files.launch(FILE_TYPES) } },
+        detach = chat::detach,
     )
+    // Until the chat is open, nobody knows whether Jarvis can hear.
+    LaunchedEffect(wanted, state.visible) { if (wanted == Opening.Talk && state.visible) { calls.talk(); done() } }
     // Touching him is the same as pressing the button.
     stage?.tapped = {
         when (state.now(false).main) {
@@ -175,7 +198,7 @@ internal fun ChatRoute(
         state.outcome != null -> last?.let(pictureOf)
         else -> null
     }
-    ChatScreen(state, calls, stage, newest, pictureOf)
+    ChatScreen(state, calls, stage, newest, pictureOf, typeNow = wanted == Opening.Type, typeStarted = done)
 }
 
 /**
@@ -194,11 +217,20 @@ internal fun ChatScreen(
     pictureOf: (ChatEntry) -> Picture? = { null },
     opensWith: Over? = null,
     opensTyping: Boolean = false,
+    typeNow: Boolean = false,
+    typeStarted: () -> Unit = {},
 ) {
     val who = Look.who
     var over by rememberSaveable { mutableStateOf(opensWith) }
     var typing by rememberSaveable { mutableStateOf(opensTyping) }
     var draft by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(typeNow) {
+        if (typeNow) {
+            over = null
+            typing = true
+            typeStarted()
+        }
+    }
 
     // How a request ended stays on the screen for a while. Then he goes back to what he was doing.
     var fresh by remember {
@@ -254,7 +286,7 @@ internal fun ChatScreen(
                 val controls: @Composable () -> Unit = {
                     Controls(
                         now, state, calls, who, shown != null, { closed = true },
-                        typing, { typing = it }, draft, { draft = it }, { over = Over.Models },
+                        typing, { typing = it }, draft, { draft = it }, { over = Over.Models }, { over = Over.Attach },
                     )
                 }
                 if (maxWidth > maxHeight * 1.2f && maxHeight < 520.dp) {
@@ -295,6 +327,12 @@ internal fun ChatScreen(
             }
             Divide(Modifier.padding(vertical = 6.dp))
             SheetRow("Download or test models", { over = null; calls.openModels() })
+        }
+        Sheet(over == Over.Attach, "Add a photo or file", { over = null }) {
+            SheetRow("Take a photo", { over = null; calls.takePhoto() })
+            SheetRow("Choose a photo", { over = null; calls.attachPhoto() })
+            SheetRow("Choose a file", { over = null; calls.attachFile() }, "PDF, text or Markdown")
+            Quiet("It stays on this phone and isn’t saved.", Modifier.padding(top = 8.dp))
         }
         val scope = rememberCoroutineScope()
         Sheet(over == Over.Menu, "Menu", { over = null }) {
@@ -379,6 +417,7 @@ private fun Controls(
     draft: String,
     setDraft: (String) -> Unit,
     chooseModel: () -> Unit,
+    attach: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
         // Always there, so that nothing shifts when the words come and go.
@@ -388,6 +427,8 @@ private fun Controls(
                 if (now.status != null) Quiet(now.status, style = MaterialTheme.typography.bodySmall)
             }
         }
+        val held = state.attached?.name
+        if (held != null || state.attaching) Held(held, calls.detach)
         AnimatedContent(
             typing, contentAlignment = Alignment.BottomCenter, label = "controls",
             transitionSpec = {
@@ -398,14 +439,14 @@ private fun Controls(
                 }
             },
         ) { composing ->
-            if (composing) Composer(state, calls, draft, setDraft) { setTyping(false) }
-            else Buttons(now, calls, who, hasPicture, closePicture) { setTyping(true) }
+            if (composing) Composer(state, calls, draft, setDraft, attach) { setTyping(false) }
+            else Buttons(now, calls, who, hasPicture, closePicture, attach) { setTyping(true) }
         }
     }
 }
 
 @Composable
-private fun Buttons(now: Now, calls: ChatCalls, who: Persona, hasPicture: Boolean, closePicture: () -> Unit, type: () -> Unit) {
+private fun Buttons(now: Now, calls: ChatCalls, who: Persona, hasPicture: Boolean, closePicture: () -> Unit, attach: () -> Unit, type: () -> Unit) {
     val feel = LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         when (now.main) {
@@ -413,6 +454,7 @@ private fun Buttons(now: Now, calls: ChatCalls, who: Persona, hasPicture: Boolea
             Main.StopAlert -> Pill("Snooze", calls.snoozeAlerts, Modifier.heightIn(min = 64.dp), filled = false)
             else -> {
                 if (hasPicture) RoundButton(Glyph.Close, "Close the picture", closePicture)
+                else RoundButton(Glyph.Add, "Add a photo or file", attach, size = 48.dp, look = RoundLook.Bare)
                 AskField("Ask ${who.name}", Modifier.weight(1f), type)
             }
         }
@@ -438,6 +480,18 @@ private fun Buttons(now: Now, calls: ChatCalls, who: Persona, hasPicture: Boolea
     }
 }
 
+/** The photo or file that Jarvis has, with a way to take it back. Without a [name], it is still being opened. */
+@Composable
+private fun Held(name: String?, detach: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp).background(Look.line.copy(alpha = 0.10f), RoundedCornerShape(24.dp)).heightIn(min = 48.dp).padding(start = 20.dp),
+        Arrangement.SpaceBetween, Alignment.CenterVertically,
+    ) {
+        Text(name ?: "Opening…", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        if (name != null) RoundButton(Glyph.Close, "Remove $name", detach, size = 48.dp, look = RoundLook.Bare)
+    }
+}
+
 /** Looks like the place to write, and opens it. */
 @Composable
 private fun AskField(hint: String, modifier: Modifier, type: () -> Unit) {
@@ -451,7 +505,7 @@ private fun AskField(hint: String, modifier: Modifier, type: () -> Unit) {
 }
 
 @Composable
-private fun Composer(state: ChatState, calls: ChatCalls, draft: String, setDraft: (String) -> Unit, close: () -> Unit) {
+private fun Composer(state: ChatState, calls: ChatCalls, draft: String, setDraft: (String) -> Unit, attach: () -> Unit, close: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val ready = draft.isNotBlank() && !state.busy && state.chosen != null
@@ -462,6 +516,7 @@ private fun Composer(state: ChatState, calls: ChatCalls, draft: String, setDraft
         close()
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
+        RoundButton(Glyph.Add, "Add a photo or file", attach, Modifier.padding(vertical = 8.dp), size = 48.dp, look = RoundLook.Bare)
         WritingLine(
             draft, setDraft, "Message", Modifier.weight(1f), showLabel = false, hint = "Ask me anything", focus = focus,
             keyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),

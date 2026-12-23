@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.core.memory
 
+import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,25 @@ class LongTermMemoryTest {
         store.close()
         File(file.parentFile, file.name).delete()
         Unit
+    }
+
+    @Test
+    fun restoresABackupWithoutLosingAnythingNewer() = runBlocking {
+        learnAll("My sister is called Priya", "I live in Leeds")
+        val saved = store.search("", 1000)
+        store.deleteAll()
+        clock.now = clock.now.plusSeconds(60)
+        learnAll("I live in York")
+        assertEquals(1, store.restore(saved + Memory("x", "My PIN is 4921", 0, 0)))
+        assertEquals(2, texts().size)
+        assertTrue(texts().any { "York" in it } && texts().none { "Leeds" in it || "PIN" in it })
+        assertEquals(saved.first { "Priya" in it.text }, store.search("sister").single())
+        assertEquals(0, store.restore(saved))
+        // A restored fact gives way to a newer one like any other.
+        store.delete(store.search("York").single().id)
+        assertEquals(1, store.restore(saved))
+        learnAll("I live in Bath")
+        assertTrue(texts().none { "Leeds" in it })
     }
 
     @Test

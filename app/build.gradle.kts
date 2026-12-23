@@ -70,6 +70,7 @@ dependencies {
     implementation("com.github.luben:zstd-jni:1.5.7-8@aar")
     implementation("com.k2fsa.sherpa.onnx:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
     implementation("com.google.ai.edge.litertlm:litertlm-android:$liteRtLmVersion")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation(platform("androidx.compose:compose-bom:2025.10.01"))

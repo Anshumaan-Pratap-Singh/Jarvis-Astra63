@@ -1,7 +1,9 @@
 package dev.jarvis.astra63
 
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -28,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.jarvis.astra63.chat.ChatRoute
 import dev.jarvis.astra63.chat.ChatViewModel
@@ -43,6 +47,8 @@ import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.look.JarvisTheme
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Persona
+import dev.jarvis.astra63.opening.JarvisWidget
+import dev.jarvis.astra63.opening.Opening
 import dev.jarvis.astra63.settings.MemoryRoute
 import dev.jarvis.astra63.settings.MemoryViewModel
 import dev.jarvis.astra63.settings.ModelCalls
@@ -64,10 +70,39 @@ class MainActivity : ComponentActivity() {
     /** He is drawn by a page of his own, which stays while the owner visits other screens. */
     private val stage by lazy { FaceStage(this, chat::loudness, chat.lips) }
 
+    /** What the owner wanted when he opened Jarvis, until the main screen has done it. */
+    private var wanted by mutableStateOf<Opening?>(null)
+
+    /** Goes back to the main screen, whatever was open. */
+    private var home by mutableIntStateOf(0)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        take(intent)
+    }
+
+    private fun take(intent: Intent) {
+        // Opened again from the list of recent apps, which repeats the last request.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent.action == Intent.ACTION_SEND) {
+            val file = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (file != null) chat.attach(file) else if (!text.isNullOrBlank()) chat.attach(text)
+            wanted = Opening.Type
+            home++
+        }
+        Opening.from(intent)?.let {
+            wanted = it
+            home++
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val saved = (application as JarvisApp).parts.settings
         dress(Persona.saved(saved))
+        if (savedInstanceState == null) take(intent)
         FrameCount.watch(window) { chat.state.value.busy }
         setContent {
             var who by remember { mutableStateOf(Persona.saved(saved)) }
@@ -77,6 +112,7 @@ class MainActivity : ComponentActivity() {
             // Where the owner came through, with the screen that is showing last.
             var path by rememberSaveable { mutableStateOf(listOf(Screen.Chat)) }
             val screen = path.last()
+            LaunchedEffect(home) { if (home > 0) path = listOf(Screen.Chat) }
             LifecycleStartEffect(screen) {
                 if (screen == Screen.Chat) chat.open()
                 onStopOrDispose { chat.leave() }
@@ -95,13 +131,14 @@ class MainActivity : ComponentActivity() {
             val become = { next: Persona ->
                 who = next
                 next.save(saved)
+                JarvisWidget.refresh(applicationContext)
                 dress(next)
             }
 
             JarvisTheme(who) {
                 Pages(path, canLeave = state.operation == null, back) { shown ->
                     when (shown) {
-                        Screen.Chat -> ChatRoute(talk, chat, become, stage, { open(Screen.Models) }, { open(Screen.Memories) }, { open(Screen.Settings) })
+                        Screen.Chat -> ChatRoute(talk, chat, become, stage, { open(Screen.Models) }, { open(Screen.Memories) }, { open(Screen.Settings) }, wanted) { wanted = null }
                         Screen.Models -> ModelsScreen(
                             state,
                             ModelCalls(

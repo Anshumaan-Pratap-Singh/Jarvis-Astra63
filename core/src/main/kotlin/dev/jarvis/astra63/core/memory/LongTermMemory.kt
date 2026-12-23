@@ -158,6 +158,38 @@ class LongTermMemory(
     }
 
     /**
+     * Adds memories from a backup, with their own dates, and returns how many were new. What is remembered now stays,
+     * unless the backup holds something newer about the same thing.
+     */
+    suspend fun restore(memories: List<Memory>): Int {
+        val added = use { sql ->
+            var added = 0
+            sql.transaction {
+                for (old in memories.sortedBy { it.updatedAtMs }) {
+                    val plain = tidy(old.text)
+                    if (plain.isEmpty() || plain.length > MAX_LENGTH || holdsSecret(plain) || byId(sql, old.id) != null) continue
+                    if (sql.read("SELECT 1 FROM memories WHERE text = ? COLLATE NOCASE", plain) { it.long(0) }.isNotEmpty()) continue
+                    val fact = facts(sql).told(plain).singleOrNull()
+                    val slot = fact?.slots?.firstOrNull()
+                    val same = if (slot == null) emptyList() else sql.read("$SELECT WHERE slot = ?", slot, row = ::memory)
+                    if (same.any { it.updatedAtMs >= old.updatedAtMs }) continue
+                    for (outdated in same) remove(sql, outdated.id)
+                    sql.run(
+                        "INSERT INTO memories(id, text, slot, rank, created, updated) VALUES(?, ?, ?, ?, ?, ?)",
+                        old.id, plain, slot, fact?.rank ?: Rank.OTHER, old.createdAtMs, old.updatedAtMs,
+                    )
+                    index(sql, sql.read("SELECT last_insert_rowid()") { it.long(0) }.single(), plain, fact?.people ?: namesIn(plain))
+                    added++
+                }
+            }
+            if (added > 0) scrub(sql)
+            added
+        }
+        catchUp()
+        return added
+    }
+
+    /**
      * Gives meaning search every memory it has not seen yet. Runs after [learn]. Also call it in the
      * background when the app opens with the meaning model installed, and after setting [embedder].
      */

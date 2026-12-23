@@ -5,6 +5,7 @@ package dev.jarvis.astra63.core
  *
  * @property id Stable name for saved settings, cache folders and reports.
  * @property drafts Whether the file bundles a drafter for speculative decoding.
+ * @property sees Whether it can look at photos.
  * @property draftsInChat Whether drafting measured faster on the owner's phone (22 December 2026).
  */
 data class LocalModel(
@@ -14,6 +15,7 @@ data class LocalModel(
     val drafts: Boolean,
     val draftsInChat: Boolean,
     val file: ModelFile,
+    val sees: Boolean = false,
 )
 
 private fun pinned(repository: String, revision: String, name: String, bytes: Long, sha256: String) = ModelFile(
@@ -33,6 +35,7 @@ val GemmaE2B = LocalModel(
         "gemma-4-E2B-it-litert-lm", "c6a1202a829ddd234650c1adaebfa7215c935c8b", "gemma-4-E2B-it.litertlm",
         2_481_831_936L, "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
     ),
+    sees = true,
 )
 
 val Lfm3 = LocalModel(
@@ -69,6 +72,7 @@ val GemmaE4B = LocalModel(
         "gemma-4-E4B-it-litert-lm", "b36a48015f01c40eb6f973fc4dd3b7e67d1f734e", "gemma-4-E4B-it.litertlm",
         3_486_040_064L, "5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d",
     ),
+    sees = true,
 )
 
 val JarvisModels = listOf(GemmaE2B, Lfm3, Qwen3, GemmaE4B)

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_ground"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <ImageView
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:contentDescription="@null"
+        android:importantForAccessibility="no"
+        android:src="@drawable/jarvis_eye" />
+
+    <TextView
+        android:id="@+id/widget_ask"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingStart="6dp"
+        android:paddingEnd="8dp"
+        android:text="@string/widget_ask"
+        android:textColor="@color/quiet"
+        android:textSize="17sp" />
+
+    <TextView
+        android:id="@+id/widget_talk"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:background="@drawable/widget_button"
+        android:gravity="center"
+        android:minWidth="84dp"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:text="@string/widget_talk"
+        android:textColor="@color/line"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+</LinearLayout>

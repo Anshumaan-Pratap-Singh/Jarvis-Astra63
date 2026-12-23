@@ -7,6 +7,7 @@ import dev.jarvis.astra63.core.MemoryStore
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
+import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.knowledge.asReference
 import dev.jarvis.astra63.core.memory.toldToOwner
@@ -79,6 +80,9 @@ sealed interface Progress {
     /** Jarvis has begun to look something up, or has stopped. Quick looks are never mentioned. */
     data class Searching(val now: Boolean) : Progress
 
+    /** Jarvis is reading part [part] of [of] of a long file, before it answers. */
+    data class Reading(val part: Int, val of: Int) : Progress
+
     /** The voice has reached this many characters of the reply. Can come before or after [Finished], on any thread. */
     data class Spoken(val characters: Int) : Progress
 
@@ -88,6 +92,9 @@ sealed interface Progress {
     /** The voice failed. The text is on screen and a tone has played. */
     data object VoiceFailed : Progress
 }
+
+/** Less of the conversation, to leave room for what is attached. */
+private const val SHORT_HISTORY = 200
 
 private class Slot<T>(val value: T)
 
@@ -126,13 +133,17 @@ class Assistant(
     /** Lets the model read the conversation before the next request arrives. */
     suspend fun prepare(history: List<Exchange>) = brain.prepare(systemText(today(), profile()), recent(history))
 
-    /** @param showing The source of the picture in the latest reply, which this request may want to change. */
+    /**
+     * @param showing The source of the picture in the latest reply, which this request may want to change.
+     * @param attached What the owner has given Jarvis to look at.
+     */
     suspend fun answer(
         id: Long,
         request: String,
         history: List<Exchange>,
         speak: Boolean,
         showing: String? = null,
+        attached: Attached? = null,
         onProgress: (Progress) -> Unit,
     ): Outcome = supervisorScope {
         val words = Channel<String>(Channel.UNLIMITED)
@@ -147,8 +158,8 @@ class Assistant(
             if (visible.isEmpty()) onProgress(Progress.Slow)
         }
         val speech = if (speak && voice != null) async { voice.speaks(words.receiveAsFlow()) { onProgress(Progress.Spoken(it)) } } else null
-        val page = Page(::show, { visible }, { onProgress(Progress.Drawing(it)) }) { onProgress(Progress.Searching(it)) }
-        val work = async { decide(id, request, history, showing, page) }
+        val page = Page(::show, { visible }, { onProgress(Progress.Drawing(it)) }, { part, of -> onProgress(Progress.Reading(part, of)) }) { onProgress(Progress.Searching(it)) }
+        val work = async { decide(id, request, history, showing, attached, page) }
         current = listOfNotNull(work, speech)
 
         val outcome = try {
@@ -204,12 +215,13 @@ class Assistant(
 
     /** Where a reply appears. [text] is what it says so far. */
     private class Page(
-        val show: (String) -> Unit, private val visible: () -> CharSequence, val draw: (Picture) -> Unit, val searching: (Boolean) -> Unit,
+        val show: (String) -> Unit, private val visible: () -> CharSequence, val draw: (Picture) -> Unit,
+        val reading: (Int, Int) -> Unit, val searching: (Boolean) -> Unit,
     ) {
         val text get() = visible().toString()
     }
 
-    private suspend fun decide(id: Long, said: String, history: List<Exchange>, showing: String?, page: Page): Outcome {
+    private suspend fun decide(id: Long, said: String, history: List<Exchange>, showing: String?, attached: Attached?, page: Page): Outcome {
         val request = guarded { agreedOrder(said, history.lastOrNull()?.reply, ZonedDateTime.now()) } ?: said
         memory?.let { store ->
             try {
@@ -229,7 +241,8 @@ class Assistant(
         }
 
         val asked = guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
-        val wish = guarded { pictureWish(asked, showing) }
+        val paper = guarded { (attached as? Attached.Paper)?.partsFor(request)?.takeIf { it.isNotEmpty() }?.let { Extract(attached, it) } }
+        val wish = if (attached is Attached.Photo) null else guarded { pictureWish(asked, showing) }
         if (wish != null) {
             // What is said exactly needs no model, so it works even before one is chosen.
             val exact = guarded {
@@ -243,7 +256,12 @@ class Assistant(
             exact?.let { drawExactly(it, asked, page) }?.let { return it }
         }
         try {
-            return if (wish == null) keepPromise(id, request, reply(id, request, history, page), history, page) else draw(id, asked, wish, history, showing, page)
+            return when {
+                attached is Attached.Photo -> look(id, request, history, attached, page)
+                wish != null -> draw(id, asked, wish, history, showing, paper, page)
+                paper != null -> read(id, request, history, paper, page)
+                else -> keepPromise(id, request, reply(id, request, history, page), history, page)
+            }
         } finally {
             // What the owner said is worth learning even when the reply fails.
             memory?.let { store -> background.launch { ignoringFailure { store.learn(request) } } }
@@ -260,6 +278,12 @@ class Assistant(
         val asked = if (couldNotDraw) "$request\n(There is no picture this time, so answer in words.)" else request
         val prompt = Prompt(id, systemText(today(), profile), recent(history), messageText(asked, memories, passages))
         within(limits.loadMs) { brain.awaitReady() }
+        say(prompt, page)
+        return Outcome.Answered(page.text, passages.map { it.source })
+    }
+
+    /** Shows and speaks what the model answers. */
+    private suspend fun say(prompt: Prompt, page: Page) {
         val before = page.text.length
         write(prompt) { text ->
             // Leading blank space would show as an empty reply.
@@ -267,7 +291,39 @@ class Assistant(
             if (visible.isNotEmpty()) page.show(visible)
         }
         if (page.text.drop(before).isBlank()) throw PartFailure("I couldn’t come up with an answer. Try asking again.")
-        return Outcome.Answered(page.text, passages.map { it.source })
+    }
+
+    // ---- What the owner attached ----
+
+    /** The [parts] of a file that a request is about. */
+    private class Extract(val paper: Attached.Paper, val parts: List<Piece>)
+
+    private suspend fun look(id: Long, request: String, history: List<Exchange>, photo: Attached.Photo, page: Page): Outcome {
+        within(limits.loadMs) { brain.awaitReady() }
+        say(Prompt(id, systemText(today(), profile()), recent(history, SHORT_HISTORY), request, photo = photo.bytes), page)
+        return Outcome.Answered(page.text, listOf(Source(photo.name, "your photo")))
+    }
+
+    private suspend fun read(id: Long, request: String, history: List<Exchange>, extract: Extract, page: Page): Outcome {
+        val paper = extract.paper
+        val system = systemText(today(), profile())
+        within(limits.loadMs) { brain.awaitReady() }
+        val (readings, all) = if (wantsAll(request)) paper.readings() else emptyList<Piece>() to 0
+        if (readings.size < 2) {
+            val parts = readings.ifEmpty { extract.parts }
+            say(Prompt(id, system, recent(history, SHORT_HISTORY), paperMessage(paper.name, parts, request)), page)
+            return Outcome.Answered(page.text, listOf(paper.source(parts)))
+        }
+        // More than a model can take in at once, so it makes notes on one part after another and answers from those.
+        val notes = readings.mapIndexed { index, part ->
+            page.reading(index + 1, readings.size)
+            val note = StringBuilder()
+            write(Prompt(id, system, emptyList(), paperMessage(paper.name, listOf(part), "In two short sentences, what are the main points of this part?"))) { note.append(it) }
+            Piece(note.toString().trim().take(PAPER_LENGTH / readings.size), part.page)
+        }
+        say(Prompt(id, system, emptyList(), paperMessage("${paper.name}, notes on its parts", notes, request)), page)
+        if (all > readings.size) page.show(" It’s a long file, so I read ${readings.size} parts of $all, spread from start to end.")
+        return Outcome.Answered(page.text, listOf(paper.source(readings)))
     }
 
     private suspend fun lookUp(request: String, page: Page): List<Passage> {
@@ -319,7 +375,7 @@ class Assistant(
             page.draw(exact)
             return Outcome.Answered(said.text, said.sources, exact.source)
         }
-        val drawn = draw(id, promised, Wish.New, history, null, page) as? Outcome.Answered ?: return said
+        val drawn = draw(id, promised, Wish.New, history, null, null, page) as? Outcome.Answered ?: return said
         return Outcome.Answered(drawn.text, said.sources, drawn.picture)
     }
 
@@ -333,12 +389,13 @@ class Assistant(
         return Outcome.Answered(page.text, picture = picture.source)
     }
 
-    private suspend fun draw(id: Long, request: String, wish: Wish, history: List<Exchange>, showing: String?, page: Page): Outcome {
+    private suspend fun draw(id: Long, request: String, wish: Wish, history: List<Exchange>, showing: String?, paper: Extract?, page: Page): Outcome {
         val change = showing.takeIf { wish == Wish.Change }
         val (memories, passages) = coroutineScope {
             val memories = async { if (change == null) recall(request).take(3) else emptyList() }
             val passages = async {
-                if (change != null || !needsFacts(request)) emptyList()
+                if (change == null && paper != null) paper.parts.take(3).map { Passage(it.text, paper.paper.source(listOf(it))) }
+                else if (change != null || !needsFacts(request)) emptyList()
                 else ignoringFailure { lookUp(request, page) }.orEmpty().take(2).map { it.copy(text = it.text.take(600)) }
             }
             memories.await() to passages.await()

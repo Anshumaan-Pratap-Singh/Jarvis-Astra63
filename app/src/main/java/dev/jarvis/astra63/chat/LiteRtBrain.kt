@@ -2,6 +2,7 @@ package dev.jarvis.astra63.chat
 
 import android.content.Context
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -18,6 +19,7 @@ import dev.jarvis.astra63.benchmark.CONTEXT_TOKENS
 import dev.jarvis.astra63.benchmark.attempts
 import dev.jarvis.astra63.benchmark.runtimeCache
 import dev.jarvis.astra63.benchmark.speculation
+import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Brain
@@ -49,6 +51,12 @@ import kotlinx.coroutines.withContext
 
 private const val REPLY_TOKENS = 640
 
+/** What a photo takes of the model's context. */
+private const val PHOTO_TOKENS = 300
+
+/** The photo comes first, so that the model has seen it when it reads the question. */
+private fun Prompt.contents() = Contents.of(listOfNotNull(photo?.let { Content.ImageBytes(it) }, Content.Text(message)))
+
 internal sealed interface BrainState {
     data object Unloaded : BrainState
     data class Loading(val model: LocalModel) : BrainState
@@ -67,6 +75,9 @@ internal class LiteRtBrain(context: Context) : Brain {
     private var talk: Talk? = null
     private var drafting = false
 
+    /** Starts the engine again so that it can look at photos, which takes more memory. Null unless it can't look yet. */
+    private var openEyes: (() -> Engine)? = null
+
     private val current = MutableStateFlow<BrainState>(BrainState.Unloaded)
     val state = current.asStateFlow()
 
@@ -84,6 +95,7 @@ internal class LiteRtBrain(context: Context) : Brain {
                     val started = start(model, file, attempt)
                     engine = started
                     drafting = attempt.drafting
+                    openEyes = if (model.sees) ({ start(model, file, attempt, eyes = true) }) else null
                     currentCoroutineContext().ensureActive()
                     current.value = BrainState.Ready(model, attempt.backend)
                     return@withLock
@@ -109,18 +121,24 @@ internal class LiteRtBrain(context: Context) : Brain {
         }
     }
 
-    private fun start(model: LocalModel, file: File, attempt: Attempt): Engine {
+    private fun start(model: LocalModel, file: File, attempt: Attempt, eyes: Boolean = false): Engine {
         val folder = File(runtimeCache(cache, model), attempt.backend)
         val engine = Engine(
             EngineConfig(
                 modelPath = file.absolutePath,
                 backend = if (attempt.backend == "GPU") Backend.GPU() else Backend.CPU(),
+                visionBackend = if (!eyes) null else if (attempt.backend == "GPU") Backend.GPU() else Backend.CPU(),
                 cacheDir = if (folder.isDirectory || folder.mkdirs()) folder.absolutePath else ":nocache",
                 maxNumTokens = CONTEXT_TOKENS,
                 speculativeDecodingConfig = speculation(attempt.drafting),
             )
         )
-        engine.initialize()
+        try {
+            engine.initialize()
+        } catch (failure: Exception) {
+            if (eyes) closeQuietly(engine)
+            throw failure
+        }
         return engine
     }
 
@@ -128,10 +146,37 @@ internal class LiteRtBrain(context: Context) : Brain {
         endTalk()
         val old = engine
         engine = null
+        openEyes = null
+        sees = false
+        closeQuietly(old)
+    }
+
+    private fun closeQuietly(old: Engine?) {
         try {
             old?.close()
         } catch (_: Exception) {
             // The native engine has already gone.
+        }
+    }
+
+    private var sees = false
+
+    /** Makes sure that the model can look at a photo. It loads again the first time, because most chats have no photos. */
+    private fun look() {
+        if (sees) return
+        val model = (current.value as? BrainState.Ready)?.model
+        val start = openEyes ?: throw PartFailure("${model?.name ?: "This model"} can’t look at photos. Tap its name below and choose ${JarvisModels.filter { it.sees }.joinToString(" or ") { it.name }}.")
+        endTalk()
+        // Two engines don't fit in memory at once.
+        closeQuietly(engine)
+        engine = null
+        try {
+            engine = start()
+            sees = true
+        } catch (failure: Exception) {
+            val name = model?.name ?: "The model"
+            if (model != null) current.value = BrainState.Failed(model, "$name couldn’t load again. Tap Try again.")
+            throw PartFailure("$name couldn’t look at the photo. This phone may not have enough free memory.", failure)
         }
     }
 
@@ -188,17 +233,18 @@ internal class LiteRtBrain(context: Context) : Brain {
 
     override fun reply(prompt: Prompt): Flow<String> = flow {
         lock.withLock {
+            if (prompt.photo != null && engine != null) look()
             val ready = engine ?: throw PartFailure("The model isn’t loaded. Choose one and try again.")
             try {
                 val most = if (prompt.drawing) PICTURE_TOKENS else REPLY_TOKENS
-                val needed = estimateTokens(prompt.message) + most
+                val needed = estimateTokens(prompt.message) + most + if (prompt.photo != null) PHOTO_TOKENS else 0
                 val usable = talk?.takeIf {
                     !prompt.drawing && it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= CONTEXT_TOKENS
                 }
                 val open = usable ?: open(ready, prompt.system, prompt.history, readAhead = false, prompt.drawing)
                 val guard = RepeatGuard()
                 val picture = if (prompt.drawing) PictureEnd() else null
-                open.conversation.sendMessageStream(prompt.message, maxOutputToken = most)
+                open.conversation.sendMessageStream(prompt.contents(), maxOutputToken = most)
                     .takeWhile { part ->
                         val text = guard.filter(part.toString()).let { picture?.filter(it) ?: it }
                         if (text.isNotEmpty()) emit(text)

@@ -22,6 +22,7 @@ import dev.jarvis.astra63.chat.Over
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.actions.AlertKind
+import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.visual.cubic
 import org.junit.Test
@@ -82,6 +83,12 @@ class ChatScreensTest : LookTest() {
 
     @Test fun plato() = shoot("plato") { JarvisTheme(Persona.Plato) { ChatScreen(Examples.moon, ChatCalls()) } }
     @Test fun searching() = chat("searching", Examples.writing("Who won the match?", "").copy(searching = true))
+
+    @Test fun attach() = chat("attach", ready, over = Over.Attach)
+    @Test fun attached() = chat("attached", ready.copy(attached = Attached.Paper("Tenancy agreement, signed by both of us (final version 2).pdf", "Text")))
+    @Test fun attachedTyping() = chat("attached-typing", ready.copy(attached = Attached.Photo("Photo", ByteArray(0))), typing = true, dark = false)
+    @Test @Config(qualifiers = SMALL) fun attachedSmall() = chat("attached-small", ready.copy(attached = Attached.Paper("report.pdf", "Text")), dark = false)
+    @Test fun reading() = chat("reading", Examples.writing("Summarise this", "").copy(reading = 2 to 5), dark = false)
 
     @Test fun menu() = chat("menu", Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), over = Over.Menu)
     @Test fun models() = chat("model-menu", Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), over = Over.Models)

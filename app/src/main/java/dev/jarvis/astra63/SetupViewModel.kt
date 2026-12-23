@@ -82,6 +82,10 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
     fun downloadAll() = downloadEach(current.value.models.filterNot { it.installed }.map { it.model })
 
     private fun downloadEach(models: List<LocalModel>) = start(Operation.Download) {
+        DownloadService.during(app) { downloadNow(models) }
+    }
+
+    private suspend fun downloadNow(models: List<LocalModel>) {
         for (model in models) {
             current.update { it.copy(busyId = model.id, status = "Downloading ${model.name}…") }
             downloads.getValue(model.id).fetch { progress ->

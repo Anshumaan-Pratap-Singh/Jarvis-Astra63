@@ -70,6 +70,7 @@ class UseTest : ScreenTest() {
     }
 
     @Test fun chatIsEasyToPress() { chat(); checkEverything() }
+    @Test fun attachingIsEasyToPress() { chat(over = Over.Attach); checkEverything() }
     @Test fun menuIsEasyToPress() { chat(over = Over.Menu); checkEverything() }
     @Test fun welcomeIsEasyToPress() { chat(ChatState(visible = true), textScale = 2f); checkEverything() }
     @Test fun modelsAreEasyToPress() {

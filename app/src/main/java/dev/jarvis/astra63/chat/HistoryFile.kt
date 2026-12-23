@@ -91,6 +91,23 @@ internal class HistoryFile(private val file: File, private val limit: Int = 500)
         }
     }
 
+    /** Adds entries from a backup among those that are here, oldest first, saves them, and returns how many were new. */
+    @Synchronized fun restore(entries: List<ChatEntry>): Int {
+        load()
+        val before = current.value
+        val here = before.mapTo(HashSet()) { it.id }
+        val after = (before + entries.filter { here.add(it.id) }).sortedBy { it.id }.takeLast(limit)
+        val added = after.count { entry -> before.none { it.id == entry.id } }
+        current.value = after
+        try {
+            if (added > 0) save()
+        } catch (_: IOException) {
+            current.value = before
+            throw PartFailure("Jarvis couldn’t save the restored chat. Free some storage, then try again.")
+        }
+        return added
+    }
+
     @Synchronized fun clear() {
         loaded = true
         current.value = emptyList()

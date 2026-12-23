@@ -29,7 +29,7 @@ class WikipediaPacksTest {
         else Reply(206, reply.body.drop(from).toByteArray(), mapOf("Content-Range" to "bytes $from-${reply.body.size - 1}/${reply.body.size}"))
     }
     private val folder by lazy { File(storage.root, "wikipedia") }
-    private val packs by lazy { WikipediaPacks(folder, zstd, web::open) }
+    private val packs by lazy { WikipediaPacks(folder, zstd, 0, web::open) }
 
     /** In the shape of Kiwix's own feed and checksum files. */
     private fun publish(vararg names: String, bytes: ByteArray = tinyPack, sha: String = sha256(bytes), mirrors: List<String> = emptyList()) {
@@ -74,7 +74,7 @@ class WikipediaPacksTest {
         assertEquals(emptyList<Any>(), ask("search the web for Mars"))
         // Another instance finds the same pack, even if the index was lost.
         folder.listFiles()!!.single { it.name.endsWith(".titles") }.delete()
-        assertEquals("Mars", runBlocking { OfflineWikipedia(WikipediaPacks(folder, zstd, web::open)).lookUp("What is Mars?") }[0].source.title)
+        assertEquals("Mars", runBlocking { OfflineWikipedia(WikipediaPacks(folder, zstd, 0, web::open)).lookUp("What is Mars?") }[0].source.title)
 
         runBlocking { packs.remove() }
         assertNull(packs.installed())
@@ -88,7 +88,7 @@ class WikipediaPacksTest {
         val whole = replies.getValue(offer.file.url)
         replies[offer.file.url] = Reply(200, tinyPack.copyOf(10_000))
         assertThrows(DownloadFailure::class.java) { install(offer) }
-        val later = WikipediaPacks(folder, zstd, web::open)
+        val later = WikipediaPacks(folder, zstd, 0, web::open)
         assertEquals(offer, later.unfinished())
         assertEquals(10_000L, later.downloadedBytes(offer))
         assertNull(later.installed())
@@ -168,7 +168,7 @@ class WikipediaPacksTest {
         publish(mini)
         replies["https://download.kiwix.org/zim/wikipedia/$mini.meta4"] = Reply("<file name=\"$mini\"><size>12</size></file>")
         assertTrue("checksum" in assertThrows(DownloadFailure::class.java) { runBlocking { packs.offers() } }.message!!)
-        val offline = WikipediaPacks(folder, zstd) { throw IOException("secret detail") }
+        val offline = WikipediaPacks(folder, zstd, 0) { throw IOException("secret detail") }
         assertFalse("secret" in assertThrows(DownloadFailure::class.java) { runBlocking { offline.offers() } }.message!!)
     }
 

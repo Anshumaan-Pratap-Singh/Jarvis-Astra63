@@ -28,7 +28,7 @@ class HearingModelsTest {
     private fun models() = HearingModels(folder.root) { pinned ->
         val content = ByteArray(10 + HearingModels.files.indexOf(pinned)) { pinned.name[0].code.toByte() }
         val hash = MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) }
-        ModelDownload(folder.root, pinned.copy(bytes = content.size.toLong(), sha256 = hash)) { url ->
+        ModelDownload(folder.root, pinned.copy(bytes = content.size.toLong(), sha256 = hash), patience = 0) { url ->
             if (offline) throw IOException("offline")
             requested += pinned.name
             object : HttpURLConnection(url) {

@@ -21,6 +21,8 @@ import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.memory.GemmaEmbedder
 import dev.jarvis.astra63.memory.openMemory
+import dev.jarvis.astra63.opening.offerShortcuts
+import dev.jarvis.astra63.settings.Backup
 import dev.jarvis.astra63.speaking.JarvisVoice
 import dev.jarvis.astra63.speaking.VoiceChoice
 import java.io.File
@@ -39,6 +41,11 @@ class JarvisApp : Application() {
     internal val parts get() = made.value
     private val made = lazy { Parts(this) }
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onCreate() {
+        super.onCreate()
+        background.launch { offerShortcuts(this@JarvisApp) }
+    }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
@@ -61,6 +68,7 @@ internal class Parts(private val app: Application) {
 
     val knowledge = AndroidKnowledge(app)
     val memory = openMemory(app, history::forget)
+    val backup = Backup(history, memory)
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
     private var meaning: GemmaEmbedder? = null
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))

@@ -47,6 +47,8 @@ data class PackOffer(val file: ModelFile, val mirrors: List<String> = emptyList(
 class WikipediaPacks(
     private val directory: File,
     private val unzstd: Unzstd,
+    /** How many times to try again when the connection breaks. */
+    private val patience: Int = 12,
     private val open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
 ) {
     private class Opened(val zim: ZimFile, val finder: ArticleFinder)
@@ -148,7 +150,8 @@ class WikipediaPacks(
     private suspend fun fetch(offer: PackOffer, progress: (DownloadProgress) -> Unit): File {
         val addresses = listOf(offer.file.url) + offer.mirrors
         for ((position, address) in addresses.withIndex()) {
-            val download = download(offer.file.copy(url = address))
+            // Another mirror is a better answer than waiting long for this one.
+            val download = download(offer.file.copy(url = address), if (position == addresses.lastIndex) patience else minOf(patience, 1))
             val before = download.downloadedBytes()
             var moved = false
             try {
@@ -163,7 +166,7 @@ class WikipediaPacks(
         error("Unreachable")
     }
 
-    private fun download(file: ModelFile) = ModelDownload(directory, file, open)
+    private fun download(file: ModelFile, patience: Int = 0) = ModelDownload(directory, file, patience, open = open)
     private fun index(pack: File) = File(directory, "${pack.name}.titles")
     private fun file(name: String) = File(directory, name)
 

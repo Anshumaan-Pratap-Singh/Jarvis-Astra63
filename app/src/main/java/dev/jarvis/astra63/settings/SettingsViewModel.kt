@@ -1,18 +1,25 @@
 package dev.jarvis.astra63.settings
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.jarvis.astra63.DownloadService
 import dev.jarvis.astra63.JarvisApp
 import dev.jarvis.astra63.Parts
 import dev.jarvis.astra63.chat.ChatViewModel
 import dev.jarvis.astra63.core.DownloadFailure
 import dev.jarvis.astra63.core.DownloadProgress
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.backup.LARGEST_BACKUP
+import dev.jarvis.astra63.core.backup.sealed
+import dev.jarvis.astra63.core.backup.unsealed
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.speaking.OwnTalker
+import java.io.ByteArrayOutputStream
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -98,7 +105,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         FrameCount.describe(),
     )
 
-    fun installHearing() = work("Downloading speech recognition…") {
+    fun installHearing() = download("Downloading speech recognition…") {
         current.update { it.copy(hearingBytes = parts.hearing.downloadedBytes()) }
         parts.hearing.download { progress ->
             if (progress is DownloadProgress.Transferring) current.update { it.copy(hearingBytes = progress.bytes) }
@@ -116,7 +123,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         "Speech recognition removed."
     }
 
-    fun installSharpHearing() = work("Downloading sharper hearing…") {
+    fun installSharpHearing() = download("Downloading sharper hearing…") {
         downloadSharpHearing()
         "Jarvis now checks every sentence you say. The first one takes a few seconds longer."
     }
@@ -136,7 +143,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         "Sharper hearing removed. Jarvis can still listen."
     }
 
-    fun installMeaning() = work("Downloading better memory search…") {
+    fun installMeaning() = download("Downloading better memory search…") {
         current.update { it.copy(meaningBytes = parts.meaningDownload.downloadedBytes()) }
         parts.meaningDownload.fetch { progress ->
             if (progress is DownloadProgress.Transferring) current.update { it.copy(meaningBytes = progress.bytes) }
@@ -176,7 +183,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun installVoices() = work("Downloading the characters’ voices…") {
+    fun installVoices() = download("Downloading the characters’ voices…") {
         current.update { it.copy(voiceBytes = parts.voices.downloadedBytes()) }
         parts.voices.download { progress ->
             if (progress is DownloadProgress.Transferring) current.update { it.copy(voiceBytes = progress.bytes) }
@@ -232,7 +239,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         null
     }
 
-    fun install(offer: PackOffer) = work("Downloading Wikipedia…") {
+    fun install(offer: PackOffer) = download("Downloading Wikipedia…") {
         current.update { it.copy(packBytes = packs.downloadedBytes(offer)) }
         packs.install(offer) { progress ->
             when (progress) {
@@ -265,9 +272,40 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         "Your key is removed. Web search still works without one, with a lower limit."
     }
 
+    /** Writes the chat and memories to [uri], locked with [password] unless it is empty. */
+    fun saveBackup(uri: Uri, password: String) = work("Saving your backup…") {
+        val text = parts.backup.text()
+        withContext(Dispatchers.IO) {
+            val bytes = sealed(text, password)
+            (getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: throw PartFailure("Jarvis couldn’t write to that place. Choose another.")).use { it.write(bytes) }
+        }
+        if (password.isEmpty()) "Your backup is saved. It has no password, so anyone with the file can read it." else "Your backup is saved. You’ll need the password to restore it."
+    }
+
+    fun restoreBackup(uri: Uri, password: String) = work("Restoring your backup…") {
+        val text = withContext(Dispatchers.IO) {
+            val bytes = (getApplication<Application>().contentResolver.openInputStream(uri) ?: throw PartFailure("Jarvis couldn’t open that file.")).use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    out.write(buffer, 0, read)
+                    if (out.size() > LARGEST_BACKUP) throw PartFailure("That file is too large to be a Jarvis backup.")
+                }
+                out.toByteArray()
+            }
+            unsealed(bytes, password)
+        }
+        withContext(Dispatchers.IO) { parts.backup.restore(text) }
+    }
+
     fun cancel() {
         job?.cancel()
     }
+
+    /** Like [work], and carries on while the phone is locked. */
+    private fun download(starting: String, task: suspend () -> String?) = work(starting) { DownloadService.during(getApplication()) { task() } }
 
     /** Runs one task at a time. [task] returns what to tell the owner, or null for nothing. */
     private fun work(starting: String, task: suspend () -> String?) {
@@ -284,6 +322,8 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 message = failure.message
             } catch (failure: DownloadFailure) {
                 message = failure.message
+            } catch (_: FileNotFoundException) {
+                message = "Jarvis couldn’t open that file. Choose another."
             } catch (_: IOException) {
                 message = "The connection failed. Check it, then try again."
             } finally {

@@ -59,6 +59,7 @@ import dev.jarvis.astra63.look.RoundLook
 import dev.jarvis.astra63.look.ScrollingPage
 import dev.jarvis.astra63.look.TurnedOver
 import dev.jarvis.astra63.look.lastOf
+import java.time.LocalDate
 
 /** What the owner can do in the settings. */
 internal class SettingsCalls(
@@ -84,6 +85,9 @@ internal class SettingsCalls(
     val setWebSearch: (Boolean) -> Unit = {},
     val saveKey: (String) -> Unit = {},
     val removeKey: () -> Unit = {},
+    val saveBackup: (password: String) -> Unit = {},
+    val restoreBackup: (password: String) -> Unit = {},
+    val quick: QuickCalls = QuickCalls(),
     val allow: (SetupNeed) -> Unit = {},
     val open: (XiaomiStep) -> Unit = {},
 )
@@ -118,12 +122,33 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
         if (!granted) setup.open(SetupNeed.Notifications)
         missing = setup.missing()
     }
+    // Kept in memory only while the owner chooses a file. If Android closes the app meanwhile, nothing is saved at all.
+    var password by remember { mutableStateOf<String?>(null) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val chosen = password
+        if (uri != null && chosen != null) settings.saveBackup(uri, chosen)
+        password = null
+    }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) settings.restoreBackup(uri, password.orEmpty())
+        password = null
+    }
+    val quick = remember { quickCalls(context) }
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
         settings::installSharpHearing, settings::removeSharpHearing, settings::setSilence,
         settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::tryVoice, settings::installVoices, settings::removeVoices,
         settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
         settings::setWebSearch, settings::saveKey, settings::removeKey,
+        saveBackup = {
+            password = it
+            save.launch("jarvis-backup-${LocalDate.now()}.jarvis")
+        },
+        restoreBackup = {
+            password = it
+            restore.launch(arrayOf("*/*"))
+        },
+        quick = quick,
         allow = { need ->
             if (need == SetupNeed.Notifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 ask.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -167,6 +192,8 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
         Wikipedia(state, calls) { removing = it }
         WebSearch(state, calls) { removing = it }
         AlarmSettings(alarms, calls)
+        QuickOpening(calls.quick)
+        BackupSettings(state, calls)
         if (state.report.isNotEmpty()) SpeedReport(state.report)
         Licences()
         // Room to scroll the last things out from under the message.

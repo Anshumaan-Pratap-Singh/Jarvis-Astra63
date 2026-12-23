@@ -171,6 +171,7 @@ internal enum class Glyph(val box: Float, val path: String) {
     Close(24f, "M6 6l12 12M18 6L6 18"),
     Back(24f, "M20 12H5M11 5l-7 7 7 7"),
     Send(24f, "M12 20V5M5 11.5L12 4.5l7 7"),
+    Add(24f, "M12 5v14M5 12h14"),
     Tick(24f, "M4.5 12.5l5 5L19.5 7"),
 }
 

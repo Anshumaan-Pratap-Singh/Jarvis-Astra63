@@ -15,8 +15,11 @@ data class Exchange(val id: Long, val request: String, val reply: String)
  * @property id The exchange that this reply completes.
  * @property drawing The reply is a picture, so it should be steadier and may be longer. Its history is made of
  * examples, so nothing in it belongs to the conversation.
+ * @property photo A picture to look at while answering, or null.
  */
-data class Prompt(val id: Long, val system: String, val history: List<Exchange>, val message: String, val drawing: Boolean = false)
+class Prompt(val id: Long, val system: String, val history: List<Exchange>, val message: String, val drawing: Boolean = false, val photo: ByteArray? = null) {
+    fun copy(history: List<Exchange> = this.history, message: String = this.message) = Prompt(id, system, history, message, drawing, photo)
+}
 
 /** The language model that is loaded now. */
 interface Brain {
