@@ -98,5 +98,10 @@ jobs:
           TITLE: ${{ needs.check.outputs.title }}
         run: |
           { tail -n +2 docs/PREVIEW.md; printf '\nSHA-256: `%s`\n' "$(cut -d ' ' -f 1 "$APK.sha256")"; } > notes.md
-          gh release create "v$VERSION" "$APK" "$APK.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --prerelease --title "$TITLE" --notes-file notes.md
+          # GitHub sometimes answers 404 to an upload into a release it has only just made. gh then removes the release.
+          for pause in 10 30 60 0; do
+            gh release create "v$VERSION" "$APK" "$APK.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --title "$TITLE" --notes-file notes.md && exit 0
+            sleep "$pause"
+          done
+          exit 1
