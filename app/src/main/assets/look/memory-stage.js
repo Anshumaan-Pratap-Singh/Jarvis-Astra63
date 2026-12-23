@@ -3,9 +3,9 @@
 {
   const { T, Spring, clamp, smooth, ease } = MEMORY, app = window.Jarvis, canvas = document.getElementById('c'), names = document.getElementById('names');
   const S = { open: null, only: -1, still: false, ball: .04 }, zoom = new Spring(1, 60), v = new T.Vector3(), top = new Spring(0, 70), floor = new Spring(600, 70), pen = document.createElement('canvas').getContext('2d');
-  let gl, scene, eye, mind, stage, arrived = new Spring(0, 7), W = 1, H = 1, unit = 1, nodes = [], links = [], near = [], byId = new Map(), openId = '', placed = false, last = 0, drawn = 0, moved = 0, running = 0, lag = 16, ratio = Math.min(1.75, devicePixelRatio || 1), quick = false;
+  let gl, scene, eye, mind, stage, arrived = new Spring(0, 7), W = 1, H = 1, unit = 1, nodes = [], links = [], near = [], byId = new Map(), openId = '', placed = false, last = 0, drawn = 0, moved = 0, running = 0, lag = 16, dress = null, ratio = Math.min(1.75, devicePixelRatio || 1), quick = false;
   /** Half as wide as every ball on a phone, in dp. A larger screen has larger ones. */
-  const BALL = 7;
+  const BALL = 6.5;
   const neighbours = (n) => links.filter((l) => l.a === n || l.b === n).map((l) => (l.a === n ? l.b : l.a));
 
   // ---- What is saved ----
@@ -16,9 +16,10 @@
     byId = new Map(nodes.map((n) => [n.id, n])); links = got.links.map(([a, b]) => { const key = a + ' ' + b, l = before.get(key) ?? { key, grown: new Spring(first ? 1 : 0, 14), lit: 0 }; l.a = byId.get(a); l.b = byId.get(b); l.grown.to = 1; return l; }).filter((l) => l.a && l.b); near = (got.near ?? []).map(([a, b]) => [byId.get(a), byId.get(b)]).filter(([a, b]) => a && b);
     mind?.build(nodes, links, near); S.open = byId.get(openId) ?? null; wake();
   }
+  function wear() { if (mind && dress) mind.u.pal.value = dress.map(MEMORY.rgb); wake(); }
   function open(id) { if (id === openId) return; openId = id; S.open = byId.get(id) ?? null; mind?.choose(S.open); if (S.open) zoom.to = 1; wake(); }
   /** Works out the places a little at a time, so that nothing else on the screen has to wait. */
-  async function start() { let due = performance.now() + 9; const made = await MEMORY.mind(() => (performance.now() < due ? null : new Promise((go) => setTimeout(() => { due = performance.now() + 9; go(); })))); stage = new T.Group(); stage.add(made.group); scene.add(stage); made.build(nodes, links, near); mind = made; arrived.to = 1; wake(); }
+  async function start() { let due = performance.now() + 9; const made = await MEMORY.mind(() => (performance.now() < due ? null : new Promise((go) => setTimeout(() => { due = performance.now() + 9; go(); })))); stage = new T.Group(); stage.add(made.group); scene.add(stage); made.build(nodes, links, near); mind = made; arrived.to = 1; wear(); }
 
   /** Not of the kind that the owner wants to see. */
   const other = (n) => S.only >= 0 && n.kind !== S.only && n !== S.open;
@@ -81,7 +82,9 @@
   // ---- What the app can say ----
   const safe = (work) => (...a) => { try { return Promise.resolve(work(...a)).catch((x) => app.failed(String(x))); } catch (x) { app.failed(String(x)); } };
   window.memory = {
-    load: safe(load), open: safe(open), still: (yes) => { S.still = yes; wake(); }, only: (kind) => { S.only = kind; wake(); },
+    load: safe(load), open: safe(open),
+    /** The colours of whoever is on the screen: light, main, second, hot, ground and deep. */
+    dress: safe((json) => { dress = JSON.parse(json); names.style.setProperty('--line', dress[0]); names.style.setProperty('--ground', dress[4]); wear(); }), still: (yes) => { S.still = yes; wake(); }, only: (kind) => { S.only = kind; wake(); },
     area: (from, to) => { if (!placed) { top.jump(from); floor.jump(to); placed = true; } top.to = from; floor.to = to; wake(); }, nodes: () => nodes, frame, ratio: () => ratio,
   };
   try {

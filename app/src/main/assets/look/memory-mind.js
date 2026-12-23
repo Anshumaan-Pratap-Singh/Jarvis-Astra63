@@ -2,7 +2,7 @@
 // to its own place on a brain, so the shape comes only from what the owner has saved.
 MEMORY.mind = async (rest) => {
   const { T, clamp, smooth, rgb, Spring, Turning, attribute, each, hash } = MEMORY, group = new T.Group();
-  const u = { t: { value: 0 }, pixel: { value: .004 }, show: { value: 0 }, ratio: { value: 1 } }, COLOURS = ['#ffc861', '#8fd3c4', '#f3a6cf'].map(rgb);
+  const u = { t: { value: 0 }, pixel: { value: .004 }, show: { value: 0 }, ratio: { value: 1 }, pal: { value: ['#fff6ee', '#ff5416', '#ffc67a', '#1fe0cf', '#070309', '#3d0a38'].map(rgb) } };
   let nodes = [], links = [], alike = [], energy = 0, size = .04, wide = .85, tall = .78, moving = 0, room = 1, crowd = 0; const d = new T.Vector3(), pull = { n: null, to: new T.Vector3() }, brain = new Spring(0, 7), grown = new Spring(.5, 7);
 
   // ---- The shape, for the half with x > 0 ----
@@ -55,24 +55,30 @@ MEMORY.mind = async (rest) => {
     energy = sum / Math.max(1, nodes.length);
   }
 
-  // ---- Balls: each is a square turned towards the owner and lit as a ball, which looks the same as a real one and costs far less ----
+  // ---- Balls: each is a square turned towards the owner and lit as a drop of glass, which looks the same as a real one and costs far less. What was learned, noted and kept have a colour each. ----
   let at, look, ends, depth, sorted = [];
   const balls = new T.Points(new T.BufferGeometry(), new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: u,
-    vertexShader: `uniform float pixel, ratio; attribute vec3 tint; attribute vec3 look; varying vec3 c; varying float near, a, wide;
-      void main() { vec4 m = modelViewMatrix * vec4(position, 1.); near = look.y; c = tint; a = look.z; wide = max(3., 2. * look.x * length(modelViewMatrix[0].xyz) / (pixel * -m.z)) * ratio; gl_Position = look.x < .0001 ? vec4(2., 2., 2., 1.) : projectionMatrix * m; gl_PointSize = wide; }`,
-    fragmentShader: `varying vec3 c; varying float near, a, wide;
-      void main() { vec2 p = (gl_PointCoord - .5) * vec2(2., -2.); float r2 = dot(p, p); if (r2 > 1.) discard; vec3 n = vec3(p, sqrt(1. - r2)); float key = max(dot(n, vec3(-.46, .66, .594)), 0.), spot = smoothstep(.93, .985, dot(n, vec3(-.36, .52, .775)));
-        vec3 q = c * (.24 + .86 * key) + c * .22 * max(-n.y, 0.) * (1. - n.z) + vec3(1., .97, .92) * spot * .62; gl_FragColor = vec4(mix(vec3(.17, .06, .09), q, near), a * smoothstep(1., 1. - 3.2 / wide, r2)); }` }));
+    vertexShader: `uniform float pixel, ratio; attribute float kind; attribute vec3 look; varying float near, a, wide, own;
+      void main() { vec4 m = modelViewMatrix * vec4(position, 1.); near = look.y; own = kind; a = look.z; wide = max(3., 2. * look.x * length(modelViewMatrix[0].xyz) / (pixel * -m.z)) * ratio; gl_Position = look.x < .0001 ? vec4(2., 2., 2., 1.) : projectionMatrix * m; gl_PointSize = wide; }`,
+    fragmentShader: `uniform vec3 pal[6]; varying float near, a, wide, own;
+      void main() { vec2 p = (gl_PointCoord - .5) * vec2(2., -2.); float r2 = dot(p, p), r = sqrt(r2); if (r2 > 1.) discard; vec3 c = own < .5 ? pal[1] : own < 1.5 ? pal[2] : pal[3];
+        // Clear and dark inside, with a thin bright rim, the light caught low in it, and a window's shine above.
+        float rim = smoothstep(.62, 1., r), low = smoothstep(.62, 0., length((p - vec2(.10, -.52)) * vec2(.8, 1.25))), sky = smoothstep(.16, .60, p.y) * smoothstep(.95, .70, r) * smoothstep(.78, .20, abs(p.x + .10)), spot = smoothstep(.22, .08, length(p - vec2(-.32, .44)));
+        vec3 q = mix(pal[4], pal[5], .55) * .8 + c * .13 + c * low * 1.05 + mix(c, pal[0], .18 + .30 * low) * rim * rim * (.42 + .58 * abs(p.y + .15)) + mix(c, pal[0], .55) * sky * .22 + pal[0] * spot * .9;
+        gl_FragColor = vec4(mix(pal[4] + c * .07, q, near), a * smoothstep(1., 1. - 3.2 / wide, r2)); }` }));
   balls.frustumCulled = false; balls.renderOrder = 2; group.add(balls);
 
   // ---- Links ----
-  const N = 1, strip = { p: [], index: [] }; for (let i = 0; i <= N; i++) strip.p.push(i / N, -1, 0, i / N, 1, 0); for (let i = 0; i < N; i++) { const j = i * 2; strip.index.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
+  const N = 10, strip = { p: [], index: [] }; for (let i = 0; i <= N; i++) strip.p.push(i / N, -1, 0, i / N, 1, 0); for (let i = 0; i < N; i++) { const j = i * 2; strip.index.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
   const silk = new T.Mesh(new T.InstancedBufferGeometry(), new T.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, side: T.DoubleSide, uniforms: { ...u, plain: { value: .5 } },
-    vertexShader: `uniform float pixel; attribute vec3 from, to, tint; attribute vec2 look; varying float s, edge, lit, grown; varying vec3 c;
-      void main() { s = position.x; edge = position.y; lit = look.x; grown = look.y; c = tint; vec4 a = modelViewMatrix * vec4(mix(from, to, s), 1.), b = modelViewMatrix * vec4(mix(from, to, s + .01), 1.); vec2 d = normalize(b.xy - a.xy + .00001);
-        a.xy += vec2(-d.y, d.x) * edge * pixel * -a.z * (.55 + .7 * clamp(lit, 0., 1.)); gl_Position = projectionMatrix * a; }`,
-    fragmentShader: `uniform float t, show, plain; varying float s, edge, lit, grown; varying vec3 c;
-      void main() { if (s > grown * 1.001) discard; float l = clamp(lit, 0., 1.), run = pow(.5 + .5 * cos((s - t * .45) * 12.566), 18.); vec3 q = mix(mix(vec3(1., .86, .74), c, l), vec3(1.), run * l * .6); gl_FragColor = vec4(q, show * mix(plain * (1. + .8 * min(lit, 0.)), 1., l)); }` }));
+    vertexShader: `uniform float pixel, ratio; attribute vec3 from, to; attribute vec2 look; varying float s, edge, half_, lit, grown, far, luck;
+      // A link bends outwards a little, as the lines of the wind do.
+      vec3 along(float k) { vec3 m = from + to; return mix(from, to, k) + m / max(length(m), .4) * k * (1. - k) * length(to - from) * .55; }
+      void main() { s = position.x; edge = position.y; lit = look.x; grown = look.y; luck = fract(sin(dot(from + to, vec3(12.9, 78.2, 37.7)) * .01) * 437.5); vec4 a = modelViewMatrix * vec4(along(s), 1.), b = modelViewMatrix * vec4(along(s + .01), 1.); far = smoothstep(-1.1, .7, (a.z - modelViewMatrix[3].z) / length(modelViewMatrix[0].xyz)); vec2 d = normalize(b.xy - a.xy + .00001);
+        half_ = (.50 + .75 * clamp(lit, 0., 1.)) * ratio + .5; edge *= half_; a.xy += vec2(-d.y, d.x) * edge / ratio * pixel * -a.z; gl_Position = projectionMatrix * a; }`,
+    fragmentShader: `uniform float t, show, plain; uniform vec3 pal[6]; varying float s, edge, half_, lit, grown, far, luck;
+      void main() { if (s > grown * 1.001) discard; float l = clamp(lit, 0., 1.), run = pow(.5 + .5 * cos((s - t * (.10 + .35 * l) - luck) * 6.283), 14.);
+        vec3 q = mix(mix(pal[1], pal[2], .55 + .45 * l), pal[0], clamp(run * .9 + l * .25, 0., 1.)); float light = plain * (.35 + .65 * far) * (.62 + .9 * run) * (1. + .8 * min(lit, 0.)); gl_FragColor = vec4(q, show * mix(light, 1., l) * clamp(half_ - abs(edge), 0., 1.)); }` }));
   silk.frustumCulled = false; silk.renderOrder = 1; group.add(silk);
 
   const turn = new Turning(-1.2, .14, 1.2), home = () => turn.aim(-1.2, .14);
@@ -96,8 +102,8 @@ MEMORY.mind = async (rest) => {
     // Many at once are untangled before they are seen. One or two find their way in front of the owner.
     if ((first || fresh > 6) && crowd < 1) { const alive = nodes.map((n) => n.alive.at), grown = links.map((l) => l.grown.at); nodes.forEach((n) => (n.alive.at = 1)); links.forEach((l) => (l.grown.at = 1)); for (let i = 0, n = first ? (count > 90 ? 200 : 700) : 60; i < n; i++) step(.016); nodes.forEach((n, i) => (n.alive.at = alive[i])); links.forEach((l, i) => (l.grown.at = grown[i])); }
     energy = 1; for (const m of [balls, silk]) m.geometry.dispose();
-    const g = balls.geometry = new T.BufferGeometry(); at = attribute(g, 'position', new Array(count * 3).fill(0), 3); look = attribute(g, 'look', new Array(count * 3).fill(0), 3); attribute(g, 'tint', nodes.flatMap((n) => COLOURS[n.kind].toArray()), 3); sorted = nodes.map((_, i) => i); depth = new T.BufferAttribute(new Uint16Array(count), 1); g.setIndex(depth);
-    const t = silk.geometry = new T.InstancedBufferGeometry(); t.setIndex(strip.index); attribute(t, 'position', strip.p, 3); ends = { from: each(t, 'from', links.length, 3), to: each(t, 'to', links.length, 3), look: each(t, 'look', links.length, 2) }; const dye = each(t, 'tint', links.length, 3); links.forEach((l, i) => dye.setXYZ(i, ...COLOURS[l.b.kind].toArray())); t.instanceCount = links.length; silk.visible = links.length > 0; balls.visible = count > 0;
+    const g = balls.geometry = new T.BufferGeometry(); at = attribute(g, 'position', new Array(count * 3).fill(0), 3); look = attribute(g, 'look', new Array(count * 3).fill(0), 3); attribute(g, 'kind', nodes.map((n) => n.kind), 1); sorted = nodes.map((_, i) => i); depth = new T.BufferAttribute(new Uint16Array(count), 1); g.setIndex(depth);
+    const t = silk.geometry = new T.InstancedBufferGeometry(); t.setIndex(strip.index); attribute(t, 'position', strip.p, 3); ends = { from: each(t, 'from', links.length, 3), to: each(t, 'to', links.length, 3), look: each(t, 'look', links.length, 2) }; t.instanceCount = links.length; silk.visible = links.length > 0; balls.visible = count > 0;
   }
 
   const q = new T.Vector3(); let sway = 0;
@@ -117,7 +123,7 @@ MEMORY.mind = async (rest) => {
       size = S.ball; const show = u.show.value; let w = .85, h = .78; moving = 0; const glide = S.still ? 1 : MEMORY.ease(dt, 5);
       nodes.forEach((n, i) => { const k = smooth(0, 1, show * 1.6 - hash(i, 9, 0) * .6), out = 1 + (1 - k) * 1.5, s = n.on, c = n.at; if (b) { q.set(n.spot[0], n.spot[1], n.spot[2]).sub(s); moving = Math.max(moving, q.lengthSq()); s.addScaledVector(q, glide); } c.set((n.x.x + (s.x * big - n.x.x) * b) * out, (n.x.y + (s.y * big - n.x.y) * b) * out, (n.x.z + (s.z * big - n.x.z) * b) * out); if (n !== pull.n && k > .99) { w = Math.max(w, Math.hypot(c.x, c.z) + size); h = Math.max(h, Math.abs(c.y) + size + .12 * Math.hypot(c.x, c.z)); } n.k = k; at.setXYZ(i, c.x, c.y, c.z); });
       if (!turn.held) { const k = S.still ? 1 : MEMORY.ease(dt, 3); wide += (w + (1.10 - w) * b - wide) * k; tall += (h + (.98 - h) * b - tall) * k; }
-      silk.material.uniforms.plain.value = .55 - .30 * b;
+      silk.material.uniforms.plain.value = .90 - .10 * b;
       group.rotation.set(turn.pitch.at, turn.yaw.at + Math.sin(sway * .35) * .30, 0); group.updateMatrixWorld();
       nodes.forEach((n, i) => { const f = this.front(n), lit = clamp(n.heat - 1, 0, 1), seen = 1 - (1 - f) * (.45 + .40 * b); look.setXYZ(i, size * (.6 + .4 * n.alive.at), Math.max(seen * clamp(n.heat, .2, 1), lit), n.alive.at * n.k); }); if (nodes.length) at.needsUpdate = look.needsUpdate = true;
       // The far ones are drawn first. The order hardly changes from one frame to the next, so this is quick.
