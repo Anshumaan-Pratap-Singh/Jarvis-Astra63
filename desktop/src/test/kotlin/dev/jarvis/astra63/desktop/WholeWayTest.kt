@@ -1,7 +1,7 @@
 package dev.jarvis.astra63.desktop
 
 import dev.jarvis.astra63.chat.BrainState
-import dev.jarvis.astra63.core.JarvisModels
+import dev.jarvis.astra63.core.ComputerModels
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
@@ -32,7 +32,7 @@ class WholeWayTest {
     @Test fun `the phone asks the model on the PC`() = runBlocking {
         val file = File(System.getenv("JARVIS_MODEL") ?: "")
         assumeTrue("No model here", file.isFile)
-        val model = JarvisModels.first { it.file.name == file.name }
+        val model = ComputerModels.first { it.file.name == file.name }
         val folder = Files.createTempDirectory("jarvis").toFile()
         file.copyTo(File(folder, "models/${model.file.sha256}-${file.name}"))
         // Nothing here to try out the graphics card with.

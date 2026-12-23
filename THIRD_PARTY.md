@@ -8,6 +8,8 @@
 | LiteRT GPU and YNNPACK runtime libraries | [Apache-2.0](https://github.com/google-ai-edge/LiteRT/blob/main/LICENSE) |
 | Gemma 4 E4B instruction-tuned, LiteRT-LM conversion, downloaded separately | [Apache-2.0](https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/blob/b36a48015f01c40eb6f973fc4dd3b7e67d1f734e/README.md) |
 | Gemma 4 E2B instruction-tuned, LiteRT-LM conversion, downloaded separately | [Apache-2.0](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/blob/c6a1202a829ddd234650c1adaebfa7215c935c8b/README.md) |
+| Gemma 4 12B instruction-tuned, LiteRT-LM conversion, downloaded separately, on a computer only | [Apache-2.0](https://huggingface.co/litert-community/gemma-4-12B-it-litert-lm/blob/605165c0f60f56592983fdf2a4a46af608ff37a0/README.md) |
+| Gemma 4 26B A4B instruction-tuned, LiteRT-LM conversion, downloaded separately, on a computer only | [Apache-2.0](https://huggingface.co/litert-community/gemma-4-26B-A4B-it-litert-lm/blob/788bd329d7d49457da2750fc83897fb99abce641/README.md) |
 | Qwen3 1.7B, LiteRT-LM conversion, downloaded separately | [Apache-2.0](https://huggingface.co/litert-community/Qwen3-1.7B/blob/3e71fdc616e563401dead2e0992fbf39c79390f6/README.md) |
 | LFM3 1.7B, LiteRT-LM conversion, downloaded separately | [LFM Open License v1.0](https://huggingface.co/litert-community/LFM3-1.7B-LiteRT/blob/b14a9e8a2b47554364a7b510fb7783590c83805e/LICENSE) |
 | Gson | [Apache-2.0](https://github.com/google/gson/blob/main/LICENSE) |

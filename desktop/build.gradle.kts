@@ -137,7 +137,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "Jarvis"
-            packageVersion = "0.5.0"
+            packageVersion = "0.5.1"
             description = "Your private assistant, on your own PC"
             vendor = "Jarvis"
             // Named by jdeps, and the last one lets it reach the servers of the model downloads.
