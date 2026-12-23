@@ -15,9 +15,10 @@ on:
         type: boolean
         default: false
       remember:
-        description: Also ask the four real models what they would remember, which takes about 15 minutes
-        type: boolean
-        default: false
+        description: Also ask real models what they would remember, which takes about 5 to 15 minutes
+        type: choice
+        options: ['no', lfm3-1.7b, all]
+        default: 'no'
 
 permissions:
   contents: read
@@ -136,7 +137,7 @@ jobs:
     if: inputs.emulator && github.ref != 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -167,21 +168,24 @@ jobs:
             -gpu swiftshader_indirect -memory 6144 -cores 4 -partition-size 12000 > emulator.log 2>&1 &
           timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device
           timeout 300 bash -c "until [ \"\$('$ANDROID_HOME/platform-tools/adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+      # Each step says something of its own, so one that fails doesn't hide the others.
       - name: Ask questions and draw pictures
         run: .github/scripts/emulator-ask.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Launch the app and use the picker
+        if: ${{ !cancelled() }}
         run: .github/scripts/emulator-smoke.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
       - name: Close the app while it downloads
         if: ${{ !cancelled() }}
         run: .github/scripts/emulator-downloads.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Speak through the loudspeaker
+        if: ${{ !cancelled() }}
         run: .github/scripts/emulator-voice.sh dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
       - name: Download more voices and switch between them
         if: ${{ !cancelled() }}
         run: .github/scripts/emulator-voices.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Hold a conversation with two real models
+        if: ${{ !cancelled() }}
         run: .github/scripts/emulator-chat.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
-      # Worth knowing even when the conversation stopped half-way, because the models are there by then.
       - name: Ask for pictures and change them
         if: ${{ !cancelled() }}
         run: .github/scripts/emulator-picture.sh dev.jarvis.astra63.compare screenshots
@@ -237,13 +241,13 @@ jobs:
           retention-days: 14
 
   remember:
-    if: inputs.remember
+    if: inputs.remember && inputs.remember != 'no'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        model: [gemma-4-e2b, lfm3-1.7b, qwen3-1.7b, gemma-4-e4b]
+        model: ${{ fromJSON(inputs.remember == 'all' && '["gemma-4-e2b", "lfm3-1.7b", "qwen3-1.7b", "gemma-4-e4b"]' || '["lfm3-1.7b"]') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

@@ -26,10 +26,13 @@ class PersonalTest {
         for (said in listOf(
             "My knee has been bad since the accident", "me and my brother don't really talk any more", "I'm coeliac, so what can I cook tonight?",
             "Honestly I get nervous before exams", "What should I read? I love Dostoevsky", "ive got my viva in march and im terrified", "Our boiler keeps breaking",
+            "I'm gay", "I'm dyslexic, any tips?", "When I'm stressed I bake", "Is it bad that my knee is always swollen?", "I'm tired of my job", "I want to learn Spanish",
         )) assertTrue(said, mayBePersonal(said))
         for (said in listOf(
             "What is the capital of France?", "What can I have for dinner?", "Draw a circle", "How do I get to Leeds?", "When did we land on the moon?", "Tell me a joke",
             "My password is hunter2", "Don't save this, but I'm gay", "I'm a pilot, just kidding", "Hi",
+            "I'm really tired", "I don't understand, explain it again", "I was asking about the second one", "My question is about black holes", "I want a picture of a lighthouse",
+            "I'd like to know how volcanoes work", "My phone is at 5 percent", "I like that picture", "I love it",
         )) assertFalse(said, mayBePersonal(said))
     }
 
@@ -40,18 +43,51 @@ class PersonalTest {
         check("I'm coeliac, so what can I cook?", "I am coeliac", "I am coeliac")
         check("Honestly I get really nervous before exams", "Honestly I get really nervous before exams", "I get really nervous before exams")
         check("oh and by the way, my sister's a nurse", "And by the way, my sister is a nurse.", "My sister is a nurse")
+        check("my back's been hurting for months and the doctor thinks it's my posture", "My back has been hurting for months and the doctor thinks it's my posture.", "My back has been hurting for months and the doctor thinks it's my posture")
+        check("my back's been hurting for months and the doctor thinks it's my posture", "My back has been hurting for months\nThe doctor thinks it's my posture", "My back has been hurting for months")
+        check("I believe in God but I don't go to church", "I believe in God but I don't go to church", "I believe in God but I don't go to church")
+        check("I've got a twin brother and he lives in Canada", "I have a twin brother\nHe lives in Canada", "I have a twin brother and he lives in Canada")
+        check("I play five a side on Thursdays", "I play five-a-side on Thursdays", "I play five-a-side on Thursdays")
+        check("My doctor is Dr. Smith", "My doctor is Dr. Smith.", "My doctor is Dr. Smith")
         check("I want to become a surgeon", "I want to become a surgeon", "I want to become a surgeon")
+    }
+
+    @Test fun savesWhatCanBeSavedFromASloppyAnswer() {
+        fun check(said: String, answer: String, vararg facts: String) = assertEquals(facts.toList(), personalFacts(answer, said))
+        check("I'm coeliac, so what can I cook?", "I'm coeliac. I need to avoid gluten. None of the owner's previous facts", "I'm coeliac")
+        check("I'm coeliac, so what can I cook?", "I'm coeliac, so I can cook recipes without gluten", "I'm coeliac")
+        check("To be fair I never eat breakfast", "My never eat breakfast", "I never eat breakfast")
+        check("I'm learning the guitar", "My learning the guitar", "I am learning the guitar")
+        check("my nan passed away and I really miss her", "My nan passed away\nI really miss her", "My nan passed away and I really miss her")
+        check("I just started at a bakery and I'm loving it", "My new job at a bakery is great and I'm loving it")
+        check("My cat only eats tuna", "My cat only eats tuna\n\nNone", "My cat only eats tuna")
+        check("me and my flatmate keep arguing", "My flatmate and I keep arguing\nI should be careful here", "My flatmate and I keep arguing")
+    }
+
+    @Test fun showsTheModelNoQuestions() {
+        fun check(said: String, shown: String) = assertEquals(shown, statementsIn(said))
+        check("I'm coeliac, so what can I cook tonight?", "I'm coeliac.")
+        check("We're getting a puppy in the spring, any tips?", "We're getting a puppy in the spring.")
+        check("What should I read? I love Dostoevsky.", "I love Dostoevsky.")
+        check("my dad's ill and I'm scared", "my dad's ill and I'm scared.")
+        check("Is it bad that my knee is always swollen?", "Is it bad that my knee is always swollen?")
+        check("What is the capital of France?", "")
     }
 
     @Test fun throwsAwayWhatTheOwnerDidNotSay() {
         fun none(said: String, vararg answers: String) = answers.forEach { assertEquals(it, emptyList<String>(), personalFacts(it, said)) }
         none("I get nervous before exams", "None", "None.", "I get nervous before exams and flights", "My sister gets nervous", "The owner gets nervous before exams", "My knee has been bad since the accident")
         none("I don't eat meat", "I eat meat")
+        none("I don't work nights, my brother works nights", "I work nights")
         none("I used to live in Hull", "I live in Hull")
         none("I might move to Spain", "I move to Spain")
         none("I'm thinking about getting a dog", "I am getting a dog")
         none("Tom said I live in a dream world", "I live in a dream world")
         none("I'm tired today", "I am tired today")
+        none("I've got a twin brother and he doesn't live in Canada", "My twin brother lives in Canada")
+        none("I'm moving to Leeds if I get the job", "I'm moving to Leeds")
+        none("I live in a dream world according to my mum", "I live in a dream world")
+        none("My question is about black holes", "My question is about black holes")
         none("If I lived in Leeds I'd be happier", "I live in Leeds")
     }
 

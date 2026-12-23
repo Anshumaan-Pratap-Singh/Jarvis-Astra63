@@ -39,10 +39,6 @@ I think that answer was wrong => nothing
 We were talking about Rome earlier, tell me more => nothing
 I need you to draw a cat for me => nothing
 My phone is at 5 percent => nothing
-""")
-
-/** Never tune the question or its examples to these. They say how well Jarvis really remembers. */
-private val kept = said("""
 I'm so scared of flying that I took a train to Italy => flying
 my little sister starts university this autumn => sister
 I've been trying to quit smoking since January => smoking
@@ -65,6 +61,34 @@ Can you help me with my homework? => nothing
 I want a picture of a lighthouse => nothing
 I'm going to the shop in a minute => nothing
 My question is about black holes => nothing
+""")
+
+/** Never tune the question, its examples or the checks to these. They say how well Jarvis really remembers. Move them up once they have been used for that. */
+private val kept = said("""
+I burnt my hand on the oven yesterday and now I can't write properly => hand
+my grandad fought in the Falklands => Falklands
+I've always wanted to see the northern lights => northern
+We adopted a rescue greyhound called Biscuit => greyhound
+I'm rubbish at remembering people's names => names
+Between you and me I don't trust my manager => manager
+My wife's expecting our first baby in August! => baby
+I'm vegan, what's a good breakfast? => vegan
+I had to drop out of college when my mum got ill => college
+I run a small shop that sells second hand books => shop
+Loud noises really stress me out => noises
+I'm saving for a trip to Japan, is it expensive? => Japan
+my neighbours play music all night and it's driving me mad => neighbours
+I support Everton, sadly => Everton
+I wear hearing aids so speak clearly please => hearing
+I take the 7.15 train to work every morning => train
+I've never learned to swim => swim
+I can't believe how expensive petrol is => nothing
+I meant the other one => nothing
+I like how you explained that => nothing
+I've got five minutes, tell me something interesting => nothing
+I'm trying to open the settings => nothing
+Can I ask you something? => nothing
+I need a poem about autumn => nothing
 """)
 
 /** Asks the model what it would remember from each message, exactly as the app does, and says how often it was right. */
