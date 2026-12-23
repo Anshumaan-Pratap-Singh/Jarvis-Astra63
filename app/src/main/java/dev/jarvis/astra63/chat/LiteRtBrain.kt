@@ -29,6 +29,7 @@ import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
+import dev.jarvis.astra63.core.chat.NonsenseGuard
 import dev.jarvis.astra63.core.chat.Prompt
 import dev.jarvis.astra63.core.chat.RepeatGuard
 import dev.jarvis.astra63.core.chat.estimateTokens
@@ -47,6 +48,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
@@ -63,6 +65,9 @@ private const val REPLY_TOKENS = 640
 
 /** The runtime stops within a word or two, unless it is still reading a long prompt. */
 private const val STOP_SECONDS = 20L
+
+/** Enough to tell words from nonsense. */
+private const val PROOF_TOKENS = 12
 
 /** A few short lines about the owner. */
 private const val ASIDE_TOKENS = 240
@@ -101,8 +106,12 @@ private class Clock {
  * @param cache Where the runtime may keep compiled files.
  * @param context How many tokens a model may have before it at once.
  * @param longest How many tokens a reply in words may have.
+ * @param nonsense Told when a model writes nonsense on the graphics chip, which then goes on on the processor. Null to never look.
  */
-internal class LiteRtBrain(private val cache: File, private val context: (LocalModel) -> Int = { CONTEXT_TOKENS }, private val longest: Int = REPLY_TOKENS) : Brain {
+internal class LiteRtBrain(
+    private val cache: File, private val context: (LocalModel) -> Int = { CONTEXT_TOKENS }, private val longest: Int = REPLY_TOKENS,
+    private val nonsense: ((LocalModel) -> Unit)? = null,
+) : Brain {
     /** A live conversation. [lastId] is the newest exchange the model has read. */
     private class Talk(val conversation: Conversation, val system: String, var lastId: Long?) {
         /** Opens once the runtime has written its last word. Null until it has been asked for one. */
@@ -148,6 +157,9 @@ internal class LiteRtBrain(private val cache: File, private val context: (LocalM
     /** Starts the engine again so that it can look at photos, which takes more memory. Null unless it can't look yet. */
     private var openEyes: (() -> Engine)? = null
 
+    /** Starts the model again on the processor. */
+    private var retreat: (() -> Unit)? = null
+
     private val current = MutableStateFlow<BrainState>(BrainState.Unloaded)
     val state = current.asStateFlow()
 
@@ -164,10 +176,14 @@ internal class LiteRtBrain(private val cache: File, private val context: (LocalM
             Chip.busy { for (attempt in attempts) {
                 currentCoroutineContext().ensureActive()
                 try {
-                    val started = start(model, file, attempt)
-                    engine = started
-                    drafting = attempt.drafting
-                    openEyes = if (model.sees) ({ start(model, file, attempt, eyes = true) }) else null
+                    take(model, file, attempt)
+                    currentCoroutineContext().ensureActive()
+                    if (nonsense != null && attempt.backend == "GPU" && !makesSense()) {
+                        Log.w("Brain", "${model.name} writes nonsense on the graphics chip")
+                        nonsense.invoke(model)
+                        release()
+                        continue
+                    }
                     currentCoroutineContext().ensureActive()
                     current.value = BrainState.Ready(model, attempt.backend)
                     return@withLock
@@ -192,6 +208,41 @@ internal class LiteRtBrain(private val cache: File, private val context: (LocalM
             release()
             current.value = BrainState.Unloaded
         }
+    }
+
+    private fun take(model: LocalModel, file: File, attempt: Attempt) {
+        engine = start(model, file, attempt)
+        drafting = attempt.drafting
+        openEyes = if (model.sees) ({ start(model, file, attempt, eyes = true) }) else null
+        retreat = if (nonsense == null || attempt.backend != "GPU") null else ({
+            Log.w("Brain", "${model.name} writes nonsense on the graphics chip")
+            nonsense.invoke(model)
+            current.value = BrainState.Loading(model)
+            release()
+            try {
+                val processor = Attempt("CPU", drafting = false)
+                take(model, file, processor)
+                current.value = BrainState.Ready(model, processor.backend)
+            } catch (failure: Exception) {
+                release()
+                current.value = BrainState.Failed(model, "${model.name} couldn’t load again. Tap Try again.")
+                throw failure
+            }
+        })
+    }
+
+    /** Asks the engine something easy. */
+    private suspend fun makesSense(): Boolean {
+        val guard = NonsenseGuard()
+        val said = StringBuilder()
+        try {
+            open(engine ?: return false, "Answer in one short sentence.", emptyList(), readAhead = false, aside = true)
+                .write(Contents.of("What is the capital of France?"), PROOF_TOKENS)
+                .takeWhile { said.append(guard.filter(it)); !guard.found }.collect()
+        } finally {
+            endTalk()
+        }
+        return !guard.found && said.any(Char::isLetter)
     }
 
     private fun start(model: LocalModel, file: File, attempt: Attempt, eyes: Boolean = false): Engine {
@@ -220,6 +271,7 @@ internal class LiteRtBrain(private val cache: File, private val context: (LocalM
         val old = engine
         engine = null
         openEyes = null
+        retreat = null
         sees = false
         closeQuietly(old)
     }
@@ -314,7 +366,20 @@ internal class LiteRtBrain(private val cache: File, private val context: (LocalM
     private inline fun <T> working(work: () -> T): T = if ((current.value as? BrainState.Ready)?.backend == "GPU") Chip.busy(work) else work()
 
     override fun reply(prompt: Prompt): Flow<String> = flow {
-        lock.withLock { working {
+        lock.withLock {
+            if (answer(prompt)) return@withLock
+            try {
+                retreat?.invoke()
+            } catch (failure: Exception) {
+                throw PartFailure("The model wrote nonsense on the graphics chip, and couldn’t start on the processor.", failure)
+            }
+            answer(prompt)
+        }
+    }.flowOn(Dispatchers.IO)
+
+    /** False when nothing but nonsense came, so that it is worth asking again elsewhere. */
+    private suspend fun FlowCollector<String>.answer(prompt: Prompt): Boolean {
+        working {
             if (prompt.photo != null && engine != null) look()
             val ready = engine ?: throw PartFailure("The model isn’t loaded. Choose one and try again.")
             val room = (current.value as? BrainState.Ready)?.model?.let(context) ?: CONTEXT_TOKENS
@@ -327,14 +392,26 @@ internal class LiteRtBrain(private val cache: File, private val context: (LocalM
                 val open = usable ?: open(ready, prompt.system, prompt.history, readAhead = false, prompt.drawing, prompt.aside)
                 val guard = RepeatGuard()
                 val picture = if (prompt.drawing) PictureEnd() else null
+                val sense = if (retreat != null) NonsenseGuard() else null
+                var shown = false
                 val clock = Clock()
                 open.write(prompt.contents(), most)
                     .takeWhile { part ->
                         clock.tick()
-                        val text = guard.filter(part).let { picture?.filter(it) ?: it }
+                        val text = guard.filter(sense?.filter(part) ?: part).let { picture?.filter(it) ?: it }
                         if (text.isNotEmpty()) emit(text)
-                        !guard.finished && picture?.finished != true
+                        shown = shown || text.isNotBlank()
+                        !guard.finished && picture?.finished != true && sense?.found != true
                     }.collect()
+                if (sense != null) {
+                    if (!sense.found) sense.rest().let { guard.filter(it) }.let { picture?.filter(it) ?: it }.let { if (it.isNotEmpty()) { emit(it); shown = true } }
+                    if (sense.found || !shown) {
+                        endTalk()
+                        if (!shown) return false
+                        retreat?.invoke()
+                        throw PartFailure("The rest came out as nonsense, so I’ve moved to the processor. Please ask me again.")
+                    }
+                }
                 clock.describe()?.let { lastReply = "$it on the ${if ((current.value as? BrainState.Ready)?.backend == "GPU") "graphics chip" else "processor"}." }
                 if (guard.finished || picture != null || prompt.aside) {
                     // The rest is a repeat, so stop writing it. The conversation can't continue after that, and
@@ -350,6 +427,7 @@ internal class LiteRtBrain(private val cache: File, private val context: (LocalM
                 val reason = BenchmarkFailure.from(BenchmarkStage.GENERATION, failure, failure is LiteRtLmJniException)
                 throw PartFailure("The model stopped. ${reason.reason.description}")
             }
-        } }
-    }.flowOn(Dispatchers.IO)
+        }
+        return true
+    }
 }

@@ -315,7 +315,8 @@ private fun Models(jarvis: Jarvis, state: PcState) = Reading("Models", "Everythi
             Quiet(
                 when ((state.brain as? BrainState.Ready)?.backend) {
                     "GPU" -> "Working on the graphics card now."
-                    "CPU" -> "Working on the processor now, with the PC’s own memory."
+                    "CPU" -> if (jarvis.wroteNonsense(model)) "This model writes nonsense on your graphics card, so it works on the processor now. That is slower. A smaller model may do well on the card."
+                    else "Working on the processor now, with the PC’s own memory."
                     else -> "What it works on. Automatic picks what suits this model."
                 },
             )
