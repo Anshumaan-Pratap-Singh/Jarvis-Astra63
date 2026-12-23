@@ -36,8 +36,9 @@ if ($unpacked) { throw "Loaded from the temporary folder: $unpacked" }
 
 # Each new version removes the old one first, and that must leave his models and memories alone.
 Start-Sleep 2
-$product = Get-ChildItem 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall' | Where-Object { $_.GetValue('DisplayName') -eq 'Jarvis' }
-$removing = Start-Process msiexec -ArgumentList '/x', $product.PSChildName, '/qn' -PassThru -Wait
+$windows = New-Object -ComObject WindowsInstaller.Installer
+$product = @($windows.GetType().InvokeMember('RelatedProducts', 'GetProperty', $null, $windows, @('{4E5C9A0E-7D0A-4C55-9D55-2F1F7F0D6A63}')))[0]
+$removing = Start-Process msiexec -ArgumentList '/x', $product, '/qn' -PassThru -Wait
 if ($removing.ExitCode -ne 0) { throw "Removing it ended with $($removing.ExitCode)" }
 if (Test-Path $app) { throw 'The app is still there' }
 if (-not (Test-Path "$data/problems.txt")) { throw 'Removing the app took the things of the owner with it' }

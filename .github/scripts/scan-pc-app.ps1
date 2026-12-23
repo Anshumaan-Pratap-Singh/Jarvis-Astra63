@@ -7,9 +7,12 @@ if (-not $defender) { throw 'There is no Defender on this machine' }
 Set-Service WinDefend -StartupType Automatic -ErrorAction SilentlyContinue
 Start-Service WinDefend -ErrorAction SilentlyContinue
 & $defender.FullName -SignatureUpdate | Select-Object -Last 2
+# GitHub tells Defender to leave whole drives alone, which is no use here.
+$left = (Get-MpPreference).ExclusionPath
+if ($left) { Remove-MpPreference -ExclusionPath $left }
 Get-MpComputerStatus | Select-Object AMRunningMode, AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List
 
-# With -DisableRemediation it also looks where this machine tells it not to, and removes nothing. 0 is clean, 2 is a threat.
+# With -DisableRemediation it removes nothing. 0 is clean, 2 is a threat.
 function Find-Threat($path) {
     & $defender.FullName -Scan -ScanType 3 -File $path -DisableRemediation | Out-Host
     $LASTEXITCODE
