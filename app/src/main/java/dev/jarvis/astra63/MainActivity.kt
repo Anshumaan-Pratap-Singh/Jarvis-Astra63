@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
     private val memories by viewModels<MemoryViewModel>()
 
     /** He is drawn by a page of his own, which stays while the owner visits other screens. */
-    private val stage by lazy { FaceStage(this, chat::loudness, chat.lips) }
+    private val stage by lazy { FaceStage(this, chat::loudness, chat::mouth) }
 
     /** What the owner wanted when he opened Jarvis, until the main screen has done it. */
     private var wanted by mutableStateOf<Opening?>(null)
@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
                 next.save(saved)
                 JarvisWidget.refresh(applicationContext)
                 dress(next)
+                chat.renamed()
             }
 
             JarvisTheme(who) {

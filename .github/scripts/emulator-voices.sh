@@ -13,7 +13,7 @@ adb install -r "$apk"
 adb shell am force-stop "$package"
 adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
-wait_for 'text="Hello, I’m Jarvis\."' 60
+wait_for 'text="Hello, I’m Iris\."' 60
 open_menu
 tap 'Settings'
 scroll_to 'Download the characters’ voices \([0-9]+.MB\)'

@@ -4,8 +4,8 @@
   name: 'Plato',
   make({ T, small }) {
     const D = window.DOTS, group = new T.Group(), head = new T.Group(); group.add(head); head.scale.setScalar(.01);
-    const u = Object.assign(D.uniforms(T), { jaw: { value: 0 }, pout: { value: 0 }, smile: { value: 0 }, brow: { value: 0 }, frown: { value: 0 }, lid: { value: 0 }, wide: { value: 0 }, press: { value: 0 }, bite: { value: 0 }, tongue: { value: 0 } }), rnd = (i, k) => (i * k + .5371 * k) % 1;
-    const FACE = `uniform float jaw, pout, smile, brow, frown, lid, wide, press, bite; const vec2 LEFT = vec2(-72., 86.), RIGHT = vec2(76., 90.);
+    const u = Object.assign(D.uniforms(T), { jaw: { value: 0 }, pout: { value: 0 }, smile: { value: 0 }, brow: { value: 0 }, frown: { value: 0 }, lid: { value: 0 }, wide: { value: 0 }, press: { value: 0 }, bite: { value: 0 }, tongue: { value: 0 }, fill: { value: 1 } }), rnd = (i, k) => (i * k + .5371 * k) % 1;
+    const FACE = `uniform float jaw, pout, smile, brow, frown, lid, wide, press, bite, fill; const vec2 LEFT = vec2(-72., 86.), RIGHT = vec2(76., 90.);
       // Moves a dot of the stone with the face. seen: 0 where a lid covers the eye.
       vec3 face(vec3 p, out float seen) {
         float front = smoothstep(70., 150., p.z), x = p.x + 2., ax = abs(x), line = -61. - 9. * (x / 45.) * (x / 45.), over = p.y - line; seen = 1.;
@@ -37,7 +37,7 @@
         vec4 m = modelViewMatrix * vec4(p, 1.); vec3 N = normalize(normalMatrix * nor), V = normalize(-m.xyz); float see = dot(N, V), light = .74 + .42 * max(dot(N, normalize(vec3(-.5, .55, .67))), 0.), rim = pow(1. - max(see, 0.), 3.);
         a = mix(smoothstep(.0, .24, see), .9, max(go, 1. - smoothstep(.6, 1., gather))) * mix(1., seen, 1. - go) * mix(1., .62, w.z * (1. - hit));
         c = mix(vec3(.55, .70, 1.), vec3(1.), smoothstep(.25, .85, tone * light)) * (.55 + .55 * tone * light); c = mix(c, tint, clamp(glow * .75 + rim * .45 * amount, 0., .92)); a *= min(1., .45 + .7 * tone * light + glow);
-        gl_PointSize = dotSize((1.55 + 1.15 * tone) * (1. + .5 * min(glow, 1.)), m); gl_Position = projectionMatrix * m;
+        gl_PointSize = dotSize((1.55 + 1.15 * tone) * fill * (1. + .5 * min(glow, 1.)), m); gl_Position = projectionMatrix * m;
       }` })); stone.frustumCulled = false; head.add(stone);
 
     // Inside his mouth: a row of teeth and a tongue. They show only between the lips, so they are cut to the gap.
@@ -63,11 +63,12 @@
     const tints = ['#ffd9c0', '#58f2d4', '#c9a2ff', '#ffe066', '#ffa36f'].map((c) => new T.Color(c)), n = { wide: 0, press: 0, bite: 0, tongue: 0, jaw: 0, pout: 0, smile: 0, brow: 0, frown: 0, lid: 0, yaw: 0, pitch: 0, roll: 0, gx: 0, gy: 0 }, k = { ...n }; let next = 2.4, blink = 1, ring = 0, made = 0;
     return {
       group, size: 4.15, pixel: u.pixel,
+      dots: (n) => { const tone = stone.geometry.attributes.tone; return D.sample(T, group, 4.15, [{ object: head, position: all, normal: stone.geometry.attributes.nor, share: 1, colour: (k) => { const b = .55 + .5 * tone.getX(k); return [b * .8, b * .88, b]; } }], n); },
       move(dt, now, feel, fresh) {
-        const [idle, hear, think, search, speak] = feel.w, L = feel.level, held = feel.poke[2]; if (fresh) made = 0; made = Math.min(1, made + dt * .55); stone.geometry.setDrawRange(0, Math.floor(all.count * feel.quality)); u.gather.value = made; u.t.value = now; u.level.value = L; u.w.value.set(hear, think, search, speak);
+        const [idle, hear, think, search, speak] = feel.w, L = feel.level, held = feel.poke[2]; if (fresh) made = 0; made = Math.min(1, made + dt * .55); { const share = .3 + .7 * feel.quality; stone.geometry.setDrawRange(0, Math.floor(all.count * share)); u.fill.value = Math.min(1.6, 1 / Math.sqrt(share)); dust.setDrawRange(0, Math.floor(DUST * share)); } u.gather.value = made * feel.whole; u.t.value = now; u.level.value = L; u.w.value.set(hear, think, search, speak);
         next -= dt; if (next < 0) { next = 1.9 + Math.abs(Math.sin(now * 7.7)) * 3.4; blink = 0; } blink = Math.min(1, blink + dt * 5.4); const shut = Math.sin(Math.PI * blink);
-        const say = feel.mouth; k.jaw = speak * say[0] * .92 + hear * .03; k.wide = speak * say[1]; k.pout = speak * say[2] + think * .18; k.press = speak * say[3]; k.bite = speak * say[4]; k.tongue = speak * say[5]; k.smile = idle * .10 + hear * .42 + speak * .06 - think * .25; k.brow = hear * (.85 + .2 * Math.sin(now * 1.1)) + speak * (.25 + .75 * Math.sin(now * 1.3) * Math.sin(now * .47)) + search * .5 - think * .15; k.frown = think + search * .3 + speak * .3 * Math.max(0, Math.sin(now * .8)); k.lid = think * .52 + idle * .05 - hear * .05;
-        k.yaw = Math.sin(now * .43) * .16 * idle + hear * .14 - think * .30 + search * Math.sin(now * 1.25) * .50 + speak * Math.sin(now * .9) * .17 + held * feel.gaze[0] * .42; k.pitch = -Math.sin(now * .6) * .025 + hear * .07 + think * .12 + speak * (Math.sin(now * 2.3) * .045 + L * .055) - held * feel.gaze[1] * .28; k.roll = hear * -.13 + think * .08 + speak * Math.sin(now * 1.1) * .035;
+        const [, happy, sad, wow, grave, curious, asleep] = feel.mood, nod = feel.stress, say = feel.mouth; k.jaw = speak * say[0] * .92 + hear * .03; k.wide = speak * say[1]; k.pout = speak * say[2] + think * .18; k.press = speak * say[3]; k.bite = speak * say[4]; k.tongue = speak * say[5]; k.smile = idle * .10 + hear * .42 + speak * .06 - think * .25 + happy * .75 - sad * .6 - grave * .2 + curious * .15; k.brow = hear * (.85 + .2 * Math.sin(now * 1.1)) + speak * .12 + search * .5 - think * .15 + wow * 1.1 + curious * .6 + sad * .45 + nod * .55 - grave * .3; k.frown = think + search * .3 + grave * .8 + sad * .45 - happy * .2; k.lid = think * .52 + idle * .05 - hear * .05 + asleep * .55 + sad * .22 + happy * .14 - wow * .12;
+        k.yaw = Math.sin(now * .43) * .16 * idle + hear * .14 - think * .30 + search * Math.sin(now * 1.25) * .50 + speak * Math.sin(now * .9) * .17 + held * feel.gaze[0] * .42; k.pitch = -Math.sin(now * .6) * .025 + hear * .07 + think * .12 + speak * (Math.sin(now * 2.3) * .045 + L * .055) - held * feel.gaze[1] * .28 + nod * .06 + sad * .10 + asleep * .10 - wow * .05; k.roll = hear * -.13 + think * .08 + speak * Math.sin(now * 1.1) * .035 - curious * .13 + sad * .06;
         k.gx = held * feel.gaze[0] + (1 - held) * (think * .7 + search * Math.sin(now * 1.25 + .8) + idle * Math.sin(now * .7) * .35); k.gy = held * feel.gaze[1] + (1 - held) * think * .9;
         for (const x in k) n[x] += (k[x] - n[x]) * (1 - Math.exp(-dt * ('jaw pout wide press bite tongue'.includes(x) ? 42 : x[0] === 'g' ? 10 : 5))); for (const x of ['jaw', 'pout', 'smile', 'brow', 'frown', 'wide', 'press', 'bite', 'tongue']) u[x].value = n[x]; u.lid.value = Math.max(0, n.lid + shut * (1 - n.lid)); gaze.value.set(n.gx, n.gy);
         head.rotation.set(n.pitch + feel.turn[1], n.yaw + feel.turn[0], n.roll); head.position.y = Math.sin(now * .8) * .05; u.poke.value.set(feel.poke[0] * 100, feel.poke[1] * 100, held * .9); u.beam.value = search > .03 ? 430 - (now * 330 % 1050) : 9999;

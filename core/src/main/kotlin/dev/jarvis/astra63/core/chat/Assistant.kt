@@ -116,6 +116,8 @@ class Assistant(
     private val actions: Actions? = null,
     private val knowledge: Knowledge? = null,
     private val today: () -> String,
+    /** What Jarvis calls himself now. */
+    private val name: () -> String = { "Jarvis" },
     private val limits: Limits = Limits(),
     private val reader: (String?) -> PictureReader = ::pictureReader,
     // A stuck native call holds its thread, so use a pool with threads to spare.
@@ -131,7 +133,7 @@ class Assistant(
     override fun close() = background.cancel()
 
     /** Lets the model read the conversation before the next request arrives. */
-    suspend fun prepare(history: List<Exchange>) = brain.prepare(systemText(today(), profile()), recent(history))
+    suspend fun prepare(history: List<Exchange>) = brain.prepare(systemText(today(), profile(), name()), recent(history))
 
     /**
      * @param showing The source of the picture in the latest reply, which this request may want to change.
@@ -159,7 +161,7 @@ class Assistant(
         }
         val speech = if (speak && voice != null) async { voice.speaks(words.receiveAsFlow()) { onProgress(Progress.Spoken(it)) } } else null
         val page = Page(::show, { visible }, { onProgress(Progress.Drawing(it)) }, { part, of -> onProgress(Progress.Reading(part, of)) }) { onProgress(Progress.Searching(it)) }
-        val work = async { decide(id, request, history, showing, attached, page) }
+        val work = async { decide(id, unaddressed(request, name()), history, showing, attached, page) }
         current = listOfNotNull(work, speech)
 
         val outcome = try {
@@ -276,7 +278,7 @@ class Assistant(
             Triple(profile.await(), memories.await(), passages.await())
         }
         val asked = if (couldNotDraw) "$request\n(There is no picture this time, so answer in words.)" else request
-        val prompt = Prompt(id, systemText(today(), profile), recent(history), messageText(asked, memories, passages))
+        val prompt = Prompt(id, systemText(today(), profile, name()), recent(history), messageText(asked, memories, passages))
         within(limits.loadMs) { brain.awaitReady() }
         say(prompt, page)
         return Outcome.Answered(page.text, passages.map { it.source })
@@ -300,13 +302,13 @@ class Assistant(
 
     private suspend fun look(id: Long, request: String, history: List<Exchange>, photo: Attached.Photo, page: Page): Outcome {
         within(limits.loadMs) { brain.awaitReady() }
-        say(Prompt(id, systemText(today(), profile()), recent(history, SHORT_HISTORY), request, photo = photo.bytes), page)
+        say(Prompt(id, systemText(today(), profile(), name()), recent(history, SHORT_HISTORY), request, photo = photo.bytes), page)
         return Outcome.Answered(page.text, listOf(Source(photo.name, "your photo")))
     }
 
     private suspend fun read(id: Long, request: String, history: List<Exchange>, extract: Extract, page: Page): Outcome {
         val paper = extract.paper
-        val system = systemText(today(), profile())
+        val system = systemText(today(), profile(), name())
         within(limits.loadMs) { brain.awaitReady() }
         val (readings, all) = if (wantsAll(request)) paper.readings() else emptyList<Piece>() to 0
         if (readings.size < 2) {

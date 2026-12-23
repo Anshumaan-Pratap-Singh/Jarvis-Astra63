@@ -42,11 +42,16 @@ import dev.jarvis.astra63.core.visual.Stroke
 import dev.jarvis.astra63.core.visual.Words
 import dev.jarvis.astra63.core.visual.lit
 import dev.jarvis.astra63.core.visual.shade
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** For things that arrive or respond. It starts at once and settles gently. */
 internal val EaseOut: Easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
@@ -256,6 +261,65 @@ internal class Pen(
         paint.color = -0x1000000
         paint.style = Paint.Style.FILL
         canvas.drawVertices(Canvas.VertexMode.TRIANGLES, size, places, 0, null, 0, shades, 0, null, 0, 0, paint)
+    }
+
+    /**
+     * [count] places spread evenly over everything that is drawn, each with its colour there: x and y in tenths of a
+     * dp, then red, green, blue and nothing, in eight bytes.
+     */
+    fun dots(marks: List<Mark>, count: Int): ByteArray {
+        class Bit(val area: Float, val at: (Float, Float) -> Triple<Float, Float, Int>)
+        val bits = ArrayList<Bit>()
+        for (mark in marks) when (mark) {
+            is Mesh -> {
+                if (shades.size < mark.corners) shades = IntArray(mark.corners * 2)
+                mark.colours(inks, shades)
+                val p = mark.points
+                for (t in 0 until mark.corners / 3) {
+                    val i = 6 * t
+                    val colour = shades[3 * t]
+                    val area = abs((p[i + 2] - p[i]) * (p[i + 5] - p[i + 1]) - (p[i + 4] - p[i]) * (p[i + 3] - p[i + 1])) / 2
+                    if (area > 0 && area.isFinite()) bits += Bit(area) { u, v ->
+                        val a = if (u + v > 1) 1 - u else u
+                        val b = if (u + v > 1) 1 - v else v
+                        Triple(p[i] + (p[i + 2] - p[i]) * a + (p[i + 4] - p[i]) * b, p[i + 1] + (p[i + 3] - p[i + 1]) * a + (p[i + 5] - p[i + 1]) * b, colour)
+                    }
+                }
+            }
+            is Disc -> {
+                val colour = inks[mark.ink.ordinal]
+                if (mark.ink != Ink.Ground && mark.radius > 0 && mark.radius.isFinite()) bits += Bit(PI.toFloat() * mark.radius * mark.radius * if (mark.ring > 0) 0.2f else 1f) { u, v ->
+                    val r = mark.radius * if (mark.ring > 0) 1f else sqrt(u)
+                    val x = cos(v * 2 * PI.toFloat())
+                    val y = sin(v * 2 * PI.toFloat())
+                    // A ball is brighter towards the upper left.
+                    Triple(mark.x + r * x, mark.y + r * y, if (mark.ball) lit(colour, -(x + y) * r / mark.radius * 0.28f) else colour)
+                }
+            }
+            is Stroke, is Fill -> {
+                val p = if (mark is Stroke) mark.points else (mark as Fill).points
+                val wide = if (mark is Stroke) mark.width else 3f
+                val colour = inks[mark.ink.ordinal]
+                if (mark.ink != Ink.Ground) for (i in 0..p.size - 4 step 2) {
+                    val long = hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1])
+                    if (long > 0 && long.isFinite()) bits += Bit(long * wide) { u, _ -> Triple(p[i] + (p[i + 2] - p[i]) * u, p[i + 1] + (p[i + 3] - p[i + 1]) * u, colour) }
+                }
+            }
+            is Words -> {}
+        }
+        val total = bits.sumOf { it.area.toDouble() }
+        if (total <= 0) return ByteArray(0)
+        val out = ByteBuffer.allocate(count * 8).order(ByteOrder.LITTLE_ENDIAN)
+        var next = 0
+        var before = 0.0
+        for (n in 0 until count) {
+            val place = (n + 0.5) / count * total
+            while (next < bits.lastIndex && before + bits[next].area < place) before += bits[next++].area
+            val (x, y, colour) = bits[next].at((n * 0.754877f) % 1, (n * 0.56984f) % 1)
+            out.putShort((x * 10).toInt().coerceIn(-32_000, 32_000).toShort()).putShort((y * 10).toInt().coerceIn(-32_000, 32_000).toShort())
+            out.put((colour shr 16).toByte()).put((colour shr 8).toByte()).put(colour.toByte()).put(0)
+        }
+        return out.array()
     }
 
     /** Whether the picture has several small dots. A handle among them is a ring, so that it hides none. */

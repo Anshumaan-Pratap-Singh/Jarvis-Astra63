@@ -5,6 +5,7 @@ import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.look.Mood
+import dev.jarvis.astra63.look.Persona
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -51,7 +52,9 @@ class NowTest {
     }
 
     @Test fun saysHelloOnlyOnceItKnowsThereIsNoModel() {
-        assertEquals("Hello, I’m Jarvis.", ChatState(visible = true).now(false).words)
+        for (who in Persona.entries) assertEquals("Hello, I’m ${who.name}.", ChatState(visible = true).now(false, who).words)
+        assertEquals("Plato couldn’t speak that.", ready.copy(notice = "Jarvis couldn’t speak that.").now(false, Persona.Plato).more)
+        assertEquals("Open Settings, Apps, Jarvis.", ready.copy(notice = "Open Settings, Apps, Jarvis.").now(false, Persona.Plato).more)
         assertFalse("Hello" in ChatState().now(false).words)
     }
 

@@ -128,6 +128,7 @@ internal class Parts(private val app: Application) {
         actions = JarvisAlerts.actions(app),
         knowledge = knowledge,
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
+        name = { Persona.saved(settings).name },
     )
 
     companion object {

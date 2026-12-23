@@ -45,6 +45,9 @@ internal class Readout {
     /** Whether the owner has touched the picture or moved a slider, so that this is what they want to read. */
     val touched: Boolean by derivedStateOf { words != null && scene?.values?.isNotEmpty() == true }
 
+    /** See [Scene.dots]. */
+    fun dots(count: Int): ByteArray = scene?.dots(count) ?: ByteArray(0)
+
     /** It changes by itself, too often to be read out. */
     internal val runs get() = scene?.runs == true
 }

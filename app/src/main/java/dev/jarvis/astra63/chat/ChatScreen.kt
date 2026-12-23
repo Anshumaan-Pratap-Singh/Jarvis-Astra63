@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,6 +86,7 @@ import dev.jarvis.astra63.look.Divide
 import dev.jarvis.astra63.look.Drawn
 import dev.jarvis.astra63.look.Face
 import dev.jarvis.astra63.look.FaceStage
+import dev.jarvis.astra63.look.Pace
 import dev.jarvis.astra63.look.Glyph
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Mood
@@ -95,11 +97,11 @@ import dev.jarvis.astra63.look.Quiet
 import dev.jarvis.astra63.look.RoundButton
 import dev.jarvis.astra63.look.RoundLook
 import dev.jarvis.astra63.look.Sheet
+import dev.jarvis.astra63.look.Sky
 import dev.jarvis.astra63.look.SheetRow
 import dev.jarvis.astra63.look.SwitchRow
 import dev.jarvis.astra63.look.WritingLine
 import dev.jarvis.astra63.look.gives
-import dev.jarvis.astra63.look.sky
 import dev.jarvis.astra63.opening.Opening
 import dev.jarvis.astra63.visual.Readout
 import kotlinx.coroutines.delay
@@ -245,7 +247,7 @@ internal fun ChatScreen(
             fresh = false
         }
     }
-    val now = state.now(fresh)
+    val now = state.now(fresh, who)
     val view = LocalView.current
     LaunchedEffect(state.outcome) {
         // Jarvis reads replies aloud itself. Only when it doesn't should a screen reader do it, once, when it is finished.
@@ -260,6 +262,7 @@ internal fun ChatScreen(
     val writing = state.request != null
     // What the picture says under a finger takes the place of the large words.
     val readout = remember(subject) { Readout() }
+    val morph = rememberMorph(stage, shown, readout)
     val earlier = remember(state.entries, now.entry) { if (now.entry != null) state.entries.dropLast(1) else state.entries }
     val list = rememberLazyListState(earlier.size)
     val density = LocalDensity.current
@@ -269,10 +272,12 @@ internal fun ChatScreen(
     }
     val pose = if (now.mood == Mood.Speaking && who == Persona.Brahma && allFourSpeak(subject.orEmpty(), now.words)) "chant" else now.mood.pose
 
-    Box(Modifier.fillMaxSize().sky(who)) {
+    val beside by rememberUpdatedState(shown != null)
+    Box(Modifier.fillMaxSize()) {
+        Sky(who, Modifier.matchParentSize())
         // A screen reader must not wander behind an open sheet.
         Box(if (over == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics {}) {
-            Face(stage, who, pose, Modifier.fillMaxSize())
+            Face(stage, who, pose, now.mood, { if (over != null || list.isScrollInProgress) Pace.Hold else if (beside) Pace.Aside else Pace.Full }, Modifier.fillMaxSize())
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 val top: @Composable (Modifier) -> Unit = { modifier ->
                     Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -281,7 +286,7 @@ internal fun ChatScreen(
                     }
                 }
                 val exchanges: @Composable (Modifier) -> Unit = { modifier ->
-                    ExchangePage(now, earlier, page, shown, readout, writing, pictureOf, calls, state.chosen?.name, modifier)
+                    ExchangePage(now, earlier, page, shown, readout, writing, pictureOf, calls, state.chosen?.name, modifier, morph)
                 }
                 val controls: @Composable () -> Unit = {
                     Controls(
@@ -306,7 +311,7 @@ internal fun ChatScreen(
                     val room = (maxHeight - with(density) { (page.top + page.controls).toDp() }).coerceAtLeast(0.dp)
                     val words = with(density) { page.text.toDp() }
                     val target = when {
-                        room < 230.dp -> 0.dp
+                        room < 230.dp || morph.away -> 0.dp
                         shown != null -> (room - words).coerceIn(room * 0.17f, room * 0.27f).coerceAtMost(210.dp)
                         else -> (room - words).coerceIn(room * 0.36f, room * 0.70f)
                     }

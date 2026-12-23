@@ -20,7 +20,7 @@ adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell cmd uimode night no
 open_app
-wait_for 'text="Hello, I’m Jarvis\."' 60
+wait_for 'text="Hello, I’m Iris\."' 60
 tap 'Choose a model'
 
 here=0

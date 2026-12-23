@@ -7,7 +7,8 @@ wait_for() {
     if dump | grep -qE "$1"; then echo "Saw: $1"; return 0; fi
     sleep 1
   done
-  echo "Never saw: $1" >&2; shot failure; dump > "$out/failure.xml"; return 1
+  echo "Never saw: $1" >&2; shot failure; dump > "$out/failure.xml"
+  echo "On the screen:" >&2; grep -oE '(text|content-desc)="[^"]+"' "$out/failure.xml" | tail -40 >&2 || true; return 1
 }
 # Taps what has these words, either on screen or as its label for a screen reader.
 tap() {

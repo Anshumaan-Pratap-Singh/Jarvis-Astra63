@@ -16,7 +16,6 @@ import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Progress
 import dev.jarvis.astra63.core.visual.Picture
-import dev.jarvis.astra63.look.Lips
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -87,9 +86,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val reading = viewModelScope.launch(Dispatchers.IO) { parts.history.load() }
     private var loading: Job? = null
     private val alerts = JarvisAlerts.book(app)
-
-    /** What Jarvis is saying, word by word, for his lips. It stays out of [state] for the same reason as [loudness]. */
-    val lips = Lips()
 
     init {
         viewModelScope.launch { parts.removeOldVoice() }
@@ -165,6 +161,11 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (parts.brain.state.value is BrainState.Ready) parts.assistant.prepare(exchanges())
     }
 
+    /** Someone else is on, who has another name, so the model reads the conversation again. */
+    fun renamed() {
+        if (!current.value.busy) viewModelScope.launch { readAhead() }
+    }
+
     private fun exchanges() = parts.history.entries.value.filter { it.usable }.map { Exchange(it.id, it.request, it.reply) }
 
     fun send(text: String) {
@@ -184,7 +185,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val forgotten = parts.history.timesForgotten
                 val model = current.value.chosen?.name
                 // Brahma's four mouths speak together when he is asked to, and in a hymn.
-                parts.voice.together = { Persona.saved(settings) == Persona.Brahma && allFourSpeak(request, lips.text) }
+                parts.voice.together = { Persona.saved(settings) == Persona.Brahma && allFourSpeak(request, saying) }
                 val attached = current.value.attached
                 // The next request may be about something else.
                 (attached as? Attached.Paper)?.let { paper -> current.update { it.copy(attached = paper.copy(fresh = false)) } }
@@ -195,12 +196,11 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         is Progress.Searching -> current.update { it.copy(searching = progress.now) }
                         is Progress.Reading -> current.update { it.copy(reading = progress.part to progress.of, slow = false) }
                         is Progress.Partial -> {
-                            lips.say(progress.text)
+                            saying = progress.text
                             current.update { it.copy(partial = progress.text, slow = false, searching = false, reading = null) }
                         }
                         is Progress.Drawing -> current.update { it.copy(picture = progress.picture, slow = false) }
                         is Progress.Spoken -> {
-                            lips.end = progress.characters
                             current.update {
                                 // Only whole words, because each change builds the screen again.
                                 val text = if (it.request == null) it.entries.lastOrNull()?.reply.orEmpty() else it.partial
@@ -208,7 +208,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             }
                         }
                         is Progress.Finished -> {
-                            if (progress.outcome !is Outcome.Cancelled) lips.say(progress.outcome.text)
+                            if (progress.outcome !is Outcome.Cancelled) saying = progress.outcome.text
                             add(id, request, progress.outcome, model, parts.history.timesForgotten > forgotten, lastAlert)
                         }
                         Progress.VoiceFailed -> current.update {
@@ -220,7 +220,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // The model has not read what an action or a picture added, so let it catch up in the background.
                 if (outcome !is Outcome.Answered || outcome.picture != null) viewModelScope.launch { readAhead() }
             } finally {
-                lips.rest()
+                saying = ""
                 current.update { it.copy(request = null, partial = "", picture = null, slow = false, searching = false, reading = null, busy = false, spoken = null) }
             }
         }
@@ -263,6 +263,12 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun loudness() = maxOf(parts.voice.level.value, microphoneLevel)
 
     @Volatile private var microphoneLevel = 0f
+
+    /** The reply so far. The voice reads it from its own thread. */
+    @Volatile private var saying = ""
+
+    /** The mouth for this moment and the look on the face, as [dev.jarvis.astra63.core.speaking.Mouth.now] gives them, or null. */
+    fun mouth(): FloatArray? = parts.voice.mouth.now()
 
     private suspend fun save() {
         try {

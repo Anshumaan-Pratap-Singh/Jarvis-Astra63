@@ -57,9 +57,11 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -140,6 +142,7 @@ internal fun ExchangePage(
     calls: ChatCalls,
     model: String?,
     modifier: Modifier,
+    morph: Morph? = null,
 ) {
     val list = page.list
     val index = earlier.size
@@ -167,7 +170,7 @@ internal fun ExchangePage(
                 Box(Modifier.fillMaxWidth().heightIn(min = tall)) {
                     Column(Modifier.fillMaxWidth().onSizeChanged { page.text = it.height.toFloat() }) {
                         NowWords(now, page, calls, model, width, readout.takeIf { picture != null }, Modifier)
-                        if (picture != null) Card(picture, Modifier.padding(top = 4.dp, bottom = 16.dp), writing, readout)
+                        if (picture != null) Card(picture, Modifier.padding(top = 4.dp, bottom = 16.dp), writing, readout, morph)
                     }
                 }
             }
@@ -192,14 +195,20 @@ private fun Modifier.softEdges(list: LazyListState) = graphicsLayer { compositin
 
 /** A picture on ground of its own, because it hides what lies behind its shapes. */
 @Composable
-private fun Card(picture: Picture, modifier: Modifier, writing: Boolean = false, readout: Readout? = null) {
+private fun Card(picture: Picture, modifier: Modifier, writing: Boolean = false, readout: Readout? = null, morph: Morph? = null) {
+    val density = LocalDensity.current.density
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(320, 60, Look.easeOut)) }
     val shape = RoundedCornerShape(28.dp)
     Box(
-        modifier.padding(horizontal = 12.dp).fillMaxWidth().graphicsLayer { alpha = appear.value; translationY = (1 - appear.value) * 14.dp.toPx() }
+        modifier.padding(horizontal = 12.dp).fillMaxWidth().graphicsLayer { alpha = appear.value * (morph?.seen ?: 1f); translationY = (1 - appear.value) * 14.dp.toPx() }
             .clip(shape).background(Look.ground).border(1.dp, Look.line.copy(alpha = 0.14f), shape).padding(vertical = 14.dp),
-    ) { PictureView(picture, writing = writing, edge = 16.dp, readout = readout) }
+    ) {
+        PictureView(
+            picture, writing = writing, edge = 16.dp, readout = readout,
+            drawing = if (morph == null) Modifier else Modifier.onGloballyPositioned { it.positionInRoot().let { at -> morph.moved(at.x / density, at.y / density) } },
+        )
+    }
 }
 
 /** How many characters each size of the large words is for, from a short reply to a long one. */

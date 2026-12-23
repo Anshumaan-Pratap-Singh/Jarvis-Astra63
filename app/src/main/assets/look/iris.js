@@ -4,10 +4,10 @@
 (window.CHARACTERS = window.CHARACTERS || []).push({
   name: 'Iris',
   make({ T, small }) {
-    const group = new T.Group(), COUNT = small ? 6200 : 9000, STEPS = 9;
+    const group = new T.Group(), COUNT = small ? 6200 : 9000, STEPS = small ? 7 : 9;
     const u = {
       t: { value: 0 }, level: { value: 0 }, open: { value: .42 }, w: { value: new T.Vector4() }, spin: { value: 0 }, scan: { value: 0 },
-      poke: { value: new T.Vector3(9, 9, 0) }, tint: { value: new T.Color('#e89c14') }, amount: { value: 0 }, pixel: { value: .004 },
+      poke: { value: new T.Vector3(9, 9, 0) }, tint: { value: new T.Color('#e89c14') }, amount: { value: 0 }, pixel: { value: .004 }, fill: { value: 1 },
     };
     // Where a fibre is at s, from its root at the pupil (0) to its tip (1).
     const SHAPE = `
@@ -48,11 +48,11 @@
     const fibres = new T.Mesh(strip, new T.ShaderMaterial({
       uniforms: u, side: T.DoubleSide,
       vertexShader: SHAPE + `
-        attribute float a; attribute vec4 h; uniform float pixel; varying float s, shine, body, glow; varying vec4 g;
+        attribute float a; attribute vec4 h; uniform float pixel, fill; varying float s, shine, body, glow; varying vec4 g;
         void main() {
           s = position.y; float lit, skip; vec3 p = shape(s, a, h, lit), q = shape(min(s + .05, 1.05), a, h, skip);
           vec4 m = modelViewMatrix * vec4(p, 1.), n = modelViewMatrix * vec4(q, 1.); vec3 T = normalize(n.xyz - m.xyz + vec3(0., 0., .00001));
-          vec2 side = normalize(vec2(-T.y, T.x) + .00001); float thick = max((.0105 + .007 * h.z) * (1.05 - s * .85), pixel * -m.z);
+          vec2 side = normalize(vec2(-T.y, T.x) + .00001); float thick = max((.0105 + .007 * h.z) * (1.05 - s * .85) * fill, pixel * -m.z);
           m.xy += side * position.x * thick * .5; gl_Position = projectionMatrix * m;
           vec3 L = normalize(vec3(-.55, .75, .62)), V = normalize(-m.xyz), H = normalize(L + V); float tl = dot(T, L), th = dot(T, H);
           body = sqrt(max(0., 1. - tl * tl)); shine = pow(sqrt(max(0., 1. - th * th)), 46.); glow = lit; g = h;
@@ -106,17 +106,18 @@
     const colours = ['#e89c14', '#078c86', '#7a4dff', '#2a7fff', '#ff5233'].map((c) => new T.Color(c)), mix = new T.Color();
     let lid = 1, next = 3, look = [0, 0], goal = [0, 0], glance = 0;
     return {
-      group, size: 1.72, pixel: u.pixel,
+      group, size: 1.72, pixel: u.pixel, shrinks: true,
+      dots(n) { const out = new Float32Array(n * 5); for (let i = 0; i < n; i++) { const a = i * 2.399963, s = Math.sqrt(rnd(i, .754877)), r = (.42 + 1.05 * s) / 1.72, k = rnd(i, .56984); out.set([Math.cos(a) * r, Math.sin(a) * r, .55 + .45 * s, .2 + .5 * s + .1 * k, .04 + .3 * s * k], i * 5); } return out; },
       move(dt, now, feel) {
-        const [idle, hear, think, search, speak] = feel.w; u.t.value = now; u.level.value = feel.level; u.w.value.set(hear, think, search, speak);
+        const [idle, hear, think, search, speak] = feel.w, [, happy, sad, wow, grave, curious, asleep] = feel.mood, say = feel.mouth, share = .3 + .7 * feel.quality; strip.instanceCount = Math.floor(COUNT * share); u.fill.value = 1 / Math.sqrt(share); u.t.value = now; u.level.value = feel.level; u.w.value.set(hear, think, search, speak);
         u.spin.value += dt * (think * .55 + search * .06); u.scan.value = (u.scan.value + dt * 2.3 * search) % 6.28318;
         // It blinks: the fibres close over the lens and open again.
         next -= dt; if (next < 0) { next = 2.5 + Math.abs(Math.sin(now * 12.9)) * 4; lid = 0; } lid = Math.min(1, lid + dt * 4.4); const shut = 1 - Math.sin(Math.PI * Math.min(1, lid)) * .86 * (1 - think * .5);
-        const wide = (.42 + hear * (.12 + feel.level * .05) - think * .13 - search * .05 + speak * feel.level * .05 + Math.sin(now * .9) * .008) * shut; u.open.value += (wide - u.open.value) * Math.min(1, dt * 22);
+        const wide = (.42 + hear * (.12 + feel.level * .05) - think * .13 - search * .05 + speak * (say[0] * .13 - say[2] * .07 - say[3] * .10) + wow * .10 + happy * .03 - grave * .05 - asleep * .16 - sad * .05 + Math.sin(now * .9) * .008) * shut; u.open.value += (wide - u.open.value) * Math.min(1, dt * 22);
         // It looks at the finger. When it searches it looks about.
         glance -= dt; if (glance < 0) { glance = search > .5 ? .45 : 2.2; goal = search > .5 ? [Math.sin(now * 7.3) * .5, Math.cos(now * 5.1) * .32] : think > .5 ? [.22, .34] : [Math.sin(now * 3.1) * .07, Math.cos(now * 2.3) * .05]; }
         const to = feel.poke[2] > .05 ? feel.gaze : goal; for (const i of [0, 1]) look[i] += (to[i] - look[i]) * Math.min(1, dt * 7);
-        group.rotation.set(-look[1] * .62 + feel.turn[1], look[0] * .62 + feel.turn[0], 0); u.poke.value.set(feel.poke[0], feel.poke[1], feel.poke[2]);
+        group.rotation.set(-look[1] * .62 + feel.turn[1] + feel.stress * .10 + sad * .16 - wow * .08, look[0] * .62 + feel.turn[0] + curious * .16, 0); u.poke.value.set(feel.poke[0], feel.poke[1], feel.poke[2]);
         const r = Math.max(.02, u.open.value * 1.06); socket.scale.set(r, r, r * .62); socket.position.set(look[0] * .05, look[1] * .05, -r * .20);
         mix.setRGB(0, 0, 0); feel.w.forEach((v, i) => { mix.r += colours[i].r * v; mix.g += colours[i].g * v; mix.b += colours[i].b * v; }); u.tint.value.copy(mix); u.amount.value = 1 - idle;
       },

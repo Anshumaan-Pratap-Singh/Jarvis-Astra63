@@ -48,8 +48,8 @@ fun recent(history: List<Exchange>, tokens: Int = HISTORY_TOKENS): List<Exchange
 }
 
 /** Changes at most once a day unless the profile does, so the model can keep what it has already read. */
-fun systemText(today: String, profile: String): String = buildString {
-    append("You are Jarvis, the owner's private assistant. ")
+fun systemText(today: String, profile: String, name: String = "Jarvis"): String = buildString {
+    append("You are $name, the owner's private assistant. ")
     append("Reply in plain, natural British English, as if speaking. Give the answer first, then explain it fully: ")
     append("usually five to eight sentences with the main facts, the reasons and an example. ")
     append("Greetings, small talk and simple facts need only a sentence or two. Do not use Markdown, lists or emoji. ")
@@ -59,6 +59,15 @@ fun systemText(today: String, profile: String): String = buildString {
     append("The owner speaks, and a word can be misheard, so go by what makes sense. ")
     append("Today is $today.")
     if (profile.isNotBlank()) append("\n\nBackground about the owner. Bring it up only when the request is about it:\n").append(profile.trim())
+}
+
+/** Leaves out "Hey Iris," and ", Iris" when that is the [name] of whoever is asked, or an order would not be understood. */
+fun unaddressed(request: String, name: String): String {
+    val called = "(?:$name|jarvis)"
+    val bare = request.trim()
+        .replace(Regex("^(?:(?:hey|hi|hello|ok|okay|so|and)[, ]+$called\\b(?!['’])|$called[,.!:])[,.!: ]*", RegexOption.IGNORE_CASE), "")
+        .replace(Regex(", *$called([.!?]*)$", RegexOption.IGNORE_CASE), "$1")
+    return if (bare.none(Char::isLetterOrDigit)) request else bare
 }
 
 /** Adds only what this request needs. Reference text is fenced because it comes from outside. */

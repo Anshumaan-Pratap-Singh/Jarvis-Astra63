@@ -269,6 +269,9 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
         pen.draw(scope, frame.marks, arrivals, glide, now, glideShare(), if (grip > 0) handle(frame, fingerX, fingerY) else -1, grip)
     }
 
+    /** Places all over the picture as it is now, for [dev.jarvis.astra63.look.FaceStage.become]. */
+    fun dots(count: Int): ByteArray = Snapshot.withoutReadObservation { if (picture == null) ByteArray(0) else pen?.dots(frame().marks, count) ?: ByteArray(0) }
+
     private fun glideShare() = if (glide.busy) 1 - EaseInOut.transform(1 - glide.left(now)) else 0f
 
     /** The handle nearest to a place, or -1. */

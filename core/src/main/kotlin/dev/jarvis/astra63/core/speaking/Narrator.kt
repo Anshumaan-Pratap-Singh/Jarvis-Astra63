@@ -36,6 +36,9 @@ interface Loudspeaker : AutoCloseable {
     /** How many samples have been heard. */
     fun heard(): Long
 
+    /** The sample that comes out of the loudspeaker right now, which can be later than what the system has taken. */
+    fun sounding(): Long = heard()
+
     /** Stops the sound at once. */
     override fun close()
 }
@@ -63,6 +66,8 @@ class Narrator(
     private val patienceMs: Long = 10_000,
     /** Never let less sound than this remain before asking for more. */
     private val leastMarginMs: Long = 500,
+    /** Follows every sound, for a face that speaks along. */
+    private val mouth: Mouth? = null,
 ) {
     /**
      * Returns when the last word has been heard. Cancelling stops the sound at once.
@@ -126,6 +131,7 @@ class Narrator(
             SpeechReport(pieces, soundMs.toFloat() / workMs.coerceAtLeast(1), gaps, voiceGapMs, textGapMs)
         } finally {
             output?.close()
+            mouth?.rest()
             onLevel(0f)
         }
 
@@ -147,6 +153,8 @@ class Narrator(
             val asked = System.nanoTime()
             var samples = 0
             var timed = false
+            val whole = ArrayList<ShortArray>()
+            mouth?.begin(start, piece.raw)
             making = true
             val made = engine.make(text).catch { throw it as? PartFailure ?: PartFailure(VOICE_STOPPED) }.produceIn(this)
             try {
@@ -157,7 +165,9 @@ class Narrator(
                         is Utterance.Sound -> {
                             if (samples == 0) marginMs = ((System.nanoTime() - asked) / 1_000_000 * 2 + 300).coerceIn(leastMarginMs, 2_500)
                             samples += utterance.samples.size
-                            queue(trim.add(utterance.samples), utterance.samplesPerSecond)
+                            val ready = trim.add(utterance.samples)
+                            whole += ready
+                            queue(ready, utterance.samplesPerSecond)
                         }
                         is Utterance.Word -> {
                             timed = true
@@ -173,8 +183,13 @@ class Narrator(
             workMs += (System.nanoTime() - asked) / 1_000_000
             soundMs += samples * 1000L / rate
             if (samples == 0) throw PartFailure(VOICE_STOPPED)
-            if (!timed) words.spread((queued - start).toInt()).forEach { (at, end) -> marks += Mark(start, trim, trim.removed + at, end) }
+            val long = (queued - start).toInt()
             queue(ShortArray(rate * piece.pauseMs / 1000), rate)
+            // The sound plays already. Listening through it takes far less time than saying it.
+            val spelled = piece.text.split(SPACES).filter { it.isNotEmpty() }
+            val sounds = if (timed && mouth == null) emptyList() else withContext(Dispatchers.Default) { align(spelled, joined(whole, long), rate) }
+            mouth?.add(start, spelled, sounds, past = output?.sounding() ?: 0)
+            if (!timed) words.place(sounds, long).forEach { (at, end) -> marks += Mark(start, trim, trim.removed + at, end) }
         }
 
         private suspend fun queue(samples: ShortArray, samplesPerSecond: Int) {
@@ -199,7 +214,9 @@ class Narrator(
         private fun leftMs() = output?.let { (queued - it.heard()) * 1000 / rate } ?: 0L
 
         private fun follow() {
-            val heard = output?.heard() ?: return
+            val output = output ?: return
+            val heard = if (leftMs() > 0) output.sounding() else output.heard()
+            mouth?.heard(heard, rate)
             while (passed < marks.size && marks[passed].place() <= heard) spoken = maxOf(spoken, marks[passed++].end)
             val quiet = !allMade && leftMs() <= 0
             if (quiet) {
@@ -227,6 +244,13 @@ class Narrator(
         }
     }
 
+    private fun joined(parts: List<ShortArray>, size: Int): ShortArray {
+        val all = ShortArray(size)
+        var at = 0
+        for (part in parts) { part.copyInto(all, at); at += part.size }
+        return all
+    }
+
     /** Where a spoken word ends in the reply, and when it starts in the sound. */
     private class Mark(private val start: Long, private val trim: Trimmer, private val sample: Int, val end: Int) {
         fun place() = start + (sample - trim.removed).coerceAtLeast(0)
@@ -238,6 +262,7 @@ class Narrator(
 
         /** Ordinary speech averages about a quarter of full scale at most, so this fills the 0 to 1 range. */
         const val LOUDNESS = 4
+        val SPACES = Regex("\\s+")
         const val VOICE_STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
     }
 }
@@ -256,8 +281,17 @@ private class Words(piece: Piece) {
     fun endAt(character: Int): Int =
         shownEnd(said.indexOfLast { it.range.first <= character }.coerceAtLeast(0))
 
-    /** Guesses when each word starts, for an engine that doesn't say. Longer words take longer. */
-    fun spread(samples: Int): List<Pair<Int, Int>> {
+    /** When each word starts, in samples: as heard in [sounds], or by a guess when nothing was made out. */
+    fun place(sounds: List<Said>, samples: Int): List<Pair<Int, Int>> {
+        if (sounds.isEmpty()) return spread(samples)
+        val starts = IntArray(said.size) { -1 }
+        for (sound in sounds) if (starts[sound.word] < 0) starts[sound.word] = sound.from
+        for (i in starts.indices) if (starts[i] < 0) starts[i] = if (i == 0) 0 else starts[i - 1]
+        return said.indices.map { starts[it] to shownEnd(it) }
+    }
+
+    /** Longer words take longer. */
+    private fun spread(samples: Int): List<Pair<Int, Int>> {
         val total = said.sumOf { it.value.length + 2 }.coerceAtLeast(1)
         var before = 0
         return said.mapIndexed { index, word ->

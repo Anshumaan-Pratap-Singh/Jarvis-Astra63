@@ -12,6 +12,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.speaking.Choir
 import dev.jarvis.astra63.core.speaking.Manner
+import dev.jarvis.astra63.core.speaking.Mouth
 import dev.jarvis.astra63.core.speaking.Narrator
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.SpeechEngine
@@ -54,6 +55,9 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
 
     /** Loudness from 0 to 1 while Jarvis speaks, about 25 times a second, and otherwise 0. */
     val level = loudness.asStateFlow()
+
+    /** The shape of the mouth and the look on the face while Jarvis speaks. */
+    val mouth = Mouth()
 
     @Volatile private var talker: Talker? = null
 
@@ -132,7 +136,7 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
         interrupt = { reason -> lost.complete(PartFailure(reason)) }
         val watch = launch { throw lost.await() }
         try {
-            note(engine, Narrator(Together(engine), { rate -> PhoneSpeaker(rate, SPEECH) }).speak(text, onSpoken) { loudness.value = it })
+            note(engine, Narrator(Together(engine), { rate -> PhoneSpeaker(rate, SPEECH) }, mouth = mouth).speak(text, onSpoken) { loudness.value = it })
         } finally {
             watch.cancel()
             interrupt = null
