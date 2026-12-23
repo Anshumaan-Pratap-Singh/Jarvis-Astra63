@@ -213,7 +213,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             delay(QUIET_MS)
             current.first { !it.busy && it.heard.isBlank() && it.ringing.isEmpty() && it.brain is BrainState.Ready }
             val entries = parts.history.entries.value
-            val may = learnable(entries.map { it.request })
+            // Another language is read by what it means in English.
+            val said = entries.map { parts.assistant.meaningOf(it.id) ?: it.request }
+            val may = learnable(said)
             // A chat from before Jarvis did this can be hundreds of messages long, and reading it all would keep the
             // graphics chip busy for minutes. So it starts with what is said from now on.
             if (!settings.contains(NOTICED)) settings.edit().putLong(NOTICED, entries.dropLast(1).lastOrNull()?.id ?: 0).apply()
@@ -224,9 +226,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 for ((index, entry) in entries.withIndex()) {
                     if (entry.id <= seen) continue
                     // Orders to the phone, forgotten messages and pictures say nothing lasting about him.
-                    if (may[index] && entry.usable && entry.model != null && entry.picture == null && mayBePersonal(entry.request)) {
+                    if (may[index] && entry.usable && entry.model != null && entry.picture == null && mayBePersonal(said[index])) {
                         read = true
-                        found += parts.personal.notice(entry.request)
+                        found += parts.personal.notice(said[index])
                     }
                     settings.edit().putLong(NOTICED, entry.id).apply()
                 }

@@ -110,9 +110,41 @@ private fun spelled(word: String): List<Phone> {
     return all
 }
 
+/** How the letters of other alphabets sound. A bare Hindi consonant is followed by a short a, except at the end of a word. */
+private val OTHERS: Map<Char, List<Phone>> = (
+    "अ=UH आ=AA इ=IH ई=EE उ=OO ऊ=OO ऋ=R+IH ए=EH+EE ऐ=EH ओ=OH ऑ=OH औ=OH ा=AA ि=IH ी=EE ु=OO ू=OO ृ=R+IH े=EH+EE ै=EH ो=OH ॉ=OH ौ=OH ं=N ँ=N ः=H " +
+        "क=K ख=K ग=K घ=K ङ=N च=CH छ=CH ज=CH झ=CH ञ=N ट=T ठ=T ड=T ढ=T ण=N त=T थ=T द=T ध=T न=N प=P फ=F ब=P भ=P म=M य=EE र=R ल=L व=F श=CH ष=CH स=S ह=H " +
+        "а=AA б=P в=F г=K ґ=K д=T е=EH ё=OH є=EH ж=CH з=S и=IH і=EE ї=EE й=EE к=K л=L м=M н=N о=OH п=P р=R с=S т=T у=OO ф=F х=H ц=T+S ч=CH ш=CH щ=CH ы=IH э=EH ю=OO я=AA " +
+        "ا=AA أ=AE إ=IH آ=AA ب=P ت=T ث=TH ج=CH ح=H خ=K د=T ذ=TH ر=R ز=S س=S ش=CH ص=S ض=T ط=T ظ=TH ع=AA غ=K ف=F ق=K ك=K ل=L م=M ن=N ه=H و=OO ي=EE ى=AA ة=UH"
+    ).split(' ').associate { it[0] to phones(it.substring(2).replace('+', ' ')) }
+
+private const val HINDI_CONSONANTS = "कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह"
+private val KOREAN_VOWELS = phones("AA AE AA AE UH EH UH EH OH AA AE EH OH OO UH EH EE OO IH EE EE")
+
+/** The sounds of a word in another alphabet, or none when it is in this one. */
+private fun foreign(word: String): List<Phone> {
+    val letters = Normalizer.normalize(word, Normalizer.Form.NFC).lowercase()
+    val all = ArrayList<Phone>()
+    letters.forEachIndexed { i, letter ->
+        val next = letters.getOrNull(i + 1)
+        when {
+            letter in OTHERS -> {
+                all += OTHERS.getValue(letter)
+                if (letter in HINDI_CONSONANTS && next != null && (next in HINDI_CONSONANTS || next in "ंँः")) all += Phone.UH
+            }
+            // A Korean letter is a whole syllable, whose vowel can be worked out from its number.
+            letter in '가'..'힣' -> { all += Phone.T; all += KOREAN_VOWELS[(letter - '가') / 28 % 21] }
+            // A Japanese or Chinese sign is about one syllable. Which one takes a dictionary, so the mouth only keeps time.
+            letter in '\u3040'..'\u30ff' || letter in '\u3400'..'\u9fff' -> { all += Phone.T; all += if (letter.code % 2 == 0) Phone.AA else Phone.OH }
+        }
+    }
+    return all
+}
+
 /** The sounds of one word as it is written, which may have marks, digits or several parts. */
 internal fun soundsOf(word: String): List<Phone> {
     val bare = word.filter(Char::isLetter)
+    if (bare.isNotEmpty() && bare[0].code > 0x36F && bare != "π") foreign(word).takeIf { it.isNotEmpty() }?.let { all -> return all.filterIndexed { i, phone -> i == 0 || all[i - 1] != phone } }
     // Letters that are said one by one, such as DNA.
     if (bare.length in 2..5 && bare.all(Char::isUpperCase) && word.none(Char::isDigit) && bare.all { it in 'A'..'Z' }) return bare.lowercase().flatMap { LETTERS.getValue(it) }
     val plain = ACCENTS.replace(Normalizer.normalize(word, Normalizer.Form.NFD), "").lowercase().replace("π", "pi").replace(Regex("(?<=[a-z])['’](?=[a-z])"), "")

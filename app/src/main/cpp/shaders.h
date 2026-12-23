@@ -163,7 +163,7 @@ static Dots brahma_halo(const Uniforms& U, Given in) {
     F a2 = (petal + .5f * mod(ring, 2.f)) / many * 6.28318f + v * half_ + t * pick(ring == (F)1.f, (F)-.10f, (F).10f); edge = rim; tip = u;
     p = mix(p, vec3{sin(a2) * r2, 6.f + cos(a2) * r2, -15.f - ring * .6f + 2.5f * u * u}, k);
   }
-  o.m = seen(U, gathered(U, p, vec3{position.x, position.z, position.y}, 56.f)); o.a = mix(smoothstep(len + .3f, len - 5.f, r) * .95f, pick(edge > .5f, (F).98f, (F).60f), k);
+  o.m = seen(U, gathered(U, p, vec3{position.x, position.z, position.y}, 56.f)); o.a = mix(smoothstep(len + .3f, len - 5.f, r) * .95f, pick(edge > .5f, (F).98f, (F).60f), k); o.a *= smoothstep(.92f, 1.12f, length(vec2{p.x / 12.5f, (p.y - 2.5f) / 27.f}));
   vec3 petals = mix(rgb(1.f, .80f, .30f), mix(rgb(1.f, .62f, .48f), rgb(1.f, .93f, .84f), edge), smoothstep(.15f, .95f, tip)) * pick(edge > .5f, (F)1.f, (F).72f);
   o.c = mix(mix(rgb(1.f, .60f, .07f), rgb(1.f, .80f, .13f), smoothstep(len, 12.f, r)) * (.90f + .14f * chant + level * chant * .2f), petals, k);
   o.wide = dotSize(U, mix(mix(.36f, .20f, smoothstep(14.f, len, r)), pick(edge > .5f, (F).33f, (F).22f), k) * u1(near), o.m); o.a *= rises(U, high(U, o.m), .11f); return o;

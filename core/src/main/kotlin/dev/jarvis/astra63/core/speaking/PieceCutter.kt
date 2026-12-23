@@ -10,9 +10,12 @@ private const val LONGEST_WAIT = 240
 private const val LONGEST_LINK = 300
 
 private const val FENCE = "```"
-private const val ENDS = ".!?…"
+private const val ENDS = ".!?…।。！？؟"
+
+/** No space follows these in the languages that use them. */
+private const val WIDE_ENDS = "。！？"
 private const val CLOSERS = "\"'”’)]*_`~"
-private const val PAUSES = ",;:–—"
+private const val PAUSES = ",;:–—،、，"
 
 /** Short forms that a name, number or explanation always follows. */
 private val LEADS_ON = setOf(
@@ -143,7 +146,7 @@ class PieceCutter {
             if (newLine && lastVisible(start, i) in "$ENDS:") return i + 1
             if (!newLine && pending[i] !in ENDS) continue
             val end = if (newLine) i + 1 else afterClosers(i + 1)
-            if (!newLine && (end == pending.length || !pending[end].isWhitespace() || leadsOn(start, i))) continue
+            if (!newLine && (end == pending.length || !pending[end].isWhitespace() && pending[i] !in WIDE_ENDS || leadsOn(start, i))) continue
             // A small letter next means that the sentence, or a wrapped line, carries on.
             val following = nextVisible(end) ?: continue
             if (!following.isLowerCase() && !insideLink(start, end)) return end

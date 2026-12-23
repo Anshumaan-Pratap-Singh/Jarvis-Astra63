@@ -60,7 +60,7 @@ private const val REPLY_TOKENS = 640
 private const val STOP_SECONDS = 20L
 
 /** A few short lines about the owner. */
-private const val ASIDE_TOKENS = 120
+private const val ASIDE_TOKENS = 240
 
 /** What a photo takes of the model's context. */
 private const val PHOTO_TOKENS = 300

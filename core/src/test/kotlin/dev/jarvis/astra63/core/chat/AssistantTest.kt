@@ -73,8 +73,8 @@ private class FakeNotes(val handle: suspend (String) -> Outcome?) : Notes {
     override suspend fun exportJson() = "{}"
 }
 
-private fun actions(handle: suspend () -> Outcome?) = object : Actions {
-    override suspend fun handle(ownerText: String) = handle()
+private fun actions(handle: suspend (String) -> Outcome?) = object : Actions {
+    override suspend fun handle(ownerText: String) = handle(ownerText)
 }
 
 private fun knowledge(find: suspend () -> List<Passage>) = object : Knowledge {
@@ -267,5 +267,43 @@ class AssistantTest {
         val message = messageText("What is my cat called?", listOf(Memory("1", "My cat is called Biscuit", 0, 0)), emptyList())
         assertTrue(message, "- Your cat is called Biscuit." in message)
         assertTrue(message, message.endsWith("The owner says: What is my cat called?"))
+    }
+
+    /** Translates for the skills, and answers in Hindi itself. */
+    private fun linguist(meant: String) = object : Brain {
+        val prompts = CopyOnWriteArrayList<Prompt>()
+        override suspend fun awaitReady() = Unit
+        override suspend fun prepare(system: String, history: List<Exchange>) = Unit
+        override fun reply(prompt: Prompt): Flow<String> = flow {
+            prompts += prompt
+            emit(if ("into English" in prompt.system) meant else if (prompt.aside) "दस मिनट का टाइमर लग गया।" else "राजधानी कैनबरा है।")
+        }
+    }
+
+    @Test fun ordersInHindiReachTheSkills() {
+        val voice = FakeVoice()
+        val heard = mutableListOf<String>()
+        val brain = linguist("Set a timer for ten minutes")
+        val jarvis = assistant(brain, voice = voice, actions = actions { heard += it; Outcome.Succeeded("Timer set for 10 minutes.") })
+        assertEquals(Outcome.Succeeded("दस मिनट का टाइमर लग गया।"), ask(jarvis, speak = true, request = "दस मिनट का टाइमर लगाओ"))
+        assertEquals(listOf("Set a timer for ten minutes"), heard)
+        assertEquals("दस मिनट का टाइमर लग गया।", voice.spoken.joinToString(""))
+        assertEquals("Set a timer for ten minutes", jarvis.meaningOf(7))
+        assertTrue(brain.prompts.all { it.aside })
+    }
+
+    @Test fun questionsInHindiAreAnsweredInHindi() {
+        val brain = linguist("What is the capital of Australia?")
+        val said = "ऑस्ट्रेलिया की राजधानी क्या है?"
+        assertEquals("राजधानी कैनबरा है।", ask(assistant(brain), request = said).text)
+        val prompt = brain.prompts.single { !it.aside }
+        assertTrue(prompt.message, said in prompt.message && "Reply only in Hindi" in prompt.message)
+    }
+
+    @Test fun englishIsNeverTranslated() {
+        val brain = linguist("Wrong")
+        ask(assistant(brain), request = "What is the capital of Australia?")
+        assertEquals(1, brain.prompts.size)
+        assertFalse("Reply only" in brain.prompts[0].message)
     }
 }

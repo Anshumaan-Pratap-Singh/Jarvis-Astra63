@@ -53,13 +53,13 @@ class Team {
   std::atomic<int> next{0}; int many = 0, busy = 0; unsigned round = 0; bool done = false;
 };
 
-enum Kind { Sky, Sun, Shadow, Lens, Fibres, Rods, Inside, Points };
+enum Kind { Sky, Shadow, Lens, Fibres, Rods, Points };
 typedef Dots (*Shade)(const Uniforms&, Given);
 /** How a dot fades: from [edge] of its width outwards. Dots that cover less than [least] are left out. */
 struct Made { const char* name; Kind kind; Shade shade; float edge, least; };
 const Made MADE[] = {
-  {"sky", Sky, nullptr, 0, 0}, {"brahma-sun", Sun, nullptr, 0, 0}, {"iris-shadow", Shadow, nullptr, 0, 0}, {"iris-lens", Lens, nullptr, 0, 0},
-  {"iris-fibres", Fibres, nullptr, 0, 0}, {"iris-rods", Rods, nullptr, 0, 0}, {"brahma-inside", Inside, nullptr, 0, 0},
+  {"sky", Sky, nullptr, 0, 0}, {"iris-shadow", Shadow, nullptr, 0, 0}, {"iris-lens", Lens, nullptr, 0, 0},
+  {"iris-fibres", Fibres, nullptr, 0, 0}, {"iris-rods", Rods, nullptr, 0, 0},
   {"brahma-dots", Points, brahma_dots, .40f, .04f}, {"brahma-eyes", Points, brahma_eyes, .36f, .015f}, {"brahma-mouth", Points, brahma_mouth, .36f, .015f},
   {"brahma-air", Points, brahma_air, .36f, .015f}, {"brahma-dust", Points, brahma_dust, .36f, .015f}, {"brahma-halo", Points, brahma_halo, .36f, .015f},
   {"plato-stone", Points, plato_stone, .36f, .015f}, {"plato-inner", Points, plato_inner, .36f, .015f}, {"plato-eyes", Points, plato_eyes, .36f, .015f},
@@ -111,8 +111,7 @@ class Face {
     const Program& program = programs[now];
     switch (program.made->kind) {
       case Sky: return backdrop(program.uniforms);
-      case Sun: return plane(program.uniforms, true);
-      case Shadow: return plane(program.uniforms, false);
+      case Shadow: return shadow(program.uniforms);
       case Rods: return rods(program.uniforms, layouts[layout], count);
       case Points: return points(program, layouts[layout], first, count);
       default: return;
@@ -124,7 +123,6 @@ class Face {
     switch (program.made->kind) {
       case Lens: return lens(program.uniforms);
       case Fibres: return fibres(program.uniforms, from, copies);
-      case Inside: return inside(program.uniforms, from, count);
       default: return;
     }
   }
@@ -228,7 +226,7 @@ class Face {
     }
   }
 
-  // ---- Backgrounds and planes ----
+  // ---- Backgrounds ----
 
   void backdrop(const Uniforms& U) {
     float want[18]; int n = 0; for (int d : {U_near, U_far, U_glow}) for (int k = 0; k < 3; k++) want[n++] = U.u[d][k]; want[n++] = U.u[U_room][0]; want[n++] = U.u[U_room][1];
@@ -250,53 +248,25 @@ class Face {
     });
   }
 
-  /** Where the look through a point of the screen meets the plane that he stands in, which gives a sun or a shadow its shape. */
-  void plane(const Uniforms& U, bool sun) {
+  /** Where the look through a point of the screen meets the plane that he stands in, which gives a shadow its shape. */
+  void shadow(const Uniforms& U) {
     depths(); const float* m = U.view; const float ex = 1.f / U.lens[0], ey = 1.f / U.lens[5];
     float a[9] = {m[0], m[1], m[2], m[4], m[5], m[6], m[12], m[13], m[14]}, b[9]; // Columns: across, up, middle.
     float c0 = a[4] * a[8] - a[7] * a[5], c1 = a[7] * a[2] - a[1] * a[8], c2 = a[1] * a[5] - a[4] * a[2], det = a[0] * c0 + a[3] * c1 + a[6] * c2; if (std::fabs(det) < 1e-12f) return;
     b[0] = c0 / det; b[1] = c1 / det; b[2] = c2 / det; b[3] = (a[6] * a[5] - a[3] * a[8]) / det; b[4] = (a[0] * a[8] - a[6] * a[2]) / det; b[5] = (a[3] * a[2] - a[0] * a[5]) / det;
     b[6] = (a[3] * a[7] - a[6] * a[4]) / det; b[7] = (a[6] * a[1] - a[0] * a[7]) / det; b[8] = (a[0] * a[4] - a[3] * a[1]) / det;
-    float reach = sun ? 34.f : 3.f, size = std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]) * reach * 1.05f / -m[14], mx = m[12] / -m[14], my = m[13] / -m[14];
+    float reach = 3.f, size = std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]) * reach * 1.05f / -m[14], mx = m[12] / -m[14], my = m[13] / -m[14];
     int x0 = std::max(0, (int)(((mx - size) * U.lens[0] * .5f + .5f) * wide)), x1 = std::min(wide, (int)(((mx + size) * U.lens[0] * .5f + .5f) * wide) + 1), y0 = std::max(0, (int)((.5f - (my + size) * U.lens[5] * .5f) * high_)), y1 = std::min(high_, (int)((.5f - (my - size) * U.lens[5] * .5f) * high_) + 1);
-    F gather = u1(gather), level = u1(level), chant = u1(chant), open = u1(open); vec4 w = u4(w); F whole_ = smoothstep(.55f, 1.f, gather) * (.92f + .2f * level * chant) * (1.f - .62f * w.y);
+    F open = u1(open);
     team.share(bands(), false, [&](int band) {
       for (int y = std::max(y0, band * BAND); y < std::min(y1, (band + 1) * BAND); y++) {
-        uint32_t* row = &colours[(size_t)y * line]; float* deep = &far[(size_t)y * line]; float up = 1.f - (y + .5f) / high_ * 2.f, ry = up * ey; F fades = sun ? rises(U, up, .16f) : (F)1.f;
+        uint32_t* row = &colours[(size_t)y * line]; float* deep = &far[(size_t)y * line]; float up = 1.f - (y + .5f) / high_ * 2.f, ry = up * ey;
         for (int x = x0; x < x1; x += LANES) {
           F rx = ((COUNT + (x + .5f)) / (float)wide * 2.f - 1.f) * ex; F k = b[2] * rx + b[5] * ry - b[8], px = (b[0] * rx + b[3] * ry - b[6]) / k, py = (b[1] * rx + b[4] * ry - b[7]) / k, z = m[2] * px + m[6] * py + m[14];
           F r = length(vec2{px, py}), cover; vec3 c; I in = z < (F)0.f & __builtin_convertvector(COUNT, I) < x1 - x;
-          if (sun) { r /= 34.f; cover = (smoothstep(.80f, .60f, r) * .62f + smoothstep(1.f, .55f, r) * .16f) * fades * whole_; c = mix(rgb(1.f, .80f, .12f), rgb(1.f, .55f, .06f), smoothstep(.35f, .85f, r)); }
-          else { cover = .46f * (1.f - smoothstep(.55f, open + 1.5f, r)) * smoothstep(0.f, open * .8f, r + .15f) * step(r, 4.f); c = rgb(.12f, .07f, .10f); }
+          cover = .46f * (1.f - smoothstep(.55f, open + 1.5f, r)) * smoothstep(0.f, open * .8f, r + .15f) * step(r, 4.f); c = rgb(.12f, .07f, .10f);
           if (tests) in &= load(deep + x) >= (z * U.lens[10] + U.lens[14]) / -z;
           Bits cover_ = __builtin_convertvector(clamp(cover, 0.f, 1.f) * 256.f + .5f, Bits) & (Bits)in, under; memcpy(&under, row + x, 32); under = blend(under, packed(c), cover_); memcpy(row + x, &under, 32);
-        }
-      }
-    });
-  }
-
-  // ---- What keeps the back of a head from showing ----
-
-  void inside(const Uniforms& U, Layout& layout, int count) {
-    if (U.u[U_gather][0] < .95f) return;
-    read(layout, programs[now].made); depths(); const Bytes& order = buffers[layout.corners]; int many = (int)layout.rows[0].size() - LANES; std::vector<float> at((many + LANES) * 3);
-    float drop = U.u[U_jaw][0] * 4, draw = U.u[U_smile][0] * 4, purse = U.u[U_pout][0] * 4, floor_ = (1.f - (U.u[U_floor_][0] + .05f)) * .5f * high_; Given all_{layout.at.data(), 0};
-    for (int i = 0; i < many; i += LANES) {
-      all_.at = i; vec3 m = seen(U, all_.three(0) / 100.f - rgb(0.f, 0.f, .45f) + all_.three(3) * drop + all_.three(6) * draw + all_.three(9) * purse); F w = -m.z;
-      F x = (m.x * U.lens[0] / w * .5f + .5f) * (float)wide, y = (.5f - m.y * U.lens[5] / w * .5f) * (float)high_, z = (m.z * U.lens[10] + U.lens[14]) / w; store(&at[i], x); store(&at[many + LANES + i], y); store(&at[2 * (many + LANES) + i], z);
-    }
-    const float *X = at.data(), *Y = X + many + LANES, *Z = Y + many + LANES; const uint16_t* corner = (const uint16_t*)order.data.data(); count = std::min(count, (int)order.data.size() / 2);
-    team.share(bands(), false, [&](int band) {
-      float top = band * BAND, end = std::min(std::min((float)high_, top + BAND), floor_);
-      for (int i = 0; i + 2 < count; i += 3) {
-        int a = corner[i], b = corner[i + 1], c = corner[i + 2]; float ya = Y[a], yb = Y[b], yc = Y[c], lo = std::fmin(ya, std::fmin(yb, yc)), hi = std::fmax(ya, std::fmax(yb, yc)); if (hi < top || lo >= end) continue;
-        float xa = X[a], xb = X[b], xc = X[c], area = (xb - xa) * (yc - ya) - (xc - xa) * (yb - ya); if (std::fabs(area) < 1e-4f) continue;
-        float zx = ((Z[b] - Z[a]) * (yc - ya) - (Z[c] - Z[a]) * (yb - ya)) / area, zy = ((Z[c] - Z[a]) * (xb - xa) - (Z[b] - Z[a]) * (xc - xa)) / area;
-        for (int y = std::max((int)top, (int)std::ceil(lo - .5f)); y < end && y + .5f <= hi; y++) {
-          float at_ = y + .5f, left = 1e9f, right = -1e9f; const float ends[3][4] = {{xa, ya, xb, yb}, {xb, yb, xc, yc}, {xc, yc, xa, ya}};
-          for (auto& e : ends) if ((e[1] <= at_) != (e[3] <= at_)) { float x = e[0] + (at_ - e[1]) / (e[3] - e[1]) * (e[2] - e[0]); left = std::fmin(left, x); right = std::fmax(right, x); }
-          int x0 = std::max(0, (int)std::ceil(left - .5f)), x1 = std::min(wide - 1, (int)std::floor(right - .5f)); float* deep = &far[(size_t)y * line]; float z0 = Z[a] + zy * (at_ - ya) + zx * (.5f - xa);
-          for (int x = x0; x <= x1; x++) deep[x] = std::fmin(deep[x], z0 + zx * x);
         }
       }
     });

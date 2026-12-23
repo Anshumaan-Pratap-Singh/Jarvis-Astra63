@@ -16,6 +16,7 @@ import dev.jarvis.astra63.core.backup.sealed
 import dev.jarvis.astra63.core.backup.unsealed
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
+import dev.jarvis.astra63.core.hearing.WorldHearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Ending
 import dev.jarvis.astra63.core.learning.Progress
@@ -53,6 +54,9 @@ internal data class SettingsState(
     /** Jarvis hears every sentence a second time, with the larger model. */
     val sharpHearing: Boolean = false,
     val sharpBytes: Long? = null,
+    /** Jarvis hears Hindi and other languages too. */
+    val worldHearing: Boolean = false,
+    val worldBytes: Long? = null,
     val meaning: Boolean = false,
     val meaningBytes: Long? = null,
     val silenceMs: Int = ChatViewModel.DEFAULT_SILENCE_MS,
@@ -110,12 +114,13 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val (pack, unfinished) = withContext(Dispatchers.IO) { packs.installed() to packs.unfinished() }
         val hearing = parts.hearing.installed() != null
         val sharpHearing = parts.secondHearing.installed() != null
+        val worldHearing = parts.worldHearing.installed() != null
         val meaning = parts.meaningDownload.installed() != null
         val moreVoices = parts.voices.installed() != null
         falls = withContext(Dispatchers.IO) { Falls.describe(getApplication()) }
         val learned = learning.library.progress()
         current.update {
-            it.copy(learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, report = report())
+            it.copy(learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, report = report())
         }
     }
 
@@ -143,10 +148,11 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeHearing() = work("Removing speech recognition…") {
-        wanted.forget(listOf(HEARING, SHARP))
+        wanted.forget(listOf(HEARING, SHARP, WORLD))
         parts.closeEars()
         parts.hearing.delete()
         parts.secondHearing.delete()
+        parts.worldHearing.delete()
         "Speech recognition removed."
     }
 
@@ -172,6 +178,25 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.closeEars()
         parts.secondHearing.delete()
         "Sharper hearing removed. Jarvis can still listen."
+    }
+
+    fun installWorldHearing() = download("Downloading more languages…", WORLD, "More languages") {
+        current.update { it.copy(worldBytes = parts.worldHearing.downloadedBytes()) }
+        parts.worldHearing.download { progress ->
+            if (progress is DownloadProgress.Transferring) {
+                current.update { it.copy(worldBytes = progress.bytes) }
+                wanted.report("More languages", progress.bytes, WorldHearingModels.totalBytes)
+            }
+        }
+        parts.closeEars()
+        "You can speak Hindi and other languages now. Jarvis answers in the language that you use."
+    }
+
+    fun removeWorldHearing() = work("Removing the other languages…") {
+        wanted.forget(listOf(WORLD))
+        parts.closeEars()
+        parts.worldHearing.delete()
+        "Jarvis only hears English now. You can still type in other languages."
     }
 
     fun installMeaning() = download("Downloading better memory search…", MEANING, "Better memory search") {
@@ -401,6 +426,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             when (name) {
                 HEARING -> installHearing()
                 SHARP -> installSharpHearing()
+                WORLD -> installWorldHearing()
                 MEANING -> installMeaning()
                 VOICES -> installVoices()
                 PACK -> withContext(Dispatchers.IO) { packs.unfinished() }?.let(::install) ?: wanted.forget(listOf(PACK))
@@ -430,7 +456,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 message = "The connection failed. Check it, then try again."
             } finally {
                 val shown = message
-                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, sharpBytes = null, meaningBytes = null, voiceBytes = null, message = shown) }
+                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, sharpBytes = null, worldBytes = null, meaningBytes = null, voiceBytes = null, message = shown) }
                 viewModelScope.launch { refresh() }
             }
         }
@@ -442,9 +468,10 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         /** What the owner can want, as it is saved. */
         const val HEARING = "hearing"
         const val SHARP = "sharp"
+        const val WORLD = "world"
         const val MEANING = "meaning"
         const val VOICES = "voices"
         const val PACK = "pack"
-        val NAMES = listOf(HEARING, SHARP, MEANING, VOICES, PACK)
+        val NAMES = listOf(HEARING, SHARP, WORLD, MEANING, VOICES, PACK)
     }
 }

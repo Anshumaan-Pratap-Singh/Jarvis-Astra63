@@ -1,13 +1,11 @@
 package dev.jarvis.astra63.speaking
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.util.Log
-import dev.jarvis.astra63.BuildConfig
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.speaking.Manner
@@ -36,13 +34,16 @@ internal interface Talker : SpeechEngine, AutoCloseable {
 
     /** Changes to these settings, or returns false if that needs another engine or this one has stopped. */
     fun use(manner: Manner, speed: Float): Boolean
+
+    /** A new reply begins, which may be in another language. */
+    fun begin()
 }
 
 /** What the owner chose: how fast to talk, who speaks, and the downloaded voices if they are here. */
 internal class VoiceChoice(val speed: Float, val files: VoiceFiles?, val manner: Manner)
 
 /** Reads replies aloud with the voice that the owner chose, or with the phone's offline voice if that one can't be used. */
-internal class JarvisVoice(context: Context, private val settings: SharedPreferences, private val choice: suspend () -> VoiceChoice) : Voice, AutoCloseable {
+internal class JarvisVoice(context: Context, private val choice: suspend () -> VoiceChoice) : Voice, AutoCloseable {
 
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
@@ -124,6 +125,7 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
         val lost = CompletableDeferred<PartFailure>()
         val focus = audioFocus { lost.complete(PartFailure(SOUND_IN_USE)) }
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw PartFailure(SOUND_IN_USE)
+        engine.begin()
         interrupt = { reason -> lost.complete(PartFailure(reason)) }
         val watch = launch { throw lost.await() }
         try {
@@ -142,8 +144,8 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
         )
         // It can be quick enough alone and still fall behind while the language model writes.
         if (engine is OwnTalker && report.voiceGapMs > MOST_GAP_MS) {
-            if (engine.hurry()) settings.edit().putInt(STEPS, engine.steps).apply()
-            else ownVoiceProblem = "The downloaded voices couldn’t keep up while a model was writing, so Jarvis uses your phone’s own voice."
+            // A pause is better than another voice, so the character keeps its own. The next start of Jarvis tries the best again.
+            engine.hurry()
         }
     }
 
@@ -160,7 +162,7 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
 
     private suspend fun startOwnVoice(files: VoiceFiles, manner: Manner, speed: Float): Talker? {
         val error = try {
-            return OwnTalker.start(files, manner, speed, settings.getInt(STEPS, OwnTalker.BEST_STEPS))
+            return OwnTalker.start(files, manner, speed, OwnTalker.BEST_STEPS)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -184,7 +186,6 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
             .build()
 
     private companion object {
-        const val STEPS = "voice_steps_${BuildConfig.VERSION_CODE}"
         const val MOST_GAP_MS = 1_500
         const val TONE_MS = 400
         const val TONE_VOLUME = 70

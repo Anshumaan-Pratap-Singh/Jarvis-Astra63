@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 23 December 2026 at 03:50.
+What is done and what is left. Updated on 23 December 2026 at 04:10.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -10,7 +10,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | --- | --- |
 | Chat, models, voices, timers, memory, offline Wikipedia | Working, sent up to 0.4.5 |
 | Graphs and pictures | Working. Zoom, asymptotes and more ready-made pictures are left |
-| New look: Iris, Plato and Brahma | In the app. Preview 4 was "definitely better" on the owner's phone but still laggy, mostly while the model thinks. In preview 5 the processor draws them, which waits for the phone |
+| New look: Iris, Plato and Brahma | In the app. Preview 4 was "definitely better" on the owner's phone but still laggy, mostly while the model thinks. Since preview 5 the processor draws them. That ran on the phone, with Brahma slower than before, which preview 6 should mend |
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
 
 ## New look: Iris, Plato and Brahma
@@ -44,12 +44,13 @@ The owner chose three characters to replace the Thread look. He can switch betwe
   - Preview 3 keeps 60 frames a second, or 30 while the model thinks, and gives a slow phone fewer dots instead (tried in a browser that imitates a 120 Hz phone). On the owner's phone it was "still INCREDIBLY LAGGY", and the characters disappeared after a while
   - Preview 4 has no web page any more. The app draws the characters itself, on a thread and a layer of their own. On the owner's phone it was "still a little laggy but it's definitely better". The lag came "usually when thinking" and "when rendering a shape like 3d"
   - Preview 5 draws the characters on the processor, in C++, so that the graphics chip is the model's alone (the owner: "keep them separated fully"). On a computer, three threads take 4 to 8 ms for speaking characters, and up to 13 ms for a still Iris right after she starts. No phone has measured it. The speed report in settings now has a line about it. Requests were also read, and pictures made, on the thread that moves the screen, and both have left it
+  - On the owner's phone preview 5 runs, but "Brahma is laggier than before". Preview 6 takes away the invisible solid head and the sun disc behind him, and his picture takes 3 ms instead of 7 to 8 on a computer (Plato 4 to 5)
 - [ ] The characters stay on the screen (built). On the owner's phone preview 4 kept them, and Brahma only went away while a picture was showing, which is meant to happen. In preview 3 Android had probably ended the web page when memory ran short, and it was only started again three times
 - [ ] Each one has a voice that fits, also without the voice download (built). Without the download all three used the same British man up to preview 3
 - [ ] Plato and Brahma never say that they are Iris (built). The model read Iris's replies from earlier in the chat and went on as Iris
-- [ ] Voice 1 for Plato and voice 1 for Brahma, as the owner chose from samples (built)
-- [ ] About 75 names and foreign words said the way they are at home, Brahma first (built)
-- [ ] Brahma is made only of dots, eyes and mouth included, with nothing solid under them. While he thinks, his halo opens into a turning lotus (built, the owner saw pictures of both)
+- [ ] Voice 1 for Plato and voice 1 for Brahma, as the owner chose from samples (built). In preview 5 they "don't match" the samples: the app spoke 15% faster, and went over to the phone's own voice after a slow moment. Preview 6 keeps the speed of the samples, and pauses instead of changing the voice
+- [ ] About 75 names and foreign words said the way they are at home, Brahma first (built). Preview 5 still said Brahma wrong on the owner's phone, probably with the phone's own voice
+- [ ] Brahma is made only of dots, eyes and mouth included, with nothing solid under them. Preview 5 still showed a model under big dots. Preview 6 has no solid part and smaller dots, about the size of Plato's. While he thinks, his halo opens into a turning lotus (built, the owner saw pictures of both)
 - [ ] The characters blink, wink, smile, look sad, nod, shake their head and look around when asked (built, looked at for all three)
 - [ ] Words appear as he says them, like subtitles (built)
 - [ ] The owner can talk over a character, or tap him, to interrupt (built). Only a real phone can show how much of his own voice the microphone still hears
@@ -59,7 +60,8 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 
 **Asked for on 23 December 2026, for preview 6**
 
-- [ ] Hear, understand and speak Hindi. The live speech model knows English and Chinese, and the sharper one English. NVIDIA's Nemotron 3.5 ASR Streaming 0.6B lists Hindi (6.8% to 8.1% of words wrong on FLEURS when it knows the language) and is the first candidate
+- [ ] Hear, understand and speak Hindi and 13 other languages (built, never tried on a phone or with a person's voice). An optional download of 682 MB, NVIDIA's Nemotron 3.5 ASR Streaming 0.6B, hears them. On computer-made speech it got whole sentences nearly right, and missed single short Hindi words such as "रुको"
+- [ ] Downloads go on with the app closed, and after Android or the connection ends them (built, never tried on a phone)
 - [ ] Remember how the owner says a word and say it the same way, instead of going only by the letters
 
 **Graphs and pictures**

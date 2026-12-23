@@ -19,6 +19,7 @@
 | Silero VAD v6.3, downloaded separately | [MIT](https://github.com/snakers4/silero-vad/blob/v6.3/LICENSE) |
 | zstd-jni and the Zstandard library inside it | [BSD-2-Clause](https://github.com/luben/zstd-jni/blob/master/LICENSE) and [BSD-3-Clause](https://github.com/facebook/zstd/blob/dev/LICENSE) |
 | Parakeet Unified 0.6B for English, 8-bit files from the sherpa-onnx project, an optional download | [NVIDIA Open Model License](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) |
+| Nemotron 3.5 ASR Streaming 0.6B, 8-bit files from the sherpa-onnx project, an optional download | [OpenMDW-1.1](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) |
 | Supertonic 3, 8-bit files from the sherpa-onnx project, an optional download | Weights: [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3), see the note below. Conversion: MIT |
 | three.js r128, included in the app | [MIT](https://github.com/mrdoob/three.js/blob/r128/LICENSE) |
 | Shape of Plato: [“Plato” by the Fitzwilliam Museum](https://sketchfab.com/3d-models/plato-1df8376b55e347fb9bb4cf49375d6e5a), refitted and turned into dots | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The settings name the museum, as the licence asks |

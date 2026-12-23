@@ -16,6 +16,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
+import dev.jarvis.astra63.core.hearing.WorldHearingModels
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.memory.Personal
 import dev.jarvis.astra63.core.speaking.Manner
@@ -79,7 +80,7 @@ internal class Parts(private val app: Application) {
     val brain = LiteRtBrain(app)
     val settings: SharedPreferences = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val voices = VoiceModels(File(app.noBackupFilesDir, "voices"))
-    val voice = JarvisVoice(app, settings) {
+    val voice = JarvisVoice(app) {
         VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), manner())
     }
 
@@ -103,6 +104,7 @@ internal class Parts(private val app: Application) {
     private var meaning: GemmaEmbedder? = null
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))
     val secondHearing = SecondHearingModels(File(app.noBackupFilesDir, "hearing"))
+    val worldHearing = WorldHearingModels(File(app.noBackupFilesDir, "hearing"))
     private var ears: SherpaEars? = null
 
     /** Frees the 295 MB of the British voice, which the four newer voices replaced in 0.4.2. */
@@ -111,7 +113,7 @@ internal class Parts(private val app: Application) {
     }
 
     /** The loaded speech recognition, or null until its files are downloaded. */
-    @Synchronized fun ears(): SherpaEars? = ears ?: hearing.installed()?.let { SherpaEars(app, it, secondHearing.installed()) }.also { ears = it }
+    @Synchronized fun ears(): SherpaEars? = ears ?: hearing.installed()?.let { SherpaEars(app, it, secondHearing.installed(), worldHearing.installed()) }.also { ears = it }
 
     /** How long the second hearing took last time, for the speed report. */
     @Synchronized fun secondHearingMs() = ears?.secondMs
@@ -170,7 +172,7 @@ internal class Parts(private val app: Application) {
         const val OWN_VOICES = "voice_by_character"
 
         /** The owner found the phone's own speed too slow. */
-        const val DEFAULT_SPEED = 1.15f
+        const val DEFAULT_SPEED = 1f
 
         /** The newest facts that notes can be linked to, and that the brain and the web show. */
         private const val MOST_FACTS = 1_000

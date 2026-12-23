@@ -6,6 +6,8 @@ import java.util.Locale
 object Transcript {
     // The recogniser also knows Chinese and sometimes writes a character for a cough or a mumble.
     private val foreign = Regex("[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]+")
+    /** Hindi writes most of its vowels as marks on a letter. */
+    private val MARKS = setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK)
     private val spaces = Regex("\\s+")
     private val spaceBeforeMark = Regex("\\s+([,.?!])")
     private val doubledMark = Regex("([,.?!])[,.?!]+")
@@ -22,9 +24,10 @@ object Transcript {
         "the", "a", "an", "and", "but", "or", "so", "of", "to", "it", "is", "in", "at", "i",
     )
 
-    fun tidy(raw: String): String {
+    /** @param anyLanguage Whether the recogniser knows more than English, so that other letters are real words. */
+    fun tidy(raw: String, anyLanguage: Boolean = false): String {
         var text = raw.replace('，', ',').replace('。', '.').replace('？', '?').replace('！', '!')
-            .replace(foreign, " ")
+            .let { if (anyLanguage) it else it.replace(foreign, " ") }
             .replace(spaces, " ")
             .replace(spaceBeforeMark, "$1")
             .replace(doubledMark, "$1")
@@ -39,7 +42,7 @@ object Transcript {
     /** False for silence, hesitations and single stray words or letters. */
     fun isMeaningful(tidied: String): Boolean {
         val words = tidied.split(' ').map(::bare).filter { it.isNotEmpty() }
-        return words.any { it !in fragments && (it.length > 1 || it[0].isDigit()) }
+        return words.any { it !in fragments && (it.length > 1 || it[0].isDigit() || it[0].isLetter() && it[0].code > 0x36F) }
     }
 
     /**
@@ -67,5 +70,5 @@ object Transcript {
 
     private fun isNumber(word: String) = bare(word).let { it in numberWords || it.any(Char::isDigit) }
 
-    private fun bare(word: String) = word.lowercase(Locale.UK).trim { !it.isLetterOrDigit() }
+    private fun bare(word: String) = word.lowercase(Locale.UK).trim { !it.isLetterOrDigit() && it.category !in MARKS }
 }

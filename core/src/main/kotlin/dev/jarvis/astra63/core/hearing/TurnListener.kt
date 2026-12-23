@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.core.hearing
 
 import dev.jarvis.astra63.core.HearingEvent
+import dev.jarvis.astra63.core.language.languageOf
 
 /** Scores each window of [WINDOW_SAMPLES] from 0 (no speech) to 1 (speech). */
 interface SpeechDetector {
@@ -39,6 +40,8 @@ class TurnListener(
     private val recogniser: Recogniser,
     silenceMs: Int,
     private val second: SecondHearing? = null,
+    /** Whether [recogniser] knows more languages than English. */
+    private val anyLanguage: Boolean = false,
     private val onEvent: (HearingEvent) -> Unit,
 ) {
     private val turns = TurnDetector(silenceMs)
@@ -84,7 +87,7 @@ class TurnListener(
                 speaking = false
                 keep(window)
                 recogniser.accept(window)
-                val text = checked(Transcript.tidy(recogniser.finish()))
+                val text = checked(Transcript.tidy(recogniser.finish(), anyLanguage))
                 onEvent(if (Transcript.isMeaningful(text)) HearingEvent.Heard(text) else HearingEvent.Partial(""))
             }
         }
@@ -96,7 +99,8 @@ class TurnListener(
 
     /** The careful words for this turn, or the [quick] ones when there are none or many seem to be missing. */
     private fun checked(quick: String): String {
-        if (second == null || !Transcript.isMeaningful(quick)) return quick.also { turn.clear() }
+        // The careful hearing may only know English.
+        if (second == null || !Transcript.isMeaningful(quick) || languageOf(quick) != null) return quick.also { turn.clear() }
         val samples = FloatArray(turn.sumOf { it.size })
         var at = 0
         for (part in turn) {
@@ -104,8 +108,8 @@ class TurnListener(
             at += part.size
         }
         turn.clear()
-        val careful = Transcript.tidy(second.hear(samples))
-        return if (words(careful) * 5 >= words(quick) * 3) careful else quick
+        val careful = Transcript.tidy(second.hear(samples), anyLanguage = true)
+        return if (languageOf(careful) != null || words(careful) * 5 >= words(quick) * 3) careful else quick
     }
 
     private fun words(text: String) = text.split(' ').count { word -> word.any(Char::isLetterOrDigit) }
@@ -113,7 +117,7 @@ class TurnListener(
     private fun show(raw: String) {
         if (raw == latest) return
         latest = raw
-        val text = Transcript.tidy(raw)
+        val text = Transcript.tidy(raw, anyLanguage)
         if (text.isEmpty() || text == shown) return
         shown = text
         onEvent(HearingEvent.Partial(text))

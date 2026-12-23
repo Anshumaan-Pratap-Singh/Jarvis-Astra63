@@ -7,6 +7,7 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.language.Tongue
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
@@ -47,6 +48,9 @@ internal class OwnTalker private constructor(
     private val thread = Executors.newSingleThreadExecutor { Thread(it, "voice") }
     private val worker = CoroutineScope(SupervisorJob() + thread.asCoroutineDispatcher())
     private var model: OfflineTts? = null
+    private val tongue = Tongue()
+
+    override fun begin() = tongue.begin()
 
     override fun use(manner: Manner, speed: Float): Boolean {
         if (manner.speaker.id == null || thread.isShutdown) return false
@@ -81,9 +85,10 @@ internal class OwnTalker private constructor(
 
     private fun say(text: String): Utterance.Sound {
         val manner = manner
+        val language = tongue.of(text)
         // Lowering the pitch stretches the sound, so it is made that much faster first.
-        val how = GenerationConfig(speed = speed * manner.pace / manner.pitch, sid = checkNotNull(manner.speaker.id), numSteps = steps, extra = mapOf("lang" to "en"))
-        val sound = checkNotNull(model).generateWithConfig(pronounced(text, scripts = true).text, how)
+        val how = GenerationConfig(speed = speed * manner.pace / manner.pitch, sid = checkNotNull(manner.speaker.id), numSteps = steps, extra = mapOf("lang" to (language?.code ?: "en")))
+        val sound = checkNotNull(model).generateWithConfig(if (language == null) pronounced(text, scripts = true).text else text, how)
         val samples = ShortArray(sound.samples.size) { (sound.samples[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }
         val low = pitched(samples, manner.pitch)
         return Utterance.Sound(if (manner.hall) inHall(low, sound.sampleRate) else low, sound.sampleRate)
@@ -128,8 +133,10 @@ internal class OwnTalker private constructor(
         private const val QUICK_STEPS = 5
 
         /** Below this, a voice that is quick enough alone could fall behind while a model writes. */
-        private const val COMFORTABLE = 3.5f
-        private const val SLOWEST = 1.5f
+        private const val COMFORTABLE = 2f
+
+        /** Slower than this, more would be silence than speech. */
+        private const val SLOWEST = 0.7f
 
         /** Leaves a fast core each for the screen and the language model. */
         private const val THREADS = 3

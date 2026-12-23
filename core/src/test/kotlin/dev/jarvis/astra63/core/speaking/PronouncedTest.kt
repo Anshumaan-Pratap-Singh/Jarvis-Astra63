@@ -9,8 +9,8 @@ import org.junit.Test
 class PronouncedTest {
     @Test fun `names are said as at home`() {
         assertEquals("I’m ब्रह्मा.", pronounced("I’m Brahma.", scripts = true).text)
-        assertEquals("I’m Bruh-mah.", pronounced("I’m Brahma.", scripts = false).text)
-        assertEquals("Bruh-mah’s lotus", pronounced("Brahma’s lotus", scripts = true).text)
+        assertEquals("I’m Brumhaa.", pronounced("I’m Brahma.", scripts = false).text)
+        assertEquals("ब्रह्मा’s lotus", pronounced("Brahma’s lotus", scripts = true).text)
         assertEquals("the ऋग्वेदा and Gur-tuh", pronounced("the Rig Veda and Goethe", scripts = true).text)
     }
 
@@ -22,7 +22,7 @@ class PronouncedTest {
         val text = "Is Brahma older than Vishnu, or not?"
         val said = pronounced(text, scripts = false)
         for (word in listOf("Is", "older", "than", ", or", "not?")) assertEquals(word, text.indexOf(word), said.placeOf(said.text.indexOf(word)))
-        assertEquals(text.indexOf("Brahma"), said.placeOf(said.text.indexOf("mah")))
+        assertEquals(text.indexOf("Brahma"), said.placeOf(said.text.indexOf("haa")))
         assertEquals(text.indexOf("Vishnu"), said.placeOf(said.text.indexOf("noo")))
     }
 

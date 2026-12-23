@@ -76,4 +76,9 @@ class MouthTest {
         for (plain in listOf("In 1945, the war ended and 60 million people had died.", "What is a black hole?", "Snakes never close their eyes.", "It is a great city with many important museums!", "The heart doesn’t hurt.")) assertEquals(plain, Feeling.Calm, feelingOf(plain))
         assertEquals(Feeling.Calm, feelingOf("Tea comes from the leaves of one plant."))
     }
+
+    @Test fun knowsOtherAlphabets() {
+        for (word in listOf("नमस्ते", "ब्रह्मा", "Привет", "مرحبا", "안녕하세요", "こんにちは", "天気")) assertTrue(word, soundsOf(word).size >= 2)
+        assertEquals(listOf(Phone.N, Phone.UH, Phone.M, Phone.UH, Phone.S), soundsOf("नमस्").take(5))
+    }
 }

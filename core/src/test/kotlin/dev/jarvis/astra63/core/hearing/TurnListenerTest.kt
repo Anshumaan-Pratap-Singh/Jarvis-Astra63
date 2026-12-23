@@ -138,4 +138,18 @@ class TurnListenerTest {
         assertEquals(listOf("Plot the arcsine of x, please.", "Plot the arcsine of x please"), events.filterIsInstance<HearingEvent.Heard>().map { it.text })
         assertEquals(recogniser.turns.take(2).map(::windowsHeard), again)
     }
+
+    @Test
+    fun theHearingForEnglishLeavesHindiAlone() {
+        var asked = 0
+        val recogniser = FakeRecogniser(listOf("मौसम"), listOf("आज मौसम कैसा है?", "How is the weather?"))
+        val listener = TurnListener(detector, recogniser, 700, { asked++; "How is the feather?" }, anyLanguage = true) { events += it }
+        repeat(2) {
+            listener.hear(0f, 30)
+            listener.hear(1f, 20)
+            listener.hear(0f, 30)
+        }
+        assertEquals(listOf("आज मौसम कैसा है?", "How is the feather?"), events.filterIsInstance<HearingEvent.Heard>().map { it.text })
+        assertEquals(1, asked)
+    }
 }

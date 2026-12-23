@@ -4,23 +4,48 @@ import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.language.Language
+import dev.jarvis.astra63.core.language.Tongue
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.PhoneVoice
 import dev.jarvis.astra63.core.speaking.SpeechEngine
+import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.chooseVoice
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A voice that is already on the phone, and never one that needs a network. */
 internal class PhoneTalker private constructor(
-    private val tts: TextToSpeech, private val voice: Voice, engine: SpeechEngine, description: PhoneVoice, private val manner: Manner, private val speed: Float,
-) : Talker, SpeechEngine by engine {
+    private val tts: TextToSpeech, private val voice: Voice, private val engine: SpeechEngine, description: PhoneVoice, private val manner: Manner, private val speed: Float,
+) : Talker, SpeechEngine {
     override val name = "your phone’s own voice, ${description.name}"
 
     // Setting the voice again also shows whether the engine is still there.
     override fun use(manner: Manner, speed: Float) =
-        manner == this.manner && speed == this.speed && tts.setVoice(voice) == TextToSpeech.SUCCESS
+        manner == this.manner && speed == this.speed && (tts.setVoice(voice) == TextToSpeech.SUCCESS).also { speaking = null }
+
+    private val tongue = Tongue()
+    private var speaking: Language? = null
+    private val others = HashMap<Language, Voice?>()
+
+    override fun begin() = tongue.begin()
+
+    /** With a voice of the phone for the language of [text], if there is one. */
+    override fun make(text: String): Flow<Utterance> {
+        val language = tongue.of(text)
+        if (language != speaking) {
+            val other = language?.let { others.getOrPut(it) { voiceFor(it) } }
+            if (tts.setVoice(other ?: voice) == TextToSpeech.SUCCESS) speaking = language
+        }
+        return engine.make(text)
+    }
+
+    private fun voiceFor(language: Language): Voice? = tts.voices.orEmpty()
+        .filter { it.locale.language == Locale.forLanguageTag(language.code).language && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+        .maxByOrNull { it.quality }
 
     override fun close() = tts.shutdown()
 

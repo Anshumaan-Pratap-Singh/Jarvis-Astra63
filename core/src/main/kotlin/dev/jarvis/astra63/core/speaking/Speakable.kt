@@ -1,5 +1,7 @@
 package dev.jarvis.astra63.core.speaking
 
+import dev.jarvis.astra63.core.language.languageOf
+
 private const val CODE_NOTICE = "The code is on your screen."
 
 private val CODE_BLOCK = Regex("(?m)^[ \\t]*```[\\s\\S]*?(?:```|\\z)")
@@ -67,11 +69,13 @@ private fun speakableLine(line: String): String {
         .replace(MARKS, "")
         .replace(ARROW, ", ")
         .replace(EMOJI, " ")
-    if (words.any { it in "×÷√²³−^" }) for ((sign, said) in SUMS) words = words.replace(sign, said)
-    for ((short, long) in LATIN_SHORT_FORMS) words = words.replace(short, long)
+    // These are read out in English, and a voice for another language has words of its own for them.
+    val english = languageOf(words) == null
+    if (english && words.any { it in "×÷√²³−^" }) for ((sign, said) in SUMS) words = words.replace(sign, said)
+    if (english) for ((short, long) in LATIN_SHORT_FORMS) words = words.replace(short, long)
     return words.replace(SPACES, " ").replace(SPACE_BEFORE_MARK, "").trim().removePrefix(", ")
 }
 
 private fun StringBuilder.endSentence() {
-    if (last { it !in CLOSERS } !in ".!?…,;:") append('.')
+    if (last { it !in CLOSERS } !in ".!?…,;:।。！？؟") append('.')
 }

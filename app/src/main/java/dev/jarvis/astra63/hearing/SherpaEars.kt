@@ -11,6 +11,8 @@ import dev.jarvis.astra63.core.hearing.SecondHearing
 import dev.jarvis.astra63.core.hearing.SecondHearingFiles
 import dev.jarvis.astra63.core.hearing.TurnListener
 import dev.jarvis.astra63.core.hearing.WINDOW_SAMPLES
+import dev.jarvis.astra63.core.hearing.WorldHearingFiles
+import dev.jarvis.astra63.core.language.languageOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,10 +27,15 @@ import kotlinx.coroutines.withContext
  */
 class SherpaEars(
     context: Context, private val files: HearingFiles, private val secondFiles: SecondHearingFiles? = null,
+    private val worldFiles: WorldHearingFiles? = null,
 ) : Ears, AutoCloseable {
     private val context = context.applicationContext
     private val mutex = Mutex()
     private var engine: SherpaEngine? = null
+
+    /** Knows many languages, and takes more of the processor. Listens whenever Jarvis is quiet. */
+    private var world: SherpaEngine? = null
+    private var worldFailed = false
 
     /** Loads in the background, because it takes seconds and Jarvis can listen without it. */
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -42,9 +49,9 @@ class SherpaEars(
     private var closed = false
 
     /** Loads the models without opening the microphone, so the first turn starts at once. */
-    suspend fun load() = withEngine { }
+    suspend fun load() = withEngine(worldly = true) { }
 
-    override suspend fun listen(silenceMs: Int, onEvent: (HearingEvent) -> Unit) = withEngine { engine ->
+    override suspend fun listen(silenceMs: Int, onEvent: (HearingEvent) -> Unit) = withEngine(worldly = true) { engine ->
         try {
             hear(engine, silenceMs, effects = true, onEvent)
         } catch (failure: PartFailure) {
@@ -58,8 +65,8 @@ class SherpaEars(
      * Listens while Jarvis speaks. Most of what it hears then is Jarvis, which isn't worth hearing a second time, so it
      * only does that while [careful] says so.
      */
-    suspend fun overhear(silenceMs: Int, careful: () -> Boolean, onEvent: (HearingEvent) -> Unit) = withEngine { engine ->
-        hear(engine, silenceMs, effects = true, onEvent, duringSpeech = true) { if (careful()) hearAgain(it) else "" }
+    suspend fun overhear(silenceMs: Int, careful: () -> Boolean, onEvent: (HearingEvent) -> Unit) = withEngine(worldly = false) { engine ->
+        hear(engine, silenceMs, effects = true, onEvent, duringSpeech = true) { if (careful()) hearInAnyLanguage(it) else "" }
     }
 
     private suspend fun hear(
@@ -67,7 +74,7 @@ class SherpaEars(
         again: SecondHearing = SecondHearing(::hearAgain),
     ) {
         Microphone.open(context, effects, duringSpeech).use { microphone ->
-            val listener = TurnListener(engine, engine, silenceMs, if (secondFiles == null) null else again, onEvent)
+            val listener = TurnListener(engine, engine, silenceMs, if (secondFiles == null && worldFiles == null) null else again, engine === world, onEvent)
             val samples = ShortArray(WINDOW_SAMPLES)
             while (true) {
                 microphone.read(samples)
@@ -82,11 +89,11 @@ class SherpaEars(
         releaseIfIdle()
     }
 
-    private suspend fun withEngine(block: suspend (SherpaEngine) -> Unit) = withContext(Dispatchers.IO) {
+    private suspend fun withEngine(worldly: Boolean, block: suspend (SherpaEngine) -> Unit) = withContext(Dispatchers.IO) {
         mutex.lock()
         try {
             if (closed) throw PartFailure(FAILED)
-            val ready = engine ?: SherpaEngine(files).also { engine = it }
+            val ready = (if (worldly) world() else null) ?: engine ?: SherpaEngine(files).also { engine = it }
             loadSecond()
             block(ready)
         } catch (error: CancellationException) {
@@ -103,6 +110,25 @@ class SherpaEars(
             mutex.unlock()
             if (closed) releaseIfIdle()
         }
+    }
+
+    /** Null without the download, or when it doesn't fit. English still works then. */
+    private fun world(): SherpaEngine? {
+        if (worldFiles == null || worldFailed) return null
+        world?.let { return it }
+        return trying { SherpaEngine(files, worldFiles) }.also {
+            world = it
+            worldFailed = it == null
+        }
+    }
+
+    /** What was said while Jarvis spoke, which only the ears for English heard so far. */
+    private fun hearInAnyLanguage(samples: FloatArray): String {
+        val world = world() ?: return hearAgain(samples)
+        world.start()
+        world.accept(samples)
+        val words = world.finish()
+        return if (languageOf(words) != null) words else hearAgain(samples).ifBlank { words }
     }
 
     private fun loadSecond() {
@@ -151,6 +177,8 @@ class SherpaEars(
     private fun release() {
         engine?.close()
         engine = null
+        world?.close()
+        world = null
         if (closed) closeSecond()
     }
 

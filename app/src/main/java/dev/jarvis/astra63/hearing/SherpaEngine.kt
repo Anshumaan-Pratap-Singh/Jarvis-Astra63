@@ -14,9 +14,10 @@ import dev.jarvis.astra63.core.hearing.Recogniser
 import dev.jarvis.astra63.core.hearing.SAMPLE_RATE
 import dev.jarvis.astra63.core.hearing.SpeechDetector
 import dev.jarvis.astra63.core.hearing.WINDOW_SAMPLES
+import dev.jarvis.astra63.core.hearing.WorldHearingFiles
 
-/** The loaded models. Not thread-safe: one caller at a time. */
-internal class SherpaEngine(files: HearingFiles) : SpeechDetector, Recogniser, AutoCloseable {
+/** The loaded models, with [world] in place of the ones for English. Not thread-safe: one caller at a time. */
+internal class SherpaEngine(files: HearingFiles, world: WorldHearingFiles? = null) : SpeechDetector, Recogniser, AutoCloseable {
     private val vad = Vad(
         config = VadModelConfig(
             sileroVadModelConfig = SileroVadModelConfig(model = files.detector.path, windowSize = WINDOW_SAMPLES),
@@ -26,7 +27,11 @@ internal class SherpaEngine(files: HearingFiles) : SpeechDetector, Recogniser, A
     private val recogniser = try {
         OnlineRecognizer(
             config = OnlineRecognizerConfig(
-                modelConfig = OnlineModelConfig(
+                modelConfig = if (world != null) OnlineModelConfig(
+                    transducer = OnlineTransducerModelConfig(world.encoder.path, world.decoder.path, world.joiner.path),
+                    tokens = world.tokens.path,
+                    numThreads = 2,
+                ) else OnlineModelConfig(
                     transducer = OnlineTransducerModelConfig(files.encoder.path, files.decoder.path, files.joiner.path),
                     tokens = files.tokens.path,
                     numThreads = 2,

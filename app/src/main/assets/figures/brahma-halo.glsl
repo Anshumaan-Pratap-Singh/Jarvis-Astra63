@@ -12,6 +12,7 @@ void main() { float rays = 110., near_ = floor(position.y * rays / 6.28318 + .5)
   float edge, tip, k = smoothstep(0., 1., clamp(w.y * 1.5 - q * .5, 0., 1.)); vec3 p = mix(vec3(sin(ang) * r, 6. + cos(ang) * r, -15. + position.z), lotus(edge, tip), k); p = gathered(p, position.xzy, 56.);
   vec4 m = modelViewMatrix * vec4(p, 1.); a = mix(smoothstep(len + .3, len - 5., r) * .95, edge > .5 ? .98 : .60, k);
   vec3 petals = mix(vec3(1., .80, .30), mix(vec3(1., .62, .48), vec3(1., .93, .84), edge), smoothstep(.15, .95, tip)) * (edge > .5 ? 1. : .72);
+  a *= smoothstep(.92, 1.12, length((p.xy - vec2(0., 2.5)) / vec2(12.5, 27.)));
   c = mix(mix(vec3(1., .60, .07), vec3(1., .80, .13), smoothstep(len, 12., r)) * (.90 + .14 * chant + level * chant * .2), petals, k);
   gl_PointSize = dotSize(mix(mix(.36, .20, smoothstep(14., len, r)), edge > .5 ? .33 : .22, k) * near, m); gl_Position = projectionMatrix * m;
   a *= smoothstep(floor_ + .005, floor_ + .11, gl_Position.y / gl_Position.w); }

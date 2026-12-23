@@ -91,7 +91,7 @@ internal fun align(words: List<String>, samples: ShortArray, rate: Int, sounding
     val phones = ArrayList<Phone>(); val owner = ArrayList<Int>(); val pauses = ArrayList<Boolean>()
     words.forEachIndexed { index, word ->
         for (phone in soundsOf(word)) { phones += phone; owner += index; pauses += false }
-        if (index < words.lastIndex) { phones += Phone.Rest; owner += index; pauses += word.last() in ",.;:!?…)—–" }
+        if (index < words.lastIndex) { phones += Phone.Rest; owner += index; pauses += word.last() in ",.;:!?…)—–।。、，！？؟،" }
     }
     val count = phones.size
     val total = frames.size

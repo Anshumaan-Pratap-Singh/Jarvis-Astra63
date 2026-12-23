@@ -187,4 +187,9 @@ class PieceCutterTest {
             assertEquals(whole, cut(*chunks.toTypedArray()).joinToString(" "))
         }
     }
+
+    @Test fun `other languages end their sentences too`() {
+        assertEquals(listOf("आज मौसम अच्छा है।", "कल बारिश होगी।"), cut("आज मौसम अच्छा है। ", "कल बारिश होगी।"))
+        assertEquals(listOf("今日は晴れです。", "明日は雨です。"), cut("今日は晴れです。明日は雨です。"))
+    }
 }

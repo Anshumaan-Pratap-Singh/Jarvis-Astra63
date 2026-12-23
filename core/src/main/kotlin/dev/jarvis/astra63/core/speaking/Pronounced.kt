@@ -20,7 +20,7 @@ class Pronounced internal constructor(val text: String, private val changes: Lis
  * its own, such as Plato or Athens, keeps that.
  */
 private val SAID = """
-Brahma|ब्रह्मा|Bruh-mah
+Brahma|ब्रह्मा|Brumhaa
 Brahman|ब्रह्मन|Bruh-mun
 Vishnu|विष्णु|Vish-noo
 Shiva||Shi-vah
@@ -103,11 +103,9 @@ fun pronounced(text: String, scripts: Boolean): Pronounced {
     for (found in WORDS.findAll(text)) {
         val (script, sound) = SAID.getValue(found.value.lowercase())
         val to = found.range.last + 1
-        // An English ending, as in "Brahma's", only fits English letters.
-        val owns = text.getOrNull(to).let { it == '\'' || it == '’' }
         out.append(text, from, found.range.first)
         val at = out.length
-        out.append(if (scripts && script.isNotEmpty() && !owns) script else sound)
+        out.append(if (scripts && script.isNotEmpty()) script else sound)
         changes += Pronounced.Change(at, out.length, found.range.first, to)
         from = to
     }

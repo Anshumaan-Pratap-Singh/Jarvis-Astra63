@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
+import dev.jarvis.astra63.core.hearing.WorldHearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.Speaker
@@ -75,6 +76,18 @@ internal fun Talking(state: SettingsState, calls: SettingsCalls, remove: (Remova
                 else -> {
                     Quiet("Sharper hearing makes fewer mistakes. It hears each sentence a second time, on this phone, before Jarvis answers.")
                     Pill("Download sharper hearing (${bytesName(SecondHearingModels.totalBytes)})", calls.installSharpHearing, filled = false, enabled = !state.busy)
+                }
+            }
+            val world = state.worldBytes
+            when {
+                world != null -> Downloading(world, WorldHearingModels.totalBytes, calls.cancel)
+                state.worldHearing -> {
+                    Quiet("Jarvis hears Hindi and many other languages, and answers in the one that you speak.")
+                    WordButton("Remove the other languages", { remove(Removal.WorldHearing) }, enabled = !state.busy)
+                }
+                else -> {
+                    Quiet("Speak Hindi, Spanish, French, German and more. Jarvis works out the language by itself, on this phone.")
+                    Pill("Download more languages (${bytesName(WorldHearingModels.totalBytes)})", calls.installWorldHearing, filled = false, enabled = !state.busy)
                 }
             }
             WordButton("Remove speech recognition", { remove(Removal.Hearing) }, enabled = !state.busy)

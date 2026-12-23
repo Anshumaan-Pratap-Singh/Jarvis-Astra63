@@ -11,6 +11,11 @@ import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.knowledge.asReference
+import dev.jarvis.astra63.core.language.Language
+import dev.jarvis.astra63.core.language.Translator
+import dev.jarvis.astra63.core.language.languageAskedFor
+import dev.jarvis.astra63.core.language.languageOf
+import dev.jarvis.astra63.core.language.note
 import dev.jarvis.astra63.core.memory.toldToOwner
 import dev.jarvis.astra63.core.notes.noteCommand
 import dev.jarvis.astra63.core.speaking.Move
@@ -102,6 +107,10 @@ sealed interface Progress {
     data object VoiceFailed : Progress
 }
 
+/** A longer message than this is something to read, not an order, so it isn't put into English first. */
+private const val LONGEST_ORDER = 400
+private const val KEPT_MEANINGS = 40
+
 /** Less of the conversation, to leave room for what is attached. */
 private const val SHORT_HISTORY = 200
 
@@ -171,7 +180,7 @@ class Assistant(
         }
         val speech = if (speak && voice != null) async { voice.speaks(words.receiveAsFlow()) { onProgress(Progress.Spoken(it)) } } else null
         val page = Page(::show, { visible }, { onProgress(Progress.Drawing(it)) }, { part, of -> onProgress(Progress.Reading(part, of)) }, { moves, at -> onProgress(Progress.Moving(moves, at)) }) { onProgress(Progress.Searching(it)) }
-        val work = async { decide(id, request, history, showing, attached, page) }
+        val work = async { understand(id, request, history, showing, attached, page) }
         current = listOfNotNull(work, speech)
 
         val outcome = try {
@@ -233,7 +242,50 @@ class Assistant(
         val text get() = visible().toString()
     }
 
-    private suspend fun decide(id: Long, said: String, history: List<Exchange>, showing: String?, attached: Attached?, page: Page): Outcome {
+    /** What was said in another language, and the page for what the model writes in that language itself. */
+    private class Foreign(val language: Language, val said: String, val page: Page) {
+        /** The model has answered in the language, so there is nothing left to translate. */
+        var answered = false
+    }
+
+    private val translator = Translator(brain)
+
+    /** Exchanges in other languages as they are in English, by their id. */
+    private val meanings = LinkedHashMap<Long, Exchange>()
+
+    /** What the owner's request [id] means in English, when it was in another language. */
+    fun meaningOf(id: Long): String? = synchronized(meanings) { meanings[id]?.request }
+
+    /** Every skill reads English. A request in another language is put into English for them, and what they say back again. */
+    private suspend fun understand(id: Long, said: String, history: List<Exchange>, showing: String?, attached: Attached?, page: Page): Outcome {
+        val language = guarded { languageOf(said) } ?: return decide(id, said, history, showing, attached, page)
+        val english = if (said.length > LONGEST_ORDER) null else ignoringFailure { translator.toEnglish(said) }?.takeIf { languageOf(it) == null }
+        val meant = synchronized(meanings) { history.map { meanings[it.id] ?: it } }
+        val written = StringBuilder()
+        val foreign = Foreign(language, said, page)
+        val quiet = Page({ written.append(it) }, { written }, page.draw, page.reading, { moves, _ -> page.move(moves, 0) }, page.searching)
+        val outcome = decide(id, english ?: said, meant, showing, attached, quiet, foreign, history)
+        if (english != null) synchronized(meanings) {
+            meanings[id] = Exchange(id, english, outcome.text)
+            while (meanings.size > KEPT_MEANINGS) meanings.remove(meanings.keys.first())
+        }
+        if (foreign.answered) return outcome
+        val text = ignoringFailure { translator.into(language, outcome.text) } ?: outcome.text
+        page.show(text)
+        return when (outcome) {
+            is Outcome.Answered -> outcome.copy(text = text)
+            is Outcome.Succeeded -> outcome.copy(text = text)
+            is Outcome.Failed -> outcome.copy(text = text)
+            is Outcome.NeedsClarification -> outcome.copy(text = text)
+            is Outcome.Cancelled -> outcome.copy(text = text)
+            is Outcome.TimedOut -> outcome.copy(text = text)
+        }
+    }
+
+    /** @param chat The conversation as it was said, where [history] is in English. */
+    private suspend fun decide(
+        id: Long, said: String, history: List<Exchange>, showing: String?, attached: Attached?, page: Page, foreign: Foreign? = null, chat: List<Exchange> = history,
+    ): Outcome {
         val asked = guarded { withoutName(said) } ?: said
         val request = guarded { agreedOrder(asked, history.lastOrNull()?.reply, ZonedDateTime.now()) } ?: asked
         memory?.let { store ->
@@ -296,9 +348,10 @@ class Assistant(
         }
         try {
             return when {
-                attached is Attached.Photo -> look(id, request, history, attached, page)
-                wish != null -> draw(id, pictured, wish, history, showing, paper, page)
-                paper != null -> read(id, request, history, paper, page)
+                attached is Attached.Photo -> look(id, request, chat, attached, page, foreign)
+                wish != null -> draw(id, pictured, wish, history, showing, paper, page, foreign)
+                paper != null -> read(id, request, chat, paper, page, foreign)
+                foreign != null -> reply(id, request, chat, page, foreign)
                 else -> keepPromise(id, request, reply(id, request, history, page), history, page)
             }
         } finally {
@@ -307,19 +360,33 @@ class Assistant(
         }
     }
 
-    private suspend fun reply(id: Long, request: String, history: List<Exchange>, page: Page, couldNotDraw: Boolean = false): Outcome {
+    private suspend fun reply(id: Long, request: String, history: List<Exchange>, page: Page, foreign: Foreign? = null, couldNotDraw: Boolean = false): Outcome {
         val (profile, memories, passages) = coroutineScope {
             val profile = async { profile() }
             val memories = async { recall(request) }
             val passages = async { lookUp(request, page) }
             Triple(profile.await(), memories.await(), passages.await())
         }
-        val asked = if (couldNotDraw) "$request\n(There is no picture this time, so answer in words.)" else request
+        val own = asOwnerSaid(request, foreign)
+        val asked = if (couldNotDraw) "$own\n(There is no picture this time, so answer in words.)" else own
         val message = listOfNotNull(messageText(asked, memories, passages), faceNote(request)).joinToString("\n")
         val prompt = Prompt(id, systemText(today(), profile, name()), recent(history.saidBy(name())), message)
         within(limits.loadMs) { brain.awaitReady() }
-        say(prompt, page)
-        return Outcome.Answered(page.text, passages.map { it.source })
+        return Outcome.Answered(sayIn(foreign, prompt, page), passages.map { it.source })
+    }
+
+    /** The request in the owner's own words, with the language to answer in unless that is English. */
+    private fun asOwnerSaid(request: String, foreign: Foreign?): String {
+        val language = foreign?.language ?: guarded { languageAskedFor(request) } ?: return request
+        return "${foreign?.said ?: request}\n${language.note()}"
+    }
+
+    /** Lets the model answer on the page that the owner sees, and returns all that is written there. */
+    private suspend fun sayIn(foreign: Foreign?, prompt: Prompt, page: Page): String {
+        val shown = foreign?.page ?: page
+        foreign?.answered = true
+        say(prompt, shown)
+        return shown.text
     }
 
     /** Shows and speaks what the model answers. */
@@ -345,21 +412,21 @@ class Assistant(
     /** The [parts] of a file that a request is about. */
     private class Extract(val paper: Attached.Paper, val parts: List<Piece>)
 
-    private suspend fun look(id: Long, request: String, history: List<Exchange>, photo: Attached.Photo, page: Page): Outcome {
+    private suspend fun look(id: Long, request: String, history: List<Exchange>, photo: Attached.Photo, page: Page, foreign: Foreign?): Outcome {
         within(limits.loadMs) { brain.awaitReady() }
-        say(Prompt(id, systemText(today(), profile(), name()), recent(history.saidBy(name()), SHORT_HISTORY), request, photo = photo.bytes), page)
-        return Outcome.Answered(page.text, listOf(Source(photo.name, "your photo")))
+        val text = sayIn(foreign, Prompt(id, systemText(today(), profile(), name()), recent(history.saidBy(name()), SHORT_HISTORY), asOwnerSaid(request, foreign), photo = photo.bytes), page)
+        return Outcome.Answered(text, listOf(Source(photo.name, "your photo")))
     }
 
-    private suspend fun read(id: Long, request: String, history: List<Exchange>, extract: Extract, page: Page): Outcome {
+    private suspend fun read(id: Long, request: String, history: List<Exchange>, extract: Extract, page: Page, foreign: Foreign?): Outcome {
         val paper = extract.paper
         val system = systemText(today(), profile(), name())
         within(limits.loadMs) { brain.awaitReady() }
         val (readings, all) = if (wantsAll(request)) paper.readings() else emptyList<Piece>() to 0
         if (readings.size < 2) {
             val parts = readings.ifEmpty { extract.parts }
-            say(Prompt(id, system, recent(history.saidBy(name()), SHORT_HISTORY), paperMessage(paper.name, parts, request)), page)
-            return Outcome.Answered(page.text, listOf(paper.source(parts)))
+            val text = sayIn(foreign, Prompt(id, system, recent(history.saidBy(name()), SHORT_HISTORY), paperMessage(paper.name, parts, asOwnerSaid(request, foreign))), page)
+            return Outcome.Answered(text, listOf(paper.source(parts)))
         }
         // More than a model can take in at once, so it makes notes on one part after another and answers from those.
         val notes = readings.mapIndexed { index, part ->
@@ -368,9 +435,12 @@ class Assistant(
             write(Prompt(id, system, emptyList(), paperMessage(paper.name, listOf(part), "In two short sentences, what are the main points of this part?"))) { note.append(it) }
             Piece(note.toString().trim().take(PAPER_LENGTH / readings.size), part.page)
         }
-        say(Prompt(id, system, emptyList(), paperMessage("${paper.name}, notes on its parts", notes, request)), page)
-        if (all > readings.size) page.show(" It’s a long file, so I read ${readings.size} parts of $all, spread from start to end.")
-        return Outcome.Answered(page.text, listOf(paper.source(readings)))
+        val text = sayIn(foreign, Prompt(id, system, emptyList(), paperMessage("${paper.name}, notes on its parts", notes, asOwnerSaid(request, foreign))), page)
+        if (all > readings.size) {
+            val note = "It’s a long file, so I read ${readings.size} parts of $all, spread from start to end."
+            (foreign?.page ?: page).show(" " + (foreign?.let { ignoringFailure { translator.into(it.language, note) } } ?: note))
+        }
+        return Outcome.Answered((foreign?.page ?: page).text.ifEmpty { text }, listOf(paper.source(readings)))
     }
 
     private suspend fun lookUp(request: String, page: Page): List<Passage> {
@@ -436,7 +506,7 @@ class Assistant(
         return Outcome.Answered(page.text, picture = picture.source)
     }
 
-    private suspend fun draw(id: Long, request: String, wish: Wish, history: List<Exchange>, showing: String?, paper: Extract?, page: Page): Outcome {
+    private suspend fun draw(id: Long, request: String, wish: Wish, history: List<Exchange>, showing: String?, paper: Extract?, page: Page, foreign: Foreign? = null): Outcome {
         val change = showing.takeIf { wish == Wish.Change }
         val (memories, passages) = coroutineScope {
             val memories = async { if (change == null) recall(request).take(3) else emptyList() }
@@ -488,7 +558,7 @@ class Assistant(
             return Outcome.Answered(page.text, passages.map { it.source })
         }
         page.show("I couldn’t draw that, so here it is in words. ")
-        return reply(id, request, history, page, couldNotDraw = true)
+        return reply(id, request, history, page, foreign, couldNotDraw = true)
     }
 
     /** Hands over each piece that the model writes. Throws when it fails or goes quiet. */

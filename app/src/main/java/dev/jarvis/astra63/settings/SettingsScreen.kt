@@ -44,6 +44,7 @@ import dev.jarvis.astra63.actions.SetupNeed
 import dev.jarvis.astra63.actions.XiaomiStep
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
+import dev.jarvis.astra63.core.hearing.WorldHearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.Speaker
@@ -70,6 +71,8 @@ internal class SettingsCalls(
     val removeHearing: () -> Unit = {},
     val installSharpHearing: () -> Unit = {},
     val removeSharpHearing: () -> Unit = {},
+    val installWorldHearing: () -> Unit = {},
+    val removeWorldHearing: () -> Unit = {},
     val setSilence: (Int) -> Unit = {},
     val setOverhears: (Boolean) -> Unit = {},
     val setSpeed: (Float) -> Unit = {},
@@ -105,6 +108,7 @@ internal class AlarmNeeds(val missing: List<SetupNeed> = emptyList(), val xiaomi
 internal enum class Removal(val title: String, val text: String) {
     Hearing("Remove speech recognition?", "You’ll need to download it again before you can talk to Jarvis."),
     SharpHearing("Remove sharper hearing?", "Jarvis will still listen, and will mishear you more often."),
+    WorldHearing("Remove the other languages?", "Jarvis will only hear English. You can still type in other languages."),
     Voices("Remove the extra voices?", "Jarvis will use your phone’s own voice until you download them again."),
     Meaning("Remove better memory search?", "Jarvis keeps your memories and still searches them by their words."),
     Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),
@@ -143,7 +147,8 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
     val quick = remember { quickCalls(context) }
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
-        settings::installSharpHearing, settings::removeSharpHearing, settings::setSilence, settings::setOverhears,
+        settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing,
+        settings::setSilence, settings::setOverhears,
         settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::tryVoice, settings::installVoices, settings::removeVoices,
         settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
         settings::setWebSearch, settings::saveKey, settings::removeKey,
@@ -185,6 +190,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
                 when (shown) {
                     Removal.Hearing -> calls.removeHearing()
                     Removal.SharpHearing -> calls.removeSharpHearing()
+                    Removal.WorldHearing -> calls.removeWorldHearing()
                     Removal.Voices -> calls.removeVoices()
                     Removal.Meaning -> calls.removeMeaning()
                     Removal.Pack -> calls.removePack()
@@ -216,6 +222,7 @@ private fun SettingsState.percent(): Int? {
     val (done, total) = when {
         hearingBytes != null -> hearingBytes to HearingModels.totalBytes
         sharpBytes != null -> sharpBytes to SecondHearingModels.totalBytes
+        worldBytes != null -> worldBytes to WorldHearingModels.totalBytes
         voiceBytes != null -> voiceBytes to VoiceModels.totalBytes
         meaningBytes != null -> meaningBytes to MeaningModel.bytes
         packBytes != null -> packBytes to (packTotal() ?: return null)
