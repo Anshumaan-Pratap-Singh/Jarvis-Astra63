@@ -13,6 +13,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URL
+import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -27,6 +28,19 @@ import kotlinx.coroutines.sync.withLock
  * @property usedAtMs When it last used the memory, as of the last sync, or null.
  */
 data class Guest(val id: String, val name: String, val mayAdd: Boolean, val usedAtMs: Long? = null)
+
+/**
+ * Opens Vercel with the server from `shared-memory/` and a Turso database filled in, for the owner to confirm.
+ *
+ * @param phoneCode From [Sharing.phoneCode]. It is no secret, so it may be in an address.
+ */
+fun vercelPage(phoneCode: String): String {
+    fun coded(text: String) = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+    return "https://vercel.com/new/clone?repository-url=" + coded("https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/tree/main/shared-memory") +
+        "&project-name=jarvis-memory&repository-name=jarvis-memory&env=PHONE_CODE&envDefaults=" + coded("{\"PHONE_CODE\":\"$phoneCode\"}") +
+        "&envDescription=" + coded("Leave this as it is. It lets your phone in.") +
+        "&stores=" + coded("[{\"type\":\"integration\",\"integrationSlug\":\"tursocloud\",\"productSlug\":\"database\",\"protocol\":\"storage\"}]")
+}
 
 /** Where [Sharing] keeps what it knows between runs. It holds the phone's key, so it must be stored encrypted. */
 interface SharingStore {
@@ -61,6 +75,9 @@ class Sharing(
     val isOn: Boolean get() = saved()?.on == true
     val guests: List<Guest> get() = saved()?.guests.orEmpty()
 
+    /** Where other AIs connect, or null while sharing is off. */
+    val guestAddress: String? get() = saved()?.takeIf { it.on }?.let { "${it.address}/mcp" }
+
     /** What the server must know to recognise this phone. It is no secret: the phone's key can't be worked out from it. */
     suspend fun phoneCode(): String = lock.withLock { hash(state().key) }
 
@@ -80,8 +97,7 @@ class Sharing(
 
     /** Deletes everything on the server and stops. If the server can't be reached, sharing stays on, because its copy is still there. */
     suspend fun stop() = lock.withLock {
-        val state = state()
-        if (!state.on) return@withLock
+        val state = saved()?.takeIf { it.on } ?: return@withLock
         ask(state, JsonObject().apply { addProperty("wipe", true) }.toString())
         write(state.copy(on = false, guests = emptyList(), handled = emptyList()))
     }
@@ -112,13 +128,13 @@ class Sharing(
     }
 
     /** Sends what changed here, and returns what other AIs added since. Does nothing while sharing is off. */
-    suspend fun sync(): List<Note> = lock.withLock { if (state().on) exchange() else emptyList() }
+    suspend fun sync(): List<Note> = lock.withLock { if (isOn) exchange() else emptyList() }
 
     private suspend fun exchange(): List<Note> {
         val added = mutableListOf<Note>()
         // The second round tells the server what the first one took. More rounds are only needed after a flood.
         for (round in 1..MOST_ROUNDS) {
-            val state = state()
+            val state = sharing()
             val reply = read(ask(state, everything(state)))
             write(state.copy(handled = emptyList(), guests = state.guests.map { guest -> guest.copy(usedAtMs = reply.keys.firstOrNull { it.hash == guest.id }?.used ?: guest.usedAtMs) }))
             if (reply.added.isEmpty()) break
@@ -127,7 +143,7 @@ class Sharing(
             val fine = reply.added.filter { it.source in names && it.text.isNotBlank() && it.text.length <= LONGEST_NOTE && !noteHoldsSecret(it.text) }
                 .map { Note(it.id, it.text.trim(), it.created, it.created, from = it.source) }
             notes.restore(fine, reply.added.flatMap { item -> item.links.map { item.id to it } })
-            write(state().copy(handled = reply.added.map { it.id }))
+            write(sharing().copy(handled = reply.added.map { it.id }))
             added += fine
         }
         return added
@@ -169,7 +185,9 @@ class Sharing(
         )
     }
 
-    private fun sharing() = state().also { if (!it.on) throw PartFailure("Switch sharing on first.") }
+    private fun sharing() = saved()?.takeIf { it.on } ?: throw PartFailure("Switch sharing on first.")
+
+    /** Makes a key if there is none. Only for what the owner asks for, because a new key would shut the phone out of its server. */
     private fun state(): State = saved() ?: State(newKey()).also(::write)
     private fun write(state: State) = store.write(gson.toJson(state))
     private fun saved(): State? = store.read()?.let {

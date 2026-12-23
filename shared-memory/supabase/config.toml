@@ -1,5 +1,0 @@
-project_id = "jarvis-memory"
-
-[functions.memory]
-# It checks its own keys, which are not Supabase's.
-verify_jwt = false

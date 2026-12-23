@@ -2,6 +2,7 @@
   "name": "jarvis-shared-memory",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=22" },
   "scripts": { "test": "node --test test/*.test.js" },
-  "devDependencies": { "deno": "2.9.10", "postgres": "3.4.7" }
+  "dependencies": { "@libsql/client": "0.18.0" }
 }

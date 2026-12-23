@@ -328,7 +328,7 @@ private fun Opened(close: () -> Unit, content: @Composable () -> Unit) = Box {
 private fun Details(note: Note, linked: List<Note>, open: (String) -> Unit, link: () -> Unit, change: () -> Unit) = Column {
     Row(Modifier.heightIn(min = 48.dp).padding(end = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         Dot(note.kind)
-        Quiet(note.kind.words(named()), style = MaterialTheme.typography.bodySmall)
+        Quiet(note.from?.let { "Added by $it" } ?: note.kind.words(named()), style = MaterialTheme.typography.bodySmall)
     }
     Box(Modifier.heightIn(max = 190.dp).verticalScroll(rememberScrollState(), enabled = true)) {
         Text(note.text, style = if (note.text.length < 120) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.bodyLarge)
@@ -398,7 +398,7 @@ private fun Links(note: Note, state: MemoryState, calls: MemoryCalls) {
     if (others.isEmpty()) Quiet(if (query.isBlank()) "There is nothing else to link to yet." else "No matches.", Modifier.padding(vertical = 12.dp))
     for (other in others.take(SHOWN)) {
         val on = other.id in linked
-        SheetRow(title(other.text, 90), { calls.link(note, other, !on) }, other.kind.words(named()), chosen = on)
+        SheetRow(title(other.text, 90), { calls.link(note, other, !on) }, other.from?.let { "Added by $it" } ?: other.kind.words(named()), chosen = on)
     }
     if (others.size > SHOWN) Quiet("Search to see the other ${others.size - SHOWN}.", Modifier.padding(top = 12.dp))
 }
@@ -447,7 +447,7 @@ private fun MemoryRow(note: Note, links: Int, open: () -> Unit) {
             Text(title(note.text, 200), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium))
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Dot(note.kind)
-                Quiet(listOfNotNull(note.kind.words(named()), counted(links, "link", "links")).joinToString(", "), style = MaterialTheme.typography.bodySmall)
+                Quiet(listOfNotNull(note.from?.let { "Added by $it" } ?: note.kind.words(named()), counted(links, "link", "links")).joinToString(", "), style = MaterialTheme.typography.bodySmall)
             }
         }
         Divide()

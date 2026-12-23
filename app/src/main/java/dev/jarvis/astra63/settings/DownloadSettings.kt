@@ -124,7 +124,7 @@ internal fun VoiceSettings(state: SettingsState, calls: SettingsCalls, remove: (
 
 @Composable
 internal fun MemorySettings(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Memory") {
-    Quiet("Jarvis remembers lasting facts that you tell it. They stay on this phone.")
+    Quiet("Jarvis remembers lasting facts that you tell it. " + if (state.sharing.address == null) "They stay on this phone." else "A copy is on your server, for the AIs that you let in.")
     Pill("See what Jarvis remembers", calls.openMemories, filled = false)
     val bytes = state.meaningBytes
     when {

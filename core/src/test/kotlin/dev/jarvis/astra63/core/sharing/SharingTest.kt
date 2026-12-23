@@ -14,6 +14,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -98,6 +99,9 @@ class SharingTest {
         assertEquals(listOf("I like tea", "Buy milk"), server.texts())
         assertEquals("The code stays the same, and is not the key", code, sharing.phoneCode())
         assertFalse(code in server.authorization!!)
+        assertEquals("https://example.com/memory/mcp", sharing.guestAddress)
+        val page = URI(vercelPage(code))
+        assertTrue(page.query, "env=PHONE_CODE&envDefaults={\"PHONE_CODE\":\"$code\"}&" in page.query)
     }
 
     @Test fun takesWhatOthersAddedOnce() = runBlocking {
@@ -160,6 +164,24 @@ class SharingTest {
         assertTrue(server.last["wipe"].asBoolean)
         assertFalse(sharing.isOn)
         assertTrue("Switch sharing on" in failure { sharing.allow("Claude", mayAdd = true) })
+    }
+
+    /** A phone's keystore can fail for a moment. A new key then would shut the phone out of its own server. */
+    @Test fun neverReplacesAKeyThatCannotBeReadJustNow() = runBlocking {
+        sharing.sync()
+        assertEquals(null, state)
+        sharing.start("https://example.com")
+        val kept = state
+        var written = false
+        val unreadable = Sharing(notes, object : SharingStore {
+            override fun read(): String? = null
+            override fun write(state: String) { written = true }
+        }, server::open)
+        assertEquals(emptyList<Any>(), unreadable.sync())
+        failure { unreadable.allow("Claude", true) }
+        unreadable.stop()
+        assertFalse(written)
+        assertEquals(kept, state)
     }
 
     @Test fun olderNotesOpenWithoutAnAuthor() = runBlocking {

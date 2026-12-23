@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { after, before, beforeEach, test } from "node:test";
-import postgres from "postgres";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, test } from "node:test";
+import { createClient } from "@libsql/client";
+import { guestDoor, ownerDoor } from "../lib/doors.js";
+import { SharedMemory } from "../lib/memory.js";
 
-// Runs the real function in Deno against an empty Postgres database, whose address is in TEST_DB_URL. Every memory here is made up.
-const PORT = 8799;
-const URL_ = `http://127.0.0.1:${PORT}`;
+// Knocks on both doors as Vercel does, with a real libSQL database in a file. Every memory here is made up.
+const memory = new SharedMemory(createClient({ url: `file:${join(mkdtempSync(join(tmpdir(), "memory-")), "test.db")}` }));
 const newKey = () => randomBytes(32).toString("base64url");
 const hash = (key) => createHash("sha256").update(key).digest("hex");
 const phone = newKey(), claude = newKey(), reader = newKey();
@@ -17,11 +18,13 @@ const item = (id, text, kind = "note", at = 1_766_000_000_000) => ({ id, text, k
 const cake = item("cake", "Birthday cake idea: lemon drizzle with almonds");
 const priya = item("priya", "My sister Priya is allergic to nuts", "fact");
 const lake = item("lake", "The café by the lake opens at eight");
-let server;
 
-const send = (path, key, body, method = "POST") => fetch(`${URL_}/memory${path}`, {
-  method, headers: { "Content-Type": "application/json", ...(key && { Authorization: `Bearer ${key}` }) }, body: body === undefined ? undefined : JSON.stringify(body),
-});
+const send = (path, key, body, method = "POST") => {
+  const request = new Request(`https://example.com${path}`, {
+    method, headers: { "Content-Type": "application/json", ...(key && { Authorization: `Bearer ${key}` }) }, body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return path === "/owner" ? ownerDoor(request, memory, hash(phone)) : guestDoor(request, memory);
+};
 const sync = async (items, more = {}) => {
   const reply = await send("/owner", phone, { items, links: [], keys, taken: [], ...more });
   assert.equal(reply.status, 200, await reply.clone().text());
@@ -37,34 +40,17 @@ const search = async (query) => {
   return text.startsWith("[") ? JSON.parse(text) : [];
 };
 
-before(async () => {
-  const sql = postgres(process.env.TEST_DB_URL, { onnotice: () => {} });
-  await sql`drop schema if exists jarvis cascade`;
-  const folder = new URL("../supabase/migrations/", import.meta.url);
-  for (const file of readdirSync(folder).sort()) await sql.unsafe(readFileSync(new URL(file, folder), "utf8"));
-  await sql`insert into jarvis.keys (hash) values (${hash(phone)})`;
-  await sql.end();
-  const index = fileURLToPath(new URL("../supabase/functions/memory/index.js", import.meta.url));
-  server = spawn("npx", ["deno", "run", "--allow-net", "--allow-env", "--allow-read", index], {
-    stdio: ["ignore", "ignore", "inherit"], detached: true, env: { ...process.env, SUPABASE_DB_URL: process.env.TEST_DB_URL, DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${PORT}` },
-  });
-  for (let tries = 0; tries < 120; tries++) {
-    if (await fetch(URL_).then(() => true, () => false)) return;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  throw new Error("The function didn't start.");
-});
-after(() => process.kill(-server.pid));
 beforeEach(async () => assert.equal((await send("/owner", phone, { wipe: true })).status, 200));
 
 test("refuses everyone without the right key", async () => {
   await sync([priya]);
-  for (const [path, key] of [["/owner", null], ["/owner", claude], ["/owner", newKey()], ["/mcp", null], ["/mcp", phone], ["/mcp", newKey()], ["/mcp", "short"], ["/", claude], ["/other", phone]]) {
+  for (const [path, key] of [["/owner", null], ["/owner", claude], ["/owner", newKey()], ["/mcp", null], ["/mcp", phone], ["/mcp", newKey()], ["/mcp", "short"]]) {
     const reply = await send(path, key, { jsonrpc: "2.0", id: 1, method: "tools/list" });
     assert.equal(reply.status, 401, `${path} ${key}`);
     assert.doesNotMatch(await reply.text(), /Priya/);
   }
-  await sync([priya], { keys: [...keys, { hash: hash(phone), name: "Thief", mayAdd: true }] });
+  const request = () => new Request("https://example.com/owner", { method: "POST", headers: { Authorization: `Bearer ${phone}` }, body: '{"wipe":true}' });
+  for (const code of [undefined, "", hash(claude)]) assert.equal((await ownerDoor(request(), memory, code)).status, 401, "Nobody gets in before the phone's code is set");
   await sync([priya], { keys: [keys[1]] });
   assert.equal((await send("/mcp", claude, { jsonrpc: "2.0", id: 1, method: "ping" })).status, 401, "A cancelled key stops at once");
 });
