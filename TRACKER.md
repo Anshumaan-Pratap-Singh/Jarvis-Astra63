@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 22 December 2026 at 22:25.
+What is done and what is left. Updated on 23 December 2026 at 01:45.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -10,8 +10,8 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | --- | --- |
 | Chat, models, voices, timers, memory, offline Wikipedia | Working, sent up to 0.4.5 |
 | Graphs and pictures | Working. Zoom, asymptotes and more ready-made pictures are left |
-| New look: Iris, Plato and Brahma | Prototype finished. Going into the app |
-| 0.4.6 features | Agreed. Four parts started, none finished |
+| New look: Iris, Plato and Brahma | In the app. The first test build was very laggy on the owner's phone. A lighter one is built |
+| 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice, asymptotes and learning from trusted sites are left |
 
 ## New look: Iris, Plato and Brahma
 
@@ -30,13 +30,16 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 
 **In the app**
 
-- [ ] The three characters in place of the Thread look, on the main screen
-- [ ] A switch between them that the app remembers
-- [ ] They listen, think, search and speak when Jarvis does
-- [ ] Their mouths follow the words that Jarvis is really saying
+- [ ] The three characters in place of the Thread look, on the main screen (built)
+- [ ] A switch between them that the app remembers (built)
+- [ ] They listen, think, search and speak when Jarvis does (built)
+- [ ] Their mouths follow the words that Jarvis is really saying (built: the app listens to the voice itself, 60 ms from the true place on average)
+- [ ] An expression only when the words give a reason for one (built)
+- [ ] Each one calls itself by its own name (built)
+- [ ] The character comes apart into dots that become the 3D picture, and back (built)
 - [ ] No Credits button. Plato's scan needs one line in the licences list, because its licence (CC BY 4.0) asks for it
-- [ ] Colours of the settings, chats and pictures follow the chosen character
-- [ ] Smooth on the owner's phone, and still when nothing happens
+- [ ] Colours of the settings, chats and pictures follow the chosen character (built)
+- [ ] Smooth on the owner's phone, and still when nothing happens. The owner wants the lag gone, not reduced (built: 60 frames a second in a browser without a graphics chip)
 
 ## 0.4.6: agreed, not finished
 
@@ -50,11 +53,13 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 
 **Everything else**
 
-- [ ] Exact sums and unit conversion (started, unfinished)
-- [ ] Faster opening: assistant gesture, widget, quick tile and shortcuts (started, unfinished)
-- [ ] Backup and restore of chats, memories and notes (started, unfinished)
-- [ ] Photos and files in a chat: PDF, text and Markdown (started, unfinished)
-- [ ] Linked notes, in the style of a Zettelkasten. A note is saved only when the owner says "note this", and linked only when he says yes (started, unfinished)
+- [ ] Exact sums and unit conversion (built)
+- [ ] Faster opening: assistant gesture, widget, quick tile and shortcuts (built)
+- [ ] Backup and restore of chats, memories and notes (built)
+- [ ] Photos and files in a chat: PDF, text and Markdown (built)
+- [ ] Linked notes, in the style of a Zettelkasten. A note is saved only when the owner says "note this", and linked only when he says yes. The owner chose the picture on 23 December 2026: one ball of a constant size for each memory or note, lines only between linked ones, and no base model, so a few make a web and hundreds make a brain (built, waiting for the next test build)
+- [ ] Personal things are remembered from ordinary chat, without "remember that". The owner reported that nothing was being saved (built)
+- [ ] Jarvis learns by himself from Wikipedia and other trusted sites, at night while charging on Wi-Fi, onto the phone (agreed, not started)
 
 ## Sent, waiting for the owner's verdict
 
@@ -157,3 +162,4 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 | [51118191791](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51118191791) | 0.4.2 | Built, opened, spoke, downloaded the four voices, spoke as Arthur and went back to Jarvis. The long chat stopped at a mistake in the test, since fixed |
 | [51126118545](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51126118545) | 0.4.3 | Built, opened, spoke and switched voices. **Crashed on the first question on the owner's phone**, which the emulator had not reached |
 | [51131843156](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51131843156) | 0.4.4 | Built, drew three graphs, answered, spoke, switched voices, chatted with two models, rang a timer and stopped. Then a reply reached the time limit on the slow emulator, and the finger test touched beside the graph. Both are faults of the tests, now fixed |
+| [51207976510](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51207976510) | 0.4.6 preview 1 | Drew three pictures, then no answer to a question within 7 minutes. No sign of a crash. Drawing the characters without a graphics chip probably left the model too little of the processor |

@@ -7,7 +7,10 @@ import dev.jarvis.astra63.chat.ChatEntry
 import dev.jarvis.astra63.chat.HistoryFile
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.memory.LongTermMemory
+import dev.jarvis.astra63.core.notes.LinkedNotes
 
 private const val KIND = "jarvis-backup"
 private const val SCHEMA = 1
@@ -16,20 +19,28 @@ private const val SCHEMA = 1
 private class Saved(
     val kind: String?, val schema: Int, val version: String?, val savedAtMs: Long,
     val chat: List<ChatEntry?>?, val memories: List<Memory?>?,
+    val notes: List<Note?>? = null, val links: List<List<String?>?>? = null,
 )
 
-/** Puts the chat and the memories into one file, and back. Keys, models and settings are left out. */
+/** Puts the chat, the memories and the notes into one file, and back. Keys, models and settings are left out. */
 internal class Backup(
     private val history: HistoryFile,
     private val memories: suspend () -> List<Memory>,
     /** Returns how many of them were new. */
     private val addMemories: suspend (List<Memory>) -> Int,
+    private val notes: suspend () -> NoteMap = { NoteMap() },
+    private val addNotes: suspend (List<Note>, List<Pair<String, String>>) -> Int = { _, _ -> 0 },
 ) {
-    constructor(history: HistoryFile, memory: LongTermMemory) : this(history, { memory.search("", Int.MAX_VALUE) }, memory::restore)
+    constructor(history: HistoryFile, memory: LongTermMemory, notes: LinkedNotes) :
+        this(history, { memory.search("", Int.MAX_VALUE) }, memory::restore, notes::map, notes::restore)
 
     suspend fun text(): String {
         history.load()
-        val saved = Saved(KIND, SCHEMA, BuildConfig.VERSION_NAME, System.currentTimeMillis(), history.entries.value, memories())
+        val kept = notes()
+        val saved = Saved(
+            KIND, SCHEMA, BuildConfig.VERSION_NAME, System.currentTimeMillis(), history.entries.value, memories(),
+            kept.notes.filterNot { it.fact }, kept.links.map { listOf(it.first, it.second) },
+        )
         return Gson().toJson(saved)
     }
 
@@ -44,8 +55,12 @@ internal class Backup(
         if (saved.schema > SCHEMA) throw PartFailure("A newer version of Jarvis made this backup. Update the app to restore it.")
         val chat = history.restore(saved.chat.orEmpty().mapNotNull { it?.whole() })
         val remembered = addMemories(saved.memories.orEmpty().mapNotNull { it?.whole() })
-        if (chat + remembered == 0) return "Everything in that backup is already here."
-        return "Restored ${count(remembered, "memory", "memories")} and ${count(chat, "message", "messages")} from the chat."
+        // Notes may be linked to memories, so those come first.
+        val links = saved.links.orEmpty().mapNotNull { ends -> ends.orEmpty().filterNotNull().takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+        val noted = addNotes(saved.notes.orEmpty().mapNotNull { it?.whole() }, links)
+        if (chat + remembered + noted == 0) return "Everything in that backup is already here."
+        val kept = count(remembered, "memory", "memories") + if (noted > 0) ", ${count(noted, "note", "notes")}" else ""
+        return "Restored $kept and ${count(chat, "message", "messages")} from the chat."
     }
 
     private fun count(number: Int, one: String, many: String) = "$number ${if (number == 1) one else many}"
@@ -57,3 +72,6 @@ private fun ChatEntry.whole() = if (id <= 0 || request == null || reply == null)
 
 @Suppress("SENSELESS_COMPARISON")
 private fun Memory.whole() = takeIf { id != null && text != null && createdAtMs >= 0 }
+
+@Suppress("SENSELESS_COMPARISON")
+private fun Note.whole() = takeIf { id != null && text != null && createdAtMs >= 0 }

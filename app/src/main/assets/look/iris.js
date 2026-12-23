@@ -4,7 +4,7 @@
 (window.CHARACTERS = window.CHARACTERS || []).push({
   name: 'Iris',
   make({ T, small }) {
-    const group = new T.Group(), COUNT = small ? 6200 : 9000, STEPS = small ? 7 : 9;
+    const group = new T.Group(), COUNT = small ? 6200 : 9000, STEPS = small ? 6 : 9;
     const u = {
       t: { value: 0 }, level: { value: 0 }, open: { value: .42 }, w: { value: new T.Vector4() }, spin: { value: 0 }, scan: { value: 0 },
       poke: { value: new T.Vector3(9, 9, 0) }, tint: { value: new T.Color('#e89c14') }, amount: { value: 0 }, pixel: { value: .004 }, fill: { value: 1 },
@@ -109,7 +109,7 @@
       group, size: 1.72, pixel: u.pixel, shrinks: true,
       dots(n) { const out = new Float32Array(n * 5); for (let i = 0; i < n; i++) { const a = i * 2.399963, s = Math.sqrt(rnd(i, .754877)), r = (.42 + 1.05 * s) / 1.72, k = rnd(i, .56984); out.set([Math.cos(a) * r, Math.sin(a) * r, .55 + .45 * s, .2 + .5 * s + .1 * k, .04 + .3 * s * k], i * 5); } return out; },
       move(dt, now, feel) {
-        const [idle, hear, think, search, speak] = feel.w, [, happy, sad, wow, grave, curious, asleep] = feel.mood, say = feel.mouth, share = .3 + .7 * feel.quality; strip.instanceCount = Math.floor(COUNT * share); u.fill.value = 1 / Math.sqrt(share); u.t.value = now; u.level.value = feel.level; u.w.value.set(hear, think, search, speak);
+        const [idle, hear, think, search, speak] = feel.w, [, happy, sad, wow, grave, curious, asleep] = feel.mood, say = feel.mouth, share = .2 + .8 * feel.quality; strip.instanceCount = Math.floor(COUNT * share); u.fill.value = 1 / Math.sqrt(share); u.t.value = now; u.level.value = feel.level; u.w.value.set(hear, think, search, speak);
         u.spin.value += dt * (think * .55 + search * .06); u.scan.value = (u.scan.value + dt * 2.3 * search) % 6.28318;
         // It blinks: the fibres close over the lens and open again.
         next -= dt; if (next < 0) { next = 2.5 + Math.abs(Math.sin(now * 12.9)) * 4; lid = 0; } lid = Math.min(1, lid + dt * 4.4); const shut = 1 - Math.sin(Math.PI * Math.min(1, lid)) * .86 * (1 - think * .5);

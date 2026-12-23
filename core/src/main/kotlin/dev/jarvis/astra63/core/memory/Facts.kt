@@ -68,7 +68,7 @@ private const val VERB =
         "turns?|retires?|retired|comes?|starts?|visits?|calls?|walks?|cycles?|swims?|rides?|wears?|teach(?:es)?|keeps?|sees?|meets?|sleeps?|cooks?|bakes?|" +
         "reads?|watch(?:es)?|practi[sc]es?|trains?|volunteers?|attends?|really|absolutely|quite|also|just|still|now|currently|recently"
 
-private val expansions = listOf(
+internal val expansions = listOf(
     "\\bi'?m\\b" to "I am", "\\bi've\\b" to "I have", "\\bwe're\\b" to "we are", "\\bwe've\\b" to "we have",
     "\\bthey're\\b" to "they are", "\\bthey've\\b" to "they have", "\\b(is|are|was|do|does|did|have|has)n't\\b" to "$1 not",
     "\\bcan'?t\\b" to "cannot", "\\b(he|she)'s (got|been|just|recently|moved)\\b" to "$1 has $2", "\\b(he|she)'s\\b" to "$1 is",
@@ -78,7 +78,7 @@ private val expansions = listOf(
     "'s (a|an|the|called|named|allergic|vegetarian|vegan|retired|married|engaged|from|into|not|no longer|scared|afraid|\\w+ing)\\b" to " is $1",
 ).map { (from, to) -> pattern(from) to to }
 
-private val fillers = pattern(
+internal val fillers = pattern(
     "^(?:(?:and|but|so|well|oh|um|uh|er|erm|ok|okay|yeah|yes|no|right|actually|anyway|also|plus|basically|honestly|listen|look|" +
         "you know(?: what)?|by the way|btw|just so you know|for your information|fyi|hey|hi|hello|jarvis|hey jarvis|to be honest|guess what)[ ,]+)+",
 )
@@ -86,7 +86,7 @@ private val trailers = pattern(
     "[ ,]+(?:by the way|actually|you know|to be honest|as well|too|now|these days|though|jarvis|please|at the minute|of course|obviously|so yeah|yeah)$",
 )
 
-private val question = pattern(
+internal val question = pattern(
     "^(?:who|what|when|where|why|how|which|whose|is|are|am|was|were|do|does|did|can|could|would|will|should|shall|may|might|must|" +
         "have (?:i|you|we|they)|has (?:he|she|it|anyone)|had (?:i|you|we)|isn't|aren't|don't you|didn't|haven't|won't|tell me|any idea)\\b",
 )
@@ -97,16 +97,16 @@ private val unsure = pattern(
         "used to|almost|nearly|practically|feel like|dreamt|dreamed|a dream|thinking (?:of|about)|considering|want to|wants to|" +
         "i'd|we'd|he'd|she'd|they'd)\\b",
 )
-private val reported = pattern(
+internal val reported = pattern(
     "[\"“”]|\\b(?:said|says|saying|told|tells|asked|asks|reckons|claims|claimed|thinks|according to|quote|unquote|lyrics?|" +
         "(?:in|from) (?:the|a|this|that) (?:film|movie|book|novel|show|series|song|game|play|story|poem)|my character|the character|" +
         "it says|the line|goes like)\\b",
 )
-private val joking = pattern(
+internal val joking = pattern(
     "\\b(?:(?:just |only |i'm |was )*(?:joking|kidding|messing(?: about| around| with you)?|pulling your leg)|as a joke|jk|ha ?ha(?: ?ha)*|lol|" +
         "not really|april fools?|yeah right|in my dreams|sarcas\\w+|roleplay|role play|let's pretend)\\b",
 )
-private val passing = pattern(
+internal val passing = pattern(
     "\\b(?:today|tonight|right now|at the moment|just now|this (?:morning|afternoon|evening|minute|second)|in a (?:minute|bit|sec|second|moment)|" +
         "yesterday|last night|for now|later|earlier)\\b",
 )
@@ -114,7 +114,7 @@ private val vagueStart = pattern(
     "^(?:it|that|this|these|those|them|him|her|you|your|he|she|they|when|how|what|where|who|why|the way|the idea|to know|to say|to think|to ask|to see (?:you|that|it)|" +
         "being able|everything|everyone|nothing|something|anything|all of|both|one|another|any more|any|not|so|working with you|talking to you)\\b",
 )
-private val breaks = pattern(
+internal val breaks = pattern(
     "[,;:] *|(?<=\\w) (?:and|but|so|because|plus|then|although|though|while) (?=(?:i|i'm|i've|my|our|we|we're|we've|he|he's|she|she's|they|they're)\\b)|" +
         " and (?=(?:$VERB)\\b)",
 )

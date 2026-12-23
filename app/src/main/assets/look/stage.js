@@ -4,7 +4,7 @@
   const T = window.THREE, app = window.Jarvis, canvas = document.getElementById('c'), NAMES = ['idle', 'hear', 'think', 'search', 'speak'];
   const FILES = { Iris: ['iris.js'], Plato: ['plato-dots.js', 'plato.js'], Brahma: ['brahma-dots.js', 'brahma.js'] };
   const cast = {}, feel = { w: [1, 0, 0, 0, 0], chant: 0, panel: false, level: 0, mouth: [0, 0, 0, 0, 0, 0], whole: 1, mood: [1, 0, 0, 0, 0, 0, 0], stress: 0, gaze: [0, 0], poke: [9, 9, 0], turn: [0, 0], floor: -1, quality: .5 }, push = [0, 0], goal = { y: 200, r: 120, floor: 9999 }, put = { y: 200, r: 120 };
-  let gl, scene, eye, W = 1, H = 1, wanted = null, on = null, state = 'idle', now = 0, last = 0, beat = 0, running = 0, show = 0, finger = null, fresh = true, still = false, moved = 0, lag = 16, drew = false, pace = 'full', manner = 0;
+  let gl, scene, eye, W = 1, H = 1, wanted = null, on = null, state = 'idle', now = 0, last = 0, beat = 0, running = 0, show = 0, finger = null, fresh = true, still = false, moved = 0, lag = 0, drew = false, pace = 'full', manner = 0;
 
   // ---- Who is on ----
   const script = (file) => new Promise((done, failed) => { const s = document.createElement('script'); s.src = file; s.onload = done; s.onerror = failed; document.head.append(s); });
@@ -24,21 +24,36 @@
   }
 
   // ---- How much this phone can draw ----
-  // The page shares the graphics chip with the rest of the app and often with the language model, so he may only take a small part of each frame.
-  // He begins with few dots and gets more while they are drawn quickly. What the phone managed is kept for next time.
-  const work = {
-    name: '', sharp: 1.5, slow: 1, cost: 0, tries: 0, waiting: false, good: 0,
-    begin(name) { this.name = name; feel.quality = Math.max(.2, Math.min(1, app.known(name) || .45)); this.sharp = 1.5; this.slow = 1; this.good = 0; lag = 16; size(); },
-    // One drawing in eight is timed until the chip has finished it.
+  // The page shares the graphics chip with the rest of the app and often with the language model, so he may only take a part of each frame,
+  // however short this screen makes them. He begins with few dots and gets more while they are drawn quickly. An amount that was once too
+  // much isn't tried again, so he doesn't go back and forth over the edge. What the phone managed is kept for next time.
+  // Twice as many points as dp are as sharp as the eye can tell here, and cost less than smoothing the edges of fewer.
+  const LEAST = .22, SHARP = 2, work = {
+    name: '', sharp: SHARP, slow: 1, cost: 0, tries: 0, waiting: false, good: 0, frame: 16.7, most: 1,
+    begin(name) { this.name = name; feel.quality = Math.max(LEAST, Math.min(1, app.known(name) || .3)); this.sharp = SHARP; this.slow = 1; this.good = 0; this.most = 1; lag = 0; size(); },
+    /** The time that one drawing may take, in milliseconds. */
+    get may() { return Math.min(7, this.frame * .45); },
+    // One drawing in six is timed until the chip has finished it.
     time() {
-      const x = gl.getContext(); if (++this.tries % 8 || this.waiting || !x.fenceSync) return; const sync = x.fenceSync(x.SYNC_GPU_COMMANDS_COMPLETE, 0), from = performance.now(); x.flush(); this.waiting = true;
-      const look = () => { const done = x.getSyncParameter(sync, x.SYNC_STATUS) === x.SIGNALED, ms = performance.now() - from; if (!done && ms < 400) return setTimeout(look, 1); x.deleteSync(sync); this.waiting = false; this.judge(ms); }; setTimeout(look, 1);
+      const x = gl.getContext(); if (++this.tries % 6 || this.waiting || !x.fenceSync) return; const sync = x.fenceSync(x.SYNC_GPU_COMMANDS_COMPLETE, 0), from = performance.now(); x.flush(); this.waiting = true;
+      look = () => { const ms = performance.now() - from; if (x.getSyncParameter(sync, x.SYNC_STATUS) !== x.SIGNALED && ms < 400) return ms < 12 ? again.port2.postMessage(0) : setTimeout(look, 4); x.deleteSync(sync); this.waiting = false; this.judge(ms); }; again.port2.postMessage(0);
     },
+    // The model takes most of the chip while it thinks and speaks. That says nothing about what the phone can do at other times.
+    shared: () => state === 'think' || state === 'speak' || state === 'chant',
     judge(ms) {
-      this.cost = ms; if (ms > 11) this.less(ms > 24 ? .65 : .82); else if (ms < 5.5 && lag < 20) { if (++this.good < 3) return; this.good = 0; if (this.slow > 1) this.slow = 1; else if (this.sharp < 1.5) { this.sharp = 1.5; size(); } else if (feel.quality < 1) { feel.quality = Math.min(1, feel.quality * 1.12); if (state !== 'think' && state !== 'speak') app.learn(this.name, feel.quality); } } else this.good = 0;
+      this.cost = ms; if (ms > this.may) this.less(Math.max(.4, Math.min(.88, this.may / ms * .92))); else if (ms < this.may * .6) { if (++this.good < 4) return; this.good = 0; if (this.slow > 1) this.slow = Math.max(1, this.slow / 1.5); else if (this.sharp < SHARP) { this.sharp = SHARP; size(); } else if (feel.quality < this.most) { feel.quality = Math.min(this.most, feel.quality * 1.1); if (!this.shared()) app.learn(this.name, feel.quality); } } else this.good = 0;
     },
-    less(by) { this.good = 0; if (feel.quality > .2) { feel.quality = Math.max(.2, feel.quality * by); if (state !== 'think' && state !== 'speak') app.learn(this.name, feel.quality); } else if (this.sharp > 1) { this.sharp = 1; size(); } else this.slow = Math.min(12, this.slow * 1.5); },
+    less(by) {
+      this.good = 0; if (feel.quality > LEAST) { if (!this.shared()) this.most = Math.max(LEAST, Math.min(this.most, feel.quality * .92)); feel.quality = Math.max(LEAST, feel.quality * by); if (!this.shared()) app.learn(this.name, feel.quality); }
+      else if (this.sharp > 1) { this.sharp = 1; size(); } else this.slow = Math.min(12, this.slow * 1.5);
+    },
+    /** How long after the last frame this one came. A late one after a drawing also shows that it was too much. */
+    beat(ms) {
+      if (ms > 4 && ms < 40) this.frame += (Math.max(6, ms) - this.frame) * (ms < this.frame ? .2 : .01);
+      if (!drew || ms > 1500) return; lag += ((ms > this.frame * 1.6 ? 1 : 0) - lag) * .1; if (lag > .4) { this.less(.75); lag = 0; }
+    },
   };
+  let look = null; const again = new MessageChannel(); again.port1.onmessage = () => look?.();
 
   // ---- Coming apart ----
   // His dots fly off and become a picture that the app draws, and later they fly back. way is 1 while they go and -1 while they return.
@@ -84,9 +99,7 @@
   }
   function tick(ms) {
     running = 0; if (document.hidden || !on) return; const since = ms - beat; beat = ms;
-    // A late frame after a drawing also shows that it was too much.
-    if (drew && since < 1500) { lag += (Math.min(since, 400) - lag) * .1; if (lag > 26) { work.less(.8); lag = 16; } }
-    drew = false; if (ms - last >= gap() - 3) { draw(ms); drew = true; }
+    work.beat(since); drew = false; if (ms - last >= gap() - 3) { draw(ms); drew = true; }
     if (gone() && drew || pace === 'hold' && !away()) return;
     // After a few quiet minutes he holds still. Anything that happens wakes him.
     if (still ? !busy() : !busy() && ms - moved > 18e4) return;
@@ -115,6 +128,6 @@
     pace: (p) => { pace = p; if (p !== 'hold') wake(); },
   };
   try {
-    gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' }); scene = new T.Scene(); eye = new T.PerspectiveCamera(26, 1, .1, 60); eye.position.z = 12; size(); new ResizeObserver(size).observe(canvas); app.ready();
+    gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'high-performance' }); scene = new T.Scene(); eye = new T.PerspectiveCamera(26, 1, .1, 60); eye.position.z = 12; size(); new ResizeObserver(size).observe(canvas); app.ready();
   } catch (x) { app.failed(String(x)); }
 }

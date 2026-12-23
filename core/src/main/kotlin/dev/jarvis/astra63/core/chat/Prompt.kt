@@ -16,9 +16,12 @@ data class Exchange(val id: Long, val request: String, val reply: String)
  * @property drawing The reply is a picture, so it should be steadier and may be longer. Its history is made of
  * examples, so nothing in it belongs to the conversation.
  * @property photo A picture to look at while answering, or null.
+ * @property aside A short, sober answer that isn't part of the conversation. Its history is made of examples too.
  */
-class Prompt(val id: Long, val system: String, val history: List<Exchange>, val message: String, val drawing: Boolean = false, val photo: ByteArray? = null) {
-    fun copy(history: List<Exchange> = this.history, message: String = this.message) = Prompt(id, system, history, message, drawing, photo)
+class Prompt(
+    val id: Long, val system: String, val history: List<Exchange>, val message: String, val drawing: Boolean = false, val photo: ByteArray? = null, val aside: Boolean = false,
+) {
+    fun copy(history: List<Exchange> = this.history, message: String = this.message) = Prompt(id, system, history, message, drawing, photo, aside)
 }
 
 /** The language model that is loaded now. */
@@ -59,15 +62,6 @@ fun systemText(today: String, profile: String, name: String = "Jarvis"): String 
     append("The owner speaks, and a word can be misheard, so go by what makes sense. ")
     append("Today is $today.")
     if (profile.isNotBlank()) append("\n\nBackground about the owner. Bring it up only when the request is about it:\n").append(profile.trim())
-}
-
-/** Leaves out "Hey Iris," and ", Iris" when that is the [name] of whoever is asked, or an order would not be understood. */
-fun unaddressed(request: String, name: String): String {
-    val called = "(?:$name|jarvis)"
-    val bare = request.trim()
-        .replace(Regex("^(?:(?:hey|hi|hello|ok|okay|so|and)[, ]+$called\\b(?!['’])|$called[,.!:])[,.!: ]*", RegexOption.IGNORE_CASE), "")
-        .replace(Regex(", *$called([.!?]*)$", RegexOption.IGNORE_CASE), "$1")
-    return if (bare.none(Char::isLetterOrDigit)) request else bare
 }
 
 /** Adds only what this request needs. Reference text is fenced because it comes from outside. */

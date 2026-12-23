@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -315,10 +316,15 @@ internal fun ChatScreen(
                         shown != null -> (room - words).coerceIn(room * 0.17f, room * 0.27f).coerceAtMost(210.dp)
                         else -> (room - words).coerceIn(room * 0.36f, room * 0.70f)
                     }
-                    val height by animateDpAsState(target, tween(520, easing = Look.easeOut), label = "face")
+                    val height = animateDpAsState(target, tween(520, easing = Look.easeOut), label = "face")
                     Column(Modifier.widthIn(max = 640.dp).fillMaxSize().align(Alignment.TopCenter)) {
                         top(Modifier.onSizeChanged { page.top = it.height })
-                        Place(stage, Modifier.fillMaxWidth().height(height))
+                        // Only measured again while it changes, not composed again, which would cost far more for each frame.
+                        Place(stage, Modifier.fillMaxWidth().layout { room, limits ->
+                            val tall = height.value.roundToPx()
+                            val placed = room.measure(limits.copy(minHeight = tall, maxHeight = tall))
+                            layout(placed.width, tall) { placed.place(0, 0) }
+                        })
                         exchanges(Modifier.weight(1f))
                         Box(Modifier.onSizeChanged { page.controls = it.height }) { controls() }
                     }
@@ -344,7 +350,7 @@ internal fun ChatScreen(
             if (state.entries.isNotEmpty()) {
                 SheetRow("Earlier", { over = null; scope.launch { page.goBack() } }, "What we’ve said so far")
             }
-            SheetRow("Memories", { over = null; calls.openMemories() })
+            SheetRow("Memories and notes", { over = null; calls.openMemories() })
             SheetRow("Models", { over = null; calls.openModels() })
             SheetRow("Settings", { over = null; calls.openSettings() })
             SwitchRow("Read replies aloud", state.speaks, calls.setSpeaks, style = MaterialTheme.typography.headlineMedium)

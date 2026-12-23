@@ -24,6 +24,15 @@ internal fun holdsSecret(text: String): Boolean {
     return listOf(secretWords, cardDigits, spokenDigits, generatedPassword, longToken).any { it.containsMatchIn(plain) }
 }
 
+private val notSecret = phrase("(?:linear |convex |affine |good |best )?combination of")
+private val formula = Regex("\\S*[()=^{}<>|\\\\]\\S*")
+
+/** [holdsSecret] for notes, where "P(A|B)=0.5" and "a linear combination of vectors" are mathematics. */
+internal fun noteHoldsSecret(text: String): Boolean {
+    val plain = notSecret.replace(tidy(text), "")
+    return holdsSecret(plain) && holdsSecret(formula.replace(plain, "x"))
+}
+
 private val dontSave = Regex(
     "\\b(?:do not|don't|dont|never|please don't|no need to|you needn't) " +
         "(?:save|store|remember|record|keep|log|memori[sz]e|note|learn|write down)(?: (?:this|that|it|anything|any of (?:this|that|it)|" +

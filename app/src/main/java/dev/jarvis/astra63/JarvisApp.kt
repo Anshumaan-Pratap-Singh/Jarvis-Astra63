@@ -13,6 +13,7 @@ import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.memory.MeaningModel
+import dev.jarvis.astra63.core.memory.Personal
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
@@ -21,6 +22,7 @@ import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.memory.GemmaEmbedder
 import dev.jarvis.astra63.memory.openMemory
+import dev.jarvis.astra63.memory.openNotes
 import dev.jarvis.astra63.opening.offerShortcuts
 import dev.jarvis.astra63.settings.Backup
 import dev.jarvis.astra63.speaking.JarvisVoice
@@ -68,7 +70,9 @@ internal class Parts(private val app: Application) {
 
     val knowledge = AndroidKnowledge(app)
     val memory = openMemory(app, history::forget)
-    val backup = Backup(history, memory)
+    val personal = Personal(brain, memory)
+    val notes = openNotes(app) { memory.search("", MOST_FACTS) }
+    val backup = Backup(history, memory, notes)
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
     private var meaning: GemmaEmbedder? = null
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))
@@ -127,6 +131,7 @@ internal class Parts(private val app: Application) {
         memory = memory,
         actions = JarvisAlerts.actions(app),
         knowledge = knowledge,
+        notes = notes,
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
         name = { Persona.saved(settings).name },
     )
@@ -140,5 +145,8 @@ internal class Parts(private val app: Application) {
 
         /** The owner found the phone's own speed too slow. */
         const val DEFAULT_SPEED = 1.15f
+
+        /** The newest facts that notes can be linked to, and that the brain and the web show. */
+        private const val MOST_FACTS = 1_000
     }
 }

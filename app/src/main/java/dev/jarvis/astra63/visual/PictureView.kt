@@ -113,10 +113,22 @@ private fun Motion(scene: Scene, picture: Picture, writing: Boolean) {
     val runs = scene.runs && scene.onScreen && lifecycle.isAtLeast(Lifecycle.State.STARTED)
     LaunchedEffect(scene, picture, runs, writing) {
         // The language model shares the graphics chip. The margin allows for screens that aren't quite regular.
-        val gap = (if (writing) 1_000_000_000L / 30 else 1_000_000_000L / 60) - 2_000_000L
+        // A phone that keeps missing its frames shows half as many instead, because even steps look smoother than uneven ones.
+        var fast = !writing
+        var late = 0f
+        var before = 0L
+        var frame = 1_000_000_000L / 60
         var last = 0L
         while (runs || scene.settling) {
             withFrameNanos { now ->
+                val since = now - before
+                if (before != 0L && since in 4_000_000L..200_000_000L) {
+                    frame = minOf(frame, since)
+                    late += ((if (since > frame * 1.6f) 1f else 0f) - late) * 0.08f
+                    if (late > 0.35f) fast = false
+                }
+                before = now
+                val gap = 1_000_000_000L / (if (fast) 60 else 30) - 2_000_000L
                 if (last == 0L || now - last >= gap) {
                     scene.advance(now, if (runs && last != 0L) now - last else 0)
                     last = now

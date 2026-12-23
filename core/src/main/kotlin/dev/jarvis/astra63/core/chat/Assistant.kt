@@ -4,6 +4,7 @@ import dev.jarvis.astra63.core.Actions
 import dev.jarvis.astra63.core.Knowledge
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.MemoryStore
+import dev.jarvis.astra63.core.Notes
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
@@ -11,6 +12,7 @@ import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.knowledge.asReference
 import dev.jarvis.astra63.core.memory.toldToOwner
+import dev.jarvis.astra63.core.notes.noteCommand
 import dev.jarvis.astra63.core.sums.exactAnswer
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.core.visual.PictureReader
@@ -115,6 +117,7 @@ class Assistant(
     private val memory: MemoryStore? = null,
     private val actions: Actions? = null,
     private val knowledge: Knowledge? = null,
+    private val notes: Notes? = null,
     private val today: () -> String,
     /** What Jarvis calls himself now. */
     private val name: () -> String = { "Jarvis" },
@@ -161,7 +164,7 @@ class Assistant(
         }
         val speech = if (speak && voice != null) async { voice.speaks(words.receiveAsFlow()) { onProgress(Progress.Spoken(it)) } } else null
         val page = Page(::show, { visible }, { onProgress(Progress.Drawing(it)) }, { part, of -> onProgress(Progress.Reading(part, of)) }) { onProgress(Progress.Searching(it)) }
-        val work = async { decide(id, unaddressed(request, name()), history, showing, attached, page) }
+        val work = async { decide(id, request, history, showing, attached, page) }
         current = listOfNotNull(work, speech)
 
         val outcome = try {
@@ -224,14 +227,29 @@ class Assistant(
     }
 
     private suspend fun decide(id: Long, said: String, history: List<Exchange>, showing: String?, attached: Attached?, page: Page): Outcome {
-        val request = guarded { agreedOrder(said, history.lastOrNull()?.reply, ZonedDateTime.now()) } ?: said
+        val asked = guarded { withoutName(said) } ?: said
+        val request = guarded { agreedOrder(asked, history.lastOrNull()?.reply, ZonedDateTime.now()) } ?: asked
         memory?.let { store ->
             try {
-                within(limits.commandMs) { store.command(request) }?.let { return it }
+                within(limits.commandMs) { store.command(request) }?.let {
+                    ignoringFailure { within(limits.commandMs) { notes?.movedOn() } }
+                    return it
+                }
             } catch (failure: PartFailure) {
                 if (aboutMemory.containsMatchIn(request)) throw failure
             } catch (failure: TimeoutException) {
                 if (aboutMemory.containsMatchIn(request)) throw failure
+            }
+        }
+        notes?.let { kept ->
+            fun asked() = guarded { noteCommand(request, loose = true) } != null
+            try {
+                val last = history.lastOrNull()
+                within(limits.commandMs) { kept.command(request, last?.request, last?.reply) }?.let { return it }
+            } catch (failure: PartFailure) {
+                if (asked()) throw failure
+            } catch (failure: TimeoutException) {
+                if (asked()) throw failure
             }
         }
         actions?.let { phone -> within(limits.commandMs) { phone.handle(request) }?.let { return it } }
@@ -242,25 +260,25 @@ class Assistant(
             return Outcome.Answered(answer)
         }
 
-        val asked = guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
+        val pictured = guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
         val paper = guarded { (attached as? Attached.Paper)?.partsFor(request)?.takeIf { it.isNotEmpty() }?.let { Extract(attached, it) } }
-        val wish = if (attached is Attached.Photo) null else guarded { pictureWish(asked, showing) }
+        val wish = if (attached is Attached.Photo) null else guarded { pictureWish(pictured, showing) }
         if (wish != null) {
             // What is said exactly needs no model, so it works even before one is chosen.
             val exact = guarded {
                 when {
-                    wish == Wish.Change -> exactChange(asked, showing.orEmpty())
+                    wish == Wish.Change -> exactChange(pictured, showing.orEmpty())
                     // "Make me a bar chart" means the numbers that were just said.
                     wish == Wish.NewFromChat && hasNumbers(history.lastOrNull()?.reply) -> null
-                    else -> exactPicture(asked) ?: readyPicture(asked)
+                    else -> exactPicture(pictured) ?: readyPicture(pictured)
                 }
             }
-            exact?.let { drawExactly(it, asked, page) }?.let { return it }
+            exact?.let { drawExactly(it, pictured, page) }?.let { return it }
         }
         try {
             return when {
                 attached is Attached.Photo -> look(id, request, history, attached, page)
-                wish != null -> draw(id, asked, wish, history, showing, paper, page)
+                wish != null -> draw(id, pictured, wish, history, showing, paper, page)
                 paper != null -> read(id, request, history, paper, page)
                 else -> keepPromise(id, request, reply(id, request, history, page), history, page)
             }

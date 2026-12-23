@@ -11,6 +11,8 @@ import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.memory.learnable
+import dev.jarvis.astra63.core.memory.mayBePersonal
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.chat.Exchange
@@ -20,6 +22,9 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -154,11 +159,48 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             parts.brain.load(model, file)
             reading.join()
             readAhead()
+            noticeSoon()
         }
     }
 
     private suspend fun readAhead() {
         if (parts.brain.state.value is BrainState.Ready) parts.assistant.prepare(exchanges())
+    }
+
+    private var noticing: Job? = null
+
+    /**
+     * Once the chat has been quiet for a moment, the model reads what the owner said since last time and remembers what is
+     * personal. A new request stops that at once, and what is left waits for the next quiet moment.
+     */
+    private fun noticeSoon() {
+        noticing?.cancel()
+        noticing = viewModelScope.launch {
+            delay(QUIET_MS)
+            current.first { !it.busy && it.heard.isBlank() && it.ringing.isEmpty() && it.brain is BrainState.Ready }
+            val entries = parts.history.entries.value
+            val may = learnable(entries.map { it.request })
+            val seen = settings.getLong(NOTICED, 0)
+            val found = mutableListOf<String>()
+            var read = false
+            try {
+                for ((index, entry) in entries.withIndex()) {
+                    if (entry.id <= seen) continue
+                    // Orders to the phone, forgotten messages and pictures say nothing lasting about him.
+                    if (may[index] && entry.usable && entry.model != null && entry.picture == null && mayBePersonal(entry.request)) {
+                        read = true
+                        found += parts.personal.notice(entry.request)
+                    }
+                    settings.edit().putLong(NOTICED, entry.id).apply()
+                }
+            } catch (_: TimeoutCancellationException) {
+                // Too slow just now. The rest is read another time.
+            } catch (_: PartFailure) {
+                // The same.
+            }
+            if (found.isNotEmpty()) current.update { it.copy(notice = "I’ll remember this: ${found.take(3).joinToString(" ")}") }
+            if (read && !current.value.busy) readAhead()
+        }
     }
 
     /** Someone else is on, who has another name, so the model reads the conversation again. */
@@ -171,6 +213,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun send(text: String) {
         val request = text.trim()
         if (request.isEmpty() || current.value.busy) return
+        noticing?.cancel()
         current.update {
             it.copy(
                 request = request, partial = "", picture = null, slow = false, searching = false, busy = true, spoken = if (it.speaks) 0 else null,
@@ -219,6 +262,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 save()
                 // The model has not read what an action or a picture added, so let it catch up in the background.
                 if (outcome !is Outcome.Answered || outcome.picture != null) viewModelScope.launch { readAhead() }
+                noticeSoon()
             } finally {
                 saying = ""
                 current.update { it.copy(request = null, partial = "", picture = null, slow = false, searching = false, reading = null, busy = false, spoken = null) }
@@ -377,6 +421,10 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         private const val TOLD_SHARP = "told_sharp_hearing"
         const val DEFAULT_SILENCE_MS = 700
         private const val MICROPHONE = "microphone"
+
+        /** The newest message in which Jarvis has looked for personal things. */
+        private const val NOTICED = "noticed_up_to"
+        private const val QUIET_MS = 5_000L
         private const val MODEL = "chat_model"
         private const val SPEAKS = "speak_replies"
     }

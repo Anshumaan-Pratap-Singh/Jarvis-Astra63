@@ -3,21 +3,24 @@ package dev.jarvis.astra63.memory
 import android.content.Context
 import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.memory.LongTermMemory
 import dev.jarvis.astra63.core.memory.Sql
 import dev.jarvis.astra63.core.memory.SqlRow
+import dev.jarvis.astra63.core.notes.LinkedNotes
 import java.io.File
 
 /** Jarvis's memory in the folder that Android never backs up. The file opens on first use. */
-internal fun openMemory(context: Context, onForgotten: (List<String>?) -> Unit): LongTermMemory {
+internal fun openMemory(context: Context, onForgotten: (List<String>?) -> Unit) =
+    LongTermMemory(open = { database(context, "memories.db") }, onForgotten = onForgotten)
+
+/** The owner's notes, in a file of their own beside the memories. */
+internal fun openNotes(context: Context, facts: suspend () -> List<Memory>) = LinkedNotes({ database(context, "notes.db") }, facts)
+
+private fun database(context: Context, name: String): Sql {
     val folder = File(context.applicationContext.noBackupFilesDir, "memory")
-    return LongTermMemory(
-        open = {
-            check(folder.isDirectory || folder.mkdirs())
-            BundledSql(File(folder, "memories.db"))
-        },
-        onForgotten = onForgotten,
-    )
+    check(folder.isDirectory || folder.mkdirs())
+    return BundledSql(File(folder, name))
 }
 
 /** SQLite from the app itself, because the phone's own copy may lack FTS5. */

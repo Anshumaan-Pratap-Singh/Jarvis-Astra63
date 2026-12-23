@@ -51,6 +51,9 @@ import kotlinx.coroutines.withContext
 
 private const val REPLY_TOKENS = 640
 
+/** A few short lines about the owner. */
+private const val ASIDE_TOKENS = 120
+
 /** What a photo takes of the model's context. */
 private const val PHOTO_TOKENS = 300
 
@@ -215,14 +218,14 @@ internal class LiteRtBrain(context: Context) : Brain {
     private fun Talk.follows(system: String, history: List<Exchange>) =
         this.system == system && lastId == history.lastOrNull()?.id
 
-    private fun open(engine: Engine, system: String, history: List<Exchange>, readAhead: Boolean, drawing: Boolean = false): Talk {
+    private fun open(engine: Engine, system: String, history: List<Exchange>, readAhead: Boolean, drawing: Boolean = false, aside: Boolean = false): Talk {
         endTalk()
         val conversation = engine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(system),
                 initialMessages = history.flatMap { listOf(Message.user(it.request), Message.model(it.reply)) },
                 // Replies in words use the model's own settings.
-                samplerConfig = if (drawing) SamplerConfig(PICTURE_TOP_K, PICTURE_TOP_P, PICTURE_TEMPERATURE) else null,
+                samplerConfig = if (aside) SamplerConfig(1, 1.0, 0.0) else if (drawing) SamplerConfig(PICTURE_TOP_K, PICTURE_TOP_P, PICTURE_TEMPERATURE) else null,
                 prefillPrefaceOnInit = readAhead,
                 thinkingConfig = ThinkingConfig(enableThinking = false),
                 speculativeDecodingConfig = speculation(drafting),
@@ -236,12 +239,12 @@ internal class LiteRtBrain(context: Context) : Brain {
             if (prompt.photo != null && engine != null) look()
             val ready = engine ?: throw PartFailure("The model isn’t loaded. Choose one and try again.")
             try {
-                val most = if (prompt.drawing) PICTURE_TOKENS else REPLY_TOKENS
+                val most = if (prompt.aside) ASIDE_TOKENS else if (prompt.drawing) PICTURE_TOKENS else REPLY_TOKENS
                 val needed = estimateTokens(prompt.message) + most + if (prompt.photo != null) PHOTO_TOKENS else 0
                 val usable = talk?.takeIf {
-                    !prompt.drawing && it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= CONTEXT_TOKENS
+                    !prompt.drawing && !prompt.aside && it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= CONTEXT_TOKENS
                 }
-                val open = usable ?: open(ready, prompt.system, prompt.history, readAhead = false, prompt.drawing)
+                val open = usable ?: open(ready, prompt.system, prompt.history, readAhead = false, prompt.drawing, prompt.aside)
                 val guard = RepeatGuard()
                 val picture = if (prompt.drawing) PictureEnd() else null
                 open.conversation.sendMessageStream(prompt.contents(), maxOutputToken = most)
@@ -250,7 +253,7 @@ internal class LiteRtBrain(context: Context) : Brain {
                         if (text.isNotEmpty()) emit(text)
                         !guard.finished && picture?.finished != true
                     }.collect()
-                if (guard.finished || picture != null) {
+                if (guard.finished || picture != null || prompt.aside) {
                     // The rest is a repeat, so stop writing it. The conversation can't continue after that, and
                     // nothing can follow a picture, because it was asked for with examples instead of the chat.
                     if (guard.finished || picture?.finished == true) open.conversation.cancelProcess()

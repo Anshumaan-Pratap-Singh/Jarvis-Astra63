@@ -90,6 +90,56 @@ interface MemoryStore {
     suspend fun exportJson(): String
 }
 
+/**
+ * One thing Jarvis keeps: a note, or a fact from [MemoryStore].
+ *
+ * @property fact Whether it came from [MemoryStore], which then owns it. It can be linked, but not changed through [Notes].
+ * @property byJarvis Whether the words are a reply of Jarvis's that the owner asked to keep.
+ */
+data class Note(
+    val id: String, val text: String, val createdAtMs: Long, val updatedAtMs: Long,
+    val fact: Boolean = false, val byJarvis: Boolean = false,
+)
+
+/**
+ * @property links Pairs of ids from [notes]. Each pair appears once, in either order.
+ * @property related Pairs of ids that seem to be about the same thing. They only lie closer together, and are never shown as links.
+ */
+data class NoteMap(
+    val notes: List<Note> = emptyList(), val links: List<Pair<String, String>> = emptyList(), val related: List<Pair<String, String>> = emptyList(),
+)
+
+/**
+ * Notes that the owner links to each other and to what Jarvis remembers. A note is saved only when the owner says so,
+ * and linked only when the owner agrees. Notes never reach the language model.
+ */
+interface Notes {
+    /**
+     * Handles "note this", "find my notes about…", "link…" and the answers to its own questions. Null for anything else.
+     *
+     * @param lastRequest What the newest reply in the chat answered, and [lastReply] that reply.
+     */
+    suspend fun command(ownerText: String, lastRequest: String? = null, lastReply: String? = null): Outcome?
+
+    /** Another part handled a request, so an open question here no longer counts. */
+    suspend fun movedOn()
+
+    /** Everything Jarvis keeps, oldest first, with the links between them. */
+    suspend fun map(): NoteMap
+
+    suspend fun add(text: String)
+    suspend fun edit(id: String, text: String)
+
+    /** Also removes its links. */
+    suspend fun delete(id: String)
+    suspend fun deleteAll()
+    suspend fun link(first: String, second: String)
+    suspend fun unlink(first: String, second: String)
+
+    /** The notes and all links, but not the facts, which [MemoryStore.exportJson] holds. */
+    suspend fun exportJson(): String
+}
+
 /** Timers, alarms, reminders and phone controls, understood without the language model. */
 interface Actions {
     /** Returns null when the request is not a command, so the language model can answer it. */

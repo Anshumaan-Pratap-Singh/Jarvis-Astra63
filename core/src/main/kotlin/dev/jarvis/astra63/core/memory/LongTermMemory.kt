@@ -95,6 +95,30 @@ class LongTermMemory(
         catchUp()
     }
 
+    /** Saves facts that [Personal] noticed, unless they are here already, and returns the new ones. */
+    internal suspend fun keep(facts: List<String>): List<String> {
+        if (facts.isEmpty()) return emptyList()
+        val kept = use { sql ->
+            facts.flatMap { facts(sql).told(it) }.mapNotNull { fact ->
+                val text = fact.text ?: return@mapNotNull null
+                val words = terms(text).toSet()
+                if (words.isEmpty() || holdsSecret(text) || sql.read("SELECT text FROM memories") { terms(it.text(0)) }.any { it.containsAll(words) }) return@mapNotNull null
+                // Something shorter about the same thing says less, so the fuller one takes its place.
+                val lesser = sql.read(SELECT, row = ::memory).filter { old -> terms(old.text).let { it.size > 1 && words.containsAll(it) } }
+                save(sql, fact).saved?.let { new ->
+                    val gone = lesser.filter { old -> old.id != new.id && byId(sql, old.id) != null }
+                    if (gone.isNotEmpty()) {
+                        sql.transaction { for (old in gone) remove(sql, old.id) }
+                        scrub(sql)
+                    }
+                    new.text
+                }
+            }
+        }
+        catchUp()
+        return kept
+    }
+
     override suspend fun command(ownerText: String): Outcome? = use { sql ->
         question?.let { asked ->
             question = null
@@ -403,7 +427,7 @@ class LongTermMemory(
             Choice.None -> Outcome.Cancelled("OK, I’ve kept everything.")
             is Choice.At, Choice.All -> {
                 eraseAll(sql)
-                Outcome.Succeeded("I’ve forgotten everything you told me, and cleared the chat.")
+                Outcome.Succeeded("I’ve deleted every memory and cleared the chat. Any notes you saved are still in your notes.")
             }
             null -> null
         }
@@ -508,7 +532,7 @@ private fun listed(items: List<String>) = when (items.size) {
     else -> items.dropLast(1).joinToString("; ") + "; and " + items.last()
 }
 
-private fun json(text: String) = buildString {
+internal fun json(text: String) = buildString {
     append('"')
     for (letter in text) when {
         letter == '"' || letter == '\\' -> append('\\').append(letter)

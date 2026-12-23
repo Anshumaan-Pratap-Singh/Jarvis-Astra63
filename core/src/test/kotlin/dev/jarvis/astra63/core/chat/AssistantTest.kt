@@ -4,6 +4,8 @@ import dev.jarvis.astra63.core.Actions
 import dev.jarvis.astra63.core.Knowledge
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.MemoryStore
+import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.Notes
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
@@ -56,6 +58,21 @@ private open class FakeMemory : MemoryStore {
     override suspend fun exportJson() = "[]"
 }
 
+private class FakeNotes(val handle: suspend (String) -> Outcome?) : Notes {
+    var movedOn = 0
+    val before = CopyOnWriteArrayList<Pair<String?, String?>>()
+    override suspend fun command(ownerText: String, lastRequest: String?, lastReply: String?) = handle(ownerText).also { before += lastRequest to lastReply }
+    override suspend fun movedOn() { movedOn++ }
+    override suspend fun map() = NoteMap()
+    override suspend fun add(text: String) = Unit
+    override suspend fun edit(id: String, text: String) = Unit
+    override suspend fun delete(id: String) = Unit
+    override suspend fun deleteAll() = Unit
+    override suspend fun link(first: String, second: String) = Unit
+    override suspend fun unlink(first: String, second: String) = Unit
+    override suspend fun exportJson() = "{}"
+}
+
 private fun actions(handle: suspend () -> Outcome?) = object : Actions {
     override suspend fun handle(ownerText: String) = handle()
 }
@@ -70,8 +87,8 @@ class AssistantTest {
 
     private fun assistant(
         brain: Brain = hello, voice: Voice? = null, memory: MemoryStore? = null, actions: Actions? = null,
-        knowledge: Knowledge? = null,
-    ) = Assistant(brain, voice, memory, actions, knowledge, today = { "Tuesday" }, limits = quick)
+        knowledge: Knowledge? = null, notes: Notes? = null,
+    ) = Assistant(brain, voice, memory, actions, knowledge, notes, today = { "Tuesday" }, limits = quick)
 
     private fun ask(assistant: Assistant, speak: Boolean = false, request: String = "Hi", history: List<Exchange> = emptyList()) =
         runBlocking { assistant.answer(7, request, history, speak) { progress += it } }.also { outcome ->
@@ -94,6 +111,33 @@ class AssistantTest {
         assertEquals(done, outcome)
         assertEquals("Timer set for 10 minutes.", voice.spoken.joinToString(""))
         assertTrue(hello.prompts.isEmpty())
+    }
+
+    @Test fun notesAnswerBeforeActionsAndAreNeverLearned() {
+        val memory = FakeMemory()
+        val noted = Outcome.Succeeded("Noted.")
+        val notes = FakeNotes { noted.takeIf { _ -> it.startsWith("Note") } }
+        val jarvis = assistant(memory = memory, actions = actions { Outcome.Succeeded("Acted.") }, notes = notes)
+        assertEquals(noted, ask(jarvis, request = "Note this: limits are unique", history = listOf(Exchange(1, "Hi", "Hello."))))
+        assertEquals("Hi" to "Hello.", notes.before.single())
+        assertTrue(hello.prompts.isEmpty() && memory.learned.isEmpty())
+        progress.clear()
+        assertEquals("Acted.", ask(jarvis).text)
+    }
+
+    @Test fun notesHearWhenMemoryAnswered() {
+        val memory = object : FakeMemory() { override suspend fun command(ownerText: String) = Outcome.Succeeded("Remembered.") }
+        val notes = FakeNotes { null }
+        ask(assistant(memory = memory, notes = notes))
+        assertEquals(1, notes.movedOn)
+        assertTrue(notes.before.isEmpty())
+    }
+
+    @Test fun brokenNotesOnlyMatterWhenAskedFor() {
+        val jarvis = assistant(notes = FakeNotes { throw PartFailure("Notes are shut.") })
+        assertEquals("Hello.", ask(jarvis).text)
+        progress.clear()
+        assertEquals(Outcome.Failed("Notes are shut."), ask(jarvis, request = "Note this: limits are unique"))
     }
 
     @Test fun everyStageThatFailsOrHangsStillGivesOneOutcome() {
