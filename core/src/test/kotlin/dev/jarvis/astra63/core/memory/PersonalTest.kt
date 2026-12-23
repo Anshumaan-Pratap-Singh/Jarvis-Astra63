@@ -4,6 +4,8 @@ import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
 import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flowOf
@@ -27,12 +29,14 @@ class PersonalTest {
             "My knee has been bad since the accident", "me and my brother don't really talk any more", "I'm coeliac, so what can I cook tonight?",
             "Honestly I get nervous before exams", "What should I read? I love Dostoevsky", "ive got my viva in march and im terrified", "Our boiler keeps breaking",
             "I'm gay", "I'm dyslexic, any tips?", "When I'm stressed I bake", "Is it bad that my knee is always swollen?", "I'm tired of my job", "I want to learn Spanish",
+            "Loud noises really stress me out", "everyone at school ignores me", "I got engaged last night!",
         )) assertTrue(said, mayBePersonal(said))
         for (said in listOf(
             "What is the capital of France?", "What can I have for dinner?", "Draw a circle", "How do I get to Leeds?", "When did we land on the moon?", "Tell me a joke",
             "My password is hunter2", "Don't save this, but I'm gay", "I'm a pilot, just kidding", "Hi",
             "I'm really tired", "I don't understand, explain it again", "I was asking about the second one", "My question is about black holes", "I want a picture of a lighthouse",
             "I'd like to know how volcanoes work", "My phone is at 5 percent", "I like that picture", "I love it",
+            "Wake me up", "please help me with this", "I can't believe how expensive petrol is", "The US election is soon", "I was tired yesterday",
         )) assertFalse(said, mayBePersonal(said))
     }
 
@@ -44,10 +48,16 @@ class PersonalTest {
         check("Honestly I get really nervous before exams", "Honestly I get really nervous before exams", "I get really nervous before exams")
         check("oh and by the way, my sister's a nurse", "And by the way, my sister is a nurse.", "My sister is a nurse")
         check("my back's been hurting for months and the doctor thinks it's my posture", "My back has been hurting for months and the doctor thinks it's my posture.", "My back has been hurting for months and the doctor thinks it's my posture")
-        check("my back's been hurting for months and the doctor thinks it's my posture", "My back has been hurting for months\nThe doctor thinks it's my posture", "My back has been hurting for months")
+        check("my back's been hurting for months and the doctor thinks it's my posture", "My back has been hurting for months\nThe doctor thinks it's my posture", "My back has been hurting for months", "The doctor thinks it's my posture")
         check("I believe in God but I don't go to church", "I believe in God but I don't go to church", "I believe in God but I don't go to church")
         check("I've got a twin brother and he lives in Canada", "I have a twin brother\nHe lives in Canada", "I have a twin brother and he lives in Canada")
         check("I play five a side on Thursdays", "I play five-a-side on Thursdays", "I play five-a-side on Thursdays")
+        check("me and my flatmate keep arguing", "Me and my flatmate keep arguing.", "Me and my flatmate keep arguing")
+        check("Loud noises really stress me out", "Loud noises really stress me out.", "Loud noises really stress me out")
+        check("when I'm stressed I bake", "When I'm stressed I bake", "When I'm stressed I bake")
+        check("I take the 7.15 train to work", "I take the 7.15 train to work.", "I take the 7.15 train to work")
+        check("I got engaged last night!", "I got engaged last night!", "I got engaged last night")
+        check("I feel left out when my friends go to Hull", "I feel lonely\nwhen my friends go to Hull")
         check("My doctor is Dr. Smith", "My doctor is Dr. Smith.", "My doctor is Dr. Smith")
         check("I want to become a surgeon", "I want to become a surgeon", "I want to become a surgeon")
     }
@@ -71,6 +81,8 @@ class PersonalTest {
         check("What should I read? I love Dostoevsky.", "I love Dostoevsky.")
         check("my dad's ill and I'm scared", "my dad's ill and I'm scared.")
         check("Is it bad that my knee is always swollen?", "Is it bad that my knee is always swollen?")
+        check("To be fair I never eat breakfast", "I never eat breakfast.")
+        check("I take the 7.15 train to work", "I take the 7.15 train to work.")
         check("What is the capital of France?", "")
     }
 
@@ -113,6 +125,9 @@ class PersonalTest {
         hear("I live in Leeds with my cousin", "I live in Leeds with my cousin")
         hear("so I've moved to York now", "I have moved to York")
         assertEquals(setOf("I get really nervous before exams", "I have moved to York"), texts())
+        val said = LocalDateTime.of(2026, 12, 22, 9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        for ((day, told) in listOf("last night" to "on Monday 21 December 2026 at night", "today" to "on Tuesday 22 December 2026", "this morning" to "on Tuesday 22 December 2026 in the morning"))
+            assertEquals(listOf("You passed test ${day.length} $told."), Personal(Says("I passed test ${day.length} $day"), memory).notice("I passed test ${day.length} $day!", said))
         val says = Says("None")
         assertEquals(emptyList<String>(), Personal(says, memory).notice("What is the capital of France?"))
         assertEquals(0, says.asked)

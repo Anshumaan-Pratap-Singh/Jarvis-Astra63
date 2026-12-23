@@ -16,9 +16,9 @@ import kotlinx.coroutines.withTimeout
  */
 class Personal(private val brain: Brain, private val memory: LongTermMemory) {
     /** Returns what is newly remembered, as Jarvis would say it to the owner. Cancel it as soon as the owner wants something. */
-    suspend fun notice(said: String): List<String> {
+    suspend fun notice(said: String, saidAtMs: Long = System.currentTimeMillis()): List<String> {
         if (!mayBePersonal(said)) return emptyList()
-        return memory.keep(brain.personalThingsIn(said)).map(::toldToOwner)
+        return memory.keep(brain.personalThingsIn(said), saidAtMs).map(::toldToOwner)
     }
 }
 
@@ -49,6 +49,8 @@ private val examples = listOf(
     "I want you to tell me about volcanoes" to "None",
     "me and my girlfriend are saving up for a house" to "My girlfriend and I are saving up for a house",
     "I'm tired and I can't find my charger" to "None",
+    "my aunt had an operation yesterday and it went well" to "My aunt had an operation yesterday",
+    "I went to the shops this morning and got some bread" to "None",
     "to be honest I feel left out when my friends go somewhere without me" to "I feel left out when my friends go somewhere without me",
     "I think that film was too long" to "None",
     "my bike keeps breaking down and it's really annoying" to "My bike keeps breaking down",
@@ -56,7 +58,9 @@ private val examples = listOf(
 
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 
-private val aboutMe = pattern("\\b(?:i|i'm|i've|i'd|im|ive|my|mine|we|we're|we've|our|myself)\\b")
+private val aboutMe = pattern("\\b(?:i|i'm|i've|i'd|im|ive|my|mine|me|we|we're|we've|our|myself)\\b")
+/** "Help me", "wake us": here it is only the one who asks. */
+private val order = pattern("^(?:please |just |now |then |don't |never )*(?!my\\b|our\\b|mine\\b|we\\b|i\\b)[\\p{L}'-]+ (?:me|us)\\b(?!.*\\b(?:i|i'm|i've|my|our|we|we're)\\b)")
 
 /** In a question, "I" is usually only the one who asks. These still say something: "Is it bad that my knee is always swollen?" */
 private val saysSo = pattern(
@@ -66,7 +70,7 @@ private val saysSo = pattern(
 )
 /** "When I'm stressed I bake" asks nothing. */
 private val tells = pattern("^(?:when|whenever|where|wherever|what) (?:i|i'm|i've|my|we|we're|our)\\b[^?]*$")
-private val sentences = Regex("[^.!?\\n]+[.!?]*")
+private val sentences = Regex("[^.!?\\n]+(?:\\.(?=\\d)[^.!?\\n]+)*[.!?]*")
 
 /** "My brother and I" is one thing, unlike "my back hurts and I can't sleep". */
 private val together = pattern("^((?:my|our) (?:[\\p{L}'-]+ ){1,3})and I\\b(?=.*\\w)")
@@ -80,18 +84,19 @@ internal fun statementsIn(said: String): String = sentences.findAll(tidy(said)).
     val asks = clauses.map { question.containsMatchIn(it) && !tells.containsMatchIn(it) }
     val last = if (sentence.endsWith("?") && true !in asks) clauses.lastIndex else -1
     val kept = clauses.filterIndexed { index, clause -> !asks[index] && index != last || saysSo.containsMatchIn(clause) }
-    if (kept.size == clauses.size) sentence else kept.joinToString(", ").trimEnd('.', '!', '?').ifEmpty { null }
+    if (kept.size == clauses.size) fillers.replace(sentence, "") else kept.joinToString(", ").trimEnd('.', '!', '?').ifEmpty { null }
 }.joinToString(" ") { if (it.last() in ".!?") it else "$it." }
 
 private const val THINGS_SHOWN = "answer|question|reply|response|explanation|picture|image|graph|chart|diagram|drawing|list|joke|story|timer|alarm|reminder"
 
 /** About this moment or this conversation, so not worth remembering. */
 private val chatter = listOf(
-    "(?:i'm|i am|im|we're|we are) (?:(?:so|really|very|a bit|a little|just|quite|still|not|pretty|getting|all|too) )*(?:tired|hungry|thirsty|bored|cold|hot|busy|ready|sorry|sure|back|here|home|fine|ok|okay|good|done|lost|confused|curious|listening|waiting)(?: (?:now|again|today|here))?$",
+    "(?:i'm|i am|im|we're|we are|i was|we were|i feel|i felt) (?:(?:so|really|very|a bit|a little|just|quite|still|not|pretty|getting|all|too) )*(?:tired|hungry|thirsty|bored|cold|hot|busy|ready|sorry|sure|back|here|home|fine|ok|okay|good|done|lost|confused|curious|listening|waiting)(?: (?:now|again|today|here|yesterday|last night|this morning))?$",
     "(?:i|we)(?:'m|'re| am| are| was| were| have been|'ve been) (?:just |only )?(?:asking|talking|referring|wondering|speaking) (?:about|to you|if|whether|what|how|why|when|where|who)\\b",
     "(?:i|we) (?:still )?(?:don't|do not|didn't|did not|can't|cannot) (?:really )?(?:understand|get it|follow|know|see|hear)(?: (?:it|that|this|you|what you mean|why|how))?$",
     "i (?:see|know|understand|agree|get it|guess so|think so|hope so|love it|like it|like that|love that|do|did|will|can|have|am)$",
     "i (?:said|meant|asked)\\b",
+    "i (?:can't|cannot|can hardly) believe (?:how|it|this)\\b",
     "i (?:think|thought|believe|guess|feel like|like|love|hate|don't like) (?:that|this|your|the) (?:(?:last|first|second|third|other|new) )?(?:$THINGS_SHOWN|one)\\b",
     "(?:i|we) (?:want|need|would like|'d like)|i'd like",
     "my (?:(?:next|last|first|second|other|real) )?question\\b",
@@ -105,7 +110,7 @@ fun mayBePersonal(said: String): Boolean {
     val text = tidy(said)
     if (estimateTokens(text) > MOST_TOKENS || holdsSecret(text) || joking.containsMatchIn(text) || withoutDontSave(text) != null) return false
     return sentences.findAll(statementsIn(text)).flatMap { clausesOf(it.value.trim().trimEnd('.', '!', '?')) }
-        .any { plainWords(it).size > 1 && aboutMe.containsMatchIn(it) && !isChatter(it) }
+        .any { plainWords(it).size > 1 && aboutMe.containsMatchIn(it) && !order.containsMatchIn(it) && !isChatter(it) }
 }
 
 /** Words that change what a sentence claims. A fact that lost one of these would say something else. */
@@ -117,7 +122,12 @@ private val turns = mapOf(
 private val bullet = Regex("^\\s*(?:[-*•–]|\\d+[.)])\\s*")
 /** Notes to himself, such as "My way: ...", are no facts about him. */
 private val noted = pattern("^(?:my|our) [\\p{L} ]{1,20}:")
-private val mine = pattern("^(?:I|I'm|I've|I'd|My|We|We're|We've|Our)\\b")
+/** Only half a sentence, such as "When my friends go out" or "To my house". */
+private val half = pattern("^(?:when|whenever|where|if|unless|because|since|until|while|who|which|that|than|as|to|with|without|for|of|in|on|at|from|by|about|not|none|me(?! and\\b)|\\S+ing)\\b(?!.*\\b(?:i|i'm|i've|we|my|it|he|she|they)\\b.*\\b(?:i|i'm|i've|we|my|it|he|she|they)\\b)")
+private val fleeting = pattern("\\b(?:right now|at the moment|just now|this (?:minute|second)|in a (?:minute|bit|sec|second|moment)|for now|later|earlier)\\b")
+private val thisDay = pattern("\\b(?:today|tonight|this (?:morning|afternoon|evening)|yesterday|last night)\\b")
+/** "I got engaged today" lasts, and "I'm tired today" doesn't. */
+private val happened = pattern("\\b(?:had|did|got|met|bought|left|gave|took|went|lost|won|broke|found|began|burnt|fell|told|said|saw|made|hit|cut|\\p{L}{2,}ed)\\b")
 
 /** Where a new sentence about the owner starts, so "Dr. Smith" stays whole. */
 private val anew = Regex("(?<=[.!?]) +(?=(?:I|I'm|I've|I'd|My|We|We're|We've|Our|He|She|They)\\b)")
@@ -175,14 +185,14 @@ internal fun personalFacts(answer: String, said: String): List<String> {
     val facts = mutableListOf<String>()
     fun cleaned(text: String) =
         // A model that copies the whole sentence also copies its "Honestly".
-        heard.mended(evenCase(fillers.replace(tidy(text).trim(' ', '"', '“', '”', '.', ',', '(', ')'), "")).replaceFirstChar { it.uppercase() })
+        heard.mended(evenCase(fillers.replace(tidy(text).trim(' ', '"', '“', '”', '.', '!', ',', '(', ')'), "")).replaceFirstChar { it.uppercase() })
     fun take(text: String): Boolean {
         val fact = cleaned(text)
-        if (fact.length > MOST_LETTERS || fact.endsWith("?") || holdsSecret(fact) || passing.containsMatchIn(fact) || !heard.holds(fact)) return false
+        if (fact.length > MOST_LETTERS || fact.endsWith("?") || holdsSecret(fact) || fleeting.containsMatchIn(fact) || thisDay.containsMatchIn(fact) && !happened.containsMatchIn(fact) || !heard.holds(fact)) return false
         if (leans.containsMatchIn(fact)) {
             val before = facts.lastOrNull()?.takeIf { it.length + fact.length < MOST_LETTERS } ?: return true
             facts[facts.lastIndex] = "$before and ${if (someone.containsMatchIn(fact)) fact.replaceFirstChar { it.lowercase() } else fact}"
-        } else if (mine.containsMatchIn(fact) && !noted.containsMatchIn(fact) && !isChatter(fact)) {
+        } else if (aboutMe.containsMatchIn(fact) && !half.containsMatchIn(fact) && !order.containsMatchIn(fact) && !noted.containsMatchIn(fact) && !isChatter(fact)) {
             facts += fact
         }
         return true

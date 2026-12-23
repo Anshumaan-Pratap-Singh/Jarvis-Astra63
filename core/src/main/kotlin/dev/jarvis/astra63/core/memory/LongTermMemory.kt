@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -95,11 +96,12 @@ class LongTermMemory(
         catchUp()
     }
 
-    /** Saves facts that [Personal] noticed, unless they are here already, and returns the new ones. */
-    internal suspend fun keep(facts: List<String>): List<String> {
+    /** Saves facts that [Personal] noticed, unless they are here already, and returns the new ones. "Yesterday" is the day before [saidAtMs]. */
+    internal suspend fun keep(facts: List<String>, saidAtMs: Long = clock.millis()): List<String> {
+        val day = Instant.ofEpochMilli(saidAtMs).atZone(clock.zone).toLocalDate()
         if (facts.isEmpty()) return emptyList()
         val kept = use { sql ->
-            facts.flatMap { facts(sql).told(it) }.mapNotNull { fact ->
+            facts.flatMap { facts(sql, day).told(it) }.mapNotNull { fact ->
                 val text = fact.text ?: return@mapNotNull null
                 val words = terms(text).toSet()
                 if (words.isEmpty() || holdsSecret(text) || sql.read("SELECT text FROM memories") { terms(it.text(0)) }.any { it.containsAll(words) }) return@mapNotNull null
@@ -281,14 +283,14 @@ class LongTermMemory(
         }
     }
 
-    private fun facts(sql: Sql) = FactFinder(
+    private fun facts(sql: Sql, today: LocalDate = LocalDate.now(clock)) = FactFinder(
         object : KnownPeople {
             override fun named(relation: String) = sql.read("SELECT name FROM people WHERE relation_term = ? GROUP BY term LIMIT 5", relation) { it.text(0) }
             override fun relationOf(name: String) =
                 sql.read("SELECT relation FROM people WHERE term = ? AND relation IS NOT NULL LIMIT 1", term(name.lowercase())) { it.text(0) }.firstOrNull()
             override fun knows(name: String) = relationOf(name) != null
         },
-        LocalDate.now(clock),
+        today,
     )
 
     /** Whether [word] is, or sounds like, the name of someone in memory. */

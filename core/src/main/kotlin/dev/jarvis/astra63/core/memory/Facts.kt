@@ -80,7 +80,7 @@ internal val expansions = listOf(
 
 internal val fillers = pattern(
     "^(?:(?:and|but|so|well|oh|um|uh|er|erm|ok|okay|yeah|yes|no|right|actually|anyway|also|plus|basically|honestly|listen|look|" +
-        "you know(?: what)?|by the way|btw|just so you know|for your information|fyi|hey|hi|hello|jarvis|hey jarvis|to be honest|to be fair|frankly|personally|i mean|guess what)[ ,]+)+",
+        "you know(?: what)?|by the way|btw|just so you know|for your information|fyi|hey|hi|hello|jarvis|hey jarvis|to be honest|to be fair|between you and me|frankly|personally|i mean|guess what)[ ,]+)+",
 )
 private val trailers = pattern(
     "[ ,]+(?:by the way|actually|you know|to be honest|as well|too|now|these days|though|jarvis|please|at the minute|of course|obviously|so yeah|yeah)$",

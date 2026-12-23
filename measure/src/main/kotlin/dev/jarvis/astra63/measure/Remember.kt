@@ -61,10 +61,6 @@ Can you help me with my homework? => nothing
 I want a picture of a lighthouse => nothing
 I'm going to the shop in a minute => nothing
 My question is about black holes => nothing
-""")
-
-/** Never tune the question, its examples or the checks to these. They say how well Jarvis really remembers. Move them up once they have been used for that. */
-private val kept = said("""
 I burnt my hand on the oven yesterday and now I can't write properly => hand
 my grandad fought in the Falklands => Falklands
 I've always wanted to see the northern lights => northern
@@ -89,6 +85,39 @@ I've got five minutes, tell me something interesting => nothing
 I'm trying to open the settings => nothing
 Can I ask you something? => nothing
 I need a poem about autumn => nothing
+I got engaged last night => engaged
+My dog died this morning => dog
+I passed my driving test today! => driving
+I had toast this morning => nothing
+I went to the supermarket yesterday => nothing
+""")
+
+/** Never tune the question, its examples or the checks to these. They say how well Jarvis really remembers. Move them up once they have been used for that. */
+private val kept = said("""
+My boyfriend proposed last night and I said yes! => proposed
+Shellfish makes me swell up like a balloon => shellfish
+I never know what to say at parties => parties
+my car got nicked on Saturday => car
+I'm the oldest of five kids => oldest
+Me and my dad go fishing every Sunday => fishing
+Nobody at work ever listens to me => work
+I've been sober for two years now => sober
+My daughter's allergic to penicillin, what else should she avoid? => penicillin
+I want to be a paramedic but I'm scared of blood => paramedic
+When I'm anxious I bite my nails => nails
+My landlady is lovely, she bakes us cakes => landlady
+I can only see out of one eye => eye
+Our wedding anniversary is the ninth of May => anniversary
+I moved here from Poland when I was twelve => Poland
+i did judo as a kid and loved it => judo
+I'd rather have a phone call than a text => call
+I had a sandwich for lunch today => nothing
+I'm just testing you => nothing
+I heard it's going to rain => nothing
+My screen is too bright => nothing
+Wait, let me think => nothing
+I don't like that voice, change it => nothing
+I'm looking for a word that means happy => nothing
 """)
 
 /** Asks the model what it would remember from each message, exactly as the app does, and says how often it was right. */

@@ -236,7 +236,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         read = true
                         newest = entry.id
                         val began = SystemClock.elapsedRealtime()
-                        val kept = parts.personal.notice(said[index])
+                        val kept = parts.personal.notice(said[index], entry.atMs)
                         Log.i("Memory", "Read one message in ${SystemClock.elapsedRealtime() - began} ms and kept ${kept.size}")
                         found += kept
                     }
