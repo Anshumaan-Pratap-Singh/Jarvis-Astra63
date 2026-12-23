@@ -5,9 +5,10 @@ import dev.jarvis.astra63.chat.BrainState
 import dev.jarvis.astra63.chat.ChatEntry
 import dev.jarvis.astra63.chat.HistoryFile
 import dev.jarvis.astra63.chat.LiteRtBrain
+import dev.jarvis.astra63.core.ComputerModels
 import dev.jarvis.astra63.core.DownloadProgress
+import dev.jarvis.astra63.core.Gemma26B
 import dev.jarvis.astra63.core.GemmaE4B
-import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.ModelDownload
@@ -90,7 +91,7 @@ internal class Shaped(val name: String, val cloud: Cloud)
 internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
     val context = Context(folder)
     val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private val downloads = JarvisModels.associate { it.id to ModelDownload(File(folder, "models"), it.file) }
+    private val downloads = ComputerModels.associate { it.id to ModelDownload(File(folder, "models"), it.file) }
     private val history = HistoryFile(File(folder, "chat/history.json"))
     val brain = LiteRtBrain(context.cacheDir, ::contextOf, LONGEST_REPLY)
     private val memory = openMemory(context) { forgotten -> history.forget(forgotten) }
@@ -124,8 +125,19 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
         }
     }
 
+    /** What the owner wants [model] to work on. Each model has its own, because only some of them fit on a graphics card. */
+    fun worksOn(model: LocalModel) = WorksOn.named(settings.getString("$THINKS_ON ${model.id}", null))
+
+    fun workOn(model: LocalModel, place: WorksOn) {
+        if (place == worksOn(model)) return
+        assistant.stop()
+        settings.edit().putString("$THINKS_ON ${model.id}", place.name).apply()
+        current.update { it.copy(notice = null) }
+        load(model)
+    }
+
     private suspend fun lookForModels() {
-        val installed = withContext(Dispatchers.IO) { JarvisModels.filter { downloads.getValue(it.id).installed() != null } }
+        val installed = withContext(Dispatchers.IO) { ComputerModels.filter { downloads.getValue(it.id).installed() != null } }
         val saved = settings.getString(MODEL, null)
         current.update { it.copy(installed = installed, chosen = installed.find { model -> model.id == saved } ?: installed.find { model -> model == GemmaE4B } ?: installed.firstOrNull()) }
     }
@@ -134,7 +146,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
         val file = downloads.getValue(model.id).installed() ?: return
         loading?.cancel()
         loading = scope.launch {
-            brain.load(model, file, WorksOn.named(settings.getString(THINKS_ON, null)))
+            brain.load(model, file, placeFor(model, worksOn(model)))
             reading.join()
             readAhead()
         }
@@ -328,7 +340,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
                 val attached = withContext(Dispatchers.IO) { readAttached(file, context.cacheDir) }
                 val chosen = current.value.chosen
                 current.update { it.copy(attached = attached) }
-                if (attached is Attached.Photo && chosen != null && !chosen.sees) tell("${chosen.name} can’t look at photos. Choose ${JarvisModels.filter { it.sees }.joinToString(" or ") { it.name }} under Models.")
+                if (attached is Attached.Photo && chosen != null && !chosen.sees) tell("${chosen.name} can’t look at photos. Choose ${ComputerModels.filter { it.sees }.joinToString(" or ") { it.name }} under Models.")
             } catch (failure: PartFailure) {
                 tell(failure.message.orEmpty())
             } finally {
@@ -374,8 +386,14 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
         private const val FORM_DOTS = 48_000
         private const val LONGEST_REPLY = 1_200
 
-        /** The two Gemmas can have more before them at once than a phone has room for. The others were made for this much. */
+        /** The Gemmas can have more before them at once than a phone has room for. The others were made for this much. */
         fun contextOf(model: LocalModel) = if (model.sees) 4_096 else 2_048
+
+        /**
+         * Gemma 4 26B takes about 15 GB of a graphics card, which few have. The processor uses the PC's own memory instead, and
+         * only a few parts of that model work on each word. The others try the graphics card first.
+         */
+        fun placeFor(model: LocalModel, wanted: WorksOn) = if (wanted == WorksOn.Automatic && model == Gemma26B) WorksOn.Processor else wanted
 
         /** Several parts were written for a phone, and say so when something goes wrong. */
         fun String.onPc() = replace("your phone", "your PC").replace("This phone", "This PC").replace("this phone", "this PC").replace("Tap its name below and choose", "Under Models, choose").replace("Tap Try again", "Choose it again under Models")

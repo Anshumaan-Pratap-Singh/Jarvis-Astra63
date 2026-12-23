@@ -75,4 +75,36 @@ val GemmaE4B = LocalModel(
     sees = true,
 )
 
+/** What the phone can think with. */
 val JarvisModels = listOf(GemmaE2B, Lfm3, Qwen3, GemmaE4B)
+
+/** Too large for any phone, so only a computer offers it. */
+val Gemma12B = LocalModel(
+    id = "gemma-4-12b",
+    name = "Gemma 4 12B",
+    summary = "Better answers, for a graphics card with 8 GB or more",
+    drafts = true,
+    draftsInChat = false,
+    file = pinned(
+        "gemma-4-12B-it-litert-lm", "605165c0f60f56592983fdf2a4a46af608ff37a0", "gemma-4-12B-it.litertlm",
+        6_883_278_368L, "58fd31b778ca2c21c80d634fb34fc5a89d11d563a38dfd3cbf1b40dbf252a8b6",
+    ),
+    sees = true,
+)
+
+/** Only a few of its parts work on each word, so it answers faster than its size suggests. Also only for a computer. */
+val Gemma26B = LocalModel(
+    id = "gemma-4-26b",
+    name = "Gemma 4 26B",
+    summary = "The best answers, for a computer with 32 GB of memory or more",
+    drafts = true,
+    draftsInChat = false,
+    file = pinned(
+        "gemma-4-26B-A4B-it-litert-lm", "788bd329d7d49457da2750fc83897fb99abce641", "gemma-4-26B-A4B-it.litertlm",
+        16_906_960_896L, "458a7fef09df6f761e8319d6114db2993f0d858b5adc536b93bf8b51a597bc7e",
+    ),
+    sees = true,
+)
+
+/** What a computer can think with. */
+val ComputerModels = JarvisModels + Gemma12B + Gemma26B

@@ -20,11 +20,26 @@ The owner asked for it on 23 December 2026, for Windows first and the Mac after 
 
 `.github/workflows/pc.yml` builds the Windows installer, which only a Windows machine can do, and tries it there. LiteRT-LM for a PC needs Java 25, which the installer brings. Everything is compiled with Java 21, so both are needed: `gradle :desktop:run -Pjava25=<folder of JDK 25>`.
 
-`Jarvis check <model id> <file> [Processor|Chip]` tries a language model without the window. Technical problems are in `problems.txt` in Jarvis's folder, `%LOCALAPPDATA%\Jarvis` on Windows. Nothing that the owner says is in it.
+`Jarvis check <model id> <file> [Processor|Chip] [photo]` tries a language model without the window. Technical problems are in `problems.txt` in Jarvis's folder, `%LOCALAPPDATA%\Jarvis Data` on Windows. The app itself is in `%LOCALAPPDATA%\Jarvis`, which the installer empties before each new version. Nothing that the owner says is in it.
+
+Everything that isn't Java (the drawing, LiteRT-LM, iroh, SQLite, the shader compiler) lies in `app/resources` of the installed app, put there by the Gradle task `libraries` and found by `Libraries.kt`. Nothing is unpacked into the temporary folder, and the Windows build fails if something is.
+
+`Start.kt` notes whether a start got to an open window. After one that didn't, the next does without the graphics card for the window, and the one after that without the character as well. A new version tries everything again.
+
+The drawing is built twice, `face` with AVX2 and FMA and `face_old` with AVX only. Java's own look at the processor decides. To try an old one: on Windows Intel's SDE (`sde.exe -snb -- Jarvis.exe`, the start takes about a minute and a half), on Linux `qemu-x86_64 -cpu SandyBridge java -Xint -XX:+UseSerialGC`, since that emulator doesn't get along with Java's compilers and is too slow for a language model.
+
+## Models
+
+The PC offers the phone's four and two larger ones (`ComputerModels`). The phone's list stays as it is.
+
+- **Gemma 4 12B**: its makers measured about 7.3 GB on a graphics card in Windows, so 8 GB is tight. When it can't load there, the processor takes over.
+- **Gemma 4 26B**: about 15 GB on a graphics card. Automatic therefore uses the processor and the PC's own memory. Its makers only describe graphics cards, but the same file answered on a processor here.
+
+Gemma 4 E4B stays the one that is chosen by itself when several are there.
 
 ## Left
 
-1. Measure the four models on the owner's graphics card.
+1. Measure the six models on the owner's graphics card.
 2. Listening and speaking on the PC.
 3. Wikipedia and web search on the PC.
 4. A build for the Mac, tried on one.

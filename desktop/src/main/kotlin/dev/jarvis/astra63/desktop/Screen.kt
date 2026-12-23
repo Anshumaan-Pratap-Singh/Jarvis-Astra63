@@ -56,10 +56,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.chat.BrainState
 import dev.jarvis.astra63.chat.ChatEntry
+import dev.jarvis.astra63.core.ComputerModels
 import dev.jarvis.astra63.core.GemmaE4B
-import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.link.PairedPhone
@@ -299,7 +300,7 @@ private fun Models(jarvis: Jarvis, state: PcState) = Reading("Models", "Everythi
     (state.brain as? BrainState.Failed)?.let { ReadingPlate { Text(it.message.onPc(), color = Look.line, style = MaterialTheme.typography.bodyMedium) } }
     if (state.notice != null) ReadingPlate { Text(state.notice, color = Look.line, style = MaterialTheme.typography.bodyMedium) }
     // The best one for a PC comes first.
-    for (model in JarvisModels.sortedByDescending { it.file.bytes }) ReadingPlate {
+    for (model in ComputerModels.sortedByDescending { it.file.bytes }) ReadingPlate {
         val here = model in state.installed
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -307,6 +308,17 @@ private fun Models(jarvis: Jarvis, state: PcState) = Reading("Models", "Everythi
                 Quiet(listOfNotNull(aboutOnPc(model), "sees photos".takeIf { model.sees }, bytesName(model.file.bytes)).joinToString(", "))
             }
             if (here && model == state.chosen) Label("In use", stuff = Stuff.Solid)
+        }
+        if (here && model == state.chosen) {
+            var place by remember(model) { mutableStateOf(jarvis.worksOn(model)) }
+            Choice(WorksOn.entries, place, ::placeName, { place = it; jarvis.workOn(model, it) }, Modifier.padding(vertical = 12.dp))
+            Quiet(
+                when ((state.brain as? BrainState.Ready)?.backend) {
+                    "GPU" -> "Working on the graphics card now."
+                    "CPU" -> "Working on the processor now, with the PC’s own memory."
+                    else -> "What it works on. Automatic picks what suits this model."
+                },
+            )
         }
         val coming = state.coming?.takeIf { it.model == model }
         when {
@@ -329,8 +341,14 @@ private fun Models(jarvis: Jarvis, state: PcState) = Reading("Models", "Everythi
     }
 }
 
+private fun placeName(place: WorksOn) = when (place) {
+    WorksOn.Automatic -> "Automatic"
+    WorksOn.Processor -> "Processor"
+    WorksOn.Chip -> "Graphics card"
+}
+
 private fun aboutOnPc(model: LocalModel) = when (model) {
-    GemmaE4B -> "Best answers, and right for a card with 8 GB"
+    GemmaE4B -> "Good answers, and the safe choice for a card with 8 GB"
     else -> model.summary
 }
 

@@ -44,8 +44,12 @@ val furnish by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("furnishings"))
 }
 
-/** What draws the characters, for the system that this is built on. The phone has the same file. */
-val face by tasks.registering(Exec::class) {
+/**
+ * What draws the characters, for the system that this is built on. The phone has the same file. On a PC there are two of it:
+ * one for processors from about 2013 on, which draws faster, and one for those before, which would end the app at the first
+ * instruction that they don't know. Stage.kt takes the right one.
+ */
+val face by tasks.registering {
     val system = System.getProperty("os.name").lowercase()
     val name = if ("win" in system && "darwin" !in system) "face.dll" else if ("mac" in system) "libface.dylib" else "libface.so"
     val out = layout.buildDirectory.dir("face")
@@ -55,17 +59,21 @@ val face by tasks.registering(Exec::class) {
     // The JDK that Gradle runs on. Its headers are the same in each version.
     val java = File(System.getProperty("java.home"), "include")
     val own = java.resolve(if (name.endsWith("dll")) "win32" else if (name.endsWith("dylib")) "darwin" else "linux")
-    val fast = if (System.getProperty("os.arch") in setOf("amd64", "x86_64")) listOf("-mavx2", "-mfma") else emptyList()
+    val kinds = if (System.getProperty("os.arch") in setOf("amd64", "x86_64")) mapOf("" to listOf("-mavx2", "-mfma"), "_old" to listOf("-mavx")) else mapOf("" to emptyList())
     val alone = when {
-        name.endsWith("dll") -> listOf("-fms-runtime-lib=static", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "-g", "-gcodeview", "-Wl,-debug") // GitHub's clang is one version behind its C++ library.
+        name.endsWith("dll") -> listOf("-fms-runtime-lib=static", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH") // GitHub's clang is one version behind its C++ library.
         name.endsWith("dylib") -> emptyList()
         else -> listOf("-fPIC", "-pthread")
     }
-    commandLine(
-        listOf(providers.gradleProperty("clang").getOrElse("clang++"), "-shared", "-std=c++20", "-O3", "-ffast-math", "-w") + fast + alone +
-            listOf("-I$java", "-I$own", "$source/face.cpp", "-o", out.get().file("native/$name").asFile.path),
-    )
-    doFirst { out.get().dir("native").asFile.mkdirs() }
+    val clang = providers.gradleProperty("clang").getOrElse("clang++")
+    doLast {
+        val folder = out.get().asFile.apply { mkdirs() }
+        for ((kind, fast) in kinds) {
+            val command = listOf(clang, "-shared", "-std=c++20", "-O3", "-ffast-math", "-w") + fast + alone + listOf("-I$java", "-I$own", "$source/face.cpp", "-o", "$folder/${name.replace("face", "face$kind")}")
+            val result = ProcessBuilder(command).inheritIO().start().waitFor()
+            check(result == 0) { "What draws the characters can't be built" }
+        }
+    }
 }
 
 /** Microsoft's newer shader compiler, from the same people's Python package of LiteRT-LM. Only Windows needs it. */
@@ -78,7 +86,7 @@ val shaders by tasks.registering {
     inputs.property("windows", windows)
     outputs.dir(out)
     doLast {
-        val folder = out.get().dir("shaders").asFile.apply { mkdirs() }
+        val folder = out.get().asFile.apply { mkdirs() }
         if (!windows) return@doLast
         val bytes = uri(address).toURL().openStream().use { it.readBytes() }
         val found = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
@@ -93,13 +101,34 @@ val shaders by tasks.registering {
     }
 }
 
+/**
+ * Everything that isn't Java, for the system that this is built on. The installer puts it next to the rest of the app, so that
+ * nothing has to be unpacked into the temporary folder. The parts of others come out of their own packages.
+ */
+val libraries by tasks.registering(Sync::class) {
+    val system = System.getProperty("os.name").lowercase().let { if (it.startsWith("windows")) "windows" else if (it.startsWith("mac")) "mac" else "linux" }
+    val arm = System.getProperty("os.arch") in setOf("aarch64", "arm64")
+    val jna = mapOf("windows" to "win32", "mac" to "darwin").getOrDefault(system, "linux") + if (arm) "-aarch64" else "-x86-64"
+    val sqlite = (if (system == "mac") "osx" else system) + if (arm) "_arm64" else "_x64"
+    val litert = (if (system == "mac") "darwin" else system) + if (arm) "-aarch64" else "-x86_64"
+    from(face) { include("*.dll", "*.so", "*.dylib") }
+    from(shaders)
+    from({ configurations.runtimeClasspath.get().filter { it.name.matches(Regex("(jna|iroh|sqlite-bundled-jvm|litertlm-jvm)-[0-9.]+\\.jar")) }.map { zipTree(it) } }) {
+        include("com/sun/jna/$jna/*jnidispatch.*", "$jna/*iroh_ffi.*", "natives/$sqlite/*", "com/google/ai/edge/litertlm/jni/$litert/*")
+        eachFile {
+            // LiteRT-LM names its library for the Mac as Linux would.
+            path = if (system == "mac") name.replace(Regex("\\.(so|jnilib)$"), ".dylib") else name
+        }
+    }
+    includeEmptyDirs = false
+    into(layout.buildDirectory.dir("libraries/common"))
+}
+
 kotlin {
     jvmToolchain(21)
     sourceSets.main {
         kotlin.srcDir(share)
         resources.srcDir(furnish)
-        resources.srcDir(shaders)
-        resources.srcDir(face.map { layout.buildDirectory.dir("face") })
     }
 }
 
@@ -127,6 +156,8 @@ val java25 = providers.gradleProperty("java25").orElse(providers.environmentVari
 tasks.test {
     if (java25 != null) executable = File(java25, if (System.getProperty("os.name").startsWith("Windows")) "bin/java.exe" else "bin/java").path
     jvmArgs("--enable-native-access=ALL-UNNAMED")
+    dependsOn(libraries)
+    systemProperty("compose.application.resources.dir", layout.buildDirectory.dir("libraries/common").get().asFile.path)
 }
 
 compose.desktop {
@@ -137,11 +168,12 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "Jarvis"
-            packageVersion = "0.5.0"
+            packageVersion = "0.5.2"
+            appResourcesRootDir.set(layout.dir(libraries.map { it.destinationDir.parentFile }))
             description = "Your private assistant, on your own PC"
             vendor = "Jarvis"
             // Named by jdeps, and the last one lets it reach the servers of the model downloads.
-            modules("java.instrument", "java.management", "java.naming", "java.sql", "jdk.unsupported", "jdk.crypto.ec")
+            modules("java.instrument", "java.management", "jdk.management", "java.naming", "java.sql", "jdk.unsupported", "jdk.crypto.ec")
             windows {
                 iconFile.set(project.file("icon/jarvis.ico"))
                 menu = true

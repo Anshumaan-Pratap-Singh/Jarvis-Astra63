@@ -10,18 +10,23 @@ import org.junit.Test
 
 class ModelCatalogueTest {
     @Test fun modelsAreDistinctAndPinnedToARevision() {
-        assertEquals(JarvisModels.size, JarvisModels.map { it.id }.toSet().size)
-        assertEquals(JarvisModels.size, JarvisModels.map { it.file.sha256 }.toSet().size)
-        for (model in JarvisModels) {
+        assertEquals(ComputerModels.size, ComputerModels.map { it.id }.toSet().size)
+        assertEquals(ComputerModels.size, ComputerModels.map { it.file.sha256 }.toSet().size)
+        for (model in ComputerModels) {
             assertTrue(model.id, model.id.matches(Regex("[a-z0-9][a-z0-9.-]*")))
             assertTrue(model.id, Regex("/resolve/[a-f0-9]{40}/").containsMatchIn(model.file.url))
         }
     }
 
+    @Test fun aPhoneIsNotOfferedWhatOnlyFitsAComputer() {
+        assertEquals(listOf(GemmaE2B, Lfm3, Qwen3, GemmaE4B), JarvisModels)
+        assertEquals(listOf(Gemma12B, Gemma26B), ComputerModels - JarvisModels.toSet())
+    }
+
     // Needs the network, so it only runs when CI asks for it.
     @Test fun publishedFilesMatchThePins() {
         assumeTrue(System.getenv("CHECK_MODEL_PINS") == "true")
-        for (file in JarvisModels.map { it.file } + MeaningModel) {
+        for (file in ComputerModels.map { it.file } + MeaningModel) {
             val connection = URI(file.url).toURL().openConnection() as HttpURLConnection
             connection.instanceFollowRedirects = false
             connection.requestMethod = "HEAD"

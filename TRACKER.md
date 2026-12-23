@@ -20,7 +20,12 @@ Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESK
 
 - [ ] The window with the three characters, the chat, pictures, models, memories and the phone's place. Seen on Linux
 - [ ] Language models on the PC. LFM3 1.7B answered on a computer's processor. No graphics card has been tried
+- [ ] Gemma 4 12B and 26B, on the PC only, as the owner asked on 23 December 2026 (version 0.5.1). 12B also said what is in a picture. Both answered a question on a computer's processor. With 16 GB of memory, 4 cores and an empty cache, 12B took 4.9 s to the first word and wrote about 4 pieces of words a second. 26B doesn't fit in that much memory, so its speed there says nothing. Neither has been tried on a graphics card
+- [ ] Each model on the PC can be set to the graphics card, the processor or automatic. Automatic keeps 26B on the processor
 - [ ] The phone uses the PC's model first and its own otherwise. Tested between two devices in one process, without iroh's servers, and never between a real phone and a real PC
+- [ ] Version 0.5.2 keeps its libraries in its own folder instead of unpacking them into the temporary one, after two virus scanners guessed that 0.5.1 was harmful (23 December 2026). Microsoft Defender found nothing in 0.5.2. What the two say of it is for the owner to see
+- [ ] Version 0.5.2 also keeps models, chats and memories outside the folder of the app. Until then installing a new version deleted them. It says so when it can't open, and opening it twice shows the window
+- [ ] Processors from before about 2013. On the owner's PC 0.5.1 ended at once, at an instruction for multiplying and adding in one step that his processor doesn't have. 0.5.2 has a second way of drawing for those. An imitation of such a processor ended at the same place before. With the finished 0.5.2 for Windows it opens the window, and LFM3 answers. Its speed on a real one isn't known
 - [ ] Photos and the text of files go along with a question
 - [ ] Installer for Windows
 - [ ] Listening and speaking on the PC

@@ -1,7 +1,7 @@
 package dev.jarvis.astra63.desktop
 
 import dev.jarvis.astra63.chat.BrainState
-import dev.jarvis.astra63.core.JarvisModels
+import dev.jarvis.astra63.core.ComputerModels
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
@@ -32,11 +32,12 @@ class WholeWayTest {
     @Test fun `the phone asks the model on the PC`() = runBlocking {
         val file = File(System.getenv("JARVIS_MODEL") ?: "")
         assumeTrue("No model here", file.isFile)
-        val model = JarvisModels.first { it.file.name == file.name }
+        useOwnLibraries()
+        val model = ComputerModels.first { it.file.name == file.name }
         val folder = Files.createTempDirectory("jarvis").toFile()
         file.copyTo(File(folder, "models/${model.file.sha256}-${file.name}"))
         // Nothing here to try out the graphics card with.
-        File(folder, "settings.json").writeText("""{"model_on":"Processor"}""")
+        File(folder, "settings.json").writeText("""{"model_on ${model.id}":"Processor"}""")
         val scope = CoroutineScope(Dispatchers.Default)
         val jarvis = Jarvis(folder, scope)
         val phones = Phones(jarvis, scope, alone = true, port = 0)
@@ -57,7 +58,7 @@ class WholeWayTest {
                 side.pair(phones.state.first { it.code != null }.code!!)
                 assertEquals("My phone", phones.state.value.phones.single().name)
                 scope.launch { side.keep() }
-                jarvis.brain.state.first { it is BrainState.Ready || it is BrainState.Failed }.let { assertTrue("$it", it is BrainState.Ready) }
+                jarvis.brain.state.first { it is BrainState.Ready || it is BrainState.Failed }.let { assertTrue("$it", it is BrainState.Ready && it.backend == "CPU") }
                 val here = side.state.first { it is Pc.Here && it.model != null }
                 println(here)
                 val began = System.nanoTime()
