@@ -83,7 +83,7 @@ internal class ChatCalls(
 /**
  * Connects the main place to the phone.
  *
- * @param earlier Goes up each time the owner wants to see what was said before.
+ * @param earlier The owner wants to see what was said before. Once that shows, [earlierShown] is called.
  */
 @Composable
 internal fun ChatRoute(
@@ -93,7 +93,8 @@ internal fun ChatRoute(
     openModels: () -> Unit,
     openMenu: () -> Unit,
     openSettings: () -> Unit,
-    earlier: Int = 0,
+    earlier: Boolean = false,
+    earlierShown: () -> Unit = {},
     wanted: Opening? = null,
     done: () -> Unit = {},
 ) {
@@ -160,7 +161,7 @@ internal fun ChatRoute(
         state.outcome != null -> last?.let(pictureOf)
         else -> null
     }
-    ChatScreen(state, calls, newest, pictureOf, typeNow = wanted == Opening.Type, typeStarted = done, earlierNow = earlier)
+    ChatScreen(state, calls, newest, pictureOf, typeNow = wanted == Opening.Type, typeStarted = done, earlierNow = earlier, earlierShown = earlierShown)
 }
 
 /**
@@ -179,7 +180,8 @@ internal fun ChatScreen(
     opensTyping: Boolean = false,
     typeNow: Boolean = false,
     typeStarted: () -> Unit = {},
-    earlierNow: Int = 0,
+    earlierNow: Boolean = false,
+    earlierShown: () -> Unit = {},
 ) {
     val who = Look.who
     val stage = LocalStage.current
@@ -229,8 +231,12 @@ internal fun ChatScreen(
         // About right from the first moment, so that he doesn't start in the wrong place.
         with(density) { PageState(list).also { it.index = earlier.size; it.top = 50.dp.roundToPx(); it.controls = 118.dp.roundToPx() } }
     }
-    val asked = remember { earlierNow }
-    LaunchedEffect(earlierNow) { if (earlierNow != asked) page.goBack() }
+    LaunchedEffect(earlierNow) {
+        if (earlierNow) {
+            page.goBack()
+            earlierShown()
+        }
+    }
     HisPart(if (now.mood == Mood.Speaking && who == Persona.Brahma && isHymn(subject.orEmpty(), now.words)) "chant" else now.mood.pose, now.mood, aside = shown != null)
 
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {

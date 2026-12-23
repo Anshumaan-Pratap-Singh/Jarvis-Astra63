@@ -8,7 +8,7 @@ out=$3
 voice=$4
 mkdir -p "$out"
 . "$(dirname "$0")/emulator-lib.sh"
-trap 'cp speak.log "$out/" 2> /dev/null || true; adb logcat -d -t 400 > "$out/logcat.txt" || true' EXIT
+trap 'adb logcat -d -t 400 > "$out/logcat.txt" || true' EXIT
 
 open_app() { adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"; }
 adb uninstall "$package" > /dev/null 2>&1 || true
@@ -130,34 +130,21 @@ wait_free 60
 # Speak into the emulator's microphone.
 adb shell pm grant "$package" android.permission.RECORD_AUDIO
 espeak-ng -v en-gb -s 145 -w question.wav 'What is the capital of Italy?'
-rm -f speak-now
-"$RUNNER_TEMP/speak/bin/python" .github/scripts/speak.py "$ANDROID_HOME/emulator/lib" question.wav speak-now > speak.log 2>&1 &
-speaker=$!
-sleep 5
-adb shell input keyevent KEYCODE_ESCAPE
 tap 'Talk'
 wait_for 'text="Listening"' 120
 shot 8d-listening
 sleep 2
-if kill -0 "$speaker" 2> /dev/null; then
-  touch speak-now
-  if wait_for 'text="[^"]*[Cc]apital of Italy' 60; then
-    shot 8e-heard
-    wait_for 'text="[^"]*Rome' 420
-    wait_free 120
-    shot 8f-spoken-question-answered
-  else
-    cat speak.log
-    echo "NOT TESTED: a spoken question. The emulator's microphone gave Jarvis no speech."
-  fi
-  tap 'Mute'
-  kill "$speaker" || true
-else
-  # Without injected sound the microphone is silent, and Jarvis must say so in plain words.
-  cat speak.log
-  echo "NOT TESTED: a spoken question."
-  wait_for 'text="Jarvis can’t hear anything' 60
-fi
+heard=
+for _ in 1 2 3; do
+  paplay --device=room question.wav
+  if wait_for 'text="[^"]*[Cc]apital of Italy' 25; then heard=yes; break; fi
+done
+[ -n "$heard" ] || { echo "Jarvis never heard the question." >&2; pactl list short source-outputs >&2; exit 1; }
+shot 8e-heard
+wait_for 'text="[^"]*Rome' 420
+wait_free 120
+shot 8f-spoken-question-answered
+tap 'Mute'
 wait_for 'text="Talk"'
 
 type_message 'Tell me a long story about a lighthouse.'

@@ -5,7 +5,7 @@ set -euo pipefail
 package=$1
 out=$2
 . "$(dirname "$0")/emulator-lib.sh"
-trap 'cp call.log "$out/" 2> /dev/null || true; adb logcat -d -s JarvisCalls JarvisVoice TestVoice AndroidRuntime ActivityManager > "$out/call-log.txt" || true; adb shell dumpsys battery reset || true' EXIT
+trap 'adb logcat -d -s JarvisCalls JarvisVoice TestVoice AndroidRuntime ActivityManager > "$out/call-log.txt" || true; adb shell dumpsys battery reset || true' EXIT
 
 open_app() { adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"; }
 notes() { adb shell dumpsys notification --noredact | grep -A60 "pkg=$package" | grep -oE 'android\.(title|text|bigText)=.*' || true; }
@@ -29,7 +29,9 @@ open_menu
 open_page 'Settings'
 open_part 'I don’t listen for my name\.'
 tap 'Listen for my name \(6.MB\)'
-wait_for 'text="Screen on or charging"' 120
+# What Jarvis says about it lies on top of the choices below.
+close_message 120
+scroll_to 'Screen on or charging'
 shot c1-settings
 to_chat
 # Being called works without a connection.
@@ -38,22 +40,15 @@ wait_for 'text="Say “Hey Iris”"' 60
 shot c2-waits
 
 espeak-ng -v en-gb -s 150 -w call.wav 'Hey Iris. What is the capital of Italy?'
-rm -f call-now
-"$RUNNER_TEMP/speak/bin/python" .github/scripts/speak.py "$ANDROID_HOME/emulator/lib" call.wav call-now 1 > call.log 2>&1 &
-speaker=$!
-trap 'kill "$speaker" 2> /dev/null || true; cp call.log "$out/" 2> /dev/null || true; adb logcat -d -s JarvisCalls JarvisVoice TestVoice AndroidRuntime ActivityManager > "$out/call-log.txt" || true; adb shell dumpsys battery reset || true' EXIT
-sleep 5
-
 adb shell input keyevent KEYCODE_HOME
 wait_note 'Say “Hey Iris”'
 adb shell dumpsys activity services "$package" | grep -A25 CallService | grep -E 'isForeground|foregroundServiceType|types=' | head -3
-kill -0 "$speaker"
 called=
 for _ in 1 2 3; do
-  touch call-now
+  paplay --device=room call.wav
   if wait_note 'Iris is busy' 20; then called=yes; break; fi
 done
-[ -n "$called" ] || { cat call.log; echo "Iris never noticed that she was called." >&2; exit 1; }
+[ -n "$called" ] || { echo "Iris never noticed that she was called." >&2; exit 1; }
 shot c3-called-from-home
 wait_note 'Rome' 420
 adb logcat -d -s TestVoice:I | grep -q 'say .*Rome' || { echo "The answer was not spoken." >&2; exit 1; }

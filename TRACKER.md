@@ -212,6 +212,7 @@ Built and tested on a computer. Nobody has run it on a phone yet.
 - [ ] "Make it night", "with a red hat" and "another one" for the image on the screen, and "make an image of that" for what was just said
 - [ ] "Save" puts it into the phone's photos, "Share" hands it to another app, two fingers come closer
 - [ ] How long an image takes. The speed report in Settings says it: "The last image took …". On a computer with four cores it is 5 to 10 seconds
+- [ ] "Earlier" in the menu leads to what was said before. Since the new look it only went to the chat, which the emulator found
 
 The descriptions that the language models write for changes were read for 17 changes each. Gemma 4 E2B got all of them right. LFM3 1.7B forgets now and then to leave something out, which the app now does itself.
 
@@ -336,3 +337,4 @@ The descriptions that the language models write for changes were read for 17 cha
 | [51416113492](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51416113492) | 0.4.6 preview 16, tests | Stopped by a test that looked for three letters in 2.5 MB of encrypted bytes, where chance puts them about one time in seven. It now looks for a longer name |
 | [51416046671](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51416046671) | 0.4.6 preview 16, pull request | Stopped by a test that measured memory only once. It now takes the lowest of five rounds |
 | [51416024978](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51416024978) | 0.4.6 preview 16, published | Built, tested, signed and published |
+| [51424286494](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51424286494) | 0.4.6 preview 17 | Pictures, downloads, loudspeaker and voices passed. A chat with LFM3 1.7B and Qwen3 1.7B, a timer, a pendulum by a model and a change to it worked. **"Earlier" in the menu led nowhere**, a fault of the app since the new look. Being called wasn't tried: a message lay on top of the button that the test waited for. The bars failed because Android dropped letters that the test typed too fast |

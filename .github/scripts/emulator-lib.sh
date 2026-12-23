@@ -27,7 +27,8 @@ wait_for() {
 tap() {
   local bounds
   bounds=$(dump | grep -oE "<node[^>]* (text|content-desc)=\"$1\"[^>]*>" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ') || true
-  read -r x1 y1 x2 y2 <<< "$bounds"
+  read -r x1 y1 x2 y2 <<< "$bounds" || true
+  if [[ -z $y2 ]]; then echo "Nothing to tap: $1" >&2; shot failure; peek failure 0 || true; return 1; fi
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 }
 
@@ -49,12 +50,13 @@ type_message() {
   wait_free 60
   if ! dump | grep -q 'text="Send"\|content-desc="Stop writing"'; then tap 'Write'; fi
   wait_for 'content-desc="Message"'
-  local words try
+  local words part try
   words=$(sed 's/[][\\.*^$+?(){}|]/\\&/g' <<< "$1")
   for try in 1 2 3; do
     tap 'Message'
-    adb shell input text "${1// /%s}"
-    # A busy emulator is still typing when the command returns. Now and then its keyboard adds a space or loses a word.
+    # Word by word, because Android drops keys that a busy emulator hasn't got round to for a while.
+    for part in $1; do adb shell input text "$part%s"; sleep 0.7; done
+    # It is still typing when the command returns. Now and then its keyboard adds a space or loses a word.
     if wait_for "text=\" *$words *\"" 40; then break; fi
     ((try < 3)) || return 1
     adb shell input keycombination 113 29; adb shell input keyevent KEYCODE_DEL; sleep 1

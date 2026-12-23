@@ -137,8 +137,8 @@ class MainActivity : ComponentActivity() {
             // There is less light where there is much to read.
             val here = theirs ?: if (screen == Screen.Chat) room else remember(room) { room.calm() }
             LaunchedEffect(here) { dress(here) }
-            // Counts how often the owner wanted to see what was said before.
-            var earlier by rememberSaveable { mutableIntStateOf(0) }
+            // The owner wants to see what was said before.
+            var earlier by rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(home) { if (home > 0) path = listOf(Screen.Chat) }
             // Whoever was called comes on, whatever the owner was looking at.
             LaunchedEffect(talk.called) { if (talk.called) path = listOf(Screen.Chat) }
@@ -178,7 +178,7 @@ class MainActivity : ComponentActivity() {
                     World(stage, here, watches = screen != Screen.Chat) {
                         Journey(path, canLeave = state.operation == null, back) { shown ->
                             when (shown) {
-                                Screen.Chat -> ChatRoute(talk, chat, become, { open(Screen.Models) }, { open(Screen.Menu) }, { open(Screen.Settings) }, earlier, wanted) { wanted = null }
+                                Screen.Chat -> ChatRoute(talk, chat, become, { open(Screen.Models) }, { open(Screen.Menu) }, { open(Screen.Settings) }, earlier, { earlier = false }, wanted) { wanted = null }
                                 Screen.Menu -> {
                                     LaunchedEffect(Unit) { memories.open() }
                                     val kept by memories.state.collectAsState()
@@ -195,7 +195,7 @@ class MainActivity : ComponentActivity() {
                                                 when (it) {
                                                     Living.Memories -> open(Screen.Memories)
                                                     Living.Pictures -> open(Screen.Pictures)
-                                                    Living.Earlier -> { earlier++; talkTo() }
+                                                    Living.Earlier -> { earlier = true; talkTo() }
                                                     Living.Alarms -> open(Screen.Alarms)
                                                     Living.Characters -> open(Screen.Characters)
                                                     Living.Models -> open(Screen.Models)

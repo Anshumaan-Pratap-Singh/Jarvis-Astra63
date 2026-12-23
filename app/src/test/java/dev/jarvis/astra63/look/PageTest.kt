@@ -28,6 +28,7 @@ import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.visual.exactPicture
 import dev.jarvis.astra63.core.visual.readPicture
 import kotlin.random.Random
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -118,6 +119,20 @@ class PageTest : ScreenTest() {
         compose.onNodeWithText("Back to now").assertDoesNotExist()
         compose.onNode(hasText(reply)).assertIsDisplayed()
     }
+
+    /** The menu has the screen to itself, so the chat starts anew after it. */
+    private fun wantsEarlier(chat: ChatState) {
+        var wanted by mutableStateOf(true)
+        shoot("page") { JarvisTheme { ChatScreen(chat, ChatCalls(), earlierNow = wanted, earlierShown = { wanted = false }) } }
+        compose.mainClock.advanceTimeBy(2_000)
+        assertFalse(wanted)
+        compose.onNodeWithText("Back to now").assertIsDisplayed().performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithText("Back to now").assertDoesNotExist()
+    }
+
+    @Test fun theMenuLeadsToWhatWasSaidBeforeAGreeting() = wantsEarlier(Examples.ready.copy(entries = Examples.history))
+    @Test fun theMenuLeadsToWhatWasSaidBeforeAnAnswer() = wantsEarlier(Examples.answered("Question 4", "An answer.").copy(entries = Examples.history))
 
     /** Whatever else moves the page while he answers, such as Android showing what has the focus, doesn't keep it. */
     @Test fun nothingElseKeepsTheAnswerAway() {

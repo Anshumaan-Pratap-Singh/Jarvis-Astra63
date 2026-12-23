@@ -9,9 +9,14 @@ on:
   workflow_dispatch:
     inputs:
       emulator:
-        description: Also test on an emulator, which takes about 25 minutes
+        description: Also test on emulators, which takes about an hour
         type: boolean
         default: true
+      part:
+        description: Which of the two emulators
+        type: choice
+        options: [both, screens, talk]
+        default: both
       measure:
         description: Also ask the four real models to draw, which takes about an hour
         type: boolean
@@ -140,6 +145,10 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.part == 'both' && '["screens", "talk"]' || format('["{0}"]', inputs.part)) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -153,9 +162,15 @@ jobs:
       - name: Start an emulator
         timeout-minutes: 12
         run: |
-          # The test speaks into the emulator's microphone through its control port.
-          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng > /dev/null
-          python3 -m venv "$RUNNER_TEMP/speak" && "$RUNNER_TEMP/speak/bin/pip" install -q grpcio-tools==1.86.1
+          # The emulator's microphone stands in a room made of nothing, where the tests can play a recording. There is always
+          # a little noise in it, because a real microphone is never perfectly silent, and Jarvis reports one that is.
+          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng pulseaudio pulseaudio-utils > /dev/null
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=room > /dev/null
+          pactl load-module module-null-sink sink_name=loudspeaker > /dev/null
+          pactl set-default-source room.monitor
+          pactl set-default-sink loudspeaker
+          nohup python3 .github/scripts/noise.py 2> /dev/null | nohup pacat --device=room --format=s16le --rate=16000 --channels=1 > /dev/null 2>&1 &
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -166,44 +181,45 @@ jobs:
           yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -grpc 8554 -no-boot-anim -no-snapshot \
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -allow-host-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 6144 -cores 4 -partition-size 12000 > emulator.log 2>&1 &
           timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device
           timeout 300 bash -c "until [ \"\$('$ANDROID_HOME/platform-tools/adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
       # Each step says something of its own, so one that fails doesn't hide the others.
       - name: Ask questions and draw pictures
+        if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-ask.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Make images with the real model
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-images.sh dev.jarvis.astra63.compare screenshots
       - name: Launch the app and use the picker
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-smoke.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
       - name: Close the app while it downloads
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-downloads.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Speak through the loudspeaker
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-voice.sh dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
       - name: Download more voices and switch between them
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-voices.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Hold a conversation with two real models
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'talk' }}
         run: .github/scripts/emulator-chat.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
       - name: Ask for pictures and change them
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'talk' }}
         run: .github/scripts/emulator-picture.sh dev.jarvis.astra63.compare screenshots
       - name: Call Jarvis by name from another app
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'talk' }}
         run: .github/scripts/emulator-call.sh dev.jarvis.astra63.compare screenshots
       - name: Let the characters argue
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'talk' }}
         run: .github/scripts/emulator-debate.sh dev.jarvis.astra63.compare screenshots
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: emulator-screenshots
+          name: emulator-screenshots-${{ matrix.part }}
           path: |
             screenshots/
             emulator.log

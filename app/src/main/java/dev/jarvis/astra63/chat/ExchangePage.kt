@@ -170,7 +170,13 @@ internal class PageState(val list: LazyListState) {
         return if (item.index >= index) max(0f, item.offset.toFloat()) else info.viewportSize.height.toFloat()
     }
 
+    /** The page is on its way to something new. */
+    private var arriving by mutableStateOf(false)
+
     suspend fun goBack() {
+        // A page that has only just opened first goes to what is newest.
+        withFrameNanos {}
+        snapshotFlow { arriving }.first { !it }
         if (index == 0) return
         browsing = true
         leaping = true
@@ -190,7 +196,12 @@ internal class PageState(val list: LazyListState) {
     suspend fun arrive() {
         browsing = false
         Log.i("Page", "To $index from ${list.firstVisibleItemIndex}, ${list.firstVisibleItemScrollOffset} down")
-        go { true }
+        arriving = true
+        try {
+            go { true }
+        } finally {
+            arriving = false
+        }
     }
 
     /** Goes back to the newest exchange, unless the owner wants to be somewhere else. */
