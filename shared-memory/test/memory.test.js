@@ -106,6 +106,8 @@ test("refuses secrets, unknown links and AIs that may only read", async () => {
   assert.equal((await use(claude, "remember", { text: "Ring 020 7946 0018 about the party" })).failed, false);
   assert.equal((await use(claude, "remember", { text: "Hats", linkTo: ["nowhere"] })).failed, true);
   assert.ok((await rpc(reader, "tools/call", { name: "remember", arguments: { text: "Hats" } })).error);
+  const told = [(await rpc(reader, "initialize")).result.instructions, ...(await rpc(claude, "tools/list")).result.tools.map((tool) => tool.description)];
+  for (const text of told) assert.match(text, /[Oo]nly .*when the owner asks for it in this chat/);
   assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories"]);
 });
 
