@@ -16,7 +16,10 @@ import dev.jarvis.astra63.core.backup.LARGEST_BACKUP
 import dev.jarvis.astra63.core.backup.sealed
 import dev.jarvis.astra63.core.backup.unsealed
 import dev.jarvis.astra63.core.knowledge.PackOffer
+import dev.jarvis.astra63.core.learning.Ending
+import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.speaking.OwnTalker
 import java.io.ByteArrayOutputStream
@@ -62,6 +65,10 @@ internal data class SettingsState(
     val report: List<String> = emptyList(),
     val webSearch: Boolean = false,
     val hasKey: Boolean = false,
+    /** Jarvis reads by itself at night. */
+    val learning: Boolean = false,
+    val learningLimit: Int = Learning.DEFAULT_LIMIT,
+    val learned: Progress? = null,
     val busy: Boolean = false,
     val message: String? = null,
 )
@@ -72,9 +79,10 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val packs = parts.knowledge.packs
     private val web = parts.knowledge.webSearch
     private val saved = parts.settings
+    private val learning = parts.learning
     private val current = MutableStateFlow(
         SettingsState(
-            webSearch = web.enabled, hasKey = web.hasKey,
+            webSearch = web.enabled, hasKey = web.hasKey, learning = learning.on, learningLimit = learning.limit,
             speed = saved.getFloat(Parts.SPEED, Parts.DEFAULT_SPEED),
             ownVoices = saved.getBoolean(Parts.OWN_VOICES, true),
             speaker = Speaker.named(saved.getString(Parts.SPEAKER, null)),
@@ -98,8 +106,9 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val meaning = parts.meaningDownload.installed() != null
         val moreVoices = parts.voices.installed() != null
         falls = withContext(Dispatchers.IO) { Falls.describe(getApplication()) }
+        val learned = learning.library.progress()
         current.update {
-            it.copy(pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, report = report())
+            it.copy(learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, report = report())
         }
     }
 
@@ -278,6 +287,42 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         "Your key is removed. Web search still works without one, with a lower limit."
     }
 
+    /** Switches learning on, starting with what the owner has asked about in the chat so far, or off. */
+    fun setLearning(on: Boolean) {
+        learning.on = on
+        current.update { it.copy(learning = on) }
+        if (on) viewModelScope.launch {
+            withContext(Dispatchers.IO) { parts.history.load() }
+            for (entry in parts.history.entries.value) if (entry.usable) learning.learned.wonder(entry.request)
+        }
+    }
+
+    fun setLearningLimit(gigabytes: Int) {
+        learning.limit = gigabytes
+        current.update { it.copy(learningLimit = gigabytes) }
+    }
+
+    /** A few pages at once, so that the owner doesn't have to wait for the night to see it work. */
+    fun learnNow() = download("Looking for something to learn…") {
+        if (!learning.mayDownload()) throw PartFailure("Connect to Wi-Fi first, so that this doesn’t use your mobile data.")
+        var pages = 0
+        val ending = learning.learner.learn(learning.limitBytes, FEW_PAGES) { title, count ->
+            pages = count
+            current.update { it.copy(message = "Read “$title”.") }
+        }
+        when {
+            pages > 0 -> "Jarvis read $pages ${if (pages == 1) "page" else "pages"}. It carries on at night."
+            ending == Ending.NoAnswer -> "None of the sites answered. Try again later."
+            ending == Ending.Full -> "The space for learning is full. Choose more, or delete something."
+            else -> "There is nothing new to read just now."
+        }
+    }
+
+    fun removeLearned() = work("Deleting what Jarvis learned…") {
+        learning.library.removeAll()
+        "Everything that Jarvis learned by itself is deleted."
+    }
+
     /** Writes the chat and memories to [uri], locked with [password] unless it is empty. */
     fun saveBackup(uri: Uri, password: String) = work("Saving your backup…") {
         val text = parts.backup.text()
@@ -338,5 +383,9 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch { refresh() }
             }
         }
+    }
+
+    private companion object {
+        const val FEW_PAGES = 20
     }
 }

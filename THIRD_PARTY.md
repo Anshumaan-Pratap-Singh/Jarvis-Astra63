@@ -50,3 +50,5 @@ The LFM licence does not grant commercial use to organisations with annual reven
 **Wikipedia** is also searched online when neither service answers. Its text is under CC BY-SA 4.0.
 
 **Open-Meteo** supplies the weather without an account, for non-commercial use only. Its data is under CC BY 4.0, and each answer names it as the source.
+
+**Sites that Jarvis learns from by itself**, only while the owner has that switched on. Every answer names the site and links to the page. Wikipedia, Wikibooks, Wikiversity and Wikivoyage: text by their contributors, CC BY-SA 4.0. GOV.UK: contains public sector information licensed under the Open Government Licence v3.0. MedlinePlus: health topic summaries from MedlinePlus.gov, National Library of Medicine, which doesn't endorse this app.

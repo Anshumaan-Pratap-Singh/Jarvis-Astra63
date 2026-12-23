@@ -19,6 +19,7 @@ import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
+import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.memory.GemmaEmbedder
 import dev.jarvis.astra63.memory.openMemory
@@ -36,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 class JarvisApp : Application() {
@@ -69,8 +71,16 @@ internal class Parts(private val app: Application) {
     /** The character's own voice, or the one that the owner chose for all of them. */
     fun manner() = if (settings.getBoolean(OWN_VOICES, true)) Persona.saved(settings).manner else Manner(Speaker.named(settings.getString(SPEAKER, null)))
 
-    val knowledge = AndroidKnowledge(app)
-    val memory = openMemory(app, history::forget)
+    val learning = Learning(app)
+    val knowledge = AndroidKnowledge(app, learning.learned)
+    val memory = openMemory(app) { forgotten ->
+        try {
+            // Never waits for the memory, which is waiting here.
+            runBlocking { learning.library.forget(forgotten) }
+        } finally {
+            history.forget(forgotten)
+        }
+    }
     val personal = Personal(brain, memory)
     val notes = openNotes(app) { memory.search("", MOST_FACTS) }
     val backup = Backup(history, memory, notes)

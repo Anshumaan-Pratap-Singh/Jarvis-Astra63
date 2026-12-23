@@ -49,6 +49,8 @@ import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.opening.JarvisWidget
 import dev.jarvis.astra63.opening.Opening
+import dev.jarvis.astra63.settings.LearnedRoute
+import dev.jarvis.astra63.settings.LearnedViewModel
 import dev.jarvis.astra63.settings.MemoryRoute
 import dev.jarvis.astra63.settings.MemoryViewModel
 import dev.jarvis.astra63.settings.ModelCalls
@@ -59,13 +61,14 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
 /** The screens, with how deep each one lies. */
-private enum class Screen(val depth: Int) { Chat(0), Models(1), Settings(1), Memories(2) }
+private enum class Screen(val depth: Int) { Chat(0), Models(1), Settings(1), Memories(2), Learned(2) }
 
 class MainActivity : ComponentActivity() {
     private val setup by viewModels<SetupViewModel>()
     private val chat by viewModels<ChatViewModel>()
     private val settings by viewModels<SettingsViewModel>()
     private val memories by viewModels<MemoryViewModel>()
+    private val learned by viewModels<LearnedViewModel>()
 
     /** He is drawn by a page of his own, which stays while the owner visits other screens. */
     private val stage by lazy { FaceStage(this, chat::loudness, chat::mouth) }
@@ -147,7 +150,8 @@ class MainActivity : ComponentActivity() {
                                 setup::quickTest, setup::compare, setup::sustainedTest, { export.launch("jarvis-comparison.json") }, back,
                             ),
                         )
-                        Screen.Settings -> SettingsRoute(settings, { open(Screen.Memories) }, back)
+                        Screen.Settings -> SettingsRoute(settings, { open(Screen.Memories) }, { open(Screen.Learned) }, back)
+                        Screen.Learned -> LearnedRoute(learned, back)
                         Screen.Memories -> MemoryRoute(memories, back) { dress(it ?: who) }
                     }
                 }

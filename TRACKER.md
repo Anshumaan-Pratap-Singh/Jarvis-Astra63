@@ -11,7 +11,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | Chat, models, voices, timers, memory, offline Wikipedia | Working, sent up to 0.4.5 |
 | Graphs and pictures | Working. Zoom, asymptotes and more ready-made pictures are left |
 | New look: Iris, Plato and Brahma | In the app. The first test build was very laggy on the owner's phone. A lighter one is built |
-| 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice, asymptotes and learning from trusted sites are left |
+| 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
 
 ## New look: Iris, Plato and Brahma
 
@@ -56,13 +56,13 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 
 **Everything else**
 
+- [ ] Learning by itself at night from Wikipedia, its sister sites, MedlinePlus and GOV.UK, with a switch, a size limit and a page to see and delete what it learned (built, tested against copies of the sites' replies, not against the sites themselves)
 - [ ] Exact sums and unit conversion (built)
 - [ ] Faster opening: assistant gesture, widget, quick tile and shortcuts (built)
 - [ ] Backup and restore of chats, memories and notes (built)
 - [ ] Photos and files in a chat: PDF, text and Markdown (built)
 - [ ] Linked notes, in the style of a Zettelkasten. A note is saved only when the owner says "note this", and linked only when he says yes. The owner chose the picture on 23 December 2026: one ball of a constant size for each memory or note, lines only between linked ones, and no base model, so a few make a web and hundreds make a brain (built, waiting for the next test build)
 - [ ] Personal things are remembered from ordinary chat, without "remember that". The owner reported that nothing was being saved (built)
-- [ ] Jarvis learns by himself from Wikipedia and other trusted sites, at night while charging on Wi-Fi, onto the phone (agreed, not started)
 
 ## Sent, waiting for the owner's verdict
 

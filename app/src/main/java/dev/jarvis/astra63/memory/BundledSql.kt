@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import dev.jarvis.astra63.core.Memory
+import dev.jarvis.astra63.core.learning.Library
 import dev.jarvis.astra63.core.memory.LongTermMemory
 import dev.jarvis.astra63.core.memory.Sql
 import dev.jarvis.astra63.core.memory.SqlRow
@@ -17,8 +18,13 @@ internal fun openMemory(context: Context, onForgotten: (List<String>?) -> Unit) 
 /** The owner's notes, in a file of their own beside the memories. */
 internal fun openNotes(context: Context, facts: suspend () -> List<Memory>) = LinkedNotes({ database(context, "notes.db") }, facts)
 
-private fun database(context: Context, name: String): Sql {
-    val folder = File(context.applicationContext.noBackupFilesDir, "memory")
+/** What Jarvis learned by itself, apart from anything about the owner. */
+internal fun openLibrary(context: Context): Library {
+    val folder = File(context.applicationContext.noBackupFilesDir, "learned")
+    return Library({ database(context, "library.db", folder) }, { folder.deleteRecursively() })
+}
+
+private fun database(context: Context, name: String, folder: File = File(context.applicationContext.noBackupFilesDir, "memory")): Sql {
     check(folder.isDirectory || folder.mkdirs())
     return BundledSql(File(folder, name))
 }

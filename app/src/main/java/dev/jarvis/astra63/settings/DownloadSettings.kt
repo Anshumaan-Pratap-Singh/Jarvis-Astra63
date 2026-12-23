@@ -22,6 +22,7 @@ import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
+import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.Choice
 import dev.jarvis.astra63.look.Downloading
 import dev.jarvis.astra63.look.Part
@@ -162,6 +163,29 @@ internal fun WebSearch(state: SettingsState, calls: SettingsCalls, remove: (Remo
     } else {
         WordButton("Add your own Tavily key for more searches", { adding = true }, enabled = !state.busy)
     }
+}
+
+@Composable
+internal fun LearningSettings(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Learning by itself") {
+    SwitchRow("Learn at night", state.learning, calls.setLearning)
+    Quiet(
+        "While your phone charges on Wi-Fi at night, Jarvis reads about the things you asked about, then what lies near them, and saves the pages here. " +
+            "It uses only Wikipedia and its sister sites, MedlinePlus and GOV.UK. They see the topics it looks up, never your chat or memories.",
+    )
+    val learned = state.learned?.takeIf { it.pages > 0 }
+    if (learned != null) Text("${String.format(Locale.UK, "%,d", learned.pages)} ${if (learned.pages == 1) "page" else "pages"} · ${bytesName(learned.bytes)}")
+    if (state.learning) {
+        Text("Space it may use", style = MaterialTheme.typography.titleMedium)
+        FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+            for (size in Learning.LIMITS) Choice("$size GB", size == state.learningLimit, { calls.setLearningLimit(size) })
+        }
+        Pill("Learn a little now", calls.learnNow, filled = false, enabled = !state.busy)
+    }
+    if (learned != null) {
+        Pill("See what Jarvis learned", calls.openLearned, filled = false)
+        WordButton("Delete everything it learned", { remove(Removal.Learned) }, enabled = !state.busy)
+    }
+    Quiet("Text from the Wikimedia sites is by their contributors, CC BY-SA 4.0. GOV.UK text is under the Open Government Licence v3.0. Health summaries are from MedlinePlus.gov.", style = MaterialTheme.typography.bodySmall)
 }
 
 /** For the owner to read out or photograph when something is slow. */

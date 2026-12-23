@@ -1,5 +1,19 @@
 # Decisions
 
+## Learning by itself
+
+The owner asked on 23 December 2026 for Jarvis to learn from trusted sites without being asked, and to keep what it learns on the phone. The model itself is not trained. Jarvis saves pages, searches them when a question fits, and shows the site, the date and the link.
+
+**Sites.** Only ones that offer their pages to programs under a licence that allows copies: Wikipedia, Wikibooks, Wikiversity and Wikivoyage (CC BY-SA 4.0), MedlinePlus health topics (public domain) and GOV.UK (Open Government Licence v3.0). It never follows links to other sites. The side sources answer any search with something, so their pages are kept only when the title is about the topic.
+
+**Topics.** The subjects of the owner's factual questions come first, cut down by the same rules as a web search. Personal questions, commands and memories never become topics. After that it reads the neighbours of the pages it has, one step further each time, and then a list of general subjects. Forgetting a memory also drops the topics that repeat it.
+
+**When.** Off until the owner switches it on. Then between 22:00 and 07:00, while charging and on a connection that isn't metered, one request a second at most. Android gives each run about ten minutes, so a night is worth hundreds to a few thousand pages. All of Wikipedia comes much faster as the offline pack. A site that says to wait is left alone for as long as it asks.
+
+**What the sites learn.** The topics that Jarvis looks up, and the phone's internet address. Not the chat, the memories or the owner's name.
+
+**Storage.** One SQLite file with full-text search, outside the backup, 5 GB unless the owner chooses another limit. When it is full, pages about new questions replace the ones furthest from the owner's topics. Pages are read again after 30 days. A page that the owner deletes stays away.
+
 ## The Thread design (v0.4.0)
 
 The owner chose direction B, Thread, from three on 22 December 2026: one unbroken line on a single field of colour, with large Figtree type and no cards. The line shows what Jarvis is doing. It hangs slack when idle, waves with the real microphone level, loops while thinking, closes into a circle when something is done, swells with the real voice level, breaks on an error and lies thin when muted. `look/LineMotion.kt` holds every shape as plain arithmetic. The line is drawn without recomposing the screen, at about 30 frames a second while the model writes, because the model shares the graphics chip.

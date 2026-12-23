@@ -20,11 +20,15 @@ import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.Lfm3
 import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.learning.LearnedPage
+import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.settings.AlarmNeeds
+import dev.jarvis.astra63.settings.LearnedScreen
+import dev.jarvis.astra63.settings.LearnedState
 import dev.jarvis.astra63.settings.MemoryCalls
 import dev.jarvis.astra63.settings.MemoryScreen
 import dev.jarvis.astra63.settings.MemorySheet
@@ -69,6 +73,7 @@ class OtherScreensTest : LookTest() {
 
     private val settled = SettingsState(
         hearing = true, moreVoices = true, speaker = Speaker.Arthur, webSearch = true, hasKey = true, voice = "Using Arthur, in 8 steps.",
+        learning = true, learned = Progress(1_284, 96_000_000, 0),
         meaningBytes = 98_000_000, busy = true, message = "Downloading better memory search…",
     )
 
@@ -86,6 +91,19 @@ class OtherScreensTest : LookTest() {
     }
     @Test @Config(qualifiers = SMALL) fun smallSettings() = both("settings-small-large-text", textScale = 2f, alsoDark = false) {
         SettingsScreen(SettingsState(hearing = true), AlarmNeeds(), SettingsCalls())
+    }
+
+    @Test fun learnedPages() = both("learned") {
+        val at = 1_798_000_000_000
+        LearnedScreen(
+            LearnedState(
+                listOf(
+                    LearnedPage(1, "Quantum computing", "Wikipedia", "https://en.wikipedia.org/wiki/Quantum_computing", at),
+                    LearnedPage(2, "Asthma", "MedlinePlus.gov", "https://medlineplus.gov/asthma.html", at),
+                    LearnedPage(3, "Get help with your student loan repayments if you live abroad", "GOV.UK", "https://www.gov.uk/student-loan", at),
+                ),
+            ), {}, {}, {}, {},
+        )
     }
 
     private val kept = NoteMap(

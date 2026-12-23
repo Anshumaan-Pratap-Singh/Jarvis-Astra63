@@ -85,6 +85,11 @@ internal class SettingsCalls(
     val setWebSearch: (Boolean) -> Unit = {},
     val saveKey: (String) -> Unit = {},
     val removeKey: () -> Unit = {},
+    val setLearning: (Boolean) -> Unit = {},
+    val setLearningLimit: (Int) -> Unit = {},
+    val learnNow: () -> Unit = {},
+    val openLearned: () -> Unit = {},
+    val removeLearned: () -> Unit = {},
     val saveBackup: (password: String) -> Unit = {},
     val restoreBackup: (password: String) -> Unit = {},
     val quick: QuickCalls = QuickCalls(),
@@ -102,12 +107,13 @@ internal enum class Removal(val title: String, val text: String) {
     Voices("Remove the extra voices?", "Jarvis will use your phone’s own voice until you download them again."),
     Meaning("Remove better memory search?", "Jarvis keeps your memories and still searches them by their words."),
     Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),
+    Learned("Delete everything it learned?", "Every page that Jarvis saved by itself will be gone, and the topics it wanted to read about."),
     Key("Remove your key?", "Web search still works without one, with a lower limit."),
 }
 
 /** Connects the settings to the phone. */
 @Composable
-internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit, back: () -> Unit) {
+internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit, openLearned: () -> Unit, back: () -> Unit) {
     val state by settings.state.collectAsState()
     LaunchedEffect(Unit) { settings.open() }
     val context = LocalContext.current
@@ -140,6 +146,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
         settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::tryVoice, settings::installVoices, settings::removeVoices,
         settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
         settings::setWebSearch, settings::saveKey, settings::removeKey,
+        settings::setLearning, settings::setLearningLimit, settings::learnNow, openLearned, settings::removeLearned,
         saveBackup = {
             password = it
             save.launch("jarvis-backup-${LocalDate.now()}.jarvis")
@@ -181,6 +188,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
                     Removal.Meaning -> calls.removeMeaning()
                     Removal.Pack -> calls.removePack()
                     Removal.Key -> calls.removeKey()
+                    Removal.Learned -> calls.removeLearned()
                     null -> Unit
                 }
             }
@@ -191,6 +199,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
         MemorySettings(state, calls) { removing = it }
         Wikipedia(state, calls) { removing = it }
         WebSearch(state, calls) { removing = it }
+        LearningSettings(state, calls) { removing = it }
         AlarmSettings(alarms, calls)
         QuickOpening(calls.quick)
         BackupSettings(state, calls)
