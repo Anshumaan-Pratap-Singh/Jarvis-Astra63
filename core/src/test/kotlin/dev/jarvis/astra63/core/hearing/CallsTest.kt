@@ -38,9 +38,16 @@ class CallsTest {
     @Test
     fun onlyACallCanBeTaught() {
         assertEquals("▁HE Y ▁B RU M ▁HA", ownCall(listOf("▁HE", "Y", "▁B", "RU", "M", "▁HA")))
+        assertEquals("As the recogniser writes them", "▁HE Y ▁B RU M ▁HA", ownCall(listOf(" HE", "Y", " B", "RU", "M", " HA")))
         assertNull(ownCall(listOf("▁HE", "Y")))
         assertNull(ownCall(emptyList()))
         assertNull(ownCall("▁WHAT ▁IS ▁THE ▁WEATHER ▁LIKE ▁TODAY ▁IN ▁LONDON".split(' ')))
+    }
+
+    @Test fun aPieceThatTheListenerDoesNotKnowIsLeftOut() {
+        val tokens = sequenceOf("▁HE 1", "Y 2", "▁B 3", "RU 4", "M 5", "▁HA 6")
+        val words = "▁HE Y ▁B RU M ▁HA :1.6 #0.15 @Brahma\n▁HE Y ▁B XX :1.6 #0.15 @Brahma\n"
+        assertEquals("▁HE Y ▁B RU M ▁HA :1.6 #0.15 @Brahma\n", knownCalls(words, tokens))
     }
 
     @Test

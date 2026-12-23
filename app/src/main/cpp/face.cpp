@@ -22,9 +22,18 @@
 #ifdef __ANDROID__
 #include <android/native_window_jni.h>
 #endif
+#if defined(_WIN32)
+// Only these three, because the whole of windows.h brings names of its own such as near and far.
+extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentThreadId(void);
+extern "C" __declspec(dllimport) void* __stdcall GetCurrentThread(void);
+extern "C" __declspec(dllimport) uintptr_t __stdcall SetThreadAffinityMask(void*, uintptr_t);
+#elif defined(__APPLE__)
+#include <pthread.h>
+#else
 #include <sched.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#endif
 
 namespace {
 
@@ -32,7 +41,24 @@ double now() { return std::chrono::duration<double, std::milli>(std::chrono::ste
 
 /** The thread that calls this stays on the processor cores in [cores], one bit for each. The phone may refuse. */
 bool stay(uint64_t cores) {
+#if defined(_WIN32)
+  return SetThreadAffinityMask(GetCurrentThread(), (uintptr_t)cores) != 0;
+#elif defined(__APPLE__)
+  return false;
+#else
   cpu_set_t set; CPU_ZERO(&set); for (int i = 0; i < 64; i++) if (cores >> i & 1) CPU_SET(i, &set); return sched_setaffinity(0, sizeof set, &set) == 0;
+#endif
+}
+
+/** The number that the system knows this thread by. */
+int number() {
+#if defined(_WIN32)
+  return (int)GetCurrentThreadId();
+#elif defined(__APPLE__)
+  uint64_t id = 0; pthread_threadid_np(nullptr, &id); return (int)id;
+#else
+  return gettid();
+#endif
 }
 
 /** A few threads that share out one job at a time. */
@@ -74,7 +100,7 @@ class Team {
 #ifdef __ANDROID__
     setpriority(PRIO_PROCESS, 0, -4);
 #endif
-    unsigned seen_ = 0; uint64_t mine = 0; { std::lock_guard<std::mutex> hold(lock); numbers.push_back(gettid()); } rest.notify_one();
+    unsigned seen_ = 0; uint64_t mine = 0; { std::lock_guard<std::mutex> hold(lock); numbers.push_back(number()); } rest.notify_one();
     while (true) {
       soon([&] { return round != seen_; });
       { std::unique_lock<std::mutex> hold(lock); wake.wait(hold, [&] { return round != seen_; }); seen_ = round; if (done) return; }
@@ -606,7 +632,7 @@ CALL(void, corners)(JNIEnv*, jclass, jlong self, jint layout, jint count, jint c
 /** Keeps the thread that calls it, and the threads that it starts from now on, on some cores. */
 CALL(jboolean, stay)(JNIEnv*, jclass, jlong cores) { return stay((uint64_t)cores); }
 CALL(void, keep)(JNIEnv*, jclass, jlong self, jlong cores) { SELF->team.cores = (uint64_t)cores; }
-CALL(jintArray, threads)(JNIEnv* env, jclass, jlong self) { std::vector<int> all = SELF->team.names(); all.push_back(gettid()); jintArray made = env->NewIntArray((jsize)all.size()); if (made) env->SetIntArrayRegion(made, 0, (jsize)all.size(), all.data()); return made; }
+CALL(jintArray, threads)(JNIEnv* env, jclass, jlong self) { std::vector<int> all = SELF->team.names(); all.push_back(number()); jintArray made = env->NewIntArray((jsize)all.size()); if (made) env->SetIntArrayRegion(made, 0, (jsize)all.size(), all.data()); return made; }
 /** Draws the picture into [to] instead of a window, and says how many ms it took. */
 CALL(jfloat, pixels)(JNIEnv* env, jclass, jlong self, jobject to) { const double began = now(); SELF->show((uint32_t*)env->GetDirectBufferAddress(to), SELF->wide, SELF->wide, SELF->high); return (jfloat)(now() - began); }
 #ifdef __ANDROID__

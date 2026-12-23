@@ -26,6 +26,7 @@ import dev.jarvis.astra63.actions.XiaomiStep
 import dev.jarvis.astra63.chat.MenuCalls
 import dev.jarvis.astra63.chat.MenuScreen
 import dev.jarvis.astra63.chat.PicturesScreen
+import dev.jarvis.astra63.core.link.Pc
 import dev.jarvis.astra63.core.Ears
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
@@ -141,6 +142,9 @@ class OtherScreensTest : LookTest() {
     @Test fun detail() = topic(Topic.Detail, quiet.copy(detail = 70))
     @Test fun drawing() = topic(Topic.Drawing, quiet.copy(report = listOf("Characters: 58 pictures a second, 6.2 ms each", "Language model: graphics chip")), dark = true)
     @Test fun thinking() = topic(Topic.Thinking, quiet)
+    @Test fun noPc() = topic(Topic.Pc, quiet, name = "pc-none")
+    @Test fun pcThere() = topic(Topic.Pc, quiet.copy(pc = Pc.Here("STUDY-PC", "Gemma 4 E4B", true)), name = "pc-here", dark = true)
+    @Test fun pcAway() = topic(Topic.Pc, quiet.copy(pc = Pc.Away("STUDY-PC")), name = "pc-away")
     @Test fun backup() = topic(Topic.Backup, fresh)
     @Test fun snapshots() = topic(Topic.Backup, fresh.copy(snapshots = listOf(Kept(1_797_900_000_000, 41, 128), Kept(1_795_300_000_000, 1, 96))), name = "backup-snapshots")
     @Test fun licences() = topic(Topic.Licences, fresh)
@@ -148,14 +152,14 @@ class OtherScreensTest : LookTest() {
     /** A sentence opens in its place and closes again, and can turn round on the way. */
     @Test fun aSentenceOpens() {
         shoot("sentence-0") { JarvisTheme { InTheRoom { SettingsScreen(quiet, AlarmNeeds(), SettingsCalls()) } } }
-        compose.onNodeWithContentDescription("I speak with a voice of my own.").performClick()
+        compose.onNodeWithContentDescription("I don’t listen for my name.").performClick()
         for (i in 1..5) save("sentence-$i", 80)
         save("sentence-6", 700)
-        compose.onNodeWithText("One for all").assertIsDisplayed()
+        compose.onNodeWithText("Listen for my name (6 MB)", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Back").performClick()
         for (i in 1..3) save("sentence-back-$i", 80)
         save("sentence-back-4", 600)
-        compose.onNodeWithText("One for all").assertDoesNotExist()
+        compose.onNodeWithText("Listen for my name (6 MB)", substring = true).assertDoesNotExist()
     }
 
     /** The word that is touched in the menu goes along and becomes the name of the place. */

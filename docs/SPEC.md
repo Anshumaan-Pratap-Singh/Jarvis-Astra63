@@ -14,7 +14,7 @@ First save this brief unchanged as `docs/SPEC.md`. Keep a short `AGENTS.md` (com
 2. **Offline.** After the first downloads, everything except optional web search works in aeroplane mode.
 3. **Jarvis always responds.** Every accepted request ends with a spoken and on-screen response, including after every action and failure.
 4. **Memory stays selective.** Never load or read through the full history. Retrieve only what the current request needs.
-5. **Microphone only while the app is on screen.** Release it when the app is left or the phone locks.
+5. **Microphone only while the app is on screen.** Release it when the app is left or the phone locks. Since 23 December 2026 the owner can switch on being called by name from other apps and a locked phone. Android then shows a notification, and its green dot while the microphone is open.
 6. **Public repository.** Never commit keys, personal data, real transcripts, databases, recordings or model files.
 
 ## Target phone
@@ -40,7 +40,7 @@ Keep E2B if it sustains at least 7 tokens per second and survives a 15-minute co
 
 ## Behaviour
 
-**Listening.** Listen continuously with no wake word, a clear live indicator and a large mute button. End a turn after about 700 ms of silence, adjustable. The user can interrupt Jarvis mid-reply. Jarvis must never answer its own voice; if echo cancellation is unreliable, pause listening during speech and offer tap to interrupt. Ignore noise and unintelligible fragments. Always offer typing. Never store raw audio.
+**Listening.** In the chat, listen continuously with no wake word, a clear live indicator and a large mute button. End a turn after about 700 ms of silence, adjustable. The user can interrupt Jarvis mid-reply. Jarvis must never answer its own voice; if echo cancellation is unreliable, pause listening during speech and offer tap to interrupt. Ignore noise and unintelligible fragments. Always offer typing. Never store raw audio.
 
 **Responding.** Enforce requirement 3 in code, not through the LLM prompt. Each request reaches exactly one outcome: answered, succeeded, failed, needs clarification, cancelled or timed out. Build action confirmations from the action's actual result: "Timer set for 10 minutes", "I couldn't find Spotify". Never claim success that Android has not confirmed. Acknowledge anything taking over about 2 seconds. If the voice fails, show text and play a tone.
 

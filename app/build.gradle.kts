@@ -19,8 +19,8 @@ android {
         applicationId = if (sideBySide) "dev.jarvis.astra63.compare" else "dev.jarvis.astra63"
         minSdk = 29
         targetSdk = 36
-        versionCode = 31
-        versionName = "0.4.6-preview16"
+        versionCode = 33
+        versionName = "0.4.6-preview17"
         buildConfigField("String", "LITERT_LM_VERSION", "\"$liteRtLmVersion\"")
         buildConfigField("String", "APP_LABEL", "\"$appLabel\"")
         manifestPlaceholders["appLabel"] = appLabel
@@ -35,6 +35,9 @@ android {
     // Draws the characters on the processor, so that the language model has the graphics chip to itself.
     ndkVersion = "27.2.12479018"
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+
+    // iroh brings its libraries for computers along, which take 30 MB and are no use here.
+    packaging { resources { excludes += listOf("**/*.dll", "**/*.dylib", "linux-*/**") } }
 
     buildFeatures {
         compose = true
@@ -64,8 +67,18 @@ kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
+// iroh is built for Java 21, and Android's tools translate it like everything else.
+configurations.configureEach {
+    if (name.endsWith("CompileClasspath") || name.endsWith("RuntimeClasspath")) attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21)
+}
+
 dependencies {
     implementation(project(":core"))
+    implementation(project(":link"))
+    // The way to the owner's PC. Android has its own copies of the native parts.
+    implementation("computer.iroh:iroh-android:2.0.0")
+    // Google's own scanner reads the PC's code, so Jarvis needs no camera permission.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.compose.material3:material3")

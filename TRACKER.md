@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 23 December 2026 at 19:15.
+What is done and what is left. Updated on 23 December 2026 at 20:00.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -12,6 +12,20 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | Graphs and pictures | Working. Zoom, asymptotes and more ready-made pictures are left |
 | New look: Iris, Plato and Brahma | In the app. Preview 4 was "definitely better" on the owner's phone but still laggy, mostly while the model thinks. Since preview 5 the processor draws them. That ran on the phone, with Brahma slower than before, which preview 6 should mend |
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
+| Jarvis on a PC, and the phone thinking with it | Built, waiting for the owner's PC and phone |
+
+## Jarvis on a PC
+
+Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESKTOP_PLAN.md).
+
+- [ ] The window with the three characters, the chat, pictures, models, memories and the phone's place. Seen on Linux
+- [ ] Language models on the PC. LFM3 1.7B answered on a computer's processor. No graphics card has been tried
+- [ ] The phone uses the PC's model first and its own otherwise. Tested between two devices in one process, without iroh's servers, and never between a real phone and a real PC
+- [ ] Photos and the text of files go along with a question
+- [ ] Installer for Windows
+- [ ] Listening and speaking on the PC
+- [ ] Wikipedia and web search on the PC
+- [ ] Mac
 
 ## New look: Iris, Plato and Brahma
 
@@ -155,9 +169,32 @@ Everything here is built and tested on a computer. Nobody has run preview 16 on 
 - [ ] 13 real faces from scans of statues, for all three characters, which speak, blink and smile: Lincoln, Washington, Franklin, Einstein, Darwin, Leonardo, Shakespeare, Mozart, Beethoven, Napoleon, Socrates, Marcus Aurelius and Augustus. "In natural colours" gives them the colours of life
 - [ ] The second memory upgrade: monthly snapshots, notes with headings, tables, checklists and templates, an encrypted online memory and better search
 
-**Agreed for after preview 16**
+**For preview 17**
 
-- [ ] A wake word such as "Hey Plato", with an off switch, and a way to use it only while the phone charges or its screen is on
+Everything here is built and tested on a computer. Nobody has run it on a phone yet.
+
+- [ ] "Hey Plato", "Hey Iris", "Hey Brahma" and "Hey Jarvis", from any app, with the answer aloud. The one who is called comes on. Off until the owner switches it on in Settings, "Being called"
+- [ ] It only listens while the screen is on or the phone charges, or always, as the owner chooses
+- [ ] The owner's own way of saying a name can be taught by saying it once to three times
+- [ ] A locked phone keeps memories, notes, calendar, emails and reminders to itself
+- [ ] The settings show how long the microphone was open and how long the processor worked for it. The battery page of Android is the real measure
+- [ ] The phone thinks with the owner's PC while it is there (see "Jarvis on a PC")
+
+How often a call was heard, with made-up voices, ten of them at two speeds, at the setting "Normally" (a computer, not the phone):
+
+| Call | Quiet room | Other people talking, 10 dB quieter |
+| --- | --- | --- |
+| Hey Plato | 20 of 20 | 18 of 20 |
+| Hey Iris | 20 of 20 | 15 of 20 |
+| Hey Jarvis | 20 of 20 | 18 of 20 |
+| Hey Brahma, as in English | 20 of 20 | 14 of 20 |
+| Hey Brahma, "Brumha" | 15 of 20 | 7 of 20 |
+| हे ब्रह्मा, by a Hindi voice | 2 of 20 | 1 of 20 |
+
+In five hours of other people reading aloud nothing was taken for a call, at any of the three settings. After three examples from the same voice the Hindi "Brahma" was heard 38 times out of 50 instead of 9, so teaching is worth it. It worked 1.7 seconds of one core of a server for each minute of speech.
+
+**Agreed for after preview 17**
+
 - [ ] Plato and Brahma argue and Iris sums up, all on one screen, only when the owner asks for it
 - [ ] Images made on the phone, for all three characters
 - [ ] Films made on the phone from moving 3D scenes, diagrams and made images
@@ -275,3 +312,7 @@ Everything here is built and tested on a computer. Nobody has run preview 16 on 
 | [51296140297](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51296140297) | 0.4.6 preview 12, before the last change to memory | Everything passed but one step: questions, graphs, the calendar, a personal thing noticed in ordinary chat, the model picker, a killed download, the loudspeaker, voices, and making and changing pictures with a real model. The conversation with two real models stopped in Settings, because the test still looked for a download of 171 MB, which has grown to 834 MB. The test now takes any size |
 | [51311970891](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51311970891) | 0.4.6 preview 13 | Everything passed but the conversation with two real models. Its download of speech recognition was at 21% when the test expected it to be done. The test now waits up to 15 minutes, and knows the new settings |
 | [51358538043](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51358538043) | 0.4.6 preview 14, as sent | Built. Graphs, a pendulum by a model, a change to it, bars, and a chat with LFM3 1.7B passed, and nothing crashed. The chat test stopped after Qwen3 1.7B had twice reached the time limit on the slow emulator, so the steps after the change of model were not reached |
+| [51407364159](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51407364159) | 0.4.6 preview 15 | Built. Three steps stopped because the script still looked for the old Send button, which is a plain word in the new look. Nothing in the app was found wrong. The script knows the new button now |
+| [51416113492](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51416113492) | 0.4.6 preview 16, tests | Stopped by a test that looked for three letters in 2.5 MB of encrypted bytes, where chance puts them about one time in seven. It now looks for a longer name |
+| [51416046671](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51416046671) | 0.4.6 preview 16, pull request | Stopped by a test that measured memory only once. It now takes the lowest of five rounds |
+| [51416024978](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51416024978) | 0.4.6 preview 16, published | Built, tested, signed and published |

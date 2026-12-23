@@ -30,11 +30,20 @@ fun callWords(ease: CallEase, own: Map<Callee, List<String>>): String =
     Callee.entries.flatMap { it.lines(ease, own[it].orEmpty()) }.distinctBy { it.substringBefore(" :") }.joinToString("\n", postfix = "\n")
 
 /**
+ * Leaves out each call with a piece that isn't in [tokens], the lines of the listener's own list, because one such piece
+ * would end the whole app.
+ */
+fun knownCalls(words: String, tokens: Sequence<String>): String {
+    val known = tokens.mapTo(HashSet()) { it.substringBeforeLast(' ') }
+    return words.lineSequence().filter { line -> line.isNotBlank() && line.substringBefore(" :").split(' ').all(known::contains) }.joinToString("\n", postfix = "\n")
+}
+
+/**
  * How the owner said a call, in the pieces of words that the listener knows, ready for [callWords]. Null when it was too
- * short to tell from other words, or too long to be only a call.
+ * short to tell from other words, or too long to be only a call. A piece that begins a word may come with a space in front.
  */
 fun ownCall(pieces: List<String>): String? {
-    val heard = pieces.filter { it.isNotBlank() }
+    val heard = pieces.filter { it.isNotBlank() }.map { it.replace(' ', '▁') }
     val letters = heard.sumOf { piece -> piece.count { it.isLetter() } }
     return if (heard.size in 4..10 && letters in 6..16) heard.joinToString(" ") else null
 }

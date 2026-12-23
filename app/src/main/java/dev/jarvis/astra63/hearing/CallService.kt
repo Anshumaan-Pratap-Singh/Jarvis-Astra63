@@ -25,6 +25,7 @@ import dev.jarvis.astra63.core.hearing.SAMPLE_RATE
 import dev.jarvis.astra63.core.hearing.WINDOW_SAMPLES
 import dev.jarvis.astra63.core.hearing.WhenLocked
 import dev.jarvis.astra63.core.hearing.callWords
+import dev.jarvis.astra63.core.hearing.knownCalls
 import java.io.File
 import kotlin.math.ceil
 import kotlinx.coroutines.CancellationException
@@ -187,7 +188,7 @@ class CallService : Service() {
     }
 
     private suspend fun await(files: CallFiles, words: String, effects: Boolean) = withContext(Dispatchers.Default) {
-        val list = File(cacheDir, "calls.txt").apply { writeText(words) }
+        val list = File(cacheDir, "calls.txt").apply { writeText(files.tokens.useLines { knownCalls(words, it) }) }
         CallSpotter(files, list).use { spotter ->
             var microphone: Microphone? = Microphone.open(this@CallService, effects)
             val began = SystemClock.elapsedRealtime()

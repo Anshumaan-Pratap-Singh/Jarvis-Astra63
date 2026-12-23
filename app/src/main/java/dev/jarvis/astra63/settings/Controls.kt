@@ -125,6 +125,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
         )
         Choice(listOf(WorksOn.Chip, WorksOn.Processor), if (state.thinksOn == WorksOn.Processor) WorksOn.Processor else WorksOn.Chip, { it.label }, calls.setThinksOn)
     }
+    Topic.Pc -> YourPc(state.pc, state.busy, calls.pc) { remove(Removal.Pc) }
     Topic.Ringing -> Ringing(alarms, calls)
     Topic.Quick -> QuickOpening(calls.quick)
     Topic.Chat -> {
@@ -156,7 +157,7 @@ internal fun day(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.syst
 
 /** What a choice means, before it or [below] it. */
 @Composable
-private fun Why(text: String, below: Boolean = false) = Quiet(text, Modifier.asWords().padding(top = if (below) 10.dp else 0.dp, bottom = 12.dp))
+internal fun Why(text: String, below: Boolean = false) = Quiet(text, Modifier.asWords().padding(top = if (below) 10.dp else 0.dp, bottom = 12.dp))
 
 /** What the plates below are for, when there are several kinds of them. */
 @Composable

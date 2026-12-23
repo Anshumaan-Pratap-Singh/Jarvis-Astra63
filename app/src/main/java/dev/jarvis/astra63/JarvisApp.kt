@@ -53,6 +53,7 @@ import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.memory.openNotes
 import dev.jarvis.astra63.opening.JarvisWidget
 import dev.jarvis.astra63.opening.offerShortcuts
+import dev.jarvis.astra63.pc.YourPc
 import dev.jarvis.astra63.settings.Backup
 import dev.jarvis.astra63.settings.LockedSharing
 import dev.jarvis.astra63.settings.SettingsViewModel
@@ -107,7 +108,11 @@ class JarvisApp : Application(), ViewModelStoreOwner {
         set(value) {
             field = value
             if (value) tending.appear() else tending.disappear()
+            nearPc(value)
         }
+
+    /** Whether Jarvis is needed now, so that the owner's PC should be within reach. */
+    internal fun nearPc(needed: Boolean) = if (needed) parts.pc.appear(background) else parts.pc.disappear(background)
 
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -126,7 +131,13 @@ class JarvisApp : Application(), ViewModelStoreOwner {
 internal class Parts(private val app: Application) {
     val downloads = JarvisModels.associate { it.id to ModelDownload(File(app.noBackupFilesDir, "models"), it.file) }
     val history = HistoryFile(File(app.noBackupFilesDir, "chat/history.json"))
-    val brain = LiteRtBrain(app)
+    val brain = LiteRtBrain(app.cacheDir)
+
+    /** The owner's PC, if there is one. */
+    val pc = YourPc(app)
+
+    /** The language model of the PC while it is there, and otherwise the one that is loaded here. */
+    private val mind = pc.side.brain(brain)
     val settings: SharedPreferences = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val voices = VoiceModels(File(app.noBackupFilesDir, "voices"))
 
@@ -153,14 +164,14 @@ internal class Parts(private val app: Application) {
         }
         (app as? JarvisApp)?.tending?.forgot()
     }
-    val personal = Personal(brain, memory)
+    val personal = Personal(mind, memory)
 
     /** How each character looks, which the owner can change by asking. */
     val looks = Looks({ settings.getString("$LOOK$it", null) }, { name, look -> settings.edit().putString("$LOOK$name", look).apply() })
     val notes = openNotes(app, { memory.search("", MOST_FACTS) }, memory::places)
     val noteFiles = NoteFiles(app, snapshots)
     val templates = Templates(File(app.noBackupFilesDir, "templates.json"))
-    val organiser = Organiser(brain, memory, notes)
+    val organiser = Organiser(mind, memory, notes)
 
     /** Off until the owner switches it on, and does nothing until then. */
     val sharing = Sharing(notes, LockedSharing(app))
@@ -244,7 +255,7 @@ internal class Parts(private val app: Application) {
     private val ownMail = MailAnswers(mailbox)
 
     val assistant = Assistant(
-        brain = brain,
+        brain = mind,
         voice = voice,
         memory = memory,
         actions = InTurn(ownDiary, ownMail, JarvisAlerts.actions(app)),
@@ -258,7 +269,7 @@ internal class Parts(private val app: Application) {
 
     /** Answers whoever calls while the phone is locked. He knows nothing about the owner, so he can't give anything away. */
     val stranger = Assistant(
-        brain = brain,
+        brain = mind,
         voice = voice,
         actions = WhileLocked(JarvisAlerts.actions(app)),
         knowledge = knowledge,

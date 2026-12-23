@@ -24,6 +24,7 @@ import dev.jarvis.astra63.chat.ChatState
 import dev.jarvis.astra63.chat.MenuCalls
 import dev.jarvis.astra63.chat.MenuScreen
 import dev.jarvis.astra63.chat.Tuning
+import dev.jarvis.astra63.core.link.Pc
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.Trial
@@ -72,6 +73,7 @@ class ChatScreensTest : LookTest() {
         compose.onNodeWithContentDescription("the slope is", substring = true).assertExists()
     }
     @Test fun pictureArriving() = chat("picture-arriving", Examples.writing("Show me the slope of x³ − 3x", "Drag the dot to see the slope."), picture = curve, afterMs = 260, dark = false)
+    @Test fun onlyThePcThinks() = chat("pc-thinks", ChatState(visible = true, pc = Pc.Here("STUDY-PC", "Gemma 4 E4B", true)), afterMs = 3_000)
     @Test fun welcome() = chat("welcome", ChatState(visible = true), afterMs = 3_000)
     @Test fun slowProcessor() = chat("slow-processor", ready.copy(brain = BrainState.Ready(GemmaE2B, "CPU")))
     @Test fun modelFailed() = chat("model-failed", ready.copy(brain = BrainState.Failed(GemmaE2B, "Gemma 4 E2B couldn’t start. Close other apps, then try again.")))

@@ -85,13 +85,14 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
     val button = when {
         ringing.isNotEmpty() -> Main.StopAlert
         busy || tries -> Main.Stop
-        chosen == null && visible -> Main.Begin
+        !thinks && visible -> Main.Begin
         (microphone || called) && canHear -> Main.Mute
         else -> Main.Talk
     }
-    val loading = (brain as? BrainState.Loading)?.model?.name
-    val failed = brain as? BrainState.Failed
-    val cpu = "Running on the slower CPU, so replies take longer.".takeIf { (brain as? BrainState.Ready)?.backend == "CPU" }
+    // What the phone itself does is only a reserve while the PC thinks.
+    val loading = if (onPc != null) null else (brain as? BrainState.Loading)?.model?.name
+    val failed = if (onPc != null) null else brain as? BrainState.Failed
+    val cpu = "Running on the slower CPU, so replies take longer.".takeIf { onPc == null && (brain as? BrainState.Ready)?.backend == "CPU" }
     val rest = when {
         loading != null -> Mood.Loading
         listening -> Mood.Listening
@@ -99,7 +100,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
         else -> Mood.Idle
     }
     val sound = when {
-        !canHear || chosen == null -> null
+        !canHear || !thinks -> null
         listening -> "Listening"
         mayListen -> "Getting ready to listen…"
         awaitsCall -> "Say “Hey ${who.name}”"
@@ -142,7 +143,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
             status = whileReplying, live = true, writing = shown.isNotEmpty(), asks = true,
         )
         heard.isNotEmpty() -> Now(Mood.Listening, heard, button, caption = "Listening", live = true, hears = true)
-        chosen == null && visible -> Now(
+        !thinks && visible -> Now(
             Mood.Idle, "Hello, I’m ${who.name}.", button,
             more = "I listen, think and remember on this phone, and what you say stays here. To begin, choose a language model for me to think with.",
         )
@@ -170,7 +171,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
             main = button,
             caption = if (listening && loading == null) "Listening" else "",
             greets = true,
-            more = listOfNotNull(notice, cpu).joinToString("\n\n").ifEmpty { null },
+            more = listOfNotNull(notice, cpu, onPc?.let { "I’m thinking with ${it.model} on ${it.name}." }).joinToString("\n\n").ifEmpty { null },
             status = if (loading != null) status else sound?.takeIf { awaitsCall || it.endsWith("…") },
         )
     }

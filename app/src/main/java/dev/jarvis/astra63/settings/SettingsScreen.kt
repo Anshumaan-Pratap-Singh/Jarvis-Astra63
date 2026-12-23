@@ -119,6 +119,8 @@ internal class SettingsCalls(
     val quick: QuickCalls = QuickCalls(),
     val mail: MailCalls = MailCalls(),
     val sharing: SharingCalls = SharingCalls(),
+    val pc: PcCalls = PcCalls(),
+    val forgetPc: () -> Unit = {},
     val allow: (SetupNeed) -> Unit = {},
     val open: (XiaomiStep) -> Unit = {},
 )
@@ -145,6 +147,7 @@ internal enum class Removal(val title: String, val text: String, val button: Str
     Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),
     Learned("Delete everything it learned?", "Every page that Jarvis saved by itself will be gone, and the topics it wanted to read about.", "Delete"),
     Sharing("Stop sharing your memory?", "The copy on the server is deleted, and every key stops working. Everything stays on this phone.", "Stop sharing"),
+    Pc("Forget your PC?", "Jarvis will only think on this phone. To use the PC again, you’ll need a new code from it.", "Forget"),
     Chat("Clear this chat?", "This deletes the whole conversation from your phone. You can’t undo it.", "Clear chat"),
     Snapshots("Delete the snapshots?", "What you deleted or changed in the last year can’t be brought back after this. Everything that is here now stays.", "Delete"),
     Key("Remove your key?", "Web search still works without one, with a lower limit."),
@@ -196,6 +199,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
     val google = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { settings.signedIn(it.data) }
     val mail = remember { mailCalls(context, settings) { google.launch(IntentSenderRequest.Builder(it.intentSender).build()) } }
     val sharing = remember { sharingCalls(context, settings) }
+    val pc = remember { pcCalls(context, settings) }
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
         settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing,
@@ -221,6 +225,8 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
         quick = quick,
         mail = mail,
         sharing = sharing,
+        pc = pc,
+        forgetPc = settings::forgetPc,
         allow = { need ->
             if (need == SetupNeed.Notifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 ask.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -279,6 +285,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
                     Removal.Snapshots -> calls.removeSnapshots()
                     Removal.Learned -> calls.removeLearned()
                     Removal.Sharing -> calls.sharing.stop()
+                    Removal.Pc -> calls.forgetPc()
                     null -> Unit
                 }
             }

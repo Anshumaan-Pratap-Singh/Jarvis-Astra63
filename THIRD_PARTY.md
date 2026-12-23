@@ -16,6 +16,7 @@
 | sherpa-onnx 2.0.4 | [Apache-2.0](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE) |
 | ONNX Runtime, inside the sherpa-onnx library | [MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) |
 | X-ASR streaming speech recognition, 480 ms int8, downloaded separately | [Apache-2.0](https://github.com/Gilgamesh-J/X-ASR/blob/838297cd47fed858e6cf72eaf5a52f948a3edd73/LICENSE). See the note below |
+| The listener for the characters' names: a [keyword model of 3.3 million weights](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models) trained on GigaSpeech by the icefall project, 8-bit files, an optional download | [Apache-2.0](https://github.com/k2-fsa/icefall/blob/master/LICENSE) |
 | Silero VAD v6.3, downloaded separately | [MIT](https://github.com/snakers4/silero-vad/blob/v6.3/LICENSE) |
 | zstd-jni and the Zstandard library inside it | [BSD-2-Clause](https://github.com/luben/zstd-jni/blob/master/LICENSE) and [BSD-3-Clause](https://github.com/facebook/zstd/blob/dev/LICENSE) |
 | Parakeet Unified 0.6B for English, 8-bit files from the sherpa-onnx project, an optional download | [NVIDIA Open Model License](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) |
@@ -29,6 +30,13 @@
 | Face of Brahma: the [MakeHuman](http://www.makehumancommunity.org/) base mesh, age shapes, expressions and skin photographs, reshaped and turned into dots | [CC0 1.0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md) |
 | [pdfbox-android](https://github.com/TomRoush/PdfBox-Android) 2.0.27.0, which reads PDF files | [Apache-2.0](https://github.com/TomRoush/PdfBox-Android/blob/master/LICENSE.txt) |
 | [Bouncy Castle](https://www.bouncycastle.org/), which pdfbox-android uses | [Bouncy Castle licence](https://www.bouncycastle.org/licence.html), an MIT licence |
+| [iroh](https://github.com/n0-computer/iroh) 2.0.0, the way between the phone and a PC | [MIT](https://github.com/n0-computer/iroh/blob/main/LICENSE-MIT) or [Apache-2.0](https://github.com/n0-computer/iroh/blob/main/LICENSE-APACHE) |
+| Google code scanner, which reads the PC's code on the phone | [ML Kit terms](https://developers.google.com/ml-kit/terms) |
+| JNA | [Apache-2.0](https://github.com/java-native-access/jna/blob/master/LICENSE) |
+| PC app only: Compose Multiplatform and Skiko | [Apache-2.0](https://github.com/JetBrains/compose-multiplatform/blob/master/LICENSE.txt) |
+| PC app only: OpenJDK 25, inside the installer | [GPL-2.0 with the Classpath Exception](https://openjdk.org/legal/gplv2+ce.html) |
+| PC app only: Apache PDFBox 2.0.35 and ZXing 3.5.3 | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| PC app only: Microsoft's DirectX shader compiler, dxcompiler.dll and dxil.dll | [Its licences](https://github.com/microsoft/DirectXShaderCompiler/blob/main/LICENSE.TXT) |
 | [Mona Sans](https://github.com/github/mona-sans) typeface by GitHub, cut to five weights | [OFL-1.1](app/src/main/assets/licences/Mona-Sans-OFL.txt), included in the app |
 | Wikipedia text packaged by [Kiwix](https://kiwix.org), an optional download | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Jarvis shows the article title, link and pack date with each answer |
 | Gradle Wrapper (build only) | [Apache-2.0](https://github.com/gradle/gradle/blob/v8.13.0/LICENSE) |
