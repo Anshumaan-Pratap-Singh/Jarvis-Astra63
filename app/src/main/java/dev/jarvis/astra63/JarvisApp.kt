@@ -26,6 +26,7 @@ import dev.jarvis.astra63.core.mail.MailAnswers
 import dev.jarvis.astra63.core.mail.Mailbox
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.memory.Personal
+import dev.jarvis.astra63.core.sharing.Sharing
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Sayings
 import dev.jarvis.astra63.core.speaking.Speaker
@@ -41,6 +42,7 @@ import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.memory.openNotes
 import dev.jarvis.astra63.opening.offerShortcuts
 import dev.jarvis.astra63.settings.Backup
+import dev.jarvis.astra63.settings.LockedSharing
 import dev.jarvis.astra63.settings.SettingsViewModel
 import dev.jarvis.astra63.speaking.JarvisVoice
 import dev.jarvis.astra63.speaking.VoiceChoice
@@ -79,6 +81,19 @@ class JarvisApp : Application(), ViewModelStoreOwner {
         background.launch { offerShortcuts(this@JarvisApp) }
     }
 
+    /** Brings the server's copy of the memory up to date, if the owner shares it. The next time does what fails now. */
+    internal fun share() {
+        background.launch {
+            try {
+                withContext(Dispatchers.IO) { parts.sharing.sync() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // No connection, most often. Nothing waits for this.
+            }
+        }
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_BACKGROUND && made.isInitialized()) background.launch { parts.restMeaning() }
@@ -110,12 +125,16 @@ internal class Parts(private val app: Application) {
         } finally {
             history.forget(forgotten)
         }
+        (app as? JarvisApp)?.share()
     }
     val personal = Personal(brain, memory)
 
     /** How each character looks, which the owner can change by asking. */
     val looks = Looks({ settings.getString("$LOOK$it", null) }, { name, look -> settings.edit().putString("$LOOK$name", look).apply() })
     val notes = openNotes(app) { memory.search("", MOST_FACTS) }
+
+    /** Off until the owner switches it on, and does nothing until then. */
+    val sharing = Sharing(notes, LockedSharing(app))
     val backup = Backup(history, memory, notes)
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
     private var meaning: GemmaEmbedder? = null

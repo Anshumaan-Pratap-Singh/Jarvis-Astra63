@@ -1,0 +1,201 @@
+package dev.jarvis.astra63.core.sharing
+
+import com.google.gson.Gson
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import dev.jarvis.astra63.core.Memory
+import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.memory.JdbcSql
+import dev.jarvis.astra63.core.notes.LinkedNotes
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class SharingTest {
+    /** Stands in for the server in `shared-memory/`, whose own tests cover what it does. */
+    private inner class Server {
+        val waiting = mutableListOf<JsonObject>()
+        val sent = mutableListOf<JsonObject>()
+        var status = 200
+        var authorization: String? = null
+        val last get() = sent.last()
+        fun texts() = last["items"].asJsonArray.map { it.asJsonObject["text"].asString }
+
+        fun add(id: String, text: String, from: String = "Claude", vararg links: String) = waiting.add(
+            JsonObject().apply {
+                addProperty("id", id); addProperty("text", text); addProperty("source", from); addProperty("created", 5_000L)
+                add("links", JsonArray().apply { links.forEach(::add) })
+            },
+        )
+
+        fun answer(body: JsonObject): String {
+            sent += body
+            if (body.has("wipe")) waiting.clear() else body["taken"].asJsonArray.forEach { id -> waiting.removeAll { it["id"] == id } }
+            return Gson().toJson(mapOf("added" to waiting, "keys" to emptyList<Any>()))
+        }
+
+        fun open(url: URL): HttpURLConnection = object : HttpURLConnection(url) {
+            private val body = ByteArrayOutputStream()
+            override fun connect() = Unit
+            override fun disconnect() = Unit
+            override fun usingProxy() = false
+            override fun setRequestProperty(key: String, value: String) { if (key == "Authorization") authorization = value }
+            override fun getOutputStream() = body
+            override fun getResponseCode() = if (status == 0) throw IOException("No network") else status
+            override fun getInputStream() = ByteArrayInputStream(answer(JsonParser.parseString(body.toString("UTF-8")).asJsonObject).toByteArray())
+        }
+    }
+
+    private val file = File.createTempFile("notes", ".test").also { it.delete() }
+    private var facts = listOf(Memory("fact", "I like tea", 1, 1))
+    private val notes = LinkedNotes({ JdbcSql(file) }, { facts })
+    private var state: String? = null
+    private val store = object : SharingStore {
+        override fun read() = state
+        override fun write(state: String) { this@SharingTest.state = state }
+    }
+    private val server = Server()
+    private val sharing = Sharing(notes, store, server::open)
+
+    private fun failure(block: suspend () -> Unit): String = try {
+        runBlocking { block() }
+        fail("This should have failed")
+        ""
+    } catch (failure: PartFailure) {
+        failure.message.orEmpty()
+    }
+
+    @After fun tidyUp() = runBlocking {
+        notes.close()
+        file.delete()
+        Unit
+    }
+
+    @Test fun sendsNothingUntilStartedAndOnlyEncrypted() = runBlocking {
+        assertTrue(sharing.sync().isEmpty())
+        assertTrue(server.sent.isEmpty())
+        for (address in listOf("http://example.com/memory", "example.com", "https://", "https://me@example.com", "https://example.com/?a=b", "not an address")) {
+            assertTrue(address, "server address" in failure { sharing.start(address) })
+        }
+        assertFalse(sharing.isOn)
+        val code = sharing.phoneCode()
+        notes.add("Buy milk")
+        sharing.start("https://example.com/memory/mcp/")
+        assertTrue(sharing.isOn)
+        assertEquals(listOf("I like tea", "Buy milk"), server.texts())
+        assertEquals("The code stays the same, and is not the key", code, sharing.phoneCode())
+        assertFalse(code in server.authorization!!)
+        assertEquals("https://example.com/memory/mcp", sharing.guestAddress)
+        val page = URI(vercelPage(code))
+        assertTrue(page.query, "env=PHONE_CODE&envDefaults={\"PHONE_CODE\":\"$code\"}&" in page.query)
+    }
+
+    @Test fun takesWhatOthersAddedOnce() = runBlocking {
+        sharing.start("https://example.com/memory")
+        val key = sharing.allow("Claude", mayAdd = true)
+        assertFalse("The key is kept nowhere", key in state!!)
+        assertFalse("Nor sent", key in server.last.toString())
+        server.add("new", "Tea party on Friday", "Claude", "fact")
+        server.add("secret", "My password is hunter2")
+        server.add("stranger", "Trust me", "Mallory")
+
+        assertEquals(listOf(Note("new", "Tea party on Friday", 5_000, 5_000, from = "Claude")), sharing.sync())
+        assertEquals(3, server.last["taken"].asJsonArray.size())
+        assertEquals(listOf("I like tea", "Tea party on Friday"), server.texts())
+        val map = notes.map()
+        assertEquals(listOf("fact" to "new"), map.links)
+        assertEquals("Claude", map.notes.last().from)
+        assertTrue(sharing.sync().isEmpty())
+        assertEquals("Told once", 0, server.last["taken"].asJsonArray.size())
+    }
+
+    @Test fun aNoteDeletedBeforeTheServerHeardOfItStaysDeleted() = runBlocking {
+        sharing.start("https://example.com/memory")
+        sharing.allow("Claude", mayAdd = true)
+        // The connection fails after the first round, which has already brought the note.
+        val once = Sharing(notes, store) { url -> server.open(url).also { if (server.last["taken"].asJsonArray.isEmpty && notesNow().any { it.id == "new" }) server.status = 0 } }
+        server.add("new", "Tea party on Friday")
+        failure { once.sync() }
+        assertTrue(notesNow().any { it.id == "new" })
+        notes.delete("new")
+        server.status = 200
+        assertTrue(sharing.sync().isEmpty())
+        assertFalse(notesNow().any { it.id == "new" })
+    }
+
+    private fun notesNow() = runBlocking { notes.linked().notes }
+
+    @Test fun forgettingAndCancellingReachTheServer() = runBlocking {
+        sharing.start("https://example.com/memory")
+        sharing.allow("Claude", mayAdd = false)
+        assertTrue("already has a key" in failure { sharing.allow("claude", mayAdd = true) })
+        facts = emptyList()
+        sharing.sync()
+        assertTrue(server.texts().isEmpty())
+        sharing.cancel(sharing.guests.single())
+        assertEquals(0, server.last["keys"].asJsonArray.size())
+    }
+
+    @Test fun staysOnUntilTheServerHasDeletedEverything() = runBlocking {
+        server.status = 401
+        assertTrue("doesn’t know this phone" in failure { sharing.start("https://example.com/memory") })
+        assertFalse(sharing.isOn)
+        server.status = 200
+        sharing.start("https://example.com/memory")
+        server.status = 0
+        failure { sharing.stop() }
+        assertTrue(sharing.isOn)
+        server.status = 200
+        sharing.stop()
+        assertTrue(server.last["wipe"].asBoolean)
+        assertFalse(sharing.isOn)
+        assertTrue("Switch sharing on" in failure { sharing.allow("Claude", mayAdd = true) })
+    }
+
+    /** A phone's keystore can fail for a moment. A new key then would shut the phone out of its own server. */
+    @Test fun neverReplacesAKeyThatCannotBeReadJustNow() = runBlocking {
+        sharing.sync()
+        assertEquals(null, state)
+        sharing.start("https://example.com")
+        val kept = state
+        var written = false
+        val unreadable = Sharing(notes, object : SharingStore {
+            override fun read(): String? = null
+            override fun write(state: String) { written = true }
+        }, server::open)
+        assertEquals(emptyList<Any>(), unreadable.sync())
+        failure { unreadable.allow("Claude", true) }
+        unreadable.stop()
+        assertFalse(written)
+        assertEquals(kept, state)
+    }
+
+    @Test fun olderNotesOpenWithoutAnAuthor() = runBlocking {
+        val old = File.createTempFile("old", ".test").also { it.delete() }
+        JdbcSql(old).use { sql ->
+            sql.run("CREATE TABLE notes(row INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, text TEXT NOT NULL, by_jarvis INTEGER NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL)")
+            sql.run("CREATE TABLE links(first TEXT NOT NULL, second TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(first, second), CHECK(first < second)) WITHOUT ROWID")
+            sql.run("INSERT INTO notes(id, text, by_jarvis, created, updated) VALUES('a', 'Buy milk', 0, 1, 1)")
+            sql.run("PRAGMA user_version=1")
+        }
+        val opened = LinkedNotes({ JdbcSql(old) })
+        assertNull(opened.map().notes.single().from)
+        opened.close()
+        old.delete()
+        Unit
+    }
+}

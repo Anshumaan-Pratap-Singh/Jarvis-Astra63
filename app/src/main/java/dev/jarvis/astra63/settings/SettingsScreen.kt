@@ -113,6 +113,7 @@ internal class SettingsCalls(
     val restoreBackup: (password: String) -> Unit = {},
     val quick: QuickCalls = QuickCalls(),
     val mail: MailCalls = MailCalls(),
+    val sharing: SharingCalls = SharingCalls(),
     val allow: (SetupNeed) -> Unit = {},
     val open: (XiaomiStep) -> Unit = {},
 )
@@ -121,14 +122,15 @@ internal class SettingsCalls(
 internal class AlarmNeeds(val missing: List<SetupNeed> = emptyList(), val xiaomi: List<XiaomiStep> = emptyList())
 
 /** Things in the settings that take a while to get back once they are gone. */
-internal enum class Removal(val title: String, val text: String) {
+internal enum class Removal(val title: String, val text: String, val button: String = "Remove") {
     Hearing("Remove speech recognition?", "You’ll need to download it again before you can talk to Jarvis."),
     SharpHearing("Remove sharper hearing?", "Jarvis will still listen, and will mishear you more often."),
     WorldHearing("Remove the other languages?", "Jarvis will only hear English. You can still type in other languages."),
     Voices("Remove the extra voices?", "Jarvis will use your phone’s own voice until you download them again."),
     Meaning("Remove better memory search?", "Jarvis keeps your memories and still searches them by their words."),
     Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),
-    Learned("Delete everything it learned?", "Every page that Jarvis saved by itself will be gone, and the topics it wanted to read about."),
+    Learned("Delete everything it learned?", "Every page that Jarvis saved by itself will be gone, and the topics it wanted to read about.", "Delete"),
+    Sharing("Stop sharing your memory?", "The copy on the server is deleted, and every key stops working. Everything stays on this phone.", "Stop sharing"),
     Key("Remove your key?", "Web search still works without one, with a lower limit."),
 }
 
@@ -163,6 +165,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
     val quick = remember { quickCalls(context) }
     val google = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { settings.signedIn(it.data) }
     val mail = remember { mailCalls(context, settings) { google.launch(IntentSenderRequest.Builder(it.intentSender).build()) } }
+    val sharing = remember { sharingCalls(context, settings) }
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
         settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing,
@@ -181,6 +184,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
         },
         quick = quick,
         mail = mail,
+        sharing = sharing,
         allow = { need ->
             if (need == SetupNeed.Notifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 ask.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -220,7 +224,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
         }
         Message(message, state.percent(), state.busy) { read = state.message }
         val shown = lastOf(removing)
-        Ask(removing != null, shown?.title.orEmpty(), shown?.text.orEmpty(), if (shown == Removal.Learned) "Delete" else "Remove", { removing = null }) {
+        Ask(removing != null, shown?.title.orEmpty(), shown?.text.orEmpty(), shown?.button.orEmpty(), { removing = null }) {
             when (shown) {
                 Removal.Hearing -> calls.removeHearing()
                 Removal.SharpHearing -> calls.removeSharpHearing()
@@ -230,6 +234,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
                 Removal.Pack -> calls.removePack()
                 Removal.Key -> calls.removeKey()
                 Removal.Learned -> calls.removeLearned()
+                Removal.Sharing -> calls.sharing.stop()
                 null -> Unit
             }
         }
@@ -241,6 +246,7 @@ private fun ColumnScope.Opened(part: SettingsPart, state: SettingsState, alarms:
     SettingsPart.Talking -> Talking(state, calls, remove)
     SettingsPart.Voice -> VoiceSettings(state, calls, remove)
     SettingsPart.Memory -> MemorySettings(state, calls, remove)
+    SettingsPart.Sharing -> SharingSettings(state.sharing, state.busy, calls.sharing) { remove(Removal.Sharing) }
     SettingsPart.Wikipedia -> Wikipedia(state, calls, remove)
     SettingsPart.Web -> WebSearch(state, calls, remove)
     SettingsPart.Learning -> LearningSettings(state, calls, remove)

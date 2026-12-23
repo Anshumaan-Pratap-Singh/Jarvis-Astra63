@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "regions": ["lhr1"],
+  "rewrites": [
+    { "source": "/owner", "destination": "/api/owner" },
+    { "source": "/mcp", "destination": "/api/mcp" }
+  ]
+}

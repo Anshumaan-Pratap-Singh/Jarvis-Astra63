@@ -26,6 +26,7 @@ import dev.jarvis.astra63.core.learning.Ending
 import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.mail.Search
 import dev.jarvis.astra63.core.memory.MeaningModel
+import dev.jarvis.astra63.core.sharing.Guest
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.knowledge.Learning
@@ -90,6 +91,7 @@ internal data class SettingsState(
     val learned: Progress? = null,
     /** The owner lets Jarvis read their Gmail. */
     val mail: Boolean = false,
+    val sharing: SharingState = SharingState(),
     val busy: Boolean = false,
     val message: String? = null,
 )
@@ -134,8 +136,9 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val moreVoices = parts.voices.installed() != null
         falls = withContext(Dispatchers.IO) { Falls.describe(getApplication()) }
         val learned = learning.library.progress()
+        val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.guests) }
         current.update {
-            it.copy(learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
+            it.copy(sharing = sharing.copy(newKey = it.sharing.newKey), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
         }
     }
 
@@ -173,6 +176,36 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.mail.leave()
         "Jarvis can’t read your emails any more. To take the permission away at Google too, open your Google account, Security, Third-party connections."
     }
+
+    /** Gives [open] what the owner's new server needs to recognise this phone. */
+    fun withPhoneCode(open: (String) -> Unit) = work("Opening Vercel…") {
+        open(withContext(Dispatchers.IO) { parts.sharing.phoneCode() })
+        null
+    }
+
+    fun startSharing(address: String) = work("Sending your memories and notes…") {
+        withContext(Dispatchers.IO) { parts.sharing.start(address) }
+        "Your server has your memories now. Make a key for each AI that may use them."
+    }
+
+    fun stopSharing() = work("Deleting the server’s copy…") {
+        withContext(Dispatchers.IO) { parts.sharing.stop() }
+        hideKey()
+        "The server’s copy is deleted, and the keys no longer work. You can delete the server itself at Vercel."
+    }
+
+    fun letIn(name: String, mayAdd: Boolean) = work("Making a key…") {
+        val key = withContext(Dispatchers.IO) { parts.sharing.allow(name, mayAdd) }
+        current.update { it.copy(sharing = it.sharing.copy(newKey = NewKey(name.trim(), key))) }
+        null
+    }
+
+    fun shutOut(guest: Guest) = work("Cancelling the key…") {
+        withContext(Dispatchers.IO) { parts.sharing.cancel(guest) }
+        "${guest.name} can’t use your memory any more."
+    }
+
+    fun hideKey() = current.update { it.copy(sharing = it.sharing.copy(newKey = null)) }
 
     fun installHearing() = download("Downloading speech recognition…", HEARING, "Speech recognition") {
         current.update { it.copy(hearingBytes = parts.hearing.downloadedBytes()) }

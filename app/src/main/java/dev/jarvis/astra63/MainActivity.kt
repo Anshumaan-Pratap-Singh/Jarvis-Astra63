@@ -197,6 +197,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         (application as JarvisApp).visible = true
+        (application as JarvisApp).share()
     }
 
     override fun onResume() {
@@ -206,6 +207,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         (application as JarvisApp).visible = false
+        (application as JarvisApp).share()
         super.onStop()
     }
 

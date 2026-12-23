@@ -22,13 +22,13 @@ import java.util.Locale
 /** The parts of the settings. Each has a page of its own. */
 internal enum class SettingsPart(val title: String) {
     Talking("Talking to Jarvis"), Voice("Jarvis’s voice"),
-    Memory("Memory"), Wikipedia("Offline Wikipedia"), Web("Web search"), Learning("Learning by itself"), Email("Email"),
+    Memory("Memory"), Sharing("Other AIs"), Wikipedia("Offline Wikipedia"), Web("Web search"), Learning("Learning by itself"), Email("Email"),
     Alarms("Timers, alarms and reminders"), Quick("Opening Jarvis quickly"), Speed("Speed"), Backup("Backup"), Licences("Licences"),
 }
 
 private val GROUPS = listOf(
     "Conversation" to listOf(SettingsPart.Talking, SettingsPart.Voice),
-    "What Jarvis knows" to listOf(SettingsPart.Memory, SettingsPart.Wikipedia, SettingsPart.Web, SettingsPart.Learning, SettingsPart.Email),
+    "What Jarvis knows" to listOf(SettingsPart.Memory, SettingsPart.Sharing, SettingsPart.Wikipedia, SettingsPart.Web, SettingsPart.Learning, SettingsPart.Email),
     "This phone" to listOf(SettingsPart.Alarms, SettingsPart.Quick, SettingsPart.Speed, SettingsPart.Backup, SettingsPart.Licences),
 )
 
@@ -42,6 +42,11 @@ internal fun SettingsState.standing(part: SettingsPart, alarms: AlarmNeeds): Str
         }
         SettingsPart.Voice -> (if (!moreVoices) "Your phone’s own voice" else if (ownVoices) "A voice for each character" else speaker.name) + if (speed == 1f) "" else ", ${times(speed)}"
         SettingsPart.Memory -> if (meaning) "Finds a memory when you use different words" else "Finds a memory by its words"
+        SettingsPart.Sharing -> when {
+            sharing.address == null -> "They can’t use your memory"
+            sharing.guests.isEmpty() -> "On your server, and nobody is let in"
+            else -> "${sharing.guests.joinToString(" and ") { it.name }.takeIf { sharing.guests.size < 3 } ?: "${sharing.guests.size} of them"} can use your memory"
+        }
         SettingsPart.Wikipedia -> pack?.describe() ?: if (unfinished != null) "The download isn’t finished" else "Not downloaded"
         SettingsPart.Web -> if (webSearch) "On" else "Off"
         SettingsPart.Learning -> (if (learning) "On" else "Off") + (learned?.takeIf { it.pages > 0 }?.let { ", ${it.named()}" } ?: "")

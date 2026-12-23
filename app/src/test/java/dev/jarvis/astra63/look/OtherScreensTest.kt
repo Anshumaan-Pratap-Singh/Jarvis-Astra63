@@ -3,6 +3,7 @@ package dev.jarvis.astra63.look
 import android.content.res.Configuration
 import android.widget.ImageView
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,6 +30,7 @@ import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.learning.LearnedPage
 import dev.jarvis.astra63.core.learning.Progress
+import dev.jarvis.astra63.core.sharing.Guest
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.settings.AlarmNeeds
 import dev.jarvis.astra63.settings.LearnedScreen
@@ -40,10 +42,12 @@ import dev.jarvis.astra63.settings.MemoryState
 import dev.jarvis.astra63.settings.MemoryView
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
+import dev.jarvis.astra63.settings.NewKey
 import dev.jarvis.astra63.settings.SettingsCalls
 import dev.jarvis.astra63.settings.SettingsPart
 import dev.jarvis.astra63.settings.SettingsScreen
 import dev.jarvis.astra63.settings.SettingsState
+import dev.jarvis.astra63.settings.SharingState
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -120,6 +124,14 @@ class OtherScreensTest : LookTest() {
         save("unfold-back-4", 600)
         compose.onNodeWithText("Offline Wikipedia").assertIsDisplayed()
     }
+
+    private val shared = SharingState(
+        "https://jarvis-memory.vercel.app/mcp",
+        listOf(Guest("a", "Claude", true, System.currentTimeMillis() - 7_200_000), Guest("b", "A reader", false)),
+    )
+    @Test fun sharingOff() = part(SettingsPart.Sharing, SettingsState(), name = "sharing-off", dark = true)
+    @Test fun sharingOn() = part(SettingsPart.Sharing, settled.copy(sharing = shared, busy = false, message = null), name = "sharing-on", dark = true)
+    @Test fun sharingKey() = part(SettingsPart.Sharing, SettingsState(sharing = shared.copy(newKey = NewKey("Claude", "made-up"))), name = "sharing-key")
 
     @Test fun settingsMessage() {
         var state by mutableStateOf(SettingsState(hearing = true))

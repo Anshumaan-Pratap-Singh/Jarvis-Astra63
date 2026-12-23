@@ -41,6 +41,13 @@ internal class Related(private val notes: List<Note>, private val termsOf: (Stri
         }.filter { it.second >= CLOSE }.sortedByDescending { it.second }.take(limit).map { it.first }
     }
 
+    /** Notes that a whole [request] is about, best first. Sharing only words such as "day" or "good" is not enough. */
+    fun answering(request: String, limit: Int): List<Note> {
+        val telling = termsOf(request).filter { it !in lightTerms }
+        if (telling.isEmpty()) return emptyList()
+        return about(request).filter { note -> terms.getValue(note).any { it in telling } }.take(limit)
+    }
+
     /** Notes about [topic], best first. Most of what was asked for must be there. */
     fun about(topic: String, limit: Int = Int.MAX_VALUE): List<Note> {
         val asked = termsOf(topic).ifEmpty { return notes.filter { it.text.contains(topic, ignoreCase = true) }.take(limit) }
