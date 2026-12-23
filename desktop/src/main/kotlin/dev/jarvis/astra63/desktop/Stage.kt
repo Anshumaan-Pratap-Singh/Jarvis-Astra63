@@ -21,6 +21,7 @@ import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.droid.content.Assets
+import dev.jarvis.astra63.droid.util.Log
 import dev.jarvis.astra63.look.HisLook
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.look.Room
@@ -52,8 +53,10 @@ import org.jetbrains.skia.Rect
 /**
  * Iris, Plato and Brahma behind everything else in the window. The processor draws them on a thread of its own, with the
  * same code as on the phone, so that the graphics card belongs to the language model.
+ *
+ * @param draws False when drawing him may have ended the last start.
  */
-internal class Stage : AutoCloseable {
+internal class Stage(private val draws: Boolean = true) : AutoCloseable {
     private val wishes = Wishes()
     private val works = LinkedBlockingQueue<(Theatre) -> Unit>()
     private val tailor = Executors.newSingleThreadExecutor { Thread(it, "Tailor").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
@@ -136,15 +139,17 @@ internal class Stage : AutoCloseable {
     private fun now() = System.nanoTime() / 1e6
 
     private fun run() {
+        if (!draws) return
         val gl = try {
             loadFace()
+            Log.i("Start", "What draws him is loaded")
             HandGl(Processor.drawers)
         } catch (missing: LinkageError) {
             // Without him everything else still works.
-            System.err.println("He can't be drawn: $missing")
+            Log.w("Start", "He can't be drawn", missing)
             return
         } catch (missing: IOException) {
-            System.err.println("He can't be drawn: $missing")
+            Log.w("Start", "He can't be drawn", missing)
             return
         }
         val theatre = Theatre(gl, FIGURES, wishes, house) { work -> tailor.execute { work(); act {} } }

@@ -18,6 +18,7 @@ $picture.Save("$PWD/$out/screen.png")
 Copy-Item "$data/problems.txt" $out -ErrorAction SilentlyContinue
 Get-Content "$out/problems.txt", "$out/errors.txt" -ErrorAction SilentlyContinue | Select-Object -First 60
 if ($running.HasExited) { throw "Jarvis closed by itself with $($running.ExitCode)" }
+if (-not (Select-String -Quiet 'Everything runs' "$out/problems.txt")) { throw 'Jarvis did not get to an open window' }
 
 # Nothing of Jarvis's may be unpacked into the temporary folder, because virus scanners take that for something that hides.
 $loaded = Get-Process Jarvis | ForEach-Object { $_.Modules } | Select-Object -ExpandProperty FileName -Unique

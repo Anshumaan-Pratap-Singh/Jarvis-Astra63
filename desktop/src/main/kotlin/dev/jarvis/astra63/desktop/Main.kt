@@ -82,6 +82,9 @@ private fun onlyOne(folder: File): Boolean = try {
 /** Tells the one who is open already that the owner wants to see him. */
 private const val SHOW = "show"
 
+/** A window that has been there for this long will stay. */
+private const val OPEN_AFTER_MS = 10_000L
+
 fun main(arguments: Array<String>) {
     if (arguments.firstOrNull() == "check") exitProcess(check(arguments.drop(1)))
     val folder = home()
@@ -89,9 +92,18 @@ fun main(arguments: Array<String>) {
         File(folder, SHOW).writeText("")
         return
     }
+    val start = Start(folder, System.getProperty("jpackage.app-version") ?: "unpacked")
+    // The next start would write over what the last one left.
+    if (start.died) File(folder, "problems.txt").let { if (it.isFile) it.copyTo(File(folder, "problems-before.txt"), overwrite = true) }
     Log.file = File(folder, "problems.txt")
+    Thread.setDefaultUncaughtExceptionHandler { thread, failure -> Log.w(thread.name, "Something went wrong", failure) }
+    if (start.died) {
+        val app = System.getProperty("jpackage.app-path")?.let { File(it).parentFile }
+        Log.w("Start", "The last start didn't get to a window. ${crashReport(listOfNotNull(app, File("").absoluteFile, File(System.getProperty("java.io.tmpdir")))) ?: "Java left no report."}")
+    }
+    if (start.careful > 0) System.setProperty("skiko.renderApi", "SOFTWARE")
     try {
-        open(folder)
+        open(folder, start)
     } catch (failure: Throwable) {
         // Without this he would just not appear, and the owner couldn't know why.
         Log.w("Start", "Jarvis couldn't open", failure)
@@ -101,17 +113,22 @@ fun main(arguments: Array<String>) {
     exitProcess(0)
 }
 
-private fun open(folder: File) {
+private fun open(folder: File, start: Start) {
+    Log.i("Start", "Version ${System.getProperty("jpackage.app-version")}, without: ${start.careful}")
     useOwnLibraries()
+    Log.i("Start", "Libraries are there")
     Log.i("Start", "Java ${System.getProperty("java.version")} on ${System.getProperty("os.name")} ${System.getProperty("os.version")}, shader compiler: ${loadShaderCompiler()}")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val jarvis = Jarvis(folder, scope)
+    Log.i("Start", "He is there")
     val phones = Phones(jarvis, scope).apply { start() }
-    val stage = Stage()
+    Log.i("Start", "The phones are looked after")
+    val stage = Stage(draws = start.careful < 2)
     application {
         var visible by remember { mutableStateOf(true) }
         val icon = remember { BitmapPainter(Persona::class.java.getResourceAsStream("/icon.png")!!.use { it.readBytes() }.decodeToImageBitmap()) }
         fun leave() {
+            start.opened()
             stage.close()
             exitApplication()
         }
@@ -132,6 +149,12 @@ private fun open(folder: File) {
             }
         }
         Window({ if (phones.state.value.phones.isEmpty()) leave() else visible = false }, state, visible, "Jarvis", icon) {
+            LaunchedEffect(Unit) {
+                Log.i("Start", "The window is open, drawn with ${window.renderApi}")
+                delay(OPEN_AFTER_MS)
+                Log.i("Start", "Everything runs")
+                start.opened()
+            }
             LaunchedEffect(visible, state.isMinimized) { stage.hidden = !visible || state.isMinimized }
             DisposableEffect(window) {
                 window.minimumSize = Dimension(940, 640)
