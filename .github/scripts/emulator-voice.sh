@@ -14,9 +14,8 @@ adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
 wait_for 'text="Hello, I’m Iris\."' 60
 open_menu
-tap 'Settings'
-sleep 2
-open_part 'Jarvis’s voice'
+open_page 'Settings'
+open_part 'I speak with [^"]*'
 scroll_to 'Hear the voice'
 nudge
 tap 'Hear the voice'

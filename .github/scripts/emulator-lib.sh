@@ -34,7 +34,7 @@ tap() {
 # Drags the page up until the text is on screen.
 scroll_to() {
   for _ in $(seq 25); do
-    if dump | grep -qE "text=\"$1\""; then return 0; fi
+    if dump | grep -qE "(text|content-desc)=\"$1\""; then return 0; fi
     adb shell input swipe 500 1500 500 900 400
   done
   echo "Never scrolled to: $1" >&2; shot failure; return 1
@@ -47,7 +47,7 @@ close_message() { wait_for 'content-desc="Close this message"' "${1:-30}"; tap '
 wait_free() { wait_for 'text="(Talk|Mute)"' "${1:-120}"; }
 type_message() {
   wait_free 60
-  if ! dump | grep -q 'content-desc="Send"\|content-desc="Stop typing"'; then tap 'Type instead'; fi
+  if ! dump | grep -q 'content-desc="Send"\|content-desc="Stop writing"'; then tap 'Write'; fi
   wait_for 'content-desc="Message"'
   local words try
   words=$(sed 's/[][\\.*^$+?(){}|]/\\&/g' <<< "$1")
@@ -63,10 +63,21 @@ type_message() {
   tap 'Send'
 }
 # Sheets slide in, so let them settle before tapping what is on them.
-open_menu() { tap 'Menu'; wait_for 'text="Settings"'; sleep 1; }
-# Each part of the settings has a page of its own, which unfolds from its row. Starts at the list of parts.
+open_menu() { tap 'Menu'; wait_for 'content-desc="Settings(, [^"]*)?"'; sleep 1; }
+# A picture in the menu is called by its name, and by how things stand there.
+open_page() { tap "$1(, [^\"]*)?"; sleep 2; }
+# Each setting is a sentence that the character says, and opens where it stands. Its label for a screen reader is the sentence.
 open_part() { scroll_to "$1"; tap "$1"; sleep 2; }
 go_back() { adb shell input keyevent KEYCODE_BACK; sleep 2; }
+# Back to the character from wherever this is. Only there is a way to the menu.
+to_chat() {
+  local try
+  for try in 1 2 3 4; do
+    if dump | grep -q 'text="Menu"'; then return 0; fi
+    go_back
+  done
+  echo "Never got back to the chat" >&2; shot failure; return 1
+}
 no_crash() {
   if adb logcat -d -b crash | grep -q "$1"; then adb logcat -d -b crash > "$out/crash.txt"; echo "The app crashed." >&2; return 1; fi
 }

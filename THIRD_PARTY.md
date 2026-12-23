@@ -27,7 +27,7 @@
 | Face of Brahma: the [MakeHuman](http://www.makehumancommunity.org/) base mesh, age shapes, expressions and skin photographs, reshaped and turned into dots | [CC0 1.0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md) |
 | [pdfbox-android](https://github.com/TomRoush/PdfBox-Android) 2.0.27.0, which reads PDF files | [Apache-2.0](https://github.com/TomRoush/PdfBox-Android/blob/master/LICENSE.txt) |
 | [Bouncy Castle](https://www.bouncycastle.org/), which pdfbox-android uses | [Bouncy Castle licence](https://www.bouncycastle.org/licence.html), an MIT licence |
-| Figtree typeface | [OFL-1.1](app/src/main/assets/licences/Figtree-OFL.txt), included in the app |
+| [Mona Sans](https://github.com/github/mona-sans) typeface by GitHub, cut to five weights | [OFL-1.1](app/src/main/assets/licences/Mona-Sans-OFL.txt), included in the app |
 | Wikipedia text packaged by [Kiwix](https://kiwix.org), an optional download | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Jarvis shows the article title, link and pack date with each answer |
 | Gradle Wrapper (build only) | [Apache-2.0](https://github.com/gradle/gradle/blob/v8.13.0/LICENSE) |
 | sqlite-jdbc (test only) | [Apache-2.0](https://github.com/xerial/sqlite-jdbc/blob/master/LICENSE) |

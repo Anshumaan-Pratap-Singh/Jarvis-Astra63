@@ -14,7 +14,21 @@ The owner asked on 23 December 2026 for Jarvis to learn from trusted sites witho
 
 **Storage.** One SQLite file with full-text search, outside the backup, 5 GB unless the owner chooses another limit. When it is full, pages about new questions replace the ones furthest from the owner's topics. Pages are read again after 30 days. A page that the owner deletes stays away.
 
-## The Thread design (v0.4.0)
+## Wind and Glass (v0.4.6, preview 15)
+
+The owner asked on 23 December 2026 for "a complete overhaul of UI", with nothing of the old one as a reference. From several live looks they chose **Wind**, and from three menus **Glass**.
+
+**What they ruled out.** Plain and minimal ("Make it 20 times more detailed"). Carved gold and other historical ornament ("far too much ... modern, dynamic, sleek, but also maximalist"). Many small marks ("it isn't sleek"). Anything that crosses or crowds the character ("I want the center to be the character model"). A head that a finger can turn. Gaps between the dots, and also a face so full of them that it is solid: the dots are evenly spaced with a small gap.
+
+**Wind.** Fine shining lines stream from side to side and part round the character, as water does round a stone, and round the drop to talk. They come nearer when he listens, run faster while he thinks and swell with his voice. They are drawn with the character, by the graphics chip (`figures/air.glsl`) or by the processor (`stream` in `cpp/face.cpp`), so both have to be changed together.
+
+**Glass.** Everything that can be pressed is a drop or a sheet of glass, and nothing else is. What is chosen is a drop in the main colour, and only what is on right now glows in the hot one. What a character says never lies on glass. `look/Glass.kt` works out the light once for each palette, and after that a piece of glass is only a picture that is drawn.
+
+**Six colours for each character** (`look/Palette.kt`): ink, main, second, hot, ground and deep. A background that the owner asks for gives a new palette, on which words stay readable. The typeface is Mona Sans in five weights.
+
+**The menu** shows a small living picture for each place: a web of memories, a knot, voices, a clock, dots, a ball of points and rings. Settings are beads on a string, each with a sentence in the character's words.
+
+## The Thread design (v0.4.0, replaced)
 
 The owner chose direction B, Thread, from three on 22 December 2026: one unbroken line on a single field of colour, with large Figtree type and no cards. The line shows what Jarvis is doing. It hangs slack when idle, waves with the real microphone level, loops while thinking, closes into a circle when something is done, swells with the real voice level, breaks on an error and lies thin when muted. `look/LineMotion.kt` holds every shape as plain arithmetic. The line is drawn without recomposing the screen, at about 30 frames a second while the model writes, because the model shares the graphics chip.
 

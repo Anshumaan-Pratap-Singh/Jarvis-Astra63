@@ -1,19 +1,20 @@
-# Jarvis Test 0.4.6, preview 14
+# Jarvis Test 0.4.6, preview 15
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
 
-- **New looks on request.** Ask Iris, Plato or Brahma for other colours, patterns, clothes, a hat, glasses, another size or another background. The face keeps working in the new look, and when a request can't be done, the character says so instead of claiming it. The app takes on the colour of the background.
-- **Dots that become things.** Plato's and Brahma's own dots come together as about 150 things in 3D, and turn back into the face afterwards.
-- **The whole app refined:** type, spacing, motion, settings, graphs and 3D pictures. Settings is now a short list with a page for each part. The three characters stay as they were.
-- **Settings, Speed:** the processor, the graphics chip or a mix of both can draw the characters, and the language model can run on either. "Find the fastest setup" tries them on your phone and keeps the best. A slider sets how much detail the faces have.
-- **Natural teeth** for Plato and Brahma.
-- **Technical words said right,** such as "stochastic".
-- **Promised pictures appear.** When a character says it will show a picture, the picture is drawn.
-- **Better memory.** Answers use your linked notes, and orders to a character or its own words are no longer saved as things about you.
-- **Other AIs, off until you switch it on:** an AI you choose can read Jarvis's memory through your own server.
+- **A completely new look.** Fine shining lines stream across the screen and part round Iris, Plato or Brahma, who are always in the middle. They change when a character listens, thinks and speaks. Everything you can press is a piece of glass in that character's colours.
+- **A new menu** of small living pictures: memories, pictures, earlier, alarms, characters, models and settings. Pictures, alarms and characters have pages of their own.
+- **Memories in 3D,** as a brain or a web that you can turn and open.
+- **Better memory.** Jarvis groups what it knows into topics, can read files into its notes, and can find a memory when you use other words. The last one needs a download in Settings, under Memory.
+- **Plato and Brahma from evenly spaced dots,** without large gaps. Brahma has no wrinkles any more.
+- **Heads stay still under a finger.** The eyes still follow it.
+- **"Blink ten times" blinks ten times,** and the same goes for other gestures.
+- **Each character gives its own name,** and no longer introduces itself again and again.
+- **Dressing up as well-known people,** such as Abraham Lincoln, with hair, beard, hat and clothes. The face underneath stays the character's own.
+- **The full-screen alarm** has the new look too.
 
 ## Tested
 
-All computer tests, lint, signature and alignment. Both ways of drawing were compared picture by picture on a computer. Not tried yet: how smooth it is on a phone, answers from notes with a real model, and the Gmail sign-in with a real account. This is a development build, so expect faults.
+All computer tests, signature and alignment. Every screen was looked at on a computer, also with large text, on a small screen and on coloured backgrounds. Not tried yet: how smooth it is on a phone, the search by meaning on a phone, and the Gmail sign-in with a real account. This is a development build, so expect faults.

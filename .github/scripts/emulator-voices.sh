@@ -15,9 +15,8 @@ adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
 wait_for 'text="Hello, I’m Iris\."' 60
 open_menu
-tap 'Settings'
-sleep 2
-open_part 'Jarvis’s voice'
+open_page 'Settings'
+open_part 'I speak with [^"]*'
 scroll_to 'Download the characters’ voices \([0-9]+.MB\)'
 nudge
 tap 'Download the characters’ voices \([0-9]+.MB\)'
@@ -25,7 +24,7 @@ close_message 300
 scroll_to 'Remove the extra voices'
 shot voices-ready
 wait_for 'text="Iris is a calm woman' 5
-tap 'A voice for each character'
+tap 'One for all'
 wait_for 'text="A warm, soft-spoken man\."|text="Your phone’s own voice\."' 30
 tap 'Arthur'
 wait_for 'text="Using [^"]*"' 90
@@ -41,7 +40,7 @@ tap 'Jarvis'
 wait_for 'text="Using your phone’s own voice' 60
 sleep 12
 go_back
-open_part 'Speed'
+open_part 'I’m drawn by [^"]*'
 scroll_to 'Last speech: [^"]*'
 dump | grep -oE 'text="(Last speech|Screen updates)[^"]*"'
 no_crash "$package"

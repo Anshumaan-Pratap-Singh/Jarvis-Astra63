@@ -40,31 +40,28 @@ for model in 'LFM3 1.7B' 'Qwen3 1.7B'; do
   echo "Downloaded: $model"
 done
 shot 4a-models
-tap 'Talk to Jarvis'
+tap 'Talk to Iris'
 wait_free 120
 open_menu
-tap 'Settings'
-sleep 2
+open_page 'Settings'
 shot 4b-settings
-open_part 'Talking to Jarvis'
+open_part 'I can’t hear you yet\.'
 wait_for 'text="Download speech recognition \([0-9.]*.[GM]B\)"'
 tap 'Download speech recognition \([0-9.]*.[GM]B\)'
 wait_for 'text="Remove speech recognition"' 900
 # Sharper hearing comes with it. Until that is here too, the other downloads wait.
 close_message 900
 go_back
-open_part 'Memory'
+open_part 'I find memories by their words\.'
 scroll_to 'Download better memory search \(164.MB\)'
 nudge
 tap 'Download better memory search \(164.MB\)'
 wait_for 'text="Better memory search is on' 300
 shot 4c-memory-search
-go_back
-go_back
+to_chat
 
 # Everything after this must work without a connection.
 adb shell cmd connectivity airplane-mode enable
-wait_for 'content-desc="Model: LFM3 1.7B\. Change model"' 30
 wait_free 120
 type_message 'Remember that my cat is called Biscuit'
 wait_for 'text="I’ll remember that your cat is called Biscuit' 60
@@ -100,12 +97,15 @@ PY
 if adb logcat -d -s JarvisVoice:W | grep -A3 'The voice stopped'; then echo "The voice failed." >&2; exit 1; fi
 
 # The follow-up only makes sense if the new model has read the earlier exchange.
-tap 'Model: LFM3 1.7B\. Change model'
+open_menu
+open_page 'Models'
 wait_for 'text="Qwen3 1.7B"'
 sleep 1
-shot 7-model-menu
+shot 7-models
 tap 'Qwen3 1.7B'
-wait_for 'content-desc="Model: Qwen3 1.7B\. Change model"'
+sleep 1
+tap 'Talk to Iris'
+wait_free 120
 type_message 'And of Spain?'
 # The emulator has only a slow processor, where the first try can reach Jarvis's limit. The second starts further on.
 if ! wait_for 'text="([^"]*Madrid|That took too long)' 420 || dump | grep -q 'That took too long'; then
@@ -170,7 +170,7 @@ adb shell am force-stop "$package"
 open_app
 wait_free 120
 open_menu
-tap 'Earlier'
+open_page 'Earlier'
 # A short exchange fits on the screen with the newest one, so go further up before looking for the way back.
 adb shell input swipe 500 900 500 1900 400
 sleep 1
@@ -184,11 +184,16 @@ done
 wait_for 'text="[^"]*Madrid' 10
 tap 'Back to now'
 open_menu
-wait_for 'text="Clear chat"'
-tap 'Clear chat'
+open_page 'Settings'
+open_part 'This phone keeps [^"]*'
+scroll_to 'Clear this chat'
+nudge
+tap 'Clear this chat'
 wait_for 'text="Clear this chat\?"'
 sleep 1
 tap 'Clear chat'
+sleep 2
+to_chat
 wait_for 'text="(The microphone is off|Ready when you are)\."'
 
 # The chat is empty, so the name can only come from memory, after a restart.
@@ -205,8 +210,8 @@ wait_for 'text="I’ve forgotten that your cat is called Biscuit' 60
 wait_for 'text="\(removed\)"'
 shot 9c-forgotten
 open_menu
-tap 'Memories and notes'
-wait_for 'text="Nothing yet'
+open_page 'Memories'
+wait_for 'text="Nothing saved yet'
 shot 9d-memories
 no_crash "$package"
 echo "Emulator chat test passed."

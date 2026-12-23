@@ -21,7 +21,7 @@ tap 'LFM3 1.7B'
 wait_for 'text="Download \(989.MB\)"'
 tap 'Download \(989.MB\)'
 wait_for 'text="On this phone"' 600
-tap 'Talk to Jarvis'
+tap 'Talk to Iris'
 wait_free 180
 
 type_message 'Plot x squared minus 3'

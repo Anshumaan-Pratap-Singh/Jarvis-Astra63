@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 23 December 2026 at 14:40.
+What is done and what is left. Updated on 23 December 2026 at 18:45.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -113,7 +113,7 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 
 **Asked for on 23 December 2026, for preview 14**
 
-Everything here is built and tested on a computer. Nobody has run preview 14 on a phone yet.
+Everything here is built and tested on a computer. The owner ran preview 14 at 15:01 and reported four faults, which are under preview 15. Nothing was said yet about how smooth it is.
 
 - [ ] New looks on request, "to whatever I request. No limits": colours, patterns, clothes, hats, glasses, sizes and backgrounds for all three, drawn by the processor and by the graphics chip, with the face still working. On preview 13 Plato said that his dots were purple and they weren't. Now the app makes the change, and says so when it can't
 - [ ] The app takes on the colour of the background that the owner asks for, and its words stay readable on it
@@ -126,7 +126,22 @@ Everything here is built and tested on a computer. Nobody has run preview 14 on 
 - [ ] A picture that a character promises is really drawn. On preview 13 a promised Mandelbrot set never came
 - [ ] Orders to a character and its own words are no longer saved as things about the owner. Three such memories were found on preview 13
 
-**Agreed for after preview 14**
+**Asked for on 23 December 2026, for preview 15**
+
+Everything here is built and tested on a computer. Nobody has run preview 15 on a phone yet.
+
+- [ ] "A complete overhaul of UI": every screen drawn anew in the look that the owner chose, Wind, with the menu that they chose, Glass. See [DECISIONS.md](docs/DECISIONS.md)
+- [ ] The characters are in the middle and nothing crosses them. A finger no longer turns a head, but the eyes still follow it
+- [ ] Evenly spaced dots with small gaps on Plato (42,277, before 48,857) and Brahma (67,401, before 81,621). The owner had seen "so many gaps between the dots", and chose the second of three densities
+- [ ] Brahma without wrinkles
+- [ ] Memories as a brain and a web in 3D, in the colours of whoever is on the screen, together with the whole memory upgrade: search by meaning, topics, and files
+- [ ] Gestures are counted. On preview 14 "blink 10 times" did nothing
+- [ ] A character gives its own name. On preview 14 it sometimes gave the owner's, and kept introducing itself. With LFM3 1.7B on a computer it now says who it is unasked in 0 of 8 replies, gives another name in 0 of 14, and takes a fact about the owner for its own in 1 of 14
+- [ ] Dressing up as a well-known person, with hair, beard, hat and clothes. On preview 14 "change into face of abe linc" did nothing but was said to be done. A real face from a scan of a statue is planned for preview 16, Lincoln first
+
+**Agreed for after preview 15**
+
+- [ ] Faces of historical people from scans of their statues, which speak, blink and smile as Plato does
 
 - [ ] A wake word such as "Hey Plato", with an off switch, and a way to use it only while the phone charges or its screen is on
 - [ ] Plato and Brahma argue and Iris sums up, all on one screen, only when the owner asks for it
@@ -245,3 +260,4 @@ Everything here is built and tested on a computer. Nobody has run preview 14 on 
 | [51281507432](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51281507432) | 0.4.6 preview 11, as sent | Iris, three graphs, the calendar, "What is the capital of France?", the page, a killed download (running again about a minute later) and the voices passed. LFM3 1.7B now had time to read "Honestly I get really nervous before exams" (71 seconds here), but nothing was kept from what it wrote. The steps after that one were not reached: the model picker, the loudspeaker, two real models and pictures |
 | [51296140297](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51296140297) | 0.4.6 preview 12, before the last change to memory | Everything passed but one step: questions, graphs, the calendar, a personal thing noticed in ordinary chat, the model picker, a killed download, the loudspeaker, voices, and making and changing pictures with a real model. The conversation with two real models stopped in Settings, because the test still looked for a download of 171 MB, which has grown to 834 MB. The test now takes any size |
 | [51311970891](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51311970891) | 0.4.6 preview 13 | Everything passed but the conversation with two real models. Its download of speech recognition was at 21% when the test expected it to be done. The test now waits up to 15 minutes, and knows the new settings |
+| [51358538043](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51358538043) | 0.4.6 preview 14, as sent | Built. Graphs, a pendulum by a model, a change to it, bars, and a chat with LFM3 1.7B passed, and nothing crashed. The chat test stopped after Qwen3 1.7B had twice reached the time limit on the slow emulator, so the steps after the change of model were not reached |
