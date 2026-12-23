@@ -21,12 +21,15 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
 
     fun of(name: String) = now.value[name] ?: Look()
 
+    /** Whether [name] is only an eye just now, without a mouth or eyebrows. */
+    fun eye(name: String) = eye(name, of(name))
+
     /** What to answer when [request] asks [name] for another look, which he has then already, or null when it is about something else or needs the language model. */
     @Synchronized fun command(request: String, name: String): String? {
         if (request.length > LONGEST) return null
         val (who, said) = addressed(request, name)
         if (who.size == 1) told(said, who[0])?.let { return if (who[0] == name) it else null }
-        val changes = who.associateWith { surprise(said, it) ?: changesAsked(said, of(it), eye = it == "Iris") ?: return null }
+        val changes = who.associateWith { surprise(said, it) ?: changesAsked(said, of(it), eye = eye(it)) ?: return null }
         if (changes.values.all { it.size == 1 && (it[0] == Change.Back || it[0] == Change.Undo) } && who.all { of(it).plain && (changes.getValue(it)[0] == Change.Back || it !in before) }) return null
         val answers = changes.map { (one, all) -> one to change(one, all) }
         if (answers.size == 1 && answers[0].first == name) return answers[0].second
@@ -45,24 +48,28 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
 
     /** What to tell a language model that writes a look in lines. */
     fun writing(name: String): String {
-        val worn = GARMENTS.filter { fits(it, name) && it.name != "bald cap" }.joinToString(", ") { it.name }
+        val look = of(name)
+        val worn = GARMENTS.filter { fits(it, name, look) && it.name != "bald cap" }.joinToString(", ") { it.name }
         return "You decide what a character on a screen looks like. It is made of small dots of light. Write only lines such as these, and only the ones that the request needs.\n" +
-            partsOf(name).joinToString("\n") { "${it.word}: a colour" } + "\nwear: one of these | its colour\ndots: 0.5 to 2.5\nbrightness: 0.4 to 1.7\nsolid: 0.2 to 1\n" +
+            partsOf(name, look).joinToString("\n") { "${it.word}: a colour" } + "\nwear: one of these | its colour\n${if (name == "Brahma" && look.face.isEmpty()) "without: what he should lose, such as beard\n" else ""}dots: 0.5 to 2.5\nbrightness: 0.4 to 1.7\nsolid: 0.2 to 1\n" +
             "A colour is a plain word, such as dark red. It may also be several with commas, followed by stripes, spots, halves, rings or gradient.\n" +
             "To wear there are only: $worn.\nIf none of this can do what is asked, write only: nothing"
     }
 
     /** How a language model should do it, as requests and answers. */
-    fun samples(name: String): List<Pair<String, String>> = if (name == "Iris") EYE_SAMPLES else HEAD_SAMPLES
+    fun samples(name: String): List<Pair<String, String>> = if (eye(name)) EYE_SAMPLES else HEAD_SAMPLES
 
     /** Takes on what a language model [wrote] about [request], and says what came of it. Null when that is nothing. */
     @Synchronized fun take(wrote: String, request: String, name: String): String? {
-        val lines = linesRead(wrote).filter { possible(it, name) == null }.distinct()
         val target = addressed(request, name).first.singleOrNull() ?: name
+        val said = request.lowercase()
+        // Only someone who dresses up changes as a whole. What is behind him, and that he can be seen, stay unless they are spoken of.
+        val whole = LIKE.containsMatchIn(said) || WHOLE.containsMatchIn(said)
+        val lines = linesRead(wrote).filter { it !is Change.TakeFace && possible(it, target, if (LIKE.containsMatchIn(said)) Look() else of(target)) == null && (whole && !(it is Change.Dyed && it.part == Part.Room || it is Change.Resize && it.of == Size.Cover) || speaksOf(request, it)) }.distinct()
         if (lines.isEmpty()) return null
         val old = of(target)
         // Whoever dresses up starts anew.
-        val new = lines.fold(if (LIKE.containsMatchIn(request.lowercase())) old.bare() else old) { look, change -> applied(look, change, target, exact = true) }
+        val new = lines.fold(if (LIKE.containsMatchIn(said)) old.bare() else old) { look, change -> applied(look, change, target, exact = true) }
         if (new == old) return null
         set(target, new)
         val told = "This is my idea of it. ${describe(new, target)}"
@@ -70,7 +77,7 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
     }
 
     /** What he answers when nothing of a wish for another look can be drawn. */
-    fun unable(name: String) = if (name == "Iris") "I couldn’t work that one out, so I look the same as before. I can take on any colours and patterns, and wear a hat or a monocle." else
+    fun unable(name: String) = if (eye(name)) "I couldn’t work that one out, so I look the same as before. I can take on any colours and patterns, and wear a hat or a monocle." else
         "I couldn’t work that one out, so I look the same as before. I can take on any colours and patterns, wear hats, glasses and a lot more, or dress up as someone."
 
     /** What he looks like, for a request that speaks of it, or null when he looks as he always did. */
@@ -99,7 +106,7 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
             return listOf(Change.Dyed(Part.All, dyeSaid(word), word))
         }
         if (!NEW_LOOK.matches(text)) return null
-        val who = COSTUMES.filter { (_, lines) -> name != "Iris" || linesRead(lines).any { possible(it, name) == null } }.random(luck)
+        val who = COSTUMES.filter { (_, lines) -> name != "Iris" || linesRead(lines).any { possible(it, name, Look()) == null } }.random(luck)
         return listOf(Change.Costume(who.first, who.second))
     }
 
@@ -109,17 +116,18 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
         val old = of(name)
         var new = old
         val done = ArrayList<Change>(); val refused = ArrayList<String>()
+        val carved = changes.filterIsInstance<Change.Lose>().map { it.part }.filter { stone(name, old) && it in partsOf(name, old) && it != Part.Halo }
         for (change in changes) {
             when (change) {
                 Change.Back -> { new = Look(); done += change }
                 Change.Undo -> { new = before[name] ?: Look(); done += change }
                 is Change.Costume -> {
-                    val lines = linesRead(change.lines).filter { possible(it, name) == null }
-                    new = lines.fold(new.bare()) { look, line -> applied(look, line, name, exact = true) }
+                    val lines = ArrayList<Change>()
+                    new = linesRead(change.lines).fold(new.bare()) { look, line -> if (possible(line, name, look) == null) applied(look, line, name, exact = true).also { lines += line } else look }
                     if (lines.isEmpty()) refused += "There’s nothing about ${change.name} that an eye can take on." else done += change
                 }
                 else -> {
-                    val no = possible(change, name)
+                    val no = if (change is Change.Lose && change.part in carved) carved(carved) else possible(change, name, new)
                     val next = if (no == null) applied(new, change, name) else new
                     if (no != null) refused += no else if (next == new) refused += already(change, new, name) else { new = next; done += change }
                 }
@@ -141,29 +149,33 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
         is Change.TakeOff -> if (change.garment == null) look.copy(wears = emptyList()) else look.copy(wears = look.wears.filter { it.garment != change.garment })
         is Change.Lose -> look.copy(without = look.without + change.part, dyes = look.dyes - change.part)
         is Change.Resize -> look.with(change.of, if (exact || change.of == Size.Cover) change.by else look.number(change.of) * change.by)
+        is Change.TakeFace -> look.copy(face = change.face.id)
+        Change.Natural -> look.copy(dyes = look.dyes - Part.All + faceCalled(look.face)?.natural.orEmpty())
         is Change.Flip -> look.copy(flipped = change.on)
         is Change.Turning -> look.copy(turns = change.on)
         is Change.Costume, Change.Back, Change.Undo -> look
     }
 
-    private fun fits(garment: Garment, name: String) = name != "Iris" || garment.spot == Spot.Head && garment.name !in setOf("bald cap", "headphones") || garment.spot == Spot.Neck && garment.name != "scarf" || garment.name == "monocle"
+    private fun fits(garment: Garment, name: String, look: Look) = !eye(name, look) || garment.spot == Spot.Head && garment.name !in setOf("bald cap", "headphones") || garment.spot == Spot.Neck && garment.name != "scarf" || garment.name == "monocle"
 
-    /** Why [name] can't do [change], or null when he can. */
-    private fun possible(change: Change, name: String): String? = when (change) {
-        is Change.Dyed -> if (change.part in partsOf(name)) null else none(change.part, name)
+    /** Why [name] can't do [change] to his [look], or null when he can. */
+    private fun possible(change: Change, name: String, look: Look): String? = when (change) {
+        is Change.Dyed -> if (change.part in partsOf(name, look)) null else none(change.part, eye(name, look))
         is Change.Lose -> when {
-            change.part !in partsOf(name) -> none(change.part, name)
-            name == "Brahma" && change.part in LOOSE -> null
+            change.part !in partsOf(name, look) -> none(change.part, eye(name, look))
             change.part == Part.Halo -> null
-            name == "Plato" -> "My ${change.part.word} ${if (change.part.many) "are" else "is"} carved from the same stone as the rest of me, so I can’t take ${if (change.part.many) "them" else "it"} off. I can change the colour, though."
+            stone(name, look) -> carved(listOf(change.part))
+            name == "Brahma" && change.part in LOOSE -> null
             else -> "I need my ${change.part.word}, but I can change the colour."
         }
-        is Change.PutOn -> if (fits(change.wear.garment, name)) null else "I’m an eye, so I can’t wear ${change.wear.garment.spoken}. A hat or a monocle would fit, though."
-        is Change.Resize -> if (name == "Iris" && (change.of == Size.Nose || change.of == Size.Ears)) "I’m an eye, so I haven’t got ${if (change.of == Size.Nose) "a nose" else "ears"}." else null
+        is Change.PutOn -> if (fits(change.wear.garment, name, look)) null else "I’m an eye, so I can’t wear ${change.wear.garment.spoken}. A hat or a monocle would fit, though."
+        is Change.Resize -> if (eye(name, look) && (change.of == Size.Nose || change.of == Size.Ears)) "I’m an eye, so I haven’t got ${if (change.of == Size.Nose) "a nose" else "ears"}." else null
         else -> null
     }
 
-    private fun none(part: Part, name: String) = if (name == "Iris") "I’m an eye, so I haven’t got ${if (part.many || part in setOf(Part.Skin, Part.Hair)) "" else "a "}${part.word}." else "I haven’t got ${if (part.many) "" else "a "}${part.word}, but I can put one on."
+    private fun carved(parts: List<Part>) = (parts.size > 1 || parts[0].many).let { many -> "My ${listed(parts.map { it.word })} ${if (many) "are" else "is"} carved from the same stone as the rest of me, so I can’t take ${if (many) "them" else "it"} off. I can change the colour, though." }
+
+    private fun none(part: Part, eye: Boolean) = if (eye) "I’m an eye, so I haven’t got ${if (part.many || part in setOf(Part.Skin, Part.Hair)) "" else "a "}${part.word}." else "I haven’t got ${if (part.many) "" else "a "}${part.word}, but I can put one on."
 
     private fun already(change: Change, look: Look, name: String): String = when (change) {
         is Change.TakeOff -> if (change.garment == null) "I’m not wearing anything that I could take off." else "I’m not wearing ${change.garment.spoken}."
@@ -188,12 +200,13 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
             if (worn.isNotEmpty()) out += "I’m wearing ${listed(worn.map { worn(it.wear, it.said) })} now."
             if (worn.size < all.size) out += "I’m bald now."
         }
+        done.filterIsInstance<Change.Lose>().map { it.part }.let { if (it.isNotEmpty()) out += "My ${listed(it.map { part -> part.word })} ${if (it.size > 1 || it[0].many) "are" else "is"} gone." }
         for (change in done) when (change) {
             is Change.TakeOff -> out += if (change.garment == null) "I’ve taken everything off." else "I’ve taken ${if (change.garment.pair) "them" else "it"} off."
-            is Change.Lose -> out += "My ${change.part.word} ${if (change.part.many) "are" else "is"} gone."
             is Change.Flip -> out += if (change.on) "I’m upside down now." else "I’m the right way up again."
             is Change.Turning -> out += if (change.on) "My colours keep moving now." else "My colours stand still now."
-            is Change.Costume -> out += "Now I look like ${if (change.person) change.name else named(change.name)}${if (name == "Iris") ", as far as an eye can" else if (change.person) ", as near as my own face allows" else ""}."
+            is Change.Costume -> out += if (new.face.isNotEmpty()) "Now I have ${faceCalled(new.face)?.name}’s face${if (Change.Natural in done) ", in the colours of life." else ", as it was carved. I can have it in natural colours too."}" else "Now I look like ${if (change.person) change.name else named(change.name)}${if (name == "Iris") ", as far as an eye can" else if (change.person) ", as near as my own face allows" else ""}."
+            Change.Natural -> if (done.none { it is Change.Costume }) out += "These are the colours of life, as far as anyone knows them."
             Change.Back -> out += "I look like myself again."
             Change.Undo -> out += "I’ve changed it back."
             else -> Unit
@@ -201,7 +214,7 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
         for (of in Size.entries) if (done.any { it is Change.Resize && it.of == of }) {
             val more = new.number(of) > old.number(of)
             out += when (of) {
-                Size.Dots -> "My ${if (name == "Iris") "fibres" else "dots"} are ${if (more) "bigger" else "smaller"} now."
+                Size.Dots -> "My ${if (eye(name, new)) "fibres" else "dots"} are ${if (more) "bigger" else "smaller"} now."
                 Size.Shine -> "I’m ${if (more) "brighter" else "darker"} now."
                 Size.Cover -> if (more) "You can’t see through me any more." else "You can see through me now."
                 Size.Whole -> "I’m ${if (more) "bigger" else "smaller"} now."
@@ -241,20 +254,21 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
         val OWN = mapOf("Iris" to "an eye of amber fibres round a dark lens", "Plato" to "white dots on blue, in the shape of my old portrait", "Brahma" to "an old face with a white beard under a gold crown")
 
         val LIKE = Regex("\\b(?:look|dress(?:ed)?(?: yourself)?(?: up)?|disguise yourself|style yourself|cosplay|pose) (?:more )?(?:like|as)\\b")
+        val WHOLE = Regex("\\b(?:costume|outfit|disguise|makeover|cosplay|redesign|transform|dress(?:ed)?|clothes|style|uniform|turn into|become|be (?:a|an|the|like))\\b")
         val PUTS = Regex("^(?:wear|put on|try on|dress (?:up )?(?:in|as)|get dressed|grow (?:a|an|your|some))\\b")
         val CHANGES = Regex("\\b(?:get|grow|cut|trim|shave|comb|use|change|make|turn|give|paint|dye|colou?r|put|wear|dress|style|decorate|cover|switch|try|go|become|be|add|remove|redesign|transform|have)\\b")
         val HEAD_SAMPLES = listOf(
             "look like a bumblebee" to "all: black, yellow stripes\nwear: antennae | black",
             "wear a tuxedo" to "wear: bow tie | black\nwear: top hat | black",
             "make your eyes bigger" to "nothing",
-            "look like Picasso painted you" to "skin: orange, pink halves\nhair: blue\nbeard: teal\neyebrows: black\nbackground: yellow",
+            "look like Picasso painted you" to "skin: orange, pink halves\nhair: blue\nbeard: teal\neyebrows: black",
             "get some green tattoos on your face" to "skin: white, green spots",
         )
         val EYE_SAMPLES = listOf(
             "look like a bumblebee" to "all: black, yellow stripes\nwear: antennae | black",
             "wear a tuxedo" to "all: black, white\nwear: bow tie | black",
             "make your pupil square" to "nothing",
-            "look like Picasso painted you" to "all: orange, blue, yellow, pink halves\nbackground: teal",
+            "look like Picasso painted you" to "all: orange, blue, yellow, pink halves",
         )
 
         val MINE = Regex("\\b(?:your|yourself|you|dots)\\b")
@@ -282,10 +296,12 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
         /** What he looks like, in his own words. */
         fun describe(look: Look, name: String): String {
             val out = ArrayList<String>()
-            look.dyes[Part.All]?.let { out += "I’m ${colours(it)}${if (name == "Iris") "" else " all over"}." }
+            faceCalled(look.face)?.let { out += "I have ${it.name}’s face." }
+            look.dyes[Part.All]?.let { out += "I’m ${colours(it)}${if (eye(name, look)) "" else " all over"}." }
             val parts = look.dyes.filterKeys { it != Part.All }.entries.groupBy({ colours(it.value) }, { it.key })
             if (parts.isNotEmpty()) out += listed(parts.map { (words, all) -> "my ${listed(all.map { it.word })} ${if (all.size > 1 || all[0].many) "are" else "is"} $words" }).replaceFirstChar(Char::uppercase) + "."
             look.wears.filter { it.garment.name != "bald cap" }.let { if (it.isNotEmpty()) out += "I’m wearing ${listed(it.map { wear -> worn(wear) })}." }
+            if (look.wears.any { it.garment === Garment.BALD }) out += "I’m bald."
             if (look.without.isNotEmpty()) out += "I’m without my ${listed(look.without.map { it.word })}."
             if (look.cover < 1) out += "You can see through me."
             if (look.flipped) out += "I’m upside down."
@@ -299,7 +315,13 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
 
         fun ofAnother(name: String, answer: String) = answer.replace("I’m ", "$name is ").replace("I’ve ", "$name has ").replace("I look", "$name looks").replace("I can’t", "$name can’t").replace("I haven’t", "$name hasn’t").replace("My ", "$name’s ").replace(" my ", " $name’s ").replace("I can ", "$name can ").replace("like myself", "as usual").replace("through me", "through $name")
 
-        /** The same size and way up, but without colours and clothes. */
-        fun Look.bare() = Look(dots = dots, size = size)
+        /** Iris is an eye, unless she has somebody's head. */
+        fun eye(name: String, look: Look) = name == "Iris" && look.face.isEmpty()
+
+        /** He was carved, so nothing of him comes off. */
+        fun stone(name: String, look: Look) = name == "Plato" || look.face.isNotEmpty()
+
+        /** The same size and with the same things behind him, but his own head without colours and clothes. */
+        fun Look.bare() = Look(dyes = dyes.filterKeys { it == Part.Room }, dots = dots, size = size)
     }
 }

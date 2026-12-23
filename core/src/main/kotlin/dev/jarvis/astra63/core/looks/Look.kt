@@ -22,6 +22,7 @@ data class Wear(val garment: Garment, val dye: Dye? = null)
  * How a character looks, where it differs from how he always did. Everything about it can be drawn, so whatever he says
  * about it is true.
  *
+ * @property face Whose head he has, by the name of a [Face], or nothing when it is his own.
  * @property dots How wide his dots or fibres are, as a share of what they were. The other numbers mean the same.
  * @property shine How bright he is.
  * @property cover How much of what is behind him he hides.
@@ -32,7 +33,7 @@ data class Wear(val garment: Garment, val dye: Dye? = null)
 data class Look(
     val dyes: Map<Part, Dye> = emptyMap(), val wears: List<Wear> = emptyList(), val without: Set<Part> = emptySet(),
     val dots: Float = 1f, val shine: Float = 1f, val cover: Float = 1f, val size: Float = 1f, val wide: Float = 1f, val tall: Float = 1f,
-    val nose: Float = 1f, val ears: Float = 1f, val flipped: Boolean = false, val turns: Boolean = false,
+    val nose: Float = 1f, val ears: Float = 1f, val flipped: Boolean = false, val turns: Boolean = false, val face: String = "",
 ) {
     val plain get() = this == Look()
 
@@ -59,6 +60,7 @@ data class Look(
 
     /** One line for each thing, as [read] reads it, and as a language model is asked to write it. */
     override fun toString() = buildList {
+        if (face.isNotEmpty()) add("face: $face")
         for ((part, dye) in dyes) add("${part.word}: $dye")
         for (wear in wears) add("wear: ${wear.garment}${wear.dye?.let { " | $it" }.orEmpty()}")
         for (part in without) add("without: ${part.word}")
@@ -73,6 +75,7 @@ data class Look(
             val name = line.substringBefore(':').trim().lowercase()
             val said = line.substringAfter(':', "").trim()
             when (name) {
+                "face" -> faceCalled(said)?.let { look.copy(face = it.id) } ?: look
                 "wear" -> GARMENTS.find { it.name == said.substringBefore('|').trim() }?.let { look.copy(wears = look.wears + Wear(it, if ('|' in said) Dye.read(said.substringAfter('|')) else null)) } ?: look
                 "without" -> Part.entries.find { it.word == said }?.let { look.copy(without = look.without + it) } ?: look
                 "upside down" -> look.copy(flipped = said == "yes")
@@ -90,8 +93,8 @@ enum class Size(val word: String, val least: Float, val most: Float) {
     Nose("nose", 0.4f, 2.6f), Ears("ears", 0.4f, 2.4f),
 }
 
-/** What [name] has at all. */
-fun partsOf(name: String): Set<Part> = when (name) {
+/** What [name] has at all in [look]. */
+fun partsOf(name: String, look: Look = Look()): Set<Part> = faceCalled(look.face)?.parts ?: when (name) {
     "Plato" -> Part.entries.toSet() - Part.Crown - Part.Gems
     "Brahma" -> Part.entries.toSet()
     else -> setOf(Part.All, Part.Eyes, Part.Room)

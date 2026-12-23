@@ -124,6 +124,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
     Topic.Backup -> Backup(state, calls)
     Topic.Licences -> {
         Why("Plato is based on “Plato” by the Fitzwilliam Museum (sketchfab.com/fitzwilliammuseum), under CC BY 4.0. He was refitted, turned into dots and made to move.")
+        Why("The famous faces come from scans of statues, turned into dots and made to move. Under CC BY 4.0, from sketchfab.com: Abraham Lincoln by Brad Short, Albert Einstein by ewa_podermanska, Charles Darwin by Manun, Benjamin Franklin by Wes Bedrosian, Leonardo da Vinci by Mario Stocco, Shakespeare by Huuxloc, Mozart by pixelsound, Beethoven by Moshe Caine, Napoleon by the Virtual Museums of Małopolska, Socrates by nikolettarok, and Marcus Aurelius and Augustus by Geoffrey Marchal. George Washington is by the Smithsonian Institution (CC0).")
         Why("Brahma’s face starts from the MakeHuman model (CC0). The memories are drawn with three.js (MIT).")
         Why("The letters are cut from Mona Sans by GitHub, under the SIL Open Font License 1.1.")
     }

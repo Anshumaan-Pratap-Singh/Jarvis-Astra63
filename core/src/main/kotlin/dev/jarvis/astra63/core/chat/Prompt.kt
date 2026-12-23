@@ -5,6 +5,7 @@ import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.knowledge.asReference
 import dev.jarvis.astra63.core.knowledge.inert
+import dev.jarvis.astra63.core.looks.faceCalled
 import dev.jarvis.astra63.core.memory.onlyOwnerKnows
 import dev.jarvis.astra63.core.memory.toldToOwner
 import dev.jarvis.astra63.core.notes.brief
@@ -60,9 +61,12 @@ private val aboutBody = Regex("""\b(?:look like|what (?:exactly )?are you|(?:see
 /**
  * What [name] looks like and what he can do with it, for a request that speaks of it, or null. Without this a model says
  * that it has no face. Told every time, a small one describes itself in every reply.
+ *
+ * @param face The [dev.jarvis.astra63.core.looks.Face] that he has taken on, or nothing.
  */
-internal fun bodyNote(request: String, name: String): String? {
-    val look = when (name) {
+internal fun bodyNote(request: String, name: String, face: String = ""): String? {
+    val taken = faceCalled(face)
+    val look = if (taken != null) "a 3D head made of dots with the face of ${taken.name}, after a statue. You are still $name" else when (name) {
         "Iris" -> "a living 3D eye made of fine coloured fibres"
         "Plato" -> "a 3D stone head made of dots"
         "Brahma" -> "a 3D face made of dots, with a white beard and a gold crown"

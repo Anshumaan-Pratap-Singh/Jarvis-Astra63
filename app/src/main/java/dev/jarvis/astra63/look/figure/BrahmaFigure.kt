@@ -8,6 +8,7 @@ import dev.jarvis.astra63.core.looks.Spot as WornOn
 import dev.jarvis.astra63.core.looks.Wear
 import dev.jarvis.astra63.core.looks.brightness
 import dev.jarvis.astra63.look.figure.Input.Kind
+import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.cos
@@ -34,11 +35,16 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
     private val faceDots: Int
     private val faceMany: Int
     private var shown = 0
+
+    /** His skin under what he can take off. */
+    private val underDots: Int
+    private val underMany: Int
     private val haloDots: Int
     private val dustDots: Int
     private val airDots: Int
     private val eyeDots: Int
     private val facePaint: Paint
+    private val underPaint: Paint
     override val outfit: Outfit
 
     private val figure = Place()
@@ -71,19 +77,16 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         val bytes = files("brahma.dots")
         faceMany = bytes.remaining() / STRIDE
         facePaint = Paint(gl, faceMany)
+        val under = files("brahma-under.dots")
+        underMany = under.remaining() / STRIDE
+        underPaint = Paint(gl, underMany, there = false)
         val moves = List(5) { Input("g$it", if (it < 4) 4 else 2, Kind.Byte, 20 + it * 4, true) }
-        faceDots = gl.layout(
-            listOf(
-                Source(
-                    gl.buffer(bytes), STRIDE,
-                    listOf(
-                        Input("at", 3, Kind.Short, 0), Input("kind", 1, Kind.UByte, 6), Input("shade", 1, Kind.UByte, 11, true), Input("id", 1, Kind.UShort, 16, true),
-                        Input("nor", 3, Kind.Byte, 8, true), Input("col", 3, Kind.UByte, 12, true),
-                    ) + moves,
-                ),
-                facePaint.source(),
-            )
-        )
+        val inputs = listOf(
+            Input("at", 3, Kind.Short, 0), Input("kind", 1, Kind.UByte, 6), Input("shade", 1, Kind.UByte, 11, true), Input("id", 1, Kind.UShort, 16, true),
+            Input("nor", 3, Kind.Byte, 8, true), Input("col", 3, Kind.UByte, 12, true),
+        ) + moves
+        faceDots = gl.layout(listOf(Source(gl.buffer(bytes), STRIDE, inputs), facePaint.source()))
+        underDots = gl.layout(listOf(Source(gl.buffer(under), STRIDE, inputs), underPaint.source()))
         fun loose(many: Int) = FloatArray(many * 3) { scattered(it / 3, STEPS[it % 3]) }
         val haloPaint = Paint(gl, HALO)
         haloDots = gl.layout(listOf(gl.floatSource(loose(HALO).also { for (i in 0 until HALO) it[i * 3 + 1] = turn(i) }, "position" to 3), haloPaint.source()))
@@ -92,7 +95,7 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         airDots = gl.layout(listOf(gl.floatSource(loose(AIR), "position" to 3)))
         val eyePaint = Paint(gl, MOUTH + 2 * EYE, each = 2)
         eyeDots = gl.layout(listOf(gl.floatSource(openings(), "position" to 3), eyePaint.source()))
-        outfit = Outfit(gl, files, BODY, listOf(facePaint, eyePaint, haloPaint, dustPaint))
+        outfit = Outfit(gl, files, BODY, listOf(facePaint, eyePaint, haloPaint, dustPaint, underPaint))
     }
 
     /** Dots spread evenly over the mouth and both eyes. The shaders fit them to the lids and lips. */
@@ -109,21 +112,22 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
     override fun coat(look: Look, ground: Int): Coat {
         val bytes = files("brahma.dots").order(ByteOrder.LITTLE_ENDIAN)
         fun kind(i: Int) = bytes.get(i * STRIDE + 6).toInt()
-        fun colour(i: Int) = List(3) { bytes.get(i * STRIDE + 12 + it).toInt() and 255 }
-        fun bright(i: Int) = colour(i).let { (r, g, b) -> brightness((r shl 16) or (g shl 8) or b) }
+        val skin = files("brahma-under.dots").order(ByteOrder.LITTLE_ENDIAN)
+        fun colour(from: ByteBuffer, i: Int) = List(3) { from.get(i * STRIDE + 12 + it).toInt() and 255 }
+        fun bright(from: ByteBuffer, i: Int) = colour(from, i).let { (r, g, b) -> brightness((r shl 16) or (g shl 8) or b) }
         // How bright the dots of each kind are, so that another colour keeps their light and shade.
         val sums = FloatArray(KINDS)
         val counts = IntArray(KINDS)
         for (i in 0 until faceMany) if (kind(i) < KINDS) {
-            sums[kind(i)] += bright(i)
+            sums[kind(i)] += bright(bytes, i)
             counts[kind(i)]++
         }
 
         val hats = look.wears.filter { it.garment.spot == WornOn.Head }
         val bareheaded = Part.Crown in look.without || hats.isNotEmpty()
-        val under = Under(look.wears, BODY)
+        val under = Under(look.wears.filter { it.garment !== Garment.BALD }, BODY)
         val instead = look.wears.map { it.garment.name }
-        val without = look.without + listOfNotNull(Part.Moustache.takeIf { instead.any { "moustache" in it } }, Part.Beard.takeIf { instead.any { "beard" in it } })
+        val without = look.without + listOfNotNull(Part.Moustache.takeIf { instead.any { "moustache" in it } }, Part.Beard.takeIf { instead.any { "beard" in it } }, Part.Hair.takeIf { hats.any { it.garment === Garment.BALD } })
         val face = Colours.of(look, faceMany, ground) { i, dab ->
             val (x, y, z) = List(3) { bytes.getShort(i * STRIDE + it * 2) / 100f }
             val kind = kind(i)
@@ -135,13 +139,13 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
                 6 -> Part.Brows
                 7 -> Part.Hair
                 // His lips are the only skin that has nearly as much blue as green.
-                else -> if (abs(x) < 2.5f && y > -8.8f && y < -6.5f && colour(i).let { (_, g, b) -> b > 0.8f * g }) Part.Lips else Part.Skin
+                else -> if (abs(x) < 2.5f && y > -8.8f && y < -6.5f && colour(bytes, i).let { (_, g, b) -> b > 0.8f * g }) Part.Lips else Part.Skin
             }
             dab.x = x / size
             dab.y = (y - HIGH) / size
-            dab.shade = if (kind < KINDS) (bright(i) * counts[kind] / sums[kind]).coerceIn(0.5f, 1.5f) else 1f
+            dab.shade = if (kind < KINDS) (bright(bytes, i) * counts[kind] / sums[kind]).coerceIn(0.5f, 1.5f) else 1f
             dab.part = part
-            dab.there = part !in without && !(bareheaded && (kind == 4 || kind == 5) && y > CROWN) && !under.hides(x, y, z)
+            dab.there = part !in without && !(Part.Beard in without && bytes.get(i * STRIDE + 7).toInt() == JAW) && !(bareheaded && (kind == 4 || kind == 5) && y > CROWN) && !under.hides(x, y, z)
         }
         val openings = openings()
         val others = listOf(
@@ -165,13 +169,22 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
                 dab.y = -0.6f - 0.4f * far
                 dab.part = Part.Skin
             },
+            Colours.of(look, underMany, ground, like = face) { i, dab ->
+                val (x, y, z) = List(3) { skin.getShort(i * STRIDE + it * 2) / 100f }
+                dab.x = x / size
+                dab.y = (y - HIGH) / size
+                dab.shade = (bright(skin, i) * counts[1] / sums[1]).coerceIn(0.5f, 1.5f)
+                dab.part = Part.Skin
+                dab.there = !under.hides(x, y, z) && when (skin.get(i * STRIDE + 7).toInt()) {
+                    LIP -> Part.Moustache in without
+                    JAW -> Part.Beard in without
+                    else -> bareheaded
+                }
+            },
         )
-        // The top of his head, and long white hair on it, only show without his crown.
-        val bare = Wear(Garment.BALD, look.dyes[Part.Skin] ?: look.dyes[Part.All] ?: Dye(SKIN))
-        val hair = Wear(Garment.UNDER_CROWN, look.dyes[Part.Hair] ?: look.dyes[Part.All])
-        val top = if (!bareheaded || Garment.BALD in hats.map { it.garment }) emptyList() else if (Part.Hair in without) listOf(bare) else listOf(bare, hair)
-        val hidden = Under(hats, BODY)
-        val worn = look.wears.map { sewn(it, BODY) } + top.map { sewn(it, BODY, hidden) }
+        // Long white hair on the top of his head only shows without his crown.
+        val hair = if (bareheaded && Part.Hair !in without) listOf(sewn(Wear(Garment.UNDER_CROWN, look.dyes[Part.Hair] ?: look.dyes[Part.All]), BODY, Under(hats, BODY))) else emptyList()
+        val worn = look.wears.filter { it.garment !== Garment.BALD }.map { sewn(it, BODY) } + hair
         return Coat(look, ground, listOf(face) + others, worn) { (it - HIGH) / size }
     }
 
@@ -268,6 +281,7 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         gl.depth(test = true, write = true)
         face.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, faceDots, 0, shown)
+        if (!outfit.look.plain || outfit.busy) gl.draw(Gl.Shape.Points, underDots, 0, (underMany * detail).toInt())
         outfit.draw(eye, whole, dials.of("gather", 1)[0], time, detail, dials.of("jaw", 1)[0] * 3.95f, -7.4f, pixel, ratio)
         gl.depth(test = true, write = false)
         air.use(dials, eye, whole)
@@ -309,8 +323,9 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         const val KINDS = 8
         const val CROWN = 0.5f
 
-        /** The colour of his forehead. */
-        const val SKIN = 0xD8A078
+        /** What says of a dot of his skin that it lies under his moustache or his beard. The others are the top of his head. On his face the beard has whitened some, which go with it. */
+        const val LIP = 2
+        const val JAW = 3
 
         val BODY = Body(
             mapOf(

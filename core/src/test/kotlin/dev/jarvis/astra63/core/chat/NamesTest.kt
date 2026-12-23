@@ -16,6 +16,7 @@ class NamesTest {
             assertTrue(name, body in bodyNote("What do you look like?", name)!!)
             assertFalse("a small model would describe itself in every reply", "3D" in systemText("Monday", "", name))
         }
+        assertTrue("the face of Albert Einstein, after a statue. You are still Iris" in bodyNote("What do you look like?", "Iris", "einstein")!!)
         assertNull("without a character there is nothing to see", bodyNote("What do you look like?", "Jarvis"))
         assertNull(bodyNote("How far away is the Moon?", "Plato"))
         assertTrue("*smile*" in bodyNote("Smile and tell me a joke", "Plato")!!)

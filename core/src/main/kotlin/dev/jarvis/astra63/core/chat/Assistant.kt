@@ -375,7 +375,7 @@ class Assistant(
             guarded { likenessAskedFor(request)?.let { formed(it, near = false) } }?.let { return become(it, page) }
         }
 
-        guarded { moved(repeated(request, history.map { it.request }), name()) }?.let { (answer, moves) ->
+        guarded { moved(repeated(request, history.map { it.request }), eye = looks?.eye(name()) ?: (name() == "Iris")) }?.let { (answer, moves) ->
             if (page.being != null && moves.isNotEmpty()) page.form(null)
             // His mouth can't do both at once.
             if (moves.isNotEmpty()) page.move(moves, if (moves.any { it.gesture.moves }) answer.length else 0)
@@ -455,7 +455,7 @@ class Assistant(
         val own = asOwnerSaid(request, foreign)
         val asked = if (couldNotDraw) "$own\n(There is no picture this time, so answer in words.)" else own
         if (wide) readAcross(id, asked, memories, kept, profile, page, foreign)?.let { return it }
-        val message = listOfNotNull(messageText(asked, memories, passages, kept, if (wide) WIDE_TOKENS else REMEMBERED_TOKENS), if (memories.isEmpty() && kept.isEmpty()) unknownNote(request) else null, bodyNote(request, name()), looks?.note(request, name(), page.being)).joinToString("\n")
+        val message = listOfNotNull(messageText(asked, memories, passages, kept, if (wide) WIDE_TOKENS else REMEMBERED_TOKENS), if (memories.isEmpty() && kept.isEmpty()) unknownNote(request) else null, bodyNote(request, name(), looks?.of(name())?.face.orEmpty()), looks?.note(request, name(), page.being)).joinToString("\n")
         val system = systemText(today(), profile, name())
         val prompt = Prompt(id, system, if (wide) recent(history.asHis(system), SHORT_HISTORY) else recent(history.asHis(system)), message)
         within(limits.loadMs) { brain.awaitReady() }

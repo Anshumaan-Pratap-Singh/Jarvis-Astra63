@@ -7,10 +7,10 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 
-/** The colours of some dots as the shaders get them. Another coat comes over them from the top down. */
-internal class Paint(private val gl: Gl, private val many: Int, each: Int = 1, vararg names: String = arrayOf("dye")) {
+/** The colours of some dots as the shaders get them. Another coat comes over them from the top down. Those that are not [there] only come with a coat. */
+internal class Paint(private val gl: Gl, private val many: Int, each: Int = 1, there: Boolean = true) {
     private val step = each * Colours.BYTES
-    private val now: ByteBuffer = ByteBuffer.allocateDirect(many * step).put(Colours.plain(many, each).bytes).apply { flip() }
+    private val now: ByteBuffer = ByteBuffer.allocateDirect(many * step).put(Colours.plain(many, each, there).bytes).apply { flip() }
     private val buffer = gl.buffer(now)
     private var next: Colours? = null
     private var done = 0
@@ -106,6 +106,9 @@ internal class Outfit(private val gl: Gl, files: Files, private val body: Body, 
     /** How much he stands before something light, where the gaps between dots are seen more. */
     val pale get() = dense.at
 
+    /** How much of what is behind him shows through him. */
+    val clearer get() = clear.at
+
     /** How far he is turned round, up to standing on his head. */
     val turned get() = roll.at
 
@@ -118,7 +121,7 @@ internal class Outfit(private val gl: Gl, files: Files, private val body: Body, 
     val dressed get() = slots.any { it.at > 0 }
 
     private fun goals() = listOf(
-        dots to look.dots, bright to look.shine - 1, clear to 1 - look.cover, size to look.size, wide to look.wide, tall to look.tall,
+        dots to look.dots, bright to look.shine - 1, clear to 1 - (if (light) look.cover.coerceAtLeast(SEEN) else look.cover), size to look.size, wide to look.wide, tall to look.tall,
         roll to if (look.flipped) PI.toFloat() else 0f, above to (high - FREE).coerceAtLeast(0f), nose to look.nose - 1, ears to look.ears - 1, dense to if (light) 1f else 0f,
     )
 
@@ -155,7 +158,7 @@ internal class Outfit(private val gl: Gl, files: Files, private val body: Body, 
     /** What the shaders of his own dots have to know. */
     fun tell(dials: Dials) {
         dials.set("brighter", bright.at)
-        dials.set("clearer", clear.at)
+        dials.set("clearer", clearer)
         dials.set("dense", dense.at)
         dials.set("nosed", nose.at)
         dials.set("eared", ears.at)
@@ -225,6 +228,9 @@ internal class Outfit(private val gl: Gl, files: Files, private val body: Body, 
 
         /** So far up he may reach before he has to make room. */
         const val FREE = 1.1f
+
+        /** At least so much of him stays before something light. Of a ghost made of light dots nothing would be left there. */
+        const val SEEN = 0.45f
 
         /** How wide the dots of clothes are, as a share of the way to the next one. They touch each other, so that he can hardly be seen through them. */
         const val WIDTH = 1.3f

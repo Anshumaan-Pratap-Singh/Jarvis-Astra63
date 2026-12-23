@@ -274,6 +274,7 @@ class Face {
       team.share((int)rows.size(), [&](int r) { std::vector<float> row(many + LANES, 0.f); for (int i = 0; i < many; i++) row[i] = rows[r][order[i]]; rows[r] = std::move(row); });
       layout.order = order; if (brahma) for (int& i : layout.order) i = whose[i];
       layout.dyes.assign(brahma ? layout.many : 0, 0);
+      if (brahma) { const Source& colours = layout.sources.back(); for (int n = 0; n < many; n++) memcpy(&layout.dyes[n], &buffers[colours.buffer].data[(size_t)layout.order[n] * colours.stride], 4); }
       if (brahma) { for (auto& lit : layout.lit) lit.assign(many + LANES, 0.f); layout.colour.assign(many + LANES, 0); layout.when.assign(blocks, 0); }
     }
     layout.at.clear(); for (auto& row : rows) layout.at.push_back(row.data());
