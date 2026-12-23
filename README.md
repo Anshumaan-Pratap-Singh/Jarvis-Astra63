@@ -41,7 +41,7 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 ## Privacy
 
 - Chats, memories and speech are processed on the phone. There is no account and no analytics.
-- Jarvis connects to the internet only to download files you ask for (from Hugging Face, GitHub and Kiwix), to search the web if you turned that on (with Tavily, Firecrawl, Wikipedia and Open-Meteo), and to read your Gmail if you signed in.
+- Jarvis connects to the internet only to download files you ask for (from Hugging Face, GitHub and Kiwix), to search the web if you turned that on (with Tavily, Firecrawl, Wikipedia and Open-Meteo), to read your Gmail if you signed in, and to reach your own PC if you connected one. What goes to the PC is encrypted from one end to the other, also when it passes through one of iroh's relays.
 - Your calendar and emails can only be read. Android and Google refuse Jarvis anything else. An email goes from Google to the phone, never to another service, and questions about them are left out of what Jarvis learns about online.
 - A web search sends only the words of the question, after removing emails, long numbers, postcodes, street addresses and "my …" phrases. It cannot recognise a friend's name, so take care what you ask it to search for.
 - Audio is never stored. The microphone closes when you leave the chat, unless you switch on **Being called** in Settings. Then a small model on the phone waits for "Hey Plato", "Hey Iris", "Hey Brahma" or "Hey Jarvis" and understands nothing else.
