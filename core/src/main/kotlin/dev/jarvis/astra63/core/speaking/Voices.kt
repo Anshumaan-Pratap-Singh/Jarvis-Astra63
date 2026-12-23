@@ -31,17 +31,18 @@ enum class Speaker(val manner: String, val id: Int?) {
  *
  * @property pitch How high it sounds next to the voice itself. Lower also sounds larger and older.
  * @property pace How fast it talks next to the speed that the owner chose.
+ * @property hall Whether it echoes a little, as in a temple.
  */
-data class Manner(val speaker: Speaker, val pitch: Float = 1f, val pace: Float = 1f) {
+data class Manner(val speaker: Speaker, val pitch: Float = 1f, val pace: Float = 1f, val hall: Boolean = false) {
     companion object {
         /** A calm woman. */
         val Iris = Manner(Speaker.Iris)
 
-        /** An old teacher: a warm storyteller, lower and in no hurry. */
-        val Plato = Manner(Speaker.Arthur, pitch = 0.88f, pace = 0.9f)
+        /** An old teacher: a warm storyteller, a little lower and in no hurry. Much lower sounded like a machine. */
+        val Plato = Manner(Speaker.Arthur, pitch = 0.95f, pace = 0.93f)
 
-        /** Deep, large and slow. */
-        val Brahma = Manner(Speaker.Marcus, pitch = 0.8f, pace = 0.86f)
+        /** Deep, calm and slow, in a stone hall. */
+        val Brahma = Manner(Speaker.Marcus, pitch = 0.9f, pace = 0.86f, hall = true)
     }
 }
 

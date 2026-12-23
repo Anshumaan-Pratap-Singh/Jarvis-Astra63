@@ -84,6 +84,14 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
         listening -> "Listening while $loading loads"
         else -> "Loading $loading…"
     }
+    val whileReplying = when {
+        !microphone || !canHear -> null
+        overhears && (spoken ?: 0) > 0 -> "Talk or tap to interrupt"
+        speaks && (spoken ?: 0) > 0 -> "Tap me to interrupt"
+        else -> "Not listening while I think"
+    }
+    // His words appear as he says them, so until then he is still thinking as far as anyone can see.
+    val shown = partial.takeUnless { spoken == 0 }.orEmpty()
     val last = entries.lastOrNull()?.takeIf { outcome != null }
 
     return when {
@@ -93,6 +101,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
                 Mood.Ringing, alert.words, button, caption = alert.kinds, more = notice, done = true, rings = ringing.first().dueMs, live = true,
             )
         }
+        interrupting && heard.isNotEmpty() -> Now(Mood.Listening, heard, button, caption = "Listening", live = true)
         busy && request != null -> Now(
             mood = when {
                 partial.isEmpty() && loading != null -> Mood.Loading
@@ -100,9 +109,9 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
                 (spoken ?: 0) > 0 -> Mood.Speaking
                 else -> Mood.Thinking
             },
-            words = partial.ifEmpty { if (loading != null) "Loading $loading…" else if (searching) "Looking it up…" else if (reading != null) "Reading part ${reading.first} of ${reading.second}…" else if (this.slow) "Still thinking…" else "Thinking…" },
-            main = button, caption = request, more = notice, spoken = spoken.takeIf { partial.isNotEmpty() },
-            status = "Not listening while I reply".takeIf { microphone && canHear }, live = true, writing = partial.isNotEmpty(),
+            words = shown.ifEmpty { if (loading != null) "Loading $loading…" else if (searching) "Looking it up…" else if (reading != null) "Reading part ${reading.first} of ${reading.second}…" else if (this.slow) "Still thinking…" else "Thinking…" },
+            main = button, caption = request, more = notice, spoken = spoken.takeIf { shown.isNotEmpty() },
+            status = whileReplying, live = true, writing = shown.isNotEmpty(),
         )
         heard.isNotEmpty() -> Now(Mood.Listening, heard, button, caption = "Listening", live = true)
         chosen == null && visible -> Now(
@@ -121,7 +130,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
             },
             words = last.reply, main = button, caption = last.request, entry = last,
             more = listOfNotNull(notice, failed?.message.takeIf { it != last.reply }, cpu).joinToString("\n\n").ifEmpty { null },
-            status = if (busy) "Not listening while I reply".takeIf { microphone && canHear } else status,
+            status = if (busy) whileReplying else status,
             step = Step.TryAgain.takeIf { failed != null && !busy },
             spoken = spoken.takeIf { busy },
             done = outcome is Outcome.Succeeded && (fresh || busy), rings = rings,

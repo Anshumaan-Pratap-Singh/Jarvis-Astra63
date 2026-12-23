@@ -71,6 +71,14 @@ class Mesh internal constructor(
     internal fun moved(points: FloatArray) = Mesh(part, points, from, to, mix, light, alpha)
 }
 
+/**
+ * A small image, worked out point by point, that fills a place. [colours] has its rows from the top, as 0xAARRGGBB, and
+ * is the same array as long as nothing in it changes.
+ */
+class Raster(override val part: Int, val left: Float, val top: Float, val width: Float, val height: Float, val columns: Int, val rows: Int, val colours: IntArray) : Mark {
+    override val ink get() = Ink.Blue
+}
+
 /** Words centred on [y]. [align] is -1 when [x] is their left edge, 0 for their middle and 1 for their right edge. */
 class Words(
     override val part: Int, override val ink: Ink, val x: Float, val y: Float, val text: String, val size: Float,

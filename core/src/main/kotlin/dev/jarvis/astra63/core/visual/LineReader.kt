@@ -12,7 +12,7 @@ internal enum class Command(names: String) {
     Steps("steps process flow sequence flowchart stages"), Cycle("cycle lifecycle"), Link("link links connect edge"),
     Timeline("timeline history events"), Compare("compare comparison table versus vs"), Row("row rows"),
     Readout("readout show value display measure readouts"),
-    Space("space 3d camera"), Flat("flat 2d"), Solid("cube"), Surface("surface");
+    Space("space 3d camera"), Flat("flat 2d"), Solid("cube"), Surface("surface"), Sculpture("sculpture"), Fractal("fractal");
 
     val names = names.split(' ')
 }
@@ -70,6 +70,7 @@ private val FILLERS = setOf(
     "wide", "high", "tall", "long", "side", "sides", "teeth", "corners", "points", "start", "end", "between", "on", "is",
 )
 private val BULLET = Regex("^\\s*(?:>\\s*)*(?:[-*•‣▪–]\\s+|\\(?\\d{1,2}[.)]\\s+)?")
+private val CALLED = Regex("\\W*(?:(?:the|a|an|solid|3d|red|blue|green|yellow|orange|purple)\\s+)*(cone|cylinder|tube|can|pyramid|torus|doughnut|donut|cube|box|cuboid|ball|sphere)\\W*", RegexOption.IGNORE_CASE)
 private val BOLD_START = Regex("^(\\*\\*|__)(.+?)\\1")
 
 /** Takes off what models put round a line: bullets, numbers, Markdown and a last full stop. */
@@ -190,6 +191,8 @@ internal class LineReader(private val line: String, private val known: Set<Strin
             Command.Solid -> listOf(solid(SOLIDS.getValue(found.word), loops) ?: throw Puzzled(SOLIDS.getValue(found.word).help))
             Command.Surface -> listOf(surface(loops))
             Command.Curve -> listOf(curve(loops))
+            Command.Sculpture -> listOf(sculpture())
+            Command.Fractal -> listOf(FractalItem(FractalKind.of(text) ?: throw Puzzled("fractal needs a name such as mandelbrot, julia or koch snowflake")))
             Command.Repeat -> repeated(found.rest, loops)
             Command.Plot, Command.Shade -> if (tokens.firstOrNull()?.word("z") == true && tokens.getOrNull(1)?.sign("=") == true) listOf(surface(loops)) else plots(found.command == Command.Shade, loops)
             Command.Bars -> listOf(chart(Chart.Bars))
@@ -645,10 +648,40 @@ internal class LineReader(private val line: String, private val known: Set<Strin
             val least = when (kind) { Solid.Cylinder, Solid.Cone, Solid.Pyramid -> 4; else -> kind.least }
             val usable = if (kind == Solid.Rod || kind == Solid.Arrow || kind == Solid.Patch) given.take(given.size / 3 * 3) else given
             if (usable.size < least || kind == Solid.Note && style.look().label == null) continue
-            return SolidItem(kind, usable, style.look(), loops)
+            return named(SolidItem(kind, usable, style.look(), loops))
         } catch (e: Puzzled) { trouble = trouble ?: e }
         if (trouble != null) throw trouble
         return null
+    }
+
+    /**
+     * Small models like to draw a ball and write "Cone" on it. A ball or a block that is called something else becomes
+     * that, as large and in the same place.
+     */
+    private fun named(item: SolidItem): SolidItem {
+        if (item.solid != Solid.Ball && item.solid != Solid.Block) return item
+        val name = item.look.label?.plain?.let(CALLED::matchEntire)?.groupValues?.get(1)?.lowercase() ?: return item
+        val (x, y, z) = item.of
+        val ball = item.solid == Solid.Ball
+        val r = item.of.getOrElse(3) { Constant(1.0) }
+        fun times(a: Node, by: Double) = Call("*", listOf(a, Constant(by)))
+        val half = if (ball) r else times(r, 0.5)
+        val high = if (ball) times(r, 2.0) else item.of.getOrElse(5) { r }
+        val foot = Call("+", listOf(z, times(high, -0.5)))
+        val (kind, of) = when (name) {
+            "cone" -> Solid.Cone to listOf(x, y, foot, half, high)
+            "cylinder", "tube", "can" -> Solid.Cylinder to listOf(x, y, z, half, high)
+            "pyramid" -> Solid.Pyramid to listOf(x, y, foot, times(half, 1.6), high)
+            "torus", "doughnut", "donut" -> Solid.Torus to listOf(x, y, z, times(half, 0.7), times(half, 0.3))
+            "cube", "box", "cuboid" -> if (ball) Solid.Block to listOf(x, y, z, times(r, 1.6), times(r, 1.6), times(r, 1.6)) else return item
+            else -> if (ball) return item else Solid.Ball to listOf(x, y, z, half)
+        }
+        return SolidItem(kind, of, item.look, item.loops)
+    }
+
+    private fun sculpture(): SculptureItem {
+        val found = dev.jarvis.astra63.core.visual.Sculpture.of(text) ?: throw Puzzled("sculpture needs a name such as klein bottle, trefoil knot or menger sponge")
+        return SculptureItem(found, Look(ink = tokens.firstNotNullOfOrNull { token -> COLOURS[token.text.lowercase()].takeIf { token.kind == Kind.Word } }))
     }
 
     private fun surface(loops: List<Loop>): SurfaceItem {

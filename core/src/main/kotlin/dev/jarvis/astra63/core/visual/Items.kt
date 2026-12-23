@@ -72,6 +72,10 @@ internal class SolidItem(val solid: Solid, val of: List<Node>, val look: Look, v
 /** z over a square of ground. */
 internal class SurfaceItem(val z: Node, val x: Pair<Node, Node>?, val y: Pair<Node, Node>?, val look: Look, val loops: List<Loop>, val written: String) : Item
 
+/** A well-known shape, solid or flat, that has a name instead of numbers. */
+internal class SculptureItem(val sculpture: Sculpture, val look: Look) : Item
+internal class FractalItem(val kind: FractalKind) : Item
+
 internal enum class Shape(val least: Int, val most: Int, val help: String) {
     Circle(2, 3, "circle needs x, y and a radius, such as circle 0, 0, 2 blue \"Sun\""),
     Ring(2, 3, "ring needs x, y and a radius, such as ring 0, 0, 5"),

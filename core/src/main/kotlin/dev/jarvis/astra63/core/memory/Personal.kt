@@ -74,6 +74,8 @@ private val turns = mapOf(
 ).mapValues { pattern(it.value) }
 
 private val bullet = Regex("^\\s*(?:[-*•–]|\\d+[.)])\\s*")
+/** Notes to himself, such as "My way: ...", are no facts about him. */
+private val noted = pattern("^(?:my|our) [\\p{L} ]{1,20}:")
 private val mine = pattern("^(?:I|I'm|I've|I'd|My|We|We're|We've|Our)\\b")
 
 /** The lines of the model's [answer] that the owner really [said]. */
@@ -85,7 +87,7 @@ internal fun personalFacts(answer: String, said: String): List<String> {
     return answer.lines().mapNotNull { line ->
         val fact = evenCase(tidy(line.replace(bullet, ""))).trim(' ', '"', '“', '”', '.')
         val words = terms(spelledOut(fact))
-        if (!mine.containsMatchIn(fact) || fact.length > MOST_LETTERS || fact.endsWith("?") || holdsSecret(fact) || passing.containsMatchIn(fact)) return@mapNotNull null
+        if (!mine.containsMatchIn(fact) || noted.containsMatchIn(fact) || fact.length > MOST_LETTERS || fact.endsWith("?") || holdsSecret(fact) || passing.containsMatchIn(fact)) return@mapNotNull null
         if (words.isEmpty() || !heard.containsAll(words)) return@mapNotNull null
         val source = parts.maxByOrNull { part -> terms(part).toSet().let { own -> words.count { it in own } } }.orEmpty()
         if (reported.containsMatchIn(source)) return@mapNotNull null

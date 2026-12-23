@@ -7,7 +7,7 @@ import java.nio.ByteBuffer
 internal class AndroidGl : Gl {
     private val depthOnly = intArrayOf(GL_DEPTH)
 
-    override fun program(vertex: String, fragment: String, inputs: List<String>): Int {
+    override fun program(name: String, vertex: String, fragment: String, inputs: List<String>): Int {
         val program = glCreateProgram()
         for ((kind, source) in listOf(GL_VERTEX_SHADER to vertex, GL_FRAGMENT_SHADER to fragment)) {
             val shader = glCreateShader(kind)

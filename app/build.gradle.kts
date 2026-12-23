@@ -19,17 +19,22 @@ android {
         applicationId = if (sideBySide) "dev.jarvis.astra63.compare" else "dev.jarvis.astra63"
         minSdk = 29
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.4.6-preview4"
+        versionCode = 20
+        versionName = "0.4.6-preview5"
         buildConfigField("String", "LITERT_LM_VERSION", "\"$liteRtLmVersion\"")
         buildConfigField("String", "APP_LABEL", "\"$appLabel\"")
         manifestPlaceholders["appLabel"] = appLabel
+        externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
         ndk {
             abiFilters += "arm64-v8a"
             // For CI only: an emulator cannot run the arm64 runtime well enough to test a conversation.
             if (providers.gradleProperty("emulatorAbi").isPresent) abiFilters += "x86_64"
         }
     }
+
+    // Draws the characters on the processor, so that the language model has the graphics chip to itself.
+    ndkVersion = "27.2.12479018"
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
 
     buildFeatures {
         compose = true

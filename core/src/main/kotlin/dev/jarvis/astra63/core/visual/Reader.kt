@@ -295,6 +295,8 @@ private class StreamReader : PictureReader {
             is AxesItem -> "axes"
             is SpaceItem -> "space"
             is FlatItem -> "flat"
+            is SculptureItem -> "sculpture"
+            is FractalItem -> "fractal"
             is ChartItem -> "chart ${item.chart}"
             is StepsItem, is TimelineItem, is CompareItem -> item.javaClass.simpleName
             is LinkItem -> "link $label ${item.to.text.plain.lowercase()}"

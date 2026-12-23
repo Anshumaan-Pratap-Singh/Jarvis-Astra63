@@ -90,6 +90,9 @@ internal class Camera(turn: Double, tilt: Double, private val middle: Spot3, val
         return Spot3(x, of.z * ci + y * si, of.z * si - y * ci)
     }
 
+    /** Whether something that faces this way shows the owner its back. */
+    fun away(x: Double, y: Double, z: Double) = z * si - (x * st + y * ct) * ci < 0
+
     fun place(of: Spot3): Seen {
         val at = seen(of - middle)
         val near = far / max(far - at.z, far * 0.15)
@@ -201,6 +204,25 @@ internal class Pile(private val camera: Camera, private val sheet: Sheet) {
         light[3 * t] = a.light[i]; light[3 * t + 1] = b.light[j]; light[3 * t + 2] = c.light[k]
         for (corner in 3 * t until 3 * t + 3) { from[corner] = ink.ordinal.toByte(); to[corner] = ink.ordinal.toByte(); mix[corner] = 0f }
         put((a.near[i] + b.near[j] + c.near[k]) / 3 + lift, t)
+    }
+
+    /** Many triangles that share corners. [inks], [others] and [mix] have the colours of each corner. A [closed] thing hides its own back. */
+    fun shell(part: Int, alpha: Float, at: Row, inks: ByteArray, others: ByteArray, mixed: FloatArray, joined: IntArray, closed: Boolean) {
+        for (k in joined.indices step 3) {
+            val a = joined[k]; val b = joined[k + 1]; val c = joined[k + 2]
+            if (full) return
+            if (closed && (at.x[b] - at.x[a]) * (at.y[c] - at.y[a]) - (at.y[b] - at.y[a]) * (at.x[c] - at.x[a]) >= 0) continue
+            val near = (at.near[a] + at.near[b] + at.near[c]) / 3
+            if (!near.isFinite()) continue
+            val t = next(part, alpha)
+            for (i in 0..2) {
+                val from_ = joined[k + i]
+                corners[6 * t + 2 * i] = at.x[from_]; corners[6 * t + 2 * i + 1] = at.y[from_]
+                light[3 * t + i] = at.light[from_]; mix[3 * t + i] = mixed[from_]
+                from[3 * t + i] = inks[from_]; to[3 * t + i] = others[from_]
+            }
+            put(near, t)
+        }
     }
 
     /** Whether the corners go round against the clock on the screen, so that the owner sees the front. */
@@ -381,6 +403,24 @@ internal class Builder(private val pile: Pile, private val camera: Camera, priva
             }
             i = end
         }
+    }
+
+    /** A thing with a form of its own. [inks] run over its tones, from 0 to 1. */
+    fun shell(shell: Shell, inks: List<Ink>) {
+        val many = shell.tones.size
+        val row = Pile.Row(many)
+        val from = ByteArray(many); val to = ByteArray(many); val mix = FloatArray(many)
+        for (i in 0 until many) {
+            camera.place(shell.points[3 * i].toDouble(), shell.points[3 * i + 1].toDouble(), shell.points[3 * i + 2].toDouble(), i, row.x, row.y, row.near)
+            val x = shell.ways[3 * i].toDouble(); val y = shell.ways[3 * i + 1].toDouble(); val z = shell.ways[3 * i + 2].toDouble()
+            // The owner sees both sides of a sheet equally well.
+            val side = if (!shell.closed && camera.away(x, y, z)) -1 else 1
+            row.light[i] = camera.light(x * side, y * side, z * side) * 0.9f + 0.03f
+            val share = shell.tones[i].coerceIn(0f, 1f) * (inks.size - 1)
+            val step = min(share.toInt(), max(0, inks.size - 2))
+            from[i] = inks[step].ordinal.toByte(); to[i] = inks[min(step + 1, inks.size - 1)].ordinal.toByte(); mix[i] = share - step
+        }
+        pile.shell(part, alpha, row, from, to, mix, shell.corners, shell.closed)
     }
 
     /** z over a square of ground, with a colour for its height. */

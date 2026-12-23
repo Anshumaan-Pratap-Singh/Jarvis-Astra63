@@ -50,7 +50,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Paint
@@ -97,6 +96,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.launch
 
 /** Where things are on the page, in pixels. */
@@ -257,6 +257,9 @@ internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, model: String
         appear.animateTo(1f, tween(240, easing = Look.easeOut))
     }
     Follow(now, page, layout, wordsTop)
+    val said = now.spoken?.let { wholeWord(now.words, it) } ?: Int.MAX_VALUE
+    val words = remember(now.caption) { Newest() }
+    LaunchedEffect(words, said) { words.reach(said) }
 
     val style = sizeFor(now, with(density) { width.roundToPx() })
     // A change of size is a new layout, so the words shrink into it instead of jumping.
@@ -291,15 +294,16 @@ internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, model: String
                                 scaleY = scale
                                 alpha = 1 - 0.55f * left
                             }.drawWithContent {
-                                // Words that Jarvis hasn't said yet are fainter, but still easy to read ahead.
+                                // Each word appears as he says it. The rest keeps its place, so that nothing jumps.
                                 val text = layout
-                                val said = now.spoken?.let { wholeWord(now.words, it) } ?: Int.MAX_VALUE
                                 val end = text?.layoutInput?.text?.length ?: 0
                                 if (text == null || said >= end) return@drawWithContent drawContent()
-                                val rest = text.getPathForRange(said, end)
-                                clipPath(rest, ClipOp.Difference) { this@drawWithContent.drawContent() }
-                                drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { alpha = 0.62f })
-                                clipPath(rest) { this@drawWithContent.drawContent() }
+                                val said = min(said, words.end)
+                                val newest = words.before.coerceIn(0, said)
+                                if (newest > 0) clipPath(text.getPathForRange(0, newest)) { this@drawWithContent.drawContent() }
+                                if (said == newest) return@drawWithContent
+                                drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { alpha = words.shown.value })
+                                clipPath(text.getPathForRange(newest, said)) { this@drawWithContent.drawContent() }
                                 drawContext.canvas.restore()
                             },
                         )
@@ -316,6 +320,25 @@ internal fun NowWords(now: Now, page: PageState, calls: ChatCalls, model: String
             }
             if (now.entry != null && now.spoken == null) Origin(now.entry, Modifier.padding(top = 14.dp), chosen = model)
         }
+    }
+}
+
+/** The words that he has only just said, which fade in. */
+private class Newest {
+    /** Where they begin. */
+    var before by mutableIntStateOf(0)
+        private set
+
+    /** Where they end. */
+    var end by mutableIntStateOf(0)
+        private set
+    val shown = Animatable(0f)
+
+    suspend fun reach(said: Int) {
+        shown.snapTo(0f)
+        before = end
+        end = said
+        shown.animateTo(1f, tween(110))
     }
 }
 

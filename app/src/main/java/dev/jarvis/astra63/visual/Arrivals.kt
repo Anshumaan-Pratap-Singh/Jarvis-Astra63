@@ -4,6 +4,7 @@ import dev.jarvis.astra63.core.visual.Disc
 import dev.jarvis.astra63.core.visual.Fill
 import dev.jarvis.astra63.core.visual.Mark
 import dev.jarvis.astra63.core.visual.Mesh
+import dev.jarvis.astra63.core.visual.Raster
 import dev.jarvis.astra63.core.visual.Stroke
 import dev.jarvis.astra63.core.visual.Words
 import kotlin.math.abs
@@ -77,7 +78,7 @@ internal class Arrivals(shown: Collection<Int> = emptyList()) {
         return when (mark) {
             is Stroke -> passed / strokeMs(mark)
             is Words -> (passed - arrival.leadMs * FOLLOW) / FADE_MS
-            is Fill, is Disc, is Mesh -> (passed - arrival.leadMs * FOLLOW / 2) / FADE_MS
+            is Fill, is Disc, is Mesh, is Raster -> (passed - arrival.leadMs * FOLLOW / 2) / FADE_MS
         }.coerceIn(0f, 1f)
     }
 
@@ -166,6 +167,7 @@ internal class Glide {
         is Fill -> mark.points
         // The triangles of a surface change their order all the time, so there is nothing to follow.
         is Mesh -> NOWHERE
+        is Raster -> NOWHERE
         is Disc -> floatArrayOf(mark.x, mark.y, mark.radius)
         is Words -> floatArrayOf(mark.x, mark.y)
     }
@@ -173,7 +175,7 @@ internal class Glide {
     private fun moved(mark: Mark, shift: FloatArray, share: Float): Mark {
         val at = places(mark).let { places -> FloatArray(places.size) { places[it] + shift[it] * share } }
         return when (mark) {
-            is Mesh -> mark
+            is Mesh, is Raster -> mark
             is Stroke -> Stroke(mark.part, mark.ink, at, mark.width)
             is Fill -> Fill(mark.part, mark.ink, at)
             is Disc -> Disc(mark.part, mark.ink, at[0], at[1], at[2])

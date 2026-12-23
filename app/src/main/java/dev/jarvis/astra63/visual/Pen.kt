@@ -1,13 +1,17 @@
 package dev.jarvis.astra63.visual
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.CornerPathEffect
 import android.graphics.DashPathEffect
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.os.Build
 import android.util.SparseArray
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
@@ -38,6 +42,7 @@ import dev.jarvis.astra63.core.visual.Fill
 import dev.jarvis.astra63.core.visual.Ink
 import dev.jarvis.astra63.core.visual.Mark
 import dev.jarvis.astra63.core.visual.Mesh
+import dev.jarvis.astra63.core.visual.Raster
 import dev.jarvis.astra63.core.visual.Stroke
 import dev.jarvis.astra63.core.visual.Words
 import dev.jarvis.astra63.core.visual.lit
@@ -133,6 +138,7 @@ internal class Pen(
                         is Fill -> fill(canvas, mark, shift, glideShare, EaseOut.transform(drawn))
                         is Disc -> disc(canvas, mark, shift, glideShare, EaseOut.transform(drawn), if (i == held) grip else 0f, mark.handle && liesAmongDots(marks))
                         is Mesh -> mesh(canvas, mark, EaseOut.transform(drawn))
+                        is Raster -> raster(canvas, mark, EaseOut.transform(drawn))
                         is Words -> words(mark, shift, glideShare, EaseOut.transform(drawn), halo = !liesOnShape(marks, i, mark))
                     }
                 }
@@ -252,7 +258,50 @@ internal class Pen(
         paint.shader = null
     }
 
+    /** A surface whose places and colours are ready for the screen. */
+    private class Baked {
+        var of: Mesh? = null
+        var places = FloatArray(0)
+        var colours = IntArray(0)
+    }
+
+    private var ready = ArrayList<Baked>()
+    private var next = ArrayList<Baked>()
+
+    /** Works out the colours of every surface in [marks], on any one thread, while the main thread draws the ones before. */
+    fun prepare(marks: List<Mark>) {
+        var i = 0
+        for (mark in marks) {
+            if (mark !is Mesh) continue
+            if (i == next.size) next += Baked()
+            val baked = next[i++]
+            // The screen takes as many as the array holds, or at least that many.
+            if (baked.places.size < mark.points.size) baked.places = FloatArray(mark.points.size + mark.points.size / 4)
+            if (baked.colours.size < mark.corners) baked.colours = IntArray(mark.corners + mark.corners / 4)
+            for (k in mark.points.indices) baked.places[k] = mark.points[k] * dp
+            mark.colours(inks, baked.colours)
+            baked.of = mark
+        }
+        while (i < next.size) next[i++].of = null
+    }
+
+    /** From now on [marks] are drawn. Call on the main thread, and not while [prepare] works. */
+    fun turnPage(marks: List<Mark>) {
+        val first = marks.firstOrNull { it is Mesh } ?: return
+        if (next.none { it.of === first }) return
+        val old = ready
+        ready = next
+        next = old
+    }
+
     private fun mesh(canvas: Canvas, mark: Mesh, drawn: Float) {
+        val baked = if (drawn == 1f) ready.firstOrNull { it.of === mark } else null
+        if (baked != null) {
+            paint.color = -0x1000000
+            paint.style = Paint.Style.FILL
+            canvas.drawVertices(Canvas.VertexMode.TRIANGLES, mark.points.size, baked.places, 0, null, 0, baked.colours, 0, null, 0, 0, paint)
+            return
+        }
         val size = mark.points.size
         if (places.size < size) places = FloatArray(size * 2)
         for (i in 0 until size) places[i] = mark.points[i] * dp
@@ -261,6 +310,33 @@ internal class Pen(
         paint.color = -0x1000000
         paint.style = Paint.Style.FILL
         canvas.drawVertices(Canvas.VertexMode.TRIANGLES, size, places, 0, null, 0, shades, 0, null, 0, 0, paint)
+    }
+
+    /** The image that was drawn last, because most frames show the same one again. */
+    private var image: Bitmap? = null
+    private var imageOf: IntArray? = null
+    private var imageShader: BitmapShader? = null
+    private val onto = Matrix()
+
+    private fun raster(canvas: Canvas, mark: Raster, drawn: Float) {
+        if (mark.columns <= 0 || mark.rows <= 0 || !mark.width.isFinite() || !mark.height.isFinite()) return
+        if (imageOf !== mark.colours) {
+            // A new one each time, because the screen may still be reading the last.
+            val made = Bitmap.createBitmap(mark.colours, mark.columns, mark.rows, Bitmap.Config.ARGB_8888)
+            image = made
+            imageShader = BitmapShader(made, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { if (Build.VERSION.SDK_INT >= 33) it.filterMode = BitmapShader.FILTER_MODE_LINEAR }
+            imageOf = mark.colours
+        }
+        onto.setScale(mark.width * dp / mark.columns, mark.height * dp / mark.rows)
+        onto.postTranslate(mark.left * dp, mark.top * dp)
+        paint.color = -0x1000000
+        paint.alpha = (255 * drawn).toInt()
+        paint.style = Paint.Style.FILL
+        paint.isFilterBitmap = true
+        paint.shader = imageShader?.also { it.setLocalMatrix(onto) }
+        val round = 14 * dp
+        canvas.drawRoundRect(mark.left * dp, mark.top * dp, (mark.left + mark.width) * dp, (mark.top + mark.height) * dp, round, round, paint)
+        paint.shader = null
     }
 
     /**
@@ -272,7 +348,7 @@ internal class Pen(
         val bits = ArrayList<Bit>()
         for (mark in marks) when (mark) {
             is Mesh -> {
-                if (shades.size < mark.corners) shades = IntArray(mark.corners * 2)
+                val shades = IntArray(mark.corners)
                 mark.colours(inks, shades)
                 val p = mark.points
                 for (t in 0 until mark.corners / 3) {
@@ -303,6 +379,14 @@ internal class Pen(
                 if (mark.ink != Ink.Ground) for (i in 0..p.size - 4 step 2) {
                     val long = hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1])
                     if (long > 0 && long.isFinite()) bits += Bit(long * wide) { u, _ -> Triple(p[i] + (p[i + 2] - p[i]) * u, p[i + 1] + (p[i + 3] - p[i + 1]) * u, colour) }
+                }
+            }
+            is Raster -> {
+                val cells = 24
+                val area = mark.width * mark.height / (cells * cells)
+                if (area > 0 && area.isFinite()) for (row in 0 until cells) for (column in 0 until cells) {
+                    val colour = mark.colours[(row * 2 + 1) * mark.rows / (2 * cells) * mark.columns + (column * 2 + 1) * mark.columns / (2 * cells)]
+                    if (colour ushr 24 > 60) bits += Bit(area) { u, v -> Triple(mark.left + (column + u) * mark.width / cells, mark.top + (row + v) * mark.height / cells, colour) }
                 }
             }
             is Words -> {}

@@ -18,7 +18,7 @@ fun exactPicture(request: String): String? {
 }
 
 private fun read(asked: String): String? =
-    sampleChart(asked) ?: space(asked) ?: curves(asked) ?: chance(asked) ?: scatter(asked) ?: years(asked) ?: arrows(asked) ?: chart(asked) ?: shapes(asked)
+    namedShape(asked) ?: sampleChart(asked) ?: space(asked) ?: curves(asked) ?: chance(asked) ?: scatter(asked) ?: years(asked) ?: arrows(asked) ?: chart(asked) ?: shapes(asked)
 
 /** "Draw sine x again and remember to keep it short" asks for one picture. The rest is about how, so it can't be drawn. */
 private val remark = pattern(

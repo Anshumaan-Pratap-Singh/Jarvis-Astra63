@@ -75,6 +75,9 @@ internal fun svg(picture: Picture, dark: Boolean, width: Float = 393f, seconds: 
                 out.append("</radialGradient><circle cx=\"${n(mark.x)}\" cy=\"${n(mark.y)}\" r=\"${n(mark.radius)}\" fill=\"url(#$id)\" fill-opacity=\"${n(mark.alpha)}\"/>\n")
             } else out.append("<circle cx=\"${n(mark.x)}\" cy=\"${n(mark.y)}\" r=\"${n(mark.radius)}\" $paint/>\n")
         }
+        is Raster -> { val image = java.awt.image.BufferedImage(mark.columns, mark.rows, java.awt.image.BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, mark.columns, mark.rows, mark.colours, 0, mark.columns) }
+            val bytes = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(image, "png", it) }.toByteArray()
+            out.append("<image x=\"${n(mark.left)}\" y=\"${n(mark.top)}\" width=\"${n(mark.width)}\" height=\"${n(mark.height)}\" href=\"data:image/png;base64,${java.util.Base64.getEncoder().encodeToString(bytes)}\"/>\n") }
         is Words -> words(mark.x, mark.y, mark.text, mark.size, mark.ink, mark.align, mark.bold, mark.alpha)
     }
     return out.append("</g>\n</svg>\n").toString()

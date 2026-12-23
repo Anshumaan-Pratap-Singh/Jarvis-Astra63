@@ -18,7 +18,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.compose.ui.graphics.Color
 import dev.jarvis.astra63.core.speaking.Feeling
-import dev.jarvis.astra63.look.figure.AndroidGl
+import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.look.figure.House
 import dev.jarvis.astra63.look.figure.Screen
 import dev.jarvis.astra63.look.figure.Theatre
@@ -27,6 +27,7 @@ import dev.jarvis.astra63.look.figure.Work
 import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -38,8 +39,9 @@ internal enum class Mood(val pose: String, val look: Feeling = Feeling.Calm) {
 }
 
 /**
- * Iris, Plato and Brahma, drawn straight by the graphics chip on a thread of their own. They have a layer of the screen
- * to themselves, below everything else, so the rest of the app isn't painted again while they move and never waits for them.
+ * Iris, Plato and Brahma, drawn by the processor on threads of their own, so that the graphics chip is the language
+ * model's alone. They have a layer of the screen to themselves, below everything else, so the rest of the app isn't
+ * painted again while they move and never waits for them.
  *
  * Call everything on the main thread.
  */
@@ -48,8 +50,8 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     private val main = Handler(Looper.getMainLooper())
     private val wishes = Wishes()
 
-    // Up to 0.4.6-preview3 a web page drew them, which says nothing about what the phone can draw now.
-    private val shares = context.getSharedPreferences("figures", Context.MODE_PRIVATE)
+    // Up to 0.4.6-preview4 the graphics chip drew them, which says nothing about what the processor can draw.
+    private val shares = context.getSharedPreferences("figures_apart", Context.MODE_PRIVATE)
     private val density = context.resources.displayMetrics.density
     private var sharp = Work.SHARP
     private var picture: Picture? = null
@@ -69,6 +71,11 @@ internal class FaceStage(private val context: Context, private val loudness: () 
 
     /** With his eyes half shut he shows that he can't hear anything. */
     fun mood(mood: Mood) = ask { wishes.mood = if (mood == Mood.Muted) Feeling.entries.size else mood.look.ordinal }
+
+    /** Moves his face as he was asked to. */
+    fun perform(moves: List<Move>) {
+        stage?.act { it.perform(moves) }
+    }
 
     /** Where there is room for him, in dp: his middle, how far he may reach from it, and where he fades out. */
     fun area(middle: Float, reach: Float, floor: Float) = ask { wishes.area = floatArrayOf(middle, reach, floor) }
@@ -236,12 +243,13 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         private fun start(size: Size) {
             this.size = size
             if (!size.surface.isValid) return
-            val screen = screen ?: Screen().also { screen = it }
+            val screen = screen ?: Screen.make().also { screen = it }
             screen.open(size.surface)
-            val theatre = theatre ?: Theatre(AndroidGl(), ::read, wishes, this).also { theatre = it }
+            val theatre = theatre ?: Theatre(screen.gl, ::read, wishes, this).also { theatre = it }
             theatre.size(size.pixelsWide, size.pixelsHigh, size.wide, size.high)
             theatre.wake(now())
             shows = true
+            Pace.start(size.pixelsWide, size.pixelsHigh, screen.gl.apart)
             Log.i("Face", "${size.pixelsWide} by ${size.pixelsHigh} points")
             next()
         }
@@ -269,10 +277,13 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             // A fast screen asks two or four times for each frame of his.
             if (ms - drawn >= theatre.gap(ms, cost) - EARLY_MS) trying {
                 val began = now()
+                val gap = theatre.gap(ms, cost)
                 theatre.frame(ms, cost)
-                drawn = ms
                 present()
-                cost += (now() - began - cost) * 0.1
+                val took = now() - began
+                cost += (took - cost) * 0.1
+                Pace.add(took, ms - drawn - gap)
+                drawn = ms
             }
             if (!theatre.rests(ms)) next()
         }
@@ -337,4 +348,34 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         const val MOST_FALLS = 5
         fun now() = System.nanoTime() / 1e6
     }
+}
+
+/** How well he keeps up, in numbers only, for the speed report in settings. */
+internal object Pace {
+    private var size = ""
+    private var frames = 0
+    private var late = 0
+    private var work = 0.0
+    private var longest = 0.0
+
+    @Synchronized fun start(wide: Int, high: Int, apart: Boolean) {
+        size = "$wide by $high points, on the ${if (apart) "processor" else "graphics chip"}"
+        frames = 0
+        late = 0
+        work = 0.0
+        longest = 0.0
+    }
+
+    /** One frame [took] so many ms to draw and came [after] its time. */
+    @Synchronized fun add(took: Double, after: Double) {
+        // He rests between moves, and that is no delay.
+        if (after > 1_000) return
+        frames++
+        if (after > 12) late++
+        work += took
+        if (took > longest) longest = took
+    }
+
+    @Synchronized fun describe(): String? = if (frames < 60) null else
+        String.format(Locale.UK, "Character: %.1f ms a frame, %.0f ms at most, %.1f%% late. %s.", work / frames, longest, 100.0 * late / frames, size)
 }

@@ -73,7 +73,7 @@ private class Relief(private val sheet: Sheet, private val midX: Float, private 
                 val seen = at(mark.x, mark.y, floor(Rect(left + 1, mark.y - mark.size / 3, left + wide - 1, mark.y + mark.size / 3)) + 1)
                 sheet.add(Words(mark.part, mark.ink, seen.x, seen.y, mark.text, mark.size, mark.align, mark.bold, mark.alpha))
             }
-            is Mesh -> sheet.add(mark)
+            is Mesh, is Raster -> sheet.add(mark)
         }
     }
 

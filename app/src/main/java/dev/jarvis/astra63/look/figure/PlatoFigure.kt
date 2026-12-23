@@ -128,31 +128,33 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
         dials.set("t", now)
         dials.set("level", feel.level)
         dials.set("w", feel.hear, feel.think, feel.search, feel.speak)
-        val shut = blink.go(dt, now)
+        val act = feel.acting
+        val shut = max(blink.go(dt, now) * (1 - act.wide), act.shut)
+        dials.set("wink", act.wink)
         val say = feel.mouth
         val held = feel.poke[2]
         val (idle, hear, think, search, speak) = feel.does
-        dials.set("jaw", jaw.go(speak * say[0] * 0.92f + hear * 0.03f, dt))
+        dials.set("jaw", jaw.go(max(speak * say[0] * 0.92f + hear * 0.03f, act.jaw * 0.85f), dt))
         dials.set("wide", wide.go(speak * say[1], dt))
-        dials.set("pout", pout.go(speak * say[2] + think * 0.18f, dt))
+        dials.set("pout", pout.go(max(speak * say[2] + think * 0.18f, act.pout), dt))
         dials.set("press", press.go(speak * say[3], dt))
         dials.set("bite", bite.go(speak * say[4], dt))
         dials.set("tongue", tongue.go(speak * say[5], dt))
-        dials.set("smile", smile.go(idle * 0.10f + hear * 0.42f + speak * 0.06f - think * 0.25f + feel.happy * 0.75f - feel.sad * 0.6f - feel.grave * 0.2f + feel.curious * 0.15f, dt))
+        dials.set("smile", smile.go(idle * 0.10f + hear * 0.42f + speak * 0.06f - think * 0.25f + feel.happy * 0.75f - feel.sad * 0.6f - feel.grave * 0.2f + feel.curious * 0.15f + act.smile * 0.35f, dt))
         dials.set(
             "brow",
             brow.go(
                 hear * (0.85f + 0.2f * sin(now * 1.1f)) + speak * 0.12f + search * 0.5f - think * 0.15f + feel.wow * 1.1f + feel.curious * 0.6f +
-                    feel.sad * 0.45f + feel.stress * 0.55f - feel.grave * 0.3f, dt,
+                    feel.sad * 0.45f + feel.stress * 0.55f - feel.grave * 0.3f + act.brow, dt,
             ),
         )
-        dials.set("frown", frown.go(think + search * 0.3f + feel.grave * 0.8f + feel.sad * 0.45f - feel.happy * 0.2f, dt))
-        val rest = lid.go(think * 0.52f + idle * 0.05f - hear * 0.05f + feel.asleep * 0.55f + feel.sad * 0.22f + feel.happy * 0.14f - feel.wow * 0.12f, dt)
-        dials.set("lid", max(0f, rest + shut * (1 - rest)))
+        dials.set("frown", frown.go(think + search * 0.3f + feel.grave * 0.8f + feel.sad * 0.45f - feel.happy * 0.2f + act.frown * 0.6f, dt))
+        val rest = lid.go(think * 0.52f + idle * 0.05f - hear * 0.05f + feel.asleep * 0.55f + feel.sad * 0.22f + feel.happy * 0.14f - feel.wow * 0.12f - act.wide * 0.3f, dt)
+        dials.set("lid", rest.coerceAtLeast(-0.35f).let { it + shut * (1 - it) })
         dials.set(
             "gaze",
-            gazeX.go(held * feel.gaze[0] + (1 - held) * (think * 0.7f + search * sin(now * 1.25f + 0.8f) + idle * sin(now * 0.7f) * 0.35f), dt),
-            gazeY.go(held * feel.gaze[1] + (1 - held) * think * 0.9f, dt),
+            gazeX.go(act.look(0, held * feel.gaze[0] + (1 - held) * (think * 0.7f + search * sin(now * 1.25f + 0.8f) + idle * sin(now * 0.7f) * 0.35f)), dt),
+            gazeY.go(act.look(1, held * feel.gaze[1] + (1 - held) * think * 0.9f), dt),
         )
         yaw.go(
             sin(now * 0.43f) * 0.16f * idle + hear * 0.14f - think * 0.30f + search * sin(now * 1.25f) * 0.50f + speak * sin(now * 0.9f) * 0.17f +
@@ -163,7 +165,7 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
                 held * feel.gaze[1] * 0.28f + feel.stress * 0.06f + feel.sad * 0.10f + feel.asleep * 0.10f - feel.wow * 0.05f, dt,
         )
         roll.go(hear * -0.13f + think * 0.08f + speak * sin(now * 1.1f) * 0.035f - feel.curious * 0.13f + feel.sad * 0.06f, dt)
-        head.set(0f, sin(now * 0.8f) * 0.05f, 0f, pitch.at + feel.turn[1], yaw.at + feel.turn[0], roll.at, 0.01f)
+        head.set(0f, sin(now * 0.8f) * 0.05f, 0f, pitch.at + feel.turn[1] + act.pitch, yaw.at + feel.turn[0] + act.yaw, roll.at + act.roll, 0.01f)
         dials.set("poke", feel.poke[0] * 100, feel.poke[1] * 100, held * 0.9f)
         dials.set("beam", if (search > 0.03f) 430 - now * 330 % 1050 else 9999f)
         tints.mix(feel.does, dials.of("tint", 3))

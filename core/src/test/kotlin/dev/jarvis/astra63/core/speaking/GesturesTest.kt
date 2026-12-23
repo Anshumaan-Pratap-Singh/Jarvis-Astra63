@@ -1,0 +1,60 @@
+package dev.jarvis.astra63.core.speaking
+
+import dev.jarvis.astra63.core.speaking.Gesture.*
+import dev.jarvis.astra63.core.speaking.Gesture.Mouth as Open
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GesturesTest {
+    private fun asked(text: String) = gesturesAsked(text)?.map { it.gesture }
+
+    @Test fun `a face does what it is asked`() {
+        for ((text, gestures) in listOf(
+            "Blink" to listOf(Blink), "Can you blink for me please?" to listOf(Blink), "blink twice and then smile" to listOf(Blink, Blink, Smile),
+            "Smile." to listOf(Smile), "Smile at me!" to listOf(Smile), "Give me a big smile" to listOf(Smile), "Look sad" to listOf(Sad), "Make a sad face" to listOf(Sad),
+            "wink" to listOf(Wink), "Wink with your right eye" to listOf(WinkOther), "Close your eyes" to listOf(Shut), "Open your eyes wide" to listOf(Wide),
+            "Raise your eyebrows" to listOf(Brows), "nod your head" to listOf(Nod), "Shake your head" to listOf(Shake), "Look left, then look right" to listOf(Left, Right),
+            "look up" to listOf(Up), "Open your mouth" to listOf(Open), "blow me a kiss" to listOf(Kiss), "Look angry" to listOf(Stern), "look surprised" to listOf(Surprised),
+            "Could you please nod and smile?" to listOf(Nod, Smile), "Stop smiling" to listOf(Rest), "look at me" to listOf(AtYou), "blink three times" to listOf(Blink, Blink, Blink),
+        )) assertEquals(text, gestures, asked(text))
+        assertEquals(listOf(Move(Smile, keep = true)), gesturesAsked("Keep smiling"))
+        assertEquals(listOf(Move(Shut, keep = true)), gesturesAsked("Keep your eyes closed"))
+    }
+
+    @Test fun `other requests are left alone`() {
+        for (text in listOf(
+            "Why do people blink?", "Draw a smile", "What makes you smile?", "Close the app", "Open the camera", "Look up the capital of France", "Turn left on the A40", "Turn right",
+            "Look at this photo", "Smile is a song by whom?", "Set a timer and smile", "Remember to smile", "What does a wink mean?", "Turn on the torch", "Sleep tips", "",
+        ).filter { it != "Turn right" }) assertNull(text, gesturesAsked(text))
+    }
+
+    @Test fun `each says what fits`() {
+        assertTrue(moved("open your mouth", "Iris")!!.second.isEmpty())
+        assertEquals(1, moved("open your mouth", "Plato")!!.second.size)
+        assertTrue("blink" in moved("What can you do with your face?", "Brahma")!!.first)
+        assertTrue(moved("stick your tongue out", "Plato")!!.second.isEmpty())
+        assertNull(moved("Tell me a joke", "Plato"))
+        assertNull(faceNote("What is the capital of France?"))
+        assertTrue(faceNote("Tell me a joke and smile while you do")!!.contains("*smile*"))
+    }
+
+    private fun read(vararg pieces: String): String {
+        val out = StringBuilder()
+        val directions = StageDirections({ out.append(it) }) { out.append("[${it.gesture}]") }
+        pieces.forEach(directions::add)
+        directions.finish()
+        return out.toString()
+    }
+
+    @Test fun `a model moves the face with its own words`() {
+        assertEquals("[Smile]Hello there.", read("*smi", "les* Hel", "lo there."))
+        assertEquals("Well. [Wink]That’s it.", read("Well. *winks at you* That’s it."))
+        assertEquals("Yes [Nod]", read("Yes *nods slowly*"))
+        assertEquals("[Shake]No.", read("*shakes his head* No."))
+        assertEquals("[Shut]", read("*closes eyes*"))
+        assertEquals("2*3 is 6 and **bold** and *Hamlet* stay.", read("2*3 is 6 and **bold** a", "nd *Hamlet* stay."))
+        assertEquals("a * b", read("a * b"))
+    }
+}

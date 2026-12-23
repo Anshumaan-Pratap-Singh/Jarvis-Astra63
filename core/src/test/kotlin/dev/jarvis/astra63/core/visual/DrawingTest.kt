@@ -147,6 +147,7 @@ class DrawingTest {
                         is Fill -> assertTrue(mark.points.all { it.isFinite() })
                         is Disc -> assertTrue(mark.x.isFinite() && mark.y.isFinite() && mark.radius.isFinite())
                         is Mesh -> assertTrue(mark.points.all { it.isFinite() })
+                        is Raster -> assertEquals(mark.columns * mark.rows, mark.colours.size)
                         is Words -> assertTrue(mark.x.isFinite() && mark.y.isFinite())
                     }
                     frame.touch(100f, 100f, true)

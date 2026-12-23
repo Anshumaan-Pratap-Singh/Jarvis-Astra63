@@ -10,7 +10,9 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
+import dev.jarvis.astra63.core.speaking.inHall
 import dev.jarvis.astra63.core.speaking.pitched
+import dev.jarvis.astra63.core.speaking.pronounced
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -81,9 +83,10 @@ internal class OwnTalker private constructor(
         val manner = manner
         // Lowering the pitch stretches the sound, so it is made that much faster first.
         val how = GenerationConfig(speed = speed * manner.pace / manner.pitch, sid = checkNotNull(manner.speaker.id), numSteps = steps, extra = mapOf("lang" to "en"))
-        val sound = checkNotNull(model).generateWithConfig(text, how)
+        val sound = checkNotNull(model).generateWithConfig(pronounced(text, scripts = true).text, how)
         val samples = ShortArray(sound.samples.size) { (sound.samples[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }
-        return Utterance.Sound(pitched(samples, manner.pitch), sound.sampleRate)
+        val low = pitched(samples, manner.pitch)
+        return Utterance.Sound(if (manner.hall) inHall(low, sound.sampleRate) else low, sound.sampleRate)
     }
 
     private fun load() {

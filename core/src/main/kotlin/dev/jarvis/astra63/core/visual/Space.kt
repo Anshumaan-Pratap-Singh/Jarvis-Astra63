@@ -23,6 +23,9 @@ internal class SurfaceBody(
     part: Int, style: Style, loops: List<Turns>, val z: Formula, val x: Int, val y: Int, val ends: List<Formula>, val written: String,
 ) : Body(part, style, loops)
 
+/** One of the well-known shapes, which has its place in the middle. */
+internal class SculptureBody(part: Int, style: Style, val sculpture: Sculpture) : Body(part, style, emptyList())
+
 private const val FIRST_TURN = -0.55
 private const val FIRST_TILT = 0.38
 private const val GRID = 32
@@ -57,6 +60,7 @@ internal class Space(
             if (!body.style.isShown(slots)) return@everyTurn
             when (body) {
                 is SolidBody -> reach(body, body.of.map { it.at(slots) }, slots, into)
+                is SculptureBody -> body.sculpture.shell.let { shell -> for (end in listOf(shell.low, shell.high)) into.add(Spot3(end[0].toDouble(), end[1].toDouble(), end[2].toDouble())) }
                 is PathBody -> path(body, slots, 60).forEach { if (it.real) into.add(it) }
                 is SurfaceBody -> {
                     val (x0, x1, y0, y1) = ends(body, slots)
@@ -145,6 +149,7 @@ internal class Space(
                         val square = body.solid == Solid.Block || body.solid == Solid.Pyramid
                         if (one.x.some) most = max(most, hypot((one.x.low + one.x.high) / 2 - middle.x, (one.y.low + one.y.high) / 2 - middle.y) + if (square) hypot(one.x.size, one.y.size) / 2 else one.x.size / 2)
                     }
+                    is SculptureBody -> most = max(most, body.sculpture.shell.points.let { p -> (0 until p.size / 3).maxOf { hypot(p[3 * it] - middle.x, p[3 * it + 1] - middle.y) } })
                     is PathBody -> path(body, now, 40).forEach { if (it.real) most = max(most, hypot(it.x - middle.x, it.y - middle.y)) }
                     is SurfaceBody -> { val (a, b, c, d) = ends(body, now); most = max(most, hypot(max(abs(a - middle.x), abs(b - middle.x)), max(abs(c - middle.y), abs(d - middle.y)))) }
                 }
@@ -203,6 +208,7 @@ internal class Space(
                         val end = points.lastOrNull { it.real }
                         if (end != null) label(body.style, slots, camera.place(end), 6f, labels, body.part)
                     }
+                    is SculptureBody -> Builder(pile, camera, body.part, body.style.ink ?: Ink.Teal, if (body.sculpture == Sculpture.KleinBottle) 0.86f else alpha).shell(body.sculpture.shell, body.style.ink?.let(::listOf) ?: HEIGHTS)
                     is SurfaceBody -> surface(sheet, body, world, camera, pile, labels, alpha)
                 }
             }
@@ -381,12 +387,12 @@ internal class Space(
                 if (all.some) "Its height goes from ${written(all.low)} to ${written(all.high)}." else "It has no height here."
         }
         val names = LinkedHashSet<String>()
-        for (body in bodies) if (body !is SurfaceBody) {
+        for (body in bodies) if (body is SculptureBody) said += "${body.sculpture.title}, in three dimensions." else if (body !is SurfaceBody) {
             var turns = 0
             everyTurn(body.loops, slots) { if (turns++ < 12) body.style.label?.at(slots)?.trim()?.takeIf { it.isNotEmpty() }?.let { names += it } }
         }
         if (names.isNotEmpty()) said += "It shows ${listed(names.take(16).toList())} in three dimensions."
-        else if (surfaces.isEmpty()) said += "It shows ${listed(bodies.map { (it as? SolidBody)?.solid?.said ?: "a path" }.distinct())} in three dimensions."
+        else if (surfaces.isEmpty() && bodies.none { it is SculptureBody }) said += "It shows ${listed(bodies.map { (it as? SolidBody)?.solid?.said ?: "a path" }.distinct())} in three dimensions."
         return said.joinToString(" ")
     }
 

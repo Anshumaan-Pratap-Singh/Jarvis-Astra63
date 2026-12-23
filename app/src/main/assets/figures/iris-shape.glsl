@@ -1,4 +1,4 @@
-uniform float t, level, open, spin, scan; uniform vec4 w; uniform vec3 poke;
+uniform float t, level, open, spin, scan, happy, low; uniform vec4 w; uniform vec3 poke;
 float swept(float a) { float d = mod(a - scan + 3.14159, 6.28318) - 3.14159; return exp(-d * d * 5.); }
 vec3 shape(float s, float a, vec4 h, out float lit) {
   float side = h.x > .5 ? 1. : -1., k = swept(a);
@@ -20,6 +20,8 @@ vec3 shape(float s, float a, vec4 h, out float lit) {
   a += s * s * (.085 * sin(t * .8 + a * 3. + h.z * 6.28) + .05 * sin(t * 1.7 + h.w * 6.28)) * (1. - .5 * w.y);
   float e = rise * (1. - .42 * s) + ring * .22;
   vec3 p = vec3(vec2(cos(a), sin(a)) * (open + len * s * cos(e)), len * s * sin(e) + ring * .06 * s);
+  // An eye smiles by drawing up its lower edge, and is sad or cross with its upper one down.
+  p.y += happy * smoothstep(.35, -.75, p.y) * (.62 - .34 * p.x * p.x) - low * smoothstep(-.25, .85, p.y) * (.50 - .22 * p.x * p.x);
   // A finger parts them.
   vec2 d = p.xy - poke.xy; float f = exp(-dot(d, d) * 11.) * poke.z * s;
   p.xy += normalize(d + .0001) * f * .30; p.z -= f * .34;

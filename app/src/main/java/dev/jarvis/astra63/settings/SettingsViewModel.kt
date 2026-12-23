@@ -21,6 +21,7 @@ import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.FrameCount
+import dev.jarvis.astra63.look.Pace
 import dev.jarvis.astra63.speaking.OwnTalker
 import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
@@ -52,6 +53,7 @@ internal data class SettingsState(
     val meaning: Boolean = false,
     val meaningBytes: Long? = null,
     val silenceMs: Int = ChatViewModel.DEFAULT_SILENCE_MS,
+    val overhears: Boolean = true,
     val speed: Float = Parts.DEFAULT_SPEED,
     /** Describes the voice in use once it has been heard. */
     val voice: String? = null,
@@ -87,6 +89,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             ownVoices = saved.getBoolean(Parts.OWN_VOICES, true),
             speaker = Speaker.named(saved.getString(Parts.SPEAKER, null)),
             silenceMs = saved.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS),
+            overhears = saved.getBoolean(ChatViewModel.OVERHEARS, true),
         )
     )
     val state = current.asStateFlow()
@@ -117,6 +120,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.voice.ownVoiceProblem,
         parts.secondHearingMs()?.let { "Hearing the last sentence again took ${"%.1f".format(Locale.UK, it / 1000f)} s." },
         FrameCount.describe(),
+        Pace.describe(),
         falls,
     )
 
@@ -241,6 +245,11 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 delay(110)
             }
         })
+    }
+
+    fun setOverhears(on: Boolean) {
+        saved.edit().putBoolean(ChatViewModel.OVERHEARS, on).apply()
+        current.update { it.copy(overhears = on) }
     }
 
     fun setSilence(ms: Int) {

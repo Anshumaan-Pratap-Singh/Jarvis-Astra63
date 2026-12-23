@@ -13,6 +13,10 @@ import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.knowledge.asReference
 import dev.jarvis.astra63.core.memory.toldToOwner
 import dev.jarvis.astra63.core.notes.noteCommand
+import dev.jarvis.astra63.core.speaking.Move
+import dev.jarvis.astra63.core.speaking.StageDirections
+import dev.jarvis.astra63.core.speaking.faceNote
+import dev.jarvis.astra63.core.speaking.moved
 import dev.jarvis.astra63.core.sums.exactAnswer
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.core.visual.PictureReader
@@ -84,6 +88,9 @@ sealed interface Progress {
 
     /** Jarvis is reading part [part] of [of] of a long file, before it answers. */
     data class Reading(val part: Int, val of: Int) : Progress
+
+    /** The character on screen does this when the voice reaches character [at] of the reply. */
+    data class Moving(val moves: List<Move>, val at: Int) : Progress
 
     /** The voice has reached this many characters of the reply. Can come before or after [Finished], on any thread. */
     data class Spoken(val characters: Int) : Progress
@@ -163,7 +170,7 @@ class Assistant(
             if (visible.isEmpty()) onProgress(Progress.Slow)
         }
         val speech = if (speak && voice != null) async { voice.speaks(words.receiveAsFlow()) { onProgress(Progress.Spoken(it)) } } else null
-        val page = Page(::show, { visible }, { onProgress(Progress.Drawing(it)) }, { part, of -> onProgress(Progress.Reading(part, of)) }) { onProgress(Progress.Searching(it)) }
+        val page = Page(::show, { visible }, { onProgress(Progress.Drawing(it)) }, { part, of -> onProgress(Progress.Reading(part, of)) }, { moves, at -> onProgress(Progress.Moving(moves, at)) }) { onProgress(Progress.Searching(it)) }
         val work = async { decide(id, request, history, showing, attached, page) }
         current = listOfNotNull(work, speech)
 
@@ -221,7 +228,7 @@ class Assistant(
     /** Where a reply appears. [text] is what it says so far. */
     private class Page(
         val show: (String) -> Unit, private val visible: () -> CharSequence, val draw: (Picture) -> Unit,
-        val reading: (Int, Int) -> Unit, val searching: (Boolean) -> Unit,
+        val reading: (Int, Int) -> Unit, val move: (List<Move>, Int) -> Unit, val searching: (Boolean) -> Unit,
     ) {
         val text get() = visible().toString()
     }
@@ -255,6 +262,13 @@ class Assistant(
         actions?.let { phone -> within(limits.commandMs) { phone.handle(request) }?.let { return it } }
 
         guarded { whoAnswers(said, name()) }?.let { answer ->
+            page.show(answer)
+            return Outcome.Answered(answer)
+        }
+
+        guarded { moved(request, name()) }?.let { (answer, moves) ->
+            // His mouth can't do both at once.
+            if (moves.isNotEmpty()) page.move(moves, if (moves.any { it.gesture.moves }) answer.length else 0)
             page.show(answer)
             return Outcome.Answered(answer)
         }
@@ -301,7 +315,8 @@ class Assistant(
             Triple(profile.await(), memories.await(), passages.await())
         }
         val asked = if (couldNotDraw) "$request\n(There is no picture this time, so answer in words.)" else request
-        val prompt = Prompt(id, systemText(today(), profile, name()), recent(history.saidBy(name())), messageText(asked, memories, passages))
+        val message = listOfNotNull(messageText(asked, memories, passages), faceNote(request)).joinToString("\n")
+        val prompt = Prompt(id, systemText(today(), profile, name()), recent(history.saidBy(name())), message)
         within(limits.loadMs) { brain.awaitReady() }
         say(prompt, page)
         return Outcome.Answered(page.text, passages.map { it.source })
@@ -310,11 +325,18 @@ class Assistant(
     /** Shows and speaks what the model answers. */
     private suspend fun say(prompt: Prompt, page: Page) {
         val before = page.text.length
-        write(prompt) { text ->
+        var moved = false
+        val directions = StageDirections({ text ->
             // Leading blank space would show as an empty reply.
             val visible = if (page.text.length == before) text.trimStart() else text
             if (visible.isNotEmpty()) page.show(visible)
+        }) { move ->
+            moved = true
+            page.move(listOf(move), page.text.length)
         }
+        write(prompt, directions::add)
+        directions.finish()
+        if (moved && page.text.drop(before).isBlank()) page.show("Like this.")
         if (page.text.drop(before).isBlank()) throw PartFailure("I couldn’t come up with an answer. Try asking again.")
     }
 

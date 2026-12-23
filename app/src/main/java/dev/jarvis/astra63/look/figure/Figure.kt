@@ -29,6 +29,9 @@ internal class Feel {
     val asleep get() = mood[6]
     var stress = 0f
 
+    /** What he was asked to do. */
+    val acting = Acting()
+
     /** 1 is all of him, and 0 is nobody because he is a picture now. */
     var whole = 1f
     val gaze = FloatArray(2)

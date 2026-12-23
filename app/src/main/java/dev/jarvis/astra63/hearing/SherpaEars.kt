@@ -46,8 +46,6 @@ class SherpaEars(
 
     override suspend fun listen(silenceMs: Int, onEvent: (HearingEvent) -> Unit) = withEngine { engine ->
         try {
-            // Recognisers learned from untouched sound, and a phone's own clean-up blurs words. Jarvis doesn't listen while
-            // it speaks, so there is no echo to remove either.
             hear(engine, silenceMs, effects = true, onEvent)
         } catch (failure: PartFailure) {
             // A phone may give only silence one way and not the other, so try once with its effects before giving up.
@@ -56,9 +54,20 @@ class SherpaEars(
         }
     }
 
-    private suspend fun hear(engine: SherpaEngine, silenceMs: Int, effects: Boolean, onEvent: (HearingEvent) -> Unit) {
-        Microphone.open(context, effects).use { microphone ->
-            val listener = TurnListener(engine, engine, silenceMs, if (secondFiles == null) null else SecondHearing(::hearAgain), onEvent)
+    /**
+     * Listens while Jarvis speaks. Most of what it hears then is Jarvis, which isn't worth hearing a second time, so it
+     * only does that while [careful] says so.
+     */
+    suspend fun overhear(silenceMs: Int, careful: () -> Boolean, onEvent: (HearingEvent) -> Unit) = withEngine { engine ->
+        hear(engine, silenceMs, effects = true, onEvent, duringSpeech = true) { if (careful()) hearAgain(it) else "" }
+    }
+
+    private suspend fun hear(
+        engine: SherpaEngine, silenceMs: Int, effects: Boolean, onEvent: (HearingEvent) -> Unit, duringSpeech: Boolean = false,
+        again: SecondHearing = SecondHearing(::hearAgain),
+    ) {
+        Microphone.open(context, effects, duringSpeech).use { microphone ->
+            val listener = TurnListener(engine, engine, silenceMs, if (secondFiles == null) null else again, onEvent)
             val samples = ShortArray(WINDOW_SAMPLES)
             while (true) {
                 microphone.read(samples)

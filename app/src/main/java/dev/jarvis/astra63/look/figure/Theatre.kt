@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.look.figure
 
+import dev.jarvis.astra63.core.speaking.Move
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -112,7 +113,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     private fun busy(): Boolean {
         val goal = wishes.area
-        return finger || swarm.flying || wishes.pose != "idle" || show < 0.98f || who != wishes.who || abs(push[0]) > 0.002f ||
+        return finger || feel.acting.busy || swarm.flying || wishes.pose != "idle" || show < 0.98f || who != wishes.who || abs(push[0]) > 0.002f ||
             goal != null && abs(middle - goal[0]) + abs(reach - goal[1]) > 1
     }
 
@@ -157,7 +158,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     /** Draws him as he is at [ms]. */
     fun frame(ms: Double, cost: Double = 0.0) {
-        if (steady) work.judge(ms - last - gap(ms, cost), thinks(), show >= 0.98f)
+        if (steady) work.judge(ms - last - gap(ms, cost), thinks() && !gl.apart, show >= 0.98f)
         steady = true
         val dt = min(0.07, (ms - last) / 1000).coerceAtLeast(0.001).toFloat()
         last = ms
@@ -168,6 +169,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         feel.share = work.share
         POSES.forEachIndexed { i, pose -> feel.does[i] += ((if (pose == wishes.pose) 1 else 0) - feel.does[i]) * ease(4.2f) }
         feel.chant += ((if (wishes.pose == "chant") 1 else 0) - feel.chant) * ease(4.2f)
+        feel.acting.move(dt)
         listen(dt)
         for (i in 0..1) {
             feel.turn[i] += push[i]
@@ -217,7 +219,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
             feel.mouth[i] += (to - feel.mouth[i]) * (1 - exp(-dt * (if (said != null) 60 else 14)))
         }
         feel.stress += ((said?.get(6) ?: 0f) - feel.stress) * (1 - exp(-dt * 12))
-        val mood = said?.get(7)?.toInt()?.takeIf { it > 0 } ?: wishes.mood
+        val mood = feel.acting.mood ?: said?.get(7)?.toInt()?.takeIf { it > 0 } ?: wishes.mood
         for (i in feel.mood.indices) feel.mood[i] += ((if (i == mood) 1 else 0) - feel.mood[i]) * (1 - exp(-dt * 4))
         feel.level += (level - feel.level) * (1 - exp(-dt * (if (level > feel.level) 24 else 11)))
     }
@@ -227,6 +229,8 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         val figure = on ?: return
         if (!wishes.still && show > 0.5f) swarm.leave(figure.dots(DOTS), packed)
     }
+
+    fun perform(moves: List<Move>) = feel.acting.ask(moves)
 
     fun comeBack() = swarm.comeBack(wishes.still)
 
@@ -275,7 +279,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
 /**
  * How much this phone can draw in time. Only frames that really came late count. The language model takes most of the
- * chip while it thinks, which says nothing about other times, so then only the pace changes.
+ * chip while it thinks, which says nothing about other times, so where he is drawn there too, only the pace changes then.
  */
 internal class Work(private val house: House) {
     private var who = ""
@@ -329,12 +333,16 @@ internal class Work(private val house: House) {
 
     private fun less(part: Float, thinks: Boolean) {
         if (thinks) calm = true
-        else if (full > LEAST) {
+        else if (sharp > CRISP) {
+            // Fewer points first, because that takes nothing away from him.
+            sharp = CRISP
+            house.sharpen(sharp)
+        } else if (full > LEAST) {
             // An amount that was once too much isn't tried again, so he doesn't go back and forth over the edge.
             most = (full * 0.9f).coerceAtLeast(LEAST)
             set((full * (if (part > 0.7f) 0.45f else 0.7f)).coerceAtLeast(LEAST))
         } else if (sharp > 1) {
-            sharp = if (sharp > 1.5f) 1.4f else 1f
+            sharp = 1f
             house.sharpen(sharp)
         } else calm = true
     }
@@ -344,6 +352,7 @@ internal class Work(private val house: House) {
 
         /** Twice as many points as dp are as sharp as the eye can tell here. */
         const val SHARP = 2f
+        private const val CRISP = 1.6f
     }
 }
 

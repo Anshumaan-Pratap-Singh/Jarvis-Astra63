@@ -4,8 +4,10 @@ import android.media.AudioFormat
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.speaking.Pronounced
 import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.Utterance
+import dev.jarvis.astra63.core.speaking.pronounced
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -23,7 +25,7 @@ import kotlinx.coroutines.flow.callbackFlow
  * Android insists on writing the sound to a file as well. [scratch] is that file, and it is deleted each time.
  */
 internal class AndroidSpeech(private val tts: TextToSpeech, private val scratch: File) : SpeechEngine {
-    private class Request(val out: SendChannel<Utterance>) {
+    private class Request(val out: SendChannel<Utterance>, val words: Pronounced) {
         fun close(cause: Throwable?) = out.close(cause)
 
         var rate = 0
@@ -48,7 +50,7 @@ internal class AndroidSpeech(private val tts: TextToSpeech, private val scratch:
         }
 
         override fun onRangeStart(id: String, start: Int, end: Int, frame: Int) {
-            requests[id]?.out?.trySend(Utterance.Word(start, frame))
+            requests[id]?.run { out.trySend(Utterance.Word(words.placeOf(start), frame)) }
         }
 
         override fun onStart(id: String) = Unit
@@ -73,9 +75,10 @@ internal class AndroidSpeech(private val tts: TextToSpeech, private val scratch:
 
     override fun make(text: String): Flow<Utterance> = callbackFlow {
         val id = "jarvis-${nextId.incrementAndGet()}"
-        requests[id] = Request(channel)
+        val words = pronounced(text, scripts = false)
+        requests[id] = Request(channel, words)
         scratch.parentFile?.mkdirs()
-        if (tts.synthesizeToFile(text, null, scratch, id) != TextToSpeech.SUCCESS) close(PartFailure(STOPPED))
+        if (tts.synthesizeToFile(words.text, null, scratch, id) != TextToSpeech.SUCCESS) close(PartFailure(STOPPED))
         awaitClose {
             if (requests.remove(id)?.done == false) tts.stop()
             scratch.delete()

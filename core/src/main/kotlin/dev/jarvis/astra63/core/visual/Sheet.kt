@@ -49,8 +49,8 @@ internal class Track(val part: Int, item: Int, val area: Rect, val at: (x: Float
     val id = part * 100 + item
 }
 
-/** Room where a finger turns the picture, how it is turned now, and how far it may go. */
-internal class Grab(val area: Rect, val turn: Double, val tilt: Double, val tilts: ClosedFloatingPointRange<Double>, val turns: ClosedFloatingPointRange<Double>?)
+/** Room where a finger turns the picture, how it is turned now, and how far it may go. With a [slide], the finger moves it instead, by that much for each dp. */
+internal class Grab(val area: Rect, val turn: Double, val tilt: Double, val tilts: ClosedFloatingPointRange<Double>, val turns: ClosedFloatingPointRange<Double>?, val slide: Double = 0.0)
 
 /**
  * Collects the marks of one frame.
@@ -144,8 +144,8 @@ internal class Sheet(
     /** A finger that goes right across turns the picture by half a turn, and it goes with the finger. */
     private fun turned(grab: Grab, x: Float, y: Float): Map<String, Double> {
         val by = Math.PI / maxOf(200f, minOf(width, 420f))
-        val turn = (values[HOLD_TURN] ?: 0.0) + (x - (values[HOLD_X] ?: x.toDouble())) * by
-        val tilt = (values[HOLD_TILT] ?: 0.0) + (y - (values[HOLD_Y] ?: y.toDouble())) * by
+        val turn = (values[HOLD_TURN] ?: 0.0) + (x - (values[HOLD_X] ?: x.toDouble())) * if (grab.slide > 0) -grab.slide else by
+        val tilt = (values[HOLD_TILT] ?: 0.0) + (y - (values[HOLD_Y] ?: y.toDouble())) * if (grab.slide > 0) grab.slide else by
         return mapOf(TURNED to (grab.turns?.let { turn.coerceIn(it) } ?: turn), TILTED to tilt.coerceIn(grab.tilts))
     }
 

@@ -115,6 +115,7 @@ internal class Web(private val open: (URL) -> HttpURLConnection, private val age
         }
         JsonToken.STRING -> nextString()
         JsonToken.NUMBER -> nextString().toDoubleOrNull()
+        JsonToken.BOOLEAN -> nextBoolean()
         else -> skipped()
     }
 

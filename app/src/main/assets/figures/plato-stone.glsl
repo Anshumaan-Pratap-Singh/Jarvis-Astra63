@@ -1,5 +1,5 @@
 #use dots
-uniform float jaw, pout, smile, brow, frown, lid, wide, press, bite, fill; const vec2 LEFT = vec2(-72., 86.), RIGHT = vec2(76., 90.);
+uniform float jaw, pout, smile, brow, frown, lid, wink, wide, press, bite, fill; const vec2 LEFT = vec2(-72., 86.), RIGHT = vec2(76., 90.);
 // Moves a dot of the stone with the face. seen: 0 where a lid covers the eye.
 vec3 face(vec3 p, out float seen) {
   float front = smoothstep(70., 150., p.z), x = p.x + 2., ax = abs(x), line = -61. - 9. * (x / 45.) * (x / 45.), over = p.y - line; seen = 1.;
@@ -14,8 +14,8 @@ vec3 face(vec3 p, out float seen) {
   p.z -= bite * 9. * under * rounded;
   float b = exp(-pow((p.y - 119.) / 21., 2.)) * smoothstep(6., 26., abs(p.x)) * smoothstep(158., 112., abs(p.x)) * front, above = smoothstep(112., 135., p.y) * smoothstep(225., 150., p.y) * smoothstep(170., 100., abs(p.x)) * front, in_ = exp(-pow((abs(p.x) - 24.) / 24., 2.));
   p.y += brow * (15. * b + 8. * above * (1. - b)); p.x -= sign(p.x) * frown * 8. * in_ * b; p.y -= frown * 8. * in_ * b; p.z += frown * 5. * in_ * b;
-  vec2 q = p.xy - (p.x < 0. ? LEFT : RIGHT); float arch = sqrt(max(0., 1. - q.x * q.x / 1764.)), edge = (12.5 - 25. * lid) * arch;
-  if (front > .3 && abs(q.x) < 41.) { if (q.y > 12. * arch && q.y < 38.) p.y -= lid * 24. * arch * (38. - q.y) / (38. - 12. * arch);
+  vec2 q = p.xy - (p.x < 0. ? LEFT : RIGHT); float arch = sqrt(max(0., 1. - q.x * q.x / 1764.)), shut = max(lid, p.x < 0. ? -wink : wink), edge = (12.5 - 25. * shut) * arch;
+  if (front > .3 && abs(q.x) < 41.) { if (q.y > 12. * arch && q.y < 38.) p.y -= shut * 24. * arch * (38. - q.y) / (38. - 12. * arch);
     else if (q.y <= 12. * arch && q.y > edge && q.y > -13. * arch) seen = 0.; }
   return p;
 }

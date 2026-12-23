@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.lifecycleScope
 import dev.jarvis.astra63.chat.ChatRoute
 import dev.jarvis.astra63.chat.ChatViewModel
 import dev.jarvis.astra63.look.FaceStage
@@ -110,6 +111,7 @@ class MainActivity : ComponentActivity() {
         dress(Persona.saved(saved))
         if (savedInstanceState == null) take(intent)
         FrameCount.watch(window) { chat.state.value.busy }
+        lifecycleScope.launch { chat.moves.collect(stage::perform) }
         setContent {
             var who by remember { mutableStateOf(Persona.saved(saved)) }
             val state by setup.state.collectAsState()

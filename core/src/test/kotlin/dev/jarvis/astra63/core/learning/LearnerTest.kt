@@ -162,6 +162,16 @@ class LearnerTest {
         assertEquals(listOf("Asthma is a long-term disease of the airways of the lungs.", "It is characterised by wheezing, coughing and shortness of breath."), extractParagraphs("Asthma is a long-term disease of the airways of the lungs.\n== Signs ==\nshort\nIt is characterised by wheezing, coughing and shortness of breath.\n== References ==\nA line that is long enough but comes after the end."))
     }
 
+    @Test fun goesOnToWhatIsOnlyLooselyRelated() {
+        val web = FakeWeb { _, connection ->
+            val said = URLDecoder.decode(connection.outputStream.toString(), "UTF-8")
+            if ("action=parse" in said) Reply("""{"parse":{"title":"Asthma","links":[{"ns":0,"title":"Asthma","exists":true},{"ns":0,"title":"Lung","exists":true},{"ns":0,"title":"ISBN (identifier)","exists":true},{"ns":14,"title":"Category:Airways","exists":true},{"ns":0,"title":"Never written","exists":false},{"ns":0,"title":"Ancient Egypt","exists":true}]}}""")
+            else Reply("""{"query":{"search":[{"title":"Bronchitis"},{"title":"Lung"}]}}""")
+        }
+        val site = trustedSites(Web(web::open, "test")).first()
+        assertEquals(listOf("Bronchitis", "Lung", "Ancient Egypt"), runBlocking { site.find("Asthma", near = true) }.map { it.title })
+    }
+
     @Test fun sideSourcesMustBeAboutTheTopic() {
         assertTrue(isAbout("income tax", "Income Tax"))
         assertTrue(isAbout("paris", "Paris"))

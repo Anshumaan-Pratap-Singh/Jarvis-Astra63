@@ -188,6 +188,8 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     /** Tries as many sliders and fingers as it can in [ms], the likeliest first. */
     fun answers(ms: Long): Answers = Snapshot.withoutReadObservation {
         val picture = picture!!
+        // Each try would take as long as a frame of something solid, and a finger only turns it.
+        if (picture.turns && picture.sliders.isEmpty()) return@withoutReadObservation frame().let { frame -> Answers(listOfNotNull(frame.readout), frame.marks.none { it is Disc && it.handle }) }
         val until = System.nanoTime() + ms * 1_000_000
         val said = LinkedHashSet<String>()
         fun ask(changes: Map<String, Double>) {
@@ -223,7 +225,7 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
         val moment = moment(values)
         helper.launch {
             try {
-                val frame = withContext(Dispatchers.Default) { made(picture, moment) }
+                val frame = withContext(Dispatchers.Default) { made(picture, moment).also { pen?.prepare(it.marks) } }
                 // The picture may have changed in the meantime.
                 if (picture === madeFor && pen === madeWith && width == madeWide) keep(frame, picture, pen, values, seconds, width)
             } finally {
@@ -234,6 +236,7 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     }
 
     private fun keep(frame: Frame, picture: Picture, pen: Pen?, values: Map<String, Double>, seconds: Double, width: Float) {
+        pen?.turnPage(frame.marks)
         made = frame
         madeFor = picture
         madeWith = pen
@@ -270,7 +273,11 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     }
 
     /** Places all over the picture as it is now, for [dev.jarvis.astra63.look.FaceStage.become]. */
-    fun dots(count: Int): ByteArray = Snapshot.withoutReadObservation { if (picture == null) ByteArray(0) else pen?.dots(frame().marks, count) ?: ByteArray(0) }
+    suspend fun dots(count: Int): ByteArray {
+        val pen = pen ?: return ByteArray(0)
+        val marks = Snapshot.withoutReadObservation { if (picture == null) emptyList() else frame().marks }
+        return withContext(Dispatchers.Default) { pen.dots(marks, count) }
+    }
 
     private fun glideShare() = if (glide.busy) 1 - EaseInOut.transform(1 - glide.left(now)) else 0f
 
@@ -309,4 +316,27 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
             },
         )
     }
+}
+
+/**
+ * The pictures of the newest replies by what they were read from, already worked out once. Reading a picture and making
+ * the shape in it takes too long for the thread that moves the screen.
+ */
+internal object Drawn {
+    private const val MOST = 12
+    private val all = object : LinkedHashMap<String, Picture>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, Picture>) = size > MOST
+    }
+
+    /** Call away from the main thread, before anyone sees the [picture]. */
+    fun add(picture: Picture) {
+        try {
+            synchronized(picture) { picture.frame(Moment(360f, picture.height(360f), deep = true) { text, size, _ -> text.length * size * 0.5f }) }
+        } catch (_: RuntimeException) {
+            // It says what is wrong when it is shown.
+        }
+        synchronized(all) { all[picture.source] = picture }
+    }
+
+    fun of(source: String): Picture? = synchronized(all) { all[source] }
 }

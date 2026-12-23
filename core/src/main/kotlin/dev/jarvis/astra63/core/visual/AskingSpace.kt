@@ -20,14 +20,16 @@ private val FLAT = Regex("""^(?:flat|2d)$""", RegexOption.IGNORE_CASE)
 
 /** [source] with its drawn shapes left flat, when that is what the owner asked for. */
 internal fun fitted(source: String, request: String): String =
-    if (!wantsFlat(request) || source.lines().any { FLAT.matches(it.trim()) } || readPicture(source)?.turns != true || inSpace(source)) source else "$source\nflat"
+    if (!wantsFlat(request) || source.lines().any { FLAT.matches(it.trim()) } || readPicture(source)?.turns != true || inSpace(source) || isFractal(source)) source else "$source\nflat"
 
 private val solidWords = setOf(
-    "space", "3d", "camera", "cube", "cuboid", "brick", "rod", "tube", "pipe", "stick", "pole", "beam", "cylinder", "cone", "torus", "pyramid", "face", "note", "surface", "sphere", "ball",
+    "space", "3d", "camera", "cube", "cuboid", "brick", "rod", "tube", "pipe", "stick", "pole", "beam", "cylinder", "cone", "torus", "pyramid", "face", "note", "surface", "sculpture", "sphere", "ball",
 )
 
 /** Whether a picture is a scene in space, and not a drawing that stands out from its ground. */
 internal fun inSpace(source: String) = source.lines().any { line -> line.trim().removePrefix("repeat ").substringAfter(": ", line.trim()).substringBefore(' ').lowercase() in solidWords }
+
+private fun isFractal(source: String) = source.lines().any { it.startsWith("fractal ") }
 
 internal fun space(asked: String): String? = ball(asked) ?: plane(asked) ?: surface(asked) ?: arrowsInSpace(asked) ?: solids(asked)
 
@@ -235,7 +237,7 @@ internal fun seenOtherwise(asked: String, showing: String): String? {
     fun saying(say: String, others: List<String>) = (listOf("say $say") + others.filterNot { it.startsWith("say ") }).joinToString("\n")
     val flat = lines.any { FLAT.matches(it) }
     val scene = inSpace(showing)
-    if (!flat && readPicture(showing)?.turns != true) return null
+    if (!flat && readPicture(showing)?.turns != true || isFractal(showing)) return null
     if (makeFlat.matches(asked)) return if (flat) null else if (scene) saying("Here it is from above.", eye(lines, "tilt 90")) else saying("It’s flat now.", lines + "flat")
     if (makeDeep.matches(asked)) return if (flat) saying("Drag it to turn it.", lines.filterNot { FLAT.matches(it) }) else null
     if (!scene) return null

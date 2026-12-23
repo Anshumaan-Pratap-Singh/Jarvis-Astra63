@@ -41,7 +41,7 @@ type_message() {
   tap 'Message'
   adb shell input text "${1// /%s}"
   # A busy emulator is still typing when the command returns.
-  wait_for "text=\"$1\"" 60
+  wait_for "text=\"$(sed 's/[][\\.*^$+?(){}|]/\\&/g' <<< "$1")\"" 60
   wait_for 'content-desc="Send"'
   tap 'Send'
 }

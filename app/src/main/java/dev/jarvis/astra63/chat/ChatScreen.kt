@@ -102,6 +102,7 @@ import dev.jarvis.astra63.look.SwitchRow
 import dev.jarvis.astra63.look.WritingLine
 import dev.jarvis.astra63.look.gives
 import dev.jarvis.astra63.opening.Opening
+import dev.jarvis.astra63.visual.Drawn
 import dev.jarvis.astra63.visual.Readout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -183,13 +184,18 @@ internal fun ChatRoute(
         when (state.now(false).main) {
             Main.Talk -> calls.talk()
             Main.Mute -> calls.mute()
-            Main.Stop -> calls.stop()
+            Main.Stop -> {
+                // Whoever stops him in the middle of a sentence wants to say something.
+                val speaking = (state.spoken ?: 0) > 0
+                calls.stop()
+                if (speaking && state.canHear && !state.microphone) calls.talk()
+            }
             Main.StopAlert, Main.Begin -> Unit
         }
     }
     // Each picture is read once, however often the screen changes.
     val pictures = remember { HashMap<String, Picture?>() }
-    val pictureOf: (ChatEntry) -> Picture? = { entry -> entry.picture?.let { pictures.getOrPut(it) { readPicture(it) } } }
+    val pictureOf: (ChatEntry) -> Picture? = { entry -> entry.picture?.let { pictures.getOrPut(it) { Drawn.of(it) ?: readPicture(it) } } }
     val last = state.entries.lastOrNull()
     // While Jarvis works on a change, the picture to change stays in view.
     val changing = remember(state.request, last?.picture) { state.request?.let { pictureWish(it, last?.picture) } == Wish.Change }

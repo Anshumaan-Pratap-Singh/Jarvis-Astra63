@@ -71,16 +71,18 @@ internal class Microphone private constructor(private val record: AudioRecord) :
          * and telephone filtering, which recognisers are not trained on.
          *
          * @param effects Whether the phone may remove echo and noise.
+         * @param duringSpeech Jarvis is speaking. Then taking his voice out of the sound matters more than anything else,
+         * and phones do that best for a call.
          */
         @SuppressLint("MissingPermission")
-        fun open(context: Context, effects: Boolean = true): Microphone {
+        fun open(context: Context, effects: Boolean = true, duringSpeech: Boolean = false): Microphone {
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 throw PartFailure(MicrophoneWatch.NO_PERMISSION)
             }
             var microphone: Microphone? = null
             try {
                 val record = AudioRecord.Builder()
-                    .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+                    .setAudioSource(if (duringSpeech) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION)
                     .setAudioFormat(
                         AudioFormat.Builder()
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)

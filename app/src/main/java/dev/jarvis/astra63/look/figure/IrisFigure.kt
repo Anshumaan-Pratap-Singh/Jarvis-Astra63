@@ -76,6 +76,7 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
 
     override fun move(dt: Float, now: Float, feel: Feel, fresh: Boolean) {
         val share = 0.2f + 0.8f * feel.share
+        val act = feel.acting
         copies = (FIBRES * share).toInt()
         dials.set("fill", 1 / sqrt(share))
         dials.set("t", now)
@@ -93,12 +94,15 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
             lid = 0f
         }
         lid = min(1f, lid + dt * 4.4f)
-        val shut = 1 - sin(PI.toFloat() * lid) * 0.86f * (1 - feel.think * 0.5f)
+        val shut = 1 - sin(PI.toFloat() * lid) * 0.86f * (1 - feel.think * 0.5f) * (1 - act.wide)
         val say = feel.mouth
         val wide = 0.42f + feel.hear * (0.12f + feel.level * 0.05f) - feel.think * 0.13f - feel.search * 0.05f +
             feel.speak * (say[0] * 0.13f - say[2] * 0.07f - say[3] * 0.10f) + feel.wow * 0.10f + feel.happy * 0.03f -
             feel.grave * 0.05f - feel.asleep * 0.16f - feel.sad * 0.05f + sin(now * 0.9f) * 0.008f
-        open += (wide * shut - open) * min(1f, dt * 22)
+        val asked = max(act.shut, abs(act.wink))
+        dials.set("happy", feel.happy * 0.6f + act.smile * 0.4f)
+        dials.set("low", (feel.sad + feel.grave * 0.6f + act.frown * 0.4f).coerceAtMost(1f))
+        open += ((wide + act.wide * 0.16f) * shut * (1 - asked * 0.9f) - open) * min(1f, dt * 22)
         dials.set("open", open)
 
         // It looks at the finger. When it searches it looks about.
@@ -110,10 +114,10 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
             goal[1] = if (seeks) cos(now * 5.1f) * 0.32f else if (feel.think > 0.5f) 0.34f else cos(now * 2.3f) * 0.05f
         }
         val to = if (feel.poke[2] > 0.05f) feel.gaze else goal
-        for (i in 0..1) look[i] += (to[i] - look[i]) * min(1f, dt * 7)
+        for (i in 0..1) look[i] += (act.look(i, to[i]) - look[i]) * min(1f, dt * 7)
         body.set(
-            0f, 0f, 0f, -look[1] * 0.62f + feel.turn[1] + feel.stress * 0.10f + feel.sad * 0.16f - feel.wow * 0.08f,
-            look[0] * 0.62f + feel.turn[0] + feel.curious * 0.16f,
+            0f, 0f, 0f, -look[1] * 0.62f + feel.turn[1] + feel.stress * 0.10f + feel.sad * 0.16f - feel.wow * 0.08f + act.pitch,
+            look[0] * 0.62f + feel.turn[0] + feel.curious * 0.16f + act.yaw, act.roll,
         )
         dials.set("poke", feel.poke[0], feel.poke[1], feel.poke[2])
         tints.mix(feel.does, dials.of("tint", 3))

@@ -10,10 +10,13 @@ internal class Input(val name: String, val many: Int, val kind: Kind, val offset
 
 /** The few things that the characters ask of the graphics chip, so that they can also be drawn on a computer to look at them. */
 internal interface Gl {
+    /** The language model doesn't need what draws this, so it never has to wait for him, nor he for it. */
+    val apart get() = false
+
     enum class Shape { Points, Lines, Strip }
 
     /** Throws [IllegalStateException] with the chip's own words when it can't read the shaders. */
-    fun program(vertex: String, fragment: String, inputs: List<String>): Int
+    fun program(name: String, vertex: String, fragment: String, inputs: List<String>): Int
     fun place(program: Int, name: String): Int
     fun use(program: Int)
 
@@ -86,7 +89,7 @@ internal class Shader(private val gl: Gl, files: Files, file: String, vararg inp
 
     init {
         val (vertex, fragment) = read(files, file).split(SPLIT, limit = 2)
-        program = gl.program(HEAD + VERTEX + vertex, HEAD + FRAGMENT + fragment, inputs.toList())
+        program = gl.program(file, HEAD + VERTEX + vertex, HEAD + FRAGMENT + fragment, inputs.toList())
         whole = gl.place(program, "modelViewMatrix")
         turned = gl.place(program, "normalMatrix")
         seen = gl.place(program, "projectionMatrix")

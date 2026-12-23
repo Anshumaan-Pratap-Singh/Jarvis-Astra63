@@ -71,6 +71,7 @@ internal class SettingsCalls(
     val installSharpHearing: () -> Unit = {},
     val removeSharpHearing: () -> Unit = {},
     val setSilence: (Int) -> Unit = {},
+    val setOverhears: (Boolean) -> Unit = {},
     val setSpeed: (Float) -> Unit = {},
     val setSpeaker: (Speaker) -> Unit = {},
     val setOwnVoices: (Boolean) -> Unit = {},
@@ -142,7 +143,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
     val quick = remember { quickCalls(context) }
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
-        settings::installSharpHearing, settings::removeSharpHearing, settings::setSilence,
+        settings::installSharpHearing, settings::removeSharpHearing, settings::setSilence, settings::setOverhears,
         settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::tryVoice, settings::installVoices, settings::removeVoices,
         settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
         settings::setWebSearch, settings::saveKey, settings::removeKey,

@@ -63,6 +63,8 @@ internal fun Talking(state: SettingsState, calls: SettingsCalls, remove: (Remova
                 "How long to wait", "${String.format(Locale.UK, "%.1f", state.silenceMs / 1000.0)} seconds of silence before replying",
                 state.silenceMs.toFloat(), 500f..2_000f, 100f,
             ) { calls.setSilence((it / 100).roundToInt() * 100) }
+            SwitchRow("Talk over Jarvis to interrupt", state.overhears, calls.setOverhears)
+            Quiet("While this is on, the microphone also listens while Jarvis speaks, but only with the app open in front of you.")
             val sharp = state.sharpBytes
             when {
                 sharp != null -> Downloading(sharp, SecondHearingModels.totalBytes, calls.cancel)

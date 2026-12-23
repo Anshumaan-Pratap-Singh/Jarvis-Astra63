@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.core.learning
 
+import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.knowledge.CLOSING_SECTIONS
 import dev.jarvis.astra63.core.knowledge.Keywords
 import dev.jarvis.astra63.core.knowledge.Web
@@ -10,6 +11,7 @@ import dev.jarvis.astra63.core.knowledge.normalise
 import dev.jarvis.astra63.core.knowledge.objects
 import dev.jarvis.astra63.core.knowledge.stem
 import java.net.URLEncoder
+import kotlin.math.max
 
 /** A page that a site offers. */
 internal data class Lead(val title: String, val url: String)
@@ -41,22 +43,45 @@ internal fun trustedSites(web: Web): List<TrustedSite> = listOf(
  */
 private class Wiki(private val web: Web, override val name: String, private val host: String, private val most: Int = 1) : TrustedSite {
     override suspend fun find(query: String, near: Boolean): List<Lead> {
-        val reply = ask("list" to "search", "srsearch" to if (near && most > 1) "morelike:$query" else query, "srlimit" to "${if (most > 1) most else 3}", "srprop" to "")
-        return reply["search"].objects().mapNotNull { it["title"] as? String }
-            .filter { most > 1 || isAbout(query, it.substringAfterLast('/')) }.take(most)
-            .map { Lead(it, "https://$host/wiki/" + encode(it.replace(' ', '_')).replace("%2F", "/").replace("%3A", ":")) }
+        val widens = near && most > 1
+        val many = if (widens) ALIKE else most
+        val reply = ask("query", "list" to "search", "srsearch" to if (widens) "morelike:$query" else query, "srlimit" to "${max(many, 3)}", "srprop" to "")["query"] as? Map<*, *>
+        val found = reply?.get("search").objects().mapNotNull { it["title"] as? String }
+            .filter { most > 1 || isAbout(query, it.substringAfterLast('/')) }.take(many)
+        return (if (widens) found + linked(query) else found).distinct().map { Lead(it, "https://$host/wiki/" + encode(it.replace(' ', '_')).replace("%2F", "/").replace("%3A", ":")) }
+    }
+
+    /** What the opening of a page mentions. Some of it is only loosely related, such as the people and places behind an idea. */
+    private suspend fun linked(title: String): List<String> {
+        val page = try {
+            ask("parse", "page" to title, "redirects" to "1", "section" to "0", "prop" to "links")["parse"] as? Map<*, *>
+        } catch (_: PartFailure) {
+            // The pages that are like it are enough.
+            return emptyList()
+        }
+        val titles = page?.get("links").objects().filter { (it["ns"] as? Number)?.toInt() == 0 && it["exists"] == true }.mapNotNull { it["title"] as? String }
+            .filter { !it.endsWith("(identifier)") && !it.endsWith("(disambiguation)") && it != title }
+        // They come in the order of the alphabet, so these are from all over the opening.
+        return if (titles.size <= LINKED) titles else List(LINKED) { titles[it * titles.size / LINKED] }
     }
 
     override suspend fun read(lead: Lead): List<String> {
-        val page = ask("prop" to "extracts", "titles" to lead.title, "redirects" to "1", "explaintext" to "1", "exlimit" to "1")["pages"].objects().firstOrNull()
+        val answer = ask("query", "prop" to "extracts", "titles" to lead.title, "redirects" to "1", "explaintext" to "1", "exlimit" to "1")["query"] as? Map<*, *>
+        val page = answer?.get("pages").objects().firstOrNull()
         val paragraphs = extractParagraphs(page?.get("extract") as? String ?: "")
         return if (paragraphs.firstOrNull()?.endsWith("may refer to:") == true) emptyList() else paragraphs
     }
 
-    private suspend fun ask(vararg fields: Pair<String, String>): Map<*, *> {
-        val form = (listOf("action" to "query", "format" to "json", "formatversion" to "2") + fields).joinToString("&") { (name, value) -> "$name=${encode(value)}" }
+    private suspend fun ask(action: String, vararg fields: Pair<String, String>): Map<*, *> {
+        val form = (listOf("action" to action, "format" to "json", "formatversion" to "2") + fields).joinToString("&") { (name, value) -> "$name=${encode(value)}" }
         val headers = mapOf("Content-Type" to "application/x-www-form-urlencoded", "Promise-Non-Write-API-Action" to "true")
-        return web.ask("https://$host/w/api.php", headers, form)["query"] as? Map<*, *> ?: emptyMap<Any, Any>()
+        return web.ask("https://$host/w/api.php", headers, form)
+    }
+
+    private companion object {
+        /** How many pages like another one, and how many that it mentions, are read next. */
+        const val ALIKE = 6
+        const val LINKED = 12
     }
 }
 

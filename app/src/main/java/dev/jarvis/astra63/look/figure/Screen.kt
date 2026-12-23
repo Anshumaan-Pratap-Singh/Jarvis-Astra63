@@ -5,17 +5,80 @@ import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
+import android.os.Build
 import android.view.Surface
 
-/** Connects the graphics chip to a part of the screen. Belongs to one thread. Throws [IllegalStateException] when the phone can't. */
-internal class Screen : AutoCloseable {
+/** A part of the screen, and what draws on it. Belongs to one thread. */
+internal interface Screen : AutoCloseable {
+    val gl: Gl
+
+    /** Something can be drawn on now. */
+    val open: Boolean
+    fun open(on: Surface)
+
+    /** Shows what was drawn. False when everything is forgotten, and has to be made again. */
+    fun show(): Boolean
+
+    /** Lets go of the place on the screen, and keeps everything that was made. */
+    fun leave()
+
+    companion object {
+        /** Fast cores that the phone can spare. */
+        private const val THREADS = 3
+
+        /** The language model has the graphics chip for itself. Only where the app's own part for it is missing, the characters are drawn there too. */
+        fun make(): Screen = try {
+            System.loadLibrary("face")
+            HandScreen(HandGl(THREADS))
+        } catch (_: LinkageError) {
+            ChipScreen()
+        }
+    }
+}
+
+/** Puts on the screen what the processor has drawn. */
+internal class HandScreen(override val gl: HandGl) : Screen {
+    private var window = 0L
+    override val open get() = window != 0L
+
+    override fun open(on: Surface) {
+        leave()
+        window = Hand.window(on)
+        check(open) { "No window" }
+        // An even pace: twice as long for each picture on a screen of 120 Hz, but never one and a half times.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) try {
+            on.setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+        } catch (_: RuntimeException) {
+            // Only a wish.
+        }
+    }
+
+    override fun show(): Boolean {
+        // The place on the screen went away a moment before the app was told. A new one will come.
+        if (!Hand.show(gl.self, window)) leave()
+        return true
+    }
+
+    override fun leave() {
+        if (open) Hand.leave(window)
+        window = 0
+    }
+
+    override fun close() {
+        leave()
+        gl.close()
+    }
+}
+
+/** Connects the graphics chip to a part of the screen. Throws [IllegalStateException] when the phone can't. */
+internal class ChipScreen : Screen {
+    override val gl = AndroidGl()
     private val display: EGLDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY)
     private val config: EGLConfig
     private val context: EGLContext
     private var surface: EGLSurface = EGL_NO_SURFACE
 
-    /** Something can be drawn on now. */
-    val open get() = surface != EGL_NO_SURFACE
+    override val open get() = surface != EGL_NO_SURFACE
 
     init {
         val version = IntArray(2)
@@ -35,14 +98,13 @@ internal class Screen : AutoCloseable {
         check(context != EGL_NO_CONTEXT) { "No context: ${eglGetError()}" }
     }
 
-    fun open(on: Surface) {
+    override fun open(on: Surface) {
         leave()
         surface = eglCreateWindowSurface(display, config, on, intArrayOf(EGL_NONE), 0)
         check(open && eglMakeCurrent(display, surface, surface, context)) { "No surface: ${eglGetError()}" }
     }
 
-    /** Shows what was drawn. False when the chip has forgotten everything, and it all has to be made again. */
-    fun show(): Boolean {
+    override fun show(): Boolean {
         if (eglSwapBuffers(display, surface)) return true
         val error = eglGetError()
         // The place on the screen went away a moment before the app was told. A new one will come.
@@ -50,8 +112,7 @@ internal class Screen : AutoCloseable {
         return error != EGL_CONTEXT_LOST && error != EGL_BAD_CONTEXT
     }
 
-    /** Lets go of the place on the screen, and keeps everything that was made. */
-    fun leave() {
+    override fun leave() {
         if (!open) return
         eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)
         eglDestroySurface(display, surface)

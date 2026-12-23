@@ -143,7 +143,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
         // Each block takes the place of the first line that belongs to it.
         val order = ArrayList<Pair<Int, () -> Block?>>()
         var planeAt = -1
-        val inSpace = lines.any { line -> line.items.any { it is SpaceItem || it is SolidItem || it is SurfaceItem || it is CurveItem && it.z != null } }
+        val inSpace = lines.any { line -> line.items.any { it is SpaceItem || it is SolidItem || it is SurfaceItem || it is SculptureItem || it is CurveItem && it.z != null } }
         val bodies = ArrayList<Body>()
         var spaceAt = -1
         var eye: SpaceItem? = null
@@ -158,11 +158,12 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
                 is AxesItem -> axes = item
                 is SpaceItem -> { bind(item.turn ?: Constant(0.0)); bind(item.tilt ?: Constant(0.0)); eye = item; if (item.spins) moving = true }
                 is FlatItem -> flat = true
-                is SolidItem, is SurfaceItem -> { bodies += body(line.part, item); if (spaceAt < 0) spaceAt = at }
+                is SolidItem, is SurfaceItem, is SculptureItem -> { bodies += body(line.part, item); if (spaceAt < 0) spaceAt = at }
                 is ShapeItem, is CurveItem -> if (inSpace) { bodies += body(line.part, raised(item)); if (spaceAt < 0) spaceAt = at }
                     else { things += thing(line.part, item, line.items.indexOf(item)); if (planeAt < 0) planeAt = at }
                 is PlotItem -> { things += thing(line.part, item, line.items.indexOf(item)); if (planeAt < 0) planeAt = at }
                 is ChartItem -> if (item.chart == Chart.Points) { things += points(line.part, item); if (planeAt < 0) planeAt = at } else chart(line.part, item).let { block -> order += at to { block } }
+                is FractalItem -> Fractal(line.part, item.kind).let { block -> order += at to { block } }
                 is StepsItem -> steps(line.part, item).let { block -> order += at to { block } }
                 is LinkItem -> { bind(item.label); bind(item.from.text); bind(item.to.text); links += line to item }
                 is TimelineItem -> Timeline(line.part, item.events, item.events.map { bind(it.text)!! }, ::start).let { block -> order += at to { block } }
@@ -279,6 +280,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
             val ends = listOf(item.x?.first, item.x?.second, item.y?.first, item.y?.second).mapIndexed { i, node -> node?.let { bind(it, loops.own) } ?: Formula.of(if (i % 2 == 0) -3.0 else 3.0) }
             SurfaceBody(part, bind(item.look, loops.own), loops.turns, z, x, y, ends, item.written)
         }
+        is SculptureItem -> SculptureBody(part, bind(item.look, emptyMap()), item.sculpture)
         else -> error("not in space")
     }
 
@@ -435,6 +437,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
             is Fill -> Fill(mark.part, mark.ink, points(mark.points), mark.round * shrink, mark.alpha, mark.light)
             is Disc -> Disc(mark.part, mark.ink, mark.x * shrink + left, mark.y * shrink, mark.radius * shrink, mark.ring * shrink, mark.handle, mark.alpha, mark.ball)
             is Mesh -> mark.moved(points(mark.points))
+            is Raster -> Raster(mark.part, mark.left * shrink + left, mark.top * shrink, mark.width * shrink, mark.height * shrink, mark.columns, mark.rows, mark.colours)
             is Words -> Words(mark.part, mark.ink, mark.x * shrink + left, mark.y * shrink, mark.text, mark.size * shrink, mark.align, mark.bold, mark.alpha)
         }
     }
