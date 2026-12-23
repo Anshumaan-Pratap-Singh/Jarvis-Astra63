@@ -131,6 +131,14 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
         }
         tuning != null && !busy -> tuning.now(button, rest)
         interrupting && heard.isNotEmpty() -> Now(Mood.Listening, heard, button, caption = "Listening", live = true, hears = true)
+        // Each of them has the screen to himself while he speaks. Without a voice all of it stays to be read.
+        busy && turn?.spoken != null -> turn!!.let {
+            val speaks = it.spoken!! > 0
+            Now(
+                if (speaks) Mood.Speaking else Mood.Thinking, it.words.takeIf { speaks }.orEmpty(), button, caption = it.who, more = notice,
+                spoken = it.spoken, status = if (speaks) whileReplying else "Thinking", live = true, writing = request != null && speaks,
+            )
+        }
         busy && request != null -> Now(
             mood = when {
                 partial.isEmpty() && loading != null -> Mood.Loading

@@ -58,11 +58,15 @@ internal class Air(private val gl: Gl, files: Files) {
     }
 
     /** [level] is how loud the voice is, and [busy] how much he has to do. */
-    fun move(dt: Float, level: Float, busy: Float, still: Boolean, who: String) {
+    fun move(dt: Float, level: Float, busy: Float, still: Boolean, who: String) =
+        if (who == "Plato") move(dt, level, busy, still, 0.80f, 1.05f) else if (who == "Brahma") move(dt, level, busy, still, 0.86f, 1.10f) else move(dt, level, busy, still, 1.02f, 1.02f)
+
+    /** They part as wide as [across] and as high as [up], as shares of his reach. */
+    fun move(dt: Float, level: Float, busy: Float, still: Boolean, across: Float, up: Float) {
         val first = wide == 0f
         val ease = if (first || still) 1f else 1 - exp(-dt * 4)
-        wide += ((if (who == "Plato") 0.80f else if (who == "Brahma") 0.86f else 1.02f) - wide) * ease
-        high += ((if (who == "Plato") 1.05f else if (who == "Brahma") 1.10f else 1.02f) - high) * ease
+        wide += (across - wide) * ease
+        high += (up - high) * ease
         soft += (level - soft) * (1 - exp(-dt * 9))
         if (!still) flow += dt * (1 + busy * 3 + level * 3)
         // What was said in the last second and a half, the newest first.

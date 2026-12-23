@@ -6,6 +6,7 @@ import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.Trial
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
+import dev.jarvis.astra63.core.chat.Progress
 import dev.jarvis.astra63.look.Mood
 import dev.jarvis.astra63.look.Persona
 import org.junit.Assert.assertEquals
@@ -42,6 +43,47 @@ class NowTest {
         assertEquals(Mood.Ringing, mood(asked.copy(ringing = listOf(Alert(1, AlertKind.Timer, 0)))))
         assertEquals("It goes back to listening", Mood.Listening, mood(ended(Outcome.Failed("I couldn’t.")), fresh = false))
         assertEquals("A question of its own is not a mistake", Mood.Listening, mood(ended(Outcome.NeedsClarification("For how long?"))))
+    }
+
+    private val argued = "Plato: Tea is calm.\n\nBrahma: Coffee is awake.\n\nIris: Both are hot."
+    private val company = listOf("Plato", "Brahma", "Iris")
+    private val turns = company.map { Progress.Speaks(it, argued.indexOf("$it: ") + it.length + 2, company) }
+
+    @Test fun inADebateOnlyTheOneWhoSpeaksIsRead() {
+        fun at(spoken: Int?, partial: String = argued) = asked.copy(partial = partial, spoken = spoken, turns = turns.filter { it.at <= partial.length })
+        with(at(0, "Plato: ")) {
+            assertEquals("Plato", turn?.who)
+            assertEquals(Mood.Thinking, now(false).mood)
+            assertEquals(company, this.company)
+        }
+        with(at(7 + 6).now(false)) {
+            assertEquals(Mood.Speaking, mood)
+            assertEquals("Plato", caption)
+            assertEquals("Tea is calm.", words)
+            assertEquals(6, spoken)
+        }
+        assertEquals("He stays until the voice has come to the next one", "Plato", at(19).turn?.who)
+        with(at(turns[1].at).now(false)) {
+            assertEquals("Brahma", caption)
+            assertEquals("Nothing of what comes is given away", "", words)
+            assertEquals(Mood.Thinking, mood)
+        }
+        assertEquals("Coffee is awake.", at(turns[1].at + 3).turn?.words)
+        assertEquals("Iris", at(argued.length).turn?.who)
+        with(at(null).now(false)) {
+            assertEquals("Without a voice all of it can be read", argued, words)
+            assertEquals("Why?", caption)
+        }
+    }
+
+    @Test fun theOneOnTheScreenIsHimselfAgainAfterADebate() {
+        val speaking = ended(Outcome.Answered(argued), busy = true).copy(turns = turns, spoken = turns[2].at + 4)
+        assertEquals("The voice goes on after the last word is written", "Iris", speaking.now(true).caption)
+        assertEquals("Both are hot.", speaking.now(true).words)
+        val done = speaking.copy(busy = false, spoken = null)
+        assertNull(done.turn)
+        assertEquals("All three stay for as long as it can be read", company, done.company)
+        assertEquals(argued, done.now(true).words)
     }
 
     @Test fun oneButtonForEachMoment() {

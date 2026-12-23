@@ -107,8 +107,8 @@ internal fun Screen(jarvis: Jarvis, phones: Phones, stage: Stage?, choose: () ->
     val linked by phones.state.collectAsState()
     val looks by jarvis.looks.now.collectAsState()
     var place by remember { mutableStateOf(first ?: if (state.installed.isEmpty() && state.entries.isEmpty()) Place.Models else Place.Chat) }
-    JarvisTheme(state.who, his = looks.his(state.who)) {
-        Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(listOf(stageGround(state.who), stageGround(state.who)))) }.then(if (stage == null) Modifier else with(stage) { Modifier.watched() })) {
+    JarvisTheme(state.front, his = looks.his(state.front)) {
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(listOf(stageGround(state.front), stageGround(state.front)))) }.then(if (stage == null) Modifier else with(stage) { Modifier.watched() })) {
             if (stage != null) Him(stage, state, looks)
             Row(Modifier.fillMaxSize()) {
                 Left(jarvis, state, linked, stage, Modifier.weight(1f).fillMaxHeight())
@@ -142,7 +142,8 @@ private fun stageGround(who: Persona) = who.room.far
 private fun Him(stage: Stage, state: PcState, looks: Map<String, dev.jarvis.astra63.look.HisLook>) {
     val room = Look.room
     val still = Look.still
-    LaunchedEffect(stage, state.who, room) { stage.show(state.who, room) }
+    LaunchedEffect(stage, state.company) { stage.company(state.company) }
+    LaunchedEffect(stage, state.front, room) { stage.show(state.front, room) }
     LaunchedEffect(stage, looks) { stage.looks(looks) }
     LaunchedEffect(stage, still) { stage.still(still) }
     LaunchedEffect(stage, state.form) { stage.form(state.form?.cloud) }
@@ -174,9 +175,9 @@ private fun Left(jarvis: Jarvis, state: PcState, linked: PhonesState, stage: Sta
         },
     )
     val name = MaterialTheme.typography.displayMedium
-    Text(state.who.name, Modifier.semantics { heading() }, Look.line, style = name)
+    Text(state.front.name, Modifier.semantics { heading() }, Look.line, style = name)
     Box(Modifier.padding(top = 4.dp, bottom = 16.dp).height(28.dp), Alignment.Center) { Text(doing(state, linked), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Look.quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
-    Choice(Persona.entries, state.who, { it.name }, jarvis::meet, Modifier.widthIn(max = 420.dp))
+    Choice(Persona.entries, state.front, { it.name }, jarvis::meet, Modifier.widthIn(max = 420.dp))
 }
 
 /** What is going on, in one line. */

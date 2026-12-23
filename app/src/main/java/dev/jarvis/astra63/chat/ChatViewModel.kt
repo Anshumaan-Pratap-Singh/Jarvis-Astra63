@@ -23,6 +23,7 @@ import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Progress
+import dev.jarvis.astra63.core.chat.debateInShort
 import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.hearing.Interruption
 import dev.jarvis.astra63.core.hearing.WhenLocked
@@ -67,6 +68,9 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** What [who] says in a debate, and how much of [words] is spoken, or null when nobody reads it aloud. */
+internal class Turn(val who: String, val words: String, val spoken: Int?)
+
 internal data class ChatState(
     val entries: List<ChatEntry> = emptyList(),
     val installed: List<LocalModel> = emptyList(),
@@ -82,6 +86,8 @@ internal data class ChatState(
     val form: Shaped? = null,
     /** How many characters of the newest reply have been spoken, or null when Jarvis isn't reading it aloud. */
     val spoken: Int? = null,
+    /** Who speaks from where in the newest reply on, when some of them argue. It stays until the next request. */
+    val turns: List<Progress.Speaks> = emptyList(),
     val slow: Boolean = false,
     /** Reading Wikipedia or the web for an answer. */
     val searching: Boolean = false,
@@ -127,6 +133,19 @@ internal data class ChatState(
 
     /** There is a language model to answer with. */
     val thinks get() = chosen != null || onPc != null
+
+    /** The two who argue and the one who sums up, while they are all on the screen. */
+    val company get() = turns.firstOrNull()?.company.orEmpty()
+
+    /** Who has the word in a debate, and what he says. Only while it goes on. */
+    val turn: Turn? get() {
+        if (!busy || turns.isEmpty()) return null
+        val text = if (request == null) entries.lastOrNull()?.reply.orEmpty() else partial
+        val n = turns.indexOfLast { it.at <= (spoken ?: text.length) }.coerceAtLeast(0)
+        val from = turns[n].at.coerceAtMost(text.length)
+        val end = turns.getOrNull(n + 1)?.let { text.lastIndexOf("\n\n", it.at) } ?: text.length
+        return Turn(turns[n].who, text.substring(from, end.coerceAtLeast(from)), spoken?.let { (it - from).coerceAtLeast(0) })
+    }
 
     private val open get() = (microphone && visible || called) && canHear && thinks && ringing.isEmpty() && !tries
 
@@ -413,6 +432,8 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** Someone else is on, with another name and another voice, so the model reads the conversation again. */
     fun renamed() {
         comeBack()
+        // He stands alone again, unless they are still at it.
+        current.update { if (it.busy) it else it.copy(turns = emptyList()) }
         viewModelScope.launch { prepareVoice() }
         if (!current.value.busy) viewModelScope.launch { readAhead() }
     }
@@ -450,7 +471,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** The owner wants to see the character himself again. */
     fun comeBack() = become(null)
 
-    private fun exchanges() = parts.history.entries.value.filter { it.usable }.map { Exchange(it.id, it.request, it.reply) }
+    private fun exchanges() = parts.history.entries.value.filter { it.usable }.map { Exchange(it.id, it.request, debateInShort(it.reply)) }
 
     /** What was said since the owner called, until the ears take it. */
     private var begun: Sound? = null
@@ -534,7 +555,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         current.update {
             it.copy(
                 request = request, partial = "", picture = null, slow = false, searching = false, busy = true, spoken = if (it.aloud) 0 else null,
-                notice = null, outcome = null, rings = null, tuning = null,
+                notice = null, outcome = null, rings = null, tuning = null, turns = emptyList(),
             )
         }
         viewModelScope.launch {
@@ -561,6 +582,8 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         is Progress.Partial -> {
                             current.update { it.copy(partial = progress.text, slow = false, searching = false, reading = null) }
                         }
+                        // Whoever was something else is himself again for this.
+                        is Progress.Speaks -> current.update { it.copy(turns = it.turns + progress, form = null) }
                         is Progress.Moving -> move(progress.moves, progress.at)
                         is Progress.Forming -> become(progress.form)
                         is Progress.Drawing -> {
@@ -838,7 +861,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { parts.history.clear() }
             comeBack()
-            current.update { it.copy(attached = null, notice = null, outcome = null, rings = null) }
+            current.update { it.copy(attached = null, notice = null, outcome = null, rings = null, turns = emptyList()) }
             readAhead()
         }
     }

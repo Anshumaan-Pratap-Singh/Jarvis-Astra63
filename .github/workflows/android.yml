@@ -194,6 +194,9 @@ jobs:
       - name: Call Jarvis by name from another app
         if: ${{ !cancelled() }}
         run: .github/scripts/emulator-call.sh dev.jarvis.astra63.compare screenshots
+      - name: Let the characters argue
+        if: ${{ !cancelled() }}
+        run: .github/scripts/emulator-debate.sh dev.jarvis.astra63.compare screenshots
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

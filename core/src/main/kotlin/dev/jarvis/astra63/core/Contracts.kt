@@ -58,8 +58,9 @@ interface Voice {
      * word has been heard. Cancelling stops the sound at once. Throws [PartFailure] when nothing could be spoken.
      *
      * @param onSpoken How many characters of the reply have been spoken, counting the current word. Any thread.
+     * @param who The character that says it, or null for the one who is on screen.
      */
-    suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit = {})
+    suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit = {}, who: String? = null)
 
     /** The fallback signal for when the voice fails. Must not depend on the speech engine. */
     suspend fun tone()

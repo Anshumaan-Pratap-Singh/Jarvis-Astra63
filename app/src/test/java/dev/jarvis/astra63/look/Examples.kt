@@ -11,6 +11,7 @@ import dev.jarvis.astra63.core.Qwen3
 import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
+import dev.jarvis.astra63.core.chat.Progress
 
 /** Made-up moments for the screenshots. None of this is anybody's real chat. */
 internal object Examples {
@@ -37,6 +38,17 @@ internal object Examples {
         ready.copy(request = request, partial = partial, busy = true, spoken = spoken, listening = false)
 
     val moon = writing("How far away is the Moon?", "About 384,000 kilometres, or thirty Earths side by side.", 28)
+
+    private val company = listOf("Plato", "Brahma", "Iris")
+    private const val PLATO = "Tea lets you sit with the moment, and a mind that isn’t rushed sees further. On a rainy morning I watch the steam rise, and by the last sip the day has an order."
+    private const val BRAHMA = "Steam is pleasant, my friend, but the day doesn’t wait for it. Coffee is a sunrise in a cup: it asks you to stand up and begin."
+    private const val IRIS = "Brahma convinced me more, because he spoke of what the day asks for."
+    const val DEBATE = "Plato: $PLATO\n\nBrahma: $BRAHMA\n\nIris: $IRIS"
+
+    /** Plato and Brahma argue, and Iris sums up. [spoken] is where the voice is, or null when nobody reads it aloud. */
+    fun debate(partial: String, spoken: Int?) = writing("Let Plato and Brahma argue about tea or coffee", partial, spoken).copy(
+        turns = company.mapNotNull { who -> partial.indexOf("$who: ").takeIf { it >= 0 }?.let { Progress.Speaks(who, it + who.length + 2, company) } },
+    )
 
     val timer get() = ended("Set a timer for ten minutes", Outcome.Succeeded("Timer set for 10 minutes.")).copy(rings = now)
 

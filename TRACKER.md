@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 23 December 2026 at 19:58.
+What is done and what is left. Updated on 23 December 2026 at 20:30.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -171,7 +171,7 @@ Everything here is built and tested on a computer. Nobody has run preview 16 on 
 - [ ] 13 real faces from scans of statues, for all three characters, which speak, blink and smile: Lincoln, Washington, Franklin, Einstein, Darwin, Leonardo, Shakespeare, Mozart, Beethoven, Napoleon, Socrates, Marcus Aurelius and Augustus. "In natural colours" gives them the colours of life
 - [ ] The second memory upgrade: monthly snapshots, notes with headings, tables, checklists and templates, an encrypted online memory and better search
 
-**For preview 17**
+**For preview 17** (sent to the owner at 19:55 on 23 December 2026, on GitHub since 20:22)
 
 Everything here is built and tested on a computer. Nobody has run it on a phone yet.
 
@@ -195,9 +195,19 @@ How often a call was heard, with made-up voices, ten of them at two speeds, at t
 
 In five hours of other people reading aloud nothing was taken for a call, at any of the three settings. After three examples from the same voice the Hindi "Brahma" was heard 38 times out of 50 instead of 9, so teaching is worth it. It worked 1.7 seconds of one core of a server for each minute of speech.
 
-**Agreed for after preview 17**
+**For preview 18**
 
-- [ ] Plato and Brahma argue and Iris sums up, all on one screen, only when the owner asks for it
+Built and tested on a computer. Nobody has run it on a phone yet.
+
+- [ ] Plato and Brahma argue and Iris sums up, only when the owner asks for it: "Let Plato and Brahma argue about tea or coffee", "Debate whether free will exists". Whoever is named first begins, and the third one sums up
+- [ ] All three on one screen. The one who speaks is larger, the background takes his colours, and the others listen and look at him. Drawing the three takes about as long as drawing one of them, on a computer
+- [ ] Each of them speaks with his own voice. Without the voice the whole debate stands there to be read
+- [ ] Afterwards the chat remembers who won and why, so that the owner can ask on
+
+Read on a computer with the real models, two to four debates each: Gemma 4 E2B argues best. LFM3 1.7B keeps to its side but likes the same words. Qwen3 1.7B copied the other one's whole speech, so sentences that were already said are left out now, and whoever only copies is asked again without having read the other.
+
+**Agreed for after preview 18**
+
 - [ ] Images made on the phone, for all three characters
 - [ ] Films made on the phone from moving 3D scenes, diagrams and made images
 

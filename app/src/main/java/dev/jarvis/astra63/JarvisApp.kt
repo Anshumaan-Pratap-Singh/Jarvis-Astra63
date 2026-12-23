@@ -143,12 +143,12 @@ internal class Parts(private val app: Application) {
 
     /** How the owner wants words to be said. */
     val sayings = Sayings(settings.getString(SAYINGS, null).orEmpty(), { settings.edit().putString(SAYINGS, it).apply() }) { voice.scripts }
-    val voice: JarvisVoice = JarvisVoice(app, { sayings.all() }) {
-        VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), manner())
+    val voice: JarvisVoice = JarvisVoice(app, { sayings.all() }) { who ->
+        VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), manner(who))
     }
 
-    /** The character's own voice, or the one that the owner chose for all of them. */
-    fun manner() = if (settings.getBoolean(OWN_VOICES, true)) Persona.saved(settings).manner else Manner(Speaker.named(settings.getString(SPEAKER, null)))
+    /** The voice of [who], or of the character on screen, unless the owner chose one voice for all of them. */
+    fun manner(who: String? = null) = if (settings.getBoolean(OWN_VOICES, true)) (Persona.entries.find { it.name == who } ?: Persona.saved(settings)).manner else Manner(Speaker.named(settings.getString(SPEAKER, null)))
 
     val learning = Learning(app)
     val knowledge = AndroidKnowledge(app, learning.learned)
