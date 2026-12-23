@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import dev.jarvis.astra63.actions.JarvisAlerts
+import dev.jarvis.astra63.chat.BrainState
 import dev.jarvis.astra63.chat.HistoryFile
 import dev.jarvis.astra63.chat.LiteRtBrain
 import dev.jarvis.astra63.core.JarvisModels
@@ -24,8 +25,10 @@ import dev.jarvis.astra63.core.looks.Looks
 import dev.jarvis.astra63.core.mail.Gmail
 import dev.jarvis.astra63.core.mail.MailAnswers
 import dev.jarvis.astra63.core.mail.Mailbox
+import dev.jarvis.astra63.core.memory.AskedOnce
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.memory.Personal
+import dev.jarvis.astra63.core.notes.Organiser
 import dev.jarvis.astra63.core.sharing.Sharing
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Sayings
@@ -38,6 +41,8 @@ import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.mail.GoogleMail
 import dev.jarvis.astra63.memory.GemmaEmbedder
+import dev.jarvis.astra63.memory.NoteFiles
+import dev.jarvis.astra63.memory.Tending
 import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.memory.openNotes
 import dev.jarvis.astra63.opening.offerShortcuts
@@ -70,8 +75,14 @@ class JarvisApp : Application(), ViewModelStoreOwner {
     internal val settings by lazy { ViewModelProvider(this, AndroidViewModelFactory.getInstance(this))[SettingsViewModel::class.java] }
     internal val downloads by lazy { Downloads(this) }
 
+    internal val tending by lazy { Tending(this) }
+
     /** Whether the owner can see Jarvis. */
     internal var visible = false
+        set(value) {
+            field = value
+            if (value) tending.appear() else tending.disappear()
+        }
 
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -79,19 +90,6 @@ class JarvisApp : Application(), ViewModelStoreOwner {
         super.onCreate()
         Falls.watch(this)
         background.launch { offerShortcuts(this@JarvisApp) }
-    }
-
-    /** Brings the server's copy of the memory up to date, if the owner shares it. The next time does what fails now. */
-    internal fun share() {
-        background.launch {
-            try {
-                withContext(Dispatchers.IO) { parts.sharing.sync() }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // No connection, most often. Nothing waits for this.
-            }
-        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -125,13 +123,15 @@ internal class Parts(private val app: Application) {
         } finally {
             history.forget(forgotten)
         }
-        (app as? JarvisApp)?.share()
+        (app as? JarvisApp)?.tending?.forgot()
     }
     val personal = Personal(brain, memory)
 
     /** How each character looks, which the owner can change by asking. */
     val looks = Looks({ settings.getString("$LOOK$it", null) }, { name, look -> settings.edit().putString("$LOOK$name", look).apply() })
-    val notes = openNotes(app) { memory.search("", MOST_FACTS) }
+    val notes = openNotes(app, { memory.search("", MOST_FACTS) }, memory::places)
+    val noteFiles = NoteFiles(app)
+    val organiser = Organiser(brain, memory, notes)
 
     /** Off until the owner switches it on, and does nothing until then. */
     val sharing = Sharing(notes, LockedSharing(app))
@@ -175,8 +175,24 @@ internal class Parts(private val app: Application) {
         } catch (_: Exception) {
             throw PartFailure("This phone couldn’t start better memory search. Jarvis still searches your memories by their words.")
         }
-        memory.embedder = embedder
+        val shared = AskedOnce(embedder)
+        memory.embedder = shared
+        notes.embedder = shared
         memory.catchUp()
+        notes.catchUp()
+    }
+
+    /**
+     * Loads the language model that the owner chose, for work while nobody is looking. Whether it was loaded here, or null when
+     * there is none to load.
+     */
+    suspend fun loadBrain(): Boolean? {
+        if (brain.state.value is BrainState.Ready) return false
+        val id = settings.getString(MODEL, null)
+        val installed = JarvisModels.mapNotNull { model -> downloads.getValue(model.id).installed()?.let { model to it } }
+        val (model, file) = installed.find { it.first.id == id } ?: installed.firstOrNull() ?: return null
+        brain.load(model, file, thinksOn(settings))
+        return if (brain.state.value is BrainState.Ready) true else null
     }
 
     /** Frees the meaning model's memory. It loads again when next needed. */
@@ -184,6 +200,7 @@ internal class Parts(private val app: Application) {
 
     suspend fun removeMeaning() {
         memory.embedder = null
+        notes.embedder = null
         restMeaning()
         synchronized(this) { meaning = null }
         meaningDownload.delete()
@@ -209,6 +226,8 @@ internal class Parts(private val app: Application) {
     )
 
     companion object {
+        /** The id of the language model that the owner chose. */
+        const val MODEL = "chat_model"
         const val SPEED = "voice_speed"
         const val SPEAKER = "voice_speaker"
 

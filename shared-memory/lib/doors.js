@@ -10,6 +10,10 @@ const LARGEST_CALL = 64_000;
 export const ownerDoor = (request, memory, code) => open(request, async (hash) => {
   if (!/^[0-9a-f]{64}$/.test(code ?? "") || hash !== code) return refuse();
   const sent = await body(request, LARGEST_SYNC);
+  if (sent?.all) return Response.json(await memory.compare(checkedAll(sent)));
+  if (sent?.give) return Response.json(await memory.take(checkedItems(sent.give, true)));
+  if (sent?.place === true) return Response.json(await memory.placeAll());
+  if (sent?.news === true) return Response.json(await memory.news());
   if (sent?.wipe !== true) return Response.json(await memory.sync(checkedSync(sent)));
   await memory.wipe();
   return Response.json({ added: [], keys: [] });
@@ -55,15 +59,40 @@ async function body(request, most) {
   }
 }
 
-function checkedSync(sent) {
-  const isText = (value, most) => typeof value === "string" && value.length > 0 && value.length <= most;
-  const list = (value) => Array.isArray(value);
-  const fine = sent && list(sent.items) && list(sent.links) && list(sent.keys) && list(sent.taken) &&
-    sent.items.every((item) => isText(item?.id, 64) && ["fact", "note"].includes(item.kind) && isText(item.text, 4_000) && Number.isSafeInteger(item.created) && Number.isSafeInteger(item.updated)) &&
-    new Set(sent.items.map((item) => item.id)).size === sent.items.length &&
-    sent.links.every((link) => list(link) && link.length === 2 && link.every((id) => isText(id, 64))) &&
-    sent.keys.length <= 20 && sent.keys.every((key) => /^[0-9a-f]{64}$/.test(key?.hash) && isText(key.name, 40)) &&
-    sent.taken.every((id) => isText(id, 64));
+const isText = (value, most) => typeof value === "string" && value.length > 0 && value.length <= most;
+const isId = (value) => isText(value, 64);
+const list = Array.isArray;
+const LONGEST = 160_000;
+
+function expect(fine) {
   if (!fine) throw new Refused("That isn't what a phone sends.");
+}
+
+function checkedItems(items, hashed) {
+  expect(list(items) && items.every((item) => isId(item?.id) && ["fact", "note"].includes(item.kind) && isText(item.text, hashed ? LONGEST : 4_000) &&
+    Number.isSafeInteger(item.created) && Number.isSafeInteger(item.updated) && (!hashed || isText(item.hash, 64)) &&
+    (item.title == null || isText(item.title, 200)) && (item.file == null || ["PDF", "PICTURE", "TEXT"].includes(item.file))));
+  expect(new Set(items.map((item) => item.id)).size === items.length);
+  return items;
+}
+
+function expectRest({ links, keys, taken }) {
+  expect(list(links) && links.every((link) => list(link) && link.length === 2 && link.every(isId)));
+  expect(list(keys) && keys.length <= 20 && keys.every((key) => /^[0-9a-f]{64}$/.test(key?.hash) && isText(key.name, 40)));
+  expect(list(taken) && taken.every(isId));
+}
+
+function checkedSync(sent) {
+  checkedItems(sent?.items, false);
+  expectRest(sent);
+  return sent;
+}
+
+function checkedAll(sent) {
+  expect(list(sent.all) && sent.all.every((item) => list(item) && item.length === 2 && isId(item[0]) && isText(item[1], 64)));
+  expect(new Set(sent.all.map(([id]) => id)).size === sent.all.length);
+  expectRest(sent);
+  expect(list(sent.topics) && sent.topics.every((topic) => isId(topic?.id) && isText(topic.name, 200) && typeof topic.summary === "string" && topic.summary.length <= 2_000 && list(topic.members) && topic.members.every(isId)));
+  expect(new Set(sent.topics.map((topic) => topic.id)).size === sent.topics.length);
   return sent;
 }

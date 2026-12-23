@@ -129,7 +129,7 @@ private fun pdf(context: Context, uri: Uri, name: String): Attached.Paper {
     PDFBoxResourceLoader.init(context.applicationContext)
     val copy = File.createTempFile("paper", ".pdf", context.cacheDir)
     try {
-        open(context.contentResolver, uri).use { input -> copy.outputStream().use { input.copyUpTo(it, LARGEST_PDF) } }
+        copyFrom(context.contentResolver, uri, copy)
         val words = pdfWords(copy, context.cacheDir)
         if (words.count(Char::isLetterOrDigit) < 20) throw PartFailure("$name has no text in it, only pictures of pages. Take a photo of the page you need instead.")
         return paper(name, words)
@@ -160,6 +160,9 @@ internal fun pdfWords(file: File, scratch: File): String =
         }
         text.toString()
     }
+
+/** Copies what the owner chose to [to]. Throws [PartFailure] when it is too large. */
+internal fun copyFrom(resolver: ContentResolver, from: Uri, to: File) = open(resolver, from).use { input -> to.outputStream().use { input.copyUpTo(it, LARGEST_PDF) } }
 
 private fun InputStream.upTo(most: Int): ByteArray = ByteArrayOutputStream().also { copyUpTo(it, most) }.toByteArray()
 

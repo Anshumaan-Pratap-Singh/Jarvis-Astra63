@@ -20,6 +20,8 @@ private class Saved(
     val kind: String?, val schema: Int, val version: String?, val savedAtMs: Long,
     val chat: List<ChatEntry?>?, val memories: List<Memory?>?,
     val notes: List<Note?>? = null, val links: List<List<String?>?>? = null,
+    /** The links that Jarvis made by himself, which are in [links] too. */
+    val made: List<List<String?>?>? = null,
 )
 
 /** Puts the chat, the memories and the notes into one file, and back. Keys, models and settings are left out. */
@@ -29,7 +31,7 @@ internal class Backup(
     /** Returns how many of them were new. */
     private val addMemories: suspend (List<Memory>) -> Int,
     private val notes: suspend () -> NoteMap = { NoteMap() },
-    private val addNotes: suspend (List<Note>, List<Pair<String, String>>) -> Int = { _, _ -> 0 },
+    private val addNotes: suspend (List<Note>, List<Pair<String, String>>, Set<Pair<String, String>>) -> Int = { _, _, _ -> 0 },
 ) {
     constructor(history: HistoryFile, memory: LongTermMemory, notes: LinkedNotes) :
         this(history, { memory.search("", Int.MAX_VALUE) }, memory::restore, notes::map, notes::restore)
@@ -39,7 +41,7 @@ internal class Backup(
         val kept = notes()
         val saved = Saved(
             KIND, SCHEMA, BuildConfig.VERSION_NAME, System.currentTimeMillis(), history.entries.value, memories(),
-            kept.notes.filterNot { it.fact }, kept.links.map { listOf(it.first, it.second) },
+            kept.notes.filterNot { it.fact }, kept.links.map { listOf(it.first, it.second) }, kept.made.map { listOf(it.first, it.second) },
         )
         return Gson().toJson(saved)
     }
@@ -56,8 +58,9 @@ internal class Backup(
         val chat = history.restore(saved.chat.orEmpty().mapNotNull { it?.whole() })
         val remembered = addMemories(saved.memories.orEmpty().mapNotNull { it?.whole() })
         // Notes may be linked to memories, so those come first.
-        val links = saved.links.orEmpty().mapNotNull { ends -> ends.orEmpty().filterNotNull().takeIf { it.size == 2 }?.let { it[0] to it[1] } }
-        val noted = addNotes(saved.notes.orEmpty().mapNotNull { it?.whole() }, links)
+        fun pairs(links: List<List<String?>?>?) = links.orEmpty().mapNotNull { ends -> ends.orEmpty().filterNotNull().takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+        val links = pairs(saved.links)
+        val noted = addNotes(saved.notes.orEmpty().mapNotNull { it?.whole() }, links, pairs(saved.made).toSet())
         if (chat + remembered + noted == 0) return "Everything in that backup is already here."
         val kept = count(remembered, "memory", "memories") + if (noted > 0) ", ${count(noted, "note", "notes")}" else ""
         return "Restored $kept and ${count(chat, "message", "messages")} from the chat."

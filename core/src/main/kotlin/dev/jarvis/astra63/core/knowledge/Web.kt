@@ -23,7 +23,7 @@ import kotlin.coroutines.coroutineContext
 internal class Refused(val status: Int, val waitMs: Long?) : Exception("Status $status")
 
 /** The connection that every web source shares, so that all of them keep the same limits. */
-internal class Web(private val open: (URL) -> HttpURLConnection, private val agent: String = USER_AGENT, private val depth: Int = MAX_DEPTH) {
+internal class Web(private val open: (URL) -> HttpURLConnection, private val agent: String = USER_AGENT, private val depth: Int = MAX_DEPTH, private val patienceMs: Int = READ_TIMEOUT_MS) {
     /**
      * The JSON reply as maps, lists, strings and numbers. Sends a POST when there is a [body]. Throws [Refused] for any
      * status but 200, and [PartFailure] when the service can't be reached or read.
@@ -60,7 +60,7 @@ internal class Web(private val open: (URL) -> HttpURLConnection, private val age
 
     private fun HttpURLConnection.fetch(headers: Map<String, String>, body: String?): String {
         connectTimeout = CONNECT_TIMEOUT_MS
-        readTimeout = READ_TIMEOUT_MS
+        readTimeout = patienceMs
         // A key must never follow a redirect to another site.
         instanceFollowRedirects = false
         useCaches = false

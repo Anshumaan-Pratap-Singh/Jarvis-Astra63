@@ -95,6 +95,10 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
+            android:name=".memory.TendingJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
             android:name=".knowledge.LearningJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />

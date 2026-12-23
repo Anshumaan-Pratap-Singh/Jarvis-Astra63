@@ -357,6 +357,9 @@ class LinkedNotes(
         added
     }
 
+    /** Goes up with every change, so that others can tell cheaply whether there is anything new to pass on. */
+    suspend fun changes(): Long = use { sql -> sql.read("SELECT total_changes()") { it.long(0) }.single() }
+
     /** Lets go of the database. The next call opens it again. */
     suspend fun close() = withContext(io) {
         lock.withLock {
@@ -635,26 +638,28 @@ class LinkedNotes(
     /** A bank letter is worth keeping without the card number in it. */
     private fun withoutSecrets(text: String) = text.lines().joinToString("\n") { if (noteHoldsSecret(it)) "[left out]" else it }
 
-    private companion object {
-        const val MAX_LENGTH = 20_000
+    companion object {
+        /** The most words of a file that a note can hold, in characters: about fifty pages. */
         const val MAX_FILE = 150_000
-        const val TITLE = 100
-        const val OFFERED = 3
-        const val RECALLED = 4
-        const val WIDE = 30
-        const val WIDE_LETTERS = 4_000
 
-        const val MOST_COMPARED = 1_500
-        const val READ_OUT = 700
-        const val SPOKEN = 4
-        const val SHORT = 60
-        const val LONG = 160
-        const val QUESTION_LASTS_MS = 2 * 60 * 1000L
-        val aboutNotes = Regex("\\b(?:my|our|the) notes?\\b|\\bnoted\\b", RegexOption.IGNORE_CASE)
+        private const val MAX_LENGTH = 20_000
+        private const val TITLE = 100
+        private const val OFFERED = 3
+        private const val RECALLED = 4
+        private const val WIDE = 30
+        private const val WIDE_LETTERS = 4_000
 
-        fun Note.quoted(most: Int = SHORT) = "“${brief(title ?: if (fact) spokenBack(text) else text, most)}”"
-        fun numbered(notes: List<Note>) = notes.mapIndexed { index, note -> "${index + 1}, ${note.quoted()}" }.joinToString("; ")
-        fun listed(notes: List<Note>) = notes.map { it.quoted() }.let { if (it.size < 2) it.joinToString() else it.dropLast(1).joinToString(", ") + " and " + it.last() }
+        private const val MOST_COMPARED = 1_500
+        private const val READ_OUT = 700
+        private const val SPOKEN = 4
+        private const val SHORT = 60
+        private const val LONG = 160
+        private const val QUESTION_LASTS_MS = 2 * 60 * 1000L
+        private val aboutNotes = Regex("\\b(?:my|our|the) notes?\\b|\\bnoted\\b", RegexOption.IGNORE_CASE)
+
+        private fun Note.quoted(most: Int = SHORT) = "“${brief(title ?: if (fact) spokenBack(text) else text, most)}”"
+        private fun numbered(notes: List<Note>) = notes.mapIndexed { index, note -> "${index + 1}, ${note.quoted()}" }.joinToString("; ")
+        private fun listed(notes: List<Note>) = notes.map { it.quoted() }.let { if (it.size < 2) it.joinToString() else it.dropLast(1).joinToString(", ") + " and " + it.last() }
     }
 }
 

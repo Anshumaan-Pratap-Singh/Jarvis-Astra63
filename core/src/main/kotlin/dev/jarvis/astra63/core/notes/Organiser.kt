@@ -2,6 +2,7 @@ package dev.jarvis.astra63.core.notes
 
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.Topic
+import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
@@ -21,12 +22,12 @@ import kotlinx.coroutines.withTimeout
  * which are kept apart from what the owner said. Every step is saved, so it can be cancelled at any moment.
  */
 class Organiser(private val brain: Brain, private val memory: LongTermMemory, private val notes: LinkedNotes) {
-    /** Does the next [steps] steps at most, and returns whether anything is left. Cancel it as soon as the owner wants something. */
-    suspend fun work(steps: Int = Int.MAX_VALUE): Boolean {
+    /** Does the next [steps] steps at most, and returns how many there were. Cancel it as soon as the owner wants something. */
+    suspend fun work(steps: Int = Int.MAX_VALUE): Int {
         memory.catchUp()
         notes.catchUp()
-        repeat(steps) { if (!step()) return false }
-        return true
+        repeat(steps) { if (!step()) return it }
+        return steps
     }
 
     private suspend fun step(): Boolean {
@@ -105,6 +106,20 @@ private suspend fun Brain.summaryOf(notes: String): String {
     val sentences = Regex("[^.!?]+(?:[.!?](?=\\d)[^.!?]+)*[.!?]*").findAll(summary).map { it.value.trim() }.filter { it.isNotEmpty() }
     return sentences.filter { sentence -> numbers.findAll(sentence).all { it.value in known } && terms(sentence).isNotEmpty() }.joinToString(" ")
 }
+
+/** What is written in a [photo] and what it shows, for a model that can look at one. The owner checks it before it is kept. */
+suspend fun Brain.wordsIn(photo: Attached.Photo): String {
+    val answer = StringBuilder()
+    withTimeout(TIME_MS) {
+        awaitReady()
+        reply(Prompt(0, LOOKING, emptyList(), "Write down the words in this picture, then say what it shows.", photo = photo.bytes, aside = true)).takeWhile { answer.length < MOST_WORDS }.collect(answer::append)
+    }
+    return answer.toString().trim()
+}
+
+private const val MOST_WORDS = 4_000
+private const val LOOKING = "You help someone find their pictures again. First copy out every word that is written in the picture, exactly as it stands. " +
+    "Then add one or two plain sentences on what the picture shows. If there are no words in it, only write those sentences. Add nothing that you can't see."
 
 private val numbers = Regex("\\d+(?:[.,]\\d+)*")
 

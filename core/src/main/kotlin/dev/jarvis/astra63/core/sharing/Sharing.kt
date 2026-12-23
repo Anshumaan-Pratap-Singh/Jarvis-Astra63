@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.knowledge.Refused
 import dev.jarvis.astra63.core.knowledge.Web
@@ -52,8 +53,8 @@ interface SharingStore {
  * Lets other AIs use what Jarvis remembers, through a small server that the owner has (see `shared-memory/`). Off until
  * the owner starts it.
  *
- * Each [sync] sends every memory and note and replaces what the server had, so forgetting reaches it too. What other AIs
- * added comes back as notes. The phone's copy is always the real one.
+ * Each [sync] tells the server what there is and sends the words of what changed, so forgetting reaches it too. What other
+ * AIs added comes back as notes. The phone's copy is always the real one.
  */
 class Sharing(
     private val notes: LinkedNotes,
@@ -63,12 +64,14 @@ class Sharing(
     /**
      * @property handled Additions that were taken over or turned down, until the server has heard of it. Without them, a
      * note that the owner deletes in between would come back.
+     * @property sent A hash of what the server knows, so that nothing is sent when nothing has changed.
      */
     private data class State(
         val key: String, val address: String? = null, val on: Boolean = false, val guests: List<Guest> = emptyList(), val handled: List<String> = emptyList(),
+        val sent: String? = null,
     )
 
-    private val web = Web(open)
+    private val web = Web(open, patienceMs = PATIENCE_MS)
     private val gson = Gson()
     private val lock = Mutex()
 
@@ -99,7 +102,7 @@ class Sharing(
     suspend fun stop() = lock.withLock {
         val state = saved()?.takeIf { it.on } ?: return@withLock
         ask(state, JsonObject().apply { addProperty("wipe", true) }.toString())
-        write(state.copy(on = false, guests = emptyList(), handled = emptyList()))
+        write(state.copy(on = false, guests = emptyList(), handled = emptyList(), sent = null))
     }
 
     /** Lets another AI in, and returns its key. This is the only time that the key can be read. */
@@ -128,15 +131,29 @@ class Sharing(
     }
 
     /** Sends what changed here, and returns what other AIs added since. Does nothing while sharing is off. */
-    suspend fun sync(): List<Note> = lock.withLock { if (isOn) exchange() else emptyList() }
+    suspend fun sync(): List<Note> {
+        val added = lock.withLock { if (isOn) exchange() else return emptyList() }
+        // The server works out what new texts mean. Meanwhile they are found by their words, so this may fail.
+        try {
+            for (round in 1..MOST_PLACINGS) if (!lock.withLock { isOn && !old && left(ask(sharing(), "{\"place\":true}")) > 0 }) break
+        } catch (_: PartFailure) {
+        }
+        return added
+    }
+
+    private fun left(reply: Map<*, *>) = (reply["left"] as? Number)?.toInt() ?: 0
+
+    /** The server is from before 0.4.7, as far as is known since Jarvis was opened. It has to be sent everything each time. */
+    private var old = false
 
     private suspend fun exchange(): List<Note> {
         val added = mutableListOf<Note>()
         // The second round tells the server what the first one took. More rounds are only needed after a flood.
         for (round in 1..MOST_ROUNDS) {
             val state = sharing()
-            val reply = read(ask(state, everything(state)))
-            write(state.copy(handled = emptyList(), guests = state.guests.map { guest -> guest.copy(usedAtMs = reply.keys.firstOrNull { it.hash == guest.id }?.used ?: guest.usedAtMs) }))
+            val now = Everything(notes.linked(), state)
+            val reply = read(told(now, state))
+            write(state.copy(handled = emptyList(), sent = if (old) null else now.state, guests = state.guests.map { guest -> guest.copy(usedAtMs = reply.keys.firstOrNull { it.hash == guest.id }?.used ?: guest.usedAtMs) }))
             if (reply.added.isEmpty()) break
             val names = state.guests.map { it.name }
             // Only AIs with a key can add, but the reply comes from outside all the same.
@@ -149,22 +166,59 @@ class Sharing(
         return added
     }
 
-    private suspend fun everything(state: State): String {
-        val map = notes.linked()
-        return gson.toJson(
-            mapOf(
-                "items" to map.notes.map { mapOf("id" to it.id, "kind" to if (it.fact) "fact" else "note", "text" to it.text, "created" to it.createdAtMs, "updated" to it.updatedAtMs) },
-                "links" to map.links.map { (first, second) -> listOf(first, second) },
-                "keys" to state.guests.map { mapOf("hash" to it.id, "name" to it.name, "mayAdd" to it.mayAdd) },
-                "taken" to state.handled,
-            ),
+    /** What the server should have. */
+    private inner class Everything(map: NoteMap, sharing: State) {
+        val items = map.notes.map { note ->
+            val item = mapOf("id" to note.id, "kind" to if (note.fact) "fact" else "note", "text" to note.text, "created" to note.createdAtMs, "updated" to note.updatedAtMs, "title" to note.title, "file" to note.file?.name)
+            item + ("hash" to hash(gson.toJson(item)).take(32))
+        }
+        private val rest = mapOf(
+            "links" to map.links.map { (first, second) -> listOf(first, second) },
+            "keys" to sharing.guests.map { mapOf("hash" to it.id, "name" to it.name, "mayAdd" to it.mayAdd) },
         )
+        private val told = gson.toJson(rest + mapOf("all" to items.map { listOf(it["id"], it["hash"]) }, "topics" to map.topics))
+        val state: String = hash(told)
+
+        fun compared(taken: List<String>) = told.dropLast(1) + ",\"taken\":${gson.toJson(taken)}}"
+
+        /** For a server from before 0.4.7, which knows no long notes. */
+        fun whole(taken: List<String>): String =
+            gson.toJson(rest + mapOf("items" to items.map { it - setOf("title", "file", "hash") + ("text" to (it["text"] as String).take(OLD_LONGEST)) }, "taken" to taken))
     }
 
-    private suspend fun ask(state: State, body: String): Map<*, *> = try {
+    private suspend fun told(now: Everything, state: State): Map<*, *> {
+        // "Is there anything new?" costs next to nothing, so it can be asked often.
+        if (!old && now.state == state.sent && state.handled.isEmpty()) ask(state, "{\"news\":true}", mayRefuse = true)?.let { return it }
+        val reply = ask(state, now.compared(state.handled), mayRefuse = true)
+        old = reply == null
+        if (reply == null) return ask(state, now.whole(state.handled))
+        val missing = (reply["missing"] as? List<*>).orEmpty().toSet()
+        var batch = mutableListOf<Any>()
+        var size = 0
+        suspend fun give() {
+            if (batch.isNotEmpty()) ask(state, gson.toJson(mapOf("give" to batch)))
+            batch = mutableListOf()
+            size = 0
+        }
+        for (item in now.items) if (item["id"] in missing) {
+            // Up to three bytes for a letter, as in Hindi.
+            val length = (item["text"] as String).length * 3 + 400
+            if (size + length > MOST_AT_ONCE) give()
+            batch += item
+            size += length
+        }
+        give()
+        return reply
+    }
+
+    private suspend fun ask(state: State, body: String): Map<*, *> = ask(state, body, mayRefuse = false) ?: throw PartFailure(NOT_WORKING)
+
+    /** Null when the server doesn't understand it and that [mayRefuse] happen. */
+    private suspend fun ask(state: State, body: String, mayRefuse: Boolean): Map<*, *>? = try {
         web.ask("${state.address}/owner", mapOf("Authorization" to "Bearer ${state.key}", "Content-Type" to "application/json"), body)
     } catch (refused: Refused) {
-        throw PartFailure(if (refused.status == 401) "The server doesn’t know this phone. Give it the phone’s code first." else "The server that shares your memory isn’t working just now.")
+        if (mayRefuse && refused.status == 400) null
+        else throw PartFailure(if (refused.status == 401) "The server doesn’t know this phone. Give it the phone’s code first." else NOT_WORKING)
     }
 
     private class Added(val id: String, val text: String, val source: String, val created: Long, val links: List<String>)
@@ -203,6 +257,15 @@ class Sharing(
         const val LONGEST_NOTE = 2_000
         const val MOST_GUESTS = 20
         const val MOST_ROUNDS = 6
+
+        /** The server may have to wake up first, and then to work out where a whole file lies in meaning. */
+        const val PATIENCE_MS = 50_000
+        const val MOST_PLACINGS = 60
+        const val OLD_LONGEST = 4_000
+
+        /** Vercel turns away anything over 4.5 MB. */
+        const val MOST_AT_ONCE = 3_000_000
+        const val NOT_WORKING = "The server that shares your memory isn’t working just now."
         val random = SecureRandom()
 
         fun newKey(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(random::nextBytes))

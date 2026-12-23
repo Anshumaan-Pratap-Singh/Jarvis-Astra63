@@ -72,7 +72,7 @@ class OrganiserTest {
         notes.add("Owen's concert is in June")
         memory.command("Remember that I play the drums")
         notes.add("The cat hates the vet")
-        assertFalse(organiser.work())
+        assertTrue(organiser.work() > 5)
         val map = notes.map()
         assertEquals(6, map.links.size)
         assertEquals(map.links.toSet(), map.made)
@@ -82,7 +82,7 @@ class OrganiserTest {
         assertEquals(4, topic.members.size)
         assertTrue("A summary is no node", map.notes.none { it.text == topic.summary })
         val calls = brain.asked.size
-        organiser.work()
+        assertEquals(0, organiser.work())
         assertEquals("Nothing is asked twice", calls, brain.asked.size)
 
         val (first, second) = map.links.first()

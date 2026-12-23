@@ -247,6 +247,9 @@ class LongTermMemory(
         }
     }
 
+    /** Goes up with every change, so that others can tell cheaply whether there is anything new to pass on. */
+    suspend fun changes(): Long = use { sql -> sql.read("SELECT total_changes()") { it.long(0) }.single() }
+
     /** Lets go of the database. The next call opens it again. */
     suspend fun close() = withContext(io) {
         lock.withLock {

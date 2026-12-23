@@ -16,7 +16,8 @@ internal fun openMemory(context: Context, onForgotten: (List<String>?) -> Unit) 
     LongTermMemory(open = { database(context, "memories.db") }, onForgotten = onForgotten)
 
 /** The owner's notes, in a file of their own beside the memories. */
-internal fun openNotes(context: Context, facts: suspend () -> List<Memory>) = LinkedNotes({ database(context, "notes.db") }, facts)
+internal fun openNotes(context: Context, facts: suspend () -> List<Memory>, factPlaces: suspend () -> Map<String, ByteArray>) =
+    LinkedNotes({ database(context, "notes.db") }, facts, factPlaces = factPlaces)
 
 /** What Jarvis learned by itself, apart from anything about the owner. */
 internal fun openLibrary(context: Context): Library {
