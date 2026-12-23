@@ -111,9 +111,10 @@ internal val Examples: List<Example> = listOf(
         say The Moon goes round the Earth about once every 27 days.
         title The Moon’s orbit
         slider speed 0 to 3 start 1 "Speed" "×"
-        ring 0, 0, 6 quiet dashed
-        circle 0, 0, 1.6 blue "Earth"
-        circle 6*cos(t*speed), 6*sin(t*speed), 0.55 grey "Moon"
+        space tilt 25
+        ring 0, 0, 0, 6 quiet dashed
+        ball 0, 0, 0, 1.6 blue "Earth"
+        ball 6*cos(t*speed), 6*sin(t*speed), 0, 0.55 grey "Moon"
         """,
     ),
     Example(
@@ -122,16 +123,17 @@ internal val Examples: List<Example> = listOf(
         """
         say Eight planets go round the Sun. The nearer ones go faster. The distances here are squeezed to fit.
         title The solar system
-        circle 0, 0, 0.8 yellow "Sun"
-        repeat i from 1 to 8: ring 0, 0, 1 + i quiet thin
-        circle 2*cos(4.1*t), 2*sin(4.1*t), 0.14 grey "Mercury"
-        circle 3*cos(1.6*t), 3*sin(1.6*t), 0.24 orange "Venus"
-        circle 4*cos(t), 4*sin(t), 0.25 blue "Earth"
-        circle 5*cos(0.53*t), 5*sin(0.53*t), 0.18 red "Mars"
-        circle 6*cos(0.2*t + 5), 6*sin(0.2*t + 5), 0.5 brown "Jupiter"
-        circle 7*cos(0.14*t), 7*sin(0.14*t), 0.42 yellow "Saturn"
-        circle 8*cos(0.09*t + 2), 8*sin(0.09*t + 2), 0.32 teal "Uranus"
-        circle 9*cos(0.06*t + 4), 9*sin(0.06*t + 4), 0.32 blue "Neptune"
+        space tilt 32
+        ball 0, 0, 0, 0.8 yellow "Sun"
+        repeat i from 1 to 8: ring 0, 0, 0, 1 + i quiet thin
+        ball 2*cos(4.1*t), 2*sin(4.1*t), 0, 0.14 grey "Mercury"
+        ball 3*cos(1.6*t + 1), 3*sin(1.6*t + 1), 0, 0.24 orange "Venus"
+        ball 4*cos(t + 2), 4*sin(t + 2), 0, 0.25 blue "Earth"
+        ball 5*cos(0.53*t + 3.6), 5*sin(0.53*t + 3.6), 0, 0.18 red "Mars"
+        ball 6*cos(0.2*t + 5), 6*sin(0.2*t + 5), 0, 0.5 brown "Jupiter"
+        ball 7*cos(0.14*t), 7*sin(0.14*t), 0, 0.42 yellow "Saturn"
+        ball 8*cos(0.09*t + 2), 8*sin(0.09*t + 2), 0, 0.32 teal "Uranus"
+        ball 9*cos(0.06*t + 4), 9*sin(0.06*t + 4), 0, 0.32 blue "Neptune"
         """,
     ),
     Example(
@@ -315,15 +317,14 @@ internal val Examples: List<Example> = listOf(
         """
         say Two electrons go round a nucleus of two protons and two neutrons.
         title A helium atom
-        ring 0, 0, 5 quiet dashed
-        circle -0.5, 0.5, 0.6 red "+"
-        circle 0.5, -0.5, 0.6 red "+"
-        circle 0.5, 0.5, 0.6 grey
-        circle -0.5, -0.5, 0.6 grey
-        circle 5*cos(2*t), 5*sin(2*t), 0.35 blue "−"
-        circle -5*cos(2*t), -5*sin(2*t), 0.35 blue "−"
-        text 0, 2 "Nucleus"
-        text 0, 6 "Electrons" blue
+        space tilt 25
+        ball 0.4, 0, 0.35, 0.5 red "Proton"
+        ball -0.4, 0, -0.35, 0.5 red
+        ball -0.4, 0.1, 0.4, 0.5 grey "Neutron"
+        ball 0.4, 0.1, -0.4, 0.5 grey
+        ring 0, 0, 0, 4 quiet dashed
+        ball 4*cos(2*t), 4*sin(2*t), 0, 0.25 blue "Electron"
+        ball -4*cos(2*t), -4*sin(2*t), 0, 0.25 blue
         """,
     ),
     Example(
@@ -332,11 +333,12 @@ internal val Examples: List<Example> = listOf(
         """
         say One carbon atom sits in the middle, joined to an oxygen atom on each side.
         title Carbon dioxide
-        line -4, 0.4, 4, 0.4 thick
-        line -4, -0.4, 4, -0.4 thick
-        circle 0, 0, 1.6 grey "C"
-        circle -4, 0, 1.4 red "O"
-        circle 4, 0, 1.4 red "O"
+        space spin tilt 12
+        rod -2.2, 0, 0.25, 2.2, 0, 0.25 grey thick
+        rod -2.2, 0, -0.25, 2.2, 0, -0.25 grey thick
+        ball 0, 0, 0, 1 black "Carbon"
+        ball -2.4, 0, 0, 0.9 red "Oxygen"
+        ball 2.4, 0, 0, 0.9 red "Oxygen"
         """,
     ),
     Example(
@@ -521,9 +523,13 @@ internal val Examples: List<Example> = listOf(
         """
         say Two strands wind round each other, joined by pairs of bases.
         title DNA
-        repeat i from 0 to 24: line 1.8*sin(0.5*i + t), 6 - 0.5*i, -1.8*sin(0.5*i + t), 6 - 0.5*i quiet
-        curve 1.8*sin(s + t), 6 - s for s from 0 to 12 blue thick
-        curve -1.8*sin(s + t), 6 - s for s from 0 to 12 red thick
+        space spin tilt 8
+        curve 2*cos(s), 2*sin(s), 0.7*s for s from 0 to 12 blue thick
+        curve -2*cos(s), -2*sin(s), 0.7*s for s from 0 to 12 red thick
+        repeat k from 0 to 20: rod 2*cos(0.6*k), 2*sin(0.6*k), 0.42*k, 0, 0, 0.42*k green
+        repeat k from 0 to 20: rod 0, 0, 0.42*k, -2*cos(0.6*k), -2*sin(0.6*k), 0.42*k yellow
+        note 3.4, 0, 8 "Sugar and phosphate"
+        note -3.4, 0, 1 "Bases in pairs"
         """,
     ),
     Example(

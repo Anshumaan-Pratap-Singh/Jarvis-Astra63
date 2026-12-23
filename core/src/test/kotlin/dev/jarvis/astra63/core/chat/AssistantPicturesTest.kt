@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -92,11 +93,20 @@ class AssistantPicturesTest {
         assertTrue("plot x^2 - 3*x" in outcome.picture!!)
         assertEquals(1, drawings.size)
         progress.clear(); spoken.clear()
-        assertTrue("circle" in (ask(none, "Show me the solar system") as Outcome.Answered).picture!!)
+        assertTrue("ball" in (ask(none, "Show me the solar system") as Outcome.Answered).picture!!)
         progress.clear(); spoken.clear()
         val changed = ask(none, "Make the head blue", SHOWING) as Outcome.Answered
         assertTrue("circle 0, 0, 2 blue \"Head\"" in changed.picture!! && "box 0, -4, 2, 3 red" in changed.picture!!)
         assertTrue(none.prompts.isEmpty())
+    }
+
+    @Test fun saysWhenFiguresCameFromTheModel() {
+        val chart = "say Here are some rivers.\ntitle Rivers\nbars \"Nile\" 6650, \"Amazon\" 6400, \"Yangtze\" 6300"
+        assertTrue("from memory" in ask(ScriptedBrain(says(chart)), "Chart the longest rivers in the world").text)
+        progress.clear(); spoken.clear()
+        assertFalse("from memory" in ask(ScriptedBrain(says(chart)), "Chart how the Nile at 6650, the Amazon at 6400 and roughly 6300 for the Yangtze compare as bars").text)
+        progress.clear(); spoken.clear()
+        assertFalse("from memory" in ask(ScriptedBrain(says("title A dragon\ncircle 0, 0, 2\ncircle 3, 4, 5")), "Draw a dragon").text)
     }
 
     @Test fun triesOnceMoreAndSaysWhatWasWrong() {

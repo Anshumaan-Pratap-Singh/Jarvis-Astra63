@@ -18,6 +18,7 @@ import dev.jarvis.astra63.core.visual.agreedPicture
 import dev.jarvis.astra63.core.visual.drawsTheSame
 import dev.jarvis.astra63.core.visual.exactChange
 import dev.jarvis.astra63.core.visual.exactPicture
+import dev.jarvis.astra63.core.visual.figuresFromMemory
 import dev.jarvis.astra63.core.visual.forPicture
 import dev.jarvis.astra63.core.visual.hasNumbers
 import dev.jarvis.astra63.core.visual.needsFacts
@@ -331,7 +332,7 @@ class Assistant(
             val memories = async { if (change == null) recall(request).take(3) else emptyList() }
             val passages = async {
                 if (change != null || !needsFacts(request)) emptyList()
-                else ignoringFailure { lookUp(request, page) }.orEmpty().take(1).map { it.copy(text = it.text.take(800)) }
+                else ignoringFailure { lookUp(request, page) }.orEmpty().take(2).map { it.copy(text = it.text.take(600)) }
             }
             memories.await() to passages.await()
         }
@@ -361,6 +362,8 @@ class Assistant(
             }
             if (picture != null && (change == null || !drawsTheSame(picture.source, change))) {
                 if (page.text.isBlank()) page.show(if (picture.title.isBlank()) "Here it is." else "Here it is: ${picture.title.trimEnd('.')}.")
+                val told = (history.takeLast(3).map { it.request } + request + passages.map { it.text } + memories.map { it.text }).joinToString("\n")
+                if (change == null && figuresFromMemory(picture.source, told)) page.show(" The figures are from memory, so check any that matter.")
                 return Outcome.Answered(page.text, passages.map { it.source }, picture.source)
             }
             prompt = prompt.again(reply.toString(), if (picture == null) reader.problems else listOf("Nothing changed. Make the change that was asked for."))
