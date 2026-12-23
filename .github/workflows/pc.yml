@@ -52,6 +52,9 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: .github/scripts/open-pc-app.ps1
+      - name: Compare the unsigned programs with Java's own
+        if: ${{ !cancelled() }}
+        run: python .github/scripts/compare-shells.py "$JAVA_HOME_25_X64" desktop/build/compose/binaries/main/app/Jarvis/Jarvis.exe desktop/build/compose/binaries/main/exe/*.exe
       - name: Let Defender look at it
         if: ${{ !cancelled() }}
         shell: pwsh
