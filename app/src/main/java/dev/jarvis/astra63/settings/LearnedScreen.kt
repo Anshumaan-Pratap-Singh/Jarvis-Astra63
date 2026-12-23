@@ -4,10 +4,15 @@ import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,20 +28,23 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.JarvisApp
 import dev.jarvis.astra63.core.learning.LearnedPage
-import dev.jarvis.astra63.look.Group
-import dev.jarvis.astra63.look.GroupRow
 import dev.jarvis.astra63.look.Heading
+import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.News
-import dev.jarvis.astra63.look.Pill
+import dev.jarvis.astra63.look.Opening
+import dev.jarvis.astra63.look.Page
+import dev.jarvis.astra63.look.Plate
 import dev.jarvis.astra63.look.Quiet
-import dev.jarvis.astra63.look.ScrollingPage
-import dev.jarvis.astra63.look.Sheet
-import dev.jarvis.astra63.look.WritingLine
+import dev.jarvis.astra63.look.ReadingPlate
+import dev.jarvis.astra63.look.Stuff
+import dev.jarvis.astra63.look.WritingPlate
+import dev.jarvis.astra63.look.edges
 import dev.jarvis.astra63.look.lastOf
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -112,29 +120,38 @@ internal fun LearnedRoute(learned: LearnedViewModel, back: () -> Unit) {
 @Composable
 internal fun LearnedScreen(state: LearnedState, back: () -> Unit, search: (String) -> Unit, delete: (LearnedPage) -> Unit, visit: (LearnedPage) -> Unit) {
     var open by remember { mutableStateOf<LearnedPage?>(null) }
-    ScrollingPage(
-        "What Jarvis learned", back, covered = open != null,
-        sheets = {
+    BackHandler(open != null) { open = null }
+    val list = rememberLazyListState()
+    Page(
+        "What I learned", "learned", { if (open != null) open = null else back() },
+        plates = {
+            open?.let { page ->
+                Plate("Delete", { open = null; delete(page) }, tall = 64.dp)
+                Plate("Open page", { visit(page) }, share = 1.4f, stuff = Stuff.Live, tall = 64.dp)
+            }
+        },
+        above = {
             val shown = lastOf(open)
-            Sheet(open != null, "Page", { open = null }) {
-                if (shown != null) {
-                    Heading(shown.title, Modifier.padding(top = 6.dp, bottom = 8.dp))
+            Opening(open != null) {
+                if (shown != null) ReadingPlate(stuff = Stuff.Solid) {
+                    Heading(shown.title)
                     Quiet(shown.about())
-                    Quiet(shown.url, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.fillMaxWidth().padding(top = 20.dp), Arrangement.spacedBy(12.dp)) {
-                        Pill("Delete", { open = null; delete(shown) }, Modifier.weight(1f), filled = false)
-                        Pill("Open page", { visit(shown) }, Modifier.weight(1.4f))
-                    }
+                    Quiet(shown.url, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
     ) {
-        WritingLine(state.query, search, "Search what Jarvis learned", Modifier.padding(top = 8.dp), singleLine = true, showLabel = false, hint = "Search")
-        state.message?.let { News(it, Modifier.padding(top = 12.dp)) }
-        val pages = state.pages ?: return@ScrollingPage
-        if (pages.isEmpty()) Quiet(if (state.query.isBlank()) "Nothing yet." else "No matches.", Modifier.padding(top = 20.dp))
-        Group(pages, Modifier.padding(top = 20.dp)) { page, spot -> GroupRow(page.title, page.about(), spot, { open = page }) }
-        if (pages.size == LearnedViewModel.SHOWN) Quiet("These are the newest ${pages.size}. Search to find others.", Modifier.padding(top = 20.dp))
+        LazyColumn(Modifier.fillMaxSize().edges({ list.canScrollBackward }, { list.canScrollForward }), list, PaddingValues(bottom = 32.dp)) {
+            item {
+                WritingPlate(state.query, search, "Search what I learned", Modifier.padding(horizontal = Look.rim), singleLine = true)
+                state.message?.let { News(it, Modifier.padding(horizontal = Look.edge).padding(top = 12.dp)) }
+                if (state.pages?.isEmpty() == true) Quiet(if (state.query.isBlank()) "Nothing yet." else "No matches.", Modifier.padding(horizontal = Look.edge).padding(top = 20.dp))
+                Spacer(Modifier.height(12.dp))
+            }
+            val pages = state.pages.orEmpty()
+            itemsIndexed(pages, key = { _, page -> page.id }) { i, page -> Kept(page.title, page.about(), (i - list.firstVisibleItemIndex).coerceIn(0, 10) + 2, chosen = page == open) { open = page } }
+            if (pages.size == LearnedViewModel.SHOWN) item { Quiet("These are the newest ${pages.size}. Search to find others.", Modifier.padding(horizontal = Look.edge).padding(top = 20.dp)) }
+        }
     }
 }
 

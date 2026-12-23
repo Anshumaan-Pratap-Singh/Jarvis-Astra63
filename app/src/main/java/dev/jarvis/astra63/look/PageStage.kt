@@ -142,6 +142,6 @@ internal abstract class PageStage(private val context: Context, private val file
         /** Reserved for files inside an app, so it can never be a real site. */
         const val HOST = "appassets.androidplatform.net"
         const val MOST_FALLS = 3
-        val FONTS = mapOf("figtree_medium.ttf" to R.font.figtree_medium, "figtree_bold.ttf" to R.font.figtree_bold)
+        val FONTS = mapOf("sans_medium.ttf" to R.font.sans_medium, "sans_semibold.ttf" to R.font.sans_semibold)
     }
 }

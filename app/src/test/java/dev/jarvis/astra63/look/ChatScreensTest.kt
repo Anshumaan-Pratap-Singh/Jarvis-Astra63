@@ -19,7 +19,8 @@ import dev.jarvis.astra63.chat.BrainState
 import dev.jarvis.astra63.chat.ChatCalls
 import dev.jarvis.astra63.chat.ChatScreen
 import dev.jarvis.astra63.chat.ChatState
-import dev.jarvis.astra63.chat.Over
+import dev.jarvis.astra63.chat.MenuCalls
+import dev.jarvis.astra63.chat.MenuScreen
 import dev.jarvis.astra63.chat.Tuning
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.Outcome
@@ -37,12 +38,10 @@ private const val WIDE = "w873dp-h393dp-440dpi"
 /** The main screen in every state, and with the worst that real use can bring. */
 class ChatScreensTest : LookTest() {
     private fun chat(
-        name: String, state: ChatState, picture: Picture? = null, over: Over? = null, typing: Boolean = false,
+        name: String, state: ChatState, picture: Picture? = null, choosing: Boolean = false, typing: Boolean = false,
         textScale: Float = 1f, afterMs: Long = 1_200, still: Boolean = false, dark: Boolean = true,
-    ) = both(name, textScale, afterMs, still, dark) {
-        ChatScreen(
-            state, ChatCalls(), null, picture, { null }, over, typing,
-        )
+    ) = both(name, textScale, afterMs, still, dark, calm = false) {
+        ChatScreen(state, ChatCalls(loudness = Examples.loudness()), picture, choosing = choosing, opensTyping = typing)
     }
 
     private val ready = Examples.ready
@@ -84,17 +83,17 @@ class ChatScreensTest : LookTest() {
         notice = "Jarvis can’t hear anything. Another app may be using the microphone.", microphone = false, listening = false,
     ))
 
-    @Test fun plato() = shoot("plato") { JarvisTheme(Persona.Plato) { ChatScreen(Examples.moon, ChatCalls()) } }
+    @Test fun plato() = shoot("plato") { JarvisTheme(Persona.Plato) { InTheRoom(calm = false) { ChatScreen(Examples.moon, ChatCalls(loudness = Examples.loudness())) } } }
 
     /** The whole app takes on the colours of a room that the owner has asked for. */
     private fun room(name: String, colours: String, who: Persona = Persona.Plato, content: @Composable () -> Unit = { ChatScreen(Examples.answered("Make your background another colour", "Here you are.", sources = Examples.webSources), ChatCalls()) }) =
-        shoot("room-$name") { JarvisTheme(who, his = HisLook.read("background: $colours")) { content() } }
+        shoot("room-$name") { JarvisTheme(who, his = HisLook.read("background: $colours")) { InTheRoom(calm = false) { content() } } }
     @Test fun whiteRoom() = room("white", "#ffffff")
     @Test fun blackRoom() = room("black", "#000000", Persona.Iris)
     @Test fun redRoom() = room("red", "#e0202c")
     @Test fun greenRoom() = room("green", "#2fae4e", Persona.Brahma)
     @Test fun rainbowRoom() = room("rainbow", "fading #e8202c #ff8a1e #ffdc32 #2fae4e #2f6cf0 #4b2cc0 #a03ce0")
-    @Test fun nightRoom() = room("night", "fading #1a1040 #5a2a9a #101830", Persona.Brahma) { ChatScreen(Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), ChatCalls(), opensWith = Over.Menu) }
+    @Test fun nightRoom() = room("night", "fading #1a1040 #5a2a9a #101830", Persona.Brahma) { MenuScreen(Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), 24, MenuCalls()) }
 
     @Test fun searching() = chat("searching", Examples.writing("Who won the match?", "").copy(searching = true))
 
@@ -104,15 +103,21 @@ class ChatScreensTest : LookTest() {
         tuning = Tuning(best = apart, tried = listOf(apart.copy(drawsOnChip = true, pictures = 23.0), apart, apart.copy(drawsOnChip = true, thinksOnChip = false, pictures = 59.0, words = 4.0))),
     ))
 
-    @Test fun attach() = chat("attach", ready, over = Over.Attach)
     @Test fun attached() = chat("attached", ready.copy(attached = Attached.Paper("Tenancy agreement, signed by both of us (final version 2).pdf", "Text")))
     @Test fun attachedTyping() = chat("attached-typing", ready.copy(attached = Attached.Photo("Photo", ByteArray(0))), typing = true, dark = false)
     @Test @Config(qualifiers = SMALL) fun attachedSmall() = chat("attached-small", ready.copy(attached = Attached.Paper("report.pdf", "Text")), dark = false)
     @Test fun reading() = chat("reading", Examples.writing("Summarise this", "").copy(reading = 2 to 5), dark = false)
 
-    @Test fun menu() = chat("menu", Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), over = Over.Menu)
-    @Test fun models() = chat("model-menu", Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), over = Over.Models)
-    @Test fun clear() = chat("clear", Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), over = Over.Clear)
+    private val before = Examples.ready.copy(entries = Examples.history, speaks = true)
+    private fun menu(name: String, state: ChatState = before, memories: Int? = 24, clearing: Boolean = false, textScale: Float = 1f, dark: Boolean = true) =
+        both(name, textScale, alsoDark = dark) { MenuScreen(state, memories, MenuCalls(), clearing) }
+
+    @Test fun menu() = menu("menu")
+    @Test fun emptyMenu() = menu("menu-empty", ChatState(visible = true), null, dark = false)
+    @Test fun clear() = menu("clear", clearing = true)
+    @Test @Config(qualifiers = SMALL) fun smallMenu() = menu("menu-small", dark = false)
+    @Test @Config(qualifiers = WIDE) fun wideMenu() = menu("menu-wide", dark = false)
+    @Test fun models() = chat("model-menu", Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), choosing = true)
 
     @Test fun typing() {
         insets(top = 36, bottom = 300)
@@ -128,7 +133,7 @@ class ChatScreensTest : LookTest() {
     @Test fun noSpaces() = chat("no-spaces", Examples.writing("Pneumonoultramicroscopicsilicovolcanoconiosisllanfairpwllgwyn", "Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft."), dark = false)
     @Test fun longName() = chat("long-model-name", ready.copy(chosen = Examples.longName, installed = listOf(Examples.longName)), dark = false)
     @Test fun large() = chat("large-text", Examples.moon, textScale = 2f)
-    @Test fun largeMenu() = chat("large-text-menu", Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), over = Over.Menu, textScale = 2f, dark = false)
+    @Test fun largeMenu() = menu("large-text-menu", textScale = 2f, dark = false)
     @Test fun stillThinking() = chat("still-thinking", Examples.writing("How far away is the Moon?", ""), still = true, dark = false)
 
     @Test @Config(qualifiers = SMALL) fun smallSpeaking() = chat("small-speaking", Examples.moon, dark = false)
@@ -142,8 +147,8 @@ class ChatScreensTest : LookTest() {
     @Test @Config(qualifiers = WIDE) fun widePicture() = chat("wide-picture", Examples.answered("Show me the slope of x³ − 3x", "At x = −1.5 the slope is 3.75."), picture = curve, dark = false)
 
     @Test fun earlier() {
-        both("earlier-now") {
-            ChatScreen(ready.copy(entries = Examples.history), ChatCalls(), null, null, { if (it.id == 199L) curve else null })
+        both("earlier-now", calm = false) {
+            ChatScreen(ready.copy(entries = Examples.history), ChatCalls(), null, { if (it.id == 199L) curve else null })
         }
         drag(260f)
         save("earlier-halfway")
@@ -158,12 +163,12 @@ class ChatScreensTest : LookTest() {
 abstract class LookTest : ScreenTest() {
     private var dark by mutableStateOf(false)
 
-    protected fun both(name: String, textScale: Float = 1f, afterMs: Long = 1_200, still: Boolean = false, alsoDark: Boolean = true, content: @Composable () -> Unit) {
-        shoot(name, textScale = textScale, afterMs = afterMs) { JarvisTheme(if (dark) Persona.Brahma else Persona.Iris, still) { content() } }
+    protected fun both(name: String, textScale: Float = 1f, afterMs: Long = 1_200, still: Boolean = false, alsoDark: Boolean = true, calm: Boolean = true, content: @Composable () -> Unit) {
+        shoot(name, textScale = textScale, afterMs = afterMs) { JarvisTheme(if (dark) Persona.Brahma else Persona.Iris, still) { InTheRoom(calm, content) } }
         if (!alsoDark) return
         dark = true
         Snapshot.sendApplyNotifications()
-        save("$name-dark", 64)
+        save("$name-dark", 900)
         dark = false
         Snapshot.sendApplyNotifications()
     }
@@ -185,7 +190,7 @@ abstract class LookTest : ScreenTest() {
     protected fun drag(by: Float) {
         compose.mainClock.autoAdvance = false
         compose.onRoot().performTouchInput {
-            down(center)
+            down(Offset(centerX, height * 0.82f - by.coerceIn(0f, 200f) * density))
             repeat(20) { moveBy(Offset(0f, by * density / 20), 16) }
             advanceEventTime(200)
             up()

@@ -14,7 +14,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
@@ -57,12 +56,12 @@ class PageTest : ScreenTest() {
     }
 
     private fun ask(request: String, reply: String, word: Long, both: Long, picture: String? = null) {
-        compose.onNodeWithContentDescription("Type instead").performClick()
+        compose.onNodeWithText("Write").performClick()
         compose.mainClock.advanceTimeBy(100)
         keyboard(true)
         compose.onNode(hasSetTextAction()).performTextInput(request)
         compose.mainClock.advanceTimeBy(300)
-        compose.onNodeWithContentDescription("Send").performClick()
+        compose.onNodeWithText("Send").performClick()
         val before = state.entries
         val writing = state.copy(request = request, partial = "", busy = true, spoken = 0, outcome = null)
         become(writing, 0)
@@ -177,12 +176,12 @@ class PageTest : ScreenTest() {
             val words = List(if (plot) 1 else listOf(1, 3, 6, 12).random(chance)) { "The capital of France is Paris, which lies on the Seine and has been the capital for long, sentence $it." }.joinToString(" ").split(' ')
             fun length(count: Int) = words.take(count).joinToString(" ").length
             if (board > 0) {
-                compose.onNodeWithContentDescription("Type instead").performClick()
+                compose.onNodeWithText("Write").performClick()
                 compose.mainClock.advanceTimeBy(100)
                 keyboard(true, board)
                 compose.onNode(hasSetTextAction()).performTextInput(request)
                 compose.mainClock.advanceTimeBy(300)
-                compose.onNodeWithContentDescription("Send").performClick()
+                compose.onNodeWithText("Send").performClick()
             }
             var live = state.copy(request = request, partial = "", busy = true, spoken = 0, outcome = null, notice = null)
             become(live, frame)

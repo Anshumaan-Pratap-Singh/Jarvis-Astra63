@@ -1,12 +1,16 @@
 package dev.jarvis.astra63.chat
 
+import dev.jarvis.astra63.Chip
+import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.actions.inWords
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.Trial
 import dev.jarvis.astra63.look.Mood
 import dev.jarvis.astra63.look.Persona
+import dev.jarvis.astra63.look.figure.Acting
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
 
 /** What the wide button at the bottom does. */
 internal enum class Main(val label: String) {
@@ -25,6 +29,8 @@ internal enum class Step(val label: String) { TryAgain("Try again"), GotIt("Got 
  * @property status A few words by the buttons about what is going on, when nothing else says so.
  * @property entry The finished exchange that [words] come from.
  * @property live It is happening now, so an owner who was reading earlier exchanges should see it.
+ * @property asks The owner said what is in [caption], and [words] is the answer to it.
+ * @property hears The owner is saying [words] right now.
  * @property greets Nothing has been asked yet.
  * @property writing The model is still adding to [words], so nobody knows yet how long they will be.
  * @property done It worked. If it set an alert, [rings] says when.
@@ -44,9 +50,26 @@ internal data class Now(
     val live: Boolean = false,
     val writing: Boolean = false,
     val greets: Boolean = false,
+    val asks: Boolean = false,
+    val hears: Boolean = false,
 ) {
-    /** Nothing to read yet, only what is going on, so the words belong right under him. */
-    val short get() = greets || (live && entry == null && spoken == null && !writing)
+    /** There is no answer yet, and [words] only say what is going on. */
+    val waits get() = asks && live && entry == null && spoken == null && !writing
+
+    /** What is going on, in a few words that always stand in the same place. */
+    val standing get() = when {
+        waits -> words
+        status != null -> status
+        else -> when (mood) {
+            Mood.Listening -> "Listening"
+            Mood.Muted -> "Microphone off"
+            Mood.Speaking -> "Speaking"
+            Mood.Ringing -> "Ringing"
+            Mood.Loading -> "Loading"
+            Mood.Thinking, Mood.Searching -> "Thinking"
+            Mood.Idle, Mood.Acting, Mood.Error -> "Ready"
+        }
+    }
 }
 
 private val OWN_NAME = Regex("(?<!Apps, )(?<!allow )\\bJarvis\\b")
@@ -105,7 +128,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
             )
         }
         tuning != null && !busy -> tuning.now(button, rest)
-        interrupting && heard.isNotEmpty() -> Now(Mood.Listening, heard, button, caption = "Listening", live = true)
+        interrupting && heard.isNotEmpty() -> Now(Mood.Listening, heard, button, caption = "Listening", live = true, hears = true)
         busy && request != null -> Now(
             mood = when {
                 partial.isEmpty() && loading != null -> Mood.Loading
@@ -115,9 +138,9 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
             },
             words = shown.ifEmpty { if (loading != null) "Loading $loading…" else if (searching) "Looking it up…" else if (reading != null) "Reading part ${reading.first} of ${reading.second}…" else if (this.slow) "Still thinking…" else "Thinking…" },
             main = button, caption = request, more = notice, spoken = spoken.takeIf { shown.isNotEmpty() },
-            status = whileReplying, live = true, writing = shown.isNotEmpty(),
+            status = whileReplying, live = true, writing = shown.isNotEmpty(), asks = true,
         )
-        heard.isNotEmpty() -> Now(Mood.Listening, heard, button, caption = "Listening", live = true)
+        heard.isNotEmpty() -> Now(Mood.Listening, heard, button, caption = "Listening", live = true, hears = true)
         chosen == null && visible -> Now(
             Mood.Idle, "Hello, I’m ${who.name}.", button,
             more = "I listen, think and remember on this phone, and what you say stays here. To begin, choose a language model for me to think with.",
@@ -132,7 +155,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
                 busy -> Mood.Speaking
                 else -> rest
             },
-            words = last.reply, main = button, caption = last.request, entry = last,
+            words = last.reply, main = button, caption = last.request, entry = last, asks = true,
             more = listOfNotNull(notice, failed?.message.takeIf { it != last.reply }, cpu).joinToString("\n\n").ifEmpty { null },
             status = if (busy) whileReplying else status,
             step = Step.TryAgain.takeIf { failed != null && !busy },

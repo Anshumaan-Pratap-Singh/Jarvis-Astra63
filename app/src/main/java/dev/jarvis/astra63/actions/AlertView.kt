@@ -1,8 +1,5 @@
 package dev.jarvis.astra63.actions
 
-import android.animation.ObjectAnimator
-import android.animation.PropertyValuesHolder
-import android.animation.StateListAnimator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
@@ -10,6 +7,7 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.View
@@ -19,6 +17,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.compose.ui.graphics.Color as ComposeColour
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import dev.jarvis.astra63.R
 import dev.jarvis.astra63.core.actions.Alert
@@ -27,19 +27,25 @@ import dev.jarvis.astra63.look.Persona
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.min
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 
-/** Everything on the full-screen alert. The buttons stay in place, and only the words above them scroll. */
+/**
+ * Everything on the full-screen alert: the time as large as the screen is wide, what it is about, and two tall plates that a
+ * sleepy thumb can't miss. The plates stay in place, and only the words above them scroll.
+ */
 @SuppressLint("ViewConstructor", "SetTextI18n")
 internal class AlertView(context: Context) : LinearLayout(context) {
     private val look = Persona.saved(context).field
     private val line = look.line.toArgb()
-    private val kinds = text(17f, 500, look.quiet.toArgb())
-    private val words = text(44f, 600, line)
-    private val problem = text(17f, 600, line).apply { visibility = GONE }
-    private val bell = BellView(context, line, look.main.toArgb())
-    val snooze = button("Snooze ${AlertBook.SNOOZE.toMinutes()} minutes", filled = false, tall = 64, size = 18f)
-    val stop = button("Stop", filled = true, tall = 72, size = 22f)
+    private val time = TimeView(context, line)
+    private val bell = BellView(context, look.main.toArgb())
+    private val kinds = text(17f, R.font.sans_medium, look.quiet.toArgb())
+    private val words = text(47f, R.font.sans_display, line)
+    private val problem = text(17f, R.font.sans_semibold, line).apply { visibility = GONE }
+    val snooze = plate("Snooze ${AlertBook.SNOOZE.toMinutes()} minutes", look.soft.toArgb(), line)
+    val stop = plate("Stop", look.main.toArgb(), look.on.toArgb())
 
     init {
         val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -47,26 +53,30 @@ internal class AlertView(context: Context) : LinearLayout(context) {
         setBackgroundColor(look.ground.toArgb())
         // Keeps clear of the status and navigation bars, which overlap apps from Android 15.
         fitsSystemWindows = true
+        val said = LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(kinds, at(top = 20, bottom = 4))
+            addView(words, at())
+            addView(problem, at(top = 16, bottom = 20))
+        }
         val page = LinearLayout(context).apply {
             orientation = VERTICAL
-            setPadding(0, dp(32), 0, 0)
-            addView(kinds, at(bottom = 6))
-            addView(words, at())
-            addView(problem, at(top = 16))
-            addView(bell, LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(time, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(SIDE), dp(24), dp(SIDE), 0) })
+            addView(bell, LayoutParams(MATCH_PARENT, dp(56)).apply { setMargins(dp(SIDE), dp(12), dp(SIDE), 0) })
+            addView(said)
         }
         val scroll = ScrollView(context).apply {
             isFillViewport = true
             addView(page, MATCH_PARENT, WRAP_CONTENT)
         }
-        val buttons = LinearLayout(context).apply {
-            orientation = VERTICAL
-            gravity = Gravity.CENTER
-            addView(snooze, at())
-            addView(stop, at(top = 14, bottom = 20))
+        val plates = LinearLayout(context).apply {
+            orientation = if (wide) VERTICAL else HORIZONTAL
+            setPadding(dp(RIM), dp(RIM), dp(RIM), dp(RIM))
+            addView(snooze, if (wide) LayoutParams(MATCH_PARENT, 0, 1f) else LayoutParams(0, MATCH_PARENT, 1f))
+            addView(stop, (if (wide) LayoutParams(MATCH_PARENT, 0, 1.4f) else LayoutParams(0, MATCH_PARENT, 1.4f)).apply { if (wide) topMargin = dp(GAP) else leftMargin = dp(GAP) })
         }
-        addView(scroll, if (wide) LayoutParams(0, MATCH_PARENT, 1.2f) else LayoutParams(MATCH_PARENT, 0, 1f))
-        addView(buttons, if (wide) LayoutParams(0, MATCH_PARENT, 1f) else LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(scroll, if (wide) LayoutParams(0, MATCH_PARENT, 1.5f) else LayoutParams(MATCH_PARENT, 0, 1f))
+        addView(plates, if (wide) LayoutParams(0, MATCH_PARENT, 1f) else LayoutParams(MATCH_PARENT, dp(PLATES)))
     }
 
     fun show(alerts: List<Alert>) {
@@ -75,11 +85,11 @@ internal class AlertView(context: Context) : LinearLayout(context) {
         kinds.visibility = if (said.kinds.isEmpty()) GONE else VISIBLE
         words.text = said.words
         words.textSize = when {
-            said.words.length <= 40 -> 44f
-            said.words.length <= 110 -> 30f
+            said.words.length <= 40 -> 47f
+            said.words.length <= 110 -> 31f
             else -> 22f
         }
-        bell.setTime(alerts.first().dueMs)
+        time.set(alerts.first().dueMs)
     }
 
     fun problem(text: String) {
@@ -87,117 +97,133 @@ internal class AlertView(context: Context) : LinearLayout(context) {
         problem.visibility = if (text.isEmpty()) GONE else VISIBLE
     }
 
-    private fun text(size: Float, weight: Int, colour: Int) = TextView(context).apply {
+    private fun text(size: Float, font: Int, colour: Int) = TextView(context).apply {
         textSize = size
-        figtree(weight)
+        typeface = resources.getFont(font)
         setTextColor(colour)
-        letterSpacing = if (size > 30) -0.025f else 0f
+        letterSpacing = if (size > 30) -0.03f else 0f
+        includeFontPadding = false
+        if (size > 30) setLineSpacing(0f, 0.96f)
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
 
-    private fun button(name: String, filled: Boolean, tall: Int, size: Float) = Button(context).apply {
+    private fun plate(name: String, ground: Int, colour: Int) = Button(context).apply {
         text = name
-        textSize = size
+        textSize = 25f
         isAllCaps = false
-        figtree(700)
-        minHeight = dp(tall)
-        setPadding(dp(20), dp(10), dp(20), dp(10))
-        setTextColor(if (filled) look.on.toArgb() else line)
-        background = GradientDrawable().apply {
-            cornerRadius = dp(42).toFloat()
-            setColor((if (filled) look.main else look.soft).toArgb())
+        typeface = resources.getFont(R.font.sans_semibold)
+        letterSpacing = -0.015f
+        gravity = Gravity.START or Gravity.BOTTOM
+        setPadding(dp(14), dp(12), dp(14), dp(16))
+        setTextColor(colour)
+        stateListAnimator = null
+        fun cut(colour: Int) = GradientDrawable().apply {
+            cornerRadius = dp(CORNER).toFloat()
+            setColor(colour)
         }
-        val states = StateListAnimator()
-        states.addState(intArrayOf(android.R.attr.state_pressed), sized(0.97f, 90))
-        states.addState(intArrayOf(), sized(1f, 180))
-        stateListAnimator = states
+        background = StateListDrawable().apply {
+            setExitFadeDuration(220)
+            addState(intArrayOf(android.R.attr.state_pressed), cut(ComposeColour(colour).copy(alpha = 0.16f).compositeOver(ComposeColour(ground)).toArgb()))
+            addState(intArrayOf(), cut(ground))
+        }
     }
-
-    /** Buttons give way a little under the finger, as everywhere in the app. */
-    private fun View.sized(to: Float, ms: Long) = ObjectAnimator.ofPropertyValuesHolder(
-        this, PropertyValuesHolder.ofFloat(View.SCALE_X, to), PropertyValuesHolder.ofFloat(View.SCALE_Y, to),
-    ).setDuration(ms)
 
     private fun at(top: Int = 0, bottom: Int = 0) =
-        LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(24), dp(top), dp(24), dp(bottom)) }
+        LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(SIDE), dp(top), dp(SIDE), dp(bottom)) }
 
     private fun dp(size: Int) = (size * resources.displayMetrics.density).toInt()
-}
 
-private fun TextView.figtree(weight: Int) {
-    typeface = resources.getFont(
-        when {
-            weight >= 700 -> R.font.figtree_bold
-            weight >= 600 -> R.font.figtree_semibold
-            weight >= 500 -> R.font.figtree_medium
-            else -> R.font.figtree_regular
-        },
-    )
-}
-
-/** The time that has come, with rings that spread from it like the sound of a bell. */
-@SuppressLint("ViewConstructor")
-private class BellView(context: Context, line: Int, main: Int) : View(context) {
-    private val density = resources.displayMetrics.density
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = main
-        style = Paint.Style.STROKE
+    private companion object {
+        const val SIDE = 20
+        const val RIM = 8
+        const val GAP = 2
+        const val CORNER = 7
+        const val PLATES = 212
     }
+}
+
+/** The time that has come, as wide as there is room for. */
+@SuppressLint("ViewConstructor")
+private class TimeView(context: Context, colour: Int) : View(context) {
     private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = line
-        typeface = resources.getFont(R.font.figtree_bold)
-        textAlign = Paint.Align.CENTER
-        letterSpacing = -0.035f
+        color = colour
+        typeface = resources.getFont(R.font.sans_display)
+        letterSpacing = -0.045f
         fontFeatureSettings = "tnum"
     }
-    private val still = !ValueAnimator.areAnimatorsEnabled()
+    private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = colour
+        typeface = resources.getFont(R.font.sans_semibold)
+    }
     private var time = ""
     private var half = ""
 
-    init {
-        minimumHeight = (250 * density).toInt()
-    }
-
-    fun setTime(atMs: Long) {
+    fun set(atMs: Long) {
         val whole = DateFormat.is24HourFormat(context)
         time = SimpleDateFormat(if (whole) "HH:mm" else "h:mm", Locale.UK).format(Date(atMs))
         half = if (whole) "" else SimpleDateFormat("a", Locale.UK).format(Date(atMs)).lowercase()
         contentDescription = "Set for $time $half".trim()
+        requestLayout()
         invalidate()
     }
 
     override fun onMeasure(width: Int, height: Int) {
-        val given = MeasureSpec.getSize(height)
-        val tall = if (MeasureSpec.getMode(height) == MeasureSpec.EXACTLY) maxOf(given, minimumHeight) else minimumHeight
-        setMeasuredDimension(MeasureSpec.getSize(width), tall)
+        val wide = MeasureSpec.getSize(width)
+        // Four digits always have the same size, so 7:30 isn't larger than 10:30.
+        letters.textSize = 100f
+        letters.textSize = (100f * wide / letters.measureText("00:00") * if (half.isEmpty()) 1f else 0.86f).coerceAtMost(210 * resources.displayMetrics.density)
+        small.textSize = letters.textSize * 0.16f
+        setMeasuredDimension(wide, (letters.textSize * TALL).toInt())
     }
 
     override fun onDraw(canvas: Canvas) {
-        val middle = height / 2f
-        val r = min(120 * min(1f, height / density / 380), width / density * 0.30f) * density
-        ring.strokeWidth = 4 * density
-        ring.alpha = 255
-        canvas.drawCircle(width / 2f, middle, r, ring)
-        if (!still) {
-            // Three rings are always on their way out, each fainter as it grows.
-            for (i in 0..2) {
-                val out = (drawingTime % RING_MS / RING_MS.toFloat() + i / 3f) % 1f
-                ring.strokeWidth = (4 - 3f * out) * density
-                ring.alpha = ((1 - out) * (1 - out) * 190).toInt()
-                canvas.drawCircle(width / 2f, middle, r * (1 + 0.62f * out), ring)
-            }
-            postInvalidateOnAnimation()
-        }
-        letters.textSize = r * 0.6f
-        val shift = if (half.isEmpty()) 0f else r * 0.1f
-        canvas.drawText(time, width / 2f, middle - (letters.ascent() + letters.descent()) / 2 - shift, letters)
-        if (half.isNotEmpty()) {
-            letters.textSize = r * 0.2f
-            canvas.drawText(half, width / 2f, middle + r * 0.46f, letters)
-        }
+        val line = height * 0.97f
+        // Digits have some room of their own at the left, which would look like a wrong margin at this size.
+        val x = -letters.textSize * 0.055f
+        canvas.drawText(time, x, line, letters)
+        if (half.isNotEmpty()) canvas.drawText(half, x + letters.measureText(time) + small.textSize * 0.35f, line, small)
     }
 
     private companion object {
-        const val RING_MS = 2_400L
+        /** Digits are so tall, compared with the size of the letters. */
+        const val TALL = 0.76f
+    }
+}
+
+/** The sound of the bell as a line of bars, which swell with every stroke and die away to the right. */
+@SuppressLint("ViewConstructor")
+private class BellView(context: Context, colour: Int) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val paint = Paint().apply { color = colour }
+    private val still = !ValueAnimator.areAnimatorsEnabled()
+
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val wide = 3 * density
+        val apart = 5 * density
+        val bars = ((width + apart - wide) / apart).toInt()
+        val now = if (still) 0.42f else drawingTime % STROKE_MS / STROKE_MS.toFloat()
+        for (i in 0 until bars) {
+            // What was struck now is at the left, and what was struck before has got further.
+            val at = i / bars.toFloat()
+            var loud = 0f
+            for (back in 0..1) {
+                val since = now + back - at * REACH
+                if (since > 0) loud += exp(-since * 3.2f) * (0.55f + 0.45f * sin(since * 11 * PI.toFloat() + i * 0.9f))
+            }
+            val high = (loud.coerceIn(0f, 1f) * (1 - 0.45f * at) * height).coerceAtLeast(wide)
+            canvas.drawRect(i * apart, (height - high) / 2, i * apart + wide, (height + high) / 2, paint)
+        }
+        if (!still) postInvalidateOnAnimation()
+    }
+
+    private companion object {
+        const val STROKE_MS = 1_600L
+
+        /** So many strokes are on their way at once. */
+        const val REACH = 0.85f
     }
 }

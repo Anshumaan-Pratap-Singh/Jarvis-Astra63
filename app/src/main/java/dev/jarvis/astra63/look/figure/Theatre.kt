@@ -1,7 +1,9 @@
 package dev.jarvis.astra63.look.figure
 
+import androidx.compose.foundation.layout.size
 import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.core.looks.Look
+import dev.jarvis.astra63.core.looks.blend
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.things.Cloud
 import java.nio.ByteBuffer
@@ -26,6 +28,9 @@ internal class Wishes {
     /** Something else needs the phone more. */
     @Volatile var aside = false
 
+    /** He holds still when he has nothing to do, because something else on the screen moves. */
+    @Volatile var rests = false
+
     /** What the owner wants to draw him. */
     @Volatile var drawsOn = WorksOn.Automatic
 
@@ -38,7 +43,7 @@ internal class Wishes {
     /** What his dots should be instead of him, if anything. */
     @Volatile var form: Cloud? = null
 
-    /** In dp: the middle of his room from the top, how far he may reach, and where he fades out. */
+    /** In dp: the middle of his room from the top, how far he may reach, where he fades out, and how far right of the middle of the screen he is. */
     @Volatile var area: FloatArray? = null
 
     /** The colours of the background as [SKY] names them, each as red, green and blue from 0 to 1. */
@@ -99,6 +104,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     private var fresh = true
     private var middle = 200f
     private var reach = 120f
+    private var beside = 0f
     private var placed = false
 
     /** The time of the last frame and of the last thing that happened, in ms. */
@@ -142,13 +148,13 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     fun changed() = work.begin()
 
     /** After a few quiet minutes he holds still, and so he does when the phone shows no animations. */
-    fun rests(ms: Double) = swarm.gone || !busy() && (wishes.still || ms - moved > STILL_MS)
+    fun rests(ms: Double) = swarm.gone || !busy() && (wishes.still || wishes.rests || ms - moved > STILL_MS)
 
     private fun busy(): Boolean {
         val goal = wishes.area
         val dresses = on?.let { it.outfit.busy || (fittings[it]?.look ?: Look()) != (wishes.looks[who] ?: Look()) || fittings[it]?.coat != null } == true
         return finger || dresses || feel.acting.busy || swarm.flying || shape.flying || wishes.form !== formed || wishes.pose != "idle" || show < 0.98f || who != wishes.who || abs(push[0]) > 0.002f ||
-            goal != null && abs(middle - goal[0]) + abs(reach - goal[1]) > 1
+            goal != null && abs(middle - goal[0]) + abs(reach - goal[1]) + abs(beside - goal[3]) > 1
     }
 
     /** Only the background, which is quick, so that nothing has to wait for him. */
@@ -263,6 +269,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
             val speed = if (!placed) 1f else ease(if (swarm.flying) 14f else 7f)
             middle += (goal[0] - middle) * speed
             reach += (goal[1] - reach) * speed
+            beside += (goal[3] - beside) * speed
             placed = true
         }
         val form = wishes.form
@@ -286,15 +293,15 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
             dress(figure)
             val outfit = figure.outfit
             outfit.move(dt, still)
-            at.set(0f, (high / 2 - middle - outfit.down * reach) * unit, 0f, turnZ = outfit.turned, wide = size * outfit.across, tall = size * outfit.up, deep = size * outfit.deep)
+            at.set(beside * unit, (high / 2 - middle - outfit.down * reach) * unit, 0f, turnZ = outfit.turned, wide = size * outfit.across, tall = size * outfit.up, deep = size * outfit.deep)
             for (k in 0..2) feel.behind[k] = light.of("near", 3)[k] * NEAR + light.of("far", 3)[k] * (1 - NEAR)
             figure.move(dt, now, feel, fresh)
             fresh = false
             if (feel.whole > 0.01f) figure.draw(eye, at, unit / Eye.FAR, pixelsWide / wide)
         }
         tints.mix(feel.does, tint)
-        shape.draw(eye, feel, now, tint, (high / 2 - middle) * unit, reach * unit * (0.3f + 0.7f * show), unit / Eye.FAR, pixelsWide / wide)
-        swarm.draw(eye, at, wide, high, middle, reach, wishes.there, pixelsWide / wide)
+        shape.draw(eye, feel, now, tint, beside * unit, (high / 2 - middle) * unit, reach * unit * (0.3f + 0.7f * show), unit / Eye.FAR, pixelsWide / wide)
+        swarm.draw(eye, at, wide, high, wide / 2 + beside, middle, reach, wishes.there, pixelsWide / wide)
         gl.end()
     }
 
@@ -352,11 +359,19 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         finger = false
     }
 
+    /** Follows a finger with his eyes that touches something else on the screen, until it is lifted. */
+    fun watch(x: Float, y: Float, down: Boolean) {
+        finger = down
+        if (!down) return
+        aim(x, y)
+        touches = true
+    }
+
     private fun aim(x: Float, y: Float) {
         fingerX = x
         fingerY = y
         val size = on?.size ?: return
-        val (right, up) = onHim((x - wide / 2) / reach, (middle - y) / reach)
+        val (right, up) = onHim((x - wide / 2 - beside) / reach, (middle - y) / reach)
         feel.poke[0] = right * size
         feel.poke[1] = up * size
         feel.gaze[0] = right.coerceIn(-1f, 1f)
@@ -494,10 +509,10 @@ private class Swarm(private val gl: Gl, files: Files) {
         if (way < 0 && at <= 0) way = 0
     }
 
-    fun draw(eye: Eye, place: Place, wide: Float, high: Float, middle: Float, reach: Float, there: FloatArray, ratio: Float) {
+    fun draw(eye: Eye, place: Place, wide: Float, high: Float, across: Float, middle: Float, reach: Float, there: FloatArray, ratio: Float) {
         val see = if (way == 0) 0f else ramp(at, 0f, 0.07f) * (if (way > 0) 1 - ramp(at, 0.88f, 1f) else 1f)
         if (see <= 0) return
-        dials.set("me", wide / 2, middle, reach)
+        dials.set("me", across, middle, reach)
         dials.set("there", there[0], there[1])
         dials.set("room", wide, high)
         dials.set("at", at)

@@ -1,0 +1,349 @@
+package dev.jarvis.astra63.settings
+
+import android.net.Uri
+import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import dev.jarvis.astra63.Chip
+import dev.jarvis.astra63.Processor
+import dev.jarvis.astra63.WorksOn
+import dev.jarvis.astra63.core.Ears
+import dev.jarvis.astra63.core.Memory
+import dev.jarvis.astra63.core.hearing.HearingModels
+import dev.jarvis.astra63.core.hearing.SecondHearingModels
+import dev.jarvis.astra63.core.hearing.WorldHearingModels
+import dev.jarvis.astra63.core.learning.Learned
+import dev.jarvis.astra63.core.memory.MeaningModel
+import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.VoiceModels
+import dev.jarvis.astra63.knowledge.Learning
+import dev.jarvis.astra63.look.Choice
+import dev.jarvis.astra63.look.ChoicePlate
+import dev.jarvis.astra63.look.FillSlider
+import dev.jarvis.astra63.look.Look
+import dev.jarvis.astra63.look.Opening
+import dev.jarvis.astra63.look.Plate
+import dev.jarvis.astra63.look.Plates
+import dev.jarvis.astra63.look.ProgressPlate
+import dev.jarvis.astra63.look.Quiet
+import dev.jarvis.astra63.look.Stuff
+import dev.jarvis.astra63.look.WritingPlate
+import dev.jarvis.astra63.look.YesOrNo
+import dev.jarvis.astra63.look.asWords
+import dev.jarvis.astra63.look.bytesName
+import kotlin.math.roundToInt
+import kotlinx.coroutines.cancel
+
+/** What changes [topic]. It opens right under his sentence. */
+@Composable
+internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, calls: SettingsCalls, remove: (Removal) -> Unit) = when (topic) {
+    Topic.Ears -> Extra(
+        if (state.hearing) "Your voice is recognised on this phone and never saved." else "Download speech recognition to talk instead of typing. It works without a connection.",
+        state.hearing, state.hearingBytes, HearingModels.totalBytes + if (state.hearingBytes == null) SecondHearingModels.totalBytes else 0,
+        "Download speech recognition", "Remove speech recognition", state, calls.installHearing, calls.cancel,
+    ) { remove(Removal.Hearing) }
+    Topic.Wait -> FillSlider("Silence", seconds(state.silenceMs), state.silenceMs.toFloat(), 500f..2_000f, 100f, says = "How long to wait") { calls.setSilence((it / 100).roundToInt() * 100) }
+    Topic.Interrupt -> {
+        Why("While this is on, the microphone also listens while I speak, but only with the app open in front of you.")
+        YesOrNo(state.overhears, calls.setOverhears, "You can", "You can’t")
+    }
+    Topic.Twice -> Extra(
+        if (state.sharpHearing) "I hear each sentence a second time before I answer, and make fewer mistakes." else "A second look at each sentence before I answer makes fewer mistakes. It happens on this phone.",
+        state.sharpHearing, state.sharpBytes, SecondHearingModels.totalBytes, "Download sharper hearing", "Remove sharper hearing", state, calls.installSharpHearing, calls.cancel,
+    ) { remove(Removal.SharpHearing) }
+    Topic.Languages -> Extra(
+        if (state.worldHearing) "I hear Hindi and many other languages, and answer in the one that you speak." else "Speak Hindi, Spanish, French, German and more. I work out the language by myself, on this phone.",
+        state.worldHearing, state.worldBytes, WorldHearingModels.totalBytes, "Download more languages", "Remove the other languages", state, calls.installWorldHearing, calls.cancel,
+    ) { remove(Removal.WorldHearing) }
+    Topic.Voice -> Voices(state, calls, remove)
+    Topic.Speed -> {
+        FillSlider("Speed", "${number(state.speed)} times", state.speed, 0.8f..1.6f, 0.05f, says = "Speaking speed") { calls.setSpeed((it * 20).roundToInt() / 20f) }
+        HearIt(state, calls)
+    }
+    Topic.Memory -> {
+        Why("I remember lasting facts that you tell me. " + if (state.sharing.address == null) "They stay on this phone." else "A copy is on your server, for the AIs that you let in.")
+        Plate("See what I remember", calls.openMemories, Modifier.fillMaxWidth(), Stuff.Solid)
+        Extra(
+            if (state.meaning) "I can find a memory when you use different words." else "Experimental: I could find a memory when you use different words. It takes more of the phone’s memory.",
+            state.meaning, state.meaningBytes, MeaningModel.bytes, "Download better memory search", "Remove better memory search", state, calls.installMeaning, calls.cancel, later = true,
+        ) { remove(Removal.Meaning) }
+    }
+    Topic.Wikipedia -> Wikipedia(state, calls, remove)
+    Topic.Web -> WebSearch(state, calls, remove)
+    Topic.Learning -> LearningByMyself(state, calls, remove)
+    Topic.Email -> Email(state.mail, state.busy, calls.mail)
+    Topic.Sharing -> Sharing(state.sharing, state.busy, calls.sharing) { remove(Removal.Sharing) }
+    Topic.Detail -> FillSlider(
+        "Detail", if (state.detail == 100) "Every dot" else "${state.detail}%", state.detail.toFloat(), LEAST_DETAIL..100f, 5f, says = "Detail of the faces",
+    ) { calls.setDetail(it.roundToInt()) }.also { Why("With fewer dots each one is a little larger, and I’m lighter to draw. I’m up there, so you can see what it does.", below = true) }
+    Topic.Drawing -> {
+        Why(
+            when (state.drawsOn) {
+                WorksOn.Automatic -> "The graphics chip draws me while it is free. While I think on it, the processor does."
+                WorksOn.Chip -> "Always the graphics chip. If I stutter while I think, let me think on the processor, or choose Automatic."
+                WorksOn.Processor -> "Always the processor. I have the graphics chip to think on, all for myself."
+            },
+        )
+        Choice(listOf(WorksOn.Automatic, WorksOn.Chip, WorksOn.Processor), state.drawsOn, { it.label }, calls.setDrawsOn)
+        Plate("Find the fastest setup", calls.findFastest, Modifier.fillMaxWidth(), enabled = !state.busy)
+        Why("I try both for a few seconds each and keep what runs best here. It takes a minute or two.", below = true)
+        for (line in state.report) Quiet(line, Modifier.asWords(), MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = Look.FIGURES))
+    }
+    Topic.Thinking -> {
+        Why(
+            if (state.thinksOn == WorksOn.Processor) "My answers take longer, but the graphics chip is always free to draw me."
+            else "Usually the fastest answers. If the chip can’t load a model, the processor runs it.",
+        )
+        Choice(listOf(WorksOn.Chip, WorksOn.Processor), if (state.thinksOn == WorksOn.Processor) WorksOn.Processor else WorksOn.Chip, { it.label }, calls.setThinksOn)
+    }
+    Topic.Ringing -> Ringing(alarms, calls)
+    Topic.Quick -> QuickOpening(calls.quick)
+    Topic.Backup -> Backup(state, calls)
+    Topic.Licences -> {
+        Why("Plato is based on “Plato” by the Fitzwilliam Museum (sketchfab.com/fitzwilliammuseum), under CC BY 4.0. He was refitted, turned into dots and made to move.")
+        Why("Brahma’s face starts from the MakeHuman model (CC0). The memories are drawn with three.js (MIT).")
+        Why("The letters are cut from Mona Sans by GitHub, under the SIL Open Font License 1.1.")
+    }
+}
+
+/** So many dots still make a face. */
+private const val LEAST_DETAIL = 30f
+
+private val WorksOn.label get() = when (this) {
+    WorksOn.Automatic -> "Automatic"
+    WorksOn.Processor -> "Processor"
+    WorksOn.Chip -> "Graphics chip"
+}
+
+/** What a choice means, before it or [below] it. */
+@Composable
+private fun Why(text: String, below: Boolean = false) = Quiet(text, Modifier.asWords().padding(top = if (below) 10.dp else 0.dp, bottom = 12.dp))
+
+/** What the plates below are for, when there are several kinds of them. */
+@Composable
+private fun Part(title: String, text: String? = null) = Column(Modifier.asWords().padding(top = 18.dp, bottom = 10.dp), Arrangement.spacedBy(3.dp)) {
+    Text(title, color = Look.line, style = MaterialTheme.typography.titleMedium)
+    if (text != null) Quiet(text)
+}
+
+/** Something that can be downloaded, is coming, or is here. */
+@Composable
+private fun Extra(
+    text: String, here: Boolean, bytes: Long?, total: Long, get: String, drop: String, state: SettingsState, install: () -> Unit, cancel: () -> Unit, later: Boolean = false, remove: () -> Unit,
+) {
+    if (later) Spacer(Modifier.height(20.dp))
+    Why(text)
+    when {
+        bytes != null -> Coming(bytes, total, cancel)
+        here -> Plate(drop, remove, Modifier.fillMaxWidth(), enabled = !state.busy)
+        else -> Plate("$get (${bytesName(total)})", install, Modifier.fillMaxWidth(), if (later) Stuff.Soft else Stuff.Solid, !state.busy)
+    }
+}
+
+@Composable
+private fun Coming(bytes: Long, total: Long, pause: () -> Unit) {
+    ProgressPlate("${bytesName(bytes)} of ${bytesName(total)}", "${if (total > 0) bytes * 100 / total else 0}%", if (total > 0) (bytes.toDouble() / total).toFloat() else 0f)
+    Plate("Pause download", pause, Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun HearIt(state: SettingsState, calls: SettingsCalls) {
+    Plate("Hear the voice", calls.tryVoice, Modifier.fillMaxWidth(), enabled = !state.busy)
+    state.voice?.let { Why(it, below = true) }
+}
+
+@Composable
+private fun Voices(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) {
+    if (!state.moreVoices) {
+        Extra(
+            "There are natural voices for Iris, Plato and Brahma. They are free, run on this phone and work offline.",
+            false, state.voiceBytes, VoiceModels.totalBytes, "Download the characters’ voices", "", state, calls.installVoices, calls.cancel,
+        ) {}
+        HearIt(state, calls)
+        return
+    }
+    Why(if (state.ownVoices) "Iris is a calm woman, Plato a warm old teacher, and Brahma is deep and slow." else "One voice for all of us.")
+    YesOrNo(state.ownVoices, calls.setOwnVoices, "One for each of us", "The same for all")
+    Opening(!state.ownVoices) {
+        Column(Modifier.selectableGroup(), Arrangement.spacedBy(Look.gap)) {
+            for (speaker in Speaker.entries) ChoicePlate(speaker.name, speaker == state.speaker, { calls.setSpeaker(speaker) }, speaker.manner)
+        }
+    }
+    HearIt(state, calls)
+    Plate("Remove the extra voices", { remove(Removal.Voices) }, Modifier.fillMaxWidth(), enabled = !state.busy)
+}
+
+@Composable
+private fun Wikipedia(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) {
+    val pack = state.pack
+    Why(if (pack != null) "On this phone: ${pack.describe()}." else "I could answer factual questions from it without a connection. Use Wi-Fi.")
+    val bytes = state.packBytes
+    if (bytes != null) Coming(bytes, state.packTotal() ?: bytes, calls.cancel)
+    else {
+        state.unfinished?.let { Plate("Resume: ${it.describe()}", { calls.install(it) }, Modifier.fillMaxWidth(), Stuff.Solid, !state.busy) }
+        for (offer in state.offers) Plate(offer.describe(), { calls.install(offer) }, Modifier.fillMaxWidth(), enabled = !state.busy)
+        if (state.offers.isEmpty()) {
+            Plate(if (pack == null) "See packs and sizes" else "Check for a newer pack", calls.findPacks, Modifier.fillMaxWidth(), if (pack == null && state.unfinished == null) Stuff.Solid else Stuff.Soft, !state.busy)
+        }
+        if (pack != null || state.unfinished != null) Plate("Remove Wikipedia", { remove(Removal.Pack) }, Modifier.fillMaxWidth(), enabled = !state.busy)
+    }
+    Why("Text from Wikipedia contributors, CC BY-SA 4.0, packaged by Kiwix.", below = true)
+}
+
+@Composable
+private fun WebSearch(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) {
+    var key by remember { mutableStateOf("") }
+    var adding by remember { mutableStateOf(false) }
+    Why("Free, with no account. Only a short query goes to Tavily, Firecrawl or Wikipedia, or a town’s name to Open-Meteo, never your chat or memories.")
+    YesOrNo(state.webSearch, calls.setWebSearch, "When needed", "Never")
+    if (state.hasKey) Plate("Remove your Tavily key", { remove(Removal.Key) }, Modifier.fillMaxWidth(), enabled = !state.busy)
+    else if (adding) {
+        WritingPlate(
+            key, { key = it }, "Tavily key", singleLine = true, hide = PasswordVisualTransformation(),
+            keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        )
+        Plate("Save key", { calls.saveKey(key); key = ""; adding = false }, Modifier.fillMaxWidth(), Stuff.Live, key.isNotBlank() && !state.busy)
+    } else Plate("Add your own Tavily key for more searches", { adding = true }, Modifier.fillMaxWidth(), enabled = !state.busy)
+}
+
+@Composable
+private fun LearningByMyself(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) {
+    Why("While your phone charges on Wi-Fi at night, I read about the things you asked about, then what lies near them, and save the pages here.")
+    YesOrNo(state.learning, calls.setLearning, "Learn at night", "Don’t learn")
+    Why("I use only Wikipedia and its sister sites, MedlinePlus and GOV.UK. They see the topics I look up, never your chat or memories.", below = true)
+    val learned = state.learned?.takeIf { it.pages > 0 }
+    if (state.learning) {
+        Part("Space it may use", learned?.let { "${bytesName(it.bytes)} so far" })
+        Choice(Learning.LIMITS, state.learningLimit, { "$it GB" }, calls.setLearningLimit)
+        Plate("Learn a little now", calls.learnNow, Modifier.fillMaxWidth(), enabled = !state.busy)
+    }
+    if (learned != null) {
+        Plate("See what I learned", calls.openLearned, Modifier.fillMaxWidth(), Stuff.Solid)
+        Plate("Delete everything it learned", { remove(Removal.Learned) }, Modifier.fillMaxWidth(), enabled = !state.busy)
+    }
+    Why("Text from the Wikimedia sites is by their contributors, CC BY-SA 4.0. GOV.UK text is under the Open Government Licence v3.0. Health summaries are from MedlinePlus.gov.", below = true)
+}
+
+@Composable
+private fun Email(signedIn: Boolean, busy: Boolean, calls: MailCalls) {
+    if (signedIn) {
+        Why("Google doesn’t let me send, change or delete anything. Ask “any new emails?”, “did Sam reply?” or “read the latest one”. Emails go from Google to this phone and nowhere else. If Google won’t give them out, switch Gmail on for this app on its Gmail page.")
+        Plate("Open the Gmail page", calls.openGmail, Modifier.fillMaxWidth())
+        Plate("Sign out", calls.signOut, Modifier.fillMaxWidth(), enabled = !busy)
+        return
+    }
+    Why("I can read it when you ask about it. Google won’t let me send, change or delete anything. Because this app isn’t in a shop, you first tell Google about it, once.")
+    Part("1. Tell Google about this app", "Open Google’s page, choose Android, paste the app’s name and its fingerprint, and continue.")
+    Plates {
+        Plate("Copy the name", calls.copyName)
+        Plate("Copy the fingerprint", calls.copyFingerprint)
+    }
+    Plate("Open Google’s page", calls.openApp, Modifier.fillMaxWidth())
+    Part("2. Switch Gmail on for it", "Choose the same project at the top of the page, then press Enable.")
+    Plate("Open the Gmail page", calls.openGmail, Modifier.fillMaxWidth())
+    Part("3. Sign in", "Use the same Google account. Google may need a few minutes after step 2.")
+    Plate("Sign in with Google", calls.signIn, Modifier.fillMaxWidth(), Stuff.Solid, !busy)
+}
+
+@Composable
+private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, stop: () -> Unit) {
+    if (state.address == null) {
+        var address by remember { mutableStateOf("") }
+        Why(
+            "Claude and other AIs could search your memories and notes, and add to them, from anywhere. For that, a copy of all of them goes to a server of your own at Vercel. " +
+                "Vercel, and every AI that you let in, can read it.",
+        )
+        Part("1. Make the server", "Vercel opens with everything filled in. Add the free Turso database, choose a place in Europe, and press Deploy.")
+        Plate("Open Vercel", calls.openVercel, Modifier.fillMaxWidth(), enabled = !busy)
+        Part("2. Start sharing", "Paste the server’s address. It ends in “vercel.app”.")
+        WritingPlate(address, { address = it }, "Address", singleLine = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
+        Plate("Start sharing", { calls.start(address) }, Modifier.fillMaxWidth(), Stuff.Solid, address.isNotBlank() && !busy)
+        return
+    }
+    val made = state.newKey
+    if (made != null) {
+        Part("The key for ${made.name}", "Copy it now, because I won’t show it again. In ${made.name}, add a custom connector with the address, and choose an API key sent as Bearer.")
+        Plates {
+            Plate("Copy the key", calls.copyKey, stuff = Stuff.Solid)
+            Plate("Copy the address", calls.copyAddress)
+        }
+        Plate("Done", calls.hideKey, Modifier.fillMaxWidth())
+        return
+    }
+    Why("The server’s copy follows this phone each time you open or leave Jarvis, so what you forget here goes there too.")
+    for (guest in state.guests) {
+        val used = guest.usedAtMs?.let { "Last used: ${DateUtils.getRelativeTimeSpanString(it)}" } ?: "Not used yet"
+        Part(guest.name, "${if (guest.mayAdd) "Can read and add" else "Can only read"}. $used.")
+        Plate("Cancel ${guest.name}’s key", { calls.cancel(guest) }, Modifier.fillMaxWidth(), enabled = !busy)
+    }
+    var name by remember(state.guests) { mutableStateOf("") }
+    var mayAdd by remember { mutableStateOf(true) }
+    Part("Let another AI in")
+    WritingPlate(name, { name = it }, "Its name", singleLine = true, hint = "Its name, such as Claude")
+    YesOrNo(mayAdd, { mayAdd = it }, "It may add notes", "It may only read")
+    Plates {
+        Plate("Make a key", { calls.allow(name, mayAdd) }, stuff = Stuff.Solid, enabled = name.isNotBlank() && !busy)
+        Plate("Copy the address", calls.copyAddress)
+    }
+    Spacer(Modifier.height(20.dp))
+    Plate("Stop sharing", stop, Modifier.fillMaxWidth(), enabled = !busy)
+}
+
+@Composable
+private fun Ringing(alarms: AlarmNeeds, calls: SettingsCalls) {
+    if (alarms.missing.isEmpty()) Why("Android allows me to ring.")
+    for (need in alarms.missing) {
+        Part(need.title, need.explanation)
+        Plate("Allow", { calls.allow(need) }, Modifier.fillMaxWidth(), Stuff.Solid, says = need.title)
+    }
+    if (alarms.xiaomi.isEmpty()) return
+    Part("On Xiaomi phones", "They also need these. I can’t see whether they are on, so check each one.")
+    for (step in alarms.xiaomi) {
+        Part(step.title, step.instruction)
+        Plate("Open", { calls.open(step) }, Modifier.fillMaxWidth(), says = "Open: ${step.title}")
+    }
+}
+
+@Composable
+private fun QuickOpening(calls: QuickCalls) {
+    Why("Hold the app’s icon to talk or type at once. Or put me somewhere closer.")
+    calls.addWidget?.let { Plate("Add a widget to the home screen", it, Modifier.fillMaxWidth()) }
+    calls.addTile?.let { Plate("Add a tile to the quick settings", it, Modifier.fillMaxWidth()) }
+        ?: Why("For a tile, pull down the quick settings, tap Edit, and drag “Talk to Jarvis” in.", below = true)
+    Part("With the assistant gesture", "Choose Jarvis as the phone’s digital assistant app. I then replace Gemini or Google there.")
+    Plate("Choose the assistant app", calls.chooseAssistant, Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun Backup(state: SettingsState, calls: SettingsCalls) {
+    var password by remember { mutableStateOf("") }
+    Why("One file with our chat and what I remember, where you choose. Models, settings and your Tavily key aren’t in it.")
+    WritingPlate(
+        password, { password = it }, "Password (optional)", singleLine = true, hide = PasswordVisualTransformation(),
+        keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+    )
+    Plates {
+        Plate("Save a backup", { calls.saveBackup(password); password = "" }, stuff = Stuff.Solid, enabled = !state.busy)
+        Plate("Restore a backup", { calls.restoreBackup(password); password = "" }, enabled = !state.busy)
+    }
+    Why(if (password.isEmpty()) "Without a password, anyone with the file can read it." else "Nobody can open the file without this password, and it can’t be recovered.", below = true)
+    Why("Restoring adds to what is here and deletes nothing. It also brings back anything you’ve deleted since the backup.")
+}

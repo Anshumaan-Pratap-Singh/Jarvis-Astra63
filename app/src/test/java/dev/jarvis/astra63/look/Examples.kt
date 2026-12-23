@@ -57,6 +57,16 @@ internal object Examples {
         entry("Question number ${it + 1}, about something small", "A short answer to question ${it + 1}. It fills a line or two, as most of them do.", it + 1L)
     }
 
+    /** Someone who speaks a few words, stops, and goes on. */
+    fun loudness(): () -> Float {
+        var step = 0
+        return {
+            step++
+            val words = (kotlin.math.sin(step * 0.21) + 0.45).coerceIn(0.0, 1.0)
+            (words * (0.25 + 0.5 * kotlin.math.abs(kotlin.math.sin(step * 1.7) * kotlin.math.cos(step * 0.9)))).toFloat()
+        }
+    }
+
     fun alert(kind: AlertKind, label: String? = null, id: Long = 1) = Alert(id, kind, now, label = label)
 
     val longName = LocalModel("long", "Gemma 4 E2B Instruct with a very long name", "Quickest to start speaking", false, false, GemmaE2B.file)

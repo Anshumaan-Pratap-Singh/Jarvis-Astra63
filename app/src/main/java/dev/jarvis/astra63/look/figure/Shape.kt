@@ -1,13 +1,16 @@
 package dev.jarvis.astra63.look.figure
 
+import dev.jarvis.astra63.core.looks.blend
 import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.look.figure.Input.Kind
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.flow.map
 
 /**
  * His dots as something else in three dimensions. They come off him, swirl to their new places, and stay there, lit and
@@ -84,8 +87,8 @@ internal class Shape(private val gl: Gl, files: Files) {
         if (!held) tilt += (TILT - tilt) * pace * 0.4f
     }
 
-    /** [unit] is how far he reaches, in the units of the stage, and [high] where the middle of his room is. */
-    fun draw(eye: Eye, feel: Feel, time: Float, tint: FloatArray, high: Float, unit: Float, pixel: Float, ratio: Float) {
+    /** [unit] is how far he reaches, in the units of the stage, and [right] and [high] where the middle of his room is. */
+    fun draw(eye: Eye, feel: Feel, time: Float, tint: FloatArray, right: Float, high: Float, unit: Float, pixel: Float, ratio: Float) {
         if (way == 0 || at <= 0) return
         dials.set("t", time)
         dials.set("level", feel.level)
@@ -100,7 +103,7 @@ internal class Shape(private val gl: Gl, files: Files) {
         dials.set("pose", cos(turn), sin(turn), cos(tilt), sin(tilt))
         gl.blend(true)
         gl.depth(test = true, write = true)
-        shader.use(dials, eye, place.set(0f, high, 0f, wide = unit))
+        shader.use(dials, eye, place.set(right, high, 0f, wide = unit))
         gl.draw(Gl.Shape.Points, layout, 0, (many * feel.detail).toInt())
     }
 

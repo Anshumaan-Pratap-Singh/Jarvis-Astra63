@@ -1,5 +1,7 @@
 package dev.jarvis.astra63.chat
 
+import dev.jarvis.astra63.Chip
+import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.PartFailure
@@ -7,11 +9,13 @@ import dev.jarvis.astra63.core.Trial
 import dev.jarvis.astra63.core.chat.Prompt
 import dev.jarvis.astra63.core.fastest
 import dev.jarvis.astra63.look.Pace
+import dev.jarvis.astra63.visual.watch
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull

@@ -82,7 +82,7 @@ abstract class PictureTest : ScreenTest() {
         val LINE = Color(0xFF560D1C)
         val LINE_AT_NIGHT = Color(0xFFFFA99E)
 
-        val figtree = FontFamily(Font(R.font.figtree_regular, FontWeight.Normal), Font(R.font.figtree_semibold, FontWeight.SemiBold))
+        val figtree = FontFamily(Font(R.font.sans_regular, FontWeight.Normal), Font(R.font.sans_semibold, FontWeight.SemiBold))
         val letters = Typography(
             headlineMedium = TextStyle(fontFamily = figtree, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.02).em),
             bodyLarge = TextStyle(fontFamily = figtree, fontSize = 17.sp, lineHeight = 25.sp),

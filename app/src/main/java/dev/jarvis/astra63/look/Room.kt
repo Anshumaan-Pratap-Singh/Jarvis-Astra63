@@ -2,6 +2,7 @@ package dev.jarvis.astra63.look
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import dev.jarvis.astra63.core.looks.Dye
 import dev.jarvis.astra63.core.looks.Part
@@ -9,6 +10,9 @@ import dev.jarvis.astra63.core.looks.Pattern
 import dev.jarvis.astra63.core.looks.blend
 import dev.jarvis.astra63.look.figure.contrast
 import dev.jarvis.astra63.look.figure.light
+import dev.jarvis.astra63.visual.at
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /**
  * What is behind a character, and the colours of the app that go with it.
@@ -30,6 +34,12 @@ internal class Room(val ways: List<Color>, val glow: Color, val field: Field) {
         }
         return near.parts() + far.parts() + glow.parts() + between
     }
+}
+
+/** The room with the light turned down, for places where there is more to read. A dark one gets darker and a pale one paler. */
+internal fun Room.calm(): Room {
+    val to = if (field.dark) far else near
+    return Room(ways.map { lerp(it, to, CALM) }, lerp(glow, to, CALM), field)
 }
 
 /** The same room in the colours that the owner has asked for, if there are any in [look]. */
@@ -71,6 +81,9 @@ private fun Int.readable(words: Int, away: Int): Int {
 }
 
 private fun solid(rgb: Int) = Color(0xFF000000 or rgb.toLong())
+
+/** So much of its difference a room gives up. */
+private const val CALM = 0.62f
 
 private const val WHITE = 0xFFFFFF
 private const val BLACK = 0x0B0910

@@ -21,6 +21,8 @@ import dev.jarvis.astra63.SetupState
 import dev.jarvis.astra63.actions.AlertView
 import dev.jarvis.astra63.actions.SetupNeed
 import dev.jarvis.astra63.actions.XiaomiStep
+import dev.jarvis.astra63.chat.MenuCalls
+import dev.jarvis.astra63.chat.MenuScreen
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.Lfm3
@@ -44,10 +46,10 @@ import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.NewKey
 import dev.jarvis.astra63.settings.SettingsCalls
-import dev.jarvis.astra63.settings.SettingsPart
 import dev.jarvis.astra63.settings.SettingsScreen
 import dev.jarvis.astra63.settings.SettingsState
 import dev.jarvis.astra63.settings.SharingState
+import dev.jarvis.astra63.settings.Topic
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -86,52 +88,81 @@ class OtherScreensTest : LookTest() {
         meaningBytes = 98_000_000, busy = true, message = "Downloading better memory search…",
     )
 
-    private fun part(part: SettingsPart, state: SettingsState = settled, alarms: AlarmNeeds = AlarmNeeds(), name: String = part.name.lowercase(), dark: Boolean = false) =
-        both("settings-$name", alsoDark = dark) { SettingsScreen(state, alarms, SettingsCalls(), part) }
+    private fun topic(topic: Topic, state: SettingsState = settled, alarms: AlarmNeeds = AlarmNeeds(), name: String = topic.name.lowercase(), dark: Boolean = false) =
+        both("settings-$name", alsoDark = dark) { SettingsScreen(state, alarms, SettingsCalls(), topic) }
+
+    private val quiet = settled.copy(busy = false, message = null, meaningBytes = null)
+    private val fresh = SettingsState()
 
     @Test fun settings() = both("settings") { SettingsScreen(settled, AlarmNeeds(), SettingsCalls()) }
-    @Test @Config(qualifiers = TALL) fun wholeSettings() = both("settings-tall") { SettingsScreen(settled, AlarmNeeds(), SettingsCalls()) }
+    @Test @Config(qualifiers = TALL) fun wholeSettings() = both("settings-tall") { SettingsScreen(quiet, AlarmNeeds(), SettingsCalls()) }
     @Test @Config(qualifiers = TALL) fun newSettings() = both("settings-new-tall", alsoDark = false) {
-        SettingsScreen(SettingsState(), AlarmNeeds(SetupNeed.entries.take(2), XiaomiStep.entries), SettingsCalls())
+        SettingsScreen(fresh, AlarmNeeds(SetupNeed.entries.take(2), XiaomiStep.entries), SettingsCalls())
     }
 
-    @Test @Config(qualifiers = TALL) fun talkingPart() = part(SettingsPart.Talking, settled.copy(sharpBytes = 139_000_000, meaningBytes = null), dark = true)
-    @Test fun talkingBefore() = part(SettingsPart.Talking, SettingsState(), name = "talking-before")
-    @Test fun voicePart() = part(SettingsPart.Voice, settled.copy(busy = false, message = null), dark = true)
-    @Test fun oneVoicePart() = part(SettingsPart.Voice, settled.copy(ownVoices = false, busy = false, message = null), name = "voice-one")
-    @Test fun voiceBefore() = part(SettingsPart.Voice, SettingsState(), name = "voice-before")
-    @Test fun memoryPart() = part(SettingsPart.Memory)
-    @Test fun wikipediaPart() = part(SettingsPart.Wikipedia)
-    @Test fun webPart() = part(SettingsPart.Web)
-    @Test @Config(qualifiers = TALL) fun learningPart() = part(SettingsPart.Learning, dark = true)
-    @Test @Config(qualifiers = TALL) fun emailPart() = part(SettingsPart.Email, SettingsState())
-    @Test fun emailSignedIn() = part(SettingsPart.Email, name = "email-in")
-    @Test @Config(qualifiers = TALL) fun alarmsPart() = part(SettingsPart.Alarms, SettingsState(), AlarmNeeds(SetupNeed.entries.take(2), XiaomiStep.entries))
-    @Test fun quickPart() = part(SettingsPart.Quick, SettingsState())
-    @Test fun speedPart() = part(SettingsPart.Speed, SettingsState(report = listOf("Characters: 58 pictures a second, 6.2 ms each", "Language model: graphics chip")), dark = true)
-    @Test fun backupPart() = part(SettingsPart.Backup, SettingsState())
-    @Test fun licencesPart() = part(SettingsPart.Licences, SettingsState())
+    @Test fun ears() = topic(Topic.Ears, fresh, dark = true)
+    @Test fun silence() = topic(Topic.Wait, quiet, dark = true)
+    @Test fun twice() = topic(Topic.Twice, settled.copy(sharpBytes = 139_000_000, meaningBytes = null, message = "Downloading sharper hearing…"))
+    @Test fun voices() = topic(Topic.Voice, quiet, dark = true)
+    @Test fun oneVoice() = topic(Topic.Voice, quiet.copy(ownVoices = false), name = "voice-one")
+    @Test fun noVoices() = topic(Topic.Voice, fresh, name = "voice-before")
+    @Test fun speed() = topic(Topic.Speed, quiet)
+    @Test fun memory() = topic(Topic.Memory)
+    @Test fun wikipedia() = topic(Topic.Wikipedia, quiet)
+    @Test fun web() = topic(Topic.Web, quiet)
+    @Test @Config(qualifiers = TALL) fun learning() = topic(Topic.Learning, quiet, dark = true)
+    @Test @Config(qualifiers = TALL) fun email() = topic(Topic.Email, fresh)
+    @Test fun emailSignedIn() = topic(Topic.Email, quiet, name = "email-in")
+    @Test @Config(qualifiers = TALL) fun ringing() = topic(Topic.Ringing, fresh, AlarmNeeds(SetupNeed.entries.take(2), XiaomiStep.entries))
+    @Test fun quick() = topic(Topic.Quick, fresh)
+    @Test fun detail() = topic(Topic.Detail, quiet.copy(detail = 70))
+    @Test fun drawing() = topic(Topic.Drawing, quiet.copy(report = listOf("Characters: 58 pictures a second, 6.2 ms each", "Language model: graphics chip")), dark = true)
+    @Test fun thinking() = topic(Topic.Thinking, quiet)
+    @Test fun backup() = topic(Topic.Backup, fresh)
+    @Test fun licences() = topic(Topic.Licences, fresh)
 
-    /** The row grows into its page and back, and can turn round on the way. */
-    @Test fun aPartUnfolds() {
-        shoot("unfold-0") { JarvisTheme { SettingsScreen(settled.copy(busy = false, message = null), AlarmNeeds(), SettingsCalls()) } }
-        compose.onNodeWithText("Web search").performClick()
-        for (i in 1..5) save("unfold-$i", 80)
-        save("unfold-6", 600)
-        compose.onNodeWithText("Search the web when needed").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Back").performClick()
-        for (i in 1..3) save("unfold-back-$i", 80)
-        save("unfold-back-4", 600)
-        compose.onNodeWithText("Offline Wikipedia").assertIsDisplayed()
+    /** A sentence opens in its place and closes again, and can turn round on the way. */
+    @Test fun aSentenceOpens() {
+        shoot("sentence-0") { JarvisTheme { InTheRoom { SettingsScreen(quiet, AlarmNeeds(), SettingsCalls()) } } }
+        compose.onNodeWithContentDescription("I speak with a voice of my own.").performClick()
+        for (i in 1..5) save("sentence-$i", 80)
+        save("sentence-6", 700)
+        compose.onNodeWithText("The same for all").assertIsDisplayed()
+        compose.onNodeWithText("Back").performClick()
+        for (i in 1..3) save("sentence-back-$i", 80)
+        save("sentence-back-4", 600)
+        compose.onNodeWithText("The same for all").assertDoesNotExist()
+    }
+
+    /** The word that is touched in the menu goes along and becomes the name of the place. */
+    @Test fun aWordTravels() {
+        var path by mutableStateOf(listOf("menu"))
+        shoot("journey-0") {
+            JarvisTheme(Persona.Plato) {
+                InTheRoom {
+                    Journey(path, true, {}) { place ->
+                        if (place == "menu") MenuScreen(Examples.ready.copy(entries = Examples.history), 24, MenuCalls(openSettings = { path = path + "settings" }))
+                        else SettingsScreen(quiet, AlarmNeeds(), SettingsCalls(back = { path = listOf("menu") }))
+                    }
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Settings").performClick()
+        for (i in 1..6) save("journey-$i", 90)
+        save("journey-7", 900)
+        compose.onNodeWithText("Back").performClick()
+        for (i in 1..3) save("journey-back-$i", 90)
+        save("journey-back-4", 900)
+        compose.onNodeWithText("Memories").assertIsDisplayed()
     }
 
     private val shared = SharingState(
         "https://jarvis-memory.vercel.app/mcp",
         listOf(Guest("a", "Claude", true, System.currentTimeMillis() - 7_200_000), Guest("b", "A reader", false)),
     )
-    @Test fun sharingOff() = part(SettingsPart.Sharing, SettingsState(), name = "sharing-off", dark = true)
-    @Test fun sharingOn() = part(SettingsPart.Sharing, settled.copy(sharing = shared, busy = false, message = null), name = "sharing-on", dark = true)
-    @Test fun sharingKey() = part(SettingsPart.Sharing, SettingsState(sharing = shared.copy(newKey = NewKey("Claude", "made-up"))), name = "sharing-key")
+    @Test @Config(qualifiers = TALL) fun sharingOff() = topic(Topic.Sharing, fresh, name = "sharing-off", dark = true)
+    @Test @Config(qualifiers = TALL) fun sharingOn() = topic(Topic.Sharing, quiet.copy(sharing = shared), name = "sharing-on", dark = true)
+    @Test @Config(qualifiers = TALL) fun sharingKey() = topic(Topic.Sharing, fresh.copy(sharing = shared.copy(newKey = NewKey("Claude", "made-up"))), name = "sharing-key")
 
     @Test fun settingsMessage() {
         var state by mutableStateOf(SettingsState(hearing = true))
@@ -170,15 +201,19 @@ class OtherScreensTest : LookTest() {
     private val brain = MemoryState(kept, found = kept.notes.asReversed())
     private val list = brain.copy(view = MemoryView.List)
 
-    @Test fun memoryBrain() = both("memory-brain", alsoDark = false) { MemoryScreen(brain, MemoryCalls()) }
-    @Test fun memoryBrainOpen() = both("memory-brain-open", alsoDark = false) { MemoryScreen(brain, MemoryCalls(), opened = "2") }
-    @Test fun noMemories() = both("memory-none", alsoDark = false) { MemoryScreen(MemoryState(NoteMap()), MemoryCalls()) }
+    /** The brain hangs in the dark, whoever is on. */
+    private fun dark(name: String, textScale: Float = 1f, content: @Composable () -> Unit) =
+        shoot(name, textScale = textScale) { JarvisTheme(Persona.Brahma) { InTheRoom(content = content) } }
+
+    @Test fun memoryBrain() = dark("memory-brain") { MemoryScreen(brain, MemoryCalls()) }
+    @Test fun memoryBrainOpen() = dark("memory-brain-open") { MemoryScreen(brain, MemoryCalls(), opened = "2") }
+    @Test fun noMemories() = dark("memory-none") { MemoryScreen(MemoryState(NoteMap()), MemoryCalls()) }
     @Test fun memoryList() = both("memory-list") { MemoryScreen(list, MemoryCalls()) }
     @Test fun memoryListOpen() = both("memory-list-open") { MemoryScreen(list, MemoryCalls(), opened = "3") }
-    @Test fun memoryLinks() = both("memory-links", alsoDark = false) { MemoryScreen(brain, MemoryCalls(), opened = "3", sheet = MemorySheet.Linking("3")) }
-    @Test fun memoryChanging() = both("memory-change", alsoDark = false) { MemoryScreen(brain, MemoryCalls(), opened = "4", sheet = MemorySheet.Changing(kept.notes[4])) }
-    @Test @Config(qualifiers = SMALL) fun smallMemory() = both("memory-small-large-text", textScale = 2f, alsoDark = false) { MemoryScreen(brain, MemoryCalls(), opened = "4") }
-    @Test @Config(qualifiers = WIDE) fun wideMemory() = both("memory-wide", alsoDark = false) { MemoryScreen(brain, MemoryCalls(), opened = "3") }
+    @Test fun memoryLinks() = dark("memory-links") { MemoryScreen(brain, MemoryCalls(), opened = "3", sheet = MemorySheet.Linking("3")) }
+    @Test fun memoryChanging() = dark("memory-change") { MemoryScreen(brain, MemoryCalls(), opened = "4", sheet = MemorySheet.Changing(kept.notes[4])) }
+    @Test @Config(qualifiers = SMALL) fun smallMemory() = dark("memory-small-large-text", textScale = 2f) { MemoryScreen(brain, MemoryCalls(), opened = "4") }
+    @Test @Config(qualifiers = WIDE) fun wideMemory() = dark("memory-wide") { MemoryScreen(brain, MemoryCalls(), opened = "3") }
 
     private fun alarm(name: String, dark: Boolean, vararg alerts: Alert) = shoot(name, dark, afterMs = 200) {
         AndroidView(

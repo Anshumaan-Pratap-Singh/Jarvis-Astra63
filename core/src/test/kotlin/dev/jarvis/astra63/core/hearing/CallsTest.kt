@@ -1,0 +1,123 @@
+package dev.jarvis.astra63.core.hearing
+
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CallsTest {
+    @Test
+    fun theFilesArePinned() {
+        assertEquals(6_038_734L, CallModels.totalBytes)
+        assertEquals(4, CallModels.files.map { it.sha256 }.toSet().size)
+        for (file in CallModels.files) assertTrue(file.name, Regex("/[0-9a-f]{40}/").containsMatchIn(file.url))
+    }
+
+    @Test
+    fun everyCallIsOneLineWithItsName() {
+        val lines = callWords(CallEase.Normal, emptyMap()).trimEnd().lines()
+        assertTrue("▁HE Y ▁P LA T O :1.6 #0.15 @Plato" in lines)
+        for (callee in Callee.entries) assertTrue(callee.name, lines.any { it.endsWith("@${callee.name}") })
+        assertEquals(lines.size, lines.map { it.substringBefore(" :") }.toSet().size)
+        assertTrue(callWords(CallEase.Easy, emptyMap()).contains(":3.0 #0.05"))
+    }
+
+    @Test
+    fun theOwnersOwnWayCountsFirst() {
+        val own = "▁HE Y ▁BRO M ▁HA"
+        assertEquals("$own :1.0 #0.25 @Brahma", callWords(CallEase.Strict, mapOf(Callee.Brahma to listOf(own))).lines().first { "@Brahma" in it })
+        // The way someone else is already called stays theirs or his, but never both.
+        val shared = "▁HE Y ▁P LA T O"
+        assertEquals(1, callWords(CallEase.Normal, mapOf(Callee.Iris to listOf(shared))).lines().count { it.startsWith("$shared :") })
+    }
+
+    @Test
+    fun onlyACallCanBeTaught() {
+        assertEquals("▁HE Y ▁B RU M ▁HA", ownCall(listOf("▁HE", "Y", "▁B", "RU", "M", "▁HA")))
+        assertNull(ownCall(listOf("▁HE", "Y")))
+        assertNull(ownCall(emptyList()))
+        assertNull(ownCall("▁WHAT ▁IS ▁THE ▁WEATHER ▁LIKE ▁TODAY ▁IN ▁LONDON".split(' ')))
+    }
+
+    @Test
+    fun theCallIsCutOff() {
+        assertEquals("What is the weather tomorrow?", afterCall("Hey Platter, what is the weather tomorrow?"))
+        assertEquals("Set a timer for five minutes.", afterCall("Hey Brum, ha set a timer for five minutes."))
+        assertEquals("What time is it?", afterCall("Heybrama what time is it?"))
+        assertEquals("Tell me a story.", afterCall("Iris, tell me a story."))
+        assertEquals("मौसम कैसा है?", afterCall("हे ब्रह्मा, मौसम कैसा है?"))
+        assertNull(afterCall("Hey, Plato."))
+        assertNull(afterCall("Hey Brahma"))
+        assertNull(afterCall("Hey Bruh, ma."))
+    }
+
+    @Test
+    fun aQuestionWhoseCallWasNotWrittenDownStaysWhole() {
+        assertEquals("What is the weather?", afterCall("What is the weather?"))
+        assertEquals("What is the weather?", afterCall("Hey, what is the weather?")?.removePrefix("Hey, ")?.replaceFirstChar(Char::uppercase))
+        assertEquals("Please remind me at six.", afterCall("Please remind me at six."))
+        assertEquals("Hamlet was written by whom?", afterCall("Hamlet was written by whom?"))
+    }
+
+    @Test
+    fun aCallIsFoundInWhatWasHeardAnyway() {
+        assertEquals(Callee.Brahma, calledIn("Hey Brahma, how old is the universe?"))
+        assertEquals(Callee.Plato, calledIn("Hey, Plato what is virtue?"))
+        assertEquals(Callee.Brahma, calledIn("हे ब्रह्मा, मौसम कैसा है?"))
+        assertEquals(Callee.Iris, calledIn("Hi Iris."))
+        assertNull(calledIn("Plato was a Greek philosopher."))
+        assertNull(calledIn("Hey Platonic love is what?"))
+        assertNull(calledIn("Who is Brahma?"))
+    }
+
+    private fun room(loudness: Float, random: Random) = FloatArray(WINDOW_SAMPLES) { (random.nextFloat() - 0.5f) * 2 * loudness }
+    private fun voice(loudness: Float) = FloatArray(WINDOW_SAMPLES) { loudness * sin(2 * PI.toFloat() * 200 * it / SAMPLE_RATE) }
+
+    @Test
+    fun aQuietRoomLetsNothingThrough() {
+        val random = Random(1)
+        val gate = SoundGate()
+        // The first second may pass, until it knows how loud the room is.
+        repeat(60) { gate.accept(room(0.003f, random)) }
+        val passed = (1..3_000).sumOf { gate.accept(room(0.003f, random)).size }
+        assertTrue("$passed of 3000", passed < 30)
+    }
+
+    @Test
+    fun aVoiceComesThroughWithWhatWasJustBefore() {
+        val random = Random(2)
+        val gate = SoundGate()
+        repeat(300) { gate.accept(room(0.003f, random)) }
+        assertFalse(gate.open)
+        assertTrue(gate.accept(voice(0.02f)).isEmpty())
+        val first = gate.accept(voice(0.02f))
+        assertTrue(first.size in 10..30)
+        assertTrue(gate.open)
+        // A short pause between two words doesn't close it.
+        repeat(15) { assertEquals(1, gate.accept(room(0.003f, random)).size) }
+        assertEquals(1, gate.accept(voice(0.02f)).size)
+        repeat(80) { gate.accept(room(0.003f, random)) }
+        assertFalse(gate.open)
+    }
+
+    @Test
+    fun itGetsUsedToAFan() {
+        val random = Random(3)
+        val gate = SoundGate()
+        repeat(300) { gate.accept(room(0.002f, random)) }
+        repeat(4_000) { gate.accept(room(0.008f, random)) }
+        assertFalse(gate.open)
+    }
+
+    @Test
+    fun itKeepsToTheHoursTheOwnerChose() {
+        assertTrue(CallTimes(onlyWhenHandy = false, charging = false, screenOn = false).allow)
+        assertFalse(CallTimes(onlyWhenHandy = true, charging = false, screenOn = false).allow)
+        assertTrue(CallTimes(onlyWhenHandy = true, charging = true, screenOn = false).allow)
+        assertTrue(CallTimes(onlyWhenHandy = true, charging = false, screenOn = true).allow)
+    }
+}

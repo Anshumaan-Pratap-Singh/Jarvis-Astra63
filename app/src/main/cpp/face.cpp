@@ -319,7 +319,7 @@ class Face {
   }
 
   void stamps(Canvas& to, const Layer& layer, const Sorted<Spot>& from, int band) {
-    const Spot *s = &from.all[from.starts[band]], *end = &from.all[from.starts[band + 1]]; const float soft = 1.f / (1.f - 2.f * layer.made->edge);
+    const Spot *s = from.all.data() + from.starts[band], *end = from.all.data() + from.starts[band + 1]; const float soft = 1.f / (1.f - 2.f * layer.made->edge);
     if (layer.tests && layer.writes) stamps<true, true>(to, s, end, soft); else if (layer.tests) stamps<true, false>(to, s, end, soft); else stamps<false, false>(to, s, end, soft);
   }
   template <bool TESTS, bool WRITES> static void stamps(Canvas& to, const Spot* s, const Spot* end, float soft) {
@@ -499,7 +499,7 @@ class Face {
   };
 
   void strokes(Canvas& to, const Layer& layer, const Sorted<Piece>& from, int band) {
-    const Piece *p = &from.all[from.starts[band]], *end = &from.all[from.starts[band + 1]]; if (!layer.writes) { for (; p < end; p++) stroke<false>(to, *p, (uint32_t)(218.f * (1.f - layer.uniforms.u[U_clearer][0]))); return; }
+    const Piece *p = from.all.data() + from.starts[band], *end = from.all.data() + from.starts[band + 1]; if (!layer.writes) { for (; p < end; p++) stroke<false>(to, *p, (uint32_t)(218.f * (1.f - layer.uniforms.u[U_clearer][0]))); return; }
     // Two bands may say of the same piece that it was seen, and then they say the same.
     unsigned* seen = layouts[layer.layout].seen.data(); for (; p < end; p++) if (stroke<true>(to, *p, 256)) __atomic_store_n(&seen[p->id], round, __ATOMIC_RELAXED);
   }

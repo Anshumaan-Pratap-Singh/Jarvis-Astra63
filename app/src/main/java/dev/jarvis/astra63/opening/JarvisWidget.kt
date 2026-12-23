@@ -27,13 +27,13 @@ class JarvisWidget : AppWidgetProvider() {
             val who = Persona.saved(context)
             return RemoteViews(context.packageName, R.layout.widget).apply {
                 setTextViewText(R.id.widget_ask, "Ask ${who.name}")
-                setOnClickPendingIntent(R.id.widget, Opening.Type.pending(context))
+                setOnClickPendingIntent(R.id.widget_ask, Opening.Type.pending(context))
                 setOnClickPendingIntent(R.id.widget_talk, Opening.Talk.pending(context))
                 // Older phones can't tint a rounded shape from here, so there it keeps the colours of Iris.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    setColorStateList(R.id.widget, "setBackgroundTintList", ColorStateList.valueOf(who.field.ground.toArgb()))
+                    setColorStateList(R.id.widget_ask, "setBackgroundTintList", ColorStateList.valueOf(who.field.ground.toArgb()))
                     setColorStateList(R.id.widget_talk, "setBackgroundTintList", ColorStateList.valueOf(who.field.main.toArgb()))
-                    setTextColor(R.id.widget_ask, who.field.quiet.toArgb())
+                    setTextColor(R.id.widget_ask, who.field.line.toArgb())
                     setTextColor(R.id.widget_talk, who.field.on.toArgb())
                 }
             }

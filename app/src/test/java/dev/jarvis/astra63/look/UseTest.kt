@@ -12,15 +12,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -33,7 +31,8 @@ import dev.jarvis.astra63.actions.XiaomiStep
 import dev.jarvis.astra63.chat.ChatCalls
 import dev.jarvis.astra63.chat.ChatScreen
 import dev.jarvis.astra63.chat.ChatState
-import dev.jarvis.astra63.chat.Over
+import dev.jarvis.astra63.chat.MenuCalls
+import dev.jarvis.astra63.chat.MenuScreen
 import dev.jarvis.astra63.chat.Shaped
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
@@ -51,9 +50,10 @@ import dev.jarvis.astra63.settings.MemoryView
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.SettingsCalls
-import dev.jarvis.astra63.settings.SettingsPart
 import dev.jarvis.astra63.settings.SettingsScreen
 import dev.jarvis.astra63.settings.SettingsState
+import dev.jarvis.astra63.settings.Topic
+import dev.jarvis.astra63.settings.says
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,19 +64,28 @@ class UseTest : ScreenTest() {
     private val done = ArrayList<String>()
     private val answered = Examples.answered("How far away is the Moon?", "About 384,000 kilometres.")
 
-    private fun open(textScale: Float = 1f, content: @Composable () -> Unit) = shoot("use", textScale = textScale) { JarvisTheme { content() } }
+    private fun open(textScale: Float = 1f, content: @Composable () -> Unit) = shoot("use", textScale = textScale) { JarvisTheme { InTheRoom { content() } } }
 
     private fun pass(ms: Long = 500) = compose.mainClock.advanceTimeBy(ms)
 
-    private fun chat(state: ChatState = answered, over: Over? = null, textScale: Float = 1f) = open(textScale) {
+    private fun chat(state: ChatState = answered, textScale: Float = 1f) = open(textScale) {
         ChatScreen(
             state,
             ChatCalls(
                 send = { done += "send $it" }, stop = { done += "stop" }, talk = { done += "talk" }, mute = { done += "mute" },
-                choose = { model: LocalModel -> done += "choose ${model.name}" }, clear = { done += "clear" }, openSettings = { done += "settings" },
+                choose = { model: LocalModel -> done += "choose ${model.name}" }, openMenu = { done += "menu" }, become = { done += it.name },
                 openModels = { done += "models" }, dismissMissed = { done += "got it" }, comeBack = { done += "come back" },
             ),
-            opensWith = over,
+        )
+    }
+
+    private fun menu(state: ChatState = answered) = open {
+        MenuScreen(
+            state, 24,
+            MenuCalls(
+                back = { done += "back" }, openEarlier = { done += "earlier" }, openMemories = { done += "memories" }, openModels = { done += "models" },
+                openSettings = { done += "settings" }, setSpeaks = { done += "speaks $it" }, clear = { done += "clear" },
+            ),
         )
     }
 
@@ -95,87 +104,90 @@ class UseTest : ScreenTest() {
     }
 
     @Test fun chatIsEasyToPress() { chat(); checkEverything() }
-    @Test fun attachingIsEasyToPress() { chat(over = Over.Attach); checkEverything() }
-    @Test fun menuIsEasyToPress() { chat(over = Over.Menu); checkEverything() }
+    @Test fun writingIsEasyToPress() { chat(); compose.onNodeWithText("Write").performClick(); pass(); checkEverything() }
+    @Test fun menuIsEasyToPress() { menu(); checkEverything() }
     @Test fun welcomeIsEasyToPress() { chat(ChatState(visible = true), textScale = 2f); checkEverything() }
     @Test fun modelsAreEasyToPress() {
         open { ModelsScreen(SetupState(JarvisModels.map { ModelState(it, it == GemmaE2B, 0) }, GemmaE2B.id), ModelCalls()) }
         checkEverything()
     }
     @Test @Config(qualifiers = "w393dp-h3300dp-320dpi") fun settingsAreEasyToPress() {
-        var part by mutableStateOf<SettingsPart?>(null)
+        var topic by mutableStateOf<Topic?>(null)
         val state = SettingsState(hearing = true, moreVoices = true, ownVoices = false, hasKey = true, learning = true, learned = Progress(12, 3_000_000, 0))
-        open { key(part) { SettingsScreen(state, AlarmNeeds(SetupNeed.entries, XiaomiStep.entries), SettingsCalls(), part) } }
+        val alarms = AlarmNeeds(SetupNeed.entries, XiaomiStep.entries)
+        open { key(topic) { SettingsScreen(state, alarms, SettingsCalls(), topic) } }
         checkEverything()
-        for (each in SettingsPart.entries - SettingsPart.Licences) {
-            part = each
+        for (each in Topic.entries) {
+            topic = each
             Snapshot.sendApplyNotifications()
-            pass()
-            compose.onNodeWithText(each.title).assertIsDisplayed()
+            pass(900)
+            compose.onNodeWithContentDescription(state.says(each, alarms).toString()).assertIsDisplayed()
             checkEverything()
         }
     }
 
-    /** The page and the row it came from can change places as often as the owner likes, at any moment. */
+    /** A sentence can open and close as often as the owner likes, at any moment. */
     @Test fun aSettingCanTurnAroundHalfway() {
         open { SettingsScreen(SettingsState(), AlarmNeeds(), SettingsCalls(back = { done += "back" })) }
         repeat(3) {
-            // Halfway, the page's own title is there too.
-            compose.onNode(hasText("Web search") and hasClickAction()).performClick()
+            compose.onNodeWithContentDescription("I may search the web for you.").performScrollTo().performClick()
             pass(90)
             compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
             pass(70)
         }
         pass(900)
-        compose.onNodeWithText("Search the web when needed").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("When needed").assertDoesNotExist()
+        compose.onNodeWithText("Back").performClick()
         assertEquals(listOf("back"), done)
     }
 
     @Test fun choosesWhatDrawsTheCharacters() {
+        var topic by mutableStateOf(Topic.Drawing)
         open {
-            SettingsScreen(
-                SettingsState(), AlarmNeeds(),
-                SettingsCalls(setDrawsOn = { done += "draw $it" }, setThinksOn = { done += "think $it" }), SettingsPart.Speed,
-            )
+            key(topic) { SettingsScreen(SettingsState(), AlarmNeeds(), SettingsCalls(setDrawsOn = { done += "draw $it" }, setThinksOn = { done += "think $it" }), topic) }
         }
-        compose.onAllNodesWithText("Processor").onFirst().performClick()
-        compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 3_000f) }
+        compose.onNodeWithText("Processor").performClick()
+        topic = Topic.Thinking
+        Snapshot.sendApplyNotifications()
         pass(900)
-        compose.onAllNodesWithText("Processor").onLast().performClick()
+        compose.onNodeWithText("Processor").performClick()
         assertEquals(listOf("draw ${WorksOn.Processor}", "think ${WorksOn.Processor}"), done)
     }
 
     @Test fun findsTheFastestSetupAndLessDetail() {
         var detail by mutableIntStateOf(100)
+        var topic by mutableStateOf(Topic.Detail)
         open {
-            SettingsScreen(SettingsState(detail = detail), AlarmNeeds(), SettingsCalls(setDetail = { detail = it }, findFastest = { done += "find" }), SettingsPart.Speed)
+            key(topic) { SettingsScreen(SettingsState(detail = detail), AlarmNeeds(), SettingsCalls(setDetail = { detail = it }, findFastest = { done += "find" }), topic) }
         }
         compose.onNodeWithContentDescription("Detail of the faces").performSemanticsAction(SemanticsActions.SetProgress) { it(62f) }
         Snapshot.sendApplyNotifications()
         pass()
         assertEquals("In steps of five", 60, detail)
-        compose.onNodeWithText("60% of the dots", substring = true).assertExists()
+        compose.onNodeWithContentDescription("I show you 60% of my dots.").assertExists()
+        topic = Topic.Drawing
+        Snapshot.sendApplyNotifications()
+        pass(900)
         compose.onNodeWithText("Find the fastest setup").performClick()
         assertEquals(listOf("find"), done)
     }
 
     @Test fun typesAndSends() {
         chat()
-        compose.onNodeWithContentDescription("Type instead").performClick()
+        compose.onNodeWithText("Write").performClick()
         pass()
         compose.onNode(hasSetTextAction()).performTextInput("And the Sun?")
         pass()
-        compose.onNodeWithContentDescription("Send").performClick()
+        compose.onNodeWithText("Send").performClick()
         pass()
         assertEquals(listOf("send And the Sun?"), done)
         // The reply has the whole screen again.
-        compose.onNodeWithContentDescription("Type instead").assertIsDisplayed()
+        compose.onNodeWithText("Write").assertIsDisplayed()
     }
 
     @Test fun backLeavesTypingBeforeTheApp() {
         chat()
-        compose.onNodeWithContentDescription("Type instead").performClick()
+        compose.onNodeWithText("Write").performClick()
         pass()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         pass()
@@ -193,9 +205,7 @@ class UseTest : ScreenTest() {
     }
 
     @Test fun asksBeforeClearing() {
-        chat()
-        compose.onNodeWithContentDescription("Menu").performClick()
-        pass()
+        menu()
         compose.onNodeWithText("Clear chat").performClick()
         pass()
         compose.onNodeWithText("Clear this chat?").assertIsDisplayed()
@@ -205,17 +215,29 @@ class UseTest : ScreenTest() {
         assertTrue(done.isEmpty())
     }
 
+    @Test fun everyWordOfTheMenuLeadsSomewhere() {
+        menu()
+        for (word in listOf("Earlier, 1", "Memories, 24", "Models, Gemma 4 E2B", "Settings", "I give my answers in writing.")) compose.onNodeWithContentDescription(word).performClick()
+        assertEquals(listOf("earlier", "memories", "models", "settings", "speaks true"), done)
+    }
+
+    @Test fun anotherNameBringsSomeoneElse() {
+        chat()
+        compose.onNodeWithText("Plato").performClick()
+        assertEquals(listOf("Plato"), done)
+    }
+
     /** Changing your mind halfway must work, and the last choice counts. */
-    @Test fun aSheetCanTurnAroundHalfway() {
+    @Test fun risingPlatesCanTurnAroundHalfway() {
         chat()
         repeat(4) {
-            compose.onNodeWithContentDescription("Menu").performClick()
+            compose.onNodeWithContentDescription("Model: Gemma 4 E2B. Change model").performClick()
             pass(90)
             compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
             pass(60)
         }
         pass(800)
-        compose.onNodeWithText("Clear chat").assertDoesNotExist()
+        compose.onNodeWithText("Download or test models").assertDoesNotExist()
         compose.onNodeWithText("Mute").performClick()
         assertEquals(listOf("mute"), done)
     }
@@ -228,7 +250,7 @@ class UseTest : ScreenTest() {
 
     @Test fun oneTapBringsHimBackFromWhatHeTurnedInto() {
         chat(answered.copy(form = Shaped("a dragon", Cloud(FloatArray(3), FloatArray(3), IntArray(1), 0.1f))))
-        compose.onNodeWithContentDescription("Back to Iris").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Back to Iris").assertIsDisplayed().performClick()
         assertEquals(listOf("come back"), done)
         checkEverything()
     }
@@ -241,7 +263,7 @@ class UseTest : ScreenTest() {
 
     @Test fun aSliderFollowsTheFinger() {
         var speed = 1f
-        open { SettingsScreen(SettingsState(speed = speed), AlarmNeeds(), SettingsCalls(setSpeed = { speed = it }), SettingsPart.Voice) }
+        open { SettingsScreen(SettingsState(speed = speed), AlarmNeeds(), SettingsCalls(setSpeed = { speed = it }), Topic.Speed) }
         compose.onNodeWithContentDescription("Speaking speed").performTouchInput { swipeRight() }
         assertEquals(1.6f, speed)
     }
@@ -272,7 +294,7 @@ class UseTest : ScreenTest() {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         Snapshot.sendApplyNotifications()
         pass()
-        compose.onNodeWithText("1 memory, 2 notes, 1 link").assertIsDisplayed()
+        for (count in listOf("1 memory", "2 notes", "1 link")) compose.onNodeWithText(count).assertIsDisplayed()
         compose.onNodeWithText("List").performClick()
         assertEquals(listOf("show List"), done)
     }
