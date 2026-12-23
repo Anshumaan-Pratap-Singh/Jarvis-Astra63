@@ -1,5 +1,14 @@
 # Shared helpers. Expects $out to name the screenshot folder.
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/ui.xml 2>/dev/null || true; }
+# What is on the screen now, or nothing when it never rests. The old answer has to go first, or it would be read again.
+dump() {
+  local try screen
+  for try in 1 2 3; do
+    adb shell 'rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml' >/dev/null 2>&1 || true
+    screen=$(adb exec-out cat /sdcard/ui.xml 2>/dev/null) || true
+    if [[ $screen == *'<node'* ]]; then printf '%s\n' "$screen" || true; return 0; fi
+  done
+  return 0
+}
 shot() { adb exec-out screencap -p > "$out/$1.png"; }
 # The character is drawn on a layer that the list of views knows nothing about, so look at the picture itself.
 peek() { adb exec-out screencap | python3 "$(dirname "$0")/peek.py" "$@"; }
@@ -9,9 +18,9 @@ wait_for() {
     if dump | grep -qE "$1"; then echo "Saw: $1"; return 0; fi
     sleep 1
   done
-  echo "Never saw: $1" >&2; shot failure; dump > "$out/failure.xml"
+  echo "Never saw: $1" >&2; shot failure; peek failure 0 || true; dump > "$out/failure.xml"
   echo "On the screen:" >&2; grep -oE '(text|content-desc)="[^"]+"' "$out/failure.xml" | tail -40 >&2 || true
-  echo "Lately:" >&2; { adb logcat -d -b crash | tail -15; adb logcat -d -s Face ActivityManager AndroidRuntime | grep -i 'jarvis\|Face' | tail -15; } >&2 || true
+  echo "Lately:" >&2; { adb logcat -d -b crash | tail -15; adb logcat -d -s Page | tail -30; adb logcat -d -s Face ActivityManager AndroidRuntime | grep -i 'jarvis\|Face' | tail -15; } >&2 || true
   return 1
 }
 # Taps what has these words, either on screen or as its label for a screen reader.
@@ -24,7 +33,7 @@ tap() {
 
 # Drags the page up until the text is on screen.
 scroll_to() {
-  for _ in $(seq 12); do
+  for _ in $(seq 25); do
     if dump | grep -qE "text=\"$1\""; then return 0; fi
     adb shell input swipe 500 1500 500 900 400
   done

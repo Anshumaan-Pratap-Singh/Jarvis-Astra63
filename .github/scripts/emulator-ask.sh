@@ -48,6 +48,7 @@ no_crash "$package"
 
 type_message 'What is the capital of France?'
 wait_for 'text="[^"]*Paris' 420
+adb logcat -d -s Page
 wait_free 180
 shot a4-answer
 no_crash "$package"

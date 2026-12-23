@@ -12,6 +12,7 @@ import dev.jarvis.astra63.core.ConnectionLost
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What is downloading now. [total] is 0 when nobody knows how much there is. */
 internal data class Downloading(val name: String, val bytes: Long = 0, val total: Long = 0) {
@@ -66,12 +68,14 @@ internal class Downloads(private val app: JarvisApp) {
         if (DownloadJob.running?.lasting != true) DownloadJob.start(app, freeOnly).let { if (!it) DownloadService.start(app) }
         try {
             val result = coroutineScope {
+                val watch = if (names.isEmpty()) null else launch { DownloadWatch.keep(app) }
                 val task = async { work() }
                 if (names.isNotEmpty()) works += task
                 try {
                     task.await()
                 } finally {
                     works -= task
+                    watch?.cancel()
                 }
             }
             forget(names)
@@ -92,6 +96,7 @@ internal class Downloads(private val app: JarvisApp) {
             if (running.value == 0) {
                 waiting = false
                 current.value = null
+                DownloadWatch.cancel(app)
                 if (wanted.isEmpty()) DownloadJob.stop(app)
             }
         }
@@ -109,6 +114,13 @@ internal class Downloads(private val app: JarvisApp) {
             launch { app.settings.carryOn() }
         }
         running.first { it == 0 }
+    }
+
+    /** Starts again what ended together with Jarvis. Returns as soon as it runs, or when it can't. */
+    suspend fun revive() {
+        if (wanted.isEmpty() || running.value > 0) return
+        MainScope().launch { carryOn() }
+        withTimeoutOrNull(START_MS) { running.first { it > 0 } }
     }
 
     /** Stops before mobile data is used for what began on Wi-Fi. It stays wanted. */
@@ -159,6 +171,9 @@ internal class Downloads(private val app: JarvisApp) {
         private const val CHANNEL = "downloads"
         private const val WANTED = "wanted"
         private const val FREE_ONLY = "free_only"
+
+        /** Android gives an alarm ten seconds. */
+        private const val START_MS = 8_000L
 
         /** Keeps the Wi-Fi awake with the screen off. */
         fun holdWifi(context: Context): WifiManager.WifiLock? {

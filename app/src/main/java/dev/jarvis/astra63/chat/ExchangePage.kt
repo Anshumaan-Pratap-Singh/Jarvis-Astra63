@@ -1,6 +1,8 @@
 package dev.jarvis.astra63.chat
 
 import android.text.format.DateFormat
+import android.util.Log
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -10,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +62,9 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -103,7 +109,9 @@ import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Where things are on the page, in pixels. */
@@ -122,6 +130,15 @@ internal class PageState(val list: LazyListState) {
 
     val spills get() = text > viewHeight + 1
 
+    /** The owner went to something earlier, so the page stays there until something new happens. */
+    var browsing by mutableStateOf(false)
+
+    /** Something other than the owner moved the page away from the newest exchange. */
+    val strayed get() = !browsing && !list.isScrollInProgress && away
+
+    /** Whether the newest exchange isn't at the top, though it could be. */
+    private val away get() = list.firstVisibleItemIndex < index && list.canScrollForward
+
     /** How far the newest exchange was pushed down to see what came before. */
     fun slide(): Float {
         val info = list.layoutInfo
@@ -130,22 +147,37 @@ internal class PageState(val list: LazyListState) {
     }
 
     suspend fun goBack() {
+        browsing = true
         if (index > 0) list.animateScrollToItem(index - 1)
     }
 
-    suspend fun goToNow() = list.animateScrollToItem(index)
+    suspend fun goToNow() {
+        browsing = false
+        list.animateScrollToItem(index)
+    }
 
-    /** Goes to the newest exchange, even when a finger or something else that moves the page stops it on the way. */
+    /** Goes to something new, even when a finger or something else that moves the page stops it on the way. */
     suspend fun arrive() {
-        while (true) {
+        browsing = false
+        Log.i("Page", "To $index from ${list.firstVisibleItemIndex}, ${list.firstVisibleItemScrollOffset} down")
+        go { true }
+    }
+
+    /** Goes back to the newest exchange, unless the owner wants to be somewhere else. */
+    suspend fun comeBack() {
+        Log.w("Page", "Back to $index from ${list.firstVisibleItemIndex}, ${list.firstVisibleItemScrollOffset} down")
+        go { !browsing }
+    }
+
+    private suspend fun go(still: () -> Boolean) {
+        do {
             try {
-                goToNow()
+                list.animateScrollToItem(index)
             } catch (_: CancellationException) {
                 currentCoroutineContext().ensureActive()
             }
-            if (list.firstVisibleItemIndex >= index) return
             withFrameNanos {}
-        }
+        } while (still() && away)
     }
 }
 
@@ -177,14 +209,25 @@ internal fun ExchangePage(
     // it looks at what is new since, or words that come quickly would keep it from ever getting there. A quick answer may
     // never have been live.
     val turn by rememberUpdatedState(if (now.live || now.entry != null) now.caption to index else null)
-    LaunchedEffect(page) { snapshotFlow { turn }.filterNotNull().collect { page.arrive() } }
+    val touching = LocalContext.current.getSystemService(AccessibilityManager::class.java)
+    LaunchedEffect(page) {
+        snapshotFlow { turn }.filterNotNull().collectLatest {
+            page.arrive()
+            // A screen reader moves the page in the same way as everything else, so then it stays where it is.
+            while (true) {
+                snapshotFlow { page.strayed }.first { it && !touching.isTouchExplorationEnabled }
+                page.comeBack()
+            }
+        }
+    }
+    LaunchedEffect(page) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) page.browsing = true } }
     val away by remember { derivedStateOf { list.firstVisibleItemIndex < page.index && page.slide() > page.viewHeight * 0.5f } }
     BackHandler(away) { scope.launch { page.goToNow() } }
 
     BoxWithConstraints(modifier.fillMaxWidth().onSizeChanged { page.viewHeight = it.height.toFloat() }) {
         val tall = maxHeight
         val width = maxWidth - Look.edge * 2
-        LazyColumn(Modifier.fillMaxSize().softEdges(list), list) {
+        LazyColumn(Modifier.fillMaxSize().softEdges(list).onWheel { page.browsing = true }, list) {
             itemsIndexed(earlier, key = { _, entry -> entry.id }) { i, entry ->
                 Earlier(entry, day(entry, earlier.getOrNull(i - 1)), pictureOf(entry))
             }
@@ -203,6 +246,11 @@ internal fun ExchangePage(
             enter = fadeIn(tween(160)) + slideInVertically(tween(220, easing = Look.easeOut)) { it / 3 }, exit = fadeOut(tween(100)),
         ) { Pill("Back to now", { scope.launch { page.goToNow() } }) }
     }
+}
+
+/** Tells of a mouse wheel, which moves a page without a drag. */
+private fun Modifier.onWheel(moved: () -> Unit) = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Scroll) moved() }
 }
 
 /** Words fade away at an edge that they can scroll past. The character and his light show through. */

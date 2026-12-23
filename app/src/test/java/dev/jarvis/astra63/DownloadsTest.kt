@@ -1,5 +1,6 @@
 package dev.jarvis.astra63
 
+import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
@@ -8,6 +9,7 @@ import android.net.NetworkInfo
 import androidx.test.core.app.ApplicationProvider
 import dev.jarvis.astra63.core.ConnectionLost
 import dev.jarvis.astra63.core.DownloadFailure
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +61,18 @@ class DownloadsTest {
         assertEquals(emptySet<String>(), downloads.wanted)
         assertNull(downloads.now.value)
         assertNull(planned())
+    }
+
+    @Test fun anAlarmWatchesOverItWhileItRuns() {
+        val alarms = shadowOf(app.getSystemService(AlarmManager::class.java))
+        val end = CompletableDeferred<Unit>()
+        download { end.await() }
+        val first = checkNotNull(alarms.peekNextScheduledAlarm()).triggerAtMs
+        ShadowLooper.idleMainLooper(45, TimeUnit.SECONDS)
+        assertTrue("It is put off for as long as the download runs", checkNotNull(alarms.peekNextScheduledAlarm()).triggerAtMs > first)
+        end.complete(Unit)
+        ShadowLooper.idleMainLooper()
+        assertNull(alarms.peekNextScheduledAlarm())
     }
 
     @Test fun whatTheConnectionStoppedIsStillWanted() {
