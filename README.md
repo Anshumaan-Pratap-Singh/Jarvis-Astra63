@@ -31,6 +31,7 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 - **Talk or type.** Jarvis listens only while the chat is on screen. It stops listening while it thinks or speaks, so tap **Stop** to interrupt.
 - **Commands** work without waiting for the language model: "set a timer for ten minutes", "remind me to call Mum at six", "what alarms do I have?", "torch on", "volume 40 per cent", "open Spotify".
 - **Memory:** "remember that my sister is called Priya", "what do you know about me?", "forget my old address", "don't save this". **Settings** has a screen to search, edit, export and delete memories.
+- **Linked notes:** "note this: …" saves a note, and Jarvis offers to link it to related ones. **Memories and notes** shows everything as balls, one for each, with a line between linked ones. A few make a web, and hundreds make a brain. A list beside it can be searched, edited and exported.
 - **Better memory search** is an optional, experimental 165 MB download that looks for meaning as well as words.
 - **Offline Wikipedia** is optional: about 283 MB for introductions, or about 3.2 GB for whole articles.
 - **Web search** is free and needs no account, but it is off until you turn it on in **Settings**.

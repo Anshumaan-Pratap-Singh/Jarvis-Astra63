@@ -1,12 +1,15 @@
 package dev.jarvis.astra63.look
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,8 +25,14 @@ import dev.jarvis.astra63.chat.Over
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.LocalModel
+import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.Qwen3
 import dev.jarvis.astra63.settings.AlarmNeeds
+import dev.jarvis.astra63.settings.MemoryCalls
+import dev.jarvis.astra63.settings.MemoryScreen
+import dev.jarvis.astra63.settings.MemoryState
+import dev.jarvis.astra63.settings.MemoryView
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.SettingsCalls
@@ -158,5 +167,68 @@ class UseTest : ScreenTest() {
         open { SettingsScreen(SettingsState(speed = speed), AlarmNeeds(), SettingsCalls(setSpeed = { speed = it })) }
         compose.onNodeWithContentDescription("Speaking speed").performTouchInput { swipeRight() }
         assertEquals(1.6f, speed)
+    }
+
+    private val kept = NoteMap(
+        listOf(Note("a", "Limits are unique", 1, 1), Note("b", "You live in Leeds", 2, 2, fact = true), Note("c", "Series are limits", 3, 3)), listOf("a" to "c"),
+    )
+
+    private fun memory(view: MemoryView, opened: String? = null) = open {
+        MemoryScreen(
+            MemoryState(kept, found = kept.notes, view = view),
+            MemoryCalls(
+                back = { done += "back" }, show = { done += "show $it" }, add = { done += "add $it" }, delete = { done += "delete ${it.id}" },
+                link = { note, other, on -> done += "link ${note.id} ${other.id} $on" },
+            ),
+            opened = opened,
+        )
+    }
+
+    @Test fun theBrainIsEasyToPress() { memory(MemoryView.Brain, "a"); checkEverything() }
+    @Test fun theMemoryListIsEasyToPress() { memory(MemoryView.List); checkEverything() }
+
+    @Test fun followsALinkAndGoesBack() {
+        memory(MemoryView.Brain, "a")
+        compose.onNodeWithText("Series are limits").performClick()
+        pass()
+        compose.onNodeWithText("Limits are unique").assertIsDisplayed()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        Snapshot.sendApplyNotifications()
+        pass()
+        compose.onNodeWithText("1 memory, 2 notes, 1 link").assertIsDisplayed()
+        compose.onNodeWithText("List").performClick()
+        assertEquals(listOf("show List"), done)
+    }
+
+    @Test fun linksWithATick() {
+        memory(MemoryView.Brain, "a")
+        compose.onNodeWithText("Link").performClick()
+        pass()
+        compose.onNodeWithText("You live in Leeds").performClick()
+        compose.onAllNodesWithText("Series are limits").onLast().performClick()
+        assertEquals(listOf("link a b true", "link a c false"), done)
+    }
+
+    @Test fun asksBeforeDeletingANote() {
+        memory(MemoryView.List)
+        compose.onNodeWithText("Limits are unique").performClick()
+        pass()
+        compose.onNodeWithText("Change").performClick()
+        pass()
+        compose.onNodeWithText("Delete").performClick()
+        pass(900)
+        assertTrue(done.isEmpty())
+        compose.onNodeWithText("Delete").performClick()
+        assertEquals(listOf("delete a"), done)
+    }
+
+    @Test fun writesANote() {
+        memory(MemoryView.Brain)
+        compose.onNodeWithText("Write a note").performClick()
+        pass()
+        compose.onNode(hasSetTextAction()).performTextInput("Every group has one identity")
+        pass()
+        compose.onNodeWithText("Save note").performClick()
+        assertEquals(listOf("add Every group has one identity"), done)
     }
 }

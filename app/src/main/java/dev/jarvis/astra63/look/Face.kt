@@ -1,19 +1,9 @@
 package dev.jarvis.astra63.look
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
-import android.view.View
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.JavascriptInterface
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -26,7 +16,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
-import java.io.IOException
 import java.util.Locale
 
 /** What Jarvis is doing, as his face shows it. */
@@ -63,16 +52,8 @@ internal class Lips {
  * Iris, Plato and Brahma, drawn by a page that is made only of files inside the app. The page can't reach the internet,
  * and it only learns how loud the sound is and which word Jarvis is saying.
  */
-internal class FaceStage(private val context: Context, private val loudness: () -> Float, private val lips: Lips) {
+internal class FaceStage(context: Context, private val loudness: () -> Float, private val lips: Lips) : PageStage(context, "index.html", "face") {
     var tapped: () -> Unit = {}
-    private val main = Handler(Looper.getMainLooper())
-    private val frame = FrameLayout(context)
-    private var page: WebView? = null
-    private var ready = false
-    private var falls = 0
-
-    /** The latest wish of each kind. The page gets them once it is ready, and again if it has to start over. */
-    private val wishes = LinkedHashMap<String, String>()
 
     fun show(who: Persona) = wish("show", "'${who.name}'")
     fun pose(pose: String) = wish("state", "'$pose'")
@@ -81,110 +62,17 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     /** Where there is room for him, in dp: his middle, how far he may reach from it, and where he fades out. */
     fun area(middle: Float, reach: Float, floor: Float) = wish("area", String.format(Locale.ROOT, "%.1f,%.1f,%.1f", middle, reach, floor))
 
-    private fun wish(kind: String, value: String) {
-        if (wishes.put(kind, value) != value && ready) tell(kind, value)
-    }
-
-    private fun tell(kind: String, value: String) {
-        page?.evaluateJavascript("face.$kind($value)", null)
-    }
-
-    /** The view to put on the screen. It keeps its page when the owner goes to another screen and back. */
-    fun view(): View {
-        if (page == null) start()
-        (frame.parent as? FrameLayout)?.removeView(frame)
-        return FrameLayout(context).apply { addView(frame, MATCH_PARENT, MATCH_PARENT) }
-    }
-
-    fun resume() = page?.onResume()
-    fun pause() = page?.onPause()
-
-    fun close() {
-        page?.destroy()
-        page = null
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun start() {
-        val page = try {
-            WebView(context)
-        } catch (error: RuntimeException) {
-            // The part of Android that draws pages is missing or being updated. Jarvis works without a face.
-            Log.w("Face", "No page", error)
-            return
-        }
-        page.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        page.overScrollMode = View.OVER_SCROLL_NEVER
-        page.isVerticalScrollBarEnabled = false
-        page.isHorizontalScrollBarEnabled = false
-        // The words and buttons say everything that he shows, and the keyboard must not end up in the page.
-        page.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        page.isFocusable = false
-        page.isHapticFeedbackEnabled = false
-        page.setOnLongClickListener { true }
-        page.settings.apply {
-            javaScriptEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            setSupportZoom(false)
-            textZoom = 100
-        }
-        page.webViewClient = Files()
-        page.addJavascriptInterface(Bridge(), "Jarvis")
-        ready = false
-        this.page = page
-        frame.addView(page, MATCH_PARENT, MATCH_PARENT)
-        page.loadUrl("https://$HOST/look/index.html")
-    }
-
-    /** Hands over the app's own files and refuses everything else. */
-    private inner class Files : WebViewClient() {
-        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-            val path = request.url.path.orEmpty().removePrefix("/")
-            if (request.url.host == HOST && path.startsWith("look/") && ".." !in path) try {
-                return WebResourceResponse(if (path.endsWith(".js")) "text/javascript" else "text/html", "utf-8", context.assets.open(path))
-            } catch (_: IOException) {
-                // There is no such file.
-            }
-            return WebResourceResponse("text/plain", "utf-8", 404, "Not here", emptyMap(), ByteArray(0).inputStream())
-        }
-
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-
-        /** Android ends the page when memory runs short. He starts again, unless that keeps happening. */
-        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            if (view === page) {
-                frame.removeAllViews()
-                close()
-                ready = false
-                if (++falls <= MOST_FALLS) main.postDelayed(::start, 2_000)
-            }
-            return true
-        }
-    }
+    override fun listen(page: WebView, name: String) = page.addJavascriptInterface(Bridge(), name)
 
     /** Everything that the page can ask or tell. */
-    private inner class Bridge {
+    inner class Bridge {
         @JavascriptInterface fun beat() = "${loudness()}|${lips.end}|${lips.version}"
         @JavascriptInterface fun words() = lips.text
-        @JavascriptInterface fun tap() {
-            main.post { tapped() }
-        }
-        @JavascriptInterface fun ready() {
-            main.post {
-                ready = true
-                wishes.forEach(::tell)
-            }
-        }
+        @JavascriptInterface fun tap() = onMain { tapped() }
+        @JavascriptInterface fun ready() = onMain(::isReady)
         @JavascriptInterface fun failed(why: String) {
             Log.w("Face", why)
         }
-    }
-
-    private companion object {
-        /** Reserved for files inside an app, so it can never be a real site. */
-        const val HOST = "appassets.androidplatform.net"
-        const val MOST_FALLS = 3
     }
 }
 

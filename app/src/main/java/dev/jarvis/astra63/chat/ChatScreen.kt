@@ -300,7 +300,7 @@ internal fun ChatScreen(
             if (state.entries.isNotEmpty()) {
                 SheetRow("Earlier", { over = null; scope.launch { page.goBack() } }, "What we’ve said so far")
             }
-            SheetRow("Memories", { over = null; calls.openMemories() })
+            SheetRow("Memories and notes", { over = null; calls.openMemories() })
             SheetRow("Models", { over = null; calls.openModels() })
             SheetRow("Settings", { over = null; calls.openSettings() })
             SwitchRow("Read replies aloud", state.speaks, calls.setSpeaks, style = MaterialTheme.typography.headlineMedium)

@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
                             ),
                         )
                         Screen.Settings -> SettingsRoute(settings, { open(Screen.Memories) }, back)
-                        Screen.Memories -> MemoryRoute(memories, back)
+                        Screen.Memories -> MemoryRoute(memories, back) { dress(it ?: who) }
                     }
                 }
             }

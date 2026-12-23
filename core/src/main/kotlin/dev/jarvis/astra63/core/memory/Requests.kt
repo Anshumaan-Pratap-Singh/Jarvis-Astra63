@@ -1,5 +1,7 @@
 package dev.jarvis.astra63.core.memory
 
+import dev.jarvis.astra63.core.notes.noteCommand
+
 // Understands what the owner wants from memory, without the language model.
 
 internal sealed interface MemoryCommand {
@@ -19,11 +21,11 @@ internal sealed interface MemoryCommand {
 
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 
-private val opening = pattern(
+internal val opening = pattern(
     "^(?:(?:hey|hi|ok|okay|oh|and|so|well|right|please|jarvis|now|actually|also|just|then|" +
         "(?:can|could|would|will) you(?: please| just)?|i(?:'d| would) like you to|i want you to|i need you to|you (?:can|should|need to|must))[ ,]+)+",
 )
-private val closing = pattern("(?:[ ,]+(?:please|jarvis|thanks|thank you|for me|ok|okay|would you|will you|can you))+$")
+internal val closing = pattern("(?:[ ,]+(?:please|jarvis|thanks|thank you|for me|ok|okay|would you|will you|can you))+$")
 
 private val politeOrder = pattern("^(?:(?:hey|hi|ok|okay|so|and|jarvis|please)[ ,]+)*(?:can|could|will|would) you\\b")
 
@@ -70,6 +72,8 @@ private val aboutTopic = pattern(
 
 internal fun memoryCommand(ownerText: String): MemoryCommand? {
     withoutDontSave(ownerText)?.let { return if (it.isEmpty()) MemoryCommand.DontSave else null }
+    // "Note this" keeps a note, which is not the same as a fact about the owner.
+    if (noteCommand(ownerText) != null) return null
     val text = bare(ownerText)
     if (aboutMe.matches(text)) return MemoryCommand.AboutMe
     aboutTopic.find(text)?.let { match ->

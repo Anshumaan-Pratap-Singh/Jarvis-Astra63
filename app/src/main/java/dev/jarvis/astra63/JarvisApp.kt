@@ -19,6 +19,7 @@ import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.memory.GemmaEmbedder
 import dev.jarvis.astra63.memory.openMemory
+import dev.jarvis.astra63.memory.openNotes
 import dev.jarvis.astra63.speaking.JarvisVoice
 import dev.jarvis.astra63.speaking.VoiceChoice
 import java.io.File
@@ -55,6 +56,7 @@ internal class Parts(private val app: Application) {
     }
     val knowledge = AndroidKnowledge(app)
     val memory = openMemory(app, history::forget)
+    val notes = openNotes(app) { memory.search("", MOST_FACTS) }
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
     private var meaning: GemmaEmbedder? = null
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))
@@ -113,6 +115,7 @@ internal class Parts(private val app: Application) {
         memory = memory,
         actions = JarvisAlerts.actions(app),
         knowledge = knowledge,
+        notes = notes,
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
     )
 
@@ -122,5 +125,8 @@ internal class Parts(private val app: Application) {
 
         /** The owner found the phone's own speed too slow. */
         const val DEFAULT_SPEED = 1.15f
+
+        /** The newest facts that notes can be linked to, and that the brain and the web show. */
+        private const val MOST_FACTS = 1_000
     }
 }
