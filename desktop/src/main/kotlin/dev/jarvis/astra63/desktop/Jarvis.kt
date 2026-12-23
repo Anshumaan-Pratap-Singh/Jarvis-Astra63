@@ -400,9 +400,9 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
          * only a few parts of that model work on each word. The others try the graphics card first.
          */
         fun placeFor(model: LocalModel, wanted: WorksOn, wroteNonsense: Boolean = false) =
-            if (wanted == WorksOn.Automatic && (model == Gemma26B || wroteNonsense)) WorksOn.Processor else wanted
+            if (model.chipOnly) WorksOn.Chip else if (wanted == WorksOn.Automatic && (model == Gemma26B || wroteNonsense)) WorksOn.Processor else wanted
 
         /** Several parts were written for a phone, and say so when something goes wrong. */
-        fun String.onPc() = replace("your phone", "your PC").replace("This phone", "This PC").replace("this phone", "this PC").replace("Tap its name below and choose", "Under Models, choose").replace("Tap Try again", "Choose it again under Models")
+        fun String.onPc() = replace("your phone", "your PC").replace("This phone", "This PC").replace("this phone", "this PC").replace("Tap its name below and choose", "Under Models, choose").replace("graphics chip", "graphics card").replace("Tap Try again", "Choose it again under Models")
     }
 }

@@ -6,6 +6,7 @@ package dev.jarvis.astra63.core
  * @property id Stable name for saved settings, cache folders and reports.
  * @property drafts Whether the file bundles a drafter for speculative decoding.
  * @property sees Whether it can look at photos.
+ * @property chipOnly Whether only a graphics chip can run it.
  * @property draftsInChat Whether drafting measured faster on the owner's phone (22 December 2026).
  */
 data class LocalModel(
@@ -16,6 +17,7 @@ data class LocalModel(
     val draftsInChat: Boolean,
     val file: ModelFile,
     val sees: Boolean = false,
+    val chipOnly: Boolean = false,
 )
 
 private fun pinned(repository: String, revision: String, name: String, bytes: Long, sha256: String) = ModelFile(
@@ -106,5 +108,20 @@ val Gemma26B = LocalModel(
     sees = true,
 )
 
+/** Qwen3.5 9B with weights of only -1, 0 and 1. The processor's part of the runtime can't work with those. */
+val Bonsai9B = LocalModel(
+    id = "bonsai-2-9b",
+    name = "Bonsai 2 9B",
+    summary = "On trial. Smaller than 12B, and only for a graphics card",
+    drafts = false,
+    draftsInChat = false,
+    file = pinned(
+        "Ternary-Bonsai-2-9B", "8f7c53985c9243279b6c4f0f82e0ecc8fd4d1eaf", "Ternary-Bonsai-2-9B_int2_gpu.litertlm",
+        4_297_097_216L, "a586a89d52486dc8ea081d39370d1ecf0d4caf722c269c21d0103d3a4536ba15",
+    ),
+    sees = true,
+    chipOnly = true,
+)
+
 /** What a computer can think with. */
-val ComputerModels = JarvisModels + Gemma12B + Gemma26B
+val ComputerModels = JarvisModels + Bonsai9B + Gemma12B + Gemma26B

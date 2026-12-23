@@ -78,6 +78,8 @@ private const val PHOTO_TOKENS = 300
 /** The photo comes first, so that the model has seen it when it reads the question. */
 private fun Prompt.contents() = Contents.of(listOfNotNull(photo?.let { Content.ImageBytes(it) }, Content.Text(message)))
 
+private val LocalModel.onlyNonsense get() = "$name writes nonsense on this graphics chip, and it can’t work on the processor. Please use another model."
+
 internal sealed interface BrainState {
     data object Unloaded : BrainState
     data class Loading(val model: LocalModel) : BrainState
@@ -172,7 +174,8 @@ internal class LiteRtBrain(
             release()
             onProcessor = place == WorksOn.Processor
             var failure: BenchmarkFailure? = null
-            val attempts = attempts(model.drafts && model.draftsInChat, chip = !onProcessor)
+            var wrong = false
+            val attempts = attempts(model.drafts && model.draftsInChat, chip = !onProcessor || model.chipOnly).filter { it.backend == "GPU" || !model.chipOnly }
             Chip.busy { for (attempt in attempts) {
                 currentCoroutineContext().ensureActive()
                 try {
@@ -182,6 +185,7 @@ internal class LiteRtBrain(
                         Log.w("Brain", "${model.name} writes nonsense on the graphics chip")
                         nonsense.invoke(model)
                         release()
+                        wrong = true
                         continue
                     }
                     currentCoroutineContext().ensureActive()
@@ -198,6 +202,10 @@ internal class LiteRtBrain(
                     break
                 }
             } }
+            if (wrong && model.chipOnly) {
+                current.value = BrainState.Failed(model, model.onlyNonsense)
+                return@withLock
+            }
             val reason = failure?.reason?.description ?: "This phone couldn’t start the on-device runtime."
             current.value = BrainState.Failed(model, "${model.name} couldn’t load. $reason")
         }
@@ -217,8 +225,12 @@ internal class LiteRtBrain(
         retreat = if (nonsense == null || attempt.backend != "GPU") null else ({
             Log.w("Brain", "${model.name} writes nonsense on the graphics chip")
             nonsense.invoke(model)
-            current.value = BrainState.Loading(model)
             release()
+            if (model.chipOnly) {
+                current.value = BrainState.Failed(model, model.onlyNonsense)
+                throw PartFailure(model.onlyNonsense)
+            }
+            current.value = BrainState.Loading(model)
             try {
                 val processor = Attempt("CPU", drafting = false)
                 take(model, file, processor)
@@ -370,6 +382,8 @@ internal class LiteRtBrain(
             if (answer(prompt)) return@withLock
             try {
                 retreat?.invoke()
+            } catch (failure: PartFailure) {
+                throw failure
             } catch (failure: Exception) {
                 throw PartFailure("The model wrote nonsense on the graphics chip, and couldn’t start on the processor.", failure)
             }

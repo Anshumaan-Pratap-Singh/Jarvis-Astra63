@@ -311,13 +311,13 @@ private fun Models(jarvis: Jarvis, state: PcState) = Reading("Models", "Everythi
         }
         if (here && model == state.chosen) {
             var place by remember(model) { mutableStateOf(jarvis.worksOn(model)) }
-            Choice(WorksOn.entries, place, ::placeName, { place = it; jarvis.workOn(model, it) }, Modifier.padding(vertical = 12.dp))
+            if (!model.chipOnly) Choice(WorksOn.entries, place, ::placeName, { place = it; jarvis.workOn(model, it) }, Modifier.padding(vertical = 12.dp))
             Quiet(
                 when ((state.brain as? BrainState.Ready)?.backend) {
                     "GPU" -> "Working on the graphics card now."
                     "CPU" -> if (jarvis.wroteNonsense(model)) "This model writes nonsense on your graphics card, so it works on the processor now. That is slower. A smaller model may do well on the card."
                     else "Working on the processor now, with the PC’s own memory."
-                    else -> "What it works on. Automatic picks what suits this model."
+                    else -> if (model.chipOnly) "Works only on the graphics card." else "What it works on. Automatic picks what suits this model."
                 },
             )
         }

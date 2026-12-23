@@ -20,7 +20,7 @@ class ModelCatalogueTest {
 
     @Test fun aPhoneIsNotOfferedWhatOnlyFitsAComputer() {
         assertEquals(listOf(GemmaE2B, Lfm3, Qwen3, GemmaE4B), JarvisModels)
-        assertEquals(listOf(Gemma12B, Gemma26B), ComputerModels - JarvisModels.toSet())
+        assertEquals(listOf(Bonsai9B, Gemma12B, Gemma26B), ComputerModels - JarvisModels.toSet())
     }
 
     // Needs the network, so it only runs when CI asks for it.
