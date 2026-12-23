@@ -30,15 +30,22 @@ jobs:
         with:
           persist-credentials: false
       - id: version
-        name: Is there a preview to publish?
+        name: Is there a preview to publish, and the key to sign it?
         env:
           GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.PREVIEW_KEY != '' }}
+          IS_VARIABLE: ${{ vars.PREVIEW_KEY != '' }}
         run: |
           version=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
           if ! [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-preview([0-9]+)$ ]]; then echo "::notice::$version is not a preview."; exit 0; fi
           title="Jarvis Test ${BASH_REMATCH[1]}, preview ${BASH_REMATCH[2]}"
           if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" > /dev/null 2>&1; then echo "::notice::$title is published already."; exit 0; fi
           if [ "$(head -1 docs/PREVIEW.md)" != "# $title" ]; then echo "::error::docs/PREVIEW.md must start with \"# $title\"."; exit 1; fi
+          if [ "$HAS_KEY" != true ]; then
+            [ "$IS_VARIABLE" = true ] && echo "::error::PREVIEW_KEY is stored as a variable, which isn't secret. Delete it and store it as a secret."
+            echo "::error::There is no repository secret called PREVIEW_KEY, so nothing can be signed."
+            exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "title=$title" >> "$GITHUB_OUTPUT"
 
