@@ -31,7 +31,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -74,11 +76,13 @@ internal fun Names(who: Persona, become: (Persona) -> Unit, modifier: Modifier =
             val touch = remember { MutableInteractionSource() }
             val pressed by touch.collectIsPressedAsState()
             Box(
-                Modifier.selectable(each == who, touch, null, role = Role.RadioButton) { if (each != who) become(each) }.heightIn(min = 48.dp).padding(horizontal = GAP / 2),
+                // Android doesn't tell a screen reader about letters that can't be seen, so the name belongs to the button itself.
+                Modifier.selectable(each == who, touch, null, role = Role.RadioButton) { if (each != who) become(each) }
+                    .semantics { text = AnnotatedString(each.name) }.heightIn(min = 48.dp).padding(horizontal = GAP / 2),
                 Alignment.Center,
             ) {
                 // Both weights lie on each other, so that the names beside it stay where they are.
-                Text(each.name, Modifier.graphicsLayer { alpha = here.value }, Look.line, style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+                Text(each.name, Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = here.value }, Look.line, style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
                 Text(
                     each.name, Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = (1 - here.value) * if (pressed) 0.9f else 0.62f }, Look.line,
                     style = style.copy(fontWeight = FontWeight.Light), maxLines = 1, softWrap = false,
