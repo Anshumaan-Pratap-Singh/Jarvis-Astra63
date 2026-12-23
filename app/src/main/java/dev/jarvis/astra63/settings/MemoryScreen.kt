@@ -79,11 +79,13 @@ import dev.jarvis.astra63.look.Glyph
 import dev.jarvis.astra63.look.Heading
 import dev.jarvis.astra63.look.JarvisTheme
 import dev.jarvis.astra63.look.Kind
+import dev.jarvis.astra63.look.HisLook
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.MOST_NODES
 import dev.jarvis.astra63.look.MemoryStage
 import dev.jarvis.astra63.look.News
 import dev.jarvis.astra63.look.Persona
+import dev.jarvis.astra63.look.Room
 import dev.jarvis.astra63.look.Pill
 import dev.jarvis.astra63.look.Quiet
 import dev.jarvis.astra63.look.RoundButton
@@ -125,10 +127,10 @@ private fun MemoryView.colours(chosen: Persona) = when (this) {
 /**
  * Connects the memories to the phone.
  *
- * @param dress Fits the bars at the edges of the screen to someone's colours, or to the chosen character's when null.
+ * @param dress Fits the bars at the edges of the screen to the colours of a room, or to those of the chosen character's when null.
  */
 @Composable
-internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Persona?) -> Unit) {
+internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Room?) -> Unit) {
     val state by memories.state.collectAsState()
     val context = LocalContext.current
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -144,9 +146,9 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Pe
         // A screen reader can't see the brain, so it starts with the list.
         if (context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true) memories.show(MemoryView.List)
     }
-    val who = state.view.colours(Look.who)
-    DisposableEffect(who) {
-        dress(who)
+    val room = if (state.view == MemoryView.List) Look.room else state.view.colours(Look.who).room
+    DisposableEffect(room) {
+        dress(room)
         onDispose { dress(null) }
     }
     MemoryScreen(
@@ -168,7 +170,7 @@ internal sealed interface MemorySheet {
 /** @param stage Draws the brain. Without it only its place is empty. */
 @Composable
 internal fun MemoryScreen(state: MemoryState, calls: MemoryCalls, stage: MemoryStage? = null, opened: String? = null, sheet: MemorySheet? = null) =
-    CompositionLocalProvider(LocalName provides Look.who.name) { JarvisTheme(state.view.colours(Look.who), Look.still) {
+    CompositionLocalProvider(LocalName provides Look.who.name) { JarvisTheme(state.view.colours(Look.who), Look.still, if (state.view == MemoryView.List) Look.his else HisLook()) {
         var openId by remember { mutableStateOf(opened) }
         var over by remember { mutableStateOf(sheet) }
         var deleting by remember { mutableStateOf<Note?>(null) }
@@ -192,7 +194,7 @@ internal fun MemoryScreen(state: MemoryState, calls: MemoryCalls, stage: MemoryS
                     var tall by remember { mutableFloatStateOf(0f) }
                     val density = LocalDensity.current.density
                     val height = maxHeight.value
-                    Sky(Look.who, Modifier.fillMaxSize())
+                    Sky(Modifier.fillMaxSize())
                     Row(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             if (stage != null) Drawing(stage, state, openId, top, if (wide) height else height - tall) { openId = it }

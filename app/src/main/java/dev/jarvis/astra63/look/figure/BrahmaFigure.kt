@@ -1,7 +1,16 @@
 package dev.jarvis.astra63.look.figure
 
+import dev.jarvis.astra63.core.looks.Dye
+import dev.jarvis.astra63.core.looks.Garment
+import dev.jarvis.astra63.core.looks.Look
+import dev.jarvis.astra63.core.looks.Part
+import dev.jarvis.astra63.core.looks.Spot as WornOn
+import dev.jarvis.astra63.core.looks.Wear
+import dev.jarvis.astra63.core.looks.brightness
 import dev.jarvis.astra63.look.figure.Input.Kind
 import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -16,11 +25,11 @@ import kotlin.math.sqrt
 internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figure {
     override val size = 23.6f
     private val dials = Dials()
-    private val face = Shader(gl, files, "brahma-dots", "at", "kind", "depth", "shade", "id", "nor", "col", "g0", "g1", "g2", "g3", "g4")
-    private val eyes = Shader(gl, files, "brahma-eyes", "position")
-    private val mouth = Shader(gl, files, "brahma-mouth", "position")
-    private val halo = Shader(gl, files, "brahma-halo", "position")
-    private val dust = Shader(gl, files, "brahma-dust", "position")
+    private val face = Shader(gl, files, "brahma-dots", "at", "kind", "depth", "shade", "id", "nor", "col", "g0", "g1", "g2", "g3", "g4", "dye")
+    private val eyes = Shader(gl, files, "brahma-eyes", "position", "dye", "dye2")
+    private val mouth = Shader(gl, files, "brahma-mouth", "position", "dye")
+    private val halo = Shader(gl, files, "brahma-halo", "position", "dye")
+    private val dust = Shader(gl, files, "brahma-dust", "position", "dye")
     private val air = Shader(gl, files, "brahma-air", "position")
     private val faceDots: Int
     private val faceMany: Int
@@ -29,6 +38,8 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
     private val dustDots: Int
     private val airDots: Int
     private val eyeDots: Int
+    private val facePaint: Paint
+    override val outfit: Outfit
 
     private val figure = Place()
     private val head = Place()
@@ -39,8 +50,10 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
     private val blink = Blink(1f, 2f, 4f, 5f)
     private var yaw = 0f
     private var near = 1f
-    private var high = 2.5f
+    private var high = HIGH
     private var made = 0f
+    private var time = 0f
+    private var detail = 1f
 
     private val jaw = Limb(40f)
     private val pout = Limb(40f)
@@ -57,6 +70,7 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
     init {
         val bytes = files("brahma.dots")
         faceMany = bytes.remaining() / STRIDE
+        facePaint = Paint(gl, faceMany)
         val moves = List(5) { Input("g$it", if (it < 4) 4 else 2, Kind.Byte, 20 + it * 4, true) }
         faceDots = gl.layout(
             listOf(
@@ -66,23 +80,99 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
                         Input("at", 3, Kind.Short, 0), Input("kind", 1, Kind.UByte, 6), Input("depth", 1, Kind.UByte, 7, true), Input("shade", 1, Kind.UByte, 11, true), Input("id", 1, Kind.UShort, 16, true),
                         Input("nor", 3, Kind.Byte, 8, true), Input("col", 3, Kind.UByte, 12, true),
                     ) + moves,
-                )
+                ),
+                facePaint.source(),
             )
         )
         fun loose(many: Int) = FloatArray(many * 3) { scattered(it / 3, STEPS[it % 3]) }
-        haloDots = gl.layout(listOf(gl.floatSource(loose(HALO).also { for (i in 0 until HALO) it[i * 3 + 1] = (i * 2.399963 % 6.283185).toFloat() }, "position" to 3)))
-        dustDots = gl.layout(listOf(gl.floatSource(loose(DUST), "position" to 3)))
+        val haloPaint = Paint(gl, HALO)
+        haloDots = gl.layout(listOf(gl.floatSource(loose(HALO).also { for (i in 0 until HALO) it[i * 3 + 1] = turn(i) }, "position" to 3), haloPaint.source()))
+        val dustPaint = Paint(gl, DUST)
+        dustDots = gl.layout(listOf(gl.floatSource(loose(DUST), "position" to 3), dustPaint.source()))
         airDots = gl.layout(listOf(gl.floatSource(loose(AIR), "position" to 3)))
-        // Dots spread evenly over the mouth and both eyes. The shaders fit them to the lids and lips.
-        eyeDots = gl.layout(listOf(gl.floatSource(FloatArray((MOUTH + 2 * EYE) * 3) { i ->
-            val dot = i / 3
-            val one = (dot - MOUTH) % EYE
-            when (i % 3) {
-                0 -> if (dot < MOUTH) (scattered(dot, STEP_A) * 2 - 1) * 0.995f else ((one + 0.5f) / EYE * 2 - 1) * 1.74f
-                1 -> if (dot < MOUTH) scattered(dot, STEP_B) else (one * 0.6180339887 % 1.0).toFloat()
-                else -> if (dot < MOUTH) 0f else if (dot < MOUTH + EYE) -1f else 1f
+        val eyePaint = Paint(gl, MOUTH + 2 * EYE, each = 2)
+        eyeDots = gl.layout(listOf(gl.floatSource(openings(), "position" to 3), eyePaint.source()))
+        outfit = Outfit(gl, files, BODY, listOf(facePaint, eyePaint, haloPaint, dustPaint))
+    }
+
+    /** Dots spread evenly over the mouth and both eyes. The shaders fit them to the lids and lips. */
+    private fun openings() = FloatArray((MOUTH + 2 * EYE) * 3) { i ->
+        val dot = i / 3
+        val one = (dot - MOUTH) % EYE
+        when (i % 3) {
+            0 -> if (dot < MOUTH) (scattered(dot, STEP_A) * 2 - 1) * 0.995f else ((one + 0.5f) / EYE * 2 - 1) * 1.74f
+            1 -> if (dot < MOUTH) scattered(dot, STEP_B) else (one * 0.6180339887 % 1.0).toFloat()
+            else -> if (dot < MOUTH) 0f else if (dot < MOUTH + EYE) -1f else 1f
+        }
+    }
+
+    override fun coat(look: Look, ground: Int): Coat {
+        val bytes = files("brahma.dots").order(ByteOrder.LITTLE_ENDIAN)
+        fun kind(i: Int) = bytes.get(i * STRIDE + 6).toInt()
+        fun colour(i: Int) = List(3) { bytes.get(i * STRIDE + 12 + it).toInt() and 255 }
+        fun bright(i: Int) = colour(i).let { (r, g, b) -> brightness((r shl 16) or (g shl 8) or b) }
+        // How bright the dots of each kind are, so that another colour keeps their light and shade.
+        val sums = FloatArray(KINDS)
+        val counts = IntArray(KINDS)
+        for (i in 0 until faceMany) if (kind(i) < KINDS) {
+            sums[kind(i)] += bright(i)
+            counts[kind(i)]++
+        }
+
+        val hats = look.wears.filter { it.garment.spot == WornOn.Head }
+        val bareheaded = Part.Crown in look.without || hats.isNotEmpty()
+        val under = Under(look.wears, BODY)
+        val instead = look.wears.map { it.garment.name }
+        val without = look.without + listOfNotNull(Part.Moustache.takeIf { instead.any { "moustache" in it } }, Part.Beard.takeIf { instead.any { "beard" in it } })
+        val face = Colours.of(look, faceMany, ground) { i, dab ->
+            val (x, y, z) = List(3) { bytes.getShort(i * STRIDE + it * 2) / 100f }
+            val kind = kind(i)
+            val part = when (kind) {
+                2 -> Part.Beard
+                3 -> Part.Moustache
+                4 -> Part.Crown
+                5 -> Part.Gems
+                6 -> Part.Brows
+                7 -> Part.Hair
+                // His lips are the only skin that has nearly as much blue as green.
+                else -> if (abs(x) < 2.5f && y > -8.8f && y < -6.5f && colour(i).let { (_, g, b) -> b > 0.8f * g }) Part.Lips else Part.Skin
             }
-        }, "position" to 3)))
+            dab.x = x / size
+            dab.y = (y - HIGH) / size
+            dab.shade = if (kind < KINDS) (bright(i) * counts[kind] / sums[kind]).coerceIn(0.5f, 1.5f) else 1f
+            dab.part = part
+            dab.there = part !in without && !(bareheaded && (kind == 4 || kind == 5) && y > CROWN) && !under.hides(x, y, z)
+        }
+        val openings = openings()
+        val others = listOf(
+            Colours.of(look, MOUTH + 2 * EYE, ground, each = 2, like = face) { i, dab ->
+                val at = i / 2 * 3
+                val eye = i / 2 >= MOUTH
+                dab.x = (if (eye) openings[at + 2] * 3.56f + openings[at] else openings[at] * 2.3f) / size
+                dab.y = (if (eye) openings[at + 1] - 0.8f - HIGH else -8f - HIGH) / size
+                dab.part = if (!eye) Part.Teeth else if (i % 2 == 0) Part.Eyes else Part.Skin
+            },
+            Colours.of(look, HALO, ground) { i, dab ->
+                val far = 0.36f + 0.8f * sqrt(scattered(i, STEPS[0]))
+                dab.x = sin(turn(i)) * far
+                dab.y = cos(turn(i)) * far + 0.15f
+                dab.part = Part.Halo
+                dab.there = Part.Halo !in look.without
+            },
+            Colours.of(look, DUST, ground, like = face) { i, dab ->
+                val far = scattered(i, STEPS[1]).let { it * it }
+                dab.x = sin(scattered(i, STEPS[0]) * 6.28318f) * 0.8f
+                dab.y = -0.6f - 0.4f * far
+                dab.part = Part.Skin
+            },
+        )
+        // The top of his head, and long white hair on it, only show without his crown.
+        val bare = Wear(Garment.BALD, look.dyes[Part.Skin] ?: look.dyes[Part.All] ?: Dye(SKIN))
+        val hair = Wear(Garment.UNDER_CROWN, look.dyes[Part.Hair] ?: look.dyes[Part.All])
+        val top = if (!bareheaded || Garment.BALD in hats.map { it.garment }) emptyList() else if (Part.Hair in without) listOf(bare) else listOf(bare, hair)
+        val hidden = Under(hats, BODY)
+        val worn = look.wears.map { sewn(it, BODY) } + top.map { sewn(it, BODY, hidden) }
+        return Coat(look, ground, listOf(face) + others, worn) { (it - HIGH) / size }
     }
 
     override fun move(dt: Float, now: Float, feel: Feel, fresh: Boolean) {
@@ -93,6 +183,8 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         val act = feel.acting
         if (fresh) made = 0f
         made = min(1f, made + dt * 0.5f)
+        time = now
+        detail = feel.detail
         dials.set("gather", made * feel.whole)
         dials.set("t", now)
         dials.set("level", level)
@@ -103,7 +195,7 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         yaw += (feel.turn[0] + sin(now * 0.33f) * 0.13f * idle + sin(now * 0.5f) * 0.06f * (1 - idle) - yaw) * (1 - kotlin.math.exp(-dt * 9))
         val soft = 1 - kotlin.math.exp(-dt * 2.6f)
         near += (1 + hear * 0.10f + speak * 0.12f + chant * 0.04f + think * 0.02f + search * 0.02f - near) * soft
-        high += (2.5f - (hear + speak) * 1.2f - chant * 0.8f - high) * soft
+        high += (HIGH - (hear + speak) * 1.2f - chant * 0.8f - high) * soft
         figure.set(0f, -high * near, 0f, feel.turn[1] * 0.7f + 0.01f, yaw, 0f, near)
         ring.set(0f, -high * near, 0f, wide = near)
 
@@ -144,9 +236,10 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         turned.set(figure, head)
         // Small enough that every dot can be seen on its own, as on Plato. Larger ones ran together into a solid face.
         shown = (faceMany * feel.detail).toInt()
-        dials.set("fill", FILL * wider(feel.detail))
+        outfit.tell(dials)
+        dials.set("fill", FILL * wider(feel.detail) * outfit.fill * (1 + 0.25f * outfit.pale))
         dials.set("near", 1f)
-        dials.set("fine", 0.6f)
+        dials.set("fine", 0.6f * outfit.fill.coerceAtMost(1.4f) * (1 + 0.6f * outfit.pale))
         dials.set("veda", 1f, 0.827f, 0.302f)
         dials.set("beam", if (search > 0.03f) 28 - now * 34 % 78 else 9999f)
         dials.set("poke", feel.poke[0] / near, feel.poke[1] / near + high, held * idle * 0.8f)
@@ -163,6 +256,8 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         gl.draw(Gl.Shape.Points, haloDots, 0, HALO)
 
         whole.set(at, turned)
+        // What he wears must not be seen through his eyes and his mouth.
+        if (outfit.dressed) gl.depth(test = true, write = true)
         mouth.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, eyeDots, 0, MOUTH)
         eyes.use(dials, eye, whole)
@@ -173,6 +268,7 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         gl.depth(test = true, write = true)
         face.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, faceDots, 0, shown)
+        outfit.draw(eye, whole, dials.of("gather", 1)[0], time, detail, dials.of("jaw", 1)[0] * 3.95f, -7.4f, pixel, ratio)
         gl.depth(test = true, write = false)
         air.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, airDots, 0, AIR)
@@ -184,9 +280,10 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
             val from = i * STRIDE
             for (k in 0..2) {
                 spot.at[k] = bytes.getShort(from + k * 2) / 100f
-                spot.way[k] = bytes.get(from + 8 + k) / 127f
+                spot.way[k] = if (facePaint.gone(i)) 0f else bytes.get(from + 8 + k) / 127f
                 spot.colour[k] = (bytes.get(from + 12 + k).toInt() and 255) / 255f
             }
+            facePaint.over(i, spot.colour)
         }
     }
 
@@ -204,5 +301,26 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         /** How far before his neck his face is. */
         const val DEEP = 6f
         val STEPS = doubleArrayOf(STEP_A, STEP_B, STEP_C)
+
+        /** So far below his eyes the middle of the picture is. */
+        const val HIGH = 2.5f
+
+        /** The kinds of dots in the file go up to here, and those of his crown begin so far up. */
+        const val KINDS = 8
+        const val CROWN = 0.5f
+
+        /** The colour of his forehead. */
+        const val SKIN = 0xD8A078
+
+        val BODY = Body(
+            mapOf(
+                WornOn.Head to Fit(0f, 6.8f, 0.8f, 9.4f, 9.4f, 10.4f), WornOn.Eyes to Fit(0f, -0.27f, 9.7f, 3.56f), WornOn.Nose to Fit(0f, -4.2f, 11.6f, 1.6f),
+                WornOn.Mouth to Fit(0f, -7.4f, 10.4f, 2.3f), WornOn.Ears to Fit(0f, -1f, 0f, 9.8f), WornOn.Neck to Fit(0f, -19f, 10.6f, 4.4f),
+            ),
+            ears = 2.62, reach = 20f, skull = Fit(0f, 1.5f, 0f, 7.2f, 10f, 8.4f), scalp = Fit(0f, 6.1f, 0.2f, 7.6f, 9.2f, 9.7f),
+        )
+
+        /** Which way from his middle dot [i] of his halo is. */
+        fun turn(i: Int) = (i * 2.399963 % 6.283185).toFloat()
     }
 }

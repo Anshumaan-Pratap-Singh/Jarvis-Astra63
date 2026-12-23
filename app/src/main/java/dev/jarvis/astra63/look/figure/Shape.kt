@@ -126,7 +126,7 @@ internal class Shape(private val gl: Gl, files: Files) {
     companion object {
         /** Numbers for each dot of [Figure.dots]: x, y and z as shares of his size, then red, green and blue. */
         const val SPOT = 6
-        private const val STRIDE = 28
+        const val STRIDE = 28
         private const val FORMS = 1.7f
         private const val RETURNS = 1.25f
         private const val SLOWLY = 0.32f
@@ -135,9 +135,9 @@ internal class Shape(private val gl: Gl, files: Files) {
         private const val TILT = 0.20f
 
         /** How wide a dot is, as a share of the way to the next one. */
-        private const val WIDTH = 1.08f
+        const val WIDTH = 1.08f
 
-        private val INPUTS = listOf(
+        val INPUTS = listOf(
             Input("at", 3, Kind.Short, 0, true), Input("id", 1, Kind.UShort, 6, true), Input("from", 3, Kind.Short, 8, true),
             Input("way", 3, Kind.Byte, 16, true), Input("col", 3, Kind.UByte, 20, true), Input("was", 3, Kind.UByte, 24, true),
         )
@@ -152,24 +152,39 @@ internal class Shape(private val gl: Gl, files: Files) {
             return IntArray(many) { (keys[it] and 0x3ffffff).toInt() }
         }
 
+        /** Writes dot [i]: where it goes, where it comes from and which way it faces, x, y and z each, and its colour there and before. */
+        fun put(out: ByteBuffer, i: Int, at: FloatArray, from: FloatArray, way: FloatArray, colour: Int, was: Int) {
+            val to = i * STRIDE
+            fun half(x: Float) = (x * 0.5f * 32767).roundToInt().coerceIn(-32767, 32767).toShort()
+            for (k in 0..2) {
+                out.putShort(to + k * 2, half(at[k]))
+                out.putShort(to + 8 + k * 2, half(from[k]))
+                out.put(to + 16 + k, (way[k] * 127).roundToInt().coerceIn(-127, 127).toByte())
+                out.put(to + 20 + k, (colour shr (16 - 8 * k)).toByte())
+                out.put(to + 24 + k, (was shr (16 - 8 * k)).toByte())
+            }
+            out.putShort(to + 6, (scattered(i, STEP_C, 0.29) * 65535).toInt().toShort())
+        }
+
         fun pack(cloud: Cloud, from: FloatArray): ByteBuffer {
             val many = cloud.size
             val spots = from.size / SPOT
             val out = ByteBuffer.allocateDirect(many * STRIDE).order(ByteOrder.nativeOrder())
             val mine = rows(spots, { from[it * SPOT] }, { from[it * SPOT + 1] })
             val its = rows(many, { cloud.at[it * 3] }, { -cloud.at[it * 3 + 1] })
-            fun half(x: Float) = (x * 0.5f * 32767).roundToInt().coerceIn(-32767, 32767).toShort()
+            val at = FloatArray(3)
+            val old = FloatArray(3)
+            val way = FloatArray(3)
             for ((n, i) in its.withIndex()) {
-                val to = i * STRIDE
                 val j = if (spots == 0) -1 else mine[min(spots - 1, (n.toLong() * spots / many).toInt())] * SPOT
+                var was = 0
                 for (k in 0..2) {
-                    out.putShort(to + k * 2, half(cloud.at[i * 3 + k]))
-                    out.putShort(to + 8 + k * 2, half(if (j < 0) 0f else if (k == 1) -from[j + 1] else from[j + k]))
-                    out.put(to + 16 + k, (cloud.ways[i * 3 + k] * 127).roundToInt().coerceIn(-127, 127).toByte())
-                    out.put(to + 20 + k, (cloud.colours[i] shr (16 - 8 * k)).toByte())
-                    out.put(to + 24 + k, (if (j < 0) 200 else (from[j + 3 + k] * 255).roundToInt().coerceIn(0, 255)).toByte())
+                    at[k] = cloud.at[i * 3 + k]
+                    old[k] = if (j < 0) 0f else if (k == 1) -from[j + 1] else from[j + k]
+                    way[k] = cloud.ways[i * 3 + k]
+                    was = was shl 8 or if (j < 0) 200 else (from[j + 3 + k] * 255).roundToInt().coerceIn(0, 255)
                 }
-                out.putShort(to + 6, (scattered(i, STEP_C, 0.29) * 65535).toInt().toShort())
+                put(out, i, at, old, way, cloud.colours[i], was)
             }
             return out
         }

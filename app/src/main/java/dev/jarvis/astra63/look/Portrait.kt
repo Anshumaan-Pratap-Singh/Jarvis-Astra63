@@ -37,27 +37,30 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
- * A small living picture of [who], to see what [detail] does while it is being set. The processor draws it, apart from
+ * A small living picture of the chosen character, to see what [detail] does while it is being set. The processor draws it, apart from
  * the main screen, so it can lie in a page that scrolls. Where he can't be drawn, only the light behind him shows.
  */
 @Composable
-internal fun Portrait(who: Persona, detail: Float, modifier: Modifier = Modifier) {
+internal fun Portrait(detail: Float, modifier: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
     val still = Look.still
+    val who = Look.who
+    val his = Look.his
+    val room = Look.room
     val share by rememberUpdatedState(detail)
-    var shown by remember(who) { mutableStateOf<ImageBitmap?>(null) }
+    var shown by remember(who, his) { mutableStateOf<ImageBitmap?>(null) }
     BoxWithConstraints(modifier.clearAndSetSemantics {}) {
         val wide = maxWidth.value
         val high = maxHeight.value
-        LaunchedEffect(who, wide, high, still) {
+        LaunchedEffect(who, his, wide, high, still) {
             // One thread, because everything that draws him belongs to the thread that made it.
             val thread = Executors.newSingleThreadExecutor { Thread(it, "Portrait") }
             var easel: Easel? = null
             try {
                 owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     withContext(thread.asCoroutineDispatcher()) {
-                        val mine = easel ?: Easel.make(context, who, wide, high, still)?.also { easel = it } ?: return@withContext
+                        val mine = easel ?: Easel.make(context, who, his, room, wide, high, still)?.also { easel = it } ?: return@withContext
                         var drawn = -1f
                         while (isActive) {
                             // One that holds still is only drawn again when it changes.
@@ -72,7 +75,7 @@ internal fun Portrait(who: Persona, detail: Float, modifier: Modifier = Modifier
                 thread.shutdown()
             }
         }
-        Sky(who, Modifier.fillMaxSize())
+        Sky(Modifier.fillMaxSize())
         Canvas(Modifier.fillMaxSize()) {
             shown?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) }
         }
@@ -83,11 +86,12 @@ internal fun Portrait(who: Persona, detail: Float, modifier: Modifier = Modifier
 private const val PACE_MS = 33L
 
 /** Draws one of the characters into pictures. Belongs to one thread. */
-private class Easel(context: Context, private val gl: HandGl, who: Persona, wide: Float, high: Float, still: Boolean) : AutoCloseable {
+private class Easel(context: Context, private val gl: HandGl, who: Persona, his: HisLook, room: Room, wide: Float, high: Float, still: Boolean) : AutoCloseable {
     private val pixelsWide = (wide * SHARP).roundToInt()
     private val pixelsHigh = (high * SHARP).roundToInt()
     private val wishes = Wishes().apply {
-        dress(who)
+        dress(who, room)
+        looks = mapOf(who.name to his)
         area = floatArrayOf(high / 2, min(wide, high) * 0.44f, high)
         this.still = still
     }
@@ -124,7 +128,7 @@ private class Easel(context: Context, private val gl: HandGl, who: Persona, wide
         private const val SHARP = 2f
 
         /** Null when this phone can't draw him this way. */
-        fun make(context: Context, who: Persona, wide: Float, high: Float, still: Boolean): Easel? {
+        fun make(context: Context, who: Persona, his: HisLook, room: Room, wide: Float, high: Float, still: Boolean): Easel? {
             val gl = try {
                 System.loadLibrary("face")
                 HandGl(2)
@@ -132,7 +136,7 @@ private class Easel(context: Context, private val gl: HandGl, who: Persona, wide
                 return null
             }
             return try {
-                Easel(context, gl, who, wide, high, still)
+                Easel(context, gl, who, his, room, wide, high, still)
             } catch (error: IllegalStateException) {
                 Log.w("Face", "No portrait", error)
                 gl.close()

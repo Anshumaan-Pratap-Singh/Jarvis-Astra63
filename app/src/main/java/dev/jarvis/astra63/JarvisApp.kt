@@ -186,6 +186,7 @@ internal class Parts(private val app: Application) {
         sayings = sayings,
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
         name = { Persona.saved(settings).name },
+        looks = looks,
     )
 
     companion object {

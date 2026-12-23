@@ -52,7 +52,35 @@ class Garment internal constructor(
         return if (dye == null) plain else plain.dyed(main, dye)
     }
 
+    /** Where it is on a head, so that nothing of that head sticks through it. */
+    fun cover(ears: Double): Cover = model(ears).let { model -> Cover { x, y, z -> model.far(x, y, z) < CLOSE } }
+
+    /** It covers the top of the head, so no hair is to be seen above its edge. */
+    val closed by lazy { spot == Spot.Head && model(TYPICAL).let { model -> UPWARDS.all { (x, y, z) -> (5..16).any { model.far(x * it / 10, 0.1 + y * it / 10, z * it / 10) < 0 } } } }
+
     override fun toString() = name
+
+    companion object {
+        /** How far apart the ears of most heads are. */
+        private const val TYPICAL = 2.8
+
+        /** Straight up, and halfway up to each side. */
+        private val UPWARDS = listOf(Triple(0.0, 1.0, 0.0), Triple(0.7, 0.7, 0.0), Triple(-0.7, 0.7, 0.0), Triple(0.0, 0.7, 0.7), Triple(0.0, 0.7, -0.7))
+
+        /** So near to a garment the head under it isn't seen. */
+        private const val CLOSE = 0.05
+
+        /** The hair that Brahma has under his crown. Nobody asks for it: it shows when he takes the crown off. */
+        val UNDER_CROWN = Garment("hair", spot = Spot.Head, main = 0xEFEBE2, dots = 9_000) { main, _ -> hair(main) }
+
+        /** The top of a head without hair. */
+        val BALD by lazy { GARMENTS.first { it.name == "bald cap" } }
+    }
+}
+
+/** Says of a place, in the units of a garment's spot, whether the garment is there. */
+fun interface Cover {
+    fun over(x: Double, y: Double, z: Double): Boolean
 }
 
 /** The same with [dye] in place of the colour [main], and of all that is nearly that. */

@@ -46,6 +46,19 @@ private fun Model.blossom(x: Double, y: Double, z: Double, size: Double, turn: D
     paint(0xFFDC50); ball(x + sin(t) * size * 0.2, y, z + cos(t) * size * 0.2, size * 0.30)
 }
 
+/** Long hair, combed back from a high forehead, over the top of the head and down behind the ears. */
+internal fun Model.hair(rgb: Int) {
+    paint(rgb); egg(0.0, 0.05, -0.20, 1.04, 0.76, 0.90); melt(0.07)
+    for (i in 0..30) {
+        val side = (i - 15) / 15.0 + 0.02 * sin(i * 5.1); val w = abs(side); val a = side * 1.62; val x = sin(a); val wave = 0.05 * sin(i * 2.3); val thick = 0.052 + 0.016 * sin(i * 3.7)
+        val y = 0.33 * cos(a * 0.9) + 0.05 * cos(3 * a) + 0.03 * sin(i * 1.7); val r = 1.02 * sqrt(1 - (y / 0.74) * (y / 0.74))
+        tail(
+            x * r, y, cos(a) * r - 0.03, 0.028, x * (0.86 + 0.20 * w), 0.76 * (1 - 0.86 * w * w) + wave * 0.4, 0.12 - 0.36 * w, thick,
+            x * (1.00 + 0.05 * w) + wave, 0.34 - 0.80 * w, -0.62 + 0.10 * w, thick * 1.2, x * 1.08 - wave * 1.4, -0.80 - 0.60 * w * w, -0.80 + 0.38 * w, thick * 1.2, x * 1.00 + wave * 2, -1.25 - (0.75 + 2 * abs(wave)) * w * w, -0.76 + 0.36 * w, 0.02, steps = 4,
+        )
+    }
+}
+
 /** All that can be worn. */
 internal val GARMENTS: List<Garment> = listOf(
     // ---- On the head ----
@@ -146,7 +159,7 @@ internal val GARMENTS: List<Garment> = listOf(
     Garment("unicorn horn", "horn", spot = Head, main = 0xFFE0F0, dots = 2_000) { main, _ -> paint(main); limb(0.0, 0.36, 0.86, 0.17, 0.0, 1.34, 1.34, 0.01); stain { paint(GOLD); for (i in 0..5) { val k = i / 6.0; ring(0.0, 0.42 + k * 0.92, 0.88 + k * 0.46, 0.17 * (1 - k), 0.030, lean = 27.0) } } },
     Garment("antennae", "antenna", "alien antennae", "feelers", spot = Head, main = 0x58D858, pair = true, dots = 1_500) { main, _ -> both { paint(main); tail(0.22, 0.54, 0.40, 0.045, 0.34, 1.00, 0.52, 0.035, 0.62, 1.36, 0.60, 0.03); paint(0xFFE050); ball(0.66, 1.42, 0.61, 0.13) } },
     Garment("bow", "ribbon", "hair bow", "hair ribbon", spot = Head, main = 0xF0508C, dots = 2_500) { main, _ -> paint(main); melt(0.03); egg(0.32, 0.72, 0.52, 0.34, 0.24, 0.12, roll = 18.0); egg(-0.30, 0.72, 0.52, 0.34, 0.24, 0.12, roll = -18.0); cut { egg(0.44, 0.76, 0.56, 0.14, 0.10, 0.14); egg(-0.42, 0.76, 0.56, 0.14, 0.10, 0.14) }; ball(0.01, 0.68, 0.56, 0.13) },
-    Garment("bald cap", spot = Head, main = 0xC89070) { main, _ -> paint(main); dome(1.0, 0.70, -0.05) },
+    Garment("bald cap", spot = Head, main = 0xDCA67E) { main, _ -> paint(main); dome(1.0, 0.70, -0.05) },
 
     // ---- On the eyes ----
     Garment("sunglasses", "shades", "dark glasses", "aviators", "cool glasses", spot = Eyes, main = 0x1E1C22, pair = true, dots = 3_000) { main, ears -> paint(main); glasses(0.0, -0.04, 0.10, 1.0, 2.7, dark = true, rgb = main, wide = ears) },

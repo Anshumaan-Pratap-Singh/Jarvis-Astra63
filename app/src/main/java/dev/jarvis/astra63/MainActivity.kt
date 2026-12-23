@@ -51,6 +51,9 @@ import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.look.JarvisTheme
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Persona
+import dev.jarvis.astra63.look.Room
+import dev.jarvis.astra63.look.his
+import dev.jarvis.astra63.look.room
 import dev.jarvis.astra63.opening.JarvisWidget
 import dev.jarvis.astra63.opening.Opening
 import dev.jarvis.astra63.settings.LearnedRoute
@@ -107,13 +110,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val saved = (application as JarvisApp).parts.settings
-        dress(Persona.saved(saved))
+        val parts = (application as JarvisApp).parts
+        val saved = parts.settings
+        val asked = parts.looks.now
+        dress(Persona.saved(saved).let { it.room(asked.value.his(it)) })
+        stage.looks(asked.value)
         if (savedInstanceState == null) take(intent)
         FrameCount.watch(window) { chat.state.value.busy }
         lifecycleScope.launch { chat.moves.collect(stage::perform) }
         setContent {
             var who by remember { mutableStateOf(Persona.saved(saved)) }
+            val looks by asked.collectAsState()
+            val his = looks.his(who)
+            val room = remember(who, his) { who.room(his) }
+            LaunchedEffect(looks) { stage.looks(looks) }
+            LaunchedEffect(room) { dress(room) }
             val state by setup.state.collectAsState()
             val talk by chat.state.collectAsState()
             val extras by settings.state.collectAsState()
@@ -152,11 +163,10 @@ class MainActivity : ComponentActivity() {
                 who = next
                 next.save(saved)
                 JarvisWidget.refresh(applicationContext)
-                dress(next)
                 chat.renamed()
             }
 
-            JarvisTheme(who) {
+            JarvisTheme(who, his = his) {
                 Pages(path, canLeave = state.operation == null, back) { shown ->
                     when (shown) {
                         Screen.Chat -> ChatRoute(talk, chat, become, stage, { open(Screen.Models) }, { open(Screen.Memories) }, { open(Screen.Settings) }, wanted) { wanted = null }
@@ -169,7 +179,7 @@ class MainActivity : ComponentActivity() {
                         )
                         Screen.Settings -> SettingsRoute(settings, { open(Screen.Memories) }, { open(Screen.Learned) }, findFastest, back)
                         Screen.Learned -> LearnedRoute(learned, back)
-                        Screen.Memories -> MemoryRoute(memories, back) { dress(it ?: who) }
+                        Screen.Memories -> MemoryRoute(memories, back) { dress(it ?: room) }
                     }
                 }
             }
@@ -177,10 +187,10 @@ class MainActivity : ComponentActivity() {
     }
 
     /** What lies behind everything, and bars that can be read on it. */
-    private fun dress(who: Persona) {
-        window.setBackgroundDrawable(ColorDrawable(who.field.ground.toArgb()))
+    private fun dress(room: Room) {
+        window.setBackgroundDrawable(ColorDrawable(room.field.ground.toArgb()))
         val clear = Color.TRANSPARENT
-        val bars = if (who.field.dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+        val bars = if (room.field.dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
         enableEdgeToEdge(bars, bars)
     }
 

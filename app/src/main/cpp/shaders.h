@@ -9,14 +9,14 @@
 enum Dial {
   U_t, U_level, U_gather, U_pixel, U_ratio, U_amount, U_beam, U_w, U_poke, U_tint, U_jaw, U_pout, U_smile, U_press, U_bite, U_fill, U_brow, U_own, U_chant, U_near,
   U_floor_, U_veda, U_lid, U_wink, U_fine, U_gaze, U_tongue, U_wide, U_frown, U_open, U_spin, U_scan, U_happy, U_low, U_strength, U_far, U_glow, U_room, U_me, U_there,
-  U_at, U_see, U_be, U_pose, DIALS, M_view = DIALS, M_lens, M_normal
+  U_at, U_see, U_be, U_pose, U_sinks, U_brighter, U_clearer, U_dense, U_nosed, U_eared, U_behind, U_mid, U_late, DIALS, M_view = DIALS, M_lens, M_normal
 };
 static const char* const NAMES[] = {
   "t", "level", "gather", "pixel", "ratio", "amount", "beam", "w", "poke", "tint", "jaw", "pout", "smile", "press", "bite", "fill", "brow", "own", "chant", "near",
   "floor_", "veda", "lid", "wink", "fine", "gaze", "tongue", "wide", "frown", "open", "spin", "scan", "happy", "low", "strength", "far", "glow", "room", "me", "there",
-  "at", "see", "be", "pose", "modelViewMatrix", "projectionMatrix", "normalMatrix"
+  "at", "see", "be", "pose", "sinks", "brighter", "clearer", "dense", "nosed", "eared", "behind", "mid", "late", "modelViewMatrix", "projectionMatrix", "normalMatrix"
 };
-/** [even] makes a normal as long as before after [normal] has turned it. */
+/** [even] makes a normal as long as before after [normal] has turned it. It is 0 when that also squashes it, so that each one needs a number of its own. */
 struct Uniforms { float u[DIALS][4] = {}, view[16] = {}, lens[16] = {}, normal[9] = {}, even = 1; };
 
 #define u1(name) ((F)U.u[U_##name][0])
@@ -42,6 +42,8 @@ INL Bits packed(vec3 c) {
   auto byte = [](F v) { return __builtin_convertvector(clamp(v, 0.f, 1.f) * 255.f + .5f, Bits); }; return byte(c.x) | byte(c.y) << 8 | byte(c.z) << 16 | 0xff000000u;
 }
 
+INL vec3 unpacked(Bits c) { auto part = [&](int by) { return __builtin_convertvector(c >> (uint32_t)by & 255u, F) * (1.f / 255.f); }; return {part(0), part(8), part(16)}; }
+
 INL vec3 seen(const Uniforms& U, vec3 p) {
   const float* m = U.view; return {m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12], m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13], m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]};
 }
@@ -50,7 +52,7 @@ INL vec3 faced(const Uniforms& U, vec3 n) {
 }
 /** The same for a normal that is exactly 1 long. */
 INL vec3 turned(const Uniforms& U, vec3 n) {
-  const float* m = U.normal; const float k = U.even; return {(m[0] * n.x + m[3] * n.y + m[6] * n.z) * k, (m[1] * n.x + m[4] * n.y + m[7] * n.z) * k, (m[2] * n.x + m[5] * n.y + m[8] * n.z) * k};
+  const float* m = U.normal; const float k = U.even; if (k == 0.f) return faced(U, n); return {(m[0] * n.x + m[3] * n.y + m[6] * n.z) * k, (m[1] * n.x + m[4] * n.y + m[7] * n.z) * k, (m[2] * n.x + m[5] * n.y + m[8] * n.z) * k};
 }
 INL F high(const Uniforms& U, vec3 m) { return U.lens[5] * m.y / -m.z; }
 INL float scale(const Uniforms& U) { return std::sqrt(U.view[0] * U.view[0] + U.view[1] * U.view[1] + U.view[2] * U.view[2]); }
@@ -61,6 +63,13 @@ INL vec3 gathered(const Uniforms& U, vec3 p, vec3 id, float spread) {
   return mix(vec3{cos(a) * r, (id.x - .5f) * spread * 2.4f, sin(a) * r}, p, k);
 }
 INL F rises(const Uniforms& U, F y, float by) { float f = U.u[U_floor_][0]; return smoothstep(f + .005f, f + by, y); }
+
+/** The colour that the owner asked for, eight times: how much of it there is, and whether the dot is there at all. */
+struct Dye { vec3 c; F share; I there; };
+/** From four numbers of each dot, of which the first is [k]. */
+INL Dye dye(const Given& in, int k) { const F a = in(k + 3) * 255.f; return {in.three(k), max(a - 1.f, 0.f) * (1.f / 254.f), a > .5f}; }
+INL vec3 dyed(vec3 own, const Dye& dye, F light) { vec3 c = dye.c * light; return mix(own, vec3{min(c.x, 1.f), min(c.y, 1.f), min(c.z, 1.f)}, dye.share); }
+INL F there(const Dye& dye) { return pick(dye.there, (F)1.f, (F)0.f); }
 
 // ---- Brahma ----
 
@@ -95,7 +104,12 @@ INL F film(F c) {
 INL Bits filmed(vec3 c) { return packed(vec3{film(c.x), film(c.y), film(c.z)}); }
 
 /** What the file says about his dots, as [settled] leaves it, and what some of them have. */
-enum Brahma { B_at = 0, B_nor = 3, B_base = 6, B_part = 9, B_ao, B_id, B_wide, B_hair, B_beard, B_uneven, B_jaw, B_brow = B_jaw + 3, B_smile = B_brow + 3, B_pout = B_smile + 3, B_press = B_pout + 3, B_rows = B_press + 3, B_moves = 1, B_sways = 2, B_skin = 4 };
+enum Brahma { B_at = 0, B_nor = 3, B_base = 6, B_part = 9, B_ao, B_id, B_wide, B_hair, B_beard, B_uneven, B_jaw, B_brow = B_jaw + 3, B_smile = B_brow + 3, B_pout = B_smile + 3, B_press = B_pout + 3, B_shown = B_press + 3, B_own, B_rows = B_own + 3, B_moves = 1, B_sways = 2, B_skin = 4 };
+/** How far a larger or smaller nose and ears move what is there, and in [wider] how much wider its dots are. */
+INL vec3 brahma_grown(const Uniforms& U, vec3 p, F part, F& wider) {
+  vec3 n = p - rgb(0.f, -3.8f, 9.7f), e = {p.x - sign(p.x) * 8.9f, p.y + 1.f, p.z}; F a = u1(nosed) * step(part, (F)1.5f) * exp(-n.x * n.x / 2.9f - n.y * n.y / 4.6f) * smoothstep(-.3f, .9f, n.z), b = u1(eared) * (step(part, (F)1.5f) + step(3.5f, part) * step(part, (F)5.5f)) * exp(-dot(e, e) / 16.f);
+  wider = 1.f + .8f * (a + b); return n * a + e * b;
+}
 static Dots brahma_dots(const Uniforms& U, Given in) {
   Dots o; vec3 position = in.three(B_at), nor = in.three(B_nor); o.m = rgb(0.f, 0.f, -1.f); o.a = 0.f; o.wide = 0.f; o.c = rgb(0.f, 0.f, 0.f);
   vec3 N = turned(U, nor); if (all(N.z < -.22f)) return o;
@@ -108,6 +122,7 @@ static Dots brahma_dots(const Uniforms& U, Given in) {
     if (on(U, U_press)) p += in.three(B_press) * u1(press);
     if (skins && on(U, U_bite)) { F by = (position.y + 8.0f) / .75f, lower = exp(-by * by) * smoothstep(2.6f, 1.2f, abs(position.x)) * step(in(B_part), 1.5f); p.y += u1(bite) * .42f * lower; p.z -= u1(bite) * .55f * lower; }
   }
+  F wider = 1.f; if (on(U, U_nosed) || on(U, U_eared)) p += brahma_grown(U, position, in(B_part), wider);
   if (in.has & B_sways) { p.x += in(B_hair) * sin(t * .9f + position.y * .35f + position.x * .2f) * .22f; p.z += in(B_beard) * sin(t * .7f + position.x * .5f) * .18f; }
   const bool rings = U.u[U_own][0] * U.u[U_level][0] > .002f, hears = U.u[U_w][0] * U.u[U_level][0] > .002f;
   if (rings || hears) {
@@ -124,31 +139,38 @@ static Dots brahma_dots(const Uniforms& U, Given in) {
   if (U.u[U_beam][0] < 900.f) { F h = (p.y - u1(beam)) / 1.1f; if (any(abs(h) < 3.f)) { F hit = exp(-h * h); p += nor * (hit * id * id * 2.4f); glow += hit * .55f; glows = true; } }
   if (U.u[U_poke][2] > .002f) { vec3 poke = u3(poke); vec2 e = {p.x - poke.x, p.y - poke.y}; F f = exp(-dot(e, e) / 26.f) * poke.z; vec2 n = normalize(vec2{e.x + .001f, e.y + .001f}) * (f * 1.6f * id); p.x += n.x; p.y += n.y; p.z += f * 3.4f * id * id; glow += f * .12f; glows = true; }
   if (U.u[U_gather][0] < 1.f) p = gathered(U, p, vec3{id, fract(id * 17.3f), fract(id * 5.7f)}, 46.f);
-  o.m = seen(U, p); vec3 V = normalize(o.m * -1.f); o.a = smoothstep(.0f, .16f, dot(N, V)); const Kept& kept = *in.kept; const int at = in.at; o.done = true;
+  o.m = seen(U, p); vec3 V = normalize(o.m * -1.f); o.a = smoothstep(.0f, .16f, dot(N, V)) * in(B_shown); const Kept& kept = *in.kept; const int at = in.at; o.done = true;
   if (kept.fresh) { vec3 lit = paint(U, in.three(B_base), in(B_part), N, V, in(B_ao), id); store(kept.lit[0] + at, lit.x); store(kept.lit[1] + at, lit.y); store(kept.lit[2] + at, lit.z); o.packed = filmed(lit); memcpy(kept.colour + at, &o.packed, 32); }
   else memcpy(&o.packed, kept.colour + at, 32);
   if (glows && any(glow > .003f)) o.packed = filmed(vec3{load(kept.lit[0] + at), load(kept.lit[1] + at), load(kept.lit[2] + at)} + mix(rgb(1.f, .66f, .24f), u3(veda), .7f) * glow);
-  o.wide = dotSize(U, in(B_wide) * u1(fill), o.m); F y = high(U, o.m); if (any(y < U.u[U_floor_][0] + .17f)) o.a *= rises(U, y - in(B_uneven), .11f); return o;
+  o.wide = dotSize(U, in(B_wide) * wider * u1(fill), o.m); F y = high(U, o.m); if (any(y < U.u[U_floor_][0] + .17f)) o.a *= rises(U, y - in(B_uneven), .11f); return o;
 }
-/** Works out once what never changes about each of his dots. Those that other shaders draw instead are left out. [share] gives its parts to a few threads. */
-template <class Share> static int settled_brahma(std::vector<std::vector<float>>& rows, int many, const Share& share) {
-  std::vector<int> seen_; seen_.reserve(many); for (int i = 0; i < many; i++) if (const float part = rows[3][i]; !(part > 10.5f || (part > 5.5f && part < 6.5f && std::fabs(rows[0][i]) < 550.f && rows[1][i] < 72.f))) seen_.push_back(i);
+/** His dot [n] takes on the colour [dye], of which the last number says how much there is of it. */
+static void brahma_dyed(std::vector<std::vector<float>>& rows, int n, const uint8_t* dye) {
+  const float share = std::max(dye[3] - 1, 0) / 254.f; for (int d = 0; d < 3; d++) { const float own = rows[B_own + d][n]; rows[B_base + d][n] = std::pow(own + (dye[d] / 255.f - own) * share, 2.2f); }
+  rows[B_shown][n] = dye[3] ? 1.f : 0.f;
+}
+/** Works out once what never changes about each of his dots. Those that other shaders draw instead are left out. [share] gives its parts to a few threads, and [seen_] gets the numbers that those that stay had in the file. */
+template <class Share> static int settled_brahma(std::vector<std::vector<float>>& rows, int many, const Share& share, std::vector<int>& seen_) {
+  seen_.clear(); seen_.reserve(many); for (int i = 0; i < many; i++) if (const float part = rows[3][i]; !(part > 10.5f || (part > 5.5f && part < 6.5f && std::fabs(rows[0][i]) < 550.f && rows[1][i] < 72.f))) seen_.push_back(i);
   const int all = (int)seen_.size(), size = 4096; std::vector<std::vector<float>> to(B_rows, std::vector<float>(all + 8, 0.f));
   share((all + size - 1) / size, [&](int chunk) { for (int n = chunk * size; n < std::min(all, (chunk + 1) * size); n++) {
     const int i = seen_[n]; const float x = rows[0][i] / 100.f, y = rows[1][i] / 100.f, z = rows[2][i] / 100.f, part = rows[3][i], id = rows[6][i];
     const float nx = rows[7][i], ny = rows[8][i], nz = rows[9][i], one = 1.f / std::fmax(std::sqrt(nx * nx + ny * ny + nz * nz), 1e-6f); const bool beard = part > 1.5f && part < 2.5f, hair = part > 6.5f && part < 7.5f;
     float wide = part < 1.5f ? .176f : part < 2.5f ? .172f : part < 3.5f ? .104f : part < 5.5f ? .156f : part < 6.5f ? .080f : part < 7.5f ? .165f : .092f, k = std::fmin(std::fmax((-9.f - y) / 12.f, 0.f), 1.f), tip = k * k * (3.f - 2.f * k);
     if (part < 1.5f) { const float ex = (std::fabs(x) - 3.6f) / 2.3f, ey = (y + .2f) / 1.6f; wide *= 1.f - .20f * std::exp(-ex * ex - ey * ey); }
-    const float is[] = {x, y, z, nx * one, ny * one, nz * one, std::pow(rows[10][i], 2.2f), std::pow(rows[11][i], 2.2f), std::pow(rows[12][i], 2.2f), part, rows[5][i], id, wide, beard || hair ? tip : 0.f, beard ? tip : 0.f, .05f * (id * 7.7f - std::floor(id * 7.7f))};
+    const float is[] = {x, y, z, nx * one, ny * one, nz * one, 0.f, 0.f, 0.f, part, rows[5][i], id, wide, beard || hair ? tip : 0.f, beard ? tip : 0.f, .05f * (id * 7.7f - std::floor(id * 7.7f))};
     for (int r = 0; r < B_jaw; r++) to[r][n] = is[r];
     const int from[] = {13, 19, 22, 25, 28}; const float far[] = {4.f, 1.2f, 1.6f, 2.f, 1.f}; for (int g = 0; g < 5; g++) for (int d = 0; d < 3; d++) to[B_jaw + g * 3 + d][n] = rows[from[g] + d][i] * far[g];
+    uint8_t dye[4]; for (int d = 0; d < 4; d++) dye[d] = (uint8_t)std::lround(rows[31 + d][i] * 255.f); for (int d = 0; d < 3; d++) to[B_own + d][n] = rows[10 + d][i]; brahma_dyed(to, n, dye);
   } });
   rows = std::move(to); return all;
 }
 static unsigned has_brahma(const std::vector<std::vector<float>>& rows, int i) {
-  unsigned has = (rows[B_hair][i] > 0.f ? B_sways : 0) | (rows[B_part][i] < 1.5f ? B_skin : 0); for (int r = B_jaw; r < B_rows; r++) if (rows[r][i] != 0.f) has |= B_moves; return has;
+  unsigned has = (rows[B_hair][i] > 0.f ? B_sways : 0) | (rows[B_part][i] < 1.5f ? B_skin : 0); for (int r = B_jaw; r < B_shown; r++) if (rows[r][i] != 0.f) has |= B_moves; return has;
 }
 
+// position 0, dye 3, dye2 7
 static Dots brahma_eyes(const Uniforms& U, Given in) {
   Dots o; vec3 position = in.three(0); F lid = u1(lid), brow = u1(brow); vec2 gaze = u2(gaze); F side = position.z;
   F x = position.x, wide = pow(max(0.f, 1.f - x * x / 2.95f), .72f), outer = x * side, soft = .018f;
@@ -158,12 +180,14 @@ static Dots brahma_eyes(const Uniforms& U, Given in) {
   vec2 d = {q.x - gaze.x * .52f, q.y - (-.27f + gaze.y * .30f)}; F r = length(d), turn = atan(d.y, d.x), ray = .5f + .5f * sin(turn * 21.f + 2.6f * sin(turn * 5.f));
   vec3 c = mix(rgb(.93f, .90f, .85f), rgb(.80f, .58f, .50f), smoothstep(.85f, 1.68f, abs(x)));
   vec3 iris = mix(rgb(.20f, .095f, .035f), rgb(.56f, .31f, .12f), smoothstep(.24f, .56f, r) * (.45f + .55f * ray)) * (.80f + .55f * smoothstep(.35f, -.55f, d.y));
+  iris = dyed(iris, dye(in, 3), (.42f + .62f * smoothstep(.24f, .56f, r) * (.45f + .55f * ray)) * (.80f + .55f * smoothstep(.35f, -.55f, d.y)));
   c = mix(c, iris, smoothstep(.66f + soft, .66f - soft, r)); c = mix(c, rgb(.075f, .035f, .02f), smoothstep(.54f, .64f, r) * smoothstep(.71f, .64f, r) * .85f);
   c = mix(c, rgb(.018f, .012f, .012f), smoothstep(.29f + soft, .29f - soft, r));
   c *= mix(.42f, 1.f, smoothstep(0.f, .42f, edge - q.y)) * mix(.72f, 1.f, smoothstep(0.f, .16f, q.y - low));
   c += rgb(1.f, .97f, .90f) * (smoothstep(.135f + soft, .135f - soft, length(vec2{d.x + .21f, d.y - .23f})) * .95f + smoothstep(.07f + soft, .07f - soft, length(vec2{d.x - .22f, d.y + .24f})) * .35f);
   F over = (q.y - edge) / max(.05f, top - edge), skin = smoothstep(edge - soft, edge + soft, q.y) * smoothstep(top + .10f, top - .04f, q.y) * step(.0001f, wide) * smoothstep(.01f, .12f, top - edge);
   vec3 lidded = mix(rgb(.86f, .60f, .42f), rgb(.62f, .36f, .23f), smoothstep(.45f, 1.f, over) * .8f + .25f * abs(x) / 1.7f) * (1.f - .10f * side * step(0.f, side));
+  lidded = dyed(lidded, dye(in, 7), lidded.x * 1.1f);
   F line = .055f + .05f * smoothstep(-1.2f, 1.5f, outer), lash = smoothstep(line + soft, line - soft, abs(q.y - edge - line * .5f)) * smoothstep(1.86f, 1.62f, abs(x));
   F under = smoothstep(.035f + soft, .02f, abs(q.y - low)) * smoothstep(1.7f, 1.3f, abs(x)) * .45f;
   o.a = max(max(open, skin), max(lash, under)); c = mix(lidded, c, open); c = mix(c, rgb(.34f, .17f, .11f), under * (1.f - lash)); o.c = mix(c, rgb(.075f, .045f, .038f), lash);
@@ -172,7 +196,7 @@ static Dots brahma_eyes(const Uniforms& U, Given in) {
 }
 
 static Dots brahma_mouth(const Uniforms& U, Given in) {
-  Dots o; vec3 position = in.three(0); F jaw = u1(jaw), smile = u1(smile), pout = u1(pout), press = u1(press), bite = u1(bite), tongue = u1(tongue), u = position.x, u2_ = u * u, u4_ = u2_ * u2_, bone = -7.40f - jaw * 3.95f;
+  Dots o; const Dye gold = dye(in, 3); vec3 position = in.three(0); F jaw = u1(jaw), smile = u1(smile), pout = u1(pout), press = u1(press), bite = u1(bite), tongue = u1(tongue), u = position.x, u2_ = u * u, u4_ = u2_ * u2_, bone = -7.40f - jaw * 3.95f;
   F top = -7.28f - jaw * 1.40f * u4_ + smile * (.45f + .27f * u2_) + pout * (.37f - .50f * u2_) + press * (.02f + .45f * u2_);
   F low = -7.40f - jaw * (3.95f - 2.55f * u4_) + smile * (1.47f * u2_ - .75f) + pout * (.72f * u2_ - .82f) + press * (.15f + .32f * u2_) + bite * .22f * (1.f - u4_);
   F shut = -7.34f - jaw * 1.40f + smile * .72f - pout * .12f + press * .47f, ends = smoothstep(.80f, 1.f, abs(u)); top = mix(top, shut, ends); low = mix(low, shut, ends);
@@ -184,8 +208,8 @@ static Dots brahma_mouth(const Uniforms& U, Given in) {
   F at = x / (.66f - .06f * x), side = floor(at), off = abs(fract(at) - .5f) * 2.f, gap = smoothstep(1.f, .80f, off), round_ = off * off * off, next = step(.5f, side) * step(side, (F)1.5f), eye = step(1.5f, side) * step(side, (F)2.5f);
   F upper = -7.74f + .035f * x * x + .06f * next + (.10f + .05f * eye) * round_, bite_ = abs(fract(x / (.47f - .03f * x)) - .5f) * 2.f, lower = bone - smile * .75f - pout * .82f + press * .15f + bite * .22f + .30f - .06f * bite_ * bite_ * bite_;
   F deep = mix(1.f, .16f, smoothstep(.55f, 2.05f, x)), first = smoothstep(upper - soft, upper + soft, q.y), second = smoothstep(lower + soft, lower - soft, q.y) * smoothstep(.10f, .24f, jaw); const vec3 dark = rgb(.19f, .05f, .045f);
-  c = mix(c, mix(dark, rgb(.86f, .79f, .70f), deep * mix(.40f, 1.f, smoothstep(1.f, .72f, bite_))), second);
-  o.c = mix(c, mix(dark, rgb(1.f, .96f, .88f), deep * mix(.30f, 1.f, gap) * (1.f - .14f * off * off) * mix(.34f, 1.f, smoothstep(.02f, .34f, top - q.y))), first);
+  c = mix(c, mix(dark, dyed(rgb(.86f, .79f, .70f), gold, .86f), deep * mix(.40f, 1.f, smoothstep(1.f, .72f, bite_))), second);
+  o.c = mix(c, mix(dark, dyed(rgb(1.f, .96f, .88f), gold, 1.f), deep * mix(.30f, 1.f, gap) * (1.f - .14f * off * off) * mix(.34f, 1.f, smoothstep(.02f, .34f, top - q.y))), first);
   F z = 10.f - .16f * q.x * q.x + pout * .95f - jaw * 1.95f * (1.f - position.y) * (1.f - .5f * u4_) - 3.f * position.y * (1.f - position.y) * (1.f - u2_);
   o.m = seen(U, gathered(U, vec3{q.x, q.y, z}, vec3{fract(q.x * 31.7f), fract(position.y * 17.3f), fract(q.x * 7.1f)}, 46.f));
   o.a *= smoothstep(.15f, .50f, faced(U, rgb(0.f, 0.f, 1.f)).z) * rises(U, high(U, o.m), .11f); o.wide = dotSize(U, (.070f + .012f * open + .030f * max(max(first, second), lies)) * u1(fine), o.m); o.a = pick(o.a < .15f, (F)0.f, o.a); return o;
@@ -211,7 +235,7 @@ static Dots brahma_dust(const Uniforms& U, Given in) {
   p.y -= q * go * 5.f; F bare = smoothstep(0.f, 1.5f, abs(p.x) - 8.5f - (p.y + 12.f) * .65f); // None of it lies on his beard.
   o.m = seen(U, gathered(U, p, position, 50.f)); vec3 N = faced(U, n); F d = max(N.x * -.5f * 1.0017f + N.y * .5610f + N.z * .6611f, 0.f);
   o.a = bare * smoothstep(.05f, .35f, N.z) * (1.f - q) * (1.f - .7f * go * q) * smoothstep(1.f, .80f, fract(position.z * 7.3f) * q + q * .3f) * .9f * rises(U, high(U, o.m), .11f);
-  o.c = mix(rgb(.40f, .20f, .10f), rgb(1.f, .74f, .40f), .15f + .85f * d); o.wide = dotSize(U, .24f * u1(near), o.m); return o;
+  const Dye skin = dye(in, 3); o.c = dyed(mix(rgb(.40f, .20f, .10f), rgb(1.f, .74f, .40f), .15f + .85f * d), skin, .30f + .75f * d); o.a *= there(skin); o.wide = dotSize(U, .24f * u1(near), o.m); return o;
 }
 
 static Dots brahma_halo(const Uniforms& U, Given in) {
@@ -226,14 +250,14 @@ static Dots brahma_halo(const Uniforms& U, Given in) {
   }
   o.m = seen(U, gathered(U, p, vec3{position.x, position.z, position.y}, 56.f)); o.a = mix(smoothstep(len + .3f, len - 5.f, r) * .95f, pick(edge > .5f, (F).98f, (F).60f), k); o.a *= smoothstep(.92f, 1.12f, length(vec2{p.x / 12.5f, (p.y - 2.5f) / 27.f}));
   vec3 petals = mix(rgb(1.f, .80f, .30f), mix(rgb(1.f, .62f, .48f), rgb(1.f, .93f, .84f), edge), smoothstep(.15f, .95f, tip)) * pick(edge > .5f, (F)1.f, (F).72f);
-  o.c = mix(mix(rgb(1.f, .60f, .07f), rgb(1.f, .80f, .13f), smoothstep(len, 12.f, r)) * (.90f + .14f * chant + level * chant * .2f), petals, k);
+  o.c = mix(mix(rgb(1.f, .60f, .07f), rgb(1.f, .80f, .13f), smoothstep(len, 12.f, r)) * (.90f + .14f * chant + level * chant * .2f), petals, k); const Dye other = dye(in, 3); o.c = dyed(o.c, other, o.c.x); o.a *= there(other);
   o.wide = dotSize(U, mix(mix(.36f, .20f, smoothstep(14.f, len, r)), pick(edge > .5f, (F).33f, (F).22f), k) * u1(near), o.m); o.a *= rises(U, high(U, o.m), .11f); return o;
 }
 
 // ---- Plato ----
 
 /** What the file says about his dots, as [settled] leaves it, and which parts of the face move them. */
-enum Plato { P_at = 0, P_nor = 3, P_tone = 6, P_id = 7, P_rows = 10, P_mouth = 1, P_brow = 2, P_eye = 4, P_flies = 8 };
+enum Plato { P_at = 0, P_nor = 3, P_tone = 6, P_id = 7, P_dye = 10, P_mouth = 1, P_brow = 2, P_eye = 4, P_flies = 8 };
 INL vec3 face(const Uniforms& U, vec3 p, F& seen_, unsigned has) {
   F front = smoothstep(70.f, 150.f, p.z); seen_ = 1.f;
   if (has & P_mouth && (on(U, U_jaw) || on(U, U_pout) || on(U, U_smile) || on(U, U_wide) || on(U, U_press) || on(U, U_bite))) {
@@ -260,11 +284,16 @@ INL vec3 face(const Uniforms& U, vec3 p, F& seen_, unsigned has) {
   }
   return p;
 }
+/** The same for him as [brahma_grown]. */
+INL vec3 plato_grown(const Uniforms& U, vec3 p, F& wider) {
+  vec3 n = p - rgb(0.f, 24.f, 206.f), e = {p.x - sign(p.x) * 176.f, p.y - 44.f, p.z + 8.f}; F a = u1(nosed) * exp(-n.x * n.x / 1500.f - n.y * n.y / 2300.f) * smoothstep(-4.f, 20.f, n.z), b = u1(eared) * exp(-dot(e, e) / 5200.f);
+  wider = 1.f + .8f * (a + b); return n * a + e * b;
+}
 static Dots plato_stone(const Uniforms& U, Given in) {
   Dots o; vec3 nor = in.three(P_nor), id = in.three(P_id), N = turned(U, nor); F tone = in(P_tone), t = u1(t), level = u1(level); vec4 w = u4(w);
   F go = 0.f; const bool flies = in.has & P_flies && U.u[U_w][1] > .002f; if (flies) go = smoothstep(.0f, 1.f, w.y * 1.5f - id.y * .5f) * step(id.x, .26f);
   o.m = rgb(0.f, 0.f, -1.f); o.a = 0.f; o.wide = 0.f; o.c = rgb(0.f, 0.f, 0.f); if (U.u[U_gather][0] >= 1.f && all(N.z < -.22f & go <= (F)0.f)) return o;
-  F seen_; vec3 p = face(U, in.three(P_at), seen_, in.has); F out_ = 0.f, glow = 0.f;
+  F seen_, wider = 1.f; vec3 p = face(U, in.three(P_at), seen_, in.has); if (on(U, U_nosed) || on(U, U_eared)) p += plato_grown(U, in.three(P_at), wider); const Dye other = dye(in, P_dye); F out_ = 0.f, glow = 0.f;
   if (U.u[U_w][0] * U.u[U_level][0] > .002f) { F v = .5f + .5f * sin(length(p.xy()) * .040f + t * 6.5f), in_ = v * v * v * v * v * w.x * level; out_ += in_ * 13.f; glow += in_ * .8f; }
   if (U.u[U_w][3] * U.u[U_level][0] > .002f) { F mouth = length(p - rgb(-2.f, -70.f, 240.f)), v = .5f + .5f * sin(mouth * .050f - t * 10.f), away = v * v * v * v * exp(-mouth * .0062f) * w.w * level; out_ += away * 7.f * smoothstep(40.f, 110.f, mouth); glow += away * .5f; }
   F hit = 0.f; if (U.u[U_beam][0] < 3000.f) { F h = (p.y - u1(beam)) / 17.f; hit = exp(-h * h); out_ += hit * (8.f + 46.f * id.y * id.y); glow += hit * 1.2f; }
@@ -278,9 +307,9 @@ static Dots plato_stone(const Uniforms& U, Given in) {
   o.m = seen(U, p); vec3 V = normalize(o.m * -1.f);
   F see = dot(N, V), light = .74f + .42f * max(N.x * -.5080f + N.y * .5588f + N.z * .6554f * 1.0009f, 0.f), rim = 1.f - max(see, 0.f), lit = tone * light; rim = rim * rim * rim;
   o.a = mix(smoothstep(.0f, .24f, see), .9f, max(go, 1.f - smoothstep(.6f, 1.f, u1(gather)))) * mix(1.f, seen_, 1.f - go) * mix(1.f, .62f, w.z * (1.f - hit));
-  o.c = mix(rgb(.55f, .70f, 1.f), rgb(1.f, 1.f, 1.f), smoothstep(.25f, .85f, lit)) * (.55f + .55f * lit);
-  o.c = mix(o.c, u3(tint), clamp(glow * .75f + rim * .45f * u1(amount), 0.f, .92f)); o.a *= min(1.f, .45f + .7f * lit + glow);
-  o.wide = dotSize(U, (1.55f + 1.15f * tone) * u1(fill) * (1.f + .5f * min(glow, 1.f)), o.m); return o;
+  o.c = mix(rgb(.55f, .70f, 1.f), rgb(1.f, 1.f, 1.f), smoothstep(.25f, .85f, lit)) * (.55f + .55f * lit); o.c = dyed(o.c, other, .30f + .80f * lit);
+  o.c = mix(o.c, u3(tint), clamp(glow * .75f + rim * .45f * u1(amount), 0.f, .92f)); o.a *= min(1.f, mix(mix(.45f + .7f * lit, (F)1.f, .6f * other.share), clamp(1.55f - 1.05f * lit, .42f, 1.f), u1(dense)) + glow) * there(other);
+  o.wide = dotSize(U, mix(1.55f + 1.15f * tone, 2.5f / max(tone, .28f), u1(dense)) * wider * u1(fill) * (1.f + .5f * min(glow, 1.f)), o.m); return o;
 }
 static int settled_plato(std::vector<std::vector<float>>& rows, int many) {
   for (int i = 0; i < many; i++) {
@@ -294,21 +323,21 @@ static unsigned has_plato(const std::vector<std::vector<float>>& rows, int i) {
   return (z > 40.f && ax < 210.f && over < 130.f ? P_mouth : 0) | (z > 70.f && y > 40.f && y < 245.f && std::fabs(x) < 175.f ? P_brow : 0) | (z > 60.f && std::fabs(side) < 55.f && std::fabs(y - 88.f) < 75.f ? P_eye : 0) | (rows[P_id][i] <= .26f ? P_flies : 0);
 }
 
-// position 0, q 3
+// position 0, q 3, dye 5
 static Dots plato_inner(const Uniforms& U, Given in) {
   Dots o; vec3 p = in.three(0); vec2 q = {in(3), in(4)}; F jaw = u1(jaw), wide = u1(wide), tongue = u1(tongue), x = p.x + 2.f, line = -61.f - 9.f * (x / 45.f) * (x / 45.f), top = line + jaw * 5.f + wide * 4.f, low = line - jaw * 45.f - wide * 4.f + u1(bite) * 7.f, side = 44.f * (1.f + wide * .36f - u1(pout) * .34f), arch = sqrt(max(0.f, 1.f - x * x / (side * side)));
   I teeth = q.x < .5f; F tip = q.y * q.y; p.y = pick(teeth, p.y + line, mix(low + min(15.f, (top - low) * .36f) * q.y, top - 9.f, tongue * tip) - x * x * .005f);
   p.z += pick(teeth, (F)0.f, tongue * (1.f - tongue) * tip * 60.f); F mid = (top + low) * .5f, half_ = (top - low) * .5f * arch;
   F light = pick(teeth, q.y * mix(.55f, 1.f, smoothstep(0.f, 5.f, top - p.y)) * (1.f - .45f * u1(pout)), .12f + q.y * (.36f + .30f * tongue)); o.m = seen(U, p);
   o.a = smoothstep(half_ + .5f, half_ - 2.5f, abs(p.y - mid)) * step(2.5f, top - low) * smoothstep(.9f, 1.f, u1(gather)) * (.10f + .90f * light) * smoothstep(.2f, .6f, faced(U, rgb(0.f, 0.f, 1.f)).z);
-  o.c = mix(rgb(.46f, .60f, 1.f), rgb(1.f, 1.f, 1.f), light); o.wide = dotSize(U, pick(teeth, 1.6f + .6f * light, (F)2.f), o.m); return o;
+  const Dye other = dye(in, 5); o.c = dyed(mix(rgb(.46f, .60f, 1.f), rgb(1.f, 1.f, 1.f), light), other, .45f + .65f * light); o.a *= there(other); o.wide = dotSize(U, pick(teeth, 1.6f + .6f * light, (F)2.f), o.m); return o;
 }
 
 static Dots plato_eyes(const Uniforms& U, Given in) {
   Dots o; vec3 p = in.three(0); vec2 e = {in(3), in(4)}, gaze = u2(gaze); I left = e.x < .5f; p.x += gaze.x * 13.f; p.y += gaze.y * 5.5f; p.z -= dot(gaze, gaze) * 3.f;
   F y = p.y - pick(left, (F)86.f, (F)90.f), x = p.x - pick(left, (F)-72.f, (F)76.f), arch = sqrt(max(0.f, 1.f - x * x / 1764.f));
   o.a = e.y * smoothstep(.85f, 1.f, u1(gather)) * smoothstep(-1.5f, 1.5f, (12.5f - 25.f * max(u1(lid), pick(left, -u1(wink), u1(wink)))) * arch - y) * smoothstep(-1.5f, 1.5f, y + 13.f * arch);
-  o.m = seen(U, p); o.a *= smoothstep(.15f, .5f, faced(U, rgb(0.f, 0.f, 1.f)).z); o.c = mix(rgb(1.f, .70f, .46f), mix(u3(tint), rgb(1.f, 1.f, 1.f), .25f), u1(amount)) * (1.f + .3f * u1(level)); o.wide = dotSize(U, 3.1f, o.m); return o;
+  o.m = seen(U, p); o.a *= smoothstep(.15f, .5f, faced(U, rgb(0.f, 0.f, 1.f)).z); o.c = mix(rgb(1.f, .70f, .46f), mix(u3(tint), rgb(1.f, 1.f, 1.f), .25f), u1(amount)) * (1.f + .3f * u1(level)); const Dye other = dye(in, 5); o.c = dyed(o.c, other, 1.1f + .3f * u1(level)); o.a *= there(other); o.wide = dotSize(U, 3.1f, o.m); return o;
 }
 
 static Dots plato_air(const Uniforms& U, Given in) {
@@ -316,12 +345,12 @@ static Dots plato_air(const Uniforms& U, Given in) {
   vec3 word = {-2.f + cos(ang) * (20.f + k * 330.f), -72.f + sin(ang) * (8.f + k * 220.f) - k * 40.f, 240.f + k * 190.f * (1.f - k) + sin(ang * 3.f + t) * 22.f * k};
   vec3 fall = {(fract(id.x * 7.13f + id.y * 3.7f) - .5f) * 300.f * (1.f + k * .8f) + sin(t + id.y * 30.f) * 14.f, -300.f - k * 230.f + 40.f * fract(id.y * 11.3f), 120.f + (fract(id.y * 5.9f) - .5f) * 220.f};
   o.m = seen(U, mix(fall, word, talk)); F begins = smoothstep(0.f, .1f, k); o.a = pick(says, u4(w).w * u1(level) * (1.f - k) * begins * .95f, (1.f - k) * begins * .5f) * smoothstep(.9f, 1.f, u1(gather));
-  o.c = mix(rgb(.72f, .83f, 1.f), u3(tint), talk * .85f); o.wide = dotSize(U, pick(says, 2.2f + 2.2f * id.y, (F)2.3f), o.m); return o;
+  o.c = mix(dyed(rgb(.72f, .83f, 1.f), dye(in, 3), 1.f), u3(tint), talk * .85f); o.wide = dotSize(U, pick(says, 2.2f + 2.2f * id.y, (F)2.3f), o.m); return o;
 }
 
 static Dots plato_solids(const Uniforms& U, Given in) {
-  Dots o; o.m = seen(U, in.three(0)); vec4 w = u4(w); o.a = (.42f + .58f * max(w.y, w.z)) * smoothstep(-.9f, .7f, (o.m.z - U.view[14]) / scale(U)) * smoothstep(.7f, 1.f, u1(gather));
-  o.c = mix(rgb(.86f, .92f, 1.f), u3(tint), u1(amount) * .7f); o.wide = max(1.6f, .030f * scale(U) / (u1(pixel) * -o.m.z) * u1(ratio)); return o;
+  Dots o; o.m = seen(U, in.three(0)); vec4 w = u4(w); o.a = (.42f + .58f * max(w.y, w.z)) * smoothstep(-.9f, .7f, (o.m.z - U.view[14]) / scale(U)) * smoothstep(.7f, 1.f, u1(gather)); const Dye other = dye(in, 3); o.a *= there(other);
+  o.c = mix(dyed(rgb(.86f, .92f, 1.f), other, 1.f), u3(tint), u1(amount) * .7f); o.wide = max(1.6f, .030f * scale(U) / (u1(pixel) * -o.m.z) * u1(ratio)); return o;
 }
 
 // ---- What his dots can become, and what he wears ----
@@ -334,7 +363,7 @@ static Dots form(const Uniforms& U, Given in) {
   vec3 N = posed(in.three(F_way)), n = turned(U, N), was = in.three(F_was); o.m = rgb(0.f, 0.f, -1.f); o.a = 0.f; o.wide = 0.f; o.c = was;
   F go = 0.f; if (flies) go = smoothstep(0.f, 1.f, w.y * 1.5f - other * .5f) * step(fract(id * 13.7f), .10f);
   if (there && all(n.z < -.22f & go <= (F)0.f)) return o;
-  vec3 p = posed(in.three(F_at) * 2.f); F glow = 0.f, lift = sin(t * 1.4f + id * 40.f) * .002f;
+  vec3 p = in.three(F_at) * 2.f; if (on(U, U_sinks)) { F lips = U.u[U_sinks][1]; p.y -= u1(sinks) * smoothstep(lips + .02f, lips - .02f, p.y); } p = posed(p); F glow = 0.f, lift = sin(t * 1.4f + id * 40.f) * .002f;
   if (U.u[U_w][3] * U.u[U_level][0] > .002f) { F v = .5f + .5f * sin(length(p - rgb(0.f, 0.f, .8f)) * 11.f - t * 10.f), away = v * v * v * v * w.w * level; lift += away * .040f; glow += away * .35f; }
   if (U.u[U_w][0] * U.u[U_level][0] > .002f) { F v = .5f + .5f * sin(length(p.xy()) * 9.f + t * 6.5f), in_ = v * v * v * v * v * w.x * level; lift += in_ * .055f; glow += in_ * .45f; }
   if (U.u[U_beam][0] < 9.f) { F h = (p.y - u1(beam)) / .05f, hit = exp(-h * h); lift += hit * .05f; glow += hit * .5f; }
@@ -375,8 +404,8 @@ INL vec3 rod(const Uniforms& U, F end, F a) {
   F r = u1(open) + 1.06f + end * (.10f + .05f * step(.9f, mod(a * 96.f / 6.28318f + .5f, 8.f) / 8.f + .11f) + w.x * level * sound * .30f + w.z * k * .30f + w.w * level * .16f * (.5f + .5f * sin(a * 9.f + t * 7.f)) + w.y * .10f * (.5f + .5f * sin(a * 4.f - t * 4.f)));
   return {cos(a) * r, sin(a) * r, .02f + .12f * end};
 }
-INL vec3 rodded(const Uniforms& U) { return mix(rgb(.30f, .27f, .33f), u3(tint) * .72f, u1(amount) * .75f); }
-static Dots iris_beads(const Uniforms& U, Given in) { Dots o; o.m = seen(U, rod(U, in(0), in(1))); o.wide = .034f / (u1(pixel) * -o.m.z); o.c = rodded(U); o.a = .85f; return o; }
+INL vec3 rodded(const Uniforms& U, const Dye& dye) { return mix(dyed(rgb(.30f, .27f, .33f), dye, .85f), u3(tint) * .72f, u1(amount) * .75f); }
+static Dots iris_beads(const Uniforms& U, Given in) { Dots o; o.m = seen(U, rod(U, in(0), in(1))); o.wide = .034f / (u1(pixel) * -o.m.z); o.c = rodded(U, dye(in, 2)); o.a = .85f; return o; }
 
 // ---- Between him and a picture ----
 

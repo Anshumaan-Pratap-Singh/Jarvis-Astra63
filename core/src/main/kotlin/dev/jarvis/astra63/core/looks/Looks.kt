@@ -131,7 +131,8 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
 
     /** [look] after [change]. Sizes grow by as much, or are [exact]. */
     private fun applied(look: Look, change: Change, name: String, exact: Boolean = false): Look = when (change) {
-        is Change.Dyed -> look.with(change.part, change.dye)
+        // What is behind him has no patterns. One colour goes over into the next.
+        is Change.Dyed -> look.with(change.part, if (change.part == Part.Room && change.dye != null && change.dye.colours.size > 1) change.dye.copy(pattern = Pattern.Down) else change.dye)
         is Change.PutOn -> {
             val wear = change.wear
             // It is his own skin that shows.
@@ -220,6 +221,7 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
         val one = " and " !in said && dye != null && dye.colours.size > 2
         if ("flag" in said) return "in the colours of ${said.removePrefix("the ").removePrefix("colours of ").let { if (it.startsWith("the ")) it else "the $it" }.let(::named).removeSuffix(" colours")}"
         if (one) return "in ${said.removePrefix("the ")} colours"
+        if (part == Part.Room && dye != null && dye.colours.size > 1) return "fading from " + said.split(", ", " and ").let { if (it.size == 2) it.joinToString(" to ") else "${it.first()} through ${listed(it.subList(1, it.size - 1))} to ${it.last()}" }
         return if (dye?.pattern == Pattern.Stripes || dye?.pattern == Pattern.Bars) "striped $said" else if (dye?.pattern == Pattern.Spots) "spotted $said" else said
     }
 

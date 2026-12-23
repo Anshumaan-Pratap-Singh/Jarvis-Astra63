@@ -39,6 +39,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
@@ -65,7 +66,11 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     private var stage: Stage? = null
     private var holds = false
 
-    fun show(who: Persona) = ask { wishes.dress(who) }
+    /** [who] is to be seen, and [room] behind him. */
+    fun show(who: Persona, room: Room) = ask { wishes.dress(who, room) }
+
+    /** How each of them should look, by name, where that isn't how they always did. */
+    fun looks(looks: Map<String, HisLook>) = ask { wishes.looks = looks }
 
     fun pose(pose: String) = ask { wishes.pose = pose }
     fun still(still: Boolean) = ask { wishes.still = still }
@@ -192,6 +197,14 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         private val thread = HandlerThread("Face", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
         private val hand = Handler(thread.looper)
 
+        /** Works out how someone looks in other colours and clothes, which takes too long to do between two frames. */
+        private val tailor = Executors.newSingleThreadExecutor { work ->
+            Thread({
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                work.run()
+            }, "Tailor")
+        }
+
         @Volatile var shows = false
             private set
         private var screen: Screen? = null
@@ -209,6 +222,12 @@ internal class FaceStage(private val context: Context, private val loudness: () 
                 work(theatre)
                 next()
             }
+        }
+
+        /** Does [work] on the side, and then has him move, because there is something new to show. */
+        private fun later(work: () -> Unit) = tailor.execute {
+            work()
+            act {}
         }
 
         fun hold(hold: Boolean) {
@@ -251,6 +270,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         fun close() {
             hand.post {
                 end()
+                tailor.shutdown()
                 thread.quitSafely()
             }
         }
@@ -262,7 +282,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             val screen = screen ?: Screen.make(size.over).also { screen = it }
             screen.open(size.surface, size.over)
             if (old !== size.over) old?.close()
-            val theatre = theatre ?: Theatre(screen.gl, figures(context), wishes, this).also { theatre = it }
+            val theatre = theatre ?: Theatre(screen.gl, figures(context), wishes, this, ::later).also { theatre = it }
             theatre.size(size.pixelsWide, size.pixelsHigh, size.wide, size.high)
             theatre.wake(now())
             val hand = processor
@@ -390,9 +410,9 @@ internal fun figures(context: Context): Files = { name ->
     }.let { ByteBuffer.allocateDirect(it.size).order(ByteOrder.nativeOrder()).put(it).apply { flip() } }
 }
 
-/** The colours behind [who], as the stage wants them. */
-internal fun Wishes.dress(who: Persona) {
-    sky = floatArrayOf(who.near.red, who.near.green, who.near.blue, who.far.red, who.far.green, who.far.blue, who.glow.red, who.glow.green, who.glow.blue)
+/** Lets [who] stand before the colours of [room]. */
+internal fun Wishes.dress(who: Persona, room: Room) {
+    sky = room.numbers()
     this.who = who.name
 }
 

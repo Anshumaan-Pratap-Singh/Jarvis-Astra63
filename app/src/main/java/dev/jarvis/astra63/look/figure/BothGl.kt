@@ -30,6 +30,9 @@ internal class BothGl(private val hand: Gl, private val chip: Gl, private val la
     /** What only the thread that draws can do for the chip, once the rest is there. */
     private val last = ArrayList<() -> Unit>()
 
+    /** The newest bytes of buffers that the chip has old ones of. It may not draw for minutes while they go on changing. */
+    private val newer = LinkedHashMap<Int, ByteBuffer>()
+
     private fun aside(work: () -> Unit) {
         waiting.incrementAndGet()
         later {
@@ -49,6 +52,8 @@ internal class BothGl(private val hand: Gl, private val chip: Gl, private val la
         fault?.let { throw it }
         for (work in last) work()
         last.clear()
+        for ((buffer, bytes) in newer) chip.change(buffers.of(buffer, true), bytes)
+        newer.clear()
         return true
     }
 
@@ -90,7 +95,7 @@ internal class BothGl(private val hand: Gl, private val chip: Gl, private val la
 
     override fun change(buffer: Int, bytes: ByteBuffer) {
         hand.change(buffers.of(buffer, false), bytes)
-        last += { chip.change(buffers.of(buffer, true), bytes) }
+        newer[buffer] = bytes
     }
 
     override fun layout(sources: List<Source>, corners: Int): Int {

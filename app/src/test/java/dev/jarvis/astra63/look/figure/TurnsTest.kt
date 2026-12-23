@@ -68,6 +68,19 @@ class TurnsTest {
         assertEquals(listOf("layout [101] 0", "change 101"), chip.asked)
     }
 
+    @Test fun `the chip gets only the newest of what has changed while it didn't draw`() {
+        val hand = Fake(0)
+        val chip = Fake(100)
+        val both = BothGl(hand, chip)
+        val dyes = both.buffer(ByteBuffer.allocate(4))
+        val hats = both.buffer(ByteBuffer.allocate(4))
+        repeat(1_000) { both.change(dyes, ByteBuffer.allocate(4)) }
+        both.change(hats, ByteBuffer.allocate(4))
+        assertTrue(both.ready())
+        assertEquals(1_001, hand.asked.size)
+        assertEquals(listOf("change 100", "change 101"), chip.asked)
+    }
+
     @Test fun `what the chip can't read is told where he is drawn`() {
         val chip = object : Gl by Fake(100) {
             override fun program(name: String, vertex: String, fragment: String, inputs: List<String>): Int = throw IllegalStateException("No")

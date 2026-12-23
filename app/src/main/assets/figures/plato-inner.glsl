@@ -1,4 +1,5 @@
 #use dots
+#use dyed
 attribute vec3 position;
 uniform float jaw, wide, pout, press, bite, tongue; attribute vec2 q; varying vec3 c; varying float a;
 void main() { vec3 p = position; float x = p.x + 2., line = -61. - 9. * (x / 45.) * (x / 45.), top = line + jaw * 5. + wide * 4., low = line - jaw * 45. - wide * 4. + bite * 7., side = 44. * (1. + wide * .36 - pout * .34), arch = sqrt(max(0., 1. - x * x / (side * side)));
@@ -8,7 +9,7 @@ void main() { vec3 p = position; float x = p.x + 2., line = -61. - 9. * (x / 45.
   // Teeth are of the same stone as his face, in the shade of the lip and going back into the dark at the corners.
   float light = q.x < .5 ? q.y * mix(.55, 1., smoothstep(0., 5., top - p.y)) * (1. - .45 * pout) : .12 + q.y * (.36 + .30 * tongue);
   vec4 m = modelViewMatrix * vec4(p, 1.); a *= (.10 + .90 * light) * smoothstep(.2, .6, normalize(normalMatrix * vec3(0., 0., 1.)).z);
-  c = mix(vec3(.46, .60, 1.), vec3(1.), light);
+  c = dyed(mix(vec3(.46, .60, 1.), vec3(1.), light), dye, .45 + .65 * light); a *= there(dye);
   gl_PointSize = dotSize(q.x < .5 ? 1.6 + .6 * light : 2., m); gl_Position = projectionMatrix * m; }
 // ---- fragment ----
 #use dots-fragment

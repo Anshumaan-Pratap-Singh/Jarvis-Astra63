@@ -98,6 +98,10 @@ struct Layout {
   std::vector<Source> sources; int corners = 0, many = 0; std::vector<int> versions; std::vector<std::vector<float>> rows; std::vector<const float*> at; std::vector<uint8_t> has;
   /** The light on each dot, and in which picture each block of them was last lit. */
   std::vector<float> lit[3]; std::vector<uint32_t> colour; std::vector<unsigned> when;
+  /** How many bytes each source had, and which place each dot had in them, when that isn't its own. */
+  std::vector<size_t> sizes; std::vector<int> order;
+  /** The colour that each of Brahma's dots was last given, because it takes long to work out what comes of it. */
+  std::vector<uint32_t> dyes;
   /** In which picture each piece of a hair was last seen, whether all of them are drawn in this one, and how everything stood in the one before. */
   std::vector<unsigned> seen; bool all = true; float stood[19] = {};
 };
@@ -161,13 +165,13 @@ struct Layer {
 
 /** Works out some dots, eight at a time, and keeps those that can be seen. */
 template <Dots shade(const Uniforms&, Given)> int cast(const Uniforms& U, Given in, const uint8_t* has, int from, int to, const Layer& layer, int wide, int high, Spot* out) {
-  const float shows = layer.made->gathers ? smoothstep(0.f, .3f, u1(gather))[0] : 1.f, least = std::fmax(layer.made->least, .004f), soft = 1.f / (1.f - 2.f * layer.made->edge); int n = 0; 
+  const float shows = (layer.made->gathers ? smoothstep(0.f, .3f, u1(gather))[0] : 1.f) * (1.f - U.u[U_clearer][0]), bright = 1.f + U.u[U_brighter][0], least = std::fmax(layer.made->least, .004f), soft = 1.f / (1.f - 2.f * layer.made->edge); int n = 0; 
   for (int i = from; i < to; i += LANES) {
     in.at = i; in.has = has ? has[i / LANES] : 0; const Dots d = shade(U, in); I shown = d.a >= least; if (i + LANES > to) shown &= __builtin_convertvector(COUNT, I) < to - i;
     if (!any(shown)) continue;
     const F w = pick(d.flat, (F)1.f, -d.m.z), once = 1.f / w, r = d.wide * .5f, x = (pick(d.flat, d.m.x, d.m.x * U.lens[0] * once) * .5f + .5f) * (float)wide, y = (.5f - pick(d.flat, d.m.y, d.m.y * U.lens[5] * once) * .5f) * (float)high;
     shown &= x + r > (F)0.f & x - r < (F)(float)wide & y + r > (F)0.f & y - r < (F)(float)high & w > (F)0.f; if (!any(shown)) continue;
-    const F z = pick(d.flat, (F)0.f, (d.m.z * U.lens[10] + U.lens[14]) * once), a = min(d.a, 1.f) * shows; const Bits colour = d.done ? d.packed : packed(d.c); const I small = r < 1.f; Bits cover = 0; F px = x, py = y;
+    const F z = pick(d.flat, (F)0.f, (d.m.z * U.lens[10] + U.lens[14]) * once), a = min(d.a, 1.f) * shows; const Bits colour = d.done ? bright == 1.f ? d.packed : packed(unpacked(d.packed) * bright) : packed(d.c * bright); const I small = r < 1.f; Bits cover = 0; F px = x, py = y;
     if (any(small)) {
       px = floor(x - .5f); py = floor(y - .5f); const F each = 1.f / r, x0 = (x - .5f - px) * each, x1 = each - x0, y0 = (y - .5f - py) * each, y1 = each - y0, full = a * 255.f;
       auto byte = [&](F dx, F dy) { return __builtin_convertvector(covers(dx * dx + dy * dy, soft) * full + .5f, Bits); };
@@ -189,7 +193,8 @@ class Face {
   void ask(int layout, int first, int count) {
     if ((int)layers.size() <= many) layers.emplace_back(); Layer& layer = layers[many++]; const Program& program = programs[now];
     layer.made = program.made; layer.uniforms = program.uniforms; layer.layout = layout; layer.first = first; layer.count = count; layer.tests = tests; layer.writes = writes;
-    const float* n = program.uniforms.normal; layer.uniforms.even = 1.f / std::fmax(std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]), 1e-20f);
+    const float* n = program.uniforms.normal; float long_[3]; for (int i = 0; i < 3; i++) long_[i] = std::sqrt(n[i * 3] * n[i * 3] + n[i * 3 + 1] * n[i * 3 + 1] + n[i * 3 + 2] * n[i * 3 + 2]);
+    const bool squashed = std::fabs(long_[1] - long_[0]) + std::fabs(long_[2] - long_[0]) > .002f * long_[0]; layer.uniforms.even = squashed ? 0.f : 1.f / std::fmax(long_[0], 1e-20f);
   }
 
   /** Draws everything that was asked for into [to], whose rows are [stride] colours apart. */
@@ -207,7 +212,7 @@ class Face {
 
  private:
   std::vector<Layer> layers; int many = 0; bool ready = false; unsigned round = 0;
-  std::vector<uint32_t> sky; float skyNow[11] = {}; int bands() const { return (high + BAND - 1) / BAND; }
+  std::vector<uint32_t> sky; float skyNow[17] = {}; int bands() const { return (high + BAND - 1) / BAND; }
 
   /** The first of the two steps: where everything is. */
   void work() {
@@ -240,18 +245,20 @@ class Face {
   }
 
   void read(Layout& layout, const Made* made) {
-    bool same = layout.versions.size() == layout.sources.size(); for (size_t i = 0; same && i < layout.sources.size(); i++) same = layout.versions[i] == buffers[layout.sources[i].buffer].version;
+    const size_t sources = layout.sources.size(); const bool first = layout.versions.size() != sources; bool same = !first, again = !first;
+    for (size_t i = 0; !first && i < sources; i++) { const Bytes& bytes = buffers[layout.sources[i].buffer]; const bool changed = layout.versions[i] != bytes.version; same &= !changed; again &= !changed || (bytes.data.size() == layout.sizes[i] && (i > 0 || layout.order.empty())); }
     if (same) return;
-    struct Row { const Bytes* bytes; const Source* source; Input in; int k, many; }; std::vector<Row> plan; layout.versions.clear(); layout.many = 0;
+    if (again) { repaint(layout, made); return; }
+    struct Row { const Bytes* bytes; const Source* source; Input in; int k, many; }; std::vector<Row> plan; layout.versions.clear(); layout.sizes.clear(); layout.order.clear(); layout.many = 0;
     for (const Source& source : layout.sources) {
-      const Bytes& bytes = buffers[source.buffer]; layout.versions.push_back(bytes.version); int many = (int)(bytes.data.size() / source.stride); if (source.each || layout.many == 0) layout.many = many;
+      const Bytes& bytes = buffers[source.buffer]; layout.versions.push_back(bytes.version); layout.sizes.push_back(bytes.data.size()); int many = (int)(bytes.data.size() / source.stride); if (source.each || layout.many == 0) layout.many = many;
       for (const Input& in : source.inputs) for (int k = 0; k < in.many; k++) plan.push_back({&bytes, &source, in, k, many});
     }
     auto& rows = layout.rows; rows.assign(plan.size(), {});
     team.share((int)plan.size(), [&](int r) { const Row& p = plan[r]; std::vector<float> row(p.many + LANES, 0.f); for (int i = 0; i < p.many; i++) row[i] = number(&p.bytes->data[(size_t)i * p.source->stride + p.in.offset], p.in, p.k); rows[r] = std::move(row); });
     const bool brahma = !strcmp(made->name, "brahma-dots"), plato = !strcmp(made->name, "plato-stone"); layout.has.clear();
     if (brahma || plato) {
-      const int many = layout.many = brahma ? settled_brahma(rows, layout.many, [this](int parts, const auto& work) { team.share(parts, work); }) : settled_plato(rows, layout.many), blocks = (many + BLOCK - 1) / BLOCK; std::vector<int> order(many), key(many); layout.has.assign(many / LANES + 1, 0); std::vector<uint8_t> each(many);
+      std::vector<int> whose; const int many = layout.many = brahma ? settled_brahma(rows, layout.many, [this](int parts, const auto& work) { team.share(parts, work); }, whose) : settled_plato(rows, layout.many), blocks = (many + BLOCK - 1) / BLOCK; std::vector<int> order(many), key(many); layout.has.assign(many / LANES + 1, 0); std::vector<uint8_t> each(many);
       // Dots that have the same and face the same way are read together, because most of the work then falls away for all
       // eight. Only within blocks, so that those that come later still lie over the ones before them.
       const int kind = brahma ? (int)B_part : -1, way = brahma ? (int)B_nor : (int)P_nor;
@@ -264,9 +271,29 @@ class Face {
         for (int i = from; i < to; i++) layout.has[i / LANES] |= each[order[i]];
       });
       team.share((int)rows.size(), [&](int r) { std::vector<float> row(many + LANES, 0.f); for (int i = 0; i < many; i++) row[i] = rows[r][order[i]]; rows[r] = std::move(row); });
+      layout.order = order; if (brahma) for (int& i : layout.order) i = whose[i];
+      layout.dyes.assign(brahma ? layout.many : 0, 0);
       if (brahma) { for (auto& lit : layout.lit) lit.assign(many + LANES, 0.f); layout.colour.assign(many + LANES, 0); layout.when.assign(blocks, 0); }
     }
     layout.at.clear(); for (auto& row : rows) layout.at.push_back(row.data());
+  }
+
+  /** Reads only the sources that have changed, which are the colours that somebody takes on while he is on the screen. */
+  void repaint(Layout& layout, const Made* made) {
+    const bool brahma = !strcmp(made->name, "brahma-dots"); int r = 0;
+    for (size_t s = 0; s < layout.sources.size(); s++) {
+      const Source& source = layout.sources[s]; const Bytes& bytes = buffers[source.buffer]; const bool changed = layout.versions[s] != bytes.version; layout.versions[s] = bytes.version; const int* order = layout.order.empty() ? nullptr : layout.order.data();
+      if (brahma) {
+        if (changed) team.share((layout.many + BLOCK - 1) / BLOCK, [&](int block) {
+          for (int n = block * BLOCK; n < std::min(layout.many, (block + 1) * BLOCK); n++) {
+            const uint8_t* dye = &bytes.data[(size_t)order[n] * source.stride]; uint32_t now; memcpy(&now, dye, 4);
+            if (layout.dyes[n] != now) { layout.dyes[n] = now; brahma_dyed(layout.rows, n, dye); }
+          }
+        });
+        continue;
+      }
+      for (const Input& in : source.inputs) for (int k = 0; k < in.many; k++, r++) if (changed) { std::vector<float>& row = layout.rows[r]; const int many = (int)row.size() - LANES; for (int n = 0; n < many; n++) row[n] = number(&bytes.data[(size_t)(order ? order[n] : n) * source.stride + in.offset], in, k); }
+    }
   }
 
   /** Puts [things] in the order of the bands from [first] to [last] of each. One that reaches into two is in both. */
@@ -331,15 +358,15 @@ class Face {
   // ---- Backgrounds ----
 
   void backdrop(Layer& layer) {
-    const Uniforms& U = layer.uniforms; float want[11]; int n = 0; for (int d : {U_near, U_far, U_glow}) for (int k = 0; k < 3; k++) want[n++] = U.u[d][k]; want[n++] = U.u[U_room][0]; want[n++] = U.u[U_room][1];
+    const Uniforms& U = layer.uniforms; float want[17]; int n = 0; for (int d : {U_near, U_mid, U_late, U_far, U_glow}) for (int k = 0; k < 3; k++) want[n++] = U.u[d][k]; want[n++] = U.u[U_room][0]; want[n++] = U.u[U_room][1];
     const int line = (wide + LANES - 1) / LANES * LANES; bool same = sky.size() == (size_t)line * high; for (int i = 0; i < n; i++) same = same && std::fabs(want[i] - skyNow[i]) < .0006f;
     if (!same) { sky.resize((size_t)line * high); memcpy(skyNow, want, sizeof want); }
     layer.paint = [this, same, line, &U](Canvas& to) {
-      const vec3 near = u3(near), far_ = u3(far), glow = u3(glow); const float roomX = U.u[U_room][0], roomY = U.u[U_room][1], wx = roomX * .5f, wy = roomY, ww = wx * wx + wy * wy;
+      const vec3 near = u3(near), mid = u3(mid), late = u3(late), far_ = u3(far), glow = u3(glow); const float roomX = U.u[U_room][0], roomY = U.u[U_room][1], wx = roomX * .5f, wy = roomY, ww = wx * wx + wy * wy;
       for (int y = to.top; y < to.end; y++) {
         uint32_t* row = &sky[(size_t)y * line];
         if (!same) for (int x = 0; x < wide; x += LANES) {
-          F ax = (COUNT + (x + .5f)) / (float)wide, ay = (y + .5f) / high; F along = clamp(((ax - .25f) * roomX * wx + ay * roomY * wy) / ww, 0.f, 1.f); vec3 c = mix(near, far_, along);
+          F ax = (COUNT + (x + .5f)) / (float)wide, ay = (y + .5f) / high; F along = clamp(((ax - .25f) * roomX * wx + ay * roomY * wy) / ww, 0.f, 1.f) * 3.f; vec3 c = mix(mix(mix(near, mid, min(along, 1.f)), late, clamp(along - 1.f, 0.f, 1.f)), far_, max(along - 2.f, 0.f));
           F upper = length(vec2{(ax - .34f) / .9f, (ay - .22f) / .6f}), lower = length(vec2{(ax - .5f) / .4f, (ay - .97f) / .19f}); c = mix(c, near, 1.f - min(upper / .75f, 1.f)); c = mix(c, glow, .34f * (1.f - min(lower, 1.f)));
           // A little noise, because the eye sees steps in soft light.
           Bits seed = __builtin_convertvector(COUNT, Bits) + (uint32_t)(x + y * 7919); seed = (seed * 2654435761u) ^ (seed >> 13); seed = seed * 1597334677u; F noise = (__builtin_convertvector(seed >> 8, F) / 16777216.f - .5f) / 255.f;
@@ -362,12 +389,12 @@ class Face {
     if (x1 <= x0) return;
     // It is so soft that it is only worked out for every sixteenth point of a row. Nothing has been drawn before it that could hide it.
     layer.paint = [=, this, &U](Canvas& to) {
-      const F open = u1(open); const int APART = 16, many = (x1 - x0 + APART - 1) / APART + 1; const Bits colour = packed(rgb(.12f, .07f, .10f)); const float* m = U.view; thread_local std::vector<float> covers; if ((int)covers.size() < many + LANES) covers.resize(many + LANES);
+      const F open = u1(open); const int APART = 16, many = (x1 - x0 + APART - 1) / APART + 1; const Bits colour = packed(rgb(.12f, .07f, .10f)); const float *m = U.view, dark = .46f * (1.f - U.u[U_clearer][0]); thread_local std::vector<float> covers; if ((int)covers.size() < many + LANES) covers.resize(many + LANES);
       for (int y = std::max(y0, to.top); y < std::min(y1, to.end); y++) {
         uint32_t* row = &to.colours[to.at(y)]; float up = 1.f - (y + .5f) / high * 2.f, ry = up * ey;
         for (int i = 0; i < many; i += LANES) {
           F rx = (((COUNT + (float)i) * (float)APART + (x0 + .5f)) / (float)wide * 2.f - 1.f) * ex, k = b[2] * rx + b[5] * ry - b[8], px = (b[0] * rx + b[3] * ry - b[6]) / k, py = (b[1] * rx + b[4] * ry - b[7]) / k, z = m[2] * px + m[6] * py + m[14], r = length(vec2{px, py});
-          store(&covers[i], pick(z < (F)0.f, .46f * (1.f - smoothstep(.55f, open + 1.5f, r)) * smoothstep(0.f, open * .8f, r + .15f) * 256.f, (F)0.f));
+          store(&covers[i], pick(z < (F)0.f, dark * (1.f - smoothstep(.55f, open + 1.5f, r)) * smoothstep(0.f, open * .8f, r + .15f) * 256.f, (F)0.f));
         }
         for (int x = x0; x < x1; x += LANES) {
           const int i = (x - x0) / APART; const float from = covers[i], each = (covers[i + 1] - from) / APART; if (from <= 0.f && covers[i + 1] <= 0.f) continue;
@@ -389,7 +416,7 @@ class Face {
     int x0 = std::max(0, (int)(((mx - size) * U.lens[0] * .5f + .5f) * wide)), x1 = std::min(wide, (int)(((mx + size) * U.lens[0] * .5f + .5f) * wide) + 1), y0 = std::max(0, (int)((.5f - (my + size) * U.lens[5] * .5f) * high)), y1 = std::min(high, (int)((.5f - (my - size) * U.lens[5] * .5f) * high) + 1);
     if (x1 <= x0) return;
     layer.paint = [=, this, &U](Canvas& to) {
-      const float* n = U.normal; vec3 tint = u3(tint); F amount = u1(amount), level = u1(level), t = u1(t); vec4 w = u4(w);
+      const float* n = U.normal; vec3 tint = u3(tint), behind = u3(behind); F amount = u1(amount), level = u1(level), t = u1(t), bright = 1.f + u1(brighter), clear = u1(clearer); vec4 w = u4(w);
       auto pane = [](vec2 q, float cx, float cy, float sx, float sy) { return 1.f - smoothstep(-.03f, .035f, max(abs(q.x - cx) - sx, abs(q.y - cy) - sy)); };
       for (int y = std::max(y0, to.top); y < std::min(y1, to.end); y++) {
         uint32_t* row = &to.colours[to.at(y)]; float* deep = &to.far[to.at(y)]; float ry = (1.f - (y + .5f) / high * 2.f) / U.lens[5];
@@ -401,7 +428,7 @@ class Face {
           F f = pow(1.f - max(dot(N, e), 0.f), 2.6f); vec3 c = mix(rgb(.035f, .02f, .05f), rgb(.22f, .12f, .16f), f); vec2 at_ = N.xy();
           F window = pane(at_, -.33f, .38f, .155f, .17f); window *= 1.f - .85f * (1.f - smoothstep(.0f, .02f, abs(at_.x + .33f) - .006f)); window *= 1.f - .85f * (1.f - smoothstep(.0f, .02f, abs(at_.y - .38f) - .006f));
           c += rgb(1.f, .98f, .95f) * (window * .92f); c += rgb(1.f, .62f, .18f) * (smoothstep(.45f, .95f, -at_.y * .75f + at_.x * .35f) * .75f); c += rgb(1.f, 1.f, 1.f) * (pane(at_, .34f, -.36f, .05f, .035f) * .35f);
-          F far_ = length(vec2{p.x, p.z}), wave = far_ - fract(t * .7f) * 1.05f; c += tint * (amount * (.30f * exp(-far_ * far_ * 7.f) * (.6f + .6f * level) + w.z * .7f * exp(-wave * wave * 90.f)));
+          F far_ = length(vec2{p.x, p.z}), wave = far_ - fract(t * .7f) * 1.05f; c += tint * (amount * (.30f * exp(-far_ * far_ * 7.f) * (.6f + .6f * level) + w.z * .7f * exp(-wave * wave * 90.f))); c = mix(c * bright, behind, clear);
           F depth = (z * U.lens[10] + U.lens[14]) / -z, was = load(deep + x); in &= was >= depth; store(deep + x, pick(in, depth, was)); Bits under, colour = packed(c); memcpy(&under, row + x, 32); under = (colour & (Bits)in) | (under & ~(Bits)in); memcpy(row + x, &under, 32);
         }
       }
@@ -421,19 +448,19 @@ class Face {
   /** The first two numbers of a layout belong to the corners of one fibre, the other five to each fibre. Those that come last are nearest to the eye, so they are drawn first and hide the others. */
   void fibres(Layer& layer, int part) {
     const Uniforms& U = layer.uniforms; Layout& layout = layouts[layer.layout]; const int from = std::max(layer.count - (part + 1) * HAIRS, 0), to = layer.count - part * HAIRS; thread_local std::vector<Piece> found; if (found.empty()) found.resize((HAIRS + LANES) * STEPS); int n = 0;
-    const vec3 light = normalize(rgb(-.55f, .75f, .62f)), tint = u3(tint), warm = mix(rgb(1.f, .75f, .35f), tint, u1(amount)) * .55f; const F amount = u1(amount), fill = u1(fill), pixel = u1(pixel);
-    vec3 plain[STEPS + 1]; F tinted[STEPS + 1], shaded[STEPS + 1], shines[STEPS + 1];
-    for (int k = 0; k <= STEPS; k++) { const F s = k / 6.f; plain[k] = mix(mix(rgb(.17f, .055f, .02f), rgb(.80f, .40f, .045f), smoothstep(.0f, .42f, s)), rgb(1.f, .80f, .40f), smoothstep(.45f, 1.f, s)); tinted[k] = smoothstep(.22f, .85f, s) * amount * .66f; shaded[k] = mix(.34f, 1.f, smoothstep(0.f, .34f, s)); shines[k] = .50f * smoothstep(.12f, .5f, s); }
+    const vec3 light = normalize(rgb(-.55f, .75f, .62f)), tint = u3(tint), warm = mix(rgb(1.f, .75f, .35f), tint, u1(amount)) * .55f; const F amount = u1(amount), fill = u1(fill), pixel = u1(pixel), bright = 1.f + u1(brighter), clear = u1(clearer); const vec3 behind = u3(behind); const bool plain_ = !on(U, U_brighter) && !on(U, U_clearer);
+    vec3 plain[STEPS + 1]; F tinted[STEPS + 1], shaded[STEPS + 1], shines[STEPS + 1], darker[STEPS + 1];
+    for (int k = 0; k <= STEPS; k++) { const F s = k / 6.f; plain[k] = mix(mix(rgb(.17f, .055f, .02f), rgb(.80f, .40f, .045f), smoothstep(.0f, .42f, s)), rgb(1.f, .80f, .40f), smoothstep(.45f, 1.f, s)); tinted[k] = smoothstep(.22f, .85f, s) * amount * .66f; shaded[k] = mix(.34f, 1.f, smoothstep(0.f, .34f, s)); shines[k] = .50f * smoothstep(.12f, .5f, s); darker[k] = mix(.45f, 1.05f, smoothstep(.0f, .7f, s)); }
     for (int i = to - LANES; i > from - LANES; i -= LANES) {
       // The last eight may begin before the first fibre of this part.
-      const int at = std::max(i, 0), skip = std::max(from - at, 0), end = std::min(LANES, i + LANES - at); const Given in{layout.at.data(), at}; const vec4 h = {in(3), in(4), in(5), in(6)}; const Fibre fibre(U, in(2), h);
+      const int at = std::max(i, 0), skip = std::max(from - at, 0), end = std::min(LANES, i + LANES - at); const Given in{layout.at.data(), at}; const vec4 h = {in(3), in(4), in(5), in(6)}; const Fibre fibre(U, in(2), h); const Dye root = dye(in, 7), tip = dye(in, 11); const bool dyes = any(root.share + tip.share > (F)0.f);
       F X[STEPS + 1], Y[STEPS + 1], Z[STEPS + 1], W[STEPS + 1], glow; Bits C[STEPS + 1]; vec3 m = seen(U, fibre.at(0.f, glow));
       for (int k = 0; k <= STEPS; k++) {
         const float s = k / 6.f; F after; const vec3 next = seen(U, fibre.at(std::min(1.05f, (k + 1) / 6.f), after)), T = normalize(next - m + rgb(0.f, 0.f, .00001f)), V = normalize(m * -1.f), H = normalize(light + V); const F w = -m.z, once = 1.f / w, thick = max((.0105f + .007f * h.z) * (1.05f - s * .85f) * fill, pixel * w);
         const F tl = dot(T, light), th = dot(T, H), body = sqrt(1.f - tl * tl), s1 = max(1.f - th * th, 0.f), s2 = s1 * s1, s4 = s2 * s2, s16 = s4 * s4 * s4 * s4, shine = s16 * s4 * s2 * s1; // To the power of 23, and its root to that of 46.
         X[k] = (m.x * U.lens[0] * once * .5f + .5f) * (float)wide; Y[k] = (.5f - m.y * U.lens[5] * once * .5f) * (float)high; Z[k] = (m.z * U.lens[10] + U.lens[14]) * once; W[k] = thick * .5f * once * U.lens[5] * .5f * (float)high;
-        vec3 c = mix(plain[k], rgb(.10f, .47f, .47f), step(.93f, h.w) * .8f); c = mix(c, rgb(.88f, .28f, .17f), step(.93f, h.y) * .65f);
-        c *= .74f + .5f * h.z; c = mix(c, tint * (F)(.45f + .75f * s), tinted[k]); c *= (.36f + .78f * body) * shaded[k]; c += rgb(1.f, .93f, .78f) * (shine * shines[k]); c += warm * glow; C[k] = packed(c); m = next; glow = after;
+        vec3 c = mix(plain[k], rgb(.10f, .47f, .47f), step(.93f, h.w) * .8f); c = mix(c, rgb(.88f, .28f, .17f), step(.93f, h.y) * .65f); if (dyes) c = mix(c, mix(root.c, tip.c, (F)s) * darker[k], mix(root.share, tip.share, (F)s));
+        c *= .74f + .5f * h.z; c = mix(c, tint * (F)(.45f + .75f * s), tinted[k]); c *= (.36f + .78f * body) * shaded[k]; c += rgb(1.f, .93f, .78f) * (shine * shines[k]); c += warm * glow; if (!plain_) c = mix(c * bright, behind, clear); C[k] = packed(c); m = next; glow = after;
       }
       Straight all[STEPS]; for (int k = 0; k < STEPS; k++) all[k] = Straight(X[k], Y[k], Z[k], X[k + 1], Y[k + 1], Z[k + 1], (W[k] + W[k + 1]) * .5f);
       for (int j = end - 1; j >= skip; j--) for (int k = 0; k < STEPS; k++) {
@@ -446,10 +473,10 @@ class Face {
 
   void rods(Layer& layer) {
     // The ends of each are next to each other in the layout.
-    const Uniforms& U = layer.uniforms; const Layout& layout = layouts[layer.layout]; const uint32_t colour = packed(rodded(U))[0]; std::vector<Piece> found(layer.count + LANES); int n = 0;
+    const Uniforms& U = layer.uniforms; const Layout& layout = layouts[layer.layout]; const F bright = 1.f + u1(brighter); std::vector<Piece> found(layer.count + LANES); int n = 0;
     for (int i = 0; i < layer.count; i += LANES) {
-      Given in{layout.at.data(), i}; const vec3 m = seen(U, rod(U, in(0), in(1))); const F w = -m.z, x = (m.x * U.lens[0] / w * .5f + .5f) * (float)wide, y = (.5f - m.y * U.lens[5] / w * .5f) * (float)high, z = (m.z * U.lens[10] + U.lens[14]) / w;
-      auto next = [](F v) { return __builtin_shufflevector(v, v, 1, 0, 3, 2, 5, 4, 7, 6); }; const Straight all(x, y, z, next(x), next(y), next(z), .5f); for (int k = 0; k + 1 < LANES && i + k + 1 < layer.count; k += 2) n += all.piece(k, colour, colour, found[n]);
+      Given in{layout.at.data(), i}; const Bits colour = packed(rodded(U, dye(in, 2)) * bright); const vec3 m = seen(U, rod(U, in(0), in(1))); const F w = -m.z, x = (m.x * U.lens[0] / w * .5f + .5f) * (float)wide, y = (.5f - m.y * U.lens[5] / w * .5f) * (float)high, z = (m.z * U.lens[10] + U.lens[14]) / w;
+      auto next = [](F v) { return __builtin_shufflevector(v, v, 1, 0, 3, 2, 5, 4, 7, 6); }; const Straight all(x, y, z, next(x), next(y), next(z), .5f); for (int k = 0; k + 1 < LANES && i + k + 1 < layer.count; k += 2) n += all.piece(k, colour[k], colour[k], found[n]);
     }
     sorted(layer.pieces[0], found.data(), n, reaches);
   }
@@ -472,7 +499,7 @@ class Face {
   };
 
   void strokes(Canvas& to, const Layer& layer, const Sorted<Piece>& from, int band) {
-    const Piece *p = &from.all[from.starts[band]], *end = &from.all[from.starts[band + 1]]; if (!layer.writes) { for (; p < end; p++) stroke<false>(to, *p, 218); return; }
+    const Piece *p = &from.all[from.starts[band]], *end = &from.all[from.starts[band + 1]]; if (!layer.writes) { for (; p < end; p++) stroke<false>(to, *p, (uint32_t)(218.f * (1.f - layer.uniforms.u[U_clearer][0]))); return; }
     // Two bands may say of the same piece that it was seen, and then they say the same.
     unsigned* seen = layouts[layer.layout].seen.data(); for (; p < end; p++) if (stroke<true>(to, *p, 256)) __atomic_store_n(&seen[p->id], round, __ATOMIC_RELAXED);
   }
@@ -529,7 +556,7 @@ CALL(void, set)(JNIEnv* env, jclass, jlong self, jint place, jfloatArray values)
   env->GetFloatArrayRegion(values, 0, many < most ? many : most, to);
 }
 CALL(jint, buffer)(JNIEnv* env, jclass, jlong self, jobject bytes, jint from, jint many) { Bytes b; b.data = taken(env, bytes, from, many); SELF->buffers.push_back(std::move(b)); return (jint)SELF->buffers.size() - 1; }
-CALL(void, change)(JNIEnv* env, jclass, jlong self, jint buffer, jobject bytes, jint from, jint many) { Bytes& b = SELF->buffers[buffer]; b.data = taken(env, bytes, from, many); b.version++; }
+CALL(void, change)(JNIEnv* env, jclass, jlong self, jint buffer, jobject bytes, jint from, jint many) { Bytes& b = SELF->buffers[buffer]; const auto* at = (const uint8_t*)env->GetDirectBufferAddress(bytes); if (at && b.data.size() == (size_t)many) memcpy(b.data.data(), at + from, many); else b.data = taken(env, bytes, from, many); b.version++; }
 /** [plan] has for each source its buffer, stride, whether it is for each copy, how many inputs it has, and four numbers for each of them. */
 CALL(jint, layout)(JNIEnv* env, jclass, jlong self, jintArray plan, jint corners) {
   int many = env->GetArrayLength(plan); std::vector<jint> p(many); env->GetIntArrayRegion(plan, 0, many, p.data()); Layout layout; layout.corners = corners;

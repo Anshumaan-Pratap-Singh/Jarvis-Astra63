@@ -281,10 +281,10 @@ internal fun ChatScreen(
     val pose = if (now.mood == Mood.Speaking && who == Persona.Brahma && isHymn(subject.orEmpty(), now.words)) "chant" else now.mood.pose
 
     Box(Modifier.fillMaxSize()) {
-        Sky(who, Modifier.matchParentSize())
+        Sky(Modifier.matchParentSize())
         // A screen reader must not wander behind an open sheet.
         Box(if (over == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics {}) {
-            Face(stage, who, pose, now.mood, over != null || shown != null, Modifier.fillMaxSize())
+            Face(stage, pose, now.mood, over != null || shown != null, Modifier.fillMaxSize())
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 val top: @Composable (Modifier) -> Unit = { modifier ->
                     Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {

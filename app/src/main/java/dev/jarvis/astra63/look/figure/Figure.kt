@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.look.figure
 
+import dev.jarvis.astra63.core.looks.Look
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.pow
@@ -46,6 +47,9 @@ internal class Feel {
 
     /** Where he fades out, from -1 at the bottom of the screen to 1 at its top. */
     var floor = -1f
+
+    /** The colour behind him: red, green and blue. */
+    val behind = FloatArray(3)
 }
 
 /** Someone who can be on the stage. */
@@ -55,6 +59,12 @@ internal interface Figure {
 
     /** He gets smaller while he comes apart. */
     val shrinks: Boolean get() = false
+
+    /** What he has on. */
+    val outfit: Outfit
+
+    /** Works out what he looks like in [look] before something of the colour [ground]. Another thread may ask that while he is being drawn. */
+    fun coat(look: Look, ground: Int): Coat
 
     fun move(dt: Float, now: Float, feel: Feel, fresh: Boolean)
 

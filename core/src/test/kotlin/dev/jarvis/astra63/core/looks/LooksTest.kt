@@ -32,6 +32,10 @@ class LooksTest {
         check("dye your beard dark blue", "My beard is dark blue now.", "beard: #18387c")
         check("put on red lipstick", "My lips are red now.", "lips: #e0202c")
         check("change the background to green", "My background is green now.", "background: #2fae4e")
+        // What is behind him has no patterns, so he doesn't say that it had.
+        check("make your background red and blue", "My background is fading from red to blue now.", "background: fading #e0202c #2f6cf0")
+        check("make the background red and white stripes", "My background is fading from red to white now.", "background: fading #e0202c #ffffff")
+        check("give yourself a rainbow background", "My background is in rainbow colours now.", "background: fading #e8202c #ff8a1e #ffdc32 #2fae4e #2f6cf0 #4b2cc0 #a03ce0")
         check("Make your crown silver", "My crown is silver now.", "crown: #c8d0dc", "Brahma")
     }
 
@@ -155,5 +159,14 @@ class LooksTest {
         val names = GARMENTS.flatMap { it.names.toList() }
         assertEquals(names.groupBy { it }.filterValues { it.size > 1 }.keys, emptySet<String>())
         for (garment in GARMENTS) if (garment.name != "bald cap") assertEquals(garment.name, "wear: ${garment.name}", asked("wear ${garment.spoken}").second)
+    }
+
+    @Test fun hatsCoverTheHead() {
+        val closed = GARMENTS.filter { it.closed }.map { it.name }
+        assertTrue(closed.toString(), listOf("top hat", "wizard hat", "viking helmet", "wig").all { it in closed })
+        assertTrue(closed.toString(), listOf("crown", "halo", "headphones", "sunglasses", "scarf").none { it in closed })
+        val glasses = GARMENTS.first { it.name == "sunglasses" }.cover(2.8)
+        assertTrue("over the eyes", glasses.over(1.0, 0.0, 0.1) || glasses.over(1.0, 0.0, 0.2) || glasses.over(1.0, 0.0, 0.3))
+        assertFalse("not over the mouth", glasses.over(0.0, -3.0, 0.0))
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -44,6 +45,11 @@ internal class Field(val ground: Color, val line: Color, val quiet: Color, val m
 
 private val LocalField = staticCompositionLocalOf { Persona.Iris.field }
 private val LocalWho = staticCompositionLocalOf { Persona.Iris }
+private val LocalRoom = staticCompositionLocalOf { Persona.Iris.room }
+private val LocalHis = staticCompositionLocalOf { HisLook() }
+
+/** How a character looks where he differs from how he always did, as opposed to the [Look] of the app. */
+internal typealias HisLook = dev.jarvis.astra63.core.looks.Look
 
 /** The owner has turned animations off, so shapes keep still and things fade instead of moving. */
 internal val LocalStill = staticCompositionLocalOf { false }
@@ -51,6 +57,10 @@ internal val LocalStill = staticCompositionLocalOf { false }
 /** The colours, words and habits that every screen shares. */
 internal object Look {
     val who: Persona @Composable @ReadOnlyComposable get() = LocalWho.current
+
+    /** What the owner has asked of [who], which the characters themselves show, and [room], what is behind them. */
+    val his: HisLook @Composable @ReadOnlyComposable get() = LocalHis.current
+    val room: Room @Composable @ReadOnlyComposable get() = LocalRoom.current
     val ground: Color @Composable @ReadOnlyComposable get() = LocalField.current.ground
     val line: Color @Composable @ReadOnlyComposable get() = LocalField.current.line
     val quiet: Color @Composable @ReadOnlyComposable get() = LocalField.current.quiet
@@ -128,8 +138,12 @@ private fun Field.scheme(): ColorScheme {
 internal fun JarvisTheme(
     who: Persona = Persona.Iris,
     still: Boolean = !ValueAnimator.areAnimatorsEnabled(),
+    his: HisLook = HisLook(),
     content: @Composable () -> Unit,
-) = CompositionLocalProvider(LocalWho provides who) { OnField(who.field, still, content) }
+) {
+    val room = remember(who, his) { who.room(his) }
+    CompositionLocalProvider(LocalWho provides who, LocalHis provides his, LocalRoom provides room) { OnField(room.field, still, content) }
+}
 
 /** Turns the colours inside out for whatever lies on top. */
 @Composable

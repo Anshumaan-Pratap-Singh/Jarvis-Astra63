@@ -1,15 +1,18 @@
 package dev.jarvis.astra63.look.figure
 
 import dev.jarvis.astra63.WorksOn
+import dev.jarvis.astra63.core.looks.Look
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.things.Cloud
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 /** Everything that the app has asked for. The app writes it at any time, and the stage reads it for each frame. */
 internal class Wishes {
@@ -29,18 +32,24 @@ internal class Wishes {
     /** How much of him the owner wants to see, as a share of all his dots. */
     @Volatile var detail = 1f
 
+    /** What each character should look like, by name. */
+    @Volatile var looks = emptyMap<String, Look>()
+
     /** What his dots should be instead of him, if anything. */
     @Volatile var form: Cloud? = null
 
     /** In dp: the middle of his room from the top, how far he may reach, and where he fades out. */
     @Volatile var area: FloatArray? = null
 
-    /** Three colours of the background, each as red, green and blue from 0 to 1. */
-    @Volatile var sky = FloatArray(9)
+    /** The colours of the background as [SKY] names them, each as red, green and blue from 0 to 1. */
+    @Volatile var sky = FloatArray(SKY.size * 3)
 
     /** Where the upper left corner of the picture is that he turns into. */
     @Volatile var there = FloatArray(2)
 }
+
+/** What a background is made of: where the light falls on it, its other end, the light from below, and what lies between the ends. */
+internal val SKY = listOf("near", "far", "glow", "mid", "late")
 
 /** What the stage learns from the phone that it runs on. */
 internal interface House {
@@ -58,9 +67,14 @@ internal interface House {
  * The stage on which one of the characters lives. Everything here happens on one thread, which has the graphics chip for itself.
  *
  * He always has all of his dots, and they are always as sharp. On a phone that can't draw him in time he moves less often.
+ *
+ * @param later Does something on another thread, so that he can go on moving meanwhile.
  */
-internal class Theatre(private val gl: Gl, private val files: Files, private val wishes: Wishes, private val house: House) {
+internal class Theatre(private val gl: Gl, private val files: Files, private val wishes: Wishes, private val house: House, private val later: (() -> Unit) -> Unit = { it() }) {
     private val cast = HashMap<String, Figure>()
+
+    /** What each of them was last asked to look like. */
+    private val fittings = HashMap<Figure, Fitting>()
     private var on: Figure? = null
     private var who = ""
     private val feel = Feel()
@@ -132,7 +146,8 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     private fun busy(): Boolean {
         val goal = wishes.area
-        return finger || feel.acting.busy || swarm.flying || shape.flying || wishes.form !== formed || wishes.pose != "idle" || show < 0.98f || who != wishes.who || abs(push[0]) > 0.002f ||
+        val dresses = on?.let { it.outfit.busy || (fittings[it]?.look ?: Look()) != (wishes.looks[who] ?: Look()) || fittings[it]?.coat != null } == true
+        return finger || dresses || feel.acting.busy || swarm.flying || shape.flying || wishes.form !== formed || wishes.pose != "idle" || show < 0.98f || who != wishes.who || abs(push[0]) > 0.002f ||
             goal != null && abs(middle - goal[0]) + abs(reach - goal[1]) > 1
     }
 
@@ -145,7 +160,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     private fun backdrop(ease: Float) {
         val colours = wishes.sky
-        for ((n, name) in listOf("near", "far", "glow").withIndex()) {
+        for ((n, name) in SKY.withIndex()) {
             val to = light.of(name, 3)
             for (k in 0..2) to[k] += (colours[n * 3 + k] - to[k]) * ease
         }
@@ -174,6 +189,52 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         feel.turn.fill(0f)
         work.begin()
         steady = false
+    }
+
+    /** Gives [figure] the look that the app wants him to have, as soon as it is worked out. */
+    private fun dress(figure: Figure) {
+        val look = wishes.looks[who] ?: Look()
+        val sky = wishes.sky
+        val ground = (0..2).fold(0) { all, k -> all shl 8 or ((sky[k] * NEAR + sky[3 + k] * (1 - NEAR)) * 255).toInt().coerceIn(0, 255) }
+        val old = fittings[figure]
+        if (old == null && look.plain) return
+        val now = if (old != null && old.look == look && old.ground == ground) old else Fitting(look, ground).also { new ->
+            fittings[figure] = new
+            later { new.coat = figure.coat(look, ground) }
+        }
+        now.coat?.let {
+            figure.outfit.wear(it, atOnce = wishes.still || show < 0.7f)
+            now.coat = null
+        }
+    }
+
+    /** A look on its way to someone. */
+    private class Fitting(val look: Look, val ground: Int) {
+        @Volatile var coat: Coat? = null
+    }
+
+    /** Where he is, on himself, what the screen has so far to the right and up of his middle, both as shares of his reach. */
+    private fun onHim(right: Float, up: Float): Pair<Float, Float> {
+        val outfit = on?.outfit ?: return right to up
+        val a = cos(outfit.turned)
+        val b = sin(outfit.turned)
+        val high = up + outfit.down
+        return (a * right + b * high) / outfit.across to (a * high - b * right) / outfit.up
+    }
+
+    /** Places all over him as they are on the screen now. See [Figure.dots]. */
+    private fun dots(figure: Figure, many: Int): FloatArray {
+        val outfit = figure.outfit
+        val a = cos(outfit.turned)
+        val b = sin(outfit.turned)
+        return figure.dots(many).also {
+            for (i in it.indices step Shape.SPOT) {
+                val x = it[i] * outfit.across
+                val y = -it[i + 1] * outfit.up
+                it[i] = a * x - b * y
+                it[i + 1] = outfit.down - b * x - a * y
+            }
+        }
     }
 
     /** Draws him as he is at [ms]. */
@@ -222,7 +283,11 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         val unit = 2 * Eye.FAR * Eye.HALF / high
         if (figure != null) {
             val size = reach * unit / figure.size * (0.3f + 0.7f * show) * (if (figure.shrinks) feel.whole.coerceAtLeast(0.001f) else 1f)
-            at.set(0f, (high / 2 - middle) * unit, 0f, wide = size)
+            dress(figure)
+            val outfit = figure.outfit
+            outfit.move(dt, still)
+            at.set(0f, (high / 2 - middle - outfit.down * reach) * unit, 0f, turnZ = outfit.turned, wide = size * outfit.across, tall = size * outfit.up, deep = size * outfit.deep)
+            for (k in 0..2) feel.behind[k] = light.of("near", 3)[k] * NEAR + light.of("far", 3)[k] * (1 - NEAR)
             figure.move(dt, now, feel, fresh)
             fresh = false
             if (feel.whole > 0.01f) figure.draw(eye, at, unit / Eye.FAR, pixelsWide / wide)
@@ -252,7 +317,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     /** Comes apart into the dots of a picture, as [dev.jarvis.astra63.visual.Scene.dots] gives them. */
     fun become(packed: ByteArray) {
         val figure = on ?: return
-        if (!wishes.still && show > 0.5f) swarm.leave(figure.dots(DOTS), packed)
+        if (!wishes.still && show > 0.5f) swarm.leave(dots(figure, DOTS), packed)
     }
 
     fun perform(moves: List<Move>) = feel.acting.ask(moves)
@@ -262,7 +327,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     /** His dots become [cloud], and stay it until they are told to be him again with null. */
     fun form(cloud: Cloud?) {
         val figure = on
-        if (cloud == null || cloud.size == 0 || figure == null) shape.comeBack(wishes.still) else shape.become(cloud, figure.dots(FORMED), wishes.still)
+        if (cloud == null || cloud.size == 0 || figure == null) shape.comeBack(wishes.still) else shape.become(cloud, dots(figure, FORMED), wishes.still)
     }
 
     // ---- Fingers, in dp ----
@@ -291,8 +356,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         fingerX = x
         fingerY = y
         val size = on?.size ?: return
-        val right = (x - wide / 2) / reach
-        val up = (middle - y) / reach
+        val (right, up) = onHim((x - wide / 2) / reach, (middle - y) / reach)
         feel.poke[0] = right * size
         feel.poke[1] = up * size
         feel.gaze[0] = right.coerceIn(-1f, 1f)
@@ -307,6 +371,9 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         const val QUIET_MS = 45_000
         const val STILL_MS = 180_000
         const val DOTS = 4_500
+
+        /** So much of what is behind him has the first colour of the background. */
+        const val NEAR = 0.7f
 
         /** From so many places on him the dots come that form something. */
         const val FORMED = 24_000

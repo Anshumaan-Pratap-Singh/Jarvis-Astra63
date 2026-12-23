@@ -1,4 +1,5 @@
 #use dots
+#use dyed
 uniform float jaw, pout, smile, brow, frown, lid, wink, wide, press, bite, fill; const vec2 LEFT = vec2(-72., 86.), RIGHT = vec2(76., 90.);
 // Moves a dot of the stone with the face. seen: 0 where a lid covers the eye.
 vec3 face(vec3 p, out float seen) {
@@ -19,9 +20,11 @@ vec3 face(vec3 p, out float seen) {
     else if (q.y <= 12. * arch && q.y > edge && q.y > -13. * arch) seen = 0.; }
   return p;
 }
+// How far a larger or smaller nose and ears move what is there, and last how much wider its dots are.
+vec4 grown(vec3 p) { vec3 n = p - vec3(0., 24., 206.), e = p - vec3(sign(p.x) * 176., 44., -8.); float a = nosed * exp(-n.x * n.x / 1500. - n.y * n.y / 2300.) * smoothstep(-4., 20., n.z), b = eared * exp(-dot(e, e) / 5200.); return vec4(n * a + e * b, 1. + .8 * (a + b)); }
 attribute vec3 position, nor, id; attribute float tone; varying vec3 c; varying float a;
 void main() {
-  float seen; vec3 p = face(position / 50., seen), rest = p; float mouth = length(p - vec3(-2., -70., 240.)), out_ = 0., glow = 0.;
+  float seen; vec4 more = grown(position / 50.); vec3 p = face(position / 50., seen) + more.xyz; float mouth = length(p - vec3(-2., -70., 240.)), out_ = 0., glow = 0.;
   // Listening: rings of sound close in on him. Speaking: they leave his mouth.
   float in_ = pow(.5 + .5 * sin(length(p.xy) * .040 + t * 6.5), 5.) * w.x * level, away = pow(.5 + .5 * sin(mouth * .050 - t * 10.), 4.) * exp(-mouth * .0062) * w.w * level;
   out_ += in_ * 13. + away * 7. * smoothstep(40., 110., mouth); glow += in_ * .8 + away * .5;
@@ -38,8 +41,10 @@ void main() {
   float see = dot(N, V), light = .74 + .42 * max(dot(N, normalize(vec3(-.5, .55, .67))), 0.), rim = pow(1. - max(see, 0.), 3.);
   a = mix(smoothstep(.0, .24, see), .9, max(go, 1. - smoothstep(.6, 1., gather))) * mix(1., seen, 1. - go) * mix(1., .62, w.z * (1. - hit));
   c = mix(vec3(.55, .70, 1.), vec3(1.), smoothstep(.25, .85, tone * light)) * (.55 + .55 * tone * light);
-  c = mix(c, tint, clamp(glow * .75 + rim * .45 * amount, 0., .92)); a *= min(1., .45 + .7 * tone * light + glow);
-  gl_PointSize = dotSize((1.55 + 1.15 * tone) * fill * (1. + .5 * min(glow, 1.)), m); gl_Position = a < .015 ? NOWHERE : projectionMatrix * m;
+  c = dyed(c, dye, .30 + .80 * tone * light); c = mix(c, tint, clamp(glow * .75 + rim * .45 * amount, 0., .92));
+  // Before something light he is drawn as in ink: the darker a place, the more of it there is. The stone has fewer dots there, so they are larger.
+  a *= min(1., mix(mix(.45 + .7 * tone * light, 1., .6 * other(dye)), clamp(1.55 - 1.05 * tone * light, .42, 1.), dense) + glow) * there(dye);
+  gl_PointSize = dotSize(mix(1.55 + 1.15 * tone, 2.5 / max(tone, .28), dense) * more.w * fill * (1. + .5 * min(glow, 1.)), m); gl_Position = a < .015 ? NOWHERE : projectionMatrix * m;
 }
 // ---- fragment ----
 #use dots-fragment

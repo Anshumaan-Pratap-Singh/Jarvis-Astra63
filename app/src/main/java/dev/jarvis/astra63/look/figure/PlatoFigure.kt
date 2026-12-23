@@ -1,5 +1,9 @@
 package dev.jarvis.astra63.look.figure
 
+import dev.jarvis.astra63.core.looks.Dye
+import dev.jarvis.astra63.core.looks.Look
+import dev.jarvis.astra63.core.looks.Part
+import dev.jarvis.astra63.core.looks.Spot as WornOn
 import dev.jarvis.astra63.look.figure.Input.Kind
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -18,11 +22,11 @@ import kotlin.random.Random
 internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figure {
     override val size = 4.15f
     private val dials = Dials()
-    private val stone = Shader(gl, files, "plato-stone", "position", "nor", "tone", "id")
-    private val inner = Shader(gl, files, "plato-inner", "position", "q")
-    private val eyes = Shader(gl, files, "plato-eyes", "position", "e")
-    private val air = Shader(gl, files, "plato-air", "id")
-    private val solid = Shader(gl, files, "plato-solids", "position")
+    private val stone = Shader(gl, files, "plato-stone", "position", "nor", "tone", "id", "dye")
+    private val inner = Shader(gl, files, "plato-inner", "position", "q", "dye")
+    private val eyes = Shader(gl, files, "plato-eyes", "position", "e", "dye")
+    private val air = Shader(gl, files, "plato-air", "id", "dye")
+    private val solid = Shader(gl, files, "plato-solids", "position", "dye")
     private val stoneDots: Int
     private val stoneMany: Int
     private var stones = 0
@@ -31,6 +35,8 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
     private val airDots: Int
     private val solidDots: Int
     private val solidEnds: IntArray
+    private val stonePaint: Paint
+    override val outfit: Outfit
 
     private val head = Place()
     private val whole = Place()
@@ -40,6 +46,8 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
     private val blink = Blink(2.4f, 1.9f, 3.4f, 5.4f)
     private var ring = 0f
     private var made = 0f
+    private var time = 0f
+    private var detail = 1f
 
     private val jaw = Limb(42f)
     private val wide = Limb(42f)
@@ -60,6 +68,7 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
     init {
         val bytes = files("plato.dots")
         stoneMany = bytes.remaining() / STRIDE
+        stonePaint = Paint(gl, stoneMany)
         stoneDots = gl.layout(
             listOf(
                 Source(
@@ -68,16 +77,63 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
                         Input("position", 3, Kind.Short, 0), Input("nor", 3, Kind.Byte, 8, true),
                         Input("tone", 1, Kind.UByte, 11, true), Input("id", 3, Kind.UShort, 12, true),
                     ),
-                )
+                ),
+                stonePaint.source(),
             )
         )
-        innerDots = gl.layout(listOf(gl.floatSource(mouth(), "position" to 3, "q" to 2)))
-        eyeDots = gl.layout(listOf(gl.floatSource(lights(), "position" to 3, "e" to 2)))
+        val innerPaint = Paint(gl, INNER)
+        innerDots = gl.layout(listOf(gl.floatSource(mouth(), "position" to 3, "q" to 2), innerPaint.source()))
+        val eyePaint = Paint(gl, EYES)
+        eyeDots = gl.layout(listOf(gl.floatSource(lights(), "position" to 3, "e" to 2), eyePaint.source()))
         val steps = doubleArrayOf(STEP_A, STEP_B, STEP_C)
-        airDots = gl.layout(listOf(gl.floatSource(FloatArray(DUST * 3) { scattered(it, steps[it % 3]) }, "id" to 3)))
+        val airPaint = Paint(gl, DUST)
+        airDots = gl.layout(listOf(gl.floatSource(FloatArray(DUST * 3) { scattered(it, steps[it % 3]) }, "id" to 3), airPaint.source()))
         val lines = SOLIDS.map(::edges)
         solidEnds = lines.runningFold(0) { sum, one -> sum + one.size / 3 }.toIntArray()
-        solidDots = gl.layout(listOf(gl.floatSource(lines.reduce { a, b -> a + b }, "position" to 3)))
+        val solidPaint = Paint(gl, solidEnds.last())
+        solidDots = gl.layout(listOf(gl.floatSource(lines.reduce { a, b -> a + b }, "position" to 3), solidPaint.source()))
+        outfit = Outfit(gl, files, BODY, listOf(stonePaint, innerPaint, eyePaint, airPaint, solidPaint))
+    }
+
+    override fun coat(look: Look, ground: Int): Coat {
+        // Stone as white as his can't be seen before something as light.
+        val seen = if (Part.All in look.dyes || contrast(light(STONE), light(ground)) > LEAST) look else look.copy(dyes = mapOf(Part.All to Dye(SHADE)) + look.dyes)
+        val bytes = files("plato.dots").order(ByteOrder.LITTLE_ENDIAN)
+        val under = Under(look.wears, BODY)
+        val stone = Colours.of(seen, stoneMany, ground) { i, dab ->
+            val (x, y, z) = List(3) { bytes.getShort(i * STRIDE + it * 2) / 50f }
+            dab.x = x / FAR
+            dab.y = y / FAR
+            dab.part = partOf(x, y, z)
+            dab.there = !under.hides(x, y, z)
+        }
+        val mouth = mouth()
+        val lights = lights()
+        val others = listOf(
+            Colours.of(seen, INNER, ground, like = stone) { i, dab ->
+                dab.x = mouth[i * 5] / FAR
+                dab.y = -72 / FAR
+                dab.part = if (mouth[i * 5 + 3] == 0f) Part.Teeth else null
+            },
+            Colours.of(seen, EYES, ground, like = stone) { i, dab ->
+                dab.x = lights[i * 5] / FAR
+                dab.y = lights[i * 5 + 1] / FAR
+                dab.part = Part.Eyes
+            },
+            // It falls from the lower end of his beard.
+            Colours.of(seen, DUST, ground, like = stone) { _, dab ->
+                dab.x = 0f
+                dab.y = -0.8f
+            },
+            Colours.of(seen, solidEnds.last(), ground) { i, dab ->
+                val which = solidEnds.indexOfLast { it <= i }
+                dab.x = which / 2f - 1
+                dab.y = dab.x
+                dab.part = Part.Halo
+                dab.there = Part.Halo !in look.without
+            },
+        )
+        return Coat(look, ground, listOf(stone) + others, look.wears.map { sewn(it, BODY) }) { it / FAR }
     }
 
     /** A row of teeth and a tongue. They show only between the lips, so the shader cuts them to the gap. */
@@ -118,8 +174,8 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
     }
 
     /** His gaze: a ring of light in each eye, just before the stone. */
-    private fun lights() = FloatArray(240 * 5).also { out ->
-        for (n in 0 until 240) {
+    private fun lights() = FloatArray(EYES * 5).also { out ->
+        for (n in 0 until EYES) {
             val left = n < 120
             val i = n % 120
             val a = (i * 2.399963 % 6.283185).toFloat()
@@ -135,8 +191,11 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
     override fun move(dt: Float, now: Float, feel: Feel, fresh: Boolean) {
         if (fresh) made = 0f
         made = min(1f, made + dt * 0.55f)
+        time = now
+        detail = feel.detail
         stones = (stoneMany * feel.detail).toInt()
-        dials.set("fill", wider(feel.detail))
+        outfit.tell(dials)
+        dials.set("fill", wider(feel.detail) * outfit.fill)
         dials.set("gather", made * feel.whole)
         dials.set("t", now)
         dials.set("level", feel.level)
@@ -200,15 +259,19 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
         dials.set("ratio", ratio)
         whole.set(at, head)
         gl.blend(true)
-        // Every dot is a little transparent at its edge, and nothing here hides anything else.
+        // Every dot is a little transparent at its edge, and nothing here hides anything else, unless he wears something.
         gl.depth(test = false, write = false)
         orbit(eye, behind = true)
+        if (outfit.dressed) gl.depth(test = true, write = true)
         stone.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, stoneDots, 0, stones)
+        gl.depth(test = false, write = false)
         inner.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, innerDots, 0, INNER)
         eyes.use(dials, eye, whole)
-        gl.draw(Gl.Shape.Points, eyeDots, 0, 240)
+        gl.draw(Gl.Shape.Points, eyeDots, 0, EYES)
+        outfit.draw(eye, whole, dials.of("gather", 1)[0], time, detail, dials.of("jaw", 1)[0] * 45, -66f, pixel, ratio)
+        gl.depth(test = false, write = false)
         air.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, airDots, 0, DUST)
         orbit(eye, behind = false)
@@ -225,11 +288,12 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
         val bytes = files("plato.dots").order(ByteOrder.LITTLE_ENDIAN)
         return front(many, stoneMany, whole = head, size) { i, spot ->
             for (k in 0..2) spot.at[k] = bytes.getShort(i * STRIDE + k * 2) / 50f
-            for (k in 0..2) spot.way[k] = bytes.get(i * STRIDE + 8 + k) / 127f
+            for (k in 0..2) spot.way[k] = if (stonePaint.gone(i)) 0f else bytes.get(i * STRIDE + 8 + k) / 127f
             val b = 0.55f + 0.5f * ((bytes.get(i * STRIDE + 11).toInt() and 255) / 255f)
             spot.colour[0] = b * 0.8f
             spot.colour[1] = b * 0.88f
             spot.colour[2] = b
+            stonePaint.over(i, spot.colour, b)
         }
     }
 
@@ -242,7 +306,45 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
         val INNER = 2 * TEETH.sum() + TONGUE
         const val TRIES = 12
         const val DUST = 1500
+        const val EYES = 240
         const val GOLD = 1.618034f
+
+        /** So far from his middle his head ends. */
+        const val FAR = 415f
+
+        /** What his stone looks like, and what it becomes when it is as light behind him. */
+        const val STONE = 0xDCE6FF
+        const val SHADE = 0x3C4866
+
+        val BODY = Body(
+            mapOf(
+                WornOn.Head to Fit(3f, 226f, -66f, 246f, 246f, 244f), WornOn.Eyes to Fit(2f, 88f, 200f, 74f), WornOn.Nose to Fit(0f, 14f, 256f, 34f),
+                WornOn.Mouth to Fit(-2f, -66f, 232f, 46f), WornOn.Ears to Fit(0f, 30f, 0f, 224f), WornOn.Neck to Fit(0f, -322f, 212f, 104f),
+            ),
+            ears = 2.95, reach = 400f, skull = Fit(0f, 20f, 0f, 160f, 300f, 180f),
+        )
+
+        /** Lines on the stone: how high they are at so many places from its middle outwards. */
+        val HAIR = Line(0f to 212f, 60f to 208f, 110f to 196f, 140f to 172f, 160f to 120f)
+        val TEMPLE = Line(-60f to 168f, 0f to 166f, 120f to 160f, 200f to 150f)
+        val BEARD = Line(0f to -92f, 46f to -90f, 60f to -86f, 88f to -74f, 104f to -52f, 118f to -20f, 140f to 18f, 165f to 40f)
+        val LIP_TOP = Line(0f to -26f, 14f to -24f, 30f to -22f, 56f to -28f, 80f to -42f, 98f to -60f)
+        val LIP_END = Line(0f to -52f, 30f to -54f, 50f to -62f, 70f to -80f, 98f to -92f)
+        val BROWS = Line(14f to 112f, 40f to 121f, 80f to 126f, 120f to 116f, 150f to 100f)
+
+        /** What was carved at a place. The stone itself has one colour, so only where it is tells that. */
+        fun partOf(x: Float, y: Float, z: Float): Part {
+            val out = abs(x + 2)
+            val lips = -61 - 9 * (out / 45) * (out / 45)
+            return when {
+                y < BEARD.at(out) && !(z > 60 && out < 44 && y > lips - 24 * (1 - (out / 44) * (out / 44))) || z < 40 && y < -60 -> Part.Beard
+                y > HAIR.at(out) || out > TEMPLE.at(y) || z < 40 -> Part.Hair
+                out < 44 && y < lips + 11 * (1 - (out / 50) * (out / 50)) -> Part.Lips
+                out < 98 && y < LIP_TOP.at(out) && y > LIP_END.at(out) -> Part.Moustache
+                out in 14f..148f && abs(y - BROWS.at(out)) < 10 -> Part.Brows
+                else -> Part.Skin
+            }
+        }
 
         /** The corners of the five solids that carry his name. */
         val SOLIDS: List<List<FloatArray>> = run {
@@ -265,6 +367,17 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
                 (0..15).flatMap { j -> (0..2).map { k -> (a[k] + (b[k] - a[k]) * j / 15f) / size } }
             }.toFloatArray()
         }
+    }
+}
+
+/** A line through [corners], which are sorted. It goes on level at both ends. */
+internal class Line(private vararg val corners: Pair<Float, Float>) {
+    fun at(x: Float): Float {
+        val i = corners.indexOfFirst { it.first >= x }
+        if (i <= 0) return corners[if (i < 0) corners.lastIndex else 0].second
+        val (a, from) = corners[i - 1]
+        val (b, to) = corners[i]
+        return from + (to - from) * (x - a) / (b - a)
     }
 }
 

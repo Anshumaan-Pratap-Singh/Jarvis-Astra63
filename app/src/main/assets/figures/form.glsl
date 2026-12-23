@@ -1,10 +1,11 @@
 #use dots
 // His dots as something else that stands in the room, or as something that he wears. Each of them knows where it was on him, and swirls from there to its new place and back.
-uniform float be, fill; uniform vec4 pose; attribute vec3 at, from, way, col, was; attribute float id; varying vec3 c; varying float a;
+// Below a certain height, which is the second number of [sinks], it goes down with his jaw by the first.
+uniform float be, fill; uniform vec2 sinks; uniform vec4 pose; attribute vec3 at, from, way, col, was; attribute float id; varying vec3 c; varying float a;
 vec3 posed(vec3 p) { p = vec3(pose.x * p.x + pose.y * p.z, p.y, pose.x * p.z - pose.y * p.x); return vec3(p.x, pose.z * p.y - pose.w * p.z, pose.w * p.y + pose.z * p.z); }
 void main() {
   float k = clamp(be * 1.6 - id * .6, 0., 1.), other = fract(id * 57.31); k = k * k * (3. - 2. * k);
-  vec3 N = posed(way), p = posed(at * 2.);
+  vec3 N = posed(way), p = at * 2.; p.y -= sinks.x * smoothstep(sinks.y + .02, sinks.y - .02, p.y); p = posed(p);
   // His voice runs over it in waves, and so does the owner's.
   float away = pow(.5 + .5 * sin(length(p - vec3(0., 0., .8)) * 11. - t * 10.), 4.) * w.w * level, in_ = pow(.5 + .5 * sin(length(p.xy) * 9. + t * 6.5), 5.) * w.x * level, hit = exp(-pow((p.y - beam) / .05, 2.));
   p += N * (away * .040 + in_ * .055 + hit * .05 + sin(t * 1.4 + id * 40.) * .002); float glow = away * .35 + in_ * .45 + hit * .5;

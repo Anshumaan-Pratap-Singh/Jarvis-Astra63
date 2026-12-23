@@ -1,5 +1,9 @@
 package dev.jarvis.astra63.look.figure
 
+import dev.jarvis.astra63.core.looks.Look
+import dev.jarvis.astra63.core.looks.Part
+import dev.jarvis.astra63.core.looks.Pattern
+import dev.jarvis.astra63.core.looks.Spot as WornOn
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -13,10 +17,10 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
     override val size = 1.72f
     override val shrinks = true
     private val dials = Dials()
-    private val fibre = Shader(gl, files, "iris-fibres", "position", "a", "h")
+    private val fibre = Shader(gl, files, "iris-fibres", "position", "a", "h", "dye", "dye2")
     private val glass = Shader(gl, files, "iris-lens", "position")
-    private val rod = Shader(gl, files, "iris-rods", "end", "a")
-    private val bead = Shader(gl, files, "iris-beads", "end", "a")
+    private val rod = Shader(gl, files, "iris-rods", "end", "a", "dye")
+    private val bead = Shader(gl, files, "iris-beads", "end", "a", "dye")
     private val dark = Shader(gl, files, "iris-shadow", "position")
     private val fibres: Int
     private val roots: Int
@@ -26,6 +30,8 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
     private val pins: Int
     private val beads: Int
     private val shadow: Int
+    private val fibrePaint = Paint(gl, FIBRES, each = 2)
+    override val outfit: Outfit
 
     private val body = Place()
     private val all = Place()
@@ -39,6 +45,9 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
     private var lid = 1f
     private var next = 3f
     private var glance = 0f
+    private var time = 0f
+    private var there = 1f
+    private var detail = 1f
     private val look = FloatArray(2)
     private val goal = FloatArray(2)
 
@@ -47,7 +56,7 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
         val order = IntArray(STEPS * 6) { it / 6 * 2 + intArrayOf(0, 1, 2, 1, 3, 2)[it % 6] }
         val each = gl.floatSource(seeds(FIBRES), "a" to 1, "h" to 4, each = true)
         roots = each.buffer
-        fibres = gl.layout(listOf(gl.floatSource(strip, "position" to 2), each), gl.buffer(shorts(order), corners = true))
+        fibres = gl.layout(listOf(gl.floatSource(strip, "position" to 2), each, fibrePaint.source(copies = true)), gl.buffer(shorts(order), corners = true))
 
         // The part of a ball that shows from the front.
         val points = FloatArray((ROUND + 1) * (DEEP + 1) * 3)
@@ -66,15 +75,34 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
         lens = gl.layout(listOf(gl.floatSource(points, "position" to 3)), gl.buffer(shorts(faces), corners = true))
         lensCorners = faces.size
 
-        pins = gl.layout(listOf(gl.floatSource(FloatArray(PINS * 4) { if (it % 2 == 0) (it / 2 % 2).toFloat() else it / 4 * 6.28318f / PINS }, "end" to 1, "a" to 1)))
-        beads = gl.layout(listOf(gl.floatSource(FloatArray(PINS * 2) { if (it % 2 == 0) 1f else it / 2 * 6.28318f / PINS }, "end" to 1, "a" to 1)))
+        val pinPaint = Paint(gl, PINS * 2)
+        pins = gl.layout(listOf(gl.floatSource(FloatArray(PINS * 4) { if (it % 2 == 0) (it / 2 % 2).toFloat() else it / 4 * 6.28318f / PINS }, "end" to 1, "a" to 1), pinPaint.source()))
+        val beadPaint = Paint(gl, PINS)
+        beads = gl.layout(listOf(gl.floatSource(FloatArray(PINS * 2) { if (it % 2 == 0) 1f else it / 2 * 6.28318f / PINS }, "end" to 1, "a" to 1), beadPaint.source()))
+        outfit = Outfit(gl, files, BODY, listOf(fibrePaint, pinPaint, beadPaint))
         shadow = gl.layout(listOf(gl.floatSource(floatArrayOf(-3f, -3f, 3f, -3f, -3f, 3f, 3f, 3f), "position" to 2)))
+    }
+
+    /** Which way from the middle fibre [i] grows. */
+    private fun turn(i: Int) = (i * 2.399963 % 6.283185).toFloat()
+
+    override fun coat(look: Look, ground: Int): Coat {
+        fun Dab.set(turn: Float, far: Float) {
+            x = cos(turn) * far
+            y = sin(turn) * far
+        }
+        // Each fibre has one colour at its root and one at its tip. With rings the whole of it has that of its tip, because
+        // the steep ones end nearer to the middle and lie over the flat ones there.
+        val rings = look.dyes[Part.All]?.pattern == Pattern.Rings
+        val fibres = Colours.of(look, FIBRES, ground, each = 2) { i, dab -> dab.set(turn(i / 2), if (i % 2 == 0 && !rings) 0.28f else 0.86f - 0.40f * (i / 2f / FIBRES)) }
+        val pins = List(2) { which -> Colours.of(look, PINS * (2 - which), ground, like = fibres) { i, dab -> dab.set((if (which == 0) i / 2 else i) * 6.28318f / PINS, 0.92f) } }
+        return Coat(look, ground, listOf(fibres) + pins, look.wears.map { sewn(it, BODY) }) { it / size }
     }
 
     /** Where [many] fibres grow, from the flattest to the steepest, and what makes each of them a little different. There is always room for all. */
     private fun seeds(many: Int) = FloatArray(FIBRES * 5).also {
         for (i in 0 until many) {
-            it[i * 5] = (i * 2.399963 % 6.283185).toFloat()
+            it[i * 5] = turn(i)
             it[i * 5 + 1] = (i + 0.5f) / many
             for ((k, step) in doubleArrayOf(STEP_A, STEP_B, STEP_C).withIndex()) it[i * 5 + 2 + k] = scattered(i, step, 0.137)
         }
@@ -87,7 +115,10 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
             many = wanted
             gl.change(roots, floats(seeds(many)))
         }
-        dials.set("fill", wider(feel.detail))
+        outfit.tell(dials)
+        feel.behind.copyInto(dials.of("behind", 3))
+        time = now
+        dials.set("fill", wider(feel.detail) * outfit.fill)
         dials.set("t", now)
         dials.set("level", feel.level)
         dials.set("w", feel.hear, feel.think, feel.search, feel.speak)
@@ -131,6 +162,8 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
         dials.set("poke", feel.poke[0], feel.poke[1], feel.poke[2])
         tints.mix(feel.does, dials.of("tint", 3))
         dials.set("amount", 1 - feel.idle)
+        there = feel.whole
+        detail = feel.detail
     }
 
     override fun draw(eye: Eye, at: Place, pixel: Float, ratio: Float) {
@@ -151,6 +184,7 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
         gl.corners(lens, lensCorners)
         fibre.use(dials, eye, whole)
         gl.corners(fibres, STEPS * 6, many)
+        outfit.draw(eye, whole, there, time, detail, 0f, 0f, pixel, ratio)
 
         gl.blend(true)
         gl.depth(test = true, write = false)
@@ -161,6 +195,7 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
     }
 
     override fun dots(many: Int) = FloatArray(many * Shape.SPOT).also { out ->
+        val spot = FloatArray(3)
         for (i in 0 until many) {
             val a = (i * 2.399963 % 6.283185).toFloat()
             val s = sqrt(scattered(i, STEP_A, 0.137))
@@ -173,10 +208,23 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
             out[to + 3] = 0.55f + 0.45f * s
             out[to + 4] = 0.2f + 0.5f * s + 0.1f * k
             out[to + 5] = 0.04f + 0.3f * s * k
+            spot[0] = out[to + 3]
+            spot[1] = out[to + 4]
+            spot[2] = out[to + 5]
+            fibrePaint.over(i % FIBRES, spot, 0.45f + 0.6f * s)
+            spot.copyInto(out, to + 3)
         }
     }
 
     private companion object {
+        /** A hat sits on her upper edge, a bow tie hangs below her, and a monocle lies round her pupil. */
+        val BODY = Body(
+            mapOf(
+                WornOn.Head to Fit(0f, 1.1f, 0f, 1f, 1f, 0.8f), WornOn.Eyes to Fit(-0.78f, 0f, 0.5f, 0.78f), WornOn.Nose to Fit(0f, 0f, 0.6f, 0.2f),
+                WornOn.Mouth to Fit(0f, -1f, 0.5f, 0.4f), WornOn.Ears to Fit(0f, 0f, 0f, 1.2f), WornOn.Neck to Fit(0f, -1.6f, 0.3f, 0.35f),
+            ),
+            ears = 2.0, reach = 1.7f, skull = Fit(0f, 0f, 0f, 0.8f, 0.8f, 0.3f),
+        )
         const val FIBRES = 6200
         const val STEPS = 6
         const val PINS = 96

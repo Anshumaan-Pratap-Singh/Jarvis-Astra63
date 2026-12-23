@@ -246,7 +246,7 @@ internal fun LearningSettings(state: SettingsState, calls: SettingsCalls, remove
 /** What each part of the app works on. The owner's phone shows which is best, so the owner can choose. */
 @Composable
 internal fun SpeedSettings(state: SettingsState, calls: SettingsCalls) {
-    Portrait(Look.who, state.detail / 100f, Modifier.fillMaxWidth().height(PORTRAIT.dp).clip(RoundedCornerShape(28.dp)))
+    Portrait(state.detail / 100f, Modifier.fillMaxWidth().height(PORTRAIT.dp).clip(RoundedCornerShape(28.dp)))
     Setting("Detail of the faces", detailed(state.detail), state.detail.toFloat(), LEAST_DETAIL..100f, 5f) { calls.setDetail(it.roundToInt()) }
     Block {
         Text("Fastest setup", style = MaterialTheme.typography.titleMedium)

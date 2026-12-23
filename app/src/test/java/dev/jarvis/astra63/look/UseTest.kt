@@ -34,6 +34,7 @@ import dev.jarvis.astra63.chat.ChatCalls
 import dev.jarvis.astra63.chat.ChatScreen
 import dev.jarvis.astra63.chat.ChatState
 import dev.jarvis.astra63.chat.Over
+import dev.jarvis.astra63.chat.Shaped
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.LocalModel
@@ -41,6 +42,7 @@ import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.Qwen3
 import dev.jarvis.astra63.core.learning.Progress
+import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.settings.AlarmNeeds
 import dev.jarvis.astra63.settings.MemoryCalls
 import dev.jarvis.astra63.settings.MemoryScreen
@@ -72,7 +74,7 @@ class UseTest : ScreenTest() {
             ChatCalls(
                 send = { done += "send $it" }, stop = { done += "stop" }, talk = { done += "talk" }, mute = { done += "mute" },
                 choose = { model: LocalModel -> done += "choose ${model.name}" }, clear = { done += "clear" }, openSettings = { done += "settings" },
-                openModels = { done += "models" }, dismissMissed = { done += "got it" },
+                openModels = { done += "models" }, dismissMissed = { done += "got it" }, comeBack = { done += "come back" },
             ),
             opensWith = over,
         )
@@ -222,6 +224,13 @@ class UseTest : ScreenTest() {
         chat(Examples.moon)
         compose.onNodeWithText("Stop").performClick()
         assertEquals(listOf("stop"), done)
+    }
+
+    @Test fun oneTapBringsHimBackFromWhatHeTurnedInto() {
+        chat(answered.copy(form = Shaped("a dragon", Cloud(FloatArray(3), FloatArray(3), IntArray(1), 0.1f))))
+        compose.onNodeWithContentDescription("Back to Iris").assertIsDisplayed().performClick()
+        assertEquals(listOf("come back"), done)
+        checkEverything()
     }
 
     @Test fun oneTapLeadsFromHelloToTheModels() {

@@ -1,4 +1,5 @@
 #use dots
+#use dyed
 // What an open mouth shows, in dots: the dark behind, both rows of teeth and the tongue. The dots always fill the opening.
 uniform float jaw, smile, pout, press, bite, tongue, floor_, fine; attribute vec3 position; varying vec3 c; varying float a;
 const vec3 DARK = vec3(.19, .05, .045);
@@ -19,8 +20,8 @@ void main() {
   float at = x / (.66 - .06 * x), side = floor(at), off = abs(fract(at) - .5) * 2., gap = smoothstep(1., .80, off), round_ = off * off * off, next = step(.5, side) * step(side, 1.5), eye = step(1.5, side) * step(side, 2.5);
   float upper = -7.74 + .035 * x * x + .06 * next + (.10 + .05 * eye) * round_, bite_ = abs(fract(x / (.47 - .03 * x)) - .5) * 2., lower = bone - smile * .75 - pout * .82 + press * .15 + bite * .22 + .30 - .06 * bite_ * bite_ * bite_;
   float deep = mix(1., .16, smoothstep(.55, 2.05, x)), first = smoothstep(upper - soft, upper + soft, q.y), second = smoothstep(lower + soft, lower - soft, q.y) * smoothstep(.10, .24, jaw);
-  c = mix(c, mix(DARK, vec3(.86, .79, .70), deep * mix(.40, 1., smoothstep(1., .72, bite_))), second);
-  c = mix(c, mix(DARK, vec3(1., .96, .88), deep * mix(.30, 1., gap) * (1. - .14 * off * off) * mix(.34, 1., smoothstep(.02, .34, top - q.y))), first);
+  c = mix(c, mix(DARK, dyed(vec3(.86, .79, .70), dye, .86), deep * mix(.40, 1., smoothstep(1., .72, bite_))), second);
+  c = mix(c, mix(DARK, dyed(vec3(1., .96, .88), dye, 1.), deep * mix(.30, 1., gap) * (1. - .14 * off * off) * mix(.34, 1., smoothstep(.02, .34, top - q.y))), first);
   // It is as far away as the lips at its edges, and deeper in the middle, so it doesn't leave them when he turns.
   float z = 10. - .16 * q.x * q.x + pout * .95 - jaw * 1.95 * (1. - position.y) * (1. - .5 * u4) - 3. * position.y * (1. - position.y) * (1. - u2);
   vec4 m = modelViewMatrix * vec4(gathered(vec3(q, z), fract(vec3(q.x * 31.7, position.y * 17.3, q.x * 7.1)), 46.), 1.);

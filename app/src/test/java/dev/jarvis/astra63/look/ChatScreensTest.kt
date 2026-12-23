@@ -85,6 +85,17 @@ class ChatScreensTest : LookTest() {
     ))
 
     @Test fun plato() = shoot("plato") { JarvisTheme(Persona.Plato) { ChatScreen(Examples.moon, ChatCalls()) } }
+
+    /** The whole app takes on the colours of a room that the owner has asked for. */
+    private fun room(name: String, colours: String, who: Persona = Persona.Plato, content: @Composable () -> Unit = { ChatScreen(Examples.answered("Make your background another colour", "Here you are.", sources = Examples.webSources), ChatCalls()) }) =
+        shoot("room-$name") { JarvisTheme(who, his = HisLook.read("background: $colours")) { content() } }
+    @Test fun whiteRoom() = room("white", "#ffffff")
+    @Test fun blackRoom() = room("black", "#000000", Persona.Iris)
+    @Test fun redRoom() = room("red", "#e0202c")
+    @Test fun greenRoom() = room("green", "#2fae4e", Persona.Brahma)
+    @Test fun rainbowRoom() = room("rainbow", "fading #e8202c #ff8a1e #ffdc32 #2fae4e #2f6cf0 #4b2cc0 #a03ce0")
+    @Test fun nightRoom() = room("night", "fading #1a1040 #5a2a9a #101830", Persona.Brahma) { ChatScreen(Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), ChatCalls(), opensWith = Over.Menu) }
+
     @Test fun searching() = chat("searching", Examples.writing("Who won the match?", "").copy(searching = true))
 
     private val apart = Trial(drawsOnChip = false, thinksOnChip = true, pictures = 57.6, late = 0.01, words = 9.4)
