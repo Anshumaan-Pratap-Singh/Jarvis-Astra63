@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 23 December 2026 at 01:45.
+What is done and what is left. Updated on 23 December 2026 at 02:05.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -39,7 +39,10 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 - [ ] The character comes apart into dots that become the 3D picture, and back (built)
 - [ ] No Credits button. Plato's scan needs one line in the licences list, because its licence (CC BY 4.0) asks for it
 - [ ] Colours of the settings, chats and pictures follow the chosen character (built)
-- [ ] Smooth on the owner's phone, and still when nothing happens. The owner wants the lag gone, not reduced (built: 60 frames a second in a browser without a graphics chip)
+- [ ] Smooth on the owner's phone, and still when nothing happens. The owner wants the lag gone, not reduced
+  - Preview 2 was "way laggier", even idle, and crashed (owner's phone, 23 December 2026). Its limiter timed the graphics chip and slowed the character to 2 to 5 frames a second whenever the chip took over 4 ms to answer. The new memory reader also went through the whole old chat with the model.
+  - Preview 3 keeps 60 frames a second, or 30 while the model thinks, and gives a slow phone fewer dots instead (tried in a browser that imitates a 120 Hz phone, not on the phone yet)
+- [ ] No crash when a character starts to speak. Android refused a text pattern in preview 2 that Java accepts. CI found it after the app was sent, so from now on the pattern check runs before a build goes out (built)
 
 ## 0.4.6: agreed, not finished
 

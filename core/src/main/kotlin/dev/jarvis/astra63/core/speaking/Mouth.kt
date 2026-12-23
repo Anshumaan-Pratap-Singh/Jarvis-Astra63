@@ -17,7 +17,7 @@ private val FEELINGS = listOf(
     Feeling.Sad to said("\\b(?:I['’]?m (?:so |very |really |truly )?sorry|(?:so|very) sorry|sorry to hear|sorry for your loss|unfortunately|sadly|I['’]?m afraid|I couldn['’]?t|I can['’]?t|that must (?:be|have been|feel) (?:\\w+ )?(?:hard|difficult|awful|painful|tough|upsetting))\\b"),
     Feeling.Serious to said("^\\W*(?:never|do not|don['’]?t|warning)\\b|\\b(?:be (?:very )?careful|call (?:999|112|911|an ambulance|a doctor|the emergency)|see a doctor|get medical help|seek medical|is (?:very |extremely )?(?:dangerous|poisonous|toxic)|can (?:kill|poison) you|in danger)\\b"),
     Feeling.Surprised to said("^\\W*(?:wow|whoa|goodness)\\b|\\b(?:surprisingly|astonishingly|amazingly|incredibly|remarkably|believe it or not)\\b"),
-    Feeling.Happy to said("^\\W*(?:hello|hi|hey|welcome|good (?:morning|afternoon|evening)|thank you|thanks|great(?: job| news| idea| question)?!|well done|congratulations|happy \\w+)\\b?|\\b(?:congratulations|well done|good news|you['’]?re (?:very |most )?welcome|(?:I['’]?m|so) (?:so |very |really )?(?:glad|happy|delighted|proud)|happy to help|haha|that['’]?s (?:great|wonderful|lovely|brilliant|fantastic))\\b"),
+    Feeling.Happy to said("^\\W*(?:hello|hi|hey|welcome|good (?:morning|afternoon|evening)|thank you|thanks|well done|congratulations|happy \\w+)\\b|^\\W*great(?: job| news| idea| question)?!|\\b(?:congratulations|well done|good news|you['’]?re (?:very |most )?welcome|(?:I['’]?m|so) (?:so |very |really )?(?:glad|happy|delighted|proud)|happy to help|haha|that['’]?s (?:great|wonderful|lovely|brilliant|fantastic))\\b"),
 )
 private val TO_YOU = said("\\b(?:you|your|you['’]\\w+|shall (?:I|we)|we|should I)\\b")
 

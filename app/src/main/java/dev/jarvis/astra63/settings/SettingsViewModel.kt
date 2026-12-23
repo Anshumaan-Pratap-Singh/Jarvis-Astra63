@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.DownloadService
+import dev.jarvis.astra63.Falls
 import dev.jarvis.astra63.JarvisApp
 import dev.jarvis.astra63.Parts
 import dev.jarvis.astra63.chat.ChatViewModel
@@ -83,6 +84,9 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val state = current.asStateFlow()
     private var job: Job? = null
 
+    /** How the app last closed by accident, if it ever did. */
+    private var falls: String? = null
+
     fun open() {
         viewModelScope.launch { refresh() }
     }
@@ -93,6 +97,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val sharpHearing = parts.secondHearing.installed() != null
         val meaning = parts.meaningDownload.installed() != null
         val moreVoices = parts.voices.installed() != null
+        falls = withContext(Dispatchers.IO) { Falls.describe(getApplication()) }
         current.update {
             it.copy(pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, report = report())
         }
@@ -103,6 +108,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.voice.ownVoiceProblem,
         parts.secondHearingMs()?.let { "Hearing the last sentence again took ${"%.1f".format(Locale.UK, it / 1000f)} s." },
         FrameCount.describe(),
+        falls,
     )
 
     fun installHearing() = download("Downloading speech recognition…") {

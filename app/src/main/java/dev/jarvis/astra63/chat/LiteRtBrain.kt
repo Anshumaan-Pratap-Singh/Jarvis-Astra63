@@ -10,6 +10,7 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.LiteRtLmJniException
 import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import dev.jarvis.astra63.benchmark.Attempt
@@ -33,14 +34,18 @@ import dev.jarvis.astra63.core.visual.PICTURE_TOP_K
 import dev.jarvis.astra63.core.visual.PICTURE_TOP_P
 import dev.jarvis.astra63.core.visual.PictureEnd
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -50,6 +55,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val REPLY_TOKENS = 640
+
+/** The runtime stops within a word or two, unless it is still reading a long prompt. */
+private const val STOP_SECONDS = 20L
 
 /** A few short lines about the owner. */
 private const val ASIDE_TOKENS = 120
@@ -70,7 +78,33 @@ internal sealed interface BrainState {
 /** Keeps one language model loaded, and swaps it for another on request. */
 internal class LiteRtBrain(context: Context) : Brain {
     /** A live conversation. [lastId] is the newest exchange the model has read. */
-    private class Talk(val conversation: Conversation, val system: String, var lastId: Long?)
+    private class Talk(val conversation: Conversation, val system: String, var lastId: Long?) {
+        /** Opens once the runtime has written its last word. Null until it has been asked for one. */
+        @Volatile var finished: CountDownLatch? = null
+
+        /** What the model writes. Whoever stops listening must still call [endTalk]. */
+        fun write(contents: Contents, most: Int): Flow<String> {
+            val parts = Channel<String>(Channel.UNLIMITED)
+            val latch = CountDownLatch(1).also { finished = it }
+            fun end(error: Throwable?) {
+                latch.countDown()
+                parts.close(error)
+            }
+            try {
+                conversation.sendMessageStream(contents, object : MessageCallback {
+                    override fun onMessage(message: Message) {
+                        parts.trySend(message.toString())
+                    }
+                    override fun onDone() = end(null)
+                    override fun onError(throwable: Throwable) = end(throwable)
+                }, maxOutputToken = most)
+            } catch (error: Throwable) {
+                end(error)
+                throw error
+            }
+            return parts.consumeAsFlow()
+        }
+    }
 
     private val cache = context.cacheDir
     private val lock = Mutex()
@@ -184,10 +218,16 @@ internal class LiteRtBrain(context: Context) : Brain {
     }
 
     private fun endTalk() {
-        val old = talk
+        val old = talk ?: return
         talk = null
+        val finished = old.finished
         try {
-            old?.conversation?.close()
+            // The runtime writes on a thread of its own. Closing the conversation under it would bring the whole app down.
+            if (finished != null && finished.count > 0) {
+                old.conversation.cancelProcess()
+                if (!finished.await(STOP_SECONDS, TimeUnit.SECONDS)) return
+            }
+            old.conversation.close()
         } catch (_: Exception) {
             // Closing twice is harmless.
         }
@@ -247,27 +287,21 @@ internal class LiteRtBrain(context: Context) : Brain {
                 val open = usable ?: open(ready, prompt.system, prompt.history, readAhead = false, prompt.drawing, prompt.aside)
                 val guard = RepeatGuard()
                 val picture = if (prompt.drawing) PictureEnd() else null
-                open.conversation.sendMessageStream(prompt.contents(), maxOutputToken = most)
+                open.write(prompt.contents(), most)
                     .takeWhile { part ->
-                        val text = guard.filter(part.toString()).let { picture?.filter(it) ?: it }
+                        val text = guard.filter(part).let { picture?.filter(it) ?: it }
                         if (text.isNotEmpty()) emit(text)
                         !guard.finished && picture?.finished != true
                     }.collect()
                 if (guard.finished || picture != null || prompt.aside) {
                     // The rest is a repeat, so stop writing it. The conversation can't continue after that, and
                     // nothing can follow a picture, because it was asked for with examples instead of the chat.
-                    if (guard.finished || picture?.finished == true) open.conversation.cancelProcess()
                     endTalk()
                 } else {
                     open.lastId = prompt.id
                 }
             } catch (failure: Throwable) {
                 // Half a reply leaves the model out of step with the history, so start afresh next time.
-                try {
-                    talk?.conversation?.cancelProcess()
-                } catch (_: Exception) {
-                    // Nothing was running.
-                }
                 endTalk()
                 if (failure is CancellationException || failure is PartFailure || failure !is Exception) throw failure
                 val reason = BenchmarkFailure.from(BenchmarkStage.GENERATION, failure, failure is LiteRtLmJniException)

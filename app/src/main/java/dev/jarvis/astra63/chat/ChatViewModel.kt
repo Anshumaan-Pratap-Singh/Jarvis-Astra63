@@ -180,6 +180,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             current.first { !it.busy && it.heard.isBlank() && it.ringing.isEmpty() && it.brain is BrainState.Ready }
             val entries = parts.history.entries.value
             val may = learnable(entries.map { it.request })
+            // A chat from before Jarvis did this can be hundreds of messages long, and reading it all would keep the
+            // graphics chip busy for minutes. So it starts with what is said from now on.
+            if (!settings.contains(NOTICED)) settings.edit().putLong(NOTICED, entries.dropLast(1).lastOrNull()?.id ?: 0).apply()
             val seen = settings.getLong(NOTICED, 0)
             val found = mutableListOf<String>()
             var read = false
@@ -424,7 +427,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
         /** The newest message in which Jarvis has looked for personal things. */
         private const val NOTICED = "noticed_up_to"
-        private const val QUIET_MS = 5_000L
+        private const val QUIET_MS = 15_000L
         private const val MODEL = "chat_model"
         private const val SPEAKS = "speak_replies"
     }

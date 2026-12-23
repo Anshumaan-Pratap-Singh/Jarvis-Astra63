@@ -41,7 +41,8 @@ internal enum class Pace { Full, Aside, Hold }
  */
 internal class FaceStage(context: Context, private val loudness: () -> Float, private val mouth: () -> FloatArray?) : PageStage(context, "index.html", "face") {
     var tapped: () -> Unit = {}
-    private val shares = context.getSharedPreferences("drawing", Context.MODE_PRIVATE)
+    // Up to 0.4.6-preview2 the shares were measured wrongly, so they are kept under another name now.
+    private val shares = context.getSharedPreferences("drawn", Context.MODE_PRIVATE)
 
     fun show(who: Persona) = wish("show", "'${who.name}'")
     fun pose(pose: String) = wish("state", "'$pose'")

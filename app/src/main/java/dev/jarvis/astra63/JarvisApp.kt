@@ -46,6 +46,7 @@ class JarvisApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Falls.watch(this)
         background.launch { offerShortcuts(this@JarvisApp) }
     }
 

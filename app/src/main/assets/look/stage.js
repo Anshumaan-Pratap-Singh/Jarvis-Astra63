@@ -4,7 +4,7 @@
   const T = window.THREE, app = window.Jarvis, canvas = document.getElementById('c'), NAMES = ['idle', 'hear', 'think', 'search', 'speak'];
   const FILES = { Iris: ['iris.js'], Plato: ['plato-dots.js', 'plato.js'], Brahma: ['brahma-dots.js', 'brahma.js'] };
   const cast = {}, feel = { w: [1, 0, 0, 0, 0], chant: 0, panel: false, level: 0, mouth: [0, 0, 0, 0, 0, 0], whole: 1, mood: [1, 0, 0, 0, 0, 0, 0], stress: 0, gaze: [0, 0], poke: [9, 9, 0], turn: [0, 0], floor: -1, quality: .5 }, push = [0, 0], goal = { y: 200, r: 120, floor: 9999 }, put = { y: 200, r: 120 };
-  let gl, scene, eye, W = 1, H = 1, wanted = null, on = null, state = 'idle', now = 0, last = 0, beat = 0, running = 0, show = 0, finger = null, fresh = true, still = false, moved = 0, lag = 0, drew = false, pace = 'full', manner = 0;
+  let gl, scene, eye, W = 1, H = 1, wanted = null, on = null, state = 'idle', now = 0, last = 0, running = 0, show = 0, finger = null, fresh = true, still = false, moved = 0, steady = false, pace = 'full', manner = 0;
 
   // ---- Who is on ----
   const script = (file) => new Promise((done, failed) => { const s = document.createElement('script'); s.src = file; s.onload = done; s.onerror = failed; document.head.append(s); });
@@ -24,36 +24,25 @@
   }
 
   // ---- How much this phone can draw ----
-  // The page shares the graphics chip with the rest of the app and often with the language model, so he may only take a part of each frame,
-  // however short this screen makes them. He begins with few dots and gets more while they are drawn quickly. An amount that was once too
-  // much isn't tried again, so he doesn't go back and forth over the edge. What the phone managed is kept for next time.
+  // He always moves at the same speed: 60 frames a second, and 30 when nothing happens or the language model needs the chip.
+  // A phone that can't draw him in time gives him fewer dots and then fewer pixels, but never fewer frames, because that is what looks slow.
+  // Only frames that really came late count. The time until the chip says that it is done also holds everything else that waits for it.
   // Twice as many points as dp are as sharp as the eye can tell here, and cost less than smoothing the edges of fewer.
   const LEAST = .22, SHARP = 2, work = {
-    name: '', sharp: SHARP, slow: 1, cost: 0, tries: 0, waiting: false, good: 0, frame: 16.7, most: 1,
-    begin(name) { this.name = name; feel.quality = Math.max(LEAST, Math.min(1, app.known(name) || .3)); this.sharp = SHARP; this.slow = 1; this.good = 0; this.most = 1; lag = 0; size(); },
-    /** The time that one drawing may take, in milliseconds. */
-    get may() { return Math.min(7, this.frame * .45); },
-    // One drawing in six is timed until the chip has finished it.
-    time() {
-      const x = gl.getContext(); if (++this.tries % 6 || this.waiting || !x.fenceSync) return; const sync = x.fenceSync(x.SYNC_GPU_COMMANDS_COMPLETE, 0), from = performance.now(); x.flush(); this.waiting = true;
-      look = () => { const ms = performance.now() - from; if (x.getSyncParameter(sync, x.SYNC_STATUS) !== x.SIGNALED && ms < 400) return ms < 12 ? again.port2.postMessage(0) : setTimeout(look, 4); x.deleteSync(sync); this.waiting = false; this.judge(ms); }; again.port2.postMessage(0);
-    },
-    // The model takes most of the chip while it thinks and speaks. That says nothing about what the phone can do at other times.
-    shared: () => state === 'think' || state === 'speak' || state === 'chant',
+    name: '', sharp: SHARP, late: 0, seen: 0, calm: false, most: 1, full: .6,
+    begin(name) { this.name = name; this.full = Math.max(LEAST, Math.min(1, app.known(name) || .6)); this.sharp = SHARP; this.calm = false; this.most = 1; this.late = this.seen = 0; size(); },
+    // The model takes most of the chip while it thinks. That says nothing about what the phone can do at other times.
+    shared: () => state === 'think' || state === 'search',
+    get share() { return this.shared() ? Math.max(LEAST, this.full * .6) : this.full; },
+    /** One drawing came [ms] later than it should have. */
     judge(ms) {
-      this.cost = ms; if (ms > this.may) this.less(Math.max(.4, Math.min(.88, this.may / ms * .92))); else if (ms < this.may * .6) { if (++this.good < 4) return; this.good = 0; if (this.slow > 1) this.slow = Math.max(1, this.slow / 1.5); else if (this.sharp < SHARP) { this.sharp = SHARP; size(); } else if (feel.quality < this.most) { feel.quality = Math.min(this.most, feel.quality * 1.1); if (!this.shared()) app.learn(this.name, feel.quality); } } else this.good = 0;
+      if (this.shared() || show < .98 || ms > 1000) return; this.seen++; if (ms > 12) this.late++; if (this.seen < 60 && this.late < 15) return;
+      const part = this.late / this.seen; this.late = this.seen = 0; if (part > .2) this.less(part); else if (part < .03 && this.full < this.most) this.set(Math.min(this.most, this.full * 1.12));
     },
-    less(by) {
-      this.good = 0; if (feel.quality > LEAST) { if (!this.shared()) this.most = Math.max(LEAST, Math.min(this.most, feel.quality * .92)); feel.quality = Math.max(LEAST, feel.quality * by); if (!this.shared()) app.learn(this.name, feel.quality); }
-      else if (this.sharp > 1) { this.sharp = 1; size(); } else this.slow = Math.min(12, this.slow * 1.5);
-    },
-    /** How long after the last frame this one came. A late one after a drawing also shows that it was too much. */
-    beat(ms) {
-      if (ms > 4 && ms < 40) this.frame += (Math.max(6, ms) - this.frame) * (ms < this.frame ? .2 : .01);
-      if (!drew || ms > 1500) return; lag += ((ms > this.frame * 1.6 ? 1 : 0) - lag) * .1; if (lag > .4) { this.less(.75); lag = 0; }
-    },
+    set(full) { this.full = full; app.learn(this.name, full); },
+    // An amount that was once too much isn't tried again, so he doesn't go back and forth over the edge.
+    less(part) { if (this.full > LEAST) { this.most = Math.max(LEAST, this.full * .9); this.set(Math.max(LEAST, this.full * (part > .7 ? .45 : .7))); } else if (this.sharp > 1) { this.sharp = this.sharp > 1.5 ? 1.4 : 1; size(); } else this.calm = true; },
   };
-  let look = null; const again = new MessageChannel(); again.port1.onmessage = () => look?.();
 
   // ---- Coming apart ----
   // His dots fly off and become a picture that the app draws, and later they fly back. way is 1 while they go and -1 while they return.
@@ -87,26 +76,28 @@
   // ---- Drawing ----
   function size() { W = canvas.clientWidth; H = canvas.clientHeight; if (!W || !gl) return; const sharp = Math.min(work.sharp, devicePixelRatio || 1); window.DOTS.ratio.value = sharp; gl.setPixelRatio(sharp); gl.setSize(W, H, false); eye.aspect = W / H; eye.updateProjectionMatrix(); wake(); }
   const busy = () => finger || away() || state !== 'idle' || Math.abs(put.y - goal.y) + Math.abs(put.r - goal.r) > 1 || show < .98 || Math.abs(push[0]) > .002;
-  // Lips and fingers need every frame that the eye can follow. Breathing doesn't, and nothing moves while a sheet or a page slides over him.
-  const gap = () => { if (pace === 'hold' && !away()) return 1e9; const base = finger || state === 'speak' || state === 'hear' || state === 'chant' || show < .98 || away() ? 15 : busy() || beat - moved < 45e3 ? 32 : 66; return Math.max(base, pace === 'aside' && !away() ? 48 : 0) * work.slow; };
+  // Milliseconds from one drawing to the next. Nothing moves while a sheet or a page slides over him.
+  const gap = () => { if (pace === 'hold' && !away()) return 1e9; if (away() || finger) return 15; return work.calm || work.shared() || pace === 'aside' || !busy() && performance.now() - moved > 45e3 ? 32 : 15; };
   function draw(ms) {
-    const dt = Math.min(.07, (ms - last) / 1000 || .016); last = ms; now += still ? 0 : dt; const ease = (r) => (still ? 1 : 1 - Math.exp(-dt * r));
+    const dt = Math.min(.07, (ms - last) / 1000 || .016); last = ms; feel.quality = work.share; now += still ? 0 : dt; const ease = (r) => (still ? 1 : 1 - Math.exp(-dt * r));
     NAMES.forEach((n, i) => (feel.w[i] += ((n === state ? 1 : 0) - feel.w[i]) * ease(4.2))); feel.chant += ((state === 'chant' ? 1 : 0) - feel.chant) * ease(4.2); hearApp(dt);
     for (const i of [0, 1]) { feel.turn[i] += push[i]; push[i] *= Math.exp(-dt * 3); if (!finger && !(on.keepsTurn && i === 0)) feel.turn[i] *= Math.exp(-dt * 1.3); } feel.poke[2] += ((finger?.on ? 1 : 0) - feel.poke[2]) * ease(9);
     // While he is a picture his old place stays, and on the way back he goes straight to the new one.
     if (swarm.way <= 0) { put.y += (goal.y - put.y) * ease(swarm.way ? 14 : 7); put.r += (goal.r - put.r) * ease(swarm.way ? 14 : 7); } fly(dt); on.group.visible = feel.whole > .01; show += (1 - show) * ease(4); feel.floor = 1 - 2 * goal.floor / H;
-    const far = eye.position.z, unit = 2 * far * Math.tan(eye.fov * Math.PI / 360) / H; if (on.pixel) on.pixel.value = unit / far; on.group.scale.setScalar(put.r * unit / on.size * (.3 + .7 * show) * (on.shrinks ? Math.max(.001, feel.whole) : 1)); on.group.position.set(0, (H / 2 - put.y) * unit, 0); on.move(dt, now, feel, fresh); fresh = false; gl.render(scene, eye); work.time();
+    const far = eye.position.z, unit = 2 * far * Math.tan(eye.fov * Math.PI / 360) / H; if (on.pixel) on.pixel.value = unit / far; on.group.scale.setScalar(put.r * unit / on.size * (.3 + .7 * show) * (on.shrinks ? Math.max(.001, feel.whole) : 1)); on.group.position.set(0, (H / 2 - put.y) * unit, 0); on.move(dt, now, feel, fresh); fresh = false; gl.render(scene, eye);
   }
   function tick(ms) {
-    running = 0; if (document.hidden || !on) return; const since = ms - beat; beat = ms;
-    work.beat(since); drew = false; if (ms - last >= gap() - 3) { draw(ms); drew = true; }
-    if (gone() && drew || pace === 'hold' && !away()) return;
+    running = 0; if (document.hidden || !on) return; const due = gap(), since = ms - last;
+    if (since >= due - 3) { if (steady) work.judge(since - due); steady = true; draw(ms); if (gone()) return; }
+    if (pace === 'hold' && !away()) return;
     // After a few quiet minutes he holds still. Anything that happens wakes him.
     if (still ? !busy() : !busy() && ms - moved > 18e4) return;
-    running = requestAnimationFrame(tick);
+    next();
   }
-  function wake() { moved = performance.now(); if (!running && gl) { last = Math.min(last || moved, moved); beat = moved; drew = false; running = requestAnimationFrame(tick); } }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = performance.now(); wake(); } });
+  // A fast screen would ask two or four times for each drawing, so the page sleeps until the next one is nearly due.
+  function next() { const wait = last + gap() - performance.now() - 10; running = 1; if (wait > 4) setTimeout(() => requestAnimationFrame(tick), wait); else requestAnimationFrame(tick); }
+  function wake() { moved = performance.now(); if (!running && gl) { last = Math.max(last, moved - 33); steady = false; next(); } }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 
   // ---- Fingers ----
   const aim = (e) => { const x = (e.offsetX - W / 2) / put.r, y = (put.y - e.offsetY) / put.r; feel.poke[0] = x * on.size; feel.poke[1] = y * on.size; feel.gaze = [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))]; return Math.hypot(x, y) < 1.1; };
