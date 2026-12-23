@@ -3,7 +3,7 @@
 MEMORY.mind = async (rest) => {
   const { T, clamp, smooth, rgb, Spring, Turning, attribute, each, hash } = MEMORY, group = new T.Group();
   const u = { t: { value: 0 }, pixel: { value: .004 }, show: { value: 0 }, ratio: { value: 1 } }, COLOURS = ['#ffc861', '#8fd3c4', '#f3a6cf'].map(rgb);
-  let nodes = [], links = [], alike = [], energy = 0, size = .04, wide = .85, tall = .78, moving = 0, room = 1, crowd = 0; const d = new T.Vector3(), pull = { n: null, to: new T.Vector3() }, brain = new Spring(0, 7);
+  let nodes = [], links = [], alike = [], energy = 0, size = .04, wide = .85, tall = .78, moving = 0, room = 1, crowd = 0; const d = new T.Vector3(), pull = { n: null, to: new T.Vector3() }, brain = new Spring(0, 7), grown = new Spring(.5, 7);
 
   // ---- The shape, for the half with x > 0 ----
   const LOBES = [[.31, .13, .50, .36, .48, .56], [.33, .24, -.12, .41, .53, .62], [.28, .04, -.62, .34, .43, .44], [.50, -.27, .14, .25, .25, .58], [.27, -.08, .1, .3, .3, .7]];
@@ -77,7 +77,10 @@ MEMORY.mind = async (rest) => {
 
   const turn = new Turning(-1.2, .14, 1.2), home = () => turn.aim(-1.2, .14);
   function build(all, joined, near) {
-    const first = !nodes.length, fresh = all.filter((n) => !n.x).length; nodes = all; links = joined; alike = near; const count = nodes.length; crowd = smooth(24, 120, count); if (crowd > .5 && brain.to <= .5) home(); brain.to = crowd; if (first) brain.jump(crowd); room = clamp((36 / Math.max(1, count)) ** (1 / 3), .6, 1.25);
+    const first = !nodes.length, fresh = all.filter((n) => !n.x).length; nodes = all; links = joined; alike = near; const count = nodes.length; crowd = smooth(24, 120, count); if (crowd > .5 && brain.to <= .5) home(); brain.to = crowd; if (first) brain.jump(crowd);
+    // The brain grows with what it holds, so it is about as densely covered at 150 as at 1,000.
+    grown.to = clamp(.5 + .5 * (Math.sqrt(count / 1000) - .35) / .65, .5, 1); if (first) grown.jump(grown.to);
+    room = clamp((15 / Math.max(1, count)) ** (1 / 3), .6, 1.25);
     // Whatever is linked lies side by side, and what is about the same thing not far off. A ball keeps its place for as long as it is there.
     const beside = new Map(nodes.map((n) => [n, []])); for (const l of links) { beside.get(l.a).push(l.b); beside.get(l.b).push(l.a); } for (const [a, b] of alike) if (!beside.get(a).includes(b)) { beside.get(a).push(b); beside.get(b).push(a); }
     const used = new Set(nodes.map((n) => n.spot).filter(Boolean)), free = []; for (let i = 0, need = count - used.size + Math.min(12, count); free.length < need && i < places.length; i++) if (!used.has(spot(i))) free.push(spot(i));
@@ -99,7 +102,7 @@ MEMORY.mind = async (rest) => {
 
   const q = new T.Vector3(); let sway = 0;
   return {
-    group, u, build, get middle() { return -.06 * brain.at; }, get wide() { return wide; }, get tall() { return tall; }, pulls: () => crowd < .5,
+    group, u, build, get middle() { return -.06 * brain.at * grown.at; }, get wide() { return wide; }, get tall() { return tall; }, pulls: () => crowd < .5,
     place: (n, v) => v.copy(n.at), reach: () => size,
     /** From 0 behind the rest to 1 facing the owner. In a web everything shows, and on the brain only the near side does. */
     front(n) { q.copy(n.at).applyQuaternion(group.quaternion); const web = smooth(-1.6, .1, q.z), s = n.spot; q.set(s[0] * .3 + s[3], s[1] * .3 + s[4], s[2] * .3 + s[5]).applyQuaternion(group.quaternion); return web + (smooth(-.12, .28, q.z) - web) * brain.at; },
@@ -107,12 +110,12 @@ MEMORY.mind = async (rest) => {
     hold: (yes) => turn.hold(yes), drag: (dx, dy) => turn.drag(dx, dy),
     /** Turns to a node that was opened, and shows the brain from the side again afterwards. */
     choose(n) { if (!n) { if (crowd > .5) home(); } else turn.aim(-Math.atan2(n.at.x, n.at.z), clamp(Math.atan2(n.at.y, Math.hypot(n.at.x, n.at.z)) * .7, -.6, .6)); },
-    calm: () => turn.calm && brain.calm && moving < 1e-5 && (energy < .012 || crowd === 1) && !pull.n,
+    calm: () => turn.calm && brain.calm && grown.calm && moving < 1e-5 && (energy < .012 || crowd === 1) && !pull.n,
     move(dt, S) {
-      if (S.still) brain.jump(brain.to); const b = clamp(brain.step(dt), 0, 1); turn.step(dt, S.still); if (!S.still && !S.open && !turn.held) sway += dt;
+      if (S.still) { brain.jump(brain.to); grown.jump(grown.to); } const b = clamp(brain.step(dt), 0, 1), big = grown.step(dt); turn.step(dt, S.still); if (!S.still && !S.open && !turn.held) sway += dt;
       if (crowd < 1 && nodes.length && (energy > .004 || pull.n)) { const n = nodes.length > 60 ? 1 : Math.max(1, Math.round(dt / .008)); if (S.still) for (let i = 0; i < 400 && energy > .004; i++) step(.016); else for (let i = 0; i < n; i++) step(Math.min(.02, dt / n)); }
       size = S.ball; const show = u.show.value; let w = .85, h = .78; moving = 0; const glide = S.still ? 1 : MEMORY.ease(dt, 5);
-      nodes.forEach((n, i) => { const k = smooth(0, 1, show * 1.6 - hash(i, 9, 0) * .6), out = 1 + (1 - k) * 1.5, s = n.on, c = n.at; if (b) { q.set(n.spot[0], n.spot[1], n.spot[2]).sub(s); moving = Math.max(moving, q.lengthSq()); s.addScaledVector(q, glide); } c.set((n.x.x + (s.x - n.x.x) * b) * out, (n.x.y + (s.y - n.x.y) * b) * out, (n.x.z + (s.z - n.x.z) * b) * out); if (n !== pull.n && k > .99) { w = Math.max(w, Math.hypot(c.x, c.z) + size); h = Math.max(h, Math.abs(c.y) + size + .12 * Math.hypot(c.x, c.z)); } n.k = k; at.setXYZ(i, c.x, c.y, c.z); });
+      nodes.forEach((n, i) => { const k = smooth(0, 1, show * 1.6 - hash(i, 9, 0) * .6), out = 1 + (1 - k) * 1.5, s = n.on, c = n.at; if (b) { q.set(n.spot[0], n.spot[1], n.spot[2]).sub(s); moving = Math.max(moving, q.lengthSq()); s.addScaledVector(q, glide); } c.set((n.x.x + (s.x * big - n.x.x) * b) * out, (n.x.y + (s.y * big - n.x.y) * b) * out, (n.x.z + (s.z * big - n.x.z) * b) * out); if (n !== pull.n && k > .99) { w = Math.max(w, Math.hypot(c.x, c.z) + size); h = Math.max(h, Math.abs(c.y) + size + .12 * Math.hypot(c.x, c.z)); } n.k = k; at.setXYZ(i, c.x, c.y, c.z); });
       if (!turn.held) { const k = S.still ? 1 : MEMORY.ease(dt, 3); wide += (w + (1.10 - w) * b - wide) * k; tall += (h + (.98 - h) * b - tall) * k; }
       silk.material.uniforms.plain.value = .55 - .30 * b;
       group.rotation.set(turn.pitch.at, turn.yaw.at + Math.sin(sway * .35) * .30, 0); group.updateMatrixWorld();
