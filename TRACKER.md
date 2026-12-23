@@ -60,7 +60,7 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 
 **Everything else**
 
-- [ ] Learning by itself at night from Wikipedia, its sister sites, MedlinePlus and GOV.UK, with a switch, a size limit and a page to see and delete what it learned (built, tested against copies of the sites' replies, not against the sites themselves)
+- [ ] Learning by itself at night from Wikipedia, its sister sites, MedlinePlus and GOV.UK, with a switch, a size limit and a page to see and delete what it learned (built; on 23 December 2026 the same code found and read pages on the real Wikipedia, MedlinePlus and GOV.UK from a computer. Not run on a phone yet)
 - [ ] Exact sums and unit conversion (built)
 - [ ] Faster opening: assistant gesture, widget, quick tile and shortcuts (built)
 - [ ] Backup and restore of chats, memories and notes (built)
