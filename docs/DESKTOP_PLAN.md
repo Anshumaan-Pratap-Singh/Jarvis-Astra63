@@ -22,6 +22,8 @@ The owner asked for it on 23 December 2026, for Windows first and the Mac after 
 
 `Jarvis check <model id> <file> [Processor|Chip] [photo]` tries a language model without the window. Technical problems are in `problems.txt` in Jarvis's folder, `%LOCALAPPDATA%\Jarvis` on Windows. Nothing that the owner says is in it.
 
+Everything that isn't Java (the drawing, LiteRT-LM, iroh, SQLite, the shader compiler) lies in `app/resources` of the installed app, put there by the Gradle task `libraries` and found by `Libraries.kt`. Nothing is unpacked into the temporary folder, and the Windows build fails if something is.
+
 ## Models
 
 The PC offers the phone's four and two larger ones (`ComputerModels`). The phone's list stays as it is.

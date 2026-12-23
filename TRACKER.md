@@ -23,6 +23,7 @@ Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESK
 - [ ] Gemma 4 12B and 26B, on the PC only, as the owner asked on 23 December 2026 (version 0.5.1). 12B also said what is in a picture. Both answered a question on a computer's processor. With 16 GB of memory, 4 cores and an empty cache, 12B took 4.9 s to the first word and wrote about 4 pieces of words a second. 26B doesn't fit in that much memory, so its speed there says nothing. Neither has been tried on a graphics card
 - [ ] Each model on the PC can be set to the graphics card, the processor or automatic. Automatic keeps 26B on the processor
 - [ ] The phone uses the PC's model first and its own otherwise. Tested between two devices in one process, without iroh's servers, and never between a real phone and a real PC
+- [ ] Version 0.5.2 keeps its libraries in its own folder instead of unpacking them into the temporary one, after two virus scanners guessed that 0.5.1 was harmful (23 December 2026). Whether they still do is for the owner to see
 - [ ] Photos and the text of files go along with a question
 - [ ] Installer for Windows
 - [ ] Listening and speaking on the PC

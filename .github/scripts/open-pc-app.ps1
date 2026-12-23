@@ -13,4 +13,9 @@ $picture.Save("$PWD/$out/screen.png")
 Copy-Item "$env:LOCALAPPDATA/Jarvis/problems.txt" $out -ErrorAction SilentlyContinue
 Get-Content "$out/problems.txt", "$out/errors.txt" -ErrorAction SilentlyContinue | Select-Object -First 60
 if ($running.HasExited) { throw "Jarvis closed by itself with $($running.ExitCode)" }
+# Nothing of Jarvis's may be unpacked into the temporary folder, because virus scanners take that for something that hides.
+$loaded = Get-Process Jarvis | ForEach-Object { $_.Modules } | Select-Object -ExpandProperty FileName -Unique
+$loaded | Where-Object { $_ -match 'face|litertlm|jnidispatch|iroh|sqlite|dxil|dxcompiler|skiko' }
+$unpacked = $loaded | Where-Object { $_ -match '\\Temp\\' }
 Stop-Process -Id $running.Id -Force
+if ($unpacked) { throw "Loaded from the temporary folder: $unpacked" }

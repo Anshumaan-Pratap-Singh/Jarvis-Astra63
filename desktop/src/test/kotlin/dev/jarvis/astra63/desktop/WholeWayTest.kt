@@ -32,6 +32,7 @@ class WholeWayTest {
     @Test fun `the phone asks the model on the PC`() = runBlocking {
         val file = File(System.getenv("JARVIS_MODEL") ?: "")
         assumeTrue("No model here", file.isFile)
+        useOwnLibraries()
         val model = ComputerModels.first { it.file.name == file.name }
         val folder = Files.createTempDirectory("jarvis").toFile()
         file.copyTo(File(folder, "models/${model.file.sha256}-${file.name}"))

@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 internal fun check(arguments: List<String>): Int = runBlocking {
     val model = ComputerModels.find { it.id == arguments.getOrNull(0) } ?: return@runBlocking 2.also { println("Models: ${ComputerModels.joinToString { it.id }}") }
     val file = File(arguments.getOrNull(1) ?: return@runBlocking 2)
+    useOwnLibraries()
     println("Shader compiler: ${if (loadShaderCompiler()) "loaded" else "not here"}")
     val brain = LiteRtBrain(File(System.getProperty("java.io.tmpdir"), "jarvis-check"), Jarvis::contextOf)
     brain.load(model, file, Jarvis.placeFor(model, WorksOn.named(arguments.getOrNull(2))))

@@ -65,6 +65,7 @@ fun main(arguments: Array<String>) {
     val folder = home()
     if (!onlyOne(folder)) return
     Log.file = File(folder, "problems.txt")
+    useOwnLibraries()
     Log.i("Start", "Java ${System.getProperty("java.version")} on ${System.getProperty("os.name")} ${System.getProperty("os.version")}, shader compiler: ${loadShaderCompiler()}")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val jarvis = Jarvis(folder, scope)

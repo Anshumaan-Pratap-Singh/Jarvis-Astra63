@@ -258,12 +258,4 @@ internal class Stage : AutoCloseable {
     }
 }
 
-/** Java can only load a library from a file, so it is taken out of the app first. */
-private fun loadFace() {
-    val name = System.mapLibraryName("face")
-    val bytes = Assets().open("native/$name").use { it.readBytes() }
-    val file = File.createTempFile("face", name)
-    file.deleteOnExit()
-    file.writeBytes(bytes)
-    System.load(file.absolutePath)
-}
+private fun loadFace() = System.load((library("face") ?: throw UnsatisfiedLinkError("What draws the characters is missing")).path)
