@@ -170,6 +170,9 @@ jobs:
           pactl load-module module-null-sink sink_name=loudspeaker > /dev/null
           pactl set-default-source room.monitor
           pactl set-default-sink loudspeaker
+          # The emulator brings its own library for this, which doesn't find the way by itself.
+          pactl load-module module-native-protocol-tcp listen=127.0.0.1 auth-anonymous=1 > /dev/null
+          export PULSE_SERVER=tcp:127.0.0.1
           nohup python3 .github/scripts/noise.py 2> /dev/null | nohup pacat --device=room --format=s16le --rate=16000 --channels=1 > /dev/null 2>&1 &
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
@@ -185,6 +188,7 @@ jobs:
             -gpu swiftshader_indirect -memory 6144 -cores 4 -partition-size 12000 > emulator.log 2>&1 &
           timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device
           timeout 300 bash -c "until [ \"\$('$ANDROID_HOME/platform-tools/adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+          grep -i 'audio driver\|PA context' emulator.log || echo "The emulator found the room."
       # Each step says something of its own, so one that fails doesn't hide the others.
       - name: Ask questions and draw pictures
         if: ${{ !cancelled() && matrix.part == 'screens' }}
