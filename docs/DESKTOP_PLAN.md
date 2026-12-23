@@ -20,7 +20,7 @@ The owner asked for it on 23 December 2026, for Windows first and the Mac after 
 
 `.github/workflows/pc.yml` builds the Windows installer, which only a Windows machine can do, and tries it there. LiteRT-LM for a PC needs Java 25, which the installer brings. Everything is compiled with Java 21, so both are needed: `gradle :desktop:run -Pjava25=<folder of JDK 25>`.
 
-`Jarvis check <model id> <file> [Processor|Chip] [photo]` tries a language model without the window. Technical problems are in `problems.txt` in Jarvis's folder, `%LOCALAPPDATA%\Jarvis` on Windows. Nothing that the owner says is in it.
+`Jarvis check <model id> <file> [Processor|Chip] [photo]` tries a language model without the window. Technical problems are in `problems.txt` in Jarvis's folder, `%LOCALAPPDATA%\Jarvis Data` on Windows. The app itself is in `%LOCALAPPDATA%\Jarvis`, which the installer empties before each new version. Nothing that the owner says is in it.
 
 Everything that isn't Java (the drawing, LiteRT-LM, iroh, SQLite, the shader compiler) lies in `app/resources` of the installed app, put there by the Gradle task `libraries` and found by `Libraries.kt`. Nothing is unpacked into the temporary folder, and the Windows build fails if something is.
 

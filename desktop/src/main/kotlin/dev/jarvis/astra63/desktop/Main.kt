@@ -34,18 +34,37 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.channels.FileLock
+import javax.swing.JOptionPane
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 
-/** Where everything of Jarvis's lies on this PC: the models, the chat, what he remembers and the phones. */
+/**
+ * Where everything of Jarvis's lies on this PC: the models, the chat, what he remembers and the phones. On Windows it must not be
+ * the folder "Jarvis", because the installer puts the app there and empties it before each new version.
+ */
 private fun home(): File {
     val user = File(System.getProperty("user.home"))
     return when {
-        onWindows -> File(System.getenv("LOCALAPPDATA") ?: File(user, "AppData/Local").path, "Jarvis")
+        onWindows -> {
+            val all = File(System.getenv("LOCALAPPDATA") ?: File(user, "AppData/Local").path)
+            File(all, "Jarvis Data").also { moveOut(File(all, "Jarvis"), it) }
+        }
         System.getProperty("os.name").startsWith("Mac") -> File(user, "Library/Application Support/Jarvis")
         else -> File(System.getenv("XDG_DATA_HOME") ?: File(user, ".local/share").path, "jarvis")
+    }
+}
+
+/** Until 0.5.1 his things lay among the app's own files. Takes over what is still there. */
+internal fun moveOut(old: File, new: File) {
+    if (new.exists()) return
+    val his = old.listFiles().orEmpty().filter { it.name in setOf("models", "chat", "settings.json") }
+    if (his.isEmpty()) return
+    new.mkdirs()
+    for (file in old.listFiles().orEmpty()) {
+        if (file.name !in setOf("app", "runtime", "Jarvis.exe", "Jarvis.ico", ".package", "open", "problems.txt")) file.renameTo(File(new, file.name))
     }
 }
 
@@ -60,11 +79,29 @@ private fun onlyOne(folder: File): Boolean = try {
     true
 }
 
+/** Tells the one who is open already that the owner wants to see him. */
+private const val SHOW = "show"
+
 fun main(arguments: Array<String>) {
     if (arguments.firstOrNull() == "check") exitProcess(check(arguments.drop(1)))
     val folder = home()
-    if (!onlyOne(folder)) return
+    if (!onlyOne(folder)) {
+        File(folder, SHOW).writeText("")
+        return
+    }
     Log.file = File(folder, "problems.txt")
+    try {
+        open(folder)
+    } catch (failure: Throwable) {
+        // Without this he would just not appear, and the owner couldn't know why.
+        Log.w("Start", "Jarvis couldn't open", failure)
+        JOptionPane.showMessageDialog(null, "Jarvis couldn’t open: ${failure.message ?: failure.javaClass.simpleName}\n\nMore about it is in ${Log.file}", "Jarvis", JOptionPane.ERROR_MESSAGE)
+        exitProcess(1)
+    }
+    exitProcess(0)
+}
+
+private fun open(folder: File) {
     useOwnLibraries()
     Log.i("Start", "Java ${System.getProperty("java.version")} on ${System.getProperty("os.name")} ${System.getProperty("os.version")}, shader compiler: ${loadShaderCompiler()}")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -84,6 +121,16 @@ fun main(arguments: Array<String>) {
             Item("Quit") { leave() }
         }
         val state = rememberWindowState(size = DpSize(1240.dp, 840.dp), position = WindowPosition(Alignment.Center))
+        LaunchedEffect(Unit) {
+            val asked = File(folder, SHOW)
+            while (true) {
+                if (asked.delete()) {
+                    visible = true
+                    state.isMinimized = false
+                }
+                delay(500)
+            }
+        }
         Window({ if (phones.state.value.phones.isEmpty()) leave() else visible = false }, state, visible, "Jarvis", icon) {
             LaunchedEffect(visible, state.isMinimized) { stage.hidden = !visible || state.isMinimized }
             DisposableEffect(window) {
@@ -96,7 +143,6 @@ fun main(arguments: Array<String>) {
             }
         }
     }
-    exitProcess(0)
 }
 
 /** The owner picks one file in the window that Windows itself has for that. */

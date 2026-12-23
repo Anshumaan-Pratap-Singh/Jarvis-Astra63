@@ -24,6 +24,7 @@ Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESK
 - [ ] Each model on the PC can be set to the graphics card, the processor or automatic. Automatic keeps 26B on the processor
 - [ ] The phone uses the PC's model first and its own otherwise. Tested between two devices in one process, without iroh's servers, and never between a real phone and a real PC
 - [ ] Version 0.5.2 keeps its libraries in its own folder instead of unpacking them into the temporary one, after two virus scanners guessed that 0.5.1 was harmful (23 December 2026). Whether they still do is for the owner to see
+- [ ] Version 0.5.2 also keeps models, chats and memories outside the folder of the app. Until then installing a new version deleted them. It says so when it can't open, and opening it twice shows the window
 - [ ] Photos and the text of files go along with a question
 - [ ] Installer for Windows
 - [ ] Listening and speaking on the PC
