@@ -20,6 +20,8 @@ import dev.jarvis.astra63.core.language.note
 import dev.jarvis.astra63.core.looks.Looks
 import dev.jarvis.astra63.core.looks.asksBack
 import dev.jarvis.astra63.core.looks.colourAsked
+import dev.jarvis.astra63.core.looks.likeSomeone
+import dev.jarvis.astra63.core.looks.seemsPerson
 import dev.jarvis.astra63.core.memory.toldToOwner
 import dev.jarvis.astra63.core.notes.noteCommand
 import dev.jarvis.astra63.core.speaking.Move
@@ -27,6 +29,7 @@ import dev.jarvis.astra63.core.speaking.Sayings
 import dev.jarvis.astra63.core.speaking.StageDirections
 import dev.jarvis.astra63.core.speaking.faceNote
 import dev.jarvis.astra63.core.speaking.moved
+import dev.jarvis.astra63.core.speaking.repeated
 import dev.jarvis.astra63.core.sums.exactAnswer
 import dev.jarvis.astra63.core.things.Form
 import dev.jarvis.astra63.core.things.Found
@@ -54,8 +57,8 @@ import dev.jarvis.astra63.core.visual.pictureWish
 import dev.jarvis.astra63.core.visual.promisedPicture
 import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.core.visual.readyPicture
-import dev.jarvis.astra63.core.visual.shapeAskedFor
 import dev.jarvis.astra63.core.visual.settled
+import dev.jarvis.astra63.core.visual.shapeAskedFor
 import dev.jarvis.astra63.core.visual.thingAskedFor
 import dev.jarvis.astra63.core.visual.wantsFlat
 import java.util.concurrent.TimeoutException
@@ -172,7 +175,13 @@ class Assistant(
     override fun close() = background.cancel()
 
     /** Lets the model read the conversation before the next request arrives. */
-    suspend fun prepare(history: List<Exchange>) = brain.prepare(systemText(today(), profile(), name()), recent(history.saidBy(name())))
+    suspend fun prepare(history: List<Exchange>) {
+        val system = systemText(today(), profile(), name())
+        brain.prepare(system, recent(history.asHis(system)))
+    }
+
+    /** The conversation as the one who is on screen now would have had it. */
+    private fun List<Exchange>.asHis(system: String) = saidBy(name(), ownerNames(system))
 
     /**
      * @param showing The source of the picture in the latest reply, which this request may want to change.
@@ -364,7 +373,7 @@ class Assistant(
             guarded { likenessAskedFor(request)?.let { formed(it, near = false) } }?.let { return become(it, page) }
         }
 
-        guarded { moved(request, name()) }?.let { (answer, moves) ->
+        guarded { moved(repeated(request, history.map { it.request }), name()) }?.let { (answer, moves) ->
             if (page.being != null && moves.isNotEmpty()) page.form(null)
             // His mouth can't do both at once.
             if (moves.isNotEmpty()) page.move(moves, if (moves.any { it.gesture.moves }) answer.length else 0)
@@ -385,8 +394,12 @@ class Assistant(
             return Outcome.Answered(answer)
         }
 
+        // Somebody's face is his own with other hair and clothes, and not a thing to be built.
+        if (attached == null && looks != null) {
+            val someone = guarded { if (thing != null && seemsPerson(thing)) "look like $thing" else likeSomeone(request).takeIf { it != request } }
+            if (someone != null || thing == null && guarded { looks.wishes(request, name()) } == true) dressUp(looks, id, someone ?: request, page)?.let { return it }
+        }
         guarded { formed(thing ?: return@guarded null, near = true) }?.let { return become(it, page) }
-        if (thing == null && attached == null && looks != null && guarded { looks.wishes(request, name()) } == true) dressUp(looks, id, request, page)?.let { return it }
 
         val shape = guarded { shapeAskedFor(request) }
         val pictured = shape ?: guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
@@ -432,9 +445,10 @@ class Assistant(
         val own = asOwnerSaid(request, foreign)
         val asked = if (couldNotDraw) "$own\n(There is no picture this time, so answer in words.)" else own
         val message = listOfNotNull(messageText(asked, memories, passages, kept), faceNote(request), looks?.note(request, name(), page.being)).joinToString("\n")
-        val prompt = Prompt(id, systemText(today(), profile, name()), recent(history.saidBy(name())), message)
+        val system = systemText(today(), profile, name())
+        val prompt = Prompt(id, system, recent(history.asHis(system)), message)
         within(limits.loadMs) { brain.awaitReady() }
-        return Outcome.Answered(sayIn(foreign, prompt, page), passages.map { it.source })
+        return Outcome.Answered(sayIn(foreign, request, prompt, page), passages.map { it.source })
     }
 
     /** The request in the owner's own words, with the language to answer in unless that is English. */
@@ -444,28 +458,37 @@ class Assistant(
     }
 
     /** Lets the model answer on the page that the owner sees, and returns all that is written there. */
-    private suspend fun sayIn(foreign: Foreign?, prompt: Prompt, page: Page): String {
+    private suspend fun sayIn(foreign: Foreign?, request: String, prompt: Prompt, page: Page): String {
         val shown = foreign?.page ?: page
         foreign?.answered = true
-        say(prompt, shown)
+        say(prompt, shown, request.takeIf { foreign == null && !asksForWords(it) })
         return shown.text
     }
 
-    /** Shows and speaks what the model answers. */
-    private suspend fun say(prompt: Prompt, page: Page) {
+    /** Shows and speaks what the model answers. When that is to a [request] in English, he only says who he is if he was asked. */
+    private suspend fun say(prompt: Prompt, page: Page, request: String?) {
         val before = page.text.length
         var moved = false
-        val directions = StageDirections({ text ->
+        var wrote = false
+        fun show(text: String) {
             // Leading blank space would show as an empty reply.
             val visible = if (page.text.length == before) text.trimStart() else text
             if (visible.isNotEmpty()) page.show(visible)
+        }
+        val plain = request?.let { Introductions(name(), ownerNames(prompt.system), it, ::show) }
+        val directions = StageDirections({ text ->
+            if (text.isNotBlank()) wrote = true
+            if (plain != null) plain.add(text) else show(text)
         }) { move ->
             moved = true
             page.move(listOf(move), page.text.length)
         }
         write(prompt, directions::add)
         directions.finish()
+        plain?.finish()
         if (moved && page.text.drop(before).isBlank()) page.show("Like this.")
+        // He said who he is, and nothing else.
+        if (wrote && page.text.drop(before).isBlank()) page.show("I’m here. What can I do for you?")
         if (page.text.drop(before).isBlank()) throw PartFailure("I couldn’t come up with an answer. Try asking again.")
     }
 
@@ -528,7 +551,8 @@ class Assistant(
 
     private suspend fun look(id: Long, request: String, history: List<Exchange>, photo: Attached.Photo, page: Page, foreign: Foreign?): Outcome {
         within(limits.loadMs) { brain.awaitReady() }
-        val text = sayIn(foreign, Prompt(id, systemText(today(), profile(), name()), recent(history.saidBy(name()), SHORT_HISTORY), asOwnerSaid(request, foreign), photo = photo.bytes), page)
+        val system = systemText(today(), profile(), name())
+        val text = sayIn(foreign, request, Prompt(id, system, recent(history.asHis(system), SHORT_HISTORY), asOwnerSaid(request, foreign), photo = photo.bytes), page)
         return Outcome.Answered(text, listOf(Source(photo.name, "your photo")))
     }
 
@@ -539,7 +563,7 @@ class Assistant(
         val (readings, all) = if (wantsAll(request)) paper.readings() else emptyList<Piece>() to 0
         if (readings.size < 2) {
             val parts = readings.ifEmpty { extract.parts }
-            val text = sayIn(foreign, Prompt(id, system, recent(history.saidBy(name()), SHORT_HISTORY), paperMessage(paper.name, parts, asOwnerSaid(request, foreign))), page)
+            val text = sayIn(foreign, request, Prompt(id, system, recent(history.asHis(system), SHORT_HISTORY), paperMessage(paper.name, parts, asOwnerSaid(request, foreign))), page)
             return Outcome.Answered(text, listOf(paper.source(parts)))
         }
         // More than a model can take in at once, so it makes notes on one part after another and answers from those.
@@ -549,7 +573,7 @@ class Assistant(
             write(Prompt(id, system, emptyList(), paperMessage(paper.name, listOf(part), "In two short sentences, what are the main points of this part?"))) { note.append(it) }
             Piece(note.toString().trim().take(PAPER_LENGTH / readings.size), part.page)
         }
-        val text = sayIn(foreign, Prompt(id, system, emptyList(), paperMessage("${paper.name}, notes on its parts", notes, asOwnerSaid(request, foreign))), page)
+        val text = sayIn(foreign, request, Prompt(id, system, emptyList(), paperMessage("${paper.name}, notes on its parts", notes, asOwnerSaid(request, foreign))), page)
         if (all > readings.size) {
             val note = "It’s a long file, so I read ${readings.size} parts of $all, spread from start to end."
             (foreign?.page ?: page).show(" " + (foreign?.let { ignoringFailure { translator.into(it.language, note) } } ?: note))
@@ -597,7 +621,7 @@ class Assistant(
         if (said !is Outcome.Answered) return said
         val promised = guarded { promisedPicture(said.text, request, history.map { it.request to it.reply }) }
         if (promised == null) {
-            val correction = guarded { correction(said.text, request, ZonedDateTime.now()) ?: lookCorrection(said.text)?.takeIf { looks != null && looks.of(name()).plain } }?.takeIf { said.sources.isEmpty() } ?: return said
+            val correction = guarded { correction(said.text, request, ZonedDateTime.now()) ?: lookCorrection(said.text)?.takeIf { looks != null && looks.of(name()).plain && page.being == null && !asksForWords(request) } }?.takeIf { said.sources.isEmpty() } ?: return said
             page.show("\n\n$correction")
             return Outcome.Answered(page.text)
         }

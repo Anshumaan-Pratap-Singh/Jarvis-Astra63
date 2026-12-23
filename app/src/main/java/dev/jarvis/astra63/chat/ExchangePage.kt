@@ -17,7 +17,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -64,6 +63,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -111,6 +111,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -130,6 +131,9 @@ internal class PageState(val list: LazyListState) {
     var viewHeight by mutableFloatStateOf(0f)
     var text by mutableFloatStateOf(0f)
 
+    /** What the words still grow by until they have the room of the line that he speaks now. */
+    var growing = 0f
+
     /** The rows above and below, which don't move. */
     var top by mutableIntStateOf(0)
     var controls by mutableIntStateOf(0)
@@ -145,6 +149,13 @@ internal class PageState(val list: LazyListState) {
     /** Whether the newest exchange isn't at the top, though it could be. */
     private val away get() = list.firstVisibleItemIndex < index && list.canScrollForward
 
+    /** The owner looks at what came before, so the page needs the room more than the character does. */
+    var back by mutableStateOf(false)
+
+    /** The page goes a long way by itself. */
+    var leaping by mutableStateOf(false)
+        private set
+
     /** How far the newest exchange was pushed down to see what came before. */
     fun slide(): Float {
         val info = list.layoutInfo
@@ -153,8 +164,14 @@ internal class PageState(val list: LazyListState) {
     }
 
     suspend fun goBack() {
+        if (index == 0) return
         browsing = true
-        if (index > 0) list.animateScrollToItem(index - 1)
+        leaping = true
+        try {
+            list.animateScrollToItem(index - 1)
+        } finally {
+            leaping = false
+        }
     }
 
     suspend fun goToNow() {
@@ -227,7 +244,26 @@ internal fun ExchangePage(
         }
     }
     LaunchedEffect(page) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) page.browsing = true } }
-    val away by remember { derivedStateOf { list.firstVisibleItemIndex < page.index && page.slide() > page.viewHeight * 0.5f } }
+    // A small pull is enough to go back, and it lasts until the newest exchange is all there again. In between, the page
+    // changes its own height, so nothing in between may decide.
+    LaunchedEffect(page) {
+        snapshotFlow {
+            when {
+                !page.browsing || list.firstVisibleItemIndex >= page.index -> false
+                page.leaping || page.slide() > page.viewHeight * 0.1f -> true
+                else -> null
+            }
+        }.collect { if (it != null) page.back = it }
+    }
+    // The page grows and shrinks at its top. What the owner reads stays where it is on the screen meanwhile.
+    LaunchedEffect(page) {
+        var before = page.viewHeight
+        snapshotFlow { page.viewHeight }.collect {
+            if (page.back && !page.leaping && before > 0) list.dispatchRawDelta(before - it)
+            before = it
+        }
+    }
+    val away by remember { derivedStateOf { page.back || list.firstVisibleItemIndex < page.index && page.slide() > page.viewHeight * 0.5f } }
     BackHandler(away) { scope.launch { page.goToNow() } }
 
     BoxWithConstraints(modifier.fillMaxWidth().onSizeChanged { page.viewHeight = it.height.toFloat() }) {
@@ -240,7 +276,7 @@ internal fun ExchangePage(
             item(key = "now") {
                 // It fills the page, so that nothing earlier shows above it.
                 Box(Modifier.fillMaxWidth().heightIn(min = tall), Alignment.BottomStart) {
-                    Column(Modifier.fillMaxWidth().onSizeChanged { page.text = it.height.toFloat() }) {
+                    Column(Modifier.fillMaxWidth().onSizeChanged { page.text = it.height + page.growing }) {
                         NowWords(now, index, page, model, width, readout.takeIf { picture != null })
                         if (picture != null) Frame(picture, Modifier.padding(bottom = Look.gap), writing, readout, morph, closePicture)
                     }
@@ -335,8 +371,16 @@ internal fun NowWords(now: Now, turn: Int, page: PageState, model: String?, widt
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var wordsTop by remember { mutableFloatStateOf(0f) }
     val still = Look.still
-    Follow(now, page, layout, wordsTop)
     val said = now.spoken?.let { wholeWord(now.words, it) } ?: Int.MAX_VALUE
+    // They stand on the plates and rise with each line that he begins, like subtitles.
+    val line = layout?.takeIf { now.spoken != null && it.layoutInput.text.isNotEmpty() }?.let { it.getLineForOffset((said - 1).coerceIn(0, it.layoutInput.text.length - 1)) }
+    val until = line?.let { layout?.getLineBottom(it) }
+    val tall = remember(now.caption) { Animatable(0f) }
+    LaunchedEffect(tall, until) {
+        val aim = until ?: return@LaunchedEffect
+        if (tall.value == 0f || still) tall.snapTo(aim) else tall.animateTo(aim, tween(360, easing = Look.easeOut))
+    }
+    Follow(now, page, if (line == null) 0f else wordsTop + (layout?.getLineTop(line) ?: 0f))
     val words = remember(now.caption) { Newest() }
     LaunchedEffect(words, said) { words.reach(said) }
 
@@ -364,7 +408,14 @@ internal fun NowWords(now: Now, turn: Int, page: PageState, model: String?, widt
         val touched = readout?.touched == true
         // Both keep their room, so that the picture doesn't move away from the first touch.
         Box(Modifier.padding(horizontal = Look.edge).padding(top = 12.dp).onPlaced { wordsTop = it.positionInParent().y + 18 * density.density }) {
-            Box(Modifier.shownIf(!touched)) {
+            Box(
+                Modifier.shownIf(!touched).layout { words, limits ->
+                    val all = words.measure(limits)
+                    val now = if (until == null) all.height else (if (tall.value > 0f) tall.value else until).roundToInt().coerceAtMost(all.height)
+                    page.growing = if (until == null) 0f else (until.roundToInt().coerceAtMost(all.height) - now).toFloat()
+                    layout(all.width, now) { all.place(0, 0) }
+                },
+            ) {
                 SelectionContainer {
                     Text(
                         now.words, style = style, color = Look.line, onTextLayout = { layout = it },
@@ -421,26 +472,30 @@ private class Newest {
 /** Hides something from the eye and from a screen reader, but leaves its place empty. */
 private fun Modifier.shownIf(shown: Boolean) = if (shown) this else graphicsLayer { alpha = 0f }.clearAndSetSemantics {}
 
-/** Keeps the word being spoken in view, unless the owner has scrolled somewhere else. */
+/**
+ * Keeps the line that he speaks in view, unless the owner has scrolled somewhere else.
+ *
+ * @param top Where that line is, from the beginning of the newest exchange.
+ */
 @Composable
-private fun Follow(now: Now, page: PageState, layout: TextLayoutResult?, wordsTop: Float) {
-    val dragged by page.list.interactionSource.collectIsDraggedAsState()
+private fun Follow(now: Now, page: PageState, top: Float) {
+    if (now.spoken == null) return
+    val list = page.list
+    val line by rememberUpdatedState(top)
     var following by remember(now.caption) { mutableStateOf(true) }
-    LaunchedEffect(dragged) { if (dragged) following = false }
-    val said = now.spoken ?: return
-    val text = layout ?: return
-    if (text.layoutInput.text.isEmpty()) return
-    val row = text.getLineForOffset((said - 1).coerceIn(0, text.layoutInput.text.length - 1))
-    LaunchedEffect(row, following, page.spills) {
-        // Before the page knows how tall it is, nothing can be in view.
-        if (page.viewHeight <= 0f || !page.spills || page.list.firstVisibleItemIndex != page.index) return@LaunchedEffect
-        val top = wordsTop + text.getLineTop(row)
-        val bottom = wordsTop + text.getLineBottom(row)
-        val from = page.list.firstVisibleItemScrollOffset
-        val seen = page.viewHeight - (bottom - top)
-        val inView = top >= from && bottom <= from + seen
-        if (inView) following = true
-        else if (following) page.list.animateScrollToItem(page.index, (top - seen * 0.2f).toInt().coerceAtLeast(0))
+    LaunchedEffect(page, now.caption) {
+        list.interactionSource.interactions.collect {
+            if (it is DragInteraction.Start) following = false
+            // Whoever goes back to the end wants to read along again.
+            if (it is DragInteraction.Stop && !list.canScrollForward) following = true
+        }
+    }
+    LaunchedEffect(page, following) {
+        if (following) snapshotFlow {
+            val item = list.layoutInfo.visibleItemsInfo.lastOrNull()?.takeIf { it.index == page.index && list.firstVisibleItemIndex == page.index }
+            // All the way down, but never so far that a picture below the words pushes the line out.
+            if (item == null) 0f else minOf(item.size - page.viewHeight, line)
+        }.collect { if (it > list.firstVisibleItemScrollOffset + 1) list.requestScrollToItem(page.index, it.roundToInt()) }
     }
 }
 

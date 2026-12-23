@@ -51,4 +51,14 @@ class PromisesTest {
         assertNull(agreedOrder("yes but make it eight", "Shall I set an alarm for 7 am tomorrow?", now))
         assertNull(agreedOrder("yes", null, now))
     }
+
+    @Test fun `a claimed new face is put right`() {
+        for (reply in listOf(
+            "I have changed into the face of Abraham Lincoln.", "I've transformed into Abraham Lincoln! Ask me anything.", "I’ve taken on the appearance of Abraham Lincoln.", "Done. I now look just like Abraham Lincoln.", "I am now Abraham Lincoln.",
+            "My face has changed to that of Lincoln.", "I have changed my dots to purple.",
+        )) assertTrue(reply, lookCorrection(reply)!!.startsWith("I got ahead of myself"))
+        for (reply in listOf(
+            "Lincoln changed into a black coat.", "I have turned to the second question.", "I am now ready to help.", "The face of Lincoln is on the penny.", "I have looked into it.", "He now looks like his father.", "I've changed the topic to maths.", "I have changed to French.",
+        )) assertNull(reply, lookCorrection(reply))
+    }
 }

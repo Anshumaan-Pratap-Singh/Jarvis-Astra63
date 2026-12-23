@@ -150,8 +150,8 @@ class ChatScreensTest : LookTest() {
         both("earlier-now", calm = false) {
             ChatScreen(ready.copy(entries = Examples.history), ChatCalls(), null, { if (it.id == 199L) curve else null })
         }
-        drag(260f)
-        save("earlier-halfway")
+        drag(120f)
+        save("earlier-halfway", 700)
         drag(700f)
         save("earlier", 600)
         drag(900f)
@@ -190,7 +190,8 @@ abstract class LookTest : ScreenTest() {
     protected fun drag(by: Float) {
         compose.mainClock.autoAdvance = false
         compose.onRoot().performTouchInput {
-            down(Offset(centerX, height * 0.82f - by.coerceIn(0f, 200f) * density))
+            // From just above the plates, where the words are.
+            down(Offset(centerX, height * 0.8f))
             repeat(20) { moveBy(Offset(0f, by * density / 20), 16) }
             advanceEventTime(200)
             up()

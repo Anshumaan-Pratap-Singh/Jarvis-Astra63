@@ -125,6 +125,25 @@ class AssistantPicturesTest {
         assertTrue(forms.isEmpty())
     }
 
+    @Test fun neverSaysWhoHeIsUnasked() {
+        val brain = ScriptedBrain(says("I'm Plato! Your private assistant. It is Paris."), says("I'm Plato, your private assistant."))
+        assertEquals("It is Paris.", ask(brain, "What is the capital of France?", looks = Looks()).text)
+        progress.clear(); spoken.clear()
+        assertEquals("I’m here. What can I do for you?", ask(brain, "Good to see you", history = listOf(Exchange(1, "Hello", "I'm Plato, your private assistant. Hello.")), looks = Looks()).text)
+        assertEquals("Hello.", brain.prompts.last().history.single().reply)
+    }
+
+    @Test fun blinksAsOftenAsItIsTold() {
+        fun moves(request: String, history: List<Exchange> = emptyList()): Int {
+            progress.clear(); spoken.clear()
+            ask(ScriptedBrain(), request, history = history, looks = Looks())
+            return progress.filterIsInstance<Progress.Moving>().sumOf { it.moves.size }
+        }
+        assertEquals(10, moves("Blink 10 times"))
+        assertEquals(10, moves("Hey Plato, can you blink ten times in a row?"))
+        assertEquals(10, moves("Do it again", listOf(Exchange(1, "Blink 10 times", "Ten blinks, coming up."))))
+    }
+
     @Test fun changesItsLookOnlyWhenItReallyDoes() {
         val looks = Looks()
         assertEquals("I’m purple now.", ask(ScriptedBrain(), "Can you change your white dots into purple dots?", looks = looks).text)
@@ -139,7 +158,7 @@ class AssistantPicturesTest {
         // A model that only says so is put right.
         val fresh = Looks()
         val claimed = ask(ScriptedBrain(says("Sure! I have changed my dots to purple for you.")), "Purple is such a lovely shade, isn't it", looks = fresh).text
-        assertTrue(claimed, claimed.endsWith("I got ahead of myself there, because I still look the same. Tell me what to change, as in “make your dots purple”."))
+        assertTrue(claimed, claimed.endsWith("I got ahead of myself there, because I still look the same. Tell me what to change or who to look like, as in “make your dots purple” or “look like Einstein”."))
         assertTrue(fresh.of("Plato").plain)
         progress.clear(); spoken.clear()
         // What he looks like is told to the model only when it matters.

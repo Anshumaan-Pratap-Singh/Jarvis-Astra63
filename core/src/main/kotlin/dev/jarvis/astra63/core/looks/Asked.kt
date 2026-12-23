@@ -18,8 +18,8 @@ internal sealed interface Change {
     data class Flip(val on: Boolean) : Change
     data class Turning(val on: Boolean) : Change
 
-    /** He dresses up as [name]. [lines] say what that takes. */
-    data class Costume(val name: String, val lines: String) : Change
+    /** He dresses up as [name], who may be a real [person]. [lines] say what that takes. */
+    data class Costume(val name: String, val lines: String, val person: Boolean = false) : Change
 
     /** How he always looked. */
     data object Back : Change
@@ -84,10 +84,18 @@ private val OFF = Regex("^(?:take off|take|remove|lose|get rid of|ditch|drop|sto
 private val WARDROBE = setOf("everything", "it", "that", "them", "all", "clothes", "outfit", "costume", "accessories", "your clothes", "disguise", "all of it", "everything you are wearing", "what you are wearing", "all that")
 private val CLOTHES = setOf(listOf("hat"), listOf("glasses"), listOf("mask"), listOf("helmet"), listOf("cap"), listOf("wig"), listOf("hair"), listOf("headgear"))
 
+private const val FACE = "face|head|likeness|portrait|appearance|looks?|image|features"
+private val FACE_OF = Regex("^(?:the |a |an )?(?:$FACE) of (.+)$|^(.+?)(?:'s|s')? (?:$FACE)$")
+
+/** Whom he should look like, when that is said of a face, as in "the face of Einstein" and "Einstein's face". */
+internal fun faceOf(text: String): String? = FACE_OF.matchEntire(text)?.groupValues?.drop(1)?.first { it.isNotEmpty() }
+
 private val COSTUME = listOf(
     "(?:look|dress(?: yourself)?(?: up)?|disguise yourself|style yourself|pose|appear|make yourself look|make yourself up|cosplay|get dressed(?: up)?|go|get changed) (?:more )?(?:like|as) (.+)",
     "(?:put on|wear|try on|change into|get into|give yourself|show me|do) (?:a |an |your |the |some )?(.+?)(?: |-)(?:costume|outfit|disguise|look|makeup|make-up|clothes|uniform|makeover|theme|suit)",
-    "make yourself (?:into |look like )?(?:a |an |the )(.+)", "(?:be|become|turn into|turn yourself into|transform into|transform yourself into|change into|change yourself into|act like|morph into) (.+)", "(?:a |an )?(.+?) (?:costume|outfit|disguise|makeover)",
+    "(?:change|turn|transform|morph|make|switch|swap) (?:your |the )?(?:face|head|appearance|look|looks|self) (?:into|to|look like|like|look just like|look as) (.+)",
+    "(?:take on|have|use|get|do|show me|show|give me|give yourself|put on|wear|make) ((?:the |a )?(?:$FACE) of .+|.+(?:'s|s') (?:$FACE))",
+    "make yourself (?:into |look like )?(?:a |an |the )?(.+)", "(?:be|become|turn into|turn yourself into|transform into|transform yourself into|change into|change yourself into|act like|morph into) (.+)", "(?:a |an )?(.+?) (?:costume|outfit|disguise|makeover)",
 ).map { Regex("^$it$") }
 
 private val BACK = Regex(
@@ -319,10 +327,22 @@ private fun taken(what: String, look: Look): List<Change>? {
 
 /** Who he dresses up as, when that is someone he knows. */
 private fun costume(who: String): Change.Costume? {
-    val name = who.removePrefix("a ").removePrefix("an ").removePrefix("the ").removePrefix("some ").removeSuffix(" would").trim()
+    val said = (faceOf(who) ?: who).removeSuffix(" would").removeSuffix(" did").trim()
+    personCalled(said.removePrefix("the "))?.let { return Change.Costume(it.name, it.lines, person = true) }
+    val name = said.removePrefix("a ").removePrefix("an ").removePrefix("the ").removePrefix("some ").trim()
     val lines = THEMES[name] ?: THEMES["the $name"] ?: THEMES[name.removeSuffix("s")] ?: return null
-    return Change.Costume(who.trim(), lines)
+    return Change.Costume(said, lines)
 }
+
+/** [request] as a wish to look like someone, when it asks for the face of somebody or something. Otherwise as it was. */
+internal fun likeSomeone(request: String): String {
+    val said = plain(request)
+    val who = COSTUME.firstNotNullOfOrNull { pattern -> pattern.matchEntire(said)?.groupValues?.get(1)?.let(::faceOf) } ?: INTO_FACE.matchEntire(said)?.groupValues?.get(1)?.takeIf { it.isNotEmpty() && dyeSaid(it) == null && seemsPerson(it) } ?: return request
+    // With the capitals that the owner gave it.
+    return "look like " + (Regex(Regex.escape(who).replace("'", "\\E['’]\\Q"), RegexOption.IGNORE_CASE).find(request)?.value ?: who)
+}
+
+private val INTO_FACE = Regex("(?:change|turn|transform|morph|make|switch|swap|become|be|shape ?-?shift)(?: (?:yourself|your (?:face|head|appearance|look|self)))?(?: (?:in)?to| look like| like)? (.+)")
 
 /** Reads a colour with everything around it, as in "dark green with white stripes". Null when it says anything else. */
 internal fun dyeSaid(text: String): Dye? {

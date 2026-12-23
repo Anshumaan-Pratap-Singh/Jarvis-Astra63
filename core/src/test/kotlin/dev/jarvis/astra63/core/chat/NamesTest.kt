@@ -1,5 +1,7 @@
 package dev.jarvis.astra63.core.chat
 
+import dev.jarvis.astra63.core.Memory
+import dev.jarvis.astra63.core.memory.toldToModel
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,17 +35,32 @@ class NamesTest {
     }
 
     @Test fun sayWhoTheyAre() {
-        for (said in listOf("Who are you?", "what's your name", "Hey, what is your name?", "Hi who are you then", "What should I call you?", "Who am I talking to?")) {
-            assertEquals(said, "I’m Plato, your private assistant. I live on this phone.", whoAnswers(said, "Plato"))
-        }
-        assertEquals("No, I’m Brahma, your private assistant. I live on this phone.", whoAnswers("Are you Iris?", "Brahma"))
-        assertEquals("Yes, I’m Brahma, your private assistant. I live on this phone.", whoAnswers("You're Brahma, right?", "Brahma"))
-        for (said in listOf("Who was Plato?", "Who are you calling?", "What is your name for this shape?", "Are you ready?", "Who are the Beatles?")) assertEquals(said, null, whoAnswers(said, "Plato"))
+        for (said in listOf(
+            "what's your name", "Hey, what is your name?", "What should I call you?", "whats your name", "what is ur name?", "Your name?", "Can you tell me your name?", "What's your name again?", "What do they call you?", "Do you know your name?",
+            "Tell me your name please", "Plato, what's your name?", "What was your name?", "Do you have a name?", "I asked for your name", "What are you called?", "may I know your name", "Say your name.", "No, what is your name", "what is your real name",
+        )) assertEquals(said, "I’m Plato.", whoAnswers(said, "Plato"))
+        for (said in listOf("Who are you?", "Hi who are you then", "Who am I talking to?", "who r u", "Introduce yourself", "Who's this?")) assertEquals(said, "I’m Plato, and I live on this phone.", whoAnswers(said, "Plato"))
+        assertEquals("No, I’m Brahma.", whoAnswers("Are you Iris?", "Brahma"))
+        assertEquals("Yes, I’m Brahma.", whoAnswers("You're Brahma, right?", "Brahma"))
+        for (said in listOf(
+            "Who was Plato?", "Who are you calling?", "What is your name for this shape?", "Are you ready?", "Who are the Beatles?", "What is my name?", "Do you know my name?", "Who am I?", "What's your name and who made you?", "Your name is on the list",
+            "What do you call a group of crows?", "Who is this song by?",
+        )) assertEquals(said, null, whoAnswers(said, "Plato"))
     }
 
     @Test fun oneNeverGoesOnAsAnother() {
-        val before = listOf(Exchange(1, "Who are you?", "I'm Iris, your assistant. I am Iris."), Exchange(2, "Who taught Aristotle?", "Plato did. I’m glad to help."))
-        assertEquals(listOf("I'm Plato, your assistant. I am Plato.", "Plato did. I’m glad to help."), before.saidBy("Plato").map { it.reply })
+        val before = listOf(
+            Exchange(1, "Who are you?", "I'm Iris, your assistant. I am Iris."), Exchange(2, "Who taught Aristotle?", "Plato did. I’m glad to help."), Exchange(3, "What is your name?", "My name is Rowan Hale."),
+            Exchange(4, "Who are you?", "I’m Plato, your private assistant. I live on this phone."), Exchange(5, "Good morning", "I'm Plato, your private assistant."),
+        )
+        assertEquals(listOf("I'm Plato, your assistant. I am Plato.", "Plato did. I’m glad to help.", "My name is Plato.", "I’m Plato.", "I’m here."), before.saidBy("Plato", listOf("Rowan", "Hale")).map { it.reply })
         assertEquals("Iris’s sister", "I am Iris’s sister", listOf(Exchange(1, "", "I am Iris’s sister")).saidBy("Plato").single().reply)
+    }
+
+    @Test fun theOwnersNameIsNeverYours() {
+        assertEquals("The owner's name is Rowan Hale.", toldToModel("My name is Rowan Hale"))
+        assertEquals("Everyone calls the owner Ro.", toldToModel("Everyone calls me Ro"))
+        assertEquals("Your cat's name is Biscuit.", toldToModel("My cat's name is Biscuit"))
+        assertTrue("- The owner's name is Rowan." in messageText("Who is Rowan?", listOf(Memory("1", "My name is Rowan", 0, 0)), emptyList()))
     }
 }

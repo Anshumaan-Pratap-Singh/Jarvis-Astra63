@@ -100,9 +100,10 @@ class AssistantTest {
 
     @Test fun streamsAndSpeaksAnAnswerOnce() {
         val voice = FakeVoice()
-        assertEquals(Outcome.Answered("Hello."), ask(assistant(voice = voice), speak = true))
-        assertEquals(listOf("Hel", "Hello."), progress.filterIsInstance<Progress.Partial>().map { it.text })
-        assertEquals("Hello.", voice.spoken.joinToString(""))
+        // "Hello" waits for the next word, in case he goes on to say who he is.
+        assertEquals(Outcome.Answered("Paris."), ask(assistant(FakeBrain { it("Par"); it("is.") }, voice), speak = true))
+        assertEquals(listOf("Par", "Paris."), progress.filterIsInstance<Progress.Partial>().map { it.text })
+        assertEquals("Paris.", voice.spoken.joinToString(""))
         assertEquals(0, voice.tones)
     }
 

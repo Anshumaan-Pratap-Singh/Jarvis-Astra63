@@ -1,5 +1,7 @@
 package dev.jarvis.astra63.core.speaking
 
+import dev.jarvis.astra63.core.visual.digits
+
 /**
  * What a character can do with his face when he is asked to.
  *
@@ -19,10 +21,16 @@ enum class Gesture(val seconds: Float, internal val words: String) {
     Rest(0.3f, "relax");
 
     val moves get() = this == Mouth || this == Kiss
+
+    /** It is over in a moment, so to go on with it he does it again and again. */
+    val quick get() = this == Blink || this == Wink || this == WinkOther || this == Brows || this == Kiss
 }
 
-/** One thing to do. With [keep] he goes on until he is told to stop. */
-data class Move(val gesture: Gesture, val keep: Boolean = false)
+/** One thing to do, for as long as [seconds]. With [keep] he goes on until he is told to stop. */
+data class Move(val gesture: Gesture, val keep: Boolean = false, val seconds: Float = gesture.seconds)
+
+/** How long a face rests before it does the next thing. Between two blinks the eyes have to open. */
+const val PAUSE = 0.22f
 
 private fun whole(words: String) = Regex("^(?:$words)$")
 
@@ -54,7 +62,7 @@ private val ORDERS = listOf(
     Gesture.AtYou to "look (?:straight )?(?:at (?:me|us|the camera)|ahead|forwards?|straight)|face me",
     Gesture.Mouth to "open (?:your|the) mouth(?: (?:wide|wider|up))?|yawn|say a+h+",
     Gesture.Kiss to "(?:blow|give) (?:me |us )?(?:a )?kiss(?: to me)?|kiss me|pucker up|purse your lips|do a kiss(?:y face)?",
-    Gesture.Rest to "relax(?: your face)?|stop (?:smiling|frowning|grinning|staring|laughing|crying|that face|doing that|looking (?:at me|sad|angry|happy))|(?:go )?back to normal|(?:look|be|act) normal|(?:have|make) a (?:normal|straight|neutral) face|close (?:your|the) mouth|wake up|(?:open|you can open) $EYES again",
+    Gesture.Rest to "relax(?: your face)?|stop|stop (?:smiling|frowning|grinning|staring|laughing|crying|blinking|winking|nodding|shaking $HEAD|wiggling your eyebrows|moving|it|that|now|that face|doing (?:it|that|this)|looking (?:at me|sad|angry|happy))|(?:you can|you may) (?:stop|rest|relax)|that's enough|enough|(?:go )?back to normal|(?:look|be|act) normal|(?:have|make) a (?:normal|straight|neutral) face|close (?:your|the) mouth|wake up|(?:open|you can open) $EYES again",
 ).map { (gesture, words) -> gesture to whole(words) }
 
 /** Without "be", because "be funny" asks for a joke. */
@@ -77,42 +85,114 @@ private val MIXED = listOf(
     listOf(Gesture.Tilt, Gesture.Wide, Gesture.Wink) to "silly|funny|goofy|crazy|weird|stupid",
 ).map { (gestures, feelings) -> gestures to whole("$SHOWN (?:$feelings)(?: face| expression)?$AT") }
 
+/** What comes after "keep" and "start". */
 private val KEPT = listOf(
     Gesture.Smile to whole("smiling|grinning"), Gesture.Shut to whole("(?:$EYES )?(?:closed|shut)(?: $EYES)?"), Gesture.Wide to whole("$EYES (?:wide )?open|staring"),
     Gesture.Mouth to whole("your mouth open"), Gesture.Stern to whole("frowning|looking (?:angry|serious|stern)"), Gesture.Sad to whole("looking sad"),
     Gesture.Left to whole("looking left"), Gesture.Right to whole("looking right"), Gesture.Up to whole("looking up"), Gesture.Down to whole("looking down"), Gesture.AtYou to whole("looking at me"),
+    Gesture.Blink to whole("blinking(?: $EYES)?$AT"), Gesture.Wink to whole("winking$AT"), Gesture.Nod to whole("nodding(?: $HEAD)?$AT"), Gesture.Shake to whole("shaking $HEAD"),
+    Gesture.Brows to whole("(?:raising|lifting|wiggling|moving) (?:your |the )?(?:eye ?)?brows"),
 )
 
-private val opening = Regex("^(?:(?:please|now|ok|okay|and|then|just|hey|so|right|alright|quickly|slowly|try to|can you|could you|will you|would you|can u|i want you to|i would like you to|i'd like you to|go on|go ahead and|let me see you|let's see you|show me how you) )+")
-private val ending = Regex("(?: (?:please|now|again|for me|for us|then|quickly|slowly|properly|a bit|a little|once|one time|if you can|at the same time|a lot))+$")
-private val counted = Regex(" (?:(twice|two times|2 times|a couple of times|a few times|three times|3 times|four times|4 times|five times|5 times))$")
-private val lasting = Regex(" (?:for (?:a (?:while|bit|long time)|\\w+ (?:seconds|minutes?))|until i (?:say|tell you)(?: .*)?|and (?:hold|keep) it)$")
+private val opening = Regex(
+    "^(?:(?:please|now|ok|okay|and|then|just|hey|hi|hello|so|no|yes|well|right|alright|quickly|slowly|try to|try|can you|could you|will you|would you|can u|i want you to|i would like you to|i'd like you to|" +
+        "i said|i asked you to|i told you to|go on|go ahead and|let me see you|let's see you|show me how you|jarvis|iris|plato|brahma) )+",
+)
+private val ending = Regex("(?: (?:please|now|again|for me|for us|then|quickly|slowly|fast|really fast|rapidly|properly|a bit|a little|once|one time|if you can|at the same time|a lot|in a row|on the trot|straight|back to back|without stopping|jarvis|iris|plato|brahma))+$")
+
+/** What is left of a part that only makes the request polite, as in "Hey, blink, please". */
+private val polite = whole("please|now|ok|okay|hey|hi|hello|so|no|yes|well|right|alright|thanks|thank you|go on|come on|again|for me|jarvis|iris|plato|brahma")
 private val between = Regex("\\s*(?:,\\s*(?:and\\s+)?(?:then\\s+)?|\\.\\s+|;\\s*|\\band then\\b|\\bthen\\b|\\band\\b|\\bbefore you\\b)\\s*")
+
+private val untilTold = Regex(" (?:for (?:a (?:while|bit|long time)|ever)|forever|until i (?:say|tell you)(?: .*)?|and (?:hold|keep) it|non ?-?stop|continuously|constantly)$")
+private val lasting = Regex("^(.+?) for (.+) (seconds?|secs?|minutes?|mins?)$")
+private val times = Regex("^(.+?) ?(?:times?|x)$")
+private val more = Regex("(?: (?:for|like|about|around|exactly|at least|another|maybe|up to|some))+$")
+
+/** "Ten blinks" and "give me five nods". */
+private val several = Regex("^(?:(?:do|give me|show me|i want|let's have|let me see) )?(.+) (blinks|winks|nods|smiles|kisses|head shakes)$")
+private val single = mapOf("blinks" to "blink", "winks" to "wink", "nods" to "nod", "smiles" to "smile", "kisses" to "kiss me", "head shakes" to "shake your head")
+private val amounts = mapOf(
+    "a" to 1, "an" to 1, "a couple" to 2, "a couple of" to 2, "a few" to 3, "some" to 3, "several" to 5, "half a dozen" to 6, "a dozen" to 12, "a hundred" to 100, "a thousand" to 1000, "many" to 10, "lots of" to 10, "loads of" to 10,
+    "half a" to 0, "tent" to 10, "tan" to 10, "to" to 2, "too" to 2, "free" to 3, "for" to 4,
+)
+
+/** The number that [words] end with, and what comes before it. */
+private fun numbered(words: String): Pair<String, Int>? {
+    val all = words.split(' ', '-').filter { it.isNotEmpty() }
+    // The longest that is a number: "twenty five" and not "five".
+    for (size in minOf(all.size, 5) downTo 1) {
+        val said = all.takeLast(size)
+        val number = amounts[said.joinToString(" ")] ?: digits(said).singleOrNull()?.toIntOrNull() ?: continue
+        return all.dropLast(size).joinToString(" ").let { " $it".replace(more, "").trim() } to number
+    }
+    return null
+}
+
+/** How often or how long he should do something, taken off the end of [words]. */
+private class Amount(val words: String, val times: Int? = null, val seconds: Int? = null, val untilTold: Boolean = false)
+
+private fun amountIn(words: String): Amount {
+    untilTold.find(words)?.let { return Amount(words.substring(0, it.range.first), untilTold = true) }
+    for ((word, number) in listOf(" twice" to 2, " thrice" to 3)) if (words.endsWith(word)) return Amount(words.removeSuffix(word), times = number)
+    several.matchEntire(words)?.destructured?.let { (many, what) -> numbered(many)?.takeIf { it.first.isEmpty() }?.let { return Amount(single.getValue(what), times = it.second) } }
+    lasting.matchEntire(words)?.destructured?.let { (what, long, unit) ->
+        val number = numbered(long)?.takeIf { it.first.isEmpty() }?.second
+        if (number != null) return Amount(what, seconds = (if (unit[0] == 'm') if (number == 0) 30 else number * 60 else number).coerceAtLeast(1))
+    }
+    times.matchEntire(words)?.let { numbered(it.groupValues[1])?.let { (what, number) -> return Amount(what, times = number.coerceAtLeast(1)) } }
+    return Amount(words)
+}
 
 private fun plain(text: String) = text.lowercase().replace('’', '\'').replace(Regex("[!?\"“”]"), "").replace(Regex("\\s+"), " ").trim(' ', '.', ',')
 
+/** One order never lasts longer than this, unless he is told to go on until he is stopped. */
+private const val LONGEST_S = 60f
+private const val MOST = 40
+
+/**
+ * What a face was asked to do.
+ *
+ * @property often How often in a row he does the only thing that he was asked for.
+ * @property shortened It was too much, so there is less of it.
+ */
+internal class Performance(val moves: List<Move>, val often: Int, val shortened: Boolean)
+
 /** What [request] asks a character's face to do, one after another, or null when it is about anything else. */
-internal fun gesturesAsked(request: String): List<Move>? {
+internal fun gesturesAsked(request: String): List<Move>? = performanceAsked(request)?.moves
+
+internal fun performanceAsked(request: String): Performance? {
     val said = plain(request)
-    if (said.length > 100) return null
+    if (said.length > 120) return null
     val moves = ArrayList<Move>()
+    var orders = 0
+    var often = 1
+    var shortened = false
     for (part in said.split(between)) {
         var words = part.replace(opening, "").replace(ending, "")
-        if (words.isEmpty()) continue
-        val keep = lasting.containsMatchIn(words)
-        words = words.replace(lasting, "").replace(ending, "")
-        val many = when (counted.find(words)?.groupValues?.get(1)?.substringBefore(' ')) { null -> 1; "twice", "two", "2" -> 2; "a" -> 3; "three", "3" -> 3; "four", "4" -> 4; else -> 5 }
-        words = words.replace(counted, "").replace(ending, "")
-        val kept = Regex("^(?:keep|stay) ").find(words)?.let { words.removePrefix(it.value) }
-        val gesture = if (kept != null) KEPT.firstOrNull { it.second.matches(kept) }?.first else ORDERS.firstOrNull { it.second.matches(words) }?.first
-        if (gesture == null) {
-            val mixed = MIXED.firstOrNull { it.second.matches(words) } ?: return null
-            repeat(many) { mixed.first.forEach { moves += Move(it) } }
-            continue
+        if (words.isEmpty() || polite.matches(words)) continue
+        val amount = amountIn(words)
+        words = amount.words.replace(ending, "")
+        val kept = Regex("^(?:keep|stay|start|begin)(?: on)? ").find(words)?.let { words.removePrefix(it.value) }
+        val gesture = KEPT.firstOrNull { it.second.matches(kept ?: words) && (kept != null || words.contains("ing")) }?.first ?: if (kept != null) null else ORDERS.firstOrNull { it.second.matches(words) }?.first
+        val once = if (gesture != null) listOf(Move(gesture)) else MIXED.firstOrNull { it.second.matches(words) }?.first?.map { Move(it) } ?: return null
+        orders++
+        val one = once.sumOf { (it.seconds + PAUSE).toDouble() }.toFloat()
+        // As often as fits into a minute.
+        val most = (LONGEST_S / one).toInt().coerceIn(1, MOST)
+        val seconds = amount.seconds?.coerceAtMost(LONGEST_S.toInt() * 2)
+        if (gesture != null && (amount.untilTold || kept != null && amount.times == null && seconds == null)) moves += Move(gesture, keep = true)
+        else if (gesture != null && seconds != null && !gesture.quick) moves += Move(gesture, seconds = seconds.toFloat())
+        else {
+            val wanted = amount.times ?: seconds?.let { (it / one).toInt().coerceAtLeast(1) } ?: 1
+            often = minOf(wanted, most)
+            repeat(often) { moves += once }
+            if (wanted > most) shortened = true
         }
-        repeat(many) { moves += Move(gesture, (keep || kept != null) && gesture.seconds > 1.9f) }
+        if (seconds != null && seconds < amount.seconds) shortened = true
     }
-    return moves.takeIf { it.isNotEmpty() && it.size <= 12 }
+    if (orders == 0 || orders > 12) return null
+    return Performance(moves, if (orders == 1) often else 1, shortened)
 }
 
 private val tongue = whole("(?:stick|poke|put) (?:out )?your tongue(?: out)?$AT|show me your tongue")
@@ -121,18 +201,32 @@ private val asksWhat = whole("what (?:can|could) (?:you do with )?your face(?: d
 /** Iris is an eye, so some things only look like something on the others. */
 private fun can(name: String, gesture: Gesture) = name != "Iris" || gesture != Gesture.Mouth && gesture != Gesture.Kiss && gesture != Gesture.Brows
 
+private val COUNTED = "No One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve".split(' ')
+private val NOUNS = mapOf(Gesture.Blink to "blinks", Gesture.Wink to "winks", Gesture.WinkOther to "winks", Gesture.Nod to "nods", Gesture.Smile to "smiles", Gesture.Kiss to "kisses")
+
+private val sameAgain = whole("(?:(?:do|try) )?(?:it |that |this )?(?:again|once more|one more time|another time)|more|repeat(?: it| that)?|and again|keep going|i didn't see (?:it|that|anything)|you didn't(?: do (?:it|that))?")
+
+private fun asksAgain(request: String) = sameAgain.matches(plain(request).replace(opening, "").replace(Regex(" (?:please|now|for me)$"), ""))
+
+/** The order that "do it again" repeats, when the last thing [before] that the owner asked for was one for his face. Otherwise [request] itself. */
+internal fun repeated(request: String, before: List<String>): String =
+    if (!asksAgain(request)) request else before.lastOrNull { !asksAgain(it) }?.takeIf { gesturesAsked(it) != null } ?: request
+
 /** What a character called [name] says and does when he is asked to move his face, or null. */
 internal fun moved(request: String, name: String): Pair<String, List<Move>>? {
     val said = plain(request).replace(opening, "").replace(ending, "")
     val able = if (name == "Iris") "blink, wink, smile, look sad, cross or surprised, nod, shake my head and look around" else "blink, wink, smile, frown, look sad or surprised, raise my eyebrows, open my mouth, nod, shake my head and look around"
     if (tongue.matches(said)) return "I can’t stick my tongue out, but I can $able." to emptyList()
     if (asksWhat.matches(said) || asksWhat.matches(plain(request))) return "I can $able. Just say so, and join them up if you like, such as “blink twice and then smile”." to listOf(Move(Gesture.Smile))
-    val moves = gesturesAsked(request) ?: return null
+    val asked = performanceAsked(request) ?: return null
+    val moves = asked.moves
     val done = moves.filter { can(name, it.gesture) }
     if (done.isEmpty()) return "I’m an eye, so I haven’t got one of those. I can $able, though." to emptyList()
     val text = when {
         moves.any { it.keep } -> "Of course. Tell me when to stop."
         moves.last().gesture == Gesture.Rest -> "All right."
+        asked.shortened -> if (asked.often > 1) "That’s a lot, so I’ll do ${asked.often} and then have a rest." else "I’ll do it for as long as I can, and then I need a rest."
+        asked.often > 2 -> "${COUNTED.getOrNull(asked.often) ?: asked.often} ${NOUNS[moves[0].gesture]?.takeIf { moves.size == asked.often } ?: "times"}, coming up."
         moves.size > 1 -> "Here you go."
         else -> when (moves[0].gesture) {
             Gesture.Smile -> "There’s a smile for you."

@@ -30,11 +30,14 @@ private val base = mapOf(
 
 private val restyled = pattern(
     """\bI(?:['’]ve| have|['’]m| am)(?: (?:now|just|also|already|gladly|happily|gone ahead and))* (?:changed|changing|turned|turning|switched|made|dyed|painted|updated|adjusted|transformed|recoloured|given) [^.!?\n]*\bmy (?:\w+ ){0,2}(?:dots|colou?rs?|appearance|look|hair|beard|skin|eyes?|face|fibres|particles|outfit|head)\b""" +
-        """|\bmy (?:\w+ ){0,2}(?:dots|colou?rs?|appearance|look|hair|beard|skin|fibres|particles|outfit) (?:are|is|have|has)(?: all)? (?:now|been|turned|changed)\b|\bI(?:['’]m| am) now (?:wearing|sporting|dressed)\b""",
+        """|\bmy (?:\w+ ){0,2}(?:dots|colou?rs?|appearance|look|hair|beard|skin|fibres|particles|outfit) (?:are|is|have|has)(?: all)? (?:now|been|turned|changed)\b|\bI(?:['’]m| am) now (?:wearing|sporting|dressed)\b""" +
+        """|\bI(?:['’]ve| have)(?: (?:now|just|also|already|gladly|happily|successfully))* (?:changed|turned|transformed|morphed|shifted|shape-?shifted)(?: (?:myself|my \w+))? (?:into (?:a |an |the )?(?-i:\p{Lu}|face|likeness|form|appearance|look)|to (?:the )?(?:face|likeness|form|appearance|look)\b)""" +
+        """|\bI(?:['’]ve| have)(?: (?:now|just))* (?:taken on|assumed|adopted|put on) (?:the |an? )?(?:\w+ )?(?:face|likeness|form|appearance|look|features)\b|\bI (?:now|do now) (?:look|appear) (?:just |exactly )?like\b|\bI(?:['’]m| am) now looking (?:just |exactly )?like\b|\bI(?:['’]m| am) now (?-i:\p{Lu}\p{Ll}+ \p{Lu}\p{Ll}+)""" +
+        """|\bmy face (?:is|has)(?: now)? (?:changed|become|transformed|turned|that of|the face of)\b""",
 )
 
 /** The same for a [reply] that claims a new look, which a model can't give him. */
-internal fun lookCorrection(reply: String): String? = if (restyled.containsMatchIn(reply)) "I got ahead of myself there, because I still look the same. Tell me what to change, as in “make your dots purple”." else null
+internal fun lookCorrection(reply: String): String? = if (restyled.containsMatchIn(reply)) "I got ahead of myself there, because I still look the same. Tell me what to change or who to look like, as in “make your dots purple” or “look like Einstein”." else null
 
 /** What to add to a model's [reply] to [request] that claims more than words can do, or null when it claims nothing. */
 internal fun correction(reply: String, request: String, now: ZonedDateTime): String? {

@@ -3,6 +3,7 @@ package dev.jarvis.astra63.look.figure
 import dev.jarvis.astra63.core.speaking.Feeling
 import dev.jarvis.astra63.core.speaking.Gesture
 import dev.jarvis.astra63.core.speaking.Move
+import dev.jarvis.astra63.core.speaking.PAUSE
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -13,31 +14,37 @@ internal class Acting {
     private val kept = BooleanArray(Gesture.entries.size)
     private val weight = FloatArray(Gesture.entries.size)
     private var now: Move? = null
+
+    /** What he does over and over until he is told to stop. */
+    private var again: Move? = null
     private var at = 0f
 
     val busy get() = now != null || next.isNotEmpty() || weight.any { it > 0.01f }
 
     fun ask(moves: List<Move>) {
+        again = null
+        // What is left of a long order makes way for the next one.
+        if (next.size > 3 || moves.firstOrNull()?.gesture == Gesture.Rest) next.clear()
         next += moves
     }
 
     fun move(dt: Float) {
         at += dt
         val was = now
-        if (was != null && at >= was.gesture.seconds) now = null
-        // Between two blinks the eyes have to open.
-        if (now == null && next.isNotEmpty() && (was == null || at >= was.gesture.seconds + PAUSE)) {
+        if (was != null && at >= was.seconds) now = null
+        if (next.isEmpty()) again?.let(next::add)
+        if (now == null && next.isNotEmpty() && (was == null || at >= was.seconds + PAUSE)) {
             val move = next.removeFirst()
             if (move.gesture == Gesture.Rest) kept.fill(false)
             // One face at a time.
             if (move.gesture in FACES) for (face in FACES) kept[face.ordinal] = false
-            if (move.keep) kept[move.gesture.ordinal] = true
+            if (move.keep) if (move.gesture.quick) again = move else kept[move.gesture.ordinal] = true
             now = move
             at = 0f
         } else if (now == null && was != null && next.isNotEmpty()) {
-            now = was.takeIf { at < was.gesture.seconds + PAUSE }
+            now = was.takeIf { at < was.seconds + PAUSE }
         }
-        val doing = now?.gesture?.takeIf { at < it.seconds }
+        val doing = now?.takeIf { at < it.seconds }?.gesture
         for (gesture in Gesture.entries) {
             val i = gesture.ordinal
             val to = if (gesture == doing || kept[i] && !(doing in FACES && gesture in FACES)) 1 else 0
@@ -77,7 +84,6 @@ internal class Acting {
     }
 
     private companion object {
-        const val PAUSE = 0.22f
         val FEELINGS = mapOf(
             Gesture.Smile to Feeling.Happy, Gesture.Sad to Feeling.Sad, Gesture.Surprised to Feeling.Surprised,
             Gesture.Stern to Feeling.Serious, Gesture.Curious to Feeling.Curious,

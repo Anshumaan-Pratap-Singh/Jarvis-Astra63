@@ -10,7 +10,6 @@ import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlinx.coroutines.flow.map
 
 /**
  * His dots as something else in three dimensions. They come off him, swirl to their new places, and stay there, lit and

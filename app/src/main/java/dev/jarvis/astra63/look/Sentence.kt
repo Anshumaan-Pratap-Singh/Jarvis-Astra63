@@ -117,18 +117,21 @@ private fun String.coloured(said: Said, colour: Color): AnnotatedString = buildA
 }
 
 /** The solid ground under the value, one piece for each line that it takes. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.label(lines: TextLayoutResult, said: Said, colour: Color) {
+private fun DrawScope.label(lines: TextLayoutResult, said: Said, colour: Color) {
     val from = said.before.length
     val to = from + said.value.together().length
     val length = lines.layoutInput.text.length
     if (to > length || from >= to) return
     val lift = 1.dp.toPx()
-    for (row in lines.getLineForOffset(from)..lines.getLineForOffset(to - 1)) {
+    // Spaces at the end of a text take no room, so the end of the label is measured at its start.
+    val end = lines.getBoundingBox(from + END.length - 1).right - lines.getBoundingBox(from).left
+    val lastRow = lines.getLineForOffset(to - END.length - 1)
+    for (row in lines.getLineForOffset(from)..lastRow) {
         val first = maxOf(from, lines.getLineStart(row))
         val last = minOf(to, lines.getLineEnd(row, visibleEnd = true))
         if (first >= last) continue
         val left = lines.getBoundingBox(first).left
-        val right = lines.getBoundingBox(last - 1).right
+        val right = if (row == lastRow) lines.getBoundingBox(to - END.length - 1).right + end else lines.getBoundingBox(last - 1).right
         val top = lines.getLineTop(row) + lift * 2
         drawRoundRect(colour, Offset(left, top), Size(right - left, lines.getLineBottom(row) - lift - top), CornerRadius(5.dp.toPx()))
     }

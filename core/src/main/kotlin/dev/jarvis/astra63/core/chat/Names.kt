@@ -13,27 +13,43 @@ private val list = Regex(""",.*\b(?:and|or)\b|,.*,""", RegexOption.IGNORE_CASE)
 internal const val STARTS = "please|can you|could you|will you|would you|set|start|cancel|stop|open|turn|remind|remember|forget|note|link|find|show me|draw|tell me|" +
     "what|what['’]s|how|when|where|why|who|who['’]s|do you|are you|i"
 
-private val claimed = Regex("""\b(I['’]m|I am|my name is|my name['’]s|call me)\s+(?:$NAMES|jarvis)\b(?!['’]s)""", RegexOption.IGNORE_CASE)
-private val whoAreYou = Regex(
-    """^\W*(?:(?:hey|hi|hello|ok|okay|so|and|wait|sorry|but),?\s+)*(?:who are you|who['’]re you|who is this|who am i (?:talking|speaking) (?:to|with)|what are you called|what['’]s your name|what is your name|(?:tell me|say) your name|do you have a name|what (?:should|do|can) i call you|introduce yourself)(?:\s+(?:please|then|again|exactly|now))*\W*$""",
+private const val BEFORE = """^\W*(?:(?:hey|hi|hello|ok|okay|so|and|wait|sorry|but|well|no|right|oh|um|uh|please|yo),?\s+)*(?:(?:$NAMES|jarvis),?\s+)?"""
+private const val AFTER = """(?:,?\s+(?:please|then|again|exactly|now|anyway|by the way|mate|buddy|really|actually|today))*\W*$"""
+private const val YOUR = "(?:your|ur|youre|you['’]re)"
+private const val MAY = "(?:can|could|will|would|may|might) (?:you|i|we|u) (?:please )?"
+
+private val nameAsked = Regex(
+    BEFORE + """(?:what(?:['’]?s| is| was|s) $YOUR (?:(?:own|real|first|full|actual|proper|current) )?name|(?:$MAY|do you )?(?:tell me|say|state|give me|know|have|get|ask|remember|remind me of)(?: again)? (?:what )?$YOUR (?:own )?name(?: is)?|""" +
+        """do you have (?:a|your own) name|have you (?:got )?a name|(?:and )?$YOUR name(?: is)?|what do (?:i|we|they|people|you) call (?:you|yourself)|what (?:should|do|can|shall|could|may) (?:i|we) call you|what are you called|what do you go by|what name do you (?:go by|have|use)|""" +
+        """(?:i asked|i meant|i was asking|i(?:['’]m| am) asking)(?: for| about)? (?:what )?$YOUR name(?: is)?|i(?:['’]d| would)? (?:want|like) to know (?:what )?$YOUR name(?: is)?|i (?:don['’]?t know|forgot|['’]?ve forgotten) (?:what )?$YOUR name(?: is)?)""" + AFTER,
     RegexOption.IGNORE_CASE,
 )
-private val areYou = Regex("""^\W*(?:(?:hey|hi|hello|ok|okay|so|and|wait|sorry|but),?\s+)*(?:are you|you['’]re|you are|aren['’]t you|is your name|your name is)\s+($NAMES|jarvis)(?:,? right|,? aren['’]t you|\s+now|\s+or\s+(?:$NAMES))?\W*$""", RegexOption.IGNORE_CASE)
+private val whoAreYou = Regex(
+    BEFORE + """(?:who (?:exactly )?(?:are|r) (?:you|u)|who['’]re you|who is this|who['’]?s this|who am i (?:talking|speaking) (?:to|with)|who is (?:speaking|talking)|(?:tell me )?who you are|do you know who you are|introduce yourself(?: to me)?)""" + AFTER,
+    RegexOption.IGNORE_CASE,
+)
+private val areYou = Regex(BEFORE + """(?:are you|you['’]re|you are|aren['’]t you|is your name|your name is|i thought you were)\s+($NAMES|jarvis)(?:,? right|,? aren['’]t you|\s+now|\s+or\s+(?:$NAMES))?\W*$""", RegexOption.IGNORE_CASE)
 
 /**
  * What a character called [name] says when he is asked who he is, or null. A small model would get it wrong now and
- * then, above all when it reads what another character said earlier in the same chat.
+ * then, above all when it reads what another character said earlier in the same chat, or what the owner is called.
  */
 internal fun whoAnswers(request: String, name: String): String? {
     val asked = areYou.find(request)?.groupValues?.get(1)
-    if (asked == null && !whoAreYou.containsMatchIn(request)) return null
-    val start = if (asked == null) "" else if (asked.equals(name, ignoreCase = true)) "Yes, " else "No, "
-    return "${start}I’m $name, your private assistant. I live on this phone."
+    return when {
+        asked != null -> if (asked.equals(name, ignoreCase = true)) "Yes, I’m $name." else "No, I’m $name."
+        nameAsked.containsMatchIn(request) -> "I’m $name."
+        whoAreYou.containsMatchIn(request) -> "I’m $name, and I live on this phone."
+        else -> null
+    }
 }
 
-/** The same exchanges, as if [name] had said all the replies. The three characters share one chat, and a model goes on as whoever it was before. */
-internal fun List<Exchange>.saidBy(name: String) = map { exchange ->
-    val reply = claimed.replace(exchange.reply) { "${it.groupValues[1]} $name" }
+/**
+ * The same exchanges, as if [name] had said all the replies. The three characters share one chat, and a model goes on as
+ * whoever it was before. It also goes on introducing itself when it reads that it did so before.
+ */
+internal fun List<Exchange>.saidBy(name: String, owner: List<String> = emptyList()) = map { exchange ->
+    val reply = withoutIntroductions(exchange.reply, exchange.request, name, owner).replace(", your private assistant. I live on this phone.", ".").ifEmpty { "I’m here." }
     if (reply == exchange.reply) exchange else exchange.copy(reply = reply)
 }
 

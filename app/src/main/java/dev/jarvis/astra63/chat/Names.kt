@@ -84,7 +84,7 @@ internal fun Names(who: Persona, become: (Persona) -> Unit, modifier: Modifier =
                     each.name,
                     if (i < count) Modifier.clickable(remember { MutableInteractionSource() }, null, role = Role.RadioButton) { if (each != now) choose(each) }
                         .semantics { role = Role.RadioButton; selected = each == who }.padding(start = Look.edge)
-                    else Modifier.clickable(remember { MutableInteractionSource() }, null) { if (each != now) choose(each) }.clearAndSetSemantics {}.padding(start = Look.edge),
+                    else Modifier.clearAndSetSemantics {}.clickable(remember { MutableInteractionSource() }, null) { if (each != now) choose(each) }.padding(start = Look.edge),
                     ink, style = style, maxLines = 1, softWrap = false,
                 )
             }

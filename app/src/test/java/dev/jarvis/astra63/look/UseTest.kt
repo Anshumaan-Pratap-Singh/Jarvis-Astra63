@@ -130,7 +130,7 @@ class UseTest : ScreenTest() {
     @Test fun aSettingCanTurnAroundHalfway() {
         open { SettingsScreen(SettingsState(), AlarmNeeds(), SettingsCalls(back = { done += "back" })) }
         repeat(3) {
-            compose.onNodeWithContentDescription("I may search the web for you.").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("I may not search the web for you.").performScrollTo().performClick()
             pass(90)
             compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
             pass(70)
@@ -217,8 +217,8 @@ class UseTest : ScreenTest() {
 
     @Test fun everyWordOfTheMenuLeadsSomewhere() {
         menu()
-        for (word in listOf("Earlier, 1", "Memories, 24", "Models, Gemma 4 E2B", "Settings", "I give my answers in writing.")) compose.onNodeWithContentDescription(word).performClick()
-        assertEquals(listOf("earlier", "memories", "models", "settings", "speaks true"), done)
+        for (word in listOf("Earlier, 1", "Memories, 24", "Models, Gemma 4 E2B", "Settings", "I say my answers out loud.")) compose.onNodeWithContentDescription(word).performClick()
+        assertEquals(listOf("earlier", "memories", "models", "settings", "speaks false"), done)
     }
 
     @Test fun anotherNameBringsSomeoneElse() {

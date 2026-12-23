@@ -4,7 +4,7 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.knowledge.asReference
-import dev.jarvis.astra63.core.memory.toldToOwner
+import dev.jarvis.astra63.core.memory.toldToModel
 import dev.jarvis.astra63.core.notes.brief
 import kotlinx.coroutines.flow.Flow
 
@@ -65,7 +65,8 @@ private fun body(name: String): String {
 
 /** Changes at most once a day unless the profile does, so the model can keep what it has already read. */
 fun systemText(today: String, profile: String, name: String = "Jarvis"): String = buildString {
-    append("You are $name, the owner's private assistant. ")
+    // "The owner's private assistant" made small models begin every reply with it.
+    append("You are $name, and you talk with your owner on their phone. The owner knows you well, so answer straight away. ")
     append("Reply in plain, natural British English, as if speaking. Give the answer first, then explain it fully: ")
     append("usually five to eight sentences with the main facts, the reasons and an example. ")
     append("Greetings, small talk and simple facts need only a sentence or two. Do not use Markdown, lists or emoji. ")
@@ -97,7 +98,7 @@ fun messageText(request: String, memories: List<Memory>, passages: List<Passage>
     return buildString {
         if (known.isNotEmpty()) {
             appendLine("Facts about the owner, worded as you would say them to the owner. Use them only if they help:")
-            for (fact in known) appendLine("- ${toldToOwner(fact.oneLine())}")
+            for (fact in known) appendLine("- ${toldToModel(fact.oneLine())}")
             appendLine()
         }
         if (written.isNotEmpty()) {

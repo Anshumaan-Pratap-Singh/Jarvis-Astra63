@@ -193,7 +193,7 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
             is Change.Lose -> out += "My ${change.part.word} ${if (change.part.many) "are" else "is"} gone."
             is Change.Flip -> out += if (change.on) "I’m upside down now." else "I’m the right way up again."
             is Change.Turning -> out += if (change.on) "My colours keep moving now." else "My colours stand still now."
-            is Change.Costume -> out += "Now I look like ${named(change.name)}${if (name == "Iris") ", as far as an eye can" else ""}."
+            is Change.Costume -> out += "Now I look like ${if (change.person) change.name else named(change.name)}${if (name == "Iris") ", as far as an eye can" else if (change.person) ", as near as my own face allows" else ""}."
             Change.Back -> out += "I look like myself again."
             Change.Undo -> out += "I’ve changed it back."
             else -> Unit

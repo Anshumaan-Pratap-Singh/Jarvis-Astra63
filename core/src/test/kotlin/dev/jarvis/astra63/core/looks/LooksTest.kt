@@ -169,4 +169,39 @@ class LooksTest {
         assertTrue("over the eyes", glasses.over(1.0, 0.0, 0.1) || glasses.over(1.0, 0.0, 0.2) || glasses.over(1.0, 0.0, 0.3))
         assertFalse("not over the mouth", glasses.over(0.0, -3.0, 0.0))
     }
+
+    @Test fun looksLikeWellKnownPeople() {
+        val lincoln = "Now I look like Abraham Lincoln, as near as my own face allows."
+        for (request in listOf(
+            "change into face of abe linc", "Change into the face of Abe Lincoln", "Can you change your face into Abraham Lincoln?", "change your face to Abraham Lincoln's", "Turn into Abraham Lincoln", "Become Abe Lincoln", "look like Abraham Lincoln",
+            "Show me Abraham Lincoln’s face", "put on the face of Lincoln", "take on the appearance of Abraham Lincoln", "make your face look like Abe Lincoln", "make yourself Abraham Lincon", "dress up as Abraham Lincoln", "Plato, do the face of Abraham Lincoln please",
+        )) {
+            val (answer, look) = asked(request)
+            assertEquals(request, lincoln, answer)
+            assertTrue(look, "wear: top hat" in look && "beard: #" in look)
+        }
+        assertEquals("Now I look like Einstein.", asked("change into the face of Einstein").first)
+        assertEquals("Now I look like a pirate.", asked("change into a pirate").first)
+        assertEquals("Now I look like Freddie Mercury, as far as an eye can.", asked("become Freddie Mercury", name = "Iris").first)
+        for (request in listOf("Change your face to green", "make your face purple")) assertTrue(request, asked(request).first!!.contains(" now."))
+        for (request in listOf("Tell me about Abraham Lincoln", "Who was Abraham Lincoln?", "Show me the face of a clock", "get jobs", "Do you like Mozart?", "make a list of presidents", "change into something else")) assertNull(request, looks().command(request, "Plato"))
+    }
+
+    @Test fun everyoneCanBeDrawn() {
+        assertTrue(people().size > 80)
+        for (person in people()) {
+            val lines = person.lines.lines()
+            assertEquals(person.name, lines.size, linesRead(person.lines).size)
+            assertEquals(person.name, "Now I look like ${person.name}, as near as my own face allows.", looks().command("look like ${person.name}", "Brahma"))
+        }
+    }
+
+    @Test fun someoneItDoesNotKnowIsWorkedOut() {
+        assertEquals("look like Barack Obama's brother", likeSomeone("Change into the face of Barack Obama's brother"))
+        assertEquals("look like Rishi Sunak", likeSomeone("change into Rishi Sunak"))
+        assertEquals("look like my uncle", likeSomeone("take on the face of my uncle"))
+        for (request in listOf("Change into a dragon", "make a cake", "Turn into Big Ben", "change your face to green", "What is the face of the moon like?")) assertEquals(request, likeSomeone(request))
+        for (name in listOf("Tom Hanks", "Queen Victoria", "Dr Who", "Angela Merkel")) assertTrue(name, seemsPerson(name))
+        for (name in listOf("a dragon", "Big Ben", "the Eiffel Tower", "Mount Everest", "Grace of God")) assertFalse(name, seemsPerson(name))
+    }
 }

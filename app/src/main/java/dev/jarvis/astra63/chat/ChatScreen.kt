@@ -285,6 +285,7 @@ internal fun ChatScreen(
                     val words = with(density) { page.text.toDp() }
                     val target = when {
                         room < 230.dp || morph.away -> 0.dp
+                        page.back -> room * 0.17f
                         shown != null -> (room - words).coerceIn(room * 0.17f, room * 0.27f).coerceAtMost(210.dp)
                         else -> (room - words).coerceIn(room * 0.36f, room * 0.78f)
                     }

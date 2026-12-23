@@ -4,7 +4,7 @@ private const val HIMSELF = """(?:yourself|(?:all )?(?:of )?your (?:self|face|ey
 
 /** "Turn into a cube", "make yourself a rose" and "reassemble your dots into the Eiffel Tower". */
 private val shapes = listOf(
-    """(?:turn|transform|morph|shape ?-?shift|reassemble|assemble|rearrange|re-?form|dissolve)(?: $HIMSELF)? into (.+)""",
+    """(?:turn|change|transform|morph|shape ?-?shift|reassemble|assemble|rearrange|re-?form|dissolve)(?: $HIMSELF)? into (.+)""",
     """(?:turn|transform|morph|change|shift|make|arrange|rearrange|re-?form|reassemble|assemble|shape|mould|mold|form) $HIMSELF (?:in)?to (.+)""",
     """(?:make|form) $HIMSELF ((?:an?|the) .+)""",
     """(?:make|form|build|draw|show me) (.+) (?:with|using|out of|from) (?:all )?(?:of )?your (?:dots|fibres|fibers|particles|points|face|eye|body)""",
@@ -15,7 +15,7 @@ private val shapes = listOf(
 
 /** What he can't become: someone else, or nothing in particular. */
 private val noShape = Regex(
-    """^(?:(?:the )?(?:real |other )?(?:iris|plato|brahma|jarvis)|you|yourself|your .*|me|my .*|it|that|this|them|something(?: else)?|anything|someone.*|(?:a |an )?(?:better|good|new|different|real) .*|(?:the |a )?(?:left|right|driveway|car park|side road|next .*))$""",
+    """^(?:(?:the )?(?:real |other )?(?:iris|plato|brahma|jarvis)|you|yourself|your .*|me|my .*|it|that|this|them|something(?: else)?|anything|someone.*|(?:the )?(?:face|likeness|portrait|appearance) of .*|.*['’]s? (?:face|likeness)|(?:dark|light|night|day|silent|quiet|voice|text) mode|(?:a |an )?(?:better|good|new|different|real) .*|(?:the |a )?(?:left|right|driveway|car park|side road|next .*))$""",
     RegexOption.IGNORE_CASE,
 )
 private val flat = Regex("""\b(?:3-?d|2-?d|flat|chart|graph|plot|diagram|histogram|timeline|table|map)\b""", RegexOption.IGNORE_CASE)

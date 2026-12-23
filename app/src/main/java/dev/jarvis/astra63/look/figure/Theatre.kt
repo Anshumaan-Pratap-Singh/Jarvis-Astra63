@@ -1,6 +1,5 @@
 package dev.jarvis.astra63.look.figure
 
-import androidx.compose.foundation.layout.size
 import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.core.looks.Look
 import dev.jarvis.astra63.core.looks.blend

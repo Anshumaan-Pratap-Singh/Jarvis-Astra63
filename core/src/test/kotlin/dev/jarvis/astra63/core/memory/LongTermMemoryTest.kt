@@ -337,7 +337,7 @@ class LongTermMemoryTest {
         learnAll("I love olives", "I'm flying to Lisbon on 3 May", "My name is Rowan", "I live in Leeds")
         for (i in 1..200) store.command("Remember that I like snack number $i from the corner shop")
         val profile = store.profile()
-        assertTrue(profile, profile.startsWith("As you would say it to the owner:\nYour name is Rowan.\nYou live in Leeds."))
+        assertTrue(profile, profile.startsWith("The owner's name is Rowan.\nAs you would say it to the owner:\nYou live in Leeds."))
         assertFalse(profile.contains("Lisbon"))
         assertTrue(estimateTokens(profile) <= 150)
     }

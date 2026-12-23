@@ -23,10 +23,44 @@ class GesturesTest {
         assertEquals(listOf(Move(Shut, keep = true)), gesturesAsked("Keep your eyes closed"))
     }
 
+    @Test fun `does it as often as he is told`() {
+        for ((text, often) in listOf(
+            "Blink 10 times" to 10, "blink ten times." to 10, "Can you blink your eyes ten times in a row please?" to 10, "Hey, blink 10 times, please" to 10, "blink 10x" to 10, "do ten blinks" to 10, "Give me 12 blinks" to 12,
+            "blink twenty-five times" to 25, "blink a dozen times" to 12, "blink like 7 times for me" to 7, "I said blink 10 times" to 10, "blink for ten times" to 10, "blink tent times" to 10, "blink a couple of times" to 2, "blink six times fast" to 6,
+            "Plato, blink eight times" to 8, "start blinking 10 times" to 10,
+        )) assertEquals(text, List(often) { Blink }, asked(text))
+        assertEquals("Ten blinks, coming up.", moved("blink 10 times", "Plato")!!.first)
+        assertEquals("15 nods, coming up.", moved("nod 15 times", "Iris")!!.first)
+        assertEquals("Five times, coming up.", moved("raise your eyebrows five times", "Brahma")!!.first)
+        assertEquals(List(10) { Blink } + Smile, asked("blink ten times and then smile"))
+        val (answer, moves) = moved("blink 500 times", "Plato")!!
+        assertEquals("That’s a lot, so I’ll do 40 and then have a rest.", answer)
+        assertEquals(40, moves.size)
+        assertTrue("within a minute", gesturesAsked("smile 100 times")!!.sumOf { it.seconds.toDouble() } <= 60)
+    }
+
+    @Test fun `does it for as long as he is told`() {
+        assertEquals(listOf(Move(Smile, seconds = 10f)), gesturesAsked("smile for ten seconds"))
+        assertEquals(listOf(Move(Shut, seconds = 60f)), gesturesAsked("Close your eyes for a minute"))
+        assertEquals(listOf(Move(Nod, seconds = 30f)), gesturesAsked("nod for half a minute"))
+        assertEquals("ten seconds of blinks", 16, asked("blink for 10 seconds")!!.size)
+        for (text in listOf("keep blinking", "blink until I say stop", "blink forever", "blink non-stop")) assertEquals(text, listOf(Move(Blink, keep = true)), gesturesAsked(text))
+        assertEquals("Of course. Tell me when to stop.", moved("keep blinking", "Iris")!!.first)
+        for (text in listOf("stop", "Stop it.", "stop blinking", "okay stop now", "you can stop now", "that's enough")) assertEquals(text, listOf(Rest), asked(text))
+    }
+
+    @Test fun `does the last thing again`() {
+        assertEquals("blink 10 times", repeated("Do it again", listOf("What is 2 plus 2?", "blink 10 times")))
+        assertEquals("blink 10 times", repeated("again please", listOf("blink 10 times", "once more")))
+        assertEquals("again", repeated("again", listOf("Tell me a joke")))
+        assertEquals("Tell me more", repeated("Tell me more", listOf("blink")))
+    }
+
     @Test fun `other requests are left alone`() {
         for (text in listOf(
             "Why do people blink?", "Draw a smile", "What makes you smile?", "Close the app", "Open the camera", "Look up the capital of France", "Turn left on the A40", "Turn right",
-            "Look at this photo", "Smile is a song by whom?", "Set a timer and smile", "Remember to smile", "What does a wink mean?", "Turn on the torch", "Sleep tips", "",
+            "Look at this photo", "Smile is a song by whom?", "Set a timer and smile", "Remember to smile", "What does a wink mean?", "Turn on the torch", "Sleep tips", "", "How many times do I blink a day?", "What is 10 times 5?", "ten times", "hey", "please", "stop the timer", "Set a timer for ten seconds",
+            "Tell me about blinking", "What is ten x?", "again",
         ).filter { it != "Turn right" }) assertNull(text, gesturesAsked(text))
     }
 
