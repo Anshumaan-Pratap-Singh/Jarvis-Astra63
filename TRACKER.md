@@ -96,9 +96,16 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 - [ ] Faster opening: assistant gesture, widget, quick tile and shortcuts (built)
 - [ ] Backup and restore of chats, memories and notes (built)
 - [ ] Photos and files in a chat: PDF, text and Markdown (built)
-- [ ] Linked notes, in the style of a Zettelkasten. A note is saved only when the owner says "note this", and linked only when he says yes. The owner chose the picture on 23 December 2026: one ball of a constant size for each memory or note, lines only between linked ones, and no base model, so a few make a web and hundreds make a brain (built, waiting for the next test build)
+- [ ] Linked notes, in the style of a Zettelkasten. A note is saved only when the owner says "note this", and links itself since the owner asked for that on 23 December 2026 (before, it needed a yes). The owner chose the picture on 23 December 2026: one ball of a constant size for each memory or note, lines only between linked ones, and no base model, so a few make a web and hundreds make a brain (built, waiting for the next test build)
 - [ ] Iris, Plato and Brahma answer from the notes too, and follow the links between notes and memories (built, tested without a real model, waiting for the next test build)
 - [ ] Other AIs can use the memory, which the owner chose on 23 December 2026 and wants on Vercel with a Turso database (the server, the phone's side and the switch in settings are built and tested with made-up memories. It is in preview 14, and the owner has a server of their own running)
+- [ ] A memory that is no longer limited, asked for by the owner on 23 December 2026 and to be released all together (built, waiting for the owner's phone)
+  - Search by meaning, with the optional EmbeddingGemma 2 download. An exam in other words than the memories, written before it was scored, went from 7.7% to 59% found, with 40% needless. The limits were then set with that exam in view, so it is no longer unseen. Speed on the phone isn't known
+  - Search by meaning on the server for other AIs, and topics that they can read whole: 79.5% of the same exam, up from 2.6%
+  - Notes link and group themselves while charging or in a quiet moment. A link can be undone and isn't made again
+  - A wide question reads up to 40 memories, in parts if needed
+  - Long notes, tags, PDFs and pictures. The files stay on the phone
+  - The online memory follows within seconds while Jarvis is open, and about every 15 minutes when it is closed. The phone's code was tried against the new server and the one from before. Xiaomi may stop the work in the background
 - [ ] Personal things are remembered from ordinary chat, without "remember that". The owner reported that nothing was being saved (built, much better in preview 12). The four real models were asked, on a computer, what they would remember from made-up messages. LFM3 1.7B, which the owner uses, kept 22 of 30 things before the change, mostly because it answered one of the prompt's own examples or a question at the end of the message. After it, LFM3 kept 50 of 50 and left out 22 of 23 messages that don't matter. In messages that the prompt wasn't tuned to, it kept 16 of 17 and left out 4 of 7, and after one more small change 17 of 17 and 6 of 7. Gemma 4 E2B does as well, and Qwen3 1.7B keeps a little too much. Run the workflow with "remember" after every change to the question in `Personal.kt`
 
 **Asked for on 23 December 2026, for preview 14**

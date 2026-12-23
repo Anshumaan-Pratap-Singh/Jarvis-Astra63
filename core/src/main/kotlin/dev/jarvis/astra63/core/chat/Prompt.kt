@@ -101,13 +101,14 @@ fun messageText(request: String, memories: List<Memory>, passages: List<Passage>
     if (known.isEmpty() && written.isEmpty() && passages.isEmpty()) return request
     return buildString {
         if (known.isNotEmpty()) {
-            appendLine("Facts about the owner, worded as you would say them to the owner. Some may have nothing to do with the request, so use only what helps:")
-            for (fact in known) appendLine("- ${toldToOwner(fact.oneLine())}")
+            // In the owner's own words. "You owe Sam money", said by the owner, made small models answer "I owe Sam money".
+            appendLine("What I told you before, in my own words. Use it only if it helps:")
+            for (fact in known) appendLine("- ${fact.oneLine()}")
             appendLine()
         }
         if (written.isNotEmpty()) {
-            appendLine("Notes the owner kept. Use them only if they help, and say that it comes from their notes:")
-            for (note in written) appendLine("- ${note.text}${if (note.from != null) " (added by ${note.from}, another assistant)" else if (note.byJarvis) " (a reply of yours that the owner kept)" else ""}")
+            appendLine("Notes I kept. Use them only if they help, and say that it comes from my notes:")
+            for (note in written) appendLine("- ${note.text}${if (note.from != null) " (added by ${note.from}, another assistant)" else if (note.byJarvis) " (a reply of yours that I kept)" else ""}")
             appendLine()
         }
         if (passages.isNotEmpty()) {
@@ -115,7 +116,7 @@ fun messageText(request: String, memories: List<Memory>, passages: List<Passage>
             appendLine("Answer from the references when they cover the question. If they do not, say so.")
             appendLine()
         }
-        append("The owner says: ").append(request)
+        append(if (known.isEmpty() && written.isEmpty()) "The owner says: " else "What I say now: ").append(request)
     }
 }
 

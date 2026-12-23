@@ -85,6 +85,8 @@ data class Limits(
     val commandMs: Long = 10_000,
     val lookUpMs: Long = 10_000,
     val recallMs: Long = 1_500,
+    /** For judging what search by meaning found. The owner is waiting, and an answer without it is still an answer. */
+    val judgeMs: Long = 5_000,
     val loadMs: Long = 240_000,
     /** A model that was just switched on must first read the conversation, which is slow without the GPU. */
     val firstWordMs: Long = 120_000,
@@ -430,7 +432,13 @@ class Assistant(
             val passages = async { lookUp(request, page) }
             Triple(profile.await(), remembered.await(), passages.await())
         }
-        val (memories, kept) = remembered
+        val (memories, kept) = if (wide) remembered else {
+            val (found, linked) = remembered
+            within(limits.loadMs) { brain.awaitReady() }
+            // Both are judged together, so that they share the time.
+            val matters = brain.whatMatters(request, found.map { it.id to it.text } + linked.map { it.id to it.text }, limits.judgeMs) { it.second }.mapTo(HashSet()) { it.first }
+            found.filter { it.id in matters } to linked.filter { it.id in matters }
+        }
         val own = asOwnerSaid(request, foreign)
         val asked = if (couldNotDraw) "$own\n(There is no picture this time, so answer in words.)" else own
         if (wide) readAcross(id, asked, memories, kept, profile, page, foreign)?.let { return it }
@@ -653,8 +661,8 @@ class Assistant(
             }
             memories.await() to passages.await()
         }
-        val notes = memories.map { "- ${toldToOwner(it.text)}" } + listOfNotNull(passages.takeIf { it.isNotEmpty() }?.asReference())
         within(limits.loadMs) { brain.awaitReady() }
+        val notes = brain.whatMatters(request, memories, limits.judgeMs) { it.text }.map { "- ${toldToOwner(it.text)}" } + listOfNotNull(passages.takeIf { it.isNotEmpty() }?.asReference())
 
         var prompt = picturePrompt(id, request, history.lastOrNull().takeIf { wish != Wish.New }, change, notes.joinToString("\n"))
         repeat(2) {

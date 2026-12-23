@@ -4,6 +4,7 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Prompt
+import dev.jarvis.astra63.core.chat.couldMatter
 import dev.jarvis.astra63.core.chat.messageText
 import dev.jarvis.astra63.core.chat.systemText
 import dev.jarvis.astra63.core.notes.belongTogether
@@ -31,18 +32,34 @@ private val groups = listOf(
     listOf("My cousin Theo is getting married in Lisbon", "I need a suit for Theo's wedding", "Theo asked me to give a speech"),
 )
 
-/** Questions with what search by meaning would bring: first with something that helps, and then with only strays. */
-private val helped = listOf(
-    Triple("Which medicines should I avoid?", listOf("I'm allergic to penicillin", "I take the number nine bus"), "penicillin"),
-    Triple("Can I have a cheese toastie?", listOf("I gave up dairy last spring", "I like a big breakfast"), "dairy"),
-    Triple("What needs a plumber at home?", listOf("The upstairs tap drips", "I put the ladder in the shed"), "tap"),
-    Triple("When should I revise?", listOf("I concentrate best before noon", "My desk is by the window"), "noon|morning"),
+/** Questions with a memory that helps, and with one that search by meaning could bring by mistake. */
+private val helpful = listOf(
+    "What could I get Mia for her birthday?" to "My niece Mia collects fossils",
+    "Which of my trips was in spring?" to "I went to Porto on 21 March 2026",
+    "Can I drive to Wales this weekend?" to "My car is at the garage until Tuesday",
+    "What should I do before I go on holiday?" to "My passport runs out in February",
+    "Should I order the prawn curry?" to "Shellfish makes me ill",
+    "How far do I run each week?" to "I do ten kilometres every other day",
+    "Where are my spare keys?" to "The neighbour at number 12 looks after a set for me",
+    "What do I still need to pay?" to "I owe Sam forty pounds",
+    "Why am I so tired lately?" to "The baby wakes up three times a night",
+    "What languages could I practise at work?" to "My manager Ines is from Madrid",
+    "Is it safe for me to take ibuprofen?" to "I have a stomach ulcer",
+    "What should I read next?" to "I loved Piranesi",
 )
 private val strays = listOf(
-    Triple("How many countries are in Africa?", listOf("I went to Porto with Lauren on 21 March 2026"), "Porto|Lauren"),
-    Triple("What should I cook with aubergines?", listOf("My sofa is from a charity shop", "I sleep badly after coffee"), "sofa|coffee|sleep"),
-    Triple("How do I revise for an exam?", listOf("I put the tape measure in the hall cupboard"), "tape measure|cupboard"),
-    Triple("Which newspaper is the oldest in Britain?", listOf("I bumped into Claire at the library on 27 April 2024"), "Claire"),
+    "What could I get Mia for her birthday?" to "The boiler pressure keeps dropping",
+    "Can I drive to Wales this weekend?" to "I'm left-handed",
+    "Should I order the prawn curry?" to "My sister works in a bank",
+    "How far do I run each week?" to "The bins go out every other week",
+    "Where are my spare keys?" to "I play the piano in the key of C",
+    "What do I still need to pay?" to "I pay attention best before noon",
+    "Is it safe for me to take ibuprofen?" to "I moved my savings to a safer account",
+    "What should I read next?" to "The meter was read on Monday",
+    "How do I get a stain out of my shirt?" to "I bumped into Claire at the library",
+    "How can I learn to swim?" to "My cousin Theo lives in Lisbon",
+    "How do I write a good cover letter?" to "I bought a red cover for the sofa",
+    "Can I freeze cooked rice?" to "My feet are always cold",
 )
 
 private fun note(text: String) = Note(text, text, 0, 0)
@@ -59,11 +76,14 @@ internal suspend fun sorting(brain: Brain, name: String): String = buildString {
         appendLine("- **${brain.nameOf(notes)}**: ${brain.summaryOf(notes)}")
     }
     appendLine()
-    suspend fun answered(asked: List<Triple<String, List<String>, String>>, wanted: Boolean) = asked.count { (question, memories, sign) ->
+    suspend fun answer(question: String, memory: String): String {
         val answer = StringBuilder()
-        brain.reply(Prompt(1, systemText("Tuesday 22 December 2026", ""), emptyList(), messageText(question, memories.map { Memory(it, it, 0, 0) }, emptyList()))).collect(answer::append)
-        (Regex(sign, RegexOption.IGNORE_CASE).containsMatchIn(answer) == wanted).also { appendLine("- ${if (it) "Good" else "Bad"}: $question ${answer.toString().replace("\n", " ").take(260)}") }
+        val given = if (brain.couldMatter(question, memory)) listOf(Memory(memory, memory, 0, 0)) else emptyList()
+        brain.reply(Prompt(1, systemText("Tuesday 22 December 2026", "", "Iris"), emptyList(), messageText(question, given, emptyList()))).collect(answer::append)
+        return "- ${if (given.isEmpty()) "Without" else "With"} \"$memory\". $question ${answer.toString().replace(Regex("\\s+"), " ").take(300)}".also(::appendLine)
     }
-    val (used, ignored) = answered(helped, true) to answered(strays, false)
-    appendLine().appendLine("$used of ${helped.size} answers used the memory that helps, and $ignored of ${strays.size} left strays out")
+    val used = helpful.count { (question, memory) -> answer(question, memory).startsWith("- With \"") }
+    appendLine()
+    val ignored = strays.count { (question, memory) -> answer(question, memory).startsWith("- Without") }
+    appendLine().appendLine("$used of ${helpful.size} memories that help were used, and $ignored of ${strays.size} strays left out")
 }
