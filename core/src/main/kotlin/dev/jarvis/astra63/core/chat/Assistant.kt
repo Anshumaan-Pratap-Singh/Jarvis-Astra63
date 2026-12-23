@@ -449,7 +449,8 @@ class Assistant(
             val linked = remembered.second.filter { note -> found.none { it.id == note.id } }
             within(limits.loadMs) { brain.awaitReady() }
             // Both are judged together, so that they share the time.
-            val matters = brain.whatMatters(request, found.map { it.id to it.text } + linked.map { it.id to it.text }, limits.judgeMs) { it.second }.mapTo(HashSet()) { it.first }
+            val sure = standsOut(request)
+            val matters = brain.whatMatters(request, found.map { it.id to it.text } + linked.map { it.id to it.text }, limits.judgeMs, { it.first == sure }) { it.second }.mapTo(HashSet()) { it.first }
             found.filter { it.id in matters } to linked.filter { it.id in matters }
         }
         val own = asOwnerSaid(request, foreign)
@@ -686,7 +687,8 @@ class Assistant(
             memories.await() to passages.await()
         }
         within(limits.loadMs) { brain.awaitReady() }
-        val notes = brain.whatMatters(request, memories, limits.judgeMs) { it.text }.map { "- ${toldToOwner(it.text)}" } + listOfNotNull(passages.takeIf { it.isNotEmpty() }?.asReference())
+        val sure = standsOut(request)
+        val notes = brain.whatMatters(request, memories, limits.judgeMs, { it.id == sure }) { it.text }.map { "- ${toldToOwner(it.text)}" } + listOfNotNull(passages.takeIf { it.isNotEmpty() }?.asReference())
 
         var prompt = picturePrompt(id, request, history.lastOrNull().takeIf { wish != Wish.New }, change, notes.joinToString("\n"))
         repeat(2) {
@@ -764,6 +766,8 @@ class Assistant(
 
     private suspend fun recall(request: String, wide: Boolean = false): List<Memory> =
         memory?.let { ignoringFailure { within(limits.recallMs) { it.recall(request, wide) } } }.orEmpty()
+
+    private suspend fun standsOut(request: String): String? = memory?.let { ignoringFailure { it.standsOut(request) } }
 
     /** The owner's notes that belong to [request] or to the [memories] found for it. */
     private suspend fun linked(request: String, memories: List<Memory>, wide: Boolean = false): List<Note> =

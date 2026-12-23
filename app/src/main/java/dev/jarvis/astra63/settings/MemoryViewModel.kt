@@ -16,7 +16,9 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.backup.Earlier
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.core.notes.Template
 import dev.jarvis.astra63.core.notes.tagsOf
+import dev.jarvis.astra63.core.notes.ticked
 import dev.jarvis.astra63.core.notes.wordsIn
 import java.io.File
 import java.io.IOException
@@ -29,6 +31,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** The ways to see what Jarvis keeps. */
@@ -41,10 +45,11 @@ internal enum class MemoryView { Brain, List }
  * @property picture A picture that the owner is adding, or null.
  * @property earlier The note that is open, by its id, and how it read in the snapshots.
  * @property snapshots When the newest snapshot was made, or null.
+ * @property templates The ones that the owner made.
  */
 internal data class MemoryState(
     val map: NoteMap? = null, val query: String = "", val found: List<Note> = emptyList(), val view: MemoryView = MemoryView.Brain, val message: String? = null,
-    val tag: String? = null, val picture: NewPicture? = null, val earlier: Pair<String, List<Earlier>>? = null, val snapshots: Long? = null,
+    val tag: String? = null, val picture: NewPicture? = null, val earlier: Pair<String, List<Earlier>>? = null, val snapshots: Long? = null, val templates: List<Template> = emptyList(),
 ) {
     val notes get() = map?.notes.orEmpty()
 
@@ -73,6 +78,7 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
     val state = current.asStateFlow()
     private var searching: Job? = null
     private var adding: Job? = null
+    private val ticking = Mutex()
 
     /** Reads everything again, because the owner may have said more since. */
     fun open() {
@@ -103,8 +109,8 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         val map = notes.map()
         current.update { it.copy(map = map, tag = it.tag?.takeIf { tag -> map.notes.any { note -> tag in tagsOf(note) } }) }
         withContext(Dispatchers.IO) { parts.noteFiles.keepOnly(map.notes.mapTo(HashSet()) { it.id }) }
-        val snapshots = withContext(Dispatchers.IO) { parts.snapshots.all().firstOrNull()?.takenAtMs }
-        current.update { it.copy(snapshots = snapshots) }
+        val (snapshots, templates) = withContext(Dispatchers.IO) { parts.snapshots.all().firstOrNull()?.takenAtMs to parts.templates.own() }
+        current.update { it.copy(snapshots = snapshots, templates = templates) }
         find()
     }
 
@@ -198,6 +204,23 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
 
     fun add(text: String) = change("Noted.") { notes.add(text) }
     fun edit(note: Note, text: String) = change("Saved.") { if (note.fact) memory.edit(note.id, text) else notes.edit(note.id, text) }
+
+    /** Ticks the box on [line], or empties it. Taps can come faster than they are saved, so each starts from what the last one left. */
+    fun tick(note: Note, line: Int) {
+        viewModelScope.launch {
+            ticking.withLock {
+                attempt {
+                    val now = current.value.notes.find { it.id == note.id } ?: return@attempt
+                    notes.edit(now.id, ticked(now.text, line))
+                    refresh()
+                }
+            }
+        }
+    }
+
+    fun keepTemplate(name: String, text: String) = change("Kept as a template.") { withContext(Dispatchers.IO) { parts.templates.keep(name, text) } }
+    fun deleteTemplate(name: String) = change(null) { withContext(Dispatchers.IO) { parts.templates.delete(name) } }
+
     fun delete(note: Note) = change("Deleted.") {
         // A forgotten fact leaves its links behind, and nothing may keep pointing at it.
         for (other in current.value.linkedTo(note.id)) notes.unlink(note.id, other.id)

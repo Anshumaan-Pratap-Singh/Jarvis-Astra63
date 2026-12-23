@@ -319,6 +319,17 @@ class AssistantTest {
         assertTrue(message, "- The tea is in the tin\n- Milk upsets my stomach\n" in message && "Sofas" !in message && "bus" !in message)
     }
 
+    @Test fun whatStandsOutNeedsNoJudging() {
+        val memory = object : FakeMemory() {
+            override suspend fun recall(request: String, wide: Boolean) = listOf(Memory("1", "I park behind the bakery", 0, 0), Memory("2", "Sofas wear out", 0, 0))
+            override suspend fun standsOut(request: String) = "1"
+        }
+        val brain = FakeBrain { emit -> emit("No.") }
+        ask(assistant(brain, memory = memory), request = "Where's my car?")
+        assertEquals(2, brain.prompts.size)
+        assertTrue("bakery" in brain.prompts.last().message && "Sofas" !in brain.prompts.last().message)
+    }
+
     @Test fun whatOnlyTheOwnerKnowsIsNotMadeUp() {
         for (asked in listOf("Where are my keys?", "What do I still need to pay?", "Can you tell me how far I run each week?", "Did I lock the door?")) assertTrue(asked, unknownNote(asked) != null)
         for (asked in listOf("What is a kidney?", "How many bones do I have in my hand?", "How do I tie a tie?", "Why am I tired?", "Tell me a story", "What should I do if my phone gets wet?", "What can you do?")) assertNull(asked, unknownNote(asked))

@@ -17,8 +17,11 @@ interface Embedder {
     /** Changes with the model, so positions from different models are never compared. */
     val id: String
 
-    /** How close a memory must be to a question about the owner to be worth reading. Every model has its own scale. */
+    /** How close a memory must be to a wide question to be read without asking the language model. Every model has its own scale. */
     val near: Double get() = 0.76
+
+    /** The same for a question about the owner. It is lower, because the language model looks at what is found. */
+    val likely: Double get() = 0.72
 
     /** The same for a question that may well be about the world instead. */
     val certain: Double get() = 0.8

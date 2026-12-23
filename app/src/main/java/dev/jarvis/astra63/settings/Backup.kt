@@ -14,6 +14,8 @@ import dev.jarvis.astra63.core.backup.readArchive
 import dev.jarvis.astra63.core.backup.writeArchive
 import dev.jarvis.astra63.core.memory.LongTermMemory
 import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.core.notes.Template
+import dev.jarvis.astra63.core.notes.Templates
 import dev.jarvis.astra63.memory.NoteFiles
 import java.io.File
 import java.io.InputStream
@@ -29,9 +31,10 @@ private class Saved(
     val notes: List<Note?>? = null, val links: List<List<String?>?>? = null,
     /** The links that Jarvis made by himself, which are in [links] too. */
     val made: List<List<String?>?>? = null,
+    val templates: List<Template?>? = null,
 )
 
-/** Puts the chat, the memories and the notes into one file, and back. Keys, models and settings are left out. */
+/** Puts the chat, the memories, the notes and the owner's templates into one file, and back. Keys, models and settings are left out. */
 internal class Backup(
     private val history: HistoryFile,
     private val memories: suspend () -> List<Memory>,
@@ -41,9 +44,10 @@ internal class Backup(
     private val addNotes: suspend (List<Note>, List<Pair<String, String>>, Set<Pair<String, String>>) -> Int = { _, _, _ -> 0 },
     private val files: () -> List<File> = { emptyList() },
     private val putFile: (String, InputStream) -> Unit = { _, _ -> },
+    private val templates: Templates? = null,
 ) {
-    constructor(history: HistoryFile, memory: LongTermMemory, notes: LinkedNotes, files: NoteFiles) :
-        this(history, { memory.search("", Int.MAX_VALUE) }, memory::restore, notes::map, notes::restore, files::all, files::putBack)
+    constructor(history: HistoryFile, memory: LongTermMemory, notes: LinkedNotes, files: NoteFiles, templates: Templates) :
+        this(history, { memory.search("", Int.MAX_VALUE) }, memory::restore, notes::map, notes::restore, files::all, files::putBack, templates)
 
     /** Writes everything, with the PDFs and pictures, locked with [password] unless it is empty. */
     suspend fun write(out: OutputStream, password: String) = writeArchive(out, text(), files(), password)
@@ -73,7 +77,7 @@ internal class Backup(
         val kept = notes()
         val saved = Saved(
             KIND, SCHEMA, BuildConfig.VERSION_NAME, System.currentTimeMillis(), history.entries.value, memories(),
-            kept.notes.filterNot { it.fact }, kept.links.map { listOf(it.first, it.second) }, kept.made.map { listOf(it.first, it.second) },
+            kept.notes.filterNot { it.fact }, kept.links.map { listOf(it.first, it.second) }, kept.made.map { listOf(it.first, it.second) }, templates?.own(),
         )
         return Gson().toJson(saved)
     }
@@ -89,6 +93,7 @@ internal class Backup(
         if (saved.schema > SCHEMA) throw PartFailure("A newer version of Jarvis made this backup. Update the app to restore it.")
         val chat = history.restore(saved.chat.orEmpty().mapNotNull { it?.whole() })
         val remembered = addMemories(saved.memories.orEmpty().mapNotNull { it?.whole() })
+        templates?.add(saved.templates.orEmpty().filterNotNull())
         // Notes may be linked to memories, so those come first.
         fun pairs(links: List<List<String?>?>?) = links.orEmpty().mapNotNull { ends -> ends.orEmpty().filterNotNull().takeIf { it.size == 2 }?.let { it[0] to it[1] } }
         val links = pairs(saved.links)

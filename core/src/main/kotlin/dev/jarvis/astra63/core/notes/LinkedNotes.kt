@@ -2,8 +2,8 @@ package dev.jarvis.astra63.core.notes
 
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
-import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.NoteFile
+import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.Notes
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
@@ -15,6 +15,7 @@ import dev.jarvis.astra63.core.memory.Sql
 import dev.jarvis.astra63.core.memory.choiceFrom
 import dev.jarvis.astra63.core.memory.closeness
 import dev.jarvis.astra63.core.memory.json
+import dev.jarvis.astra63.core.memory.mayBeOwn
 import dev.jarvis.astra63.core.memory.noteHoldsSecret
 import dev.jarvis.astra63.core.memory.pack
 import dev.jarvis.astra63.core.memory.spokenBack
@@ -119,7 +120,7 @@ class LinkedNotes(
                 sql.read("SELECT note, part, vector FROM places WHERE model = ?", model.id) { Triple(it.text(0), it.long(1).toInt(), closeness(wanted, it.bytes(2))) }
                     .forEach { (id, part, close) -> near.getOrPut(id) { HashMap() }[part] = close }
             }
-            val level = if (wide || aboutNotes.containsMatchIn(request)) model?.near else model?.certain
+            val level = if (wide) model?.near else if (aboutNotes.containsMatchIn(request) || mayBeOwn(request)) model?.likely else model?.certain
             val best = near.mapValues { it.value.values.max() }.filterValues { it >= (level ?: 1.0) }
             val byMeaning = notes.filter { it.id in best }.sortedByDescending { best[it.id] }.take(most)
             val about = (byWord.filter { it.id in best } + byWord + byMeaning).distinctBy { it.id }.take(most)

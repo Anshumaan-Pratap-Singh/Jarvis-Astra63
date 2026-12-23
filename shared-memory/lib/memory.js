@@ -10,8 +10,8 @@ const SHOWN = 900;
 /** How much a match in words adds to closeness in meaning. Chosen on the exams in core/src/test. */
 const WORDS_COUNT = 0.06;
 
-/** Less close than this has nothing to do with the question, unless it shares its words. */
-const CLOSE = 0.66;
+/** Less close than this has nothing to do with the question, unless it shares its words. It is low, because an AI can tell for itself what helps. */
+const CLOSE = 0.62;
 
 const PLACING_MS = 8_000;
 const LONGEST = 2_000;
