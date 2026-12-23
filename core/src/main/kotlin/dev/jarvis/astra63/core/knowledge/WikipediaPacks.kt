@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.core.knowledge
 
+import dev.jarvis.astra63.core.ConnectionLost
 import dev.jarvis.astra63.core.DownloadFailure
 import dev.jarvis.astra63.core.DownloadProgress
 import dev.jarvis.astra63.core.ModelDownload
@@ -204,21 +205,21 @@ class WikipediaPacks(
                     200 -> return connection.inputStream.use { String(it.readUpTo(MAX_TEXT), Charsets.UTF_8) }
                     404, 410 -> return null
                     301, 302, 303, 307, 308 -> url = url.toURI().resolve(
-                        connection.getHeaderField("Location") ?: throw DownloadFailure(UNAVAILABLE),
+                        connection.getHeaderField("Location") ?: throw ConnectionLost(UNAVAILABLE),
                     ).toURL()
                     else -> throw DownloadFailure("Kiwix returned HTTP $status. Try again later.")
                 }
             } catch (failure: DownloadFailure) {
                 throw failure
             } catch (_: IOException) {
-                throw DownloadFailure(UNAVAILABLE)
+                throw ConnectionLost(UNAVAILABLE)
             } catch (_: IllegalArgumentException) {
-                throw DownloadFailure(UNAVAILABLE)
+                throw ConnectionLost(UNAVAILABLE)
             } finally {
                 connection?.disconnect()
             }
         }
-        throw DownloadFailure(UNAVAILABLE)
+        throw ConnectionLost(UNAVAILABLE)
     }
 
     private fun save(name: String, offer: PackOffer) {

@@ -68,9 +68,9 @@ import kotlinx.coroutines.launch
 private enum class Screen(val depth: Int) { Chat(0), Models(1), Settings(1), Memories(2), Learned(2) }
 
 class MainActivity : ComponentActivity() {
-    private val setup by viewModels<SetupViewModel>()
+    private val setup by lazy { (application as JarvisApp).setup }
     private val chat by viewModels<ChatViewModel>()
-    private val settings by viewModels<SettingsViewModel>()
+    private val settings by lazy { (application as JarvisApp).settings }
     private val memories by viewModels<MemoryViewModel>()
     private val learned by viewModels<LearnedViewModel>()
 
@@ -172,7 +172,23 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(bars, bars)
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as JarvisApp).visible = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        lifecycleScope.launch { (application as JarvisApp).downloads.carryOn() }
+    }
+
+    override fun onStop() {
+        (application as JarvisApp).visible = false
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        if (isFinishing) setup.leave()
         super.onDestroy()
         stage.close()
     }

@@ -4,7 +4,6 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import dev.jarvis.astra63.DownloadService
 import dev.jarvis.astra63.Falls
 import dev.jarvis.astra63.JarvisApp
 import dev.jarvis.astra63.Parts
@@ -15,10 +14,14 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.backup.LARGEST_BACKUP
 import dev.jarvis.astra63.core.backup.sealed
 import dev.jarvis.astra63.core.backup.unsealed
+import dev.jarvis.astra63.core.hearing.HearingModels
+import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Ending
 import dev.jarvis.astra63.core.learning.Progress
+import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.look.Pace
@@ -81,6 +84,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val packs = parts.knowledge.packs
     private val web = parts.knowledge.webSearch
     private val saved = parts.settings
+    private val wanted = (app as JarvisApp).downloads
     private val learning = parts.learning
     private val current = MutableStateFlow(
         SettingsState(
@@ -124,10 +128,13 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         falls,
     )
 
-    fun installHearing() = download("Downloading speech recognition…") {
+    fun installHearing() = download("Downloading speech recognition…", HEARING, "Speech recognition") {
         current.update { it.copy(hearingBytes = parts.hearing.downloadedBytes()) }
         parts.hearing.download { progress ->
-            if (progress is DownloadProgress.Transferring) current.update { it.copy(hearingBytes = progress.bytes) }
+            if (progress is DownloadProgress.Transferring) {
+                current.update { it.copy(hearingBytes = progress.bytes) }
+                wanted.report("Speech recognition", progress.bytes, HearingModels.totalBytes)
+            }
         }
         // One hearing alone makes about twice as many mistakes, so both come together. The first already works meanwhile.
         current.update { it.copy(hearing = true, hearingBytes = null) }
@@ -136,13 +143,14 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeHearing() = work("Removing speech recognition…") {
+        wanted.forget(listOf(HEARING, SHARP))
         parts.closeEars()
         parts.hearing.delete()
         parts.secondHearing.delete()
         "Speech recognition removed."
     }
 
-    fun installSharpHearing() = download("Downloading sharper hearing…") {
+    fun installSharpHearing() = download("Downloading sharper hearing…", SHARP, "Sharper hearing") {
         downloadSharpHearing()
         "Jarvis now checks every sentence you say. The first one takes a few seconds longer."
     }
@@ -150,22 +158,29 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun downloadSharpHearing() {
         current.update { it.copy(sharpBytes = parts.secondHearing.downloadedBytes()) }
         parts.secondHearing.download { progress ->
-            if (progress is DownloadProgress.Transferring) current.update { it.copy(sharpBytes = progress.bytes) }
+            if (progress is DownloadProgress.Transferring) {
+                current.update { it.copy(sharpBytes = progress.bytes) }
+                wanted.report("Sharper hearing", progress.bytes, SecondHearingModels.totalBytes)
+            }
         }
         // It loads with the rest the next time Jarvis listens.
         parts.closeEars()
     }
 
     fun removeSharpHearing() = work("Removing sharper hearing…") {
+        wanted.forget(listOf(SHARP))
         parts.closeEars()
         parts.secondHearing.delete()
         "Sharper hearing removed. Jarvis can still listen."
     }
 
-    fun installMeaning() = download("Downloading better memory search…") {
+    fun installMeaning() = download("Downloading better memory search…", MEANING, "Better memory search") {
         current.update { it.copy(meaningBytes = parts.meaningDownload.downloadedBytes()) }
         parts.meaningDownload.fetch { progress ->
-            if (progress is DownloadProgress.Transferring) current.update { it.copy(meaningBytes = progress.bytes) }
+            if (progress is DownloadProgress.Transferring) {
+                current.update { it.copy(meaningBytes = progress.bytes) }
+                wanted.report("Better memory search", progress.bytes, MeaningModel.bytes)
+            }
         }
         current.update { it.copy(meaningBytes = null, message = "Reading your memories…") }
         parts.startMeaning()
@@ -173,6 +188,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeMeaning() = work("Removing better memory search…") {
+        wanted.forget(listOf(MEANING))
         parts.removeMeaning()
         "Better memory search removed. Jarvis still searches your memories by their words."
     }
@@ -202,15 +218,19 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun installVoices() = download("Downloading the characters’ voices…") {
+    fun installVoices() = download("Downloading the characters’ voices…", VOICES, "The characters’ voices") {
         current.update { it.copy(voiceBytes = parts.voices.downloadedBytes()) }
         parts.voices.download { progress ->
-            if (progress is DownloadProgress.Transferring) current.update { it.copy(voiceBytes = progress.bytes) }
+            if (progress is DownloadProgress.Transferring) {
+                current.update { it.copy(voiceBytes = progress.bytes) }
+                wanted.report("The characters’ voices", progress.bytes, VoiceModels.totalBytes)
+            }
         }
         "Iris, Plato and Brahma have their own voices now."
     }
 
     fun removeVoices() = work("Removing the extra voices…") {
+        wanted.forget(listOf(VOICES))
         parts.voice.close()
         parts.voices.delete()
         saved.edit().remove(Parts.SPEAKER).apply()
@@ -263,11 +283,14 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         null
     }
 
-    fun install(offer: PackOffer) = download("Downloading Wikipedia…") {
+    fun install(offer: PackOffer) = download("Downloading Wikipedia…", PACK, "Wikipedia") {
         current.update { it.copy(packBytes = packs.downloadedBytes(offer)) }
         packs.install(offer) { progress ->
             when (progress) {
-                is DownloadProgress.Transferring -> current.update { it.copy(packBytes = progress.bytes) }
+                is DownloadProgress.Transferring -> {
+                    current.update { it.copy(packBytes = progress.bytes) }
+                    wanted.report("Wikipedia", progress.bytes, offer.file.bytes)
+                }
                 DownloadProgress.Verifying -> current.update { it.copy(message = "Checking and indexing the pack…") }
             }
         }
@@ -276,6 +299,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removePack() = work("Removing Wikipedia…") {
+        wanted.forget(listOf(PACK))
         packs.remove()
         "Wikipedia removed."
     }
@@ -312,7 +336,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A few pages at once, so that the owner doesn't have to wait for the night to see it work. */
-    fun learnNow() = download("Looking for something to learn…") {
+    fun learnNow() = download("Looking for something to learn…", null, "pages to learn from") {
         if (!learning.mayDownload()) throw PartFailure("Connect to Wi-Fi first, so that this doesn’t use your mobile data.")
         var pages = 0
         val ending = learning.learner.learn(learning.limitBytes, FEW_PAGES) { title, count ->
@@ -364,8 +388,26 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         job?.cancel()
     }
 
-    /** Like [work], and carries on while the phone is locked. */
-    private fun download(starting: String, task: suspend () -> String?) = work(starting) { DownloadService.during(getApplication()) { task() } }
+    /** Like [work], and carries on when Jarvis is closed. [name] is what to go on with after Android has ended Jarvis. */
+    private fun download(starting: String, name: String?, title: String, task: suspend () -> String?) =
+        work(starting) { wanted.during(title, setOfNotNull(name)) { task() } }
+
+    /** Goes on with what was wanted when Android or the connection stopped the download, one after the other. */
+    suspend fun carryOn() {
+        val running = job
+        if (running?.isActive == true) return running.join()
+        for (name in NAMES) {
+            if (name !in wanted.wanted) continue
+            when (name) {
+                HEARING -> installHearing()
+                SHARP -> installSharpHearing()
+                MEANING -> installMeaning()
+                VOICES -> installVoices()
+                PACK -> withContext(Dispatchers.IO) { packs.unfinished() }?.let(::install) ?: wanted.forget(listOf(PACK))
+            }
+            job?.join()
+        }
+    }
 
     /** Runs one task at a time. [task] returns what to tell the owner, or null for nothing. */
     private fun work(starting: String, task: suspend () -> String?) {
@@ -396,5 +438,13 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val FEW_PAGES = 20
+
+        /** What the owner can want, as it is saved. */
+        const val HEARING = "hearing"
+        const val SHARP = "sharp"
+        const val MEANING = "meaning"
+        const val VOICES = "voices"
+        const val PACK = "pack"
+        val NAMES = listOf(HEARING, SHARP, MEANING, VOICES, PACK)
     }
 }

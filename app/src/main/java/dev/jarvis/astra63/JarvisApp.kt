@@ -3,6 +3,10 @@ package dev.jarvis.astra63
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import dev.jarvis.astra63.actions.JarvisAlerts
 import dev.jarvis.astra63.chat.HistoryFile
 import dev.jarvis.astra63.chat.LiteRtBrain
@@ -26,6 +30,7 @@ import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.memory.openNotes
 import dev.jarvis.astra63.opening.offerShortcuts
 import dev.jarvis.astra63.settings.Backup
+import dev.jarvis.astra63.settings.SettingsViewModel
 import dev.jarvis.astra63.speaking.JarvisVoice
 import dev.jarvis.astra63.speaking.VoiceChoice
 import java.io.File
@@ -40,10 +45,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
-class JarvisApp : Application() {
+class JarvisApp : Application(), ViewModelStoreOwner {
     /** One set of parts for the whole process, because only one model fits in memory at a time. */
     internal val parts get() = made.value
     private val made = lazy { Parts(this) }
+
+    /** These outlive the screen, so that closing Jarvis doesn't stop what they download. */
+    override val viewModelStore = ViewModelStore()
+    internal val setup by lazy { ViewModelProvider(this, AndroidViewModelFactory.getInstance(this))[SetupViewModel::class.java] }
+    internal val settings by lazy { ViewModelProvider(this, AndroidViewModelFactory.getInstance(this))[SettingsViewModel::class.java] }
+    internal val downloads by lazy { Downloads(this) }
+
+    /** Whether the owner can see Jarvis. */
+    internal var visible = false
+
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {

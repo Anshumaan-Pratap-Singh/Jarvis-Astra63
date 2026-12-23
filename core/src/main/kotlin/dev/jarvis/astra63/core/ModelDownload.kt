@@ -28,7 +28,10 @@ sealed interface DownloadProgress {
     data object Verifying : DownloadProgress
 }
 
-class DownloadFailure(message: String) : IOException(message)
+open class DownloadFailure(message: String) : IOException(message)
+
+/** Only the connection was to blame, so it is worth trying again later. Everything that arrived is kept. */
+class ConnectionLost(message: String) : DownloadFailure(message)
 
 /** The connection broke or the server was busy, so trying again soon may work. */
 private class Interrupted(message: String) : IOException(message)
@@ -100,7 +103,7 @@ class ModelDownload(
                 furthest = partial.length()
                 failures = 0
             }
-            if (failures++ >= patience) throw DownloadFailure("The connection keeps breaking. Check it, then resume. Nothing is lost.")
+            if (failures++ >= patience) throw ConnectionLost("The connection keeps breaking. Nothing is lost, and Jarvis tries again by itself.")
             wait((1_000L shl minOf(failures - 1, 5)).coerceAtMost(25_000))
         }
     }

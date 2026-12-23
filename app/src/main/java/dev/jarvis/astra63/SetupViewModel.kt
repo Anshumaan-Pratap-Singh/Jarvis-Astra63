@@ -55,6 +55,7 @@ internal data class SetupState(
 internal class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
     private val parts = (app as JarvisApp).parts
     private val downloads = parts.downloads
+    private val wanted = (app as JarvisApp).downloads
     private val settings = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val current = MutableStateFlow(
         SetupState(
@@ -82,13 +83,32 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
     fun downloadAll() = downloadEach(current.value.models.filterNot { it.installed }.map { it.model })
 
     private fun downloadEach(models: List<LocalModel>) = start(Operation.Download) {
-        DownloadService.during(app) { downloadNow(models) }
+        wanted.during(models.first().name, models.map(::nameOf).toSet()) { downloadNow(models) }
+    }
+
+    private fun nameOf(model: LocalModel) = "model:${model.id}"
+
+    /** Goes on with the models that were wanted when Android or the connection stopped the download. */
+    suspend fun carryOn() {
+        val running = job
+        if (running?.isActive == true) return running.join()
+        val missing = JarvisModels.filter { nameOf(it) in wanted.wanted && downloads.getValue(it.id).installed() == null }
+        wanted.forget(wanted.wanted.filter { name -> name.startsWith("model:") && missing.none { nameOf(it) == name } })
+        if (missing.isEmpty()) return
+        downloadEach(missing)
+        job?.join()
+    }
+
+    /** The owner closed Jarvis. A download goes on, but a test would only drain the battery. */
+    fun leave() {
+        if (current.value.operation == Operation.Benchmark) cancel()
     }
 
     private suspend fun downloadNow(models: List<LocalModel>) {
         for (model in models) {
             current.update { it.copy(busyId = model.id, status = "Downloading ${model.name}…") }
             downloads.getValue(model.id).fetch { progress ->
+                if (progress is DownloadProgress.Transferring) wanted.report(model.name, progress.bytes, model.file.bytes)
                 current.update { state ->
                     when (progress) {
                         is DownloadProgress.Transferring -> state.copy(models = state.models.map {
@@ -98,6 +118,7 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
                     }
                 }
             }
+            wanted.forget(listOf(nameOf(model)))
             current.update { it.copy(models = readModels()) }
         }
         current.update { it.copy(status = "Ready for offline use.") }
@@ -105,6 +126,7 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
 
     fun delete() = start(Operation.Delete) {
         val model = current.value.selected.model
+        wanted.forget(listOf(nameOf(model)))
         parts.brain.unload()
         downloads.getValue(model.id).delete()
         withContext(Dispatchers.IO) { runtimeCache(app.cacheDir, model).deleteRecursively() }
