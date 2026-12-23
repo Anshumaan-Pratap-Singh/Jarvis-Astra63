@@ -33,14 +33,14 @@ import dev.jarvis.astra63.R
 
 /** The colours of a field: what everything lies on, the main words and lines, the quieter words, and [main] with what is written [on] it for the one thing to press. */
 internal class Field(val ground: Color, val line: Color, val quiet: Color, val main: Color, val on: Color, val dark: Boolean) {
-    /** What falls over the field while a sheet is open: more of its own colour, not grey. */
+    /** What falls over the field while something lies on top of it: more of its own colour, not grey. */
     val shade get() = if (dark) Color(0xFF05030A) else line
 
-    /** The same field inside out, for a sheet that lies on top. */
+    /** The same field inside out, for what lies on a solid plate. */
     fun turned() = Field(line, ground, ground.copy(alpha = 0.76f).compositeOver(line), main, on, !dark)
 
-    /** The field with a little of its line mixed in, for a surface that lies on it: a row, a button, a place to write. */
-    val soft = line.copy(alpha = if (dark) 0.11f else 0.075f).compositeOver(ground)
+    /** The field with some of its line mixed in, for the plates that everything to press or read apart lies on. */
+    val soft = line.copy(alpha = if (dark) 0.14f else 0.10f).compositeOver(ground)
 }
 
 private val LocalField = staticCompositionLocalOf { Persona.Iris.field }
@@ -54,7 +54,7 @@ internal typealias HisLook = dev.jarvis.astra63.core.looks.Look
 /** The owner has turned animations off, so shapes keep still and things fade instead of moving. */
 internal val LocalStill = staticCompositionLocalOf { false }
 
-/** The colours, words and habits that every screen shares. */
+/** The colours, sizes and habits that every place in the app shares. */
 internal object Look {
     val who: Persona @Composable @ReadOnlyComposable get() = LocalWho.current
 
@@ -67,54 +67,58 @@ internal object Look {
     val main: Color @Composable @ReadOnlyComposable get() = LocalField.current.main
     val on: Color @Composable @ReadOnlyComposable get() = LocalField.current.on
     val soft: Color @Composable @ReadOnlyComposable get() = LocalField.current.soft
+    val shade: Color @Composable @ReadOnlyComposable get() = LocalField.current.shade
     val still: Boolean @Composable @ReadOnlyComposable get() = LocalStill.current
 
-    /** The space at the sides of every screen. */
-    val edge = 24.dp
+    /** Plates lie this close to the sides of the screen and to each other. */
+    val rim = 8.dp
+    val gap = 2.dp
+
+    /** The words of a plate keep this far from its side, so that they stand in one line with the words that lie on nothing. */
+    val inset = 12.dp
+
+    /** Where words begin. */
+    val edge = rim + inset
+
+    val corner = RoundedCornerShape(7.dp)
 
     /** For what comes, goes or answers a touch: quick at first, then gentle. */
-    val easeOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+    val easeOut = CubicBezierEasing(0.22f, 1f, 0.32f, 1f)
 
     /** For what is already on the screen and goes somewhere else on it. It can be sent back halfway without a jolt. */
-    fun <T> settle(threshold: T? = null) = spring(dampingRatio = 0.86f, stiffness = 520f, visibilityThreshold = threshold)
+    fun <T> settle(threshold: T? = null) = spring(dampingRatio = 0.9f, stiffness = 420f, visibilityThreshold = threshold)
 
     /** Figures of one width, so that a number that changes stays where it is. */
     const val FIGURES = "tnum"
 }
 
 // One file for each weight. HyperOS ignores the weight of a variable font and draws everything thin.
-internal val Figtree = FontFamily(
-    Font(R.font.figtree_regular, FontWeight.Normal), Font(R.font.figtree_medium, FontWeight.Medium),
-    Font(R.font.figtree_semibold, FontWeight.SemiBold), Font(R.font.figtree_bold, FontWeight.Bold),
+private val Text = FontFamily(
+    Font(R.font.sans_regular, FontWeight.Normal), Font(R.font.sans_medium, FontWeight.Medium), Font(R.font.sans_semibold, FontWeight.SemiBold),
 )
 
-private fun words(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0) = TextStyle(
-    fontFamily = Figtree, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.em,
-    lineBreak = if (size >= 20) LineBreak.Heading else LineBreak.Paragraph,
+/** Wider letters, for the few words on a screen that everything else hangs on. */
+private val Display = FontFamily(Font(R.font.sans_display, FontWeight.SemiBold))
+
+private fun words(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0, family: FontFamily = Text) = TextStyle(
+    fontFamily = family, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.em,
+    lineBreak = if (size >= 30) LineBreak.Heading else LineBreak.Paragraph,
 )
+
+private fun display(size: Int, line: Int) = words(size, line, FontWeight.SemiBold, -0.028, Display)
 
 private val Words = Typography(
-    displayLarge = words(56, 60, FontWeight.SemiBold, -0.03),
-    displayMedium = words(44, 49, FontWeight.SemiBold, -0.03),
-    displaySmall = words(35, 40, FontWeight.SemiBold, -0.025),
-    headlineLarge = words(29, 35, FontWeight.SemiBold, -0.02),
-    headlineMedium = words(24, 31, FontWeight.SemiBold, -0.017),
-    headlineSmall = words(21, 29, FontWeight.SemiBold, -0.01),
-    titleLarge = words(20, 26, FontWeight.SemiBold, -0.01),
-    titleMedium = words(17, 23, FontWeight.SemiBold, -0.003),
-    titleSmall = words(15, 20, FontWeight.SemiBold),
-    bodyLarge = words(17, 26),
-    bodyMedium = words(16, 23),
-    bodySmall = words(14, 20, spacing = 0.003),
-    labelLarge = words(16, 22, FontWeight.SemiBold),
-    labelMedium = words(14, 20, FontWeight.Medium, 0.003),
-    labelSmall = words(13, 18, FontWeight.Medium, 0.005),
+    // Who is there, the ways from the menu, and the name of a place.
+    displayLarge = display(60, 64), displayMedium = display(47, 54), displaySmall = display(37, 42),
+    // What he says, the longer the smaller.
+    headlineLarge = words(31, 38, FontWeight.SemiBold, -0.02), headlineMedium = words(25, 33, FontWeight.Medium, -0.012), headlineSmall = words(21, 30, FontWeight.Medium, -0.006),
+    // A sentence in the settings, what stands on a plate, and what stands on a label.
+    titleLarge = words(22, 32, FontWeight.Medium, -0.01), titleMedium = words(17, 22, FontWeight.SemiBold, -0.004), titleSmall = words(15, 20, FontWeight.SemiBold),
+    bodyLarge = words(17, 26), bodyMedium = words(16, 24), bodySmall = words(14, 20),
+    labelLarge = words(17, 22, FontWeight.SemiBold), labelMedium = words(15, 20, FontWeight.Medium), labelSmall = words(14, 18, FontWeight.Medium),
 )
 
-private val Rounded = Shapes(
-    extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(16.dp), medium = RoundedCornerShape(24.dp),
-    large = RoundedCornerShape(32.dp), extraLarge = RoundedCornerShape(42.dp),
-)
+private val Corners = Shapes(extraSmall = Look.corner, small = Look.corner, medium = Look.corner, large = Look.corner, extraLarge = Look.corner)
 
 /** Material's names for the same few colours, so that its own pieces fit in wherever one is used. */
 private fun Field.scheme(): ColorScheme {
@@ -145,13 +149,13 @@ internal fun JarvisTheme(
     CompositionLocalProvider(LocalWho provides who, LocalHis provides his, LocalRoom provides room) { OnField(room.field, still, content) }
 }
 
-/** Turns the colours inside out for whatever lies on top. */
+/** Turns the colours inside out for what lies on a solid plate. */
 @Composable
 internal fun TurnedOver(content: @Composable () -> Unit) = OnField(LocalField.current.turned(), LocalStill.current, content)
 
 @Composable
 private fun OnField(field: Field, still: Boolean, content: @Composable () -> Unit) {
-    MaterialTheme(field.scheme(), Rounded, Words) {
+    MaterialTheme(field.scheme(), Corners, Words) {
         CompositionLocalProvider(
             LocalField provides field,
             LocalStill provides still,

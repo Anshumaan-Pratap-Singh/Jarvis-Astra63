@@ -9,6 +9,7 @@ import android.graphics.drawable.Icon
 import dev.jarvis.astra63.BuildConfig
 import dev.jarvis.astra63.MainActivity
 import dev.jarvis.astra63.R
+import dev.jarvis.astra63.look.Opening
 
 /** What the owner wants at once when Jarvis opens. */
 internal enum class Opening(val action: String) {

@@ -5,30 +5,15 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.rememberTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,22 +21,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.lifecycleScope
+import dev.jarvis.astra63.actions.detail
 import dev.jarvis.astra63.chat.ChatRoute
 import dev.jarvis.astra63.chat.ChatViewModel
+import dev.jarvis.astra63.chat.MenuCalls
+import dev.jarvis.astra63.chat.MenuScreen
+import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.look.FaceStage
 import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.look.JarvisTheme
-import dev.jarvis.astra63.look.Look
+import dev.jarvis.astra63.look.Journey
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.look.Room
+import dev.jarvis.astra63.look.World
+import dev.jarvis.astra63.look.calm
+import dev.jarvis.astra63.look.figure.light
 import dev.jarvis.astra63.look.his
 import dev.jarvis.astra63.look.room
 import dev.jarvis.astra63.opening.JarvisWidget
@@ -63,12 +53,13 @@ import dev.jarvis.astra63.settings.MemoryViewModel
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.SettingsRoute
-import dev.jarvis.astra63.settings.SettingsViewModel
-import kotlin.coroutines.cancellation.CancellationException
+import dev.jarvis.astra63.visual.share
+import dev.jarvis.astra63.visual.watch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
-/** The screens, with how deep each one lies. */
-private enum class Screen(val depth: Int) { Chat(0), Models(1), Settings(1), Memories(2), Learned(2) }
+/** The places that the owner can be in. */
+private enum class Screen { Chat, Menu, Models, Settings, Memories, Learned }
 
 class MainActivity : ComponentActivity() {
     private val setup by lazy { (application as JarvisApp).setup }
@@ -124,13 +115,19 @@ class MainActivity : ComponentActivity() {
             val his = looks.his(who)
             val room = remember(who, his) { who.room(his) }
             LaunchedEffect(looks) { stage.looks(looks) }
-            LaunchedEffect(room) { dress(room) }
             val state by setup.state.collectAsState()
             val talk by chat.state.collectAsState()
             val extras by settings.state.collectAsState()
             // Where the owner came through, with the screen that is showing last.
             var path by rememberSaveable { mutableStateOf(listOf(Screen.Chat)) }
             val screen = path.last()
+            // The memories have colours of their own while they are drawn as a brain.
+            var theirs by remember { mutableStateOf<Room?>(null) }
+            // There is less light where there is much to read.
+            val here = theirs ?: if (screen == Screen.Chat) room else remember(room) { room.calm() }
+            LaunchedEffect(here) { dress(here) }
+            // Counts how often the owner wanted to see what was said before.
+            var earlier by rememberSaveable { mutableIntStateOf(0) }
             LaunchedEffect(home) { if (home > 0) path = listOf(Screen.Chat) }
             LifecycleStartEffect(screen) {
                 if (screen == Screen.Chat) chat.open()
@@ -158,6 +155,7 @@ class MainActivity : ComponentActivity() {
                 }
                 path = listOf(Screen.Chat)
             }
+            val talkTo = { path = listOf(Screen.Chat) }
 
             val become = { next: Persona ->
                 who = next
@@ -167,19 +165,32 @@ class MainActivity : ComponentActivity() {
             }
 
             JarvisTheme(who, his = his) {
-                Pages(path, canLeave = state.operation == null, back) { shown ->
-                    when (shown) {
-                        Screen.Chat -> ChatRoute(talk, chat, become, stage, { open(Screen.Models) }, { open(Screen.Memories) }, { open(Screen.Settings) }, wanted) { wanted = null }
-                        Screen.Models -> ModelsScreen(
-                            state,
-                            ModelCalls(
-                                setup::select, setup::download, setup::downloadAll, setup::delete, setup::cancel,
-                                setup::quickTest, setup::compare, setup::sustainedTest, { export.launch("jarvis-comparison.json") }, back,
-                            ),
-                        )
-                        Screen.Settings -> SettingsRoute(settings, { open(Screen.Memories) }, { open(Screen.Learned) }, findFastest, back)
-                        Screen.Learned -> LearnedRoute(learned, back)
-                        Screen.Memories -> MemoryRoute(memories, back) { dress(it ?: room) }
+                World(stage, here, watches = screen != Screen.Chat) {
+                    Journey(path, canLeave = state.operation == null, back) { shown ->
+                        when (shown) {
+                            Screen.Chat -> ChatRoute(talk, chat, become, { open(Screen.Models) }, { open(Screen.Menu) }, { open(Screen.Settings) }, earlier, wanted) { wanted = null }
+                            Screen.Menu -> {
+                                LaunchedEffect(Unit) { memories.open() }
+                                val kept by memories.state.collectAsState()
+                                MenuScreen(
+                                    talk, kept.notes.size.takeIf { kept.map != null },
+                                    MenuCalls(
+                                        back, { earlier++; talkTo() }, { open(Screen.Memories) }, { open(Screen.Models) }, { open(Screen.Settings) },
+                                        chat::setSpeaks, { chat.clear(); talkTo() },
+                                    ),
+                                )
+                            }
+                            Screen.Models -> ModelsScreen(
+                                state,
+                                ModelCalls(
+                                    setup::select, setup::download, setup::downloadAll, setup::delete, setup::cancel,
+                                    setup::quickTest, setup::compare, setup::sustainedTest, { export.launch("jarvis-comparison.json") }, back, talkTo,
+                                ),
+                            )
+                            Screen.Settings -> SettingsRoute(settings, { open(Screen.Memories) }, { open(Screen.Learned) }, findFastest, back)
+                            Screen.Learned -> LearnedRoute(learned, back)
+                            Screen.Memories -> MemoryRoute(memories, back) { theirs = it }
+                        }
                     }
                 }
             }
@@ -214,36 +225,4 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         stage.close()
     }
-}
-
-/** Shows the last screen of [path]. A back gesture drags it away under the finger, and can be taken back. */
-@Composable
-private fun Pages(path: List<Screen>, canLeave: Boolean, back: () -> Unit, content: @Composable (Screen) -> Unit) {
-    val screen = path.last()
-    val scope = rememberCoroutineScope()
-    val seek = remember { SeekableTransitionState(screen) }
-    LaunchedEffect(screen) { seek.animateTo(screen) }
-    PredictiveBackHandler(path.size > 1 && canLeave) { gesture ->
-        val before = path[path.size - 2]
-        try {
-            gesture.collect { seek.seekTo(it.progress * 0.4f, before) }
-            back()
-        } catch (cancelled: CancellationException) {
-            scope.launch { seek.animateTo(screen) }
-            throw cancelled
-        }
-    }
-    // The character lies on a layer of the screen of his own, which can move but not fade. So the main screen only moves,
-    // and the others come and go in front of it.
-    rememberTransition(seek, "screens").AnimatedContent(
-        Modifier.fillMaxSize().background(Look.ground),
-        transitionSpec = {
-            val way = if (targetState.depth > initialState.depth) 1 else -1
-            ContentTransform(
-                slideInHorizontally(tween(280, easing = Look.easeOut)) { way * it / if (way > 0) 4 else 8 } + if (targetState == Screen.Chat) EnterTransition.None else fadeIn(tween(200)),
-                slideOutHorizontally(tween(280, easing = Look.easeOut)) { -way * it / if (way > 0) 8 else 4 } + if (initialState == Screen.Chat) ExitTransition.None else fadeOut(tween(140)),
-                targetContentZIndex = targetState.depth.toFloat(), sizeTransform = null,
-            )
-        },
-    ) { shown -> if (shown == Screen.Chat) content(shown) else Box(Modifier.fillMaxSize().background(Look.ground)) { content(shown) } }
 }

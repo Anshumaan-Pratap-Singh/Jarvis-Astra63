@@ -5,10 +5,12 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import com.google.gson.Gson
+import dev.jarvis.astra63.benchmark.toJson
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.notes.brief
 import java.util.Locale
+import kotlinx.coroutines.flow.map
 
 /**
  * What Jarvis keeps, in 3D. Each ball is one saved memory or note, and nothing else is drawn. A few make a web, and hundreds make a brain.
@@ -21,6 +23,9 @@ internal class MemoryStage(context: Context) : PageStage(context, "memory.html",
     fun load(map: NoteMap) = wish("load", Gson().toJson(memoryJson(map)))
     fun open(id: String?) = wish("open", Gson().toJson(id.orEmpty()))
     fun still(still: Boolean) = wish("still", "$still")
+
+    /** Everything that isn't of this kind steps back, or nothing does when it is null. */
+    fun only(kind: Kind?) = wish("only", "${kind?.ordinal ?: -1}")
 
     /** The room between the buttons above and the panel below, in dp. */
     fun area(top: Float, floor: Float) = wish("area", String.format(Locale.ROOT, "%.1f,%.1f", top, floor))

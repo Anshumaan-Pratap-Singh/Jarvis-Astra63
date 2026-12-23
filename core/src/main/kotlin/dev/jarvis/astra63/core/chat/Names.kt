@@ -9,7 +9,8 @@ private val called = Regex("""^\W*(?:$NAMES)(?:\s*[,:!]\s*(?=(?:$STARTS)\b|(?!.*
 private val after = Regex(""",\s*(?:$NAMES)(?=\s*[.!?]*$)""", RegexOption.IGNORE_CASE)
 private val list = Regex(""",.*\b(?:and|or)\b|,.*,""", RegexOption.IGNORE_CASE)
 
-private const val STARTS = "please|can you|could you|will you|would you|set|start|cancel|stop|open|turn|remind|remember|forget|note|link|find|show me|draw|tell me|" +
+/** How orders and questions begin. */
+internal const val STARTS = "please|can you|could you|will you|would you|set|start|cancel|stop|open|turn|remind|remember|forget|note|link|find|show me|draw|tell me|" +
     "what|what['’]s|how|when|where|why|who|who['’]s|do you|are you|i"
 
 private val claimed = Regex("""\b(I['’]m|I am|my name is|my name['’]s|call me)\s+(?:$NAMES|jarvis)\b(?!['’]s)""", RegexOption.IGNORE_CASE)

@@ -1,0 +1,110 @@
+package dev.jarvis.astra63.settings
+
+import dev.jarvis.astra63.Chip
+import dev.jarvis.astra63.Processor
+import dev.jarvis.astra63.WorksOn
+import dev.jarvis.astra63.core.Ears
+import dev.jarvis.astra63.core.Memory
+import dev.jarvis.astra63.core.actions.Phone
+import dev.jarvis.astra63.core.hearing.HearingModels
+import dev.jarvis.astra63.core.hearing.SecondHearingModels
+import dev.jarvis.astra63.core.hearing.WorldHearingModels
+import dev.jarvis.astra63.core.knowledge.PackOffer
+import dev.jarvis.astra63.core.learning.Progress
+import dev.jarvis.astra63.core.looks.Looks
+import dev.jarvis.astra63.core.memory.MeaningModel
+import dev.jarvis.astra63.core.sharing.Sharing
+import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.VoiceModels
+import dev.jarvis.astra63.knowledge.Learning
+import dev.jarvis.astra63.look.Said
+import dev.jarvis.astra63.look.bytesName
+import java.util.Locale
+
+/** What the settings are about. */
+internal enum class About(val title: String) { Hearing("How I hear you"), Voice("How I speak"), Knowing("What I know"), Looks("How I move"), Phone("On this phone") }
+
+/** Everything that can be set. He says each of them in one sentence. */
+internal enum class Topic(val about: About) {
+    Ears(About.Hearing), Wait(About.Hearing), Interrupt(About.Hearing), Twice(About.Hearing), Languages(About.Hearing),
+    Voice(About.Voice), Speed(About.Voice),
+    Memory(About.Knowing), Wikipedia(About.Knowing), Web(About.Knowing), Learning(About.Knowing), Email(About.Knowing), Sharing(About.Knowing),
+    Detail(About.Looks), Drawing(About.Looks), Thinking(About.Looks),
+    Ringing(About.Phone), Quick(About.Phone), Backup(About.Phone), Licences(About.Phone);
+
+    /** Some of them only make sense once there is something to set. */
+    fun shows(state: SettingsState) = when (this) {
+        Wait, Interrupt, Twice, Languages -> state.hearing && state.hearingBytes == null
+        else -> true
+    }
+}
+
+/** How [topic] stands right now, in his words. */
+internal fun SettingsState.says(topic: Topic, alarms: AlarmNeeds): Said {
+    val coming = downloading(topic)?.let { (done, total) -> "${done * 100 / total}% downloaded" }
+    return when (topic) {
+        Topic.Ears -> if (coming != null) Said("My hearing is ", coming) else if (hearing) Said("I can ", "hear you") else Said("I ", "can’t hear you", " yet.")
+        Topic.Wait -> Said("When you stop talking, I wait ", seconds(silenceMs), " before I answer.")
+        Topic.Interrupt -> Said("You ", if (overhears) "can" else "can’t", " interrupt me by talking.")
+        Topic.Twice -> if (coming != null) Said("My second pair of ears is ", coming) else Said("I listen to each sentence ", if (sharpHearing) "twice" else "once", if (sharpHearing) ", to get it right." else "")
+        Topic.Languages -> if (coming != null) Said("More languages are ", coming) else Said("I understand ", if (worldHearing) "Hindi and many more" else "only English")
+        Topic.Voice -> when {
+            coming != null -> Said("My voice is ", coming)
+            !moreVoices -> Said("I speak with ", "the phone’s voice")
+            ownVoices -> Said("I speak with ", "a voice of my own")
+            speaker == Speaker.Jarvis -> Said("We all speak with ", "the phone’s voice")
+            else -> Said("We all speak with ", "${speaker.name}’s voice")
+        }
+        Topic.Speed -> Said("I talk ", if (speed == 1f) "at normal speed" else "${number(speed)} times as fast")
+        Topic.Memory -> if (coming != null) Said("Better memory search is ", coming) else Said("I find memories by ", if (meaning) "what they mean" else "their words")
+        Topic.Wikipedia -> if (coming != null) Said("Wikipedia is ", coming) else Said("Without a connection, I ", if (pack != null) "have" else "don’t have", " Wikipedia.")
+        Topic.Web -> Said("I ", if (webSearch) "may" else "may not", " search the web for you.")
+        Topic.Learning -> Said("At night I ", if (learning) "read and learn" else "don’t learn", if (learned != null && learned.pages > 0) ". I know ${learned.named()} so far." else " by myself.")
+        Topic.Email -> Said("I ", if (mail) "can" else "can’t", " read your Gmail.")
+        Topic.Sharing -> when {
+            sharing.address == null -> Said("I ", "don’t share", " your memories with other AIs.")
+            sharing.guests.isEmpty() -> Said("I share your memories with ", "nobody yet")
+            else -> Said("I share your memories with ", if (sharing.guests.size < 3) sharing.guests.joinToString(" and ") { it.name } else "${sharing.guests.size} other AIs")
+        }
+        Topic.Detail -> Said("I show you ", if (detail == 100) "every dot" else "$detail% of my dots")
+        Topic.Drawing -> Said("I’m drawn by ", when (drawsOn) {
+            WorksOn.Automatic -> "whatever is free"
+            WorksOn.Chip -> "the graphics chip"
+            WorksOn.Processor -> "the processor"
+        })
+        Topic.Thinking -> Said("I think on ", if (thinksOn == WorksOn.Processor) "the processor" else "the graphics chip")
+        Topic.Ringing -> when (val missing = alarms.missing.size) {
+            0 -> Said("I ", "can ring", " for timers and alarms.")
+            1 -> Said("Before I can ring, Android has to allow ", "one thing")
+            else -> Said("Before I can ring, Android has to allow ", "$missing things")
+        }
+        Topic.Quick -> Said("You can open me ", "in one touch")
+        Topic.Backup -> Said("You can ", "save or restore", " our chat and my memories.")
+        Topic.Licences -> Said("I’m based on ", "other people’s work")
+    }
+}
+
+internal fun number(value: Float) = String.format(Locale.UK, "%.2f", value).trimEnd('0').trimEnd('.')
+
+/** Such as "0.7 seconds". */
+internal fun seconds(ms: Int) = "${number(ms / 1000f)} ${if (ms == 1000) "second" else "seconds"}"
+
+/** What is being downloaded for a topic: the bytes that are here, and all of them. */
+internal fun SettingsState.downloading(topic: Topic): Pair<Long, Long>? = when (topic) {
+    Topic.Ears -> hearingBytes?.to(HearingModels.totalBytes)
+    Topic.Twice -> sharpBytes?.to(SecondHearingModels.totalBytes)
+    Topic.Languages -> worldBytes?.to(WorldHearingModels.totalBytes)
+    Topic.Voice -> voiceBytes?.to(VoiceModels.totalBytes)
+    Topic.Memory -> meaningBytes?.to(MeaningModel.bytes)
+    Topic.Wikipedia -> packBytes?.let { bytes -> packTotal()?.let { bytes to it } }
+    else -> null
+}
+
+/** The size of the pack that is being downloaded. */
+internal fun SettingsState.packTotal() =
+    packBytes?.let { bytes -> (offers + listOfNotNull(unfinished)).firstOrNull { it.file.bytes >= bytes }?.file?.bytes }
+
+internal fun PackOffer.describe() = "${if (fullArticles) "Full articles" else "Introductions only"}, ${bytesName(file.bytes)}, $month"
+
+/** How many pages Jarvis has learned. */
+internal fun Progress.named() = "${String.format(Locale.UK, "%,d", pages)} ${if (pages == 1) "page" else "pages"}"

@@ -18,13 +18,17 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
-import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.getOrNull
 import dev.jarvis.astra63.Chip
 import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.WorksOn
+import dev.jarvis.astra63.chat.now
 import dev.jarvis.astra63.core.speaking.Feeling
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.things.Cloud
+import dev.jarvis.astra63.look.figure.Acting
 import dev.jarvis.astra63.look.figure.BothScreen
 import dev.jarvis.astra63.look.figure.Files
 import dev.jarvis.astra63.look.figure.Hand
@@ -34,6 +38,7 @@ import dev.jarvis.astra63.look.figure.Over
 import dev.jarvis.astra63.look.figure.Screen
 import dev.jarvis.astra63.look.figure.Theatre
 import dev.jarvis.astra63.look.figure.Wishes
+import dev.jarvis.astra63.settings.describe
 import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -42,6 +47,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.map
 
 /** What Jarvis is doing, as his face shows it: what the whole figure does, and how he looks at it while he is silent. */
 internal enum class Mood(val pose: String, val look: Feeling = Feeling.Calm) {
@@ -75,8 +81,11 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     fun pose(pose: String) = ask { wishes.pose = pose }
     fun still(still: Boolean) = ask { wishes.still = still }
 
-    /** Something lies over most of him, so he needn't hurry. */
-    fun aside(aside: Boolean) = ask { wishes.aside = aside }
+    /** Something lies over most of him, so he needn't hurry, or he should hold still as soon as he is where he belongs. */
+    fun aside(aside: Boolean, rests: Boolean = false) = ask {
+        wishes.aside = aside
+        wishes.rests = rests
+    }
 
     /** What draws him. While that is left open, the processor does it for as long as the language model works on the chip. */
     fun drawsOn(place: WorksOn) = ask { wishes.drawsOn = place }
@@ -92,8 +101,13 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         stage?.act { it.perform(moves) }
     }
 
-    /** Where there is room for him, in dp: his middle, how far he may reach from it, and where he fades out. */
-    fun area(middle: Float, reach: Float, floor: Float) = ask { wishes.area = floatArrayOf(middle, reach, floor) }
+    /** Where there is room for him, in dp: his middle, how far he may reach from it, where he fades out, and how far right of the middle of the screen he is. */
+    fun area(middle: Float, reach: Float, floor: Float, beside: Float = 0f) = ask { wishes.area = floatArrayOf(middle, reach, floor, beside) }
+
+    /** His eyes follow a finger on something else, in dp, until it is no longer [down]. */
+    fun watch(x: Float, y: Float, down: Boolean) {
+        stage?.act { it.watch(x, y, down) }
+    }
 
     /** Where the upper left corner of the picture is that he turns into, in dp. */
     fun there(x: Float, y: Float) {

@@ -3,6 +3,7 @@ package dev.jarvis.astra63.chat
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.google.gson.reflect.TypeToken
+import dev.jarvis.astra63.benchmark.toJson
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.memory.repeats
@@ -13,6 +14,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /** A finished request as the owner sees it. */
