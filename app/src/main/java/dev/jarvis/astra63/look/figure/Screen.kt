@@ -57,7 +57,7 @@ internal interface Screen : AutoCloseable {
  * be drawn on by the chip any more, so each of them needs one of its own.
  */
 internal class Over private constructor(below: SurfaceView, wide: Int, high: Int) : AutoCloseable {
-    private val control = SurfaceControl.Builder().setName("Character").setParent(below.surfaceControl).setBufferSize(wide, high).setFormat(PixelFormat.OPAQUE).setOpaque(true).build()
+    private val control = SurfaceControl.Builder().setName("Character").setParent(below.surfaceControl).setBufferSize(wide, high).setFormat(PixelFormat.RGBX_8888).setOpaque(true).build()
     val surface = Surface(control)
 
     init {

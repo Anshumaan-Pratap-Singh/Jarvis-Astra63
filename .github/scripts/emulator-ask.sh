@@ -31,6 +31,21 @@ drawn 40 a2-arcsine
 wait_for 'text="Here’s arcsine x\."' 5
 type_message 'Draw a random histogram'
 drawn 40 a3-histogram
+
+# A calendar of its own, with one thing in it tomorrow. The first question about it makes Android ask for the permission.
+calendar='content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=test&account_type=LOCAL'
+adb shell "content insert --uri '$calendar' --bind account_name:s:test --bind account_type:s:LOCAL --bind name:s:test --bind calendar_displayName:s:Test --bind calendar_access_level:i:700 --bind ownerAccount:s:test --bind visible:i:1 --bind sync_events:i:1"
+number=$(adb shell content query --uri content://com.android.calendar/calendars --projection _id | grep -oE '_id=[0-9]+' | tail -1 | cut -d= -f2)
+begins=$(($(adb shell date +%s | tr -d '\r') / 86400 * 86400 + 86400 + 15 * 3600))
+adb shell "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$number --bind title:s:Dentist --bind eventLocation:s:Harley --bind dtstart:l:${begins}000 --bind dtend:l:$((begins + 3600))000 --bind eventTimezone:s:UTC"
+type_message 'What is on my calendar tomorrow?'
+wait_for 'text="Allow"' 60
+tap 'Allow'
+wait_for 'text="You have one thing tomorrow: Dentist at [^"]*Harley' 60
+wait_free 120
+shot a3b-calendar
+no_crash "$package"
+
 type_message 'What is the capital of France?'
 wait_for 'text="[^"]*Paris' 420
 wait_free 180

@@ -476,6 +476,21 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun detach() = current.update { it.copy(attached = null) }
 
+    /** The owner has been asked for something that a question needs. */
+    val calendarWishes = parts.diary.wishes
+
+    /** Android has asked the owner whether Jarvis may read the calendar. Yes answers the question that needed it. */
+    fun calendarAnswered(allowed: Boolean) {
+        if (!allowed) return tell("I can’t answer questions about your calendar without this. You can allow it later in the phone’s settings, under Apps, Jarvis, Permissions.")
+        val request = parts.history.entries.value.lastOrNull()?.request ?: return
+        // Jarvis may still be saying why it asked.
+        stop()
+        viewModelScope.launch {
+            current.first { !it.busy }
+            send(request)
+        }
+    }
+
     fun tell(notice: String) = current.update { it.copy(notice = notice) }
 
     fun stop() = parts.assistant.stop()

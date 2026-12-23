@@ -10,7 +10,9 @@ wait_for() {
     sleep 1
   done
   echo "Never saw: $1" >&2; shot failure; dump > "$out/failure.xml"
-  echo "On the screen:" >&2; grep -oE '(text|content-desc)="[^"]+"' "$out/failure.xml" | tail -40 >&2 || true; return 1
+  echo "On the screen:" >&2; grep -oE '(text|content-desc)="[^"]+"' "$out/failure.xml" | tail -40 >&2 || true
+  echo "Lately:" >&2; { adb logcat -d -b crash | tail -15; adb logcat -d -s Face ActivityManager AndroidRuntime | grep -i 'jarvis\|Face' | tail -15; } >&2 || true
+  return 1
 }
 # Taps what has these words, either on screen or as its label for a screen reader.
 tap() {

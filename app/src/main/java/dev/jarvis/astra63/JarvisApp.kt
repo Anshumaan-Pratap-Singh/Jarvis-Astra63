@@ -14,6 +14,9 @@ import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Assistant
+import dev.jarvis.astra63.core.diary.DiaryAnswers
+import dev.jarvis.astra63.core.diary.InTurn
+import dev.jarvis.astra63.core.diary.OwnKnowledge
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
@@ -23,6 +26,7 @@ import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Sayings
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
+import dev.jarvis.astra63.diary.PhoneDiary
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.knowledge.Learning
@@ -157,12 +161,15 @@ internal class Parts(private val app: Application) {
         meaningDownload.delete()
     }
 
+    val diary = PhoneDiary(app)
+    private val ownDiary = DiaryAnswers(diary)
+
     val assistant = Assistant(
         brain = brain,
         voice = voice,
         memory = memory,
-        actions = JarvisAlerts.actions(app),
-        knowledge = knowledge,
+        actions = InTurn(ownDiary, JarvisAlerts.actions(app)),
+        knowledge = OwnKnowledge(ownDiary, knowledge),
         notes = notes,
         sayings = sayings,
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },

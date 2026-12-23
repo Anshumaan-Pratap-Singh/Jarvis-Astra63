@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 23 December 2026 at 06:10.
+What is done and what is left. Updated on 23 December 2026 at 06:25.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -72,7 +72,9 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 - [ ] Downloads go on with the app closed, and after Android or the connection ends them (built, never tried on a phone)
 - [ ] Say a word the way the owner does (built, first in preview 8). "You're saying Brahma wrong" makes Jarvis say it in up to four ways, and the owner picks one by ear. "Say Priya like pree-yuh" and "it's pronounced ..." teach it directly. Choosing by the sound of the owner's own voice was tried on computer-made voices and was right only 57 of 96 times among four ways, too little to change a name by itself
 
-- [ ] Read the calendar and the emails, without any way to send or delete (asked for on 23 December 2026, for preview 10)
+- [ ] Questions about the calendar, such as "what's on tomorrow?", "when's my dentist appointment?", "am I free at 3?" and "and on Friday?" (built for preview 10, about 100 questions tested on a computer). The answers come from the phone's own calendar and never from the model. Jarvis asks for the permission the first time, and has none to change anything
+- [ ] Questions about emails, such as "any new emails?", "did Sam reply?", "read the second one" and "summarise my unread emails" (the understanding and the reading from Gmail are built and tested on a computer, signing in isn't there yet). There is no code that sends or deletes
+- [ ] The page always comes back for a new answer (built, tested on a computer)
 
 **Graphs and pictures**
 
@@ -199,3 +201,5 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 | [51207976510](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51207976510) | 0.4.6 preview 1 | Drew three pictures, then no answer to a question within 7 minutes. No sign of a crash. Drawing the characters without a graphics chip probably left the model too little of the processor |
 | [51224319905](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51224319905) | 0.4.6 preview 3 | Built and downloaded a model. Then the emulator was so busy drawing Iris that only "Plot x squared minu" had been typed when the test sent it, so no picture came. No sign of a crash. The test now waits for the words |
 | [51247980403](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51247980403) | 0.4.6 preview 7 | Built, and downloaded voices and switched between them. Three steps failed. After a histogram the page stayed on the old picture when a new question was sent, probably because every new word of the reply stopped the page on its way back (changed in preview 8). A download went on after the app was swiped away, but showed nothing for three minutes after its process was killed. The cause isn't known, so the next run writes down what Android was waiting for, and Android is now asked to start again after 10 seconds instead of 30. The pictures step found no model, because the download step had ended early |
+| [51257548989](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51257548989) | 0.4.6 preview 8 | Built, opened, downloaded LFM3, drew three graphs, went on downloading with the app closed, and downloaded and switched voices. After the third graph the page stayed at an earlier exchange, so the answer to "What is the capital of France?" was never seen. In a test on a computer the same happens when something interrupts the page on its way, and that is mended in preview 10. The pictures test had no model, because it follows the step that failed |
+| [51262232545](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51262232545) | 0.4.6 preview 9 | Not built: the full lint refused the name of a colour format in the new drawing layer. The name stands for Android's own default, so the app that was sent isn't affected. The emulator didn't start |

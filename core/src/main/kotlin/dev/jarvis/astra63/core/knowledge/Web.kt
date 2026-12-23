@@ -23,7 +23,7 @@ import kotlin.coroutines.coroutineContext
 internal class Refused(val status: Int, val waitMs: Long?) : Exception("Status $status")
 
 /** The connection that every web source shares, so that all of them keep the same limits. */
-internal class Web(private val open: (URL) -> HttpURLConnection, private val agent: String = USER_AGENT) {
+internal class Web(private val open: (URL) -> HttpURLConnection, private val agent: String = USER_AGENT, private val depth: Int = MAX_DEPTH) {
     /**
      * The JSON reply as maps, lists, strings and numbers. Sends a POST when there is a [body]. Throws [Refused] for any
      * status but 200, and [PartFailure] when the service can't be reached or read.
@@ -88,7 +88,7 @@ internal class Web(private val open: (URL) -> HttpURLConnection, private val age
 
     private fun parse(reply: String): Map<*, *> = try {
         val reader = JsonReader(reply.reader())
-        val value = reader.value(MAX_DEPTH)
+        val value = reader.value(depth)
         if (reader.peek() != JsonToken.END_DOCUMENT) throw IOException("Unexpected text after the reply")
         value as? Map<*, *> ?: throw PartFailure(UNREADABLE)
     } catch (_: IOException) {

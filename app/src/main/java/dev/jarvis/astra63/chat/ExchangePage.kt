@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,6 +100,10 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 /** Where things are on the page, in pixels. */
@@ -129,6 +134,19 @@ internal class PageState(val list: LazyListState) {
     }
 
     suspend fun goToNow() = list.animateScrollToItem(index)
+
+    /** Goes to the newest exchange, even when a finger or something else that moves the page stops it on the way. */
+    suspend fun arrive() {
+        while (true) {
+            try {
+                goToNow()
+            } catch (_: CancellationException) {
+                currentCoroutineContext().ensureActive()
+            }
+            if (list.firstVisibleItemIndex >= index) return
+            withFrameNanos {}
+        }
+    }
 }
 
 /** The newest exchange, with every earlier one above it. */
@@ -155,10 +173,11 @@ internal fun ExchangePage(
         if (list.firstVisibleItemIndex >= page.index) list.requestScrollToItem(index)
         page.index = index
     }
-    // Something new to read or a voice to follow brings the page back, wherever it was. Each time it gets there before it
-    // looks at what is new since, or words that come quickly would keep it from ever getting there.
-    val caption by rememberUpdatedState(now.caption)
-    LaunchedEffect(now.live, index) { if (now.live) snapshotFlow { caption }.collect { page.goToNow() } }
+    // Something new to read or a voice to follow brings the page back once, wherever it was. Each time it gets there before
+    // it looks at what is new since, or words that come quickly would keep it from ever getting there. A quick answer may
+    // never have been live.
+    val turn by rememberUpdatedState(if (now.live || now.entry != null) now.caption to index else null)
+    LaunchedEffect(page) { snapshotFlow { turn }.filterNotNull().collect { page.arrive() } }
     val away by remember { derivedStateOf { list.firstVisibleItemIndex < page.index && page.slide() > page.viewHeight * 0.5f } }
     BackHandler(away) { scope.launch { page.goToNow() } }
 

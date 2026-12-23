@@ -151,6 +151,8 @@ internal fun ChatRoute(
         // If it was refused, listening fails and says what to allow.
         chat.setMicrophone(true)
     }
+    val calendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { chat.calendarAnswered(it) }
+    LaunchedEffect(chat) { chat.calendarWishes.collect { calendar.launch(Manifest.permission.READ_CALENDAR) } }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) chat.attach(it) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) chat.attach(it) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) chat.attach(cameraFile(context)) }
