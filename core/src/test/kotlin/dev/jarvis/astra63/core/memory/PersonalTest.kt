@@ -36,7 +36,7 @@ class PersonalTest {
             "My password is hunter2", "Don't save this, but I'm gay", "I'm a pilot, just kidding", "Hi",
             "I'm really tired", "I don't understand, explain it again", "I was asking about the second one", "My question is about black holes", "I want a picture of a lighthouse",
             "I'd like to know how volcanoes work", "My phone is at 5 percent", "I like that picture", "I love it",
-            "Wake me up", "please help me with this", "I can't believe how expensive petrol is", "The US election is soon", "I was tired yesterday",
+            "Wake me up", "please help me with this", "I can't believe how expensive petrol is", "The US election is soon", "I heard it's going to rain", "I'm looking for a word that means happy", "I was tired yesterday",
         )) assertFalse(said, mayBePersonal(said))
     }
 
@@ -96,6 +96,9 @@ class PersonalTest {
         none("I'm thinking about getting a dog", "I am getting a dog")
         none("Tom said I live in a dream world", "I live in a dream world")
         none("I'm tired today", "I am tired today")
+        none("I had toast this morning", "I had toast this morning")
+        none("I went to the supermarket yesterday", "I went to the supermarket yesterday")
+        none("I'm looking for my keys", "None. (The owner said: \"I'm looking for my keys\")", "None\nI'm looking for my keys")
         none("I've got a twin brother and he doesn't live in Canada", "My twin brother lives in Canada")
         none("I'm moving to Leeds if I get the job", "I'm moving to Leeds")
         none("I live in a dream world according to my mum", "I live in a dream world")

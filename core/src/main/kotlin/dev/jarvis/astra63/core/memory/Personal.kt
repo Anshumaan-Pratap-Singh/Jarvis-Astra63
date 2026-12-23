@@ -53,6 +53,7 @@ private val examples = listOf(
     "I went to the shops this morning and got some bread" to "None",
     "to be honest I feel left out when my friends go somewhere without me" to "I feel left out when my friends go somewhere without me",
     "I think that film was too long" to "None",
+    "I never finish the books I start" to "I never finish the books I start",
     "my bike keeps breaking down and it's really annoying" to "My bike keeps breaking down",
 ).mapIndexed { index, (said, noted) -> Exchange(index - 100L, said, noted) }
 
@@ -96,6 +97,8 @@ private val chatter = listOf(
     "(?:i|we) (?:still )?(?:don't|do not|didn't|did not|can't|cannot) (?:really )?(?:understand|get it|follow|know|see|hear)(?: (?:it|that|this|you|what you mean|why|how))?$",
     "i (?:see|know|understand|agree|get it|guess so|think so|hope so|love it|like it|like that|love that|do|did|will|can|have|am)$",
     "i (?:said|meant|asked)\\b",
+    "(?:i heard|i read) (?:that )?it\\b",
+    "(?:i'm|i am|im) (?:looking for|trying to (?:think of|remember|find)) (?:a|an|the|that) (?:word|name|song|film|movie|book|recipe)\\b",
     "i (?:can't|cannot|can hardly) believe (?:how|it|this)\\b",
     "i (?:think|thought|believe|guess|feel like|like|love|hate|don't like) (?:that|this|your|the) (?:(?:last|first|second|third|other|new) )?(?:$THINGS_SHOWN|one)\\b",
     "(?:i|we) (?:want|need|would like|'d like)|i'd like",
@@ -126,8 +129,13 @@ private val noted = pattern("^(?:my|our) [\\p{L} ]{1,20}:")
 private val half = pattern("^(?:when|whenever|where|if|unless|because|since|until|while|who|which|that|than|as|to|with|without|for|of|in|on|at|from|by|about|not|none|me(?! and\\b)|\\S+ing)\\b(?!.*\\b(?:i|i'm|i've|we|my|it|he|she|they)\\b.*\\b(?:i|i'm|i've|we|my|it|he|she|they)\\b)")
 private val fleeting = pattern("\\b(?:right now|at the moment|just now|this (?:minute|second)|in a (?:minute|bit|sec|second|moment)|for now|later|earlier)\\b")
 private val thisDay = pattern("\\b(?:today|tonight|this (?:morning|afternoon|evening)|yesterday|last night)\\b")
-/** "I got engaged today" lasts, and "I'm tired today" doesn't. */
-private val happened = pattern("\\b(?:had|did|got|met|bought|left|gave|took|went|lost|won|broke|found|began|burnt|fell|told|said|saw|made|hit|cut|\\p{L}{2,}ed)\\b")
+/** "I got engaged today" lasts. "I had toast this morning" and "I'm tired today" don't, whatever a small model thinks. */
+private val happened = pattern(
+    "\\b(?:engaged|married|divorced|proposed|separated|split up|broke up|dumped|cheated|pregnant|miscarr\\w+|gave birth|born|baby|adopted|died|dead|passed|failed|graduated|" +
+        "won|lost|broke|broken|hurt|burnt|burned|injured|fell|crashed|accident|hospital|operation|surgery|diagnosed|results|stolen|robbed|burgled|nicked|attacked|arrested|" +
+        "job|promot\\w+|fired|sacked|redundant|quit|resigned|retired|hired|offer\\w*|accepted|rejected|interview\\w*|started|finished|moved|house|flat|bought|sold|came out|told|met|" +
+        "wedding|funeral|birthday|anniversary|university|college|school|exam\\w*|test|prize|award|argu\\w+|fight|fought|panic attack|cried|first|finally)\\b",
+)
 
 /** Where a new sentence about the owner starts, so "Dr. Smith" stays whole. */
 private val anew = Regex("(?<=[.!?]) +(?=(?:I|I'm|I've|I'd|My|We|We're|We've|Our|He|She|They)\\b)")
@@ -181,6 +189,8 @@ private class Heard(said: String) {
 
 /** The parts of the model's [answer] that the owner really [said]. */
 internal fun personalFacts(answer: String, said: String): List<String> {
+    // Some models explain why they wrote it, and quote the owner.
+    if (answer.trimStart().startsWith("None", ignoreCase = true)) return emptyList()
     val heard = Heard(said)
     val facts = mutableListOf<String>()
     fun cleaned(text: String) =
