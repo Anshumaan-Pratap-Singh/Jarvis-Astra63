@@ -65,7 +65,7 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 
 - [ ] Hear, understand and speak Hindi and 13 other languages (built, never tried on a phone or with a person's voice). An optional download of 682 MB, NVIDIA's Nemotron 3.5 ASR Streaming 0.6B, hears them. On computer-made speech it got whole sentences nearly right, and missed single short Hindi words such as "रुको"
 - [ ] Downloads go on with the app closed, and after Android or the connection ends them (built, never tried on a phone)
-- [ ] Remember how the owner says a word and say it the same way, instead of going only by the letters
+- [ ] Say a word the way the owner does (built, not in a build yet). "You're saying Brahma wrong" makes Jarvis say it in up to four ways, and the owner picks one by ear. "Say Priya like pree-yuh" and "it's pronounced ..." teach it directly. Choosing by the sound of the owner's own voice was tried on computer-made voices and was right only 57 of 96 times among four ways, too little to change a name by itself
 
 **Graphs and pictures**
 

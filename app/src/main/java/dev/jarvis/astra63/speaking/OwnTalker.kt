@@ -34,7 +34,7 @@ internal class TooSlow(val pace: Float) : Exception("Speech is made at $pace tim
  * is never freed in the middle of its work.
  */
 internal class OwnTalker private constructor(
-    private val files: VoiceFiles, @Volatile private var manner: Manner, @Volatile private var speed: Float, steps: Int,
+    private val files: VoiceFiles, @Volatile private var manner: Manner, @Volatile private var speed: Float, steps: Int, private val own: () -> Map<String, String>,
 ) : Talker {
     override val name get() = "${manner.speaker.name}, in $steps steps"
 
@@ -105,7 +105,7 @@ internal class OwnTalker private constructor(
         val language = tongue.of(text)
         // Lowering the pitch stretches the sound, so it is made that much faster first.
         val how = GenerationConfig(speed = speed * manner.pace / manner.pitch, sid = checkNotNull(manner.speaker.id), numSteps = steps, extra = mapOf("lang" to (language?.code ?: "en"), "seed" to SEED))
-        val sound = checkNotNull(model).generateWithConfig(if (language == null) pronounced(text, scripts = true).text else text, how)
+        val sound = checkNotNull(model).generateWithConfig(if (language == null) pronounced(text, scripts = true, own = own()).text else text, how)
         val samples = ShortArray(sound.samples.size) { (sound.samples[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }
         val low = pitched(samples, manner.pitch)
         return Utterance.Sound(if (manner.hall) inHall(low, sound.sampleRate) else low, sound.sampleRate)
@@ -172,8 +172,8 @@ internal class OwnTalker private constructor(
         private const val STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
 
         /** Loads the voice, which takes a few seconds, so do it before the first reply. */
-        suspend fun start(files: VoiceFiles, manner: Manner, speed: Float, steps: Int): OwnTalker {
-            val talker = OwnTalker(files, manner, speed, steps)
+        suspend fun start(files: VoiceFiles, manner: Manner, speed: Float, steps: Int, own: () -> Map<String, String>): OwnTalker {
+            val talker = OwnTalker(files, manner, speed, steps, own)
             try {
                 withTimeoutOrNull(START_LIMIT_MS) { talker.onThread(talker::load); true } ?: throw PartFailure(STOPPED)
                 Log.i("JarvisVoice", "${talker.name}: ${talker.pace} times real time")

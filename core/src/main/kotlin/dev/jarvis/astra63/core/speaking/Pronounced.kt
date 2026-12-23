@@ -157,7 +157,7 @@ Iraq||Ee-rahk
 Louvre||Loov-ruh
 """.trim().lines().associate { line -> line.split('|').let { (word, script, sound) -> word.lowercase() to (script to sound) } }
 
-private val WORDS = Regex("(?<![\\p{L}\\p{M}\\d])(?:${SAID.keys.sortedByDescending { it.length }.joinToString("|")})(?![\\p{L}\\p{M}\\d])", RegexOption.IGNORE_CASE)
+private val WORDS = wordsOf(SAID.keys)
 
 /** [text] with plain letters in the same places, so that Brahmā, Śiva and Dvořák are found too. */
 private fun plain(text: String) = if (text.all { it.code < 0x80 }) text else String(CharArray(text.length) { i ->
@@ -166,17 +166,29 @@ private fun plain(text: String) = if (text.all { it.code < 0x80 }) text else Str
     else Normalizer.normalize(letter.toString(), Normalizer.Form.NFD)[0]
 })
 
-/** [text] for a voice that reads letters. [scripts] says whether it can also read the alphabets of other languages. */
-fun pronounced(text: String, scripts: Boolean): Pronounced {
+/** The script and the sound of a name that Jarvis knows, or null. The script may be empty. */
+internal fun known(word: String): Pair<String, String>? = SAID[plain(word).lowercase()]
+
+private fun wordsOf(names: Collection<String>) =
+    Regex("(?<![\\p{L}\\p{M}\\d])(?:${names.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }})(?![\\p{L}\\p{M}\\d])", RegexOption.IGNORE_CASE)
+
+/**
+ * [text] for a voice that reads letters. [scripts] says whether it can also read the alphabets of other languages. What
+ * the owner taught Jarvis to say, in [own], goes before everything else.
+ */
+fun pronounced(text: String, scripts: Boolean, own: Map<String, String> = emptyMap()): Pronounced {
     val out = StringBuilder()
     val changes = ArrayList<Pronounced.Change>()
     var from = 0
-    for (found in WORDS.findAll(plain(text))) {
-        val (script, sound) = SAID.getValue(found.value.lowercase())
+    val words = if (own.isEmpty()) WORDS else wordsOf(SAID.keys + own.keys)
+    for (found in words.findAll(plain(text))) {
+        val word = found.value.lowercase()
+        val (script, sound) = SAID[word] ?: ("" to found.value)
+        val taught = own[word]?.takeIf { scripts || it.all { letter -> letter.code < 0x370 } }
         val to = found.range.last + 1
         out.append(text, from, found.range.first)
         val at = out.length
-        out.append(if (scripts && script.isNotEmpty()) script else sound)
+        out.append(taught ?: if (scripts && script.isNotEmpty()) script else sound)
         changes += Pronounced.Change(at, out.length, found.range.first, to)
         from = to
     }

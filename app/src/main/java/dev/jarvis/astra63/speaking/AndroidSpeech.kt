@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.callbackFlow
  * Takes the raw sound from the phone's own speech engine, so that Jarvis can join the pieces itself.
  * Android insists on writing the sound to a file as well. [scratch] is that file, and it is deleted each time.
  */
-internal class AndroidSpeech(private val tts: TextToSpeech, private val scratch: File) : SpeechEngine {
+internal class AndroidSpeech(private val tts: TextToSpeech, private val scratch: File, private val own: () -> Map<String, String>) : SpeechEngine {
     private class Request(val out: SendChannel<Utterance>, val words: Pronounced) {
         fun close(cause: Throwable?) = out.close(cause)
 
@@ -75,7 +75,7 @@ internal class AndroidSpeech(private val tts: TextToSpeech, private val scratch:
 
     override fun make(text: String): Flow<Utterance> = callbackFlow {
         val id = "jarvis-${nextId.incrementAndGet()}"
-        val words = pronounced(text, scripts = false)
+        val words = pronounced(text, scripts = false, own = own())
         requests[id] = Request(channel, words)
         scratch.parentFile?.mkdirs()
         if (tts.synthesizeToFile(words.text, null, scratch, id) != TextToSpeech.SUCCESS) close(PartFailure(STOPPED))

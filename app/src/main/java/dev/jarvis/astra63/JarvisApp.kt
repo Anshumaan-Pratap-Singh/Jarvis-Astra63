@@ -20,6 +20,7 @@ import dev.jarvis.astra63.core.hearing.WorldHearingModels
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.memory.Personal
 import dev.jarvis.astra63.core.speaking.Manner
+import dev.jarvis.astra63.core.speaking.Sayings
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.hearing.SherpaEars
@@ -80,7 +81,10 @@ internal class Parts(private val app: Application) {
     val brain = LiteRtBrain(app)
     val settings: SharedPreferences = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val voices = VoiceModels(File(app.noBackupFilesDir, "voices"))
-    val voice = JarvisVoice(app) {
+
+    /** How the owner wants words to be said. */
+    val sayings = Sayings(settings.getString(SAYINGS, null).orEmpty(), { settings.edit().putString(SAYINGS, it).apply() }) { voice.scripts }
+    val voice: JarvisVoice = JarvisVoice(app, { sayings.all() }) {
         VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), manner())
     }
 
@@ -160,6 +164,7 @@ internal class Parts(private val app: Application) {
         actions = JarvisAlerts.actions(app),
         knowledge = knowledge,
         notes = notes,
+        sayings = sayings,
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
         name = { Persona.saved(settings).name },
     )
@@ -173,6 +178,7 @@ internal class Parts(private val app: Application) {
 
         /** The owner found the phone's own speed too slow. */
         const val DEFAULT_SPEED = 1f
+        const val SAYINGS = "sayings"
 
         /** The newest facts that notes can be linked to, and that the brain and the web show. */
         private const val MOST_FACTS = 1_000

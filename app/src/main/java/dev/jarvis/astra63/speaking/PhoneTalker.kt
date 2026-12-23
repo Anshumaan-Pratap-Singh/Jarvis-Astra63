@@ -55,7 +55,7 @@ internal class PhoneTalker private constructor(
         private const val NO_VOICE = "There’s no offline English voice on your phone. Download the extra voices in " +
             "Settings, or add English (United Kingdom) in your phone’s text-to-speech settings."
 
-        suspend fun start(context: Context, manner: Manner, speed: Float): PhoneTalker {
+        suspend fun start(context: Context, manner: Manner, speed: Float, own: () -> Map<String, String>): PhoneTalker {
             val started = CompletableDeferred<Int>()
             val tts = TextToSpeech(context) { started.complete(it) }
             try {
@@ -64,7 +64,7 @@ internal class PhoneTalker private constructor(
                 val voices = tts.voices.orEmpty().associateBy(::describe)
                 val description = chooseVoice(voices.keys, manner.speaker) ?: throw PartFailure(NO_VOICE)
                 val voice = voices.getValue(description)
-                val engine = AndroidSpeech(tts, File(context.cacheDir, "speech/piece.wav"))
+                val engine = AndroidSpeech(tts, File(context.cacheDir, "speech/piece.wav"), own)
                 if (tts.setVoice(voice) != TextToSpeech.SUCCESS || !engine.listening) throw PartFailure(NO_ENGINE)
                 tts.setSpeechRate(speed * manner.pace)
                 tts.setPitch(manner.pitch)

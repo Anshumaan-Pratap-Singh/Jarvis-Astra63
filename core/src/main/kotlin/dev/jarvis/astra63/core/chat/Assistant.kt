@@ -19,6 +19,7 @@ import dev.jarvis.astra63.core.language.note
 import dev.jarvis.astra63.core.memory.toldToOwner
 import dev.jarvis.astra63.core.notes.noteCommand
 import dev.jarvis.astra63.core.speaking.Move
+import dev.jarvis.astra63.core.speaking.Sayings
 import dev.jarvis.astra63.core.speaking.StageDirections
 import dev.jarvis.astra63.core.speaking.faceNote
 import dev.jarvis.astra63.core.speaking.moved
@@ -134,6 +135,7 @@ class Assistant(
     private val actions: Actions? = null,
     private val knowledge: Knowledge? = null,
     private val notes: Notes? = null,
+    private val sayings: Sayings? = null,
     private val today: () -> String,
     /** What Jarvis calls himself now. */
     private val name: () -> String = { "Jarvis" },
@@ -309,6 +311,12 @@ class Assistant(
                 if (asked()) throw failure
             } catch (failure: TimeoutException) {
                 if (asked()) throw failure
+            }
+        }
+        sayings?.let { kept ->
+            guarded { kept.command(request, history.lastOrNull()?.reply) }?.let { answer ->
+                page.show(answer)
+                return Outcome.Succeeded(answer)
             }
         }
         actions?.let { phone -> within(limits.commandMs) { phone.handle(request) }?.let { return it } }

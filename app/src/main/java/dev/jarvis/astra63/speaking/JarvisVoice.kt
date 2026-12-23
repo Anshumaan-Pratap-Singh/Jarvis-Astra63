@@ -43,7 +43,7 @@ internal interface Talker : SpeechEngine, AutoCloseable {
 internal class VoiceChoice(val speed: Float, val files: VoiceFiles?, val manner: Manner)
 
 /** Reads replies aloud with the voice that the owner chose, or with the phone's offline voice if that one can't be used. */
-internal class JarvisVoice(context: Context, private val choice: suspend () -> VoiceChoice) : Voice, AutoCloseable {
+internal class JarvisVoice(context: Context, private val sayings: () -> Map<String, String>, private val choice: suspend () -> VoiceChoice) : Voice, AutoCloseable {
 
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
@@ -57,6 +57,9 @@ internal class JarvisVoice(context: Context, private val choice: suspend () -> V
     val mouth = Mouth()
 
     @Volatile private var talker: Talker? = null
+
+    /** Whether the voice in use reads other alphabets. */
+    val scripts get() = talker is OwnTalker
 
     /** How the last reply was spoken, for the speed report in settings. It never says what was spoken. */
     @Volatile var lastReply: String? = null
@@ -152,12 +155,12 @@ internal class JarvisVoice(context: Context, private val choice: suspend () -> V
         talker?.let { if (it is OwnTalker == (files != null) && it.use(manner, choice.speed)) return@withContext it }
         close()
         val own = files?.let { startOwnVoice(it, manner, choice.speed) }
-        (own ?: PhoneTalker.start(appContext, manner, choice.speed)).also { talker = it }
+        (own ?: PhoneTalker.start(appContext, manner, choice.speed, sayings)).also { talker = it }
     }
 
     private suspend fun startOwnVoice(files: VoiceFiles, manner: Manner, speed: Float): Talker? {
         val error = try {
-            return OwnTalker.start(files, manner, speed, OwnTalker.BEST_STEPS)
+            return OwnTalker.start(files, manner, speed, OwnTalker.BEST_STEPS, sayings)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
