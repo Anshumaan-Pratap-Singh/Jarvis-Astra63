@@ -75,6 +75,7 @@ internal fun PictureView(
     readout: Readout? = null,
 ) {
     val scene = rememberSaveable(saver = Scene.Saver) { Scene() }
+    scene.helper = rememberCoroutineScope()
     val colours = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyLarge
     val measurer = rememberTextMeasurer(0)

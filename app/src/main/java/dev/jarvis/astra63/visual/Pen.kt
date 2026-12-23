@@ -297,7 +297,8 @@ internal class Pen(
         return less && more
     }
 
-    private fun letter(text: String, size: Float, bold: Boolean): TextLayoutResult = lettering.getOrPut(Lettering(text, size, bold)) {
+    /** Measured words are shared with the thread that works out the next frame. */
+    @Synchronized private fun letter(text: String, size: Float, bold: Boolean): TextLayoutResult = lettering.getOrPut(Lettering(text, size, bold)) {
         measurer.measure(
             text,
             style.copy(

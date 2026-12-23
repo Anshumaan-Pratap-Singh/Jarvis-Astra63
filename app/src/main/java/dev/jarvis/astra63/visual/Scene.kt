@@ -3,6 +3,7 @@ package dev.jarvis.astra63.visual
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
@@ -20,6 +21,11 @@ import dev.jarvis.astra63.core.visual.ZOOMS
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Everything that decides how a picture looks at one moment. The canvas reads it while it draws, so a moving picture
@@ -85,6 +91,14 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     private var madeOf: Map<String, Double>? = null
     private var madeAt = 0.0
     private var madeWide = 0f
+
+    /**
+     * Works out the frames of a solid picture away from the main thread, because a phone can need longer for one than
+     * a screen refresh lasts. Until a frame is ready the one before it stays, so scrolling and buttons never wait.
+     */
+    var helper: CoroutineScope? = null
+    private var helping = false
+    private var arrived by mutableIntStateOf(0)
 
     /**
      * Shows a picture, or a new version of it.
@@ -177,7 +191,7 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
         val until = System.nanoTime() + ms * 1_000_000
         val said = LinkedHashSet<String>()
         fun ask(changes: Map<String, Double>) {
-            if (System.nanoTime() < until) picture.frame(moment(values + changes)).readout?.let { said += it }
+            if (System.nanoTime() < until) made(picture, moment(values + changes)).readout?.let { said += it }
         }
         val frame = frame()
         frame.readout?.let { said += it }
@@ -186,7 +200,7 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
         if (picture.sliders.isNotEmpty()) for (end in listOf(Slider::from, Slider::to)) ask(picture.sliders.associate { it.name to end(it) })
         fingers.drop(1).forEach { ask(it) }
         fingers.firstOrNull()?.let { first ->
-            val held = picture.frame(moment(values + first))
+            val held = made(picture, moment(values + first))
             // A half, a quarter, three quarters and so on, along a graph.
             for (i in 1..31) ask(first + held.touch(width * (Integer.reverse(i) ushr 27) / 32, height / 2, false))
         }
@@ -196,21 +210,52 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     private fun moment(values: Map<String, Double>, seconds: Double = this.seconds) =
         Moment(width, height, values, seconds, pen!!.textScale, deep = true, pen!!.textWidth)
 
+    /** A picture remembers what it measured, so it makes one frame at a time. */
+    private fun made(picture: Picture, moment: Moment): Frame = synchronized(picture) { picture.frame(moment) }
+
+    private fun help(helper: CoroutineScope, picture: Picture) {
+        if (helping) return
+        helping = true
+        val pen = pen
+        val values = values
+        val seconds = seconds
+        val width = width
+        val moment = moment(values)
+        helper.launch {
+            try {
+                val frame = withContext(Dispatchers.Default) { made(picture, moment) }
+                // The picture may have changed in the meantime.
+                if (picture === madeFor && pen === madeWith && width == madeWide) keep(frame, picture, pen, values, seconds, width)
+            } finally {
+                helping = false
+                arrived++
+            }
+        }
+    }
+
+    private fun keep(frame: Frame, picture: Picture, pen: Pen?, values: Map<String, Double>, seconds: Double, width: Float) {
+        made = frame
+        madeFor = picture
+        madeWith = pen
+        madeOf = values
+        madeAt = seconds
+        madeWide = width
+    }
+
     /** The same frame until something changes. Reading it in a drawing or a sentence keeps that up to date. */
     fun frame(): Frame {
         val picture = picture!!
+        arrived
         val current = made
-        if (current != null && madeFor === picture && madeWith === pen && madeOf === values && madeAt == seconds && madeWide == width) {
-            return current
+        if (current != null && madeFor === picture && madeWith === pen && madeWide == width) {
+            if (madeOf === values && madeAt == seconds) return current
+            val helper = helper
+            if (picture.turns && helper != null && helper.isActive) {
+                help(helper, picture)
+                return current
+            }
         }
-        return picture.frame(moment(values)).also {
-            made = it
-            madeFor = picture
-            madeWith = pen
-            madeOf = values
-            madeAt = seconds
-            madeWide = width
-        }
+        return made(picture, moment(values)).also { keep(it, picture, pen, values, seconds, width) }
     }
 
     fun draw(scope: DrawScope) {
@@ -245,7 +290,7 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     /** A time that shows most of a moving picture, for when it doesn't start by itself. */
     private fun tellingMoment(picture: Picture, pen: Pen, width: Float): Double {
         return listOf(1.5, 1.0, 2.0, 0.5, 3.0, 0.0).maxBy { at ->
-            picture.frame(Moment(width, height, values, at, pen.textScale, deep = true, pen.textWidth)).marks.count { mark ->
+            made(picture, Moment(width, height, values, at, pen.textScale, deep = true, pen.textWidth)).marks.count { mark ->
                 mark !is Disc || mark.x in 0f..width && mark.y in 0f..height
             }
         }

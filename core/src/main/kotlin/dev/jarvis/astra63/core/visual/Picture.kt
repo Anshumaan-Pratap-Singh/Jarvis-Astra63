@@ -62,7 +62,10 @@ class Mesh internal constructor(
     /** The colour of every corner, as 0xAARRGGBB, into [into]. [inks] has the shade of each [Ink], in its order. [share] fades them all. */
     fun colours(inks: IntArray, into: IntArray, share: Float = 1f) {
         val see = (255 * (alpha * share).coerceIn(0f, 1f)).toInt() shl 24
-        for (i in light.indices) into[i] = see or (lit(blend(inks[from[i].toInt()], inks[to[i].toInt()], mix[i]), light[i]) and 0xFFFFFF)
+        for (i in light.indices) {
+            val ink = inks[from[i].toInt()]
+            into[i] = see or (lit(if (mix[i] == 0f) ink else blend(ink, inks[to[i].toInt()], mix[i]), light[i]) and 0xFFFFFF)
+        }
     }
 
     internal fun moved(points: FloatArray) = Mesh(part, points, from, to, mix, light, alpha)

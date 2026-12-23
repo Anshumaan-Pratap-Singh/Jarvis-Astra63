@@ -2,6 +2,8 @@ package dev.jarvis.astra63.core.visual
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -54,6 +56,33 @@ internal class Camera(turn: Double, tilt: Double, private val middle: Spot3, val
     private val ci = cos(tilt); private val si = sin(tilt)
     private val far = 5.5 * max(reach, 1e-9)
 
+    /** The light, turned the other way instead of everything that it falls on. */
+    private val lightX = LIGHT.x * ct + (LIGHT.y * si - LIGHT.z * ci) * st
+    private val lightY = -LIGHT.x * st + (LIGHT.y * si - LIGHT.z * ci) * ct
+    private val lightZ = LIGHT.y * ci + LIGHT.z * si
+
+    /** How bright a surface is that faces this way, given as a direction of length 1 in the scene. */
+    fun light(x: Double, y: Double, z: Double) = glow(x * lightX + y * lightY + z * lightZ)
+
+    /** The same as [place], into four lists, for the thousands of corners that every frame needs. */
+    fun place(x: Double, y: Double, z: Double, i: Int, atX: FloatArray, atY: FloatArray, near: DoubleArray) {
+        val dx = x - middle.x; val dy = y - middle.y; val dz = z - middle.z
+        val away = dx * st + dy * ct
+        val towards = dz * si - away * ci
+        val grows = scale * far / max(far - towards, far * 0.15)
+        atX[i] = (this.atX + (dx * ct - dy * st) * grows).toFloat()
+        atY[i] = (this.atY - (dz * ci + away * si) * grows).toFloat()
+        near[i] = towards
+    }
+
+    /** How many sides something round needs to look round, when it has this [radius] at a place. */
+    fun sides(at: Spot3, radius: Double, most: Int): Int {
+        val px = radius * scale * place(at).grows
+        if (!(px > 0.5)) return min(4, most)
+        // No side strays more than a third of a dp from the circle.
+        return ceil(PI / acos(max(-1.0, 1 - 0.33 / px))).toInt().coerceIn(min(4, most), most)
+    }
+
     /** A direction as the owner sees it: right, up, and towards them. */
     fun seen(of: Spot3): Spot3 {
         val x = of.x * ct - of.y * st
@@ -75,8 +104,10 @@ internal class Seen(val x: Float, val y: Float, val near: Double, val grows: Flo
 private val LIGHT = Spot3(-0.42, 0.66, 0.62).unit
 
 /** How bright a surface is that faces [way], as the owner sees it. */
-internal fun lit(way: Spot3): Float {
-    val straight = max(0.0, way dot LIGHT)
+internal fun lit(way: Spot3): Float = glow(way dot LIGHT)
+
+private fun glow(towardsLight: Double): Float {
+    val straight = max(0.0, towardsLight)
     val shine = straight * straight
     return (-0.52 + 0.86 * straight + 0.24 * shine * shine * shine * shine).toFloat()
 }
@@ -114,6 +145,17 @@ internal class Pile(private val camera: Camera, private val sheet: Sheet) {
 
     fun triangle(part: Int, alpha: Float, a: Corner, b: Corner, c: Corner, lift: Double = 0.0, near: Double = (a.at.near + b.at.near + c.at.near) / 3) {
         if (full) return
+        val t = next(part, alpha)
+        fun corner(i: Int, of: Corner) {
+            corners[6 * t + 2 * i] = of.at.x; corners[6 * t + 2 * i + 1] = of.at.y
+            light[3 * t + i] = of.light; mix[3 * t + i] = of.mix
+            from[3 * t + i] = of.ink.ordinal.toByte(); to[3 * t + i] = of.next.ordinal.toByte()
+        }
+        corner(0, a); corner(1, b); corner(2, c)
+        put(near + lift, t)
+    }
+
+    private fun next(part: Int, alpha: Float): Int {
         val t = triangles++
         if (t == parts.size) {
             val size = t * 2
@@ -122,13 +164,43 @@ internal class Pile(private val camera: Camera, private val sheet: Sheet) {
         }
         parts[t] = part
         alphas[t] = alpha
-        fun corner(i: Int, of: Corner) {
-            corners[6 * t + 2 * i] = of.at.x; corners[6 * t + 2 * i + 1] = of.at.y
-            light[3 * t + i] = of.light; mix[3 * t + i] = of.mix
-            from[3 * t + i] = of.ink.ordinal.toByte(); to[3 * t + i] = of.next.ordinal.toByte()
+        return t
+    }
+
+    /** One row of corners round something. It is used again and again, because new memory for each corner makes a moving picture stutter. */
+    class Row(size: Int) {
+        val x = FloatArray(size); val y = FloatArray(size); val near = DoubleArray(size); val light = FloatArray(size)
+    }
+
+    private var low = Row(64)
+    private var high = Row(64)
+
+    /** The row to fill next, with room for [size] corners. */
+    fun row(size: Int): Row {
+        if (high.x.size < size) { val old = low; low = Row(2 * size); high = Row(2 * size); old.x.copyInto(low.x); old.y.copyInto(low.y); old.near.copyInto(low.near); old.light.copyInto(low.light) }
+        return high
+    }
+
+    /** Fills the space between the last row and this one, where the owner sees its front, and then makes this one the last. [closed] joins its ends. */
+    fun band(part: Int, alpha: Float, ink: Ink, size: Int, closed: Boolean, shown: Boolean = true, lift: Double = 0.0) {
+        if (shown) for (k in 0 until if (closed) size else size - 1) {
+            val n = if (k + 1 == size) 0 else k + 1
+            side(part, alpha, ink, low, k, low, n, high, n, lift)
+            side(part, alpha, ink, low, k, high, n, high, k, lift)
         }
-        corner(0, a); corner(1, b); corner(2, c)
-        put(near + lift, t)
+        val old = low
+        low = high
+        high = old
+    }
+
+    private fun side(part: Int, alpha: Float, ink: Ink, a: Row, i: Int, b: Row, j: Int, c: Row, k: Int, lift: Double) {
+        if (full || (b.x[j] - a.x[i]) * (c.y[k] - a.y[i]) - (b.y[j] - a.y[i]) * (c.x[k] - a.x[i]) >= 0) return
+        val t = next(part, alpha)
+        val at = 6 * t
+        corners[at] = a.x[i]; corners[at + 1] = a.y[i]; corners[at + 2] = b.x[j]; corners[at + 3] = b.y[j]; corners[at + 4] = c.x[k]; corners[at + 5] = c.y[k]
+        light[3 * t] = a.light[i]; light[3 * t + 1] = b.light[j]; light[3 * t + 2] = c.light[k]
+        for (corner in 3 * t until 3 * t + 3) { from[corner] = ink.ordinal.toByte(); to[corner] = ink.ordinal.toByte(); mix[corner] = 0f }
+        put((a.near[i] + b.near[j] + c.near[k]) / 3 + lift, t)
     }
 
     /** Whether the corners go round against the clock on the screen, so that the owner sees the front. */
@@ -193,21 +265,6 @@ internal class Builder(private val pile: Pile, private val camera: Camera, priva
         for (i in 1 until all.size - 1) pile.triangle(part, alpha, all[0], all[i], all[i + 1], lift, near)
     }
 
-    /** A patch bent round a shape. [at] gives a place and the way it faces for u and v from 0 to 1. */
-    private inline fun bent(across: Int, along: Int, lift: Double = 0.0, at: (Double, Double) -> Pair<Spot3, Spot3>) {
-        var last: List<Pile.Corner>? = null
-        for (j in 0..along) {
-            val row = List(across + 1) { i -> at(i.toDouble() / across, j.toDouble() / along).let { (place, way) -> corner(place, way) } }
-            last?.let { low ->
-                for (i in 0 until across) {
-                    if (pile.faces(low[i].at, low[i + 1].at, row[i + 1].at)) pile.triangle(part, alpha, low[i], low[i + 1], row[i + 1], lift)
-                    if (pile.faces(low[i].at, row[i + 1].at, row[i].at)) pile.triangle(part, alpha, low[i], row[i + 1], row[i], lift)
-                }
-            }
-            last = row
-        }
-    }
-
     /**
      * A round body along a line, such as a cylinder, a cone or a rod. [low] and [high] are its radius at both ends.
      */
@@ -221,19 +278,39 @@ internal class Builder(private val pile: Pile, private val camera: Camera, priva
         val other = up cross side
         fun rim(u: Double) = side * cos(2 * PI * u) + other * sin(2 * PI * u)
         val slope = (low - high) / long
+        val sides = camera.sides((from + to) * 0.5, max(low, high), sides)
         val pieces = if (sides > 12) 5 else 1
-        bent(sides, pieces) { u, v -> rim(u).let { (from + it * (low + (high - low) * v) + way * v) to (it + up * slope).unit } }
+        val even = 1 / sqrt(1 + slope * slope)
+        for (j in 0..pieces) {
+            val v = j.toDouble() / pieces
+            val radius = low + (high - low) * v
+            val row = pile.row(sides)
+            for (i in 0 until sides) {
+                val c = cos(2 * PI * i / sides); val s = sin(2 * PI * i / sides)
+                val x = side.x * c + other.x * s; val y = side.y * c + other.y * s; val z = side.z * c + other.z * s
+                camera.place(from.x + x * radius + way.x * v, from.y + y * radius + way.y * v, from.z + z * radius + way.z * v, i, row.x, row.y, row.near)
+                row.light[i] = camera.light((x + up.x * slope) * even, (y + up.y * slope) * even, (z + up.z * slope) * even)
+            }
+            pile.band(part, alpha, ink, sides, closed = true, shown = j > 0)
+        }
         if (!caps) return
         if (low > 1e-9) face(List(sides) { from + rim(-it.toDouble() / sides) * low })
         if (high > 1e-9) face(List(sides) { to + rim(it.toDouble() / sides) * high })
     }
 
     fun torus(at: Spot3, lean: Double, radius: Double, tube: Double) {
-        fun leaned(of: Spot3) = Spot3(of.x * cos(lean) - of.z * sin(lean), of.y, of.x * sin(lean) + of.z * cos(lean))
-        bent(40, 14) { u, v ->
-            val a = 2 * PI * u; val b = 2 * PI * v
-            val way = Spot3(cos(b) * cos(a), cos(b) * sin(a), sin(b))
-            (at + leaned(Spot3(radius * cos(a), radius * sin(a), 0.0) + way * tube)) to leaned(way)
+        val c = cos(lean); val s = sin(lean)
+        val across = max(12, camera.sides(at, radius + tube, 48)); val along = max(6, camera.sides(at, tube, 16))
+        for (j in 0..along) {
+            val up = sin(2 * PI * j / along); val out = cos(2 * PI * j / along)
+            val row = pile.row(across)
+            for (i in 0 until across) {
+                val wayX = out * cos(2 * PI * i / across); val wayY = out * sin(2 * PI * i / across)
+                val x = radius * cos(2 * PI * i / across) + wayX * tube; val y = radius * sin(2 * PI * i / across) + wayY * tube; val z = up * tube
+                camera.place(at.x + x * c - z * s, at.y + y, at.z + x * s + z * c, i, row.x, row.y, row.near)
+                row.light[i] = camera.light(wayX * c - up * s, wayY, wayX * s + up * c)
+            }
+            pile.band(part, alpha, ink, across, closed = true, shown = j > 0)
         }
     }
 
@@ -269,7 +346,7 @@ internal class Builder(private val pile: Pile, private val camera: Camera, priva
 
     private fun piece(points: List<Spot3>, radius: Double, sides: Int, dashed: Boolean) {
         var side: Spot3? = null
-        var last: List<Pile.Corner>? = null
+        val sides = camera.sides(points[points.size / 2], radius, sides)
         for (i in points.indices) {
             val way = (points[min(i + 1, points.size - 1)] - points[max(i - 1, 0)]).unit
             val before = side
@@ -277,15 +354,14 @@ internal class Builder(private val pile: Pile, private val camera: Camera, priva
             val next = if (before == null) (if (abs(way.z) < 0.9) way cross Spot3(0.0, 0.0, 1.0) else way cross Spot3(1.0, 0.0, 0.0)).unit else (before - way * (before dot way)).unit
             side = next
             val other = way cross next
-            val row = List(sides) { k -> (2 * PI * k / sides).let { next * cos(it) + other * sin(it) }.let { corner(points[i] + it * radius, it) } }
-            last?.let { low ->
-                if (!dashed || i % 4 < 2) for (k in 0 until sides) {
-                    val n = (k + 1) % sides
-                    if (pile.faces(low[k].at, low[n].at, row[n].at)) pile.triangle(part, alpha, low[k], low[n], row[n])
-                    if (pile.faces(low[k].at, row[n].at, row[k].at)) pile.triangle(part, alpha, low[k], row[n], row[k])
-                }
+            val row = pile.row(sides)
+            for (k in 0 until sides) {
+                val c = cos(2 * PI * k / sides); val s = sin(2 * PI * k / sides)
+                val x = next.x * c + other.x * s; val y = next.y * c + other.y * s; val z = next.z * c + other.z * s
+                camera.place(points[i].x + x * radius, points[i].y + y * radius, points[i].z + z * radius, k, row.x, row.y, row.near)
+                row.light[k] = camera.light(x, y, z)
             }
-            last = row
+            pile.band(part, alpha, ink, sides, closed = true, shown = i > 0 && (!dashed || i % 4 < 2))
         }
         if (!dashed) for (end in listOf(points.first(), points.last())) ball(end, radius)
     }
