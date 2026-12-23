@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.text.LineBreaker
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -24,7 +25,7 @@ internal class Letterer(context: Context) : Letters {
         val wide = Film.SIZE
         val text = StaticLayout.Builder.obtain(words, 0, words.length, paint, wide - 2 * SIDE)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
+            .setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED)
             .build()
         val image = Bitmap.createBitmap(wide, text.height + 2 * ROOM, Bitmap.Config.ARGB_8888)
         Canvas(image).run {

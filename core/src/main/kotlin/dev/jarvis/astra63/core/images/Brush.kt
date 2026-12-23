@@ -7,6 +7,7 @@ import java.util.stream.IntStream
 import kotlin.coroutines.coroutineContext
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -79,6 +80,7 @@ class Brush(private val plan: Plan, private val words: ClipWords, private val wo
         val from = checkNotNull(half).image
         val (much, put) = fresh[HALF - 1]
         val clear = FloatArray(from.size) { from[it] - much * put!![it] }
+        val sky = behind(clear, moves.drifts)
         val others = fresh.map { (_, noise) -> noise?.let { noise() to noise() } }
         /** The noise [put] in step [n] for the image after [later] others. */
         fun later(n: Int, put: FloatArray, later: Int): FloatArray {
@@ -102,12 +104,42 @@ class Brush(private val plan: Plan, private val words: ClipWords, private val wo
                 val noise = later(HALF - 1, put!!, later)
                 Canvas(HashMap(described), FloatArray(clear.size) { at ->
                     val drifts = moves.drifts[at % (SIDE * SIDE)]
-                    clear[at] * (1 - drifts) + clear[shifted(at, later * moves.far)] * drifts + much * noise[at]
+                    clear[at] * (1 - drifts) + sky[shifted(at, later * moves.far)] * drifts + much * noise[at]
                 })
             }
             for (step in HALF until STEPS) {
                 val left = step(canvases, step, STEPS) { n -> fresh[step].second?.let { later(step, it, group[n]) } }
                 if (step == STEPS - 1) for (clearest in left) all += develop(clearest)
+            }
+        }
+        return all
+    }
+
+    /**
+     * What goes past in an image, also where something stands before it. Otherwise a tower would go past with the clouds, and
+     * a second one would stand beside it.
+     *
+     * @param drifts How much of a place goes past.
+     */
+    private fun behind(image: FloatArray, drifts: FloatArray): FloatArray {
+        // Something reaches a little further than it can be seen.
+        val open = BooleanArray(SIDE * SIDE) { at -> (max(0, at % SIDE - 1)..min(SIDE - 1, at % SIDE + 1)).all { drifts[at - at % SIDE + it] > 0.9f } }
+        val all = image.copyOf()
+        for (row in 0 until SIDE) {
+            val seen = (0 until SIDE).filter { open[row * SIDE + it] }
+            // Low above the ground there may be nothing free, and then it looks as it does a little higher.
+            if (seen.isEmpty()) {
+                if (row > 0) for (layer in 0 until DEPTH) ((layer * SIDE + row) * SIDE).let { start -> all.copyInto(all, start, start - SIDE, start) }
+                continue
+            }
+            for (column in 0 until SIDE) if (!open[row * SIDE + column]) {
+                val left = seen.lastOrNull { it < column } ?: seen.first()
+                val right = seen.firstOrNull { it > column } ?: seen.last()
+                val share = if (right > left) ((column - left) / (right - left).toFloat()).coerceIn(0f, 1f) else 0f
+                for (layer in 0 until DEPTH) {
+                    val start = (layer * SIDE + row) * SIDE
+                    all[start + column] = image[start + left] * (1 - share) + image[start + right] * share
+                }
             }
         }
         return all

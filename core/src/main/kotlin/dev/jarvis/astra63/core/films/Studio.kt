@@ -43,7 +43,7 @@ class Studio(
                 if (moving.any) moving.motion(FAR) else null
             }) { image, _ -> show(n + 1, image) }
             val way = if (script.shots.size == 1) Way.Round else Way.entries[n % Way.entries.size]
-            takes += Take(images, near, moving, FAR, way, Air.of(shot.see), seconds, shot.seed)
+            takes += Take(moving.even(images), near, moving, FAR, way, Air.of(shot.see), seconds, shot.seed)
             heard += Heard(shot.see, from, seconds, shot.seed, said[n], BEFORE)
             shot.say?.let { captions += captions(it, from + BEFORE, telling) }
             from += seconds - Film.OVER

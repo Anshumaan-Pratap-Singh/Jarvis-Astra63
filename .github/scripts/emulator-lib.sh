@@ -25,10 +25,17 @@ wait_for() {
 }
 # Taps what has these words, either on screen or as its label for a screen reader.
 tap() {
-  local bounds
-  bounds=$(dump | grep -oE "<node[^>]* (text|content-desc)=\"$1\"[^>]*>" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ') || true
-  read -r x1 y1 x2 y2 <<< "$bounds" || true
-  if [[ -z $y2 ]]; then echo "Nothing to tap: $1" >&2; shot failure; peek failure 0 || true; return 1; fi
+  local bounds screen try
+  # One look can come while the screen is being built.
+  for try in 1 2 3; do
+    screen=$(dump)
+    bounds=$(grep -oE "<node[^>]* (text|content-desc)=\"$1\"[^>]*>" <<< "$screen" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ') || true
+    read -r x1 y1 x2 y2 <<< "$bounds" || true
+    [[ -n $y2 ]] && break
+    echo "Not there yet: $1" >&2
+    sleep 1
+  done
+  if [[ -z $y2 ]]; then echo "Nothing to tap: $1. On the screen:" >&2; grep -oE '(text|content-desc)="[^"]+"' <<< "$screen" | tail -40 >&2 || true; shot failure; peek failure 0 || true; return 1; fi
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 }
 

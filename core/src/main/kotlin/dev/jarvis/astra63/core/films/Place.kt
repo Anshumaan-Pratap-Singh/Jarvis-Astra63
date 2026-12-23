@@ -90,6 +90,31 @@ internal class Moving(val drifts: FloatArray, val changes: FloatArray, val fire:
         return Motion(small(drifts), small(changes), far, if (fire) 0.8 else 0.5)
     }
 
+    /** The [images] as light as the first of them where something moves, or the sky would flicker. */
+    fun even(images: List<Pixels>): List<Pixels> {
+        fun light(image: Pixels, where: FloatArray) = FloatArray(3) { part ->
+            var sum = 0.0
+            var all = 1e-6
+            for (at in where.indices) if (where[at] > 0) {
+                sum += where[at] * (image.colours[at] shr (16 - 8 * part) and 255)
+                all += where[at]
+            }
+            (sum / all).toFloat()
+        }
+        val masks = listOf(drifts, changes)
+        val wanted = masks.map { light(images[0], it) }
+        return images.mapIndexed { n, image ->
+            if (n == 0) return@mapIndexed image
+            val off = masks.mapIndexed { m, mask -> light(image, mask).let { has -> FloatArray(3) { wanted[m][it] - has[it] } } }
+            Pixels(image.columns, image.rows, IntArray(image.colours.size) { at ->
+                val sky = drifts[at]
+                var colour = 0xFF
+                for (part in 0..2) colour = colour shl 8 or ((image.colours[at] shr (16 - 8 * part) and 255) + off[0][part] * sky + off[1][part] * (1 - sky) * changes[at] + 0.5f).toInt().coerceIn(0, 255)
+                colour
+            })
+        }
+    }
+
     companion object {
         private val water = Regex("""\b(?:sea|seas|ocean|waves?|water|lake|river|pond|stream|harbou?r|beach|coast|shore|bay|flood|underwater|swimming|sailing|canal|surf(?:ing|er)?)\b""", RegexOption.IGNORE_CASE)
         private val falling = Regex("""\b(?:waterfalls?|fountain|cascade)\b""", RegexOption.IGNORE_CASE)
@@ -98,8 +123,7 @@ internal class Moving(val drifts: FloatArray, val changes: FloatArray, val fire:
         /** Looks for it in the [image] that was made from [description], where everything is as [near] as this. */
         fun of(description: String, image: Pixels, near: FloatArray): Moving {
             // A distant wall or wood is nearly as far, but only the sky is so far that most of it has no nearness at all.
-            val far = near.count { it < SKY }
-            val open = near.count { it < 1e-4f } > far * 0.4f
+            val open = near.count { it < 1e-4f } > near.count { it < FAR } * 0.4f
             val sky = FloatArray(SIZE * SIZE) { if (open && near[it] < SKY && it / SIZE < SIZE * 0.8f) 1f else 0f }
             val changes = FloatArray(SIZE * SIZE)
             if (water.containsMatchIn(description)) ground(near)?.let { (height, slope) ->
@@ -119,7 +143,28 @@ internal class Moving(val drifts: FloatArray, val changes: FloatArray, val fire:
                 if (falls && min(red, min(green, blue)) > 150 && max(red, max(green, blue)) - min(red, min(green, blue)) < 50 && sky[at] == 0f) changes[at] = 1f
             }
             // What stands still keeps a margin, so that nothing of the other images shows around it.
-            return Moving(blurred(shrunk(sky, 4), 3), blurred(if (fire) grown(changes, 6) else changes, 5), fire)
+            return Moving(blurred(calmer(shrunk(grown(sky, 2), 6)), 3), blurred(if (fire) grown(changes, 6) else changes, 5), fire)
+        }
+
+        /**
+         * Clouds far away hardly move, so the [sky] stands still where it meets the ground. That also holds what is too far
+         * away or too thin to be told from it, such as distant mountains or the top of a tower.
+         */
+        private fun calmer(sky: FloatArray): FloatArray {
+            // Where the ground ends in each column, as if there were no towers.
+            val ends = IntArray(SIZE) { x -> (SIZE - 1 downTo 0).firstOrNull { sky[it * SIZE + x] > 0f }?.plus(1) ?: 0 }
+            fun around(x: Int) = max(0, x - TOWER)..min(SIZE - 1, x + TOWER)
+            val low = IntArray(SIZE) { x -> around(x).maxOf { ends[it] } }
+            val ground = IntArray(SIZE) { x -> around(x).minOf { low[it] } }
+            val all = FloatArray(sky.size)
+            for (x in 0 until SIZE) {
+                var above = SIZE
+                for (y in SIZE - 1 downTo 0) {
+                    above = if (sky[y * SIZE + x] == 0f) 0 else above + 1
+                    all[y * SIZE + x] = min(smooth(TOWER / 2f, TOWER * 1.5f, above.toFloat()), smooth(HORIZON / 5f, HORIZON.toFloat(), (ground[x] - y).toFloat()))
+                }
+            }
+            return all
         }
 
         /** Where flat ground begins and how fast it comes nearer from there down, or null when there is none. */
@@ -144,8 +189,15 @@ internal class Moving(val drifts: FloatArray, val changes: FloatArray, val fire:
             return best
         }
 
-        /** So near is only the sky. */
-        private const val SKY = 0.035f
+        /** So near is what is a long way off, and so near is only the sky. */
+        private const val FAR = 0.035f
+        private const val SKY = 0.002f
+
+        /** So many points above the ground the sky is as free as further up. */
+        private const val HORIZON = 80
+
+        /** What is less than twice as wide as this is a tower. */
+        private const val TOWER = 24
         private const val FLAT = 0.07f
     }
 }

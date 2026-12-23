@@ -83,8 +83,23 @@ class FilmsTest {
         assertTrue(sky.any)
         assertEquals(1f, sky.drifts.at(0.5, 0.2), 0.01f)
         assertEquals(0f, sky.drifts.at(0.5, 0.52), 0.01f)
+        // A thin tower keeps its top, which may be too thin to be seen as something near, and the sky beside it goes past.
+        val tower = Moving.of("a lighthouse", image(), near { x, y -> if (y > 0.7f || y > 0.4f && abs(x - 0.5f) < 0.02f) 0.6f else 0f })
+        assertEquals(0f, tower.drifts.at(0.5, 0.385), 0.05f)
+        assertEquals(1f, tower.drifts.at(0.5, 0.2), 0.01f)
+        assertEquals(1f, tower.drifts.at(0.56, 0.42), 0.05f)
+        assertEquals(0f, tower.drifts.at(0.56, 0.69), 0.05f)
         // A wood in the distance is nearly as far, and stays where it is.
         assertFalse(Moving.of("a path in a forest", image(), near { _, y -> if (y < 0.5f) 0.02f else 0.6f }).any)
+    }
+
+    @Test fun theSkyKeepsItsLight() {
+        val sky = Moving.of("a house on a hill", image(), near { _, y -> if (y < 0.5f) 0f else 0.6f })
+        val (first, second) = sky.even(listOf(image(), image { _, _ -> 0xB09070 }))
+        assertEquals(0xFF808080.toInt(), second.colours[100 * SIDE + 100])
+        assertEquals(first.colours[100 * SIDE + 100] and 0xFFFFFF, second.colours[100 * SIDE + 100] and 0xFFFFFF)
+        // The ground isn’t taken from it.
+        assertEquals(0xB09070, second.colours[400 * SIDE + 100] and 0xFFFFFF)
     }
 
     @Test fun waterAndFireChangeWhereTheyAre() {

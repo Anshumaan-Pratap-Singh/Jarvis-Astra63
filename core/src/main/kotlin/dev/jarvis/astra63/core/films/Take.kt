@@ -46,6 +46,9 @@ class Take internal constructor(
     private val near = blurred(grown(near, 5), 4)
     private val drifts = moving.drifts
     private val changes = moving.changes
+
+    /** How much of the light of a lightning falls on a place. It is softer than the edge of the sky. */
+    private val lit = if (air == Air.Storm) blurred(drifts, 24) else drifts
     private val moves = images.size > 1
 
     /** Forgets what is only needed to draw it. */
@@ -99,7 +102,7 @@ class Take internal constructor(
                         images[(wave + 1) % images.size].add(fromX, fromY, alive * waves, sum)
                     }
                     // Lightning is in the clouds, and lights everything else from there.
-                    if (flash > 0) for (part in 0..2) sum[part] += (255 - sum[part]) * flash * (0.25f + 0.5f * sky)
+                    if (flash > 0) for (part in 0..2) sum[part] += (255 - sum[part]) * flash * (0.25f + 0.5f * lit[place])
                 }
                 into[y * size + x] = 0xFF shl 24 or (byte(sum[0]) shl 16) or (byte(sum[1]) shl 8) or byte(sum[2])
             }

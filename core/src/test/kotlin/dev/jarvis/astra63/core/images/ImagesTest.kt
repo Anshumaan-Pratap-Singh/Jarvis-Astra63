@@ -4,6 +4,7 @@ import dev.jarvis.astra63.core.visual.Pixels
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -59,6 +60,16 @@ class ImagesTest {
             val next = seen[3 + later].inputs.getValue("a") as FloatArray
             for (place in listOf(0, 700, 2_000)) assertEquals(first[place - place % 64 + (place % 64 - later + 64) % 64], next[place], 1e-3f)
             for (place in listOf(32 * 64, 3_000, 4_095)) assertEquals(first[place], next[place], 1e-3f)
+        }
+        // A tower in the sky stays where it is, and leaves nothing of itself beside it.
+        for (row in 0 until 32) for (column in 28..32) drifts[row * 64 + column] = 0f
+        workshop.tried.clear()
+        runBlocking { brush.film("Hi", 3, 4, 2, { Motion(drifts, FloatArray(64 * 64)) }) { _, _ -> } }
+        val towered = workshop.tried.filter { it.file == "unet-0.tflite" }[4].inputs.getValue("a") as FloatArray
+        for (row in 0 until 32) {
+            assertEquals(first[row * 64 + 30], towered[row * 64 + 30], 1e-3f)
+            assertTrue(abs(first[row * 64 + 32] - towered[row * 64 + 33]) > 1e-3f)
+            assertEquals(first[row * 64 + 40], towered[row * 64 + 41], 1e-3f)
         }
         // Where nothing moves, one image is enough.
         assertEquals(1, runBlocking { brush.film("Hi", 3, 4, 2, { null }) { _, _ -> } }.size)
