@@ -59,7 +59,8 @@ class ChatScreensTest : LookTest() {
     @Test fun picture() = chat("picture", Examples.answered("Show me the slope of x³ − 3x", "At x = −1.5 the slope is 3.75."), picture = curve)
     @Test fun pictureTouched() {
         chat("picture-before", Examples.answered("Show me the slope of x³ − 3x", "Drag the dot to see the slope anywhere."), picture = curve, dark = false)
-        compose.onRoot().performTouchInput { click(Offset(width * 0.3f, height * 0.62f)) }
+        // Touch the picture itself, wherever the words above it leave it.
+        compose.onNodeWithContentDescription("x³ − 3x", substring = true).performTouchInput { click(Offset(width * 0.3f, height * 0.3f)) }
         Snapshot.sendApplyNotifications()
         save("picture-touched", 900)
         compose.onNodeWithText("Drag the dot", substring = true).assertDoesNotExist()
