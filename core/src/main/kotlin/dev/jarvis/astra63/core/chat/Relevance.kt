@@ -25,7 +25,7 @@ private val judged = listOf(
 ).mapIndexed { index, (asked, answered) -> Exchange(-500L - index, asked, answered) }
 
 /** More than this would keep the owner waiting. The nearest come first, so what is left out matters least. */
-private const val MOST_JUDGED = 4
+private const val MOST_JUDGED = 6
 private const val JUDGED_LETTERS = 280
 
 /** Whether [said] could matter for [request]. An answer that is neither yes nor no counts as yes. */

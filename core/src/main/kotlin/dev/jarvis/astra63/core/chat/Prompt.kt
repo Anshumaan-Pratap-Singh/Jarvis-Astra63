@@ -5,6 +5,7 @@ import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.knowledge.asReference
 import dev.jarvis.astra63.core.knowledge.inert
+import dev.jarvis.astra63.core.memory.onlyOwnerKnows
 import dev.jarvis.astra63.core.memory.toldToOwner
 import dev.jarvis.astra63.core.notes.brief
 import kotlinx.coroutines.flow.Flow
@@ -119,6 +120,10 @@ fun messageText(request: String, memories: List<Memory>, passages: List<Passage>
         append(if (known.isEmpty() && written.isEmpty()) "The owner says: " else "What I say now: ").append(request)
     }
 }
+
+/** For a question that only the owner can answer, when nothing was found. */
+fun unknownNote(request: String): String? =
+    if (onlyOwnerKnows(request)) "(I haven't told you anything about this before. If only I can know the answer and it isn't in our chat, just say that you don't know it yet.)" else null
 
 /** Everything found for a wide request, as text to be read in parts. */
 internal fun everythingFound(memories: List<Memory>, notes: List<Note>): String =

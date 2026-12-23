@@ -433,7 +433,8 @@ class Assistant(
             Triple(profile.await(), remembered.await(), passages.await())
         }
         val (memories, kept) = if (wide) remembered else {
-            val (found, linked) = remembered
+            val found = remembered.first
+            val linked = remembered.second.filter { note -> found.none { it.id == note.id } }
             within(limits.loadMs) { brain.awaitReady() }
             // Both are judged together, so that they share the time.
             val matters = brain.whatMatters(request, found.map { it.id to it.text } + linked.map { it.id to it.text }, limits.judgeMs) { it.second }.mapTo(HashSet()) { it.first }
@@ -442,7 +443,7 @@ class Assistant(
         val own = asOwnerSaid(request, foreign)
         val asked = if (couldNotDraw) "$own\n(There is no picture this time, so answer in words.)" else own
         if (wide) readAcross(id, asked, memories, kept, profile, page, foreign)?.let { return it }
-        val message = listOfNotNull(messageText(asked, memories, passages, kept, if (wide) WIDE_TOKENS else REMEMBERED_TOKENS), faceNote(request), looks?.note(request, name(), page.being)).joinToString("\n")
+        val message = listOfNotNull(messageText(asked, memories, passages, kept, if (wide) WIDE_TOKENS else REMEMBERED_TOKENS), if (memories.isEmpty() && kept.isEmpty()) unknownNote(request) else null, faceNote(request), looks?.note(request, name(), page.being)).joinToString("\n")
         val prompt = Prompt(id, systemText(today(), profile, name()), if (wide) recent(history.saidBy(name()), SHORT_HISTORY) else recent(history.saidBy(name())), message)
         within(limits.loadMs) { brain.awaitReady() }
         return Outcome.Answered(sayIn(foreign, prompt, page), passages.map { it.source })

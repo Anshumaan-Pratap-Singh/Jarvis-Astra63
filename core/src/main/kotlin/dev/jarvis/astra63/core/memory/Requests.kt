@@ -191,6 +191,16 @@ internal fun mayBeOwn(request: String): Boolean {
         (aboutOwner.containsMatchIn(asked) || mine.containsMatchIn(asked))
 }
 
+private val whichThing = pattern("^(?:what(?:'s|s)?|which|where(?:'s|s)?|when(?:'s|s)?|who(?:'s|s)?|whose|how (?:far|much|many|often|long|old|tall|big|fast|heavy)|did i|do i|have i|had i|was i|were we|did we|have we)\\b")
+
+private val aboutAnyone = pattern("\\b(?:means?|called|bones?|muscles?|teeth|body|blood|organs?|brain|heart)\\b")
+
+/** Whether nobody but the owner can know the answer, as with "Where are my keys?". Without a memory of it, a small model makes one up. */
+fun onlyOwnerKnows(request: String): Boolean {
+    val asked = askingMe.replace(tidy(request), "")
+    return whichThing.containsMatchIn(asked) && !aboutAnyone.containsMatchIn(asked) && !generalAdvice.containsMatchIn(asked) && needFor(request) { _, _ -> false } == Need.PERSONAL
+}
+
 private val wide = pattern(
     "\\b(?:everything|all (?:of )?(?:my|the|our)|every (?:note|memory|one of my)|overview|summ?ari[sz]e|sum up|summary of my|compare|" +
         "go through|look through|read through|across my|what (?:have|do) (?:my notes|i have|you have|you know|you remember)|how (?:do|are) (?:my|these|those).{0,40} (?:connect|relate|linked)|" +

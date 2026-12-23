@@ -102,6 +102,9 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 - [ ] A memory that is no longer limited, asked for by the owner on 23 December 2026 and to be released all together (built, waiting for the owner's phone)
   - Search by meaning, with the optional EmbeddingGemma 2 download. An exam in other words than the memories, written before it was scored, went from 7.7% to 59% found, with 40% needless. The limits were then set with that exam in view, so it is no longer unseen. Speed on the phone isn't known
   - Search by meaning on the server for other AIs, and topics that they can read whole: 79.5% of the same exam, up from 2.6%
+  - Tried with the real LFM3 1.7B on a computer (`measure`, sets `sort` and `unknown`): 9 of 10 right links made and 9 of 10 wrong ones refused, three topics named and summed up correctly. It mentioned every unrelated memory it was given, so each one that shares no word with the question is now judged first. On pairs it had not been tuned on that keeps 10 of 12 that help and leaves out 9 of 12 that don't
+  - Facts reach the model in the owner's own words. "You owe Sam money", said by the owner, had made it answer "I owe Sam money"
+  - Asked about the owner with nothing found, it made answers up, such as a bill of £120. Now it says that it doesn't know yet, in 10 of 10 such questions
   - Notes link and group themselves while charging or in a quiet moment. A link can be undone and isn't made again
   - A wide question reads up to 40 memories, in parts if needed
   - Long notes, tags, PDFs and pictures. The files stay on the phone

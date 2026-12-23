@@ -7,6 +7,7 @@ import dev.jarvis.astra63.core.chat.Prompt
 import dev.jarvis.astra63.core.chat.couldMatter
 import dev.jarvis.astra63.core.chat.messageText
 import dev.jarvis.astra63.core.chat.systemText
+import dev.jarvis.astra63.core.chat.unknownNote
 import dev.jarvis.astra63.core.notes.belongTogether
 import dev.jarvis.astra63.core.notes.nameOf
 import dev.jarvis.astra63.core.notes.summaryOf
@@ -86,4 +87,22 @@ internal suspend fun sorting(brain: Brain, name: String): String = buildString {
     appendLine()
     val ignored = strays.count { (question, memory) -> answer(question, memory).startsWith("- Without") }
     appendLine().appendLine("$used of ${helpful.size} memories that help were used, and $ignored of ${strays.size} strays left out")
+}
+
+/** Questions about the owner that nothing was found for, and then ones with an answer that needs nobody. */
+private val nobodyTold = listOf(
+    "What do I still need to pay?", "Which of my trips was in spring?", "Where are my spare keys?", "How far do I run each week?", "What's my sister's name?", "When is my dentist appointment?",
+    "Who did I meet on Monday?", "What did I have for dinner yesterday?", "How much did I pay for my bike?", "Which school did I go to?",
+)
+private val anyoneKnows = listOf("What does my name mean if I'm called Peter?", "What's the capital of my favourite country, Japan?", "How many bones do I have in my hand?", "Why am I tired after lunch?", "What should I do if my phone gets wet?")
+
+/** Whether it admits that it doesn't know, instead of making something up about the owner. */
+internal suspend fun unknown(brain: Brain, name: String): String = buildString {
+    appendLine("# $name and what nobody told it").appendLine()
+    for (question in nobodyTold + anyoneKnows) {
+        val answer = StringBuilder()
+        val message = listOfNotNull(messageText(question, emptyList(), emptyList()), unknownNote(question)).joinToString("\n")
+        brain.reply(Prompt(1, systemText("Tuesday 22 December 2026", "", "Iris"), emptyList(), message)).collect(answer::append)
+        appendLine("- $question ${answer.toString().replace(Regex("\\s+"), " ").take(300)}")
+    }
 }

@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -315,6 +316,13 @@ class AssistantTest {
         assertTrue(brain.prompts.take(3).all { it.aside })
         val message = brain.prompts.last().message
         assertTrue(message, "- The tea is in the tin\n- Milk upsets my stomach\n" in message && "Sofas" !in message && "bus" !in message)
+    }
+
+    @Test fun whatOnlyTheOwnerKnowsIsNotMadeUp() {
+        for (asked in listOf("Where are my keys?", "What do I still need to pay?", "Can you tell me how far I run each week?", "Did I lock the door?")) assertTrue(asked, unknownNote(asked) != null)
+        for (asked in listOf("What is a kidney?", "How many bones do I have in my hand?", "How do I tie a tie?", "Why am I tired?", "Tell me a story", "What should I do if my phone gets wet?", "What can you do?")) assertNull(asked, unknownNote(asked))
+        ask(assistant(memory = object : FakeMemory() { override suspend fun recall(request: String, wide: Boolean) = emptyList<Memory>() }), request = "Where are my keys?")
+        assertTrue(hello.prompts.last().message.startsWith("Where are my keys?\n(I haven't told you"))
     }
 
     @Test fun anAnswerDoesNotWaitLongForWhatMayMatter() {
