@@ -98,9 +98,9 @@ class ImagesTest {
     }
 
     @Test fun theDownloadHasEveryPart() {
-        assertEquals(23, ImageModels.files.size)
-        assertEquals(1_224_789_514L, ImageModels.totalBytes)
-        assertEquals(20, ImageModels.files.count { it.name.endsWith(".tflite") })
-        assertTrue(ImageModels.files.all { it.sha256.length == 64 && it.url.startsWith("https://huggingface.co/") } && ImageModels.files.map { it.name }.toSet().size == 23)
+        assertEquals(24, ImageModels.files.size)
+        assertEquals(1_252_523_194L, ImageModels.totalBytes)
+        assertEquals(21, ImageModels.files.count { it.name.endsWith(".tflite") })
+        assertTrue(ImageModels.files.all { it.sha256.length == 64 && it.url.startsWith("https://huggingface.co/") } && ImageModels.files.map { it.name }.toSet().size == 24)
     }
 }

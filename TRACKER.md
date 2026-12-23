@@ -208,7 +208,7 @@ Read on a computer with the real models, two to four debates each: Gemma 4 E2B a
 
 Built and tested on a computer. Nobody has run it on a phone yet.
 
-- [ ] Images made on the phone, by all three characters: "Make me an image of a lighthouse in a storm". A download of 1.22 GB, in Settings under "Making images"
+- [ ] Images made on the phone, by all three characters: "Make me an image of a lighthouse in a storm". A download of 1.25 GB, in Settings under "Making images"
 - [ ] "Make it night", "with a red hat" and "another one" for the image on the screen, and "make an image of that" for what was just said
 - [ ] "Save" puts it into the phone's photos, "Share" hands it to another app, two fingers come closer
 - [ ] How long an image takes. The speed report in Settings says it: "The last image took …". On a computer with four cores it is 5 to 10 seconds

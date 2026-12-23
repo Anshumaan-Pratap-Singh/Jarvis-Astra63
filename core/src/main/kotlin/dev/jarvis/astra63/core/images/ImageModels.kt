@@ -63,6 +63,13 @@ class ImageModels(private val folder: File, download: (ModelFile) -> ModelDownlo
             turbo("unet-submod_10.tflite", 53_947_344L, "fa3cc95f4433c6726fc696d0019efc0eeb5d324c5ba1322bc064a99f037e5a36", "graphs/"),
             turbo("unet-submod_7.tflite", 52_589_008L, "52819d3c5e5cfc5a9870499a5782d145f904cdb5f555ead9155e6297ea5d6d47", "graphs/"),
             turbo("clip0-submod_5.tflite", 21_247_232L, "ba66a71b66d36170b6be1729c6b4380ac6103c415f8ae5ac61891b1d2ca79507", "graphs/"),
+            // Depth Anything V2 Small (Apache-2.0), converted for phones by Google, says how far away everything in an image is.
+            ModelFile(
+                name = "depth_anything_v2_small_wi8_afp32.tflite",
+                url = "https://huggingface.co/litert-community/depth-anything-v2-small/resolve/3bcf9458f0491af76e60346ab3cd2d2cd4bbc566/tflite/depth_anything_v2_small_wi8_afp32.tflite",
+                bytes = 27_733_680L,
+                sha256 = "f74509422e4a9270a354b249a9193abdd4903354be63701262238a7f4b869611",
+            ),
             turbo("bpe.json", 2_115_726L, "843593bef8ca3df6bc39431f8aacfe3f4b1b7d970671a4fb457e5c7e4fa453d2", "tokenizer0/"),
             turbo("manifest.json", 30_032L, "e9a7cba97b9a3945d2b10da2edba0f5e8f45361ac1ed741dea881b47b4ebd110"),
             // TAESD by Ollin Boer Bohan (MIT) does what the missing part does, in a twentieth of the time.

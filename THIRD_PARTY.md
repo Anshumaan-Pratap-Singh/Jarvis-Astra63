@@ -24,6 +24,7 @@
 | Supertonic 3, 8-bit files from the sherpa-onnx project, an optional download | Weights: [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3), see the note below. Conversion: MIT |
 | SD-Turbo by Stability AI, [8-bit LiteRT files by frankdu](https://huggingface.co/frankdu/SD-Turbo-Mobile-INT8-LiteRT), an optional download | [Stability AI Community License](https://huggingface.co/stabilityai/sd-turbo/blob/main/LICENSE.md), see the note below |
 | TAESD by Ollin Boer Bohan: its [weights](https://huggingface.co/madebyollin/taesd) come with that download, and its structure as a LiteRT file is in the app | [MIT](https://github.com/madebyollin/taesd/blob/main/LICENSE) |
+| Depth Anything V2 Small, [LiteRT file by Google](https://huggingface.co/litert-community/depth-anything-v2-small), comes with that download | [Apache-2.0](https://huggingface.co/depth-anything/Depth-Anything-V2-Small/blob/main/README.md) |
 | LiteRT 2.5.0 | [Apache-2.0](https://github.com/google-ai-edge/LiteRT/blob/main/LICENSE) |
 | three.js r128, included in the app | [MIT](https://github.com/mrdoob/three.js/blob/r128/LICENSE) |
 | Shape of Plato: [“Plato” by the Fitzwilliam Museum](https://sketchfab.com/3d-models/plato-1df8376b55e347fb9bb4cf49375d6e5a), refitted and turned into dots | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The settings name the museum, as the licence asks |
