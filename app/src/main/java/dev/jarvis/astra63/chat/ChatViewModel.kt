@@ -24,6 +24,7 @@ import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Progress
 import dev.jarvis.astra63.core.hearing.Interruption
 import dev.jarvis.astra63.core.hearing.echoes
+import dev.jarvis.astra63.core.link.Pc
 import dev.jarvis.astra63.core.memory.learnable
 import dev.jarvis.astra63.core.memory.mayBePersonal
 import dev.jarvis.astra63.core.speaking.Move
@@ -62,6 +63,7 @@ internal data class ChatState(
     val installed: List<LocalModel> = emptyList(),
     val chosen: LocalModel? = null,
     val brain: BrainState = BrainState.Unloaded,
+    val pc: Pc = Pc.None,
     /** The request being answered. */
     val request: String? = null,
     val partial: String = "",
@@ -107,7 +109,13 @@ internal data class ChatState(
     /** Jarvis tries out this phone, and nothing else may keep it busy. */
     val tries get() = tuning?.running == true
 
-    private val open get() = microphone && canHear && visible && chosen != null && ringing.isEmpty() && !tries
+    /** The PC that Jarvis thinks with now, or null while it does that here. */
+    val onPc get() = (pc as? Pc.Here)?.takeIf { it.model != null }
+
+    /** There is a language model to answer with. */
+    val thinks get() = chosen != null || onPc != null
+
+    private val open get() = microphone && canHear && visible && thinks && ringing.isEmpty() && !tries
 
     // Jarvis must never take its own voice or an alarm for the owner.
     val mayListen get() = open && !busy && !interrupting
@@ -136,6 +144,18 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { parts.removeOldVoice() }
         viewModelScope.launch { parts.history.entries.collect { entries -> current.update { it.copy(entries = entries) } } }
         viewModelScope.launch { parts.brain.state.collect { brain -> current.update { it.copy(brain = brain) } } }
+        viewModelScope.launch {
+            var before = false
+            parts.pc.side.state.collect { pc ->
+                current.update { it.copy(pc = pc) }
+                val there = current.value.onPc != null
+                if (there && !before && !current.value.busy && !current.value.tries) {
+                    // It gets to know the conversation, so that its first answer starts at once.
+                    launch { reading.join(); readAhead(); noticeSoon() }
+                }
+                before = there
+            }
+        }
         viewModelScope.launch {
             // collectLatest waits for the microphone to be released before going on.
             current.map { if (it.mayOverhear) Ear.Over else if (it.mayListen) Ear.Turn else Ear.Shut }.distinctUntilChanged().collectLatest {
@@ -275,7 +295,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun readAhead() {
-        if (parts.brain.state.value is BrainState.Ready) parts.assistant.prepare(exchanges())
+        if (current.value.onPc != null || parts.brain.state.value is BrainState.Ready) parts.assistant.prepare(exchanges())
     }
 
     private var noticing: Job? = null
@@ -291,7 +311,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         noticing?.cancel()
         noticing = viewModelScope.launch {
             delay(QUIET_MS)
-            current.first { !it.busy && it.heard.isBlank() && it.ringing.isEmpty() && it.brain is BrainState.Ready }
+            current.first { !it.busy && it.heard.isBlank() && it.ringing.isEmpty() && (it.onPc != null || it.brain is BrainState.Ready) }
             val entries = parts.history.entries.value
             // Another language is read by what it means in English.
             val said = entries.map { parts.assistant.meaningOf(it.id) ?: it.request }
@@ -424,7 +444,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             }
                         }
                         is Progress.Finished -> {
-                            add(id, request, progress.outcome, model, parts.history.timesForgotten > forgotten, lastAlert)
+                            add(id, request, progress.outcome, parts.pc.side.answered ?: model, parts.history.timesForgotten > forgotten, lastAlert)
                         }
                         Progress.VoiceFailed -> current.update {
                             it.copy(spoken = null, notice = "Jarvis couldn’t speak that. Check the phone’s text-to-speech settings.")
@@ -573,7 +593,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val attached = withContext(Dispatchers.IO) { readAttached(getApplication(), uri) }
                 val chosen = current.value.chosen
-                val blind = attached is Attached.Photo && chosen != null && !chosen.sees
+                val blind = attached is Attached.Photo && chosen != null && !chosen.sees && current.value.onPc?.sees != true
                 val eyes = current.value.installed.filter { it.sees }.ifEmpty { JarvisModels.filter { it.sees } }
                 current.update {
                     it.copy(attached = attached, notice = if (blind) "${chosen?.name} can’t look at photos. Tap its name below and choose ${eyes.joinToString(" or ") { model -> model.name }}." else null)

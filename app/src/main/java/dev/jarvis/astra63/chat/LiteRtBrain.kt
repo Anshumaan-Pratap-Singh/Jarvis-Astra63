@@ -1,6 +1,6 @@
 package dev.jarvis.astra63.chat
 
-import android.content.Context
+import android.util.Log
 import androidx.compose.material3.Text
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
@@ -95,8 +95,14 @@ private class Clock {
     fun describe() = if (pieces < 8) null else String.format(Locale.UK, "first word after %.1f s, then %.0f pieces of words a second", (first - began) / 1e9, (pieces - 1) * 1e9 / (last - first).coerceAtLeast(1))
 }
 
-/** Keeps one language model loaded, and swaps it for another on request. */
-internal class LiteRtBrain(context: Context) : Brain {
+/**
+ * Keeps one language model loaded, and swaps it for another on request.
+ *
+ * @param cache Where the runtime may keep compiled files.
+ * @param context How many tokens a model may have before it at once.
+ * @param longest How many tokens a reply in words may have.
+ */
+internal class LiteRtBrain(private val cache: File, private val context: (LocalModel) -> Int = { CONTEXT_TOKENS }, private val longest: Int = REPLY_TOKENS) : Brain {
     /** A live conversation. [lastId] is the newest exchange the model has read. */
     private class Talk(val conversation: Conversation, val system: String, var lastId: Long?) {
         /** Opens once the runtime has written its last word. Null until it has been asked for one. */
@@ -126,7 +132,6 @@ internal class LiteRtBrain(context: Context) : Brain {
         }
     }
 
-    private val cache = context.cacheDir
     private val lock = Mutex()
     private var engine: Engine? = null
     private var talk: Talk? = null
@@ -172,7 +177,8 @@ internal class LiteRtBrain(context: Context) : Brain {
                 } catch (error: Exception) {
                     release()
                     failure = BenchmarkFailure.from(BenchmarkStage.LOAD, error, error is LiteRtLmJniException)
-                } catch (_: LinkageError) {
+                } catch (missing: LinkageError) {
+                    Log.w("Brain", "The runtime is missing something", missing)
                     break
                 }
             } }
@@ -196,7 +202,7 @@ internal class LiteRtBrain(context: Context) : Brain {
                 backend = if (attempt.backend == "GPU") Backend.GPU() else Backend.CPU(threadCount = Processor.threads),
                 visionBackend = if (!eyes) null else if (attempt.backend == "GPU") Backend.GPU() else Backend.CPU(),
                 cacheDir = if (folder.isDirectory || folder.mkdirs()) folder.absolutePath else ":nocache",
-                maxNumTokens = CONTEXT_TOKENS,
+                maxNumTokens = context(model),
                 speculativeDecodingConfig = speculation(attempt.drafting),
             )
         )
@@ -311,11 +317,12 @@ internal class LiteRtBrain(context: Context) : Brain {
         lock.withLock { working {
             if (prompt.photo != null && engine != null) look()
             val ready = engine ?: throw PartFailure("The model isn’t loaded. Choose one and try again.")
+            val room = (current.value as? BrainState.Ready)?.model?.let(context) ?: CONTEXT_TOKENS
             try {
-                val most = if (prompt.aside) ASIDE_TOKENS else if (prompt.drawing) PICTURE_TOKENS else REPLY_TOKENS
+                val most = if (prompt.aside) ASIDE_TOKENS else if (prompt.drawing) PICTURE_TOKENS else longest
                 val needed = estimateTokens(prompt.message) + most + if (prompt.photo != null) PHOTO_TOKENS else 0
                 val usable = talk?.takeIf {
-                    !prompt.drawing && !prompt.aside && it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= CONTEXT_TOKENS
+                    !prompt.drawing && !prompt.aside && it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= room
                 }
                 val open = usable ?: open(ready, prompt.system, prompt.history, readAhead = false, prompt.drawing, prompt.aside)
                 val guard = RepeatGuard()

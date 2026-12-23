@@ -1,0 +1,385 @@
+package dev.jarvis.astra63.desktop
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.jarvis.astra63.chat.BrainState
+import dev.jarvis.astra63.chat.ChatEntry
+import dev.jarvis.astra63.core.GemmaE4B
+import dev.jarvis.astra63.core.JarvisModels
+import dev.jarvis.astra63.core.LocalModel
+import dev.jarvis.astra63.core.chat.Attached
+import dev.jarvis.astra63.core.link.PairedPhone
+import dev.jarvis.astra63.core.speaking.Feeling
+import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.core.visual.readPicture
+import dev.jarvis.astra63.desktop.Jarvis.Companion.onPc
+import dev.jarvis.astra63.look.Choice
+import dev.jarvis.astra63.look.Heading
+import dev.jarvis.astra63.look.High
+import dev.jarvis.astra63.look.JarvisTheme
+import dev.jarvis.astra63.look.Label
+import dev.jarvis.astra63.look.Living
+import dev.jarvis.astra63.look.LivingPicture
+import dev.jarvis.astra63.look.Look
+import dev.jarvis.astra63.look.Opening
+import dev.jarvis.astra63.look.Persona
+import dev.jarvis.astra63.look.Plate
+import dev.jarvis.astra63.look.Plates
+import dev.jarvis.astra63.look.ProgressPlate
+import dev.jarvis.astra63.look.Quiet
+import dev.jarvis.astra63.look.ReadingPlate
+import dev.jarvis.astra63.look.Stuff
+import dev.jarvis.astra63.look.Word
+import dev.jarvis.astra63.look.WritingPlate
+import dev.jarvis.astra63.look.bytesName
+import dev.jarvis.astra63.look.edges
+import dev.jarvis.astra63.look.his
+import dev.jarvis.astra63.look.lastOf
+import dev.jarvis.astra63.look.rememberLife
+import dev.jarvis.astra63.visual.Drawn
+import dev.jarvis.astra63.visual.PictureView
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+
+/** The places on the right of him. */
+internal enum class Place(val title: String) { Chat("Chat"), Models("Models"), Phone("Your phone"), Memories("Memories") }
+
+/** The whole window. He is on the left with the wind round him, and what the owner reads and writes is on the right. */
+@Composable
+internal fun Screen(jarvis: Jarvis, phones: Phones, stage: Stage?, choose: () -> Unit, copy: (String) -> Unit, first: Place? = null) {
+    val state by jarvis.state.collectAsState()
+    val linked by phones.state.collectAsState()
+    val looks by jarvis.looks.now.collectAsState()
+    var place by remember { mutableStateOf(first ?: if (state.installed.isEmpty() && state.entries.isEmpty()) Place.Models else Place.Chat) }
+    JarvisTheme(state.who, his = looks.his(state.who)) {
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(listOf(stageGround(state.who), stageGround(state.who)))) }.then(if (stage == null) Modifier else with(stage) { Modifier.watched() })) {
+            if (stage != null) Him(stage, state, looks)
+            Row(Modifier.fillMaxSize()) {
+                Left(jarvis, state, linked, stage, Modifier.weight(1f).fillMaxHeight())
+                Column(Modifier.weight(1.08f).widthIn(max = 720.dp).fillMaxHeight().padding(top = 20.dp, end = 24.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
+                    Choice(Place.entries, place, { it.title }, { place = it })
+                    val still = Look.still
+                    AnimatedContent(
+                        place, Modifier.weight(1f).fillMaxWidth(), label = "place",
+                        transitionSpec = {
+                            if (still) fadeIn(tween(120)) togetherWith fadeOut(tween(120))
+                            else (slideInVertically(tween(460, 60, Look.easeOut)) { it / 14 } + fadeIn(tween(260, 60))) togetherWith (slideOutVertically(tween(180, easing = Look.easeOut)) { -it / 28 } + fadeOut(tween(140)))
+                        },
+                    ) { now ->
+                        when (now) {
+                            Place.Chat -> Chat(jarvis, state, choose) { place = Place.Models }
+                            Place.Models -> Models(jarvis, state)
+                            Place.Phone -> PhonePlace(phones, linked, copy, hasModel = state.installed.isNotEmpty())
+                            Place.Memories -> Memories(jarvis, state)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun stageGround(who: Persona) = who.room.far
+
+/** What he does, and the picture of him behind everything. */
+@Composable
+private fun Him(stage: Stage, state: PcState, looks: Map<String, dev.jarvis.astra63.look.HisLook>) {
+    val room = Look.room
+    val still = Look.still
+    LaunchedEffect(stage, state.who, room) { stage.show(state.who, room) }
+    LaunchedEffect(stage, looks) { stage.looks(looks) }
+    LaunchedEffect(stage, still) { stage.still(still) }
+    LaunchedEffect(stage, state.form) { stage.form(state.form?.cloud) }
+    val thinks = state.busy && state.partial.isEmpty() || state.brain is BrainState.Loading
+    val mood = when {
+        state.brain is BrainState.Failed -> Feeling.Sad
+        state.busy && !thinks -> Feeling.Happy
+        else -> Feeling.Calm
+    }
+    LaunchedEffect(stage, thinks, mood) { stage.pose(if (thinks) "think" else "idle", mood.ordinal) }
+    stage.Picture(Modifier.fillMaxSize())
+}
+
+@Composable
+private fun Left(jarvis: Jarvis, state: PcState, linked: PhonesState, stage: Stage?, modifier: Modifier) = Column(modifier.padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val density = LocalDensity.current.density
+    var window by remember { mutableStateOf(0f) }
+    LaunchedEffect(stage, jarvis) { if (stage != null) jarvis.moves.collect(stage::perform) }
+    Spacer(
+        Modifier.weight(1f).fillMaxWidth().onGloballyPositioned {
+            var root = it
+            while (true) root = root.parentLayoutCoordinates ?: break
+            window = root.size.width / density
+            val at = it.positionInRoot()
+            val wide = it.size.width / density
+            val high = it.size.height / density
+            val top = at.y / density
+            stage?.area(top + high * 0.52f, minOf(wide * 0.86f, high * 0.84f) / 2, top + high + 10, at.x / density + wide / 2 - window / 2)
+        },
+    )
+    val name = MaterialTheme.typography.displayMedium
+    Text(state.who.name, Modifier.semantics { heading() }, Look.line, style = name)
+    Box(Modifier.padding(top = 4.dp, bottom = 16.dp).height(28.dp), Alignment.Center) { Text(doing(state, linked), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Look.quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
+    Choice(Persona.entries, state.who, { it.name }, jarvis::meet, Modifier.widthIn(max = 420.dp))
+}
+
+/** What is going on, in one line. */
+private fun doing(state: PcState, linked: PhonesState): String = when {
+    linked.working > 0 && !state.busy -> "Answering your phone"
+    state.reading != null -> "Reading part ${state.reading.first} of ${state.reading.second}"
+    state.busy && state.partial.isEmpty() && state.picture == null -> "Thinking"
+    state.busy -> if (state.picture != null) "Drawing" else "Answering"
+    state.brain is BrainState.Loading -> "Loading ${state.brain.model.name}"
+    state.brain is BrainState.Failed -> "Something went wrong"
+    state.coming != null -> "Downloading ${state.coming.model.name}"
+    state.brain is BrainState.Ready -> "${state.brain.model.name} on the ${if (state.brain.backend == "GPU") "graphics card" else "processor"}"
+    state.installed.isEmpty() -> "I need a language model first"
+    else -> "Ready"
+}
+
+// ---- The chat ----
+
+@Composable
+private fun Chat(jarvis: Jarvis, state: PcState, choose: () -> Unit, models: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
+    val list = rememberLazyListState()
+    val pictures = remember { HashMap<String, Picture?>() }
+    val now = state.request != null
+    val count = state.entries.size + if (now) 1 else 0
+    LaunchedEffect(count) { if (count > 0) list.scrollToItem(0) }
+    // The newest is at the bottom and stays there while it grows, unless the owner has scrolled up to read.
+    if (count == 0) Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Look.inset), Arrangement.Center) {
+        Text(if (state.installed.isEmpty()) "Let’s get you a language model." else "What’s on your mind?", color = Look.line, style = MaterialTheme.typography.displaySmall)
+        Quiet(
+            if (state.installed.isEmpty()) "It runs on this PC, and nothing you say leaves it." else "Ask me anything, hand me a photo or a PDF, or say “draw” and I’ll show you.",
+            Modifier.padding(top = 10.dp, bottom = 18.dp), MaterialTheme.typography.bodyLarge,
+        )
+        if (state.installed.isEmpty()) Plate("Choose a model", models, stuff = Stuff.Solid)
+    } else LazyColumn(
+        Modifier.weight(1f).fillMaxWidth().edges({ list.canScrollForward }, { list.canScrollBackward }), list, reverseLayout = true,
+        verticalArrangement = Arrangement.spacedBy(28.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 26.dp),
+    ) {
+        if (now) item("now") { Turn(state.request.orEmpty(), state.partial, state.picture, null, newest = true, writing = true) }
+        items(state.entries.asReversed(), { it.id }) { entry ->
+            val picture = entry.picture?.let { source -> pictures.getOrPut(source) { Drawn.of(source) ?: readPicture(source) } }
+            Turn(entry.request, entry.reply, picture, entry, newest = !now && entry === state.entries.last(), writing = false)
+        }
+    }
+    Opening(state.notice != null) {
+        val said = lastOf(state.notice).orEmpty()
+        ReadingPlate { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(said, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Look.line, style = MaterialTheme.typography.bodyMedium)
+            Word("Close", { jarvis.tell(null) }, tall = 40.dp)
+        } }
+    }
+    Opening(state.attached != null) {
+        val attached = lastOf(state.attached)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Label(attached?.name.orEmpty(), Modifier.weight(1f, fill = false))
+            Word("Take away", jarvis::detach, tall = 40.dp)
+        }
+    }
+    Composer(jarvis, state, choose)
+}
+
+@Composable
+private fun Turn(request: String, reply: String, picture: Picture?, entry: ChatEntry?, newest: Boolean, writing: Boolean) = Column(Modifier.fillMaxWidth().padding(horizontal = Look.inset), Arrangement.spacedBy(10.dp)) {
+    SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(request, color = Look.palette.second, style = MaterialTheme.typography.titleMedium)
+        // What was just said is larger, and becomes one of the lines above when the next thing is said.
+        if (reply.isNotBlank()) Text(reply.onPc(), color = Look.line, style = if (newest && reply.length < 420) MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Light) else MaterialTheme.typography.bodyLarge)
+    } }
+    if (picture != null) PictureView(picture, Modifier.widthIn(max = 560.dp).padding(top = 4.dp), writing)
+    if (entry != null && newest) Quiet(listOfNotNull(DateFormat.getTimeInstance(DateFormat.SHORT, Locale.UK).format(Date(entry.atMs)), entry.model).joinToString(", "), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun Composer(jarvis: Jarvis, state: PcState, choose: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    val ready = state.brain is BrainState.Ready || state.brain is BrainState.Loading
+    fun send() {
+        if (text.isBlank() || state.busy || !ready) return
+        jarvis.send(text)
+        text = ""
+    }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(verticalArrangement = Arrangement.spacedBy(Look.gap)) {
+        WritingPlate(
+            text, { text = it }, "What to ask", Modifier.onPreviewKeyEvent {
+                // Enter asks, and with Shift it begins a new line.
+                (it.key == Key.Enter || it.key == Key.NumPadEnter) && !it.isShiftPressed && (it.type != KeyEventType.KeyDown || true.also { _ -> send() })
+            },
+            hint = "Ask ${state.who.name}", tall = High, focus = focus,
+        )
+        Plates {
+            Plate(if (state.attaching) "Opening" else "Add a file", choose, enabled = !state.attaching)
+            if (state.entries.isNotEmpty() && !state.busy) Plate("Clear chat", jarvis::clear)
+            if (state.busy) Plate("Stop", jarvis::stop, stuff = Stuff.Live) else Plate("Ask", ::send, stuff = Stuff.Solid, enabled = text.isNotBlank() && ready)
+        }
+    }
+}
+
+// ---- The other places ----
+
+/** A place with a living picture and a sentence at the top. */
+@Composable
+private fun Reading(title: String, about: String, picture: Living, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().edges({ scroll.value > 0 }, { scroll.canScrollForward }).verticalScroll(scroll).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Look.inset, vertical = 14.dp), Arrangement.spacedBy(22.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, Modifier.semantics { heading() }, Look.line, style = MaterialTheme.typography.displaySmall)
+                Quiet(about, Modifier.padding(top = 8.dp), MaterialTheme.typography.bodyLarge)
+            }
+            LivingPicture(picture, rememberLife(), Modifier.size(132.dp))
+        }
+        content()
+    }
+}
+
+@Composable
+private fun Models(jarvis: Jarvis, state: PcState) = Reading("Models", "Everything that I think with runs on this PC. The larger ones answer better.", Living.Models) {
+    var asks by remember { mutableStateOf<LocalModel?>(null) }
+    (state.brain as? BrainState.Failed)?.let { ReadingPlate { Text(it.message.onPc(), color = Look.line, style = MaterialTheme.typography.bodyMedium) } }
+    if (state.notice != null) ReadingPlate { Text(state.notice, color = Look.line, style = MaterialTheme.typography.bodyMedium) }
+    // The best one for a PC comes first.
+    for (model in JarvisModels.sortedByDescending { it.file.bytes }) ReadingPlate {
+        val here = model in state.installed
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Heading(model.name, style = MaterialTheme.typography.titleLarge)
+                Quiet(listOfNotNull(aboutOnPc(model), "sees photos".takeIf { model.sees }, bytesName(model.file.bytes)).joinToString(", "))
+            }
+            if (here && model == state.chosen) Label("In use", stuff = Stuff.Solid)
+        }
+        val coming = state.coming?.takeIf { it.model == model }
+        when {
+            coming != null -> {
+                ProgressPlate(
+                    if (coming.checking) "Checking" else "${bytesName(coming.bytes)} of ${bytesName(model.file.bytes)}", "${coming.bytes * 100 / model.file.bytes}%", (coming.bytes.toDouble() / model.file.bytes).toFloat(),
+                )
+                Plate("Pause", jarvis::pause, Modifier.fillMaxWidth(), enabled = !coming.checking)
+            }
+            asks == model -> Plates {
+                Plate("Keep it", { asks = null })
+                Plate("Yes, remove it", { asks = null; jarvis.remove(model) }, stuff = Stuff.Solid)
+            }
+            here -> Plates {
+                if (model != state.chosen || state.brain is BrainState.Failed) Plate("Use this one", { jarvis.choose(model) }, stuff = Stuff.Solid)
+                Plate("Remove", { asks = model }, enabled = !state.busy)
+            }
+            else -> Plate(if (jarvis.begun(model) > 0) "Go on downloading" else "Download", { jarvis.get(model) }, Modifier.fillMaxWidth(), if (model == GemmaE4B) Stuff.Solid else Stuff.Soft, state.coming == null)
+        }
+    }
+}
+
+private fun aboutOnPc(model: LocalModel) = when (model) {
+    GemmaE4B -> "Best answers, and right for a card with 8 GB"
+    else -> model.summary
+}
+
+@Composable
+private fun PhonePlace(phones: Phones, state: PhonesState, copy: (String) -> Unit, hasModel: Boolean) = Reading(
+    "Your phone", "While Jarvis is open here, your phone thinks with this PC’s language model, from anywhere. When it can’t reach the PC, it uses its own.", Living.Earlier,
+) {
+    val code = lastOf(state.code)
+    Opening(state.code != null) {
+        ReadingPlate {
+            Heading("Scan this with Jarvis on your phone", style = MaterialTheme.typography.titleLarge)
+            Quiet("There, open Settings and choose “Your PC”. The code is good for ten minutes and for one phone.")
+            Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) { if (code != null) Qr(code, Look.palette.ground, Modifier.widthIn(max = 340.dp)) }
+            Plates {
+                Plate("Copy the code", { code?.let(copy) })
+                Plate("Cancel", phones::uninvite)
+            }
+        }
+    }
+    if (state.code == null) Plate(
+        if (state.opening) "Getting on the network" else if (state.phones.isEmpty()) "Connect your phone" else "Connect another phone", phones::invite, Modifier.fillMaxWidth(),
+        if (state.phones.isEmpty()) Stuff.Solid else Stuff.Soft, !state.opening, tall = High,
+    )
+    state.problem?.let { ReadingPlate { Text(it, color = Look.line, style = MaterialTheme.typography.bodyMedium) } }
+    if (!hasModel) ReadingPlate { Text("This PC has no language model yet, so your phone keeps using its own until you download one under Models.", color = Look.line, style = MaterialTheme.typography.bodyMedium) }
+    var asks by remember { mutableStateOf<PairedPhone?>(null) }
+    for (phone in state.phones) ReadingPlate {
+        Heading(phone.name, style = MaterialTheme.typography.titleLarge)
+        Quiet("Connected since ${DateFormat.getDateInstance(DateFormat.LONG, Locale.UK).format(Date(phone.sinceMs))}")
+        if (asks == phone) Plates {
+            Plate("Keep it", { asks = null })
+            Plate("Yes, remove it", { asks = null; phones.remove(phone) }, stuff = Stuff.Solid)
+        } else Plate("Remove this phone", { asks = phone }, Modifier.fillMaxWidth())
+    }
+    Quiet(
+        "Your phone can only ask questions here. It can’t open, see or change anything on this PC. What is sent is encrypted from the phone to the PC, and helper servers only see that the two are talking.",
+        Modifier.padding(horizontal = Look.inset, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun Memories(jarvis: Jarvis, state: PcState) {
+    LaunchedEffect(jarvis) { jarvis.showMemories() }
+    val all = state.memories
+    Reading("Memories", if (all.isNullOrEmpty()) "Tell me something about yourself, or say “remember”, and I’ll keep it on this PC." else "What I remember about you. It stays on this PC and is separate from your phone’s.", Living.Memories) {
+        for (one in all.orEmpty().sortedByDescending { it.updatedAtMs }) ReadingPlate {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SelectionContainer(Modifier.weight(1f)) { Text(one.text, color = Look.line, style = MaterialTheme.typography.bodyLarge) }
+                Word("Forget", { jarvis.forget(one) }, tall = 44.dp)
+            }
+        }
+    }
+}

@@ -260,7 +260,7 @@ internal fun Drop(label: String, onClick: () -> Unit, live: Boolean = false, voi
 private fun Writing(state: ChatState, calls: ChatCalls, draft: String, setDraft: (String) -> Unit, close: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val ready = draft.isNotBlank() && !state.busy && !state.tries && state.chosen != null
+    val ready = draft.isNotBlank() && !state.busy && !state.tries && state.thinks
     fun send() {
         if (!ready) return
         calls.send(draft)

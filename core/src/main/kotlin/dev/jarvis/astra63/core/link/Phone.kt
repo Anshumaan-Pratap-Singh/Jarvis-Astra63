@@ -48,6 +48,10 @@ class PhoneSide(private val name: String, private val reach: Reach, private val 
     private val current = MutableStateFlow(note.read()?.let { Pc.Away(it.name) } ?: Pc.None)
     val state = current.asStateFlow()
 
+    /** The computer's model that wrote the newest answer to the owner, or null when the phone's own did. */
+    @Volatile var answered: String? = null
+        private set
+
     private class Open(val computer: PairedComputer, val way: Way)
 
     @Volatile private var open: Open? = null
@@ -192,6 +196,7 @@ class PhoneSide(private val name: String, private val reach: Reach, private val 
 
         override fun reply(prompt: Prompt): Flow<String> = flow {
             val way = ready(prompt.photo != null)
+            if (!prompt.aside) answered = (current.value as? Pc.Here)?.takeIf { way != null }?.let { "${it.model} on ${it.name}" }
             if (way == null) {
                 own.awaitReady()
                 return@flow emitAll(own.reply(prompt))
@@ -214,6 +219,7 @@ class PhoneSide(private val name: String, private val reach: Reach, private val 
             }
             when {
                 said.isBlank() || prompt.aside -> {
+                    if (!prompt.aside) answered = null
                     own.awaitReady()
                     emitAll(own.reply(prompt))
                 }

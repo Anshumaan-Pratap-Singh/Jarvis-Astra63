@@ -24,6 +24,7 @@ import dev.jarvis.astra63.core.hearing.WorldHearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Ending
 import dev.jarvis.astra63.core.learning.Progress
+import dev.jarvis.astra63.core.link.Pc
 import dev.jarvis.astra63.core.mail.Search
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.sharing.Guest
@@ -92,6 +93,8 @@ internal data class SettingsState(
     /** The owner lets Jarvis read their Gmail. */
     val mail: Boolean = false,
     val sharing: SharingState = SharingState(),
+    /** The PC that Jarvis may think with. */
+    val pc: Pc = Pc.None,
     /** Answers are spoken, and not only written. */
     val aloud: Boolean = true,
     /** How much of the chat this phone keeps. */
@@ -126,6 +129,10 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** How the app last closed by accident, if it ever did. */
     private var falls: String? = null
+
+    init {
+        viewModelScope.launch { parts.pc.side.state.collect { pc -> current.update { it.copy(pc = pc) } } }
+    }
 
     fun open() {
         viewModelScope.launch { refresh() }
@@ -208,6 +215,20 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) { parts.sharing.cancel(guest) }
         "${guest.name} can’t use your memory any more."
     }
+
+    fun pairPc(code: String) = work("Connecting to your PC…") {
+        withContext(Dispatchers.IO) { parts.pc.side.pair(code) }
+        "Connected. I think with your PC now, whenever it’s there."
+    }
+
+    fun forgetPc() = work("Forgetting your PC…") {
+        withContext(Dispatchers.IO) { parts.pc.side.forget() }
+        "Jarvis only thinks on this phone now. To take this phone off the PC’s list too, do it there."
+    }
+
+    fun lookForPc() = parts.pc.side.look()
+
+    fun tell(message: String) = current.update { it.copy(message = message) }
 
     fun hideKey() = current.update { it.copy(sharing = it.sharing.copy(newKey = null)) }
 

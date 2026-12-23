@@ -22,7 +22,7 @@ import dev.jarvis.astra63.look.bytesName
 import java.util.Locale
 
 /** What the settings are about. */
-internal enum class About(val title: String) { Hearing("How I hear you"), Voice("How I speak"), Knowing("What I know"), Looks("How I move"), Phone("On this phone") }
+internal enum class About(val title: String) { Hearing("How I hear you"), Voice("How I speak"), Knowing("What I know"), Looks("How I move"), Computer("On your PC"), Phone("On this phone") }
 
 /** Everything that can be set. He says each of them in one sentence. */
 internal enum class Topic(val about: About, val title: String) {
@@ -32,6 +32,7 @@ internal enum class Topic(val about: About, val title: String) {
     Memory(About.Knowing, "Memory"), Wikipedia(About.Knowing, "Wikipedia"), Web(About.Knowing, "Web search"),
     Learning(About.Knowing, "Learning at night"), Email(About.Knowing, "Gmail"), Sharing(About.Knowing, "Other AIs"),
     Detail(About.Looks, "Detail of our faces"), Drawing(About.Looks, "What draws us"), Thinking(About.Looks, "What I think on"),
+    Pc(About.Computer, "Your PC"),
     Ringing(About.Phone, "Timers and alarms"), Quick(About.Phone, "Quick ways in"),
     Chat(About.Phone, "Our chat"), Backup(About.Phone, "Backup"), Licences(About.Phone, "Licences");
 
@@ -77,6 +78,7 @@ internal fun SettingsState.says(topic: Topic, alarms: AlarmNeeds): Said {
             WorksOn.Processor -> "the processor"
         })
         Topic.Thinking -> Said("I think on ", if (thinksOn == WorksOn.Processor) "the processor" else "the graphics chip")
+        Topic.Pc -> pc.says()
         Topic.Ringing -> when (val missing = alarms.missing.size) {
             0 -> Said("I ", "can ring", " for timers and alarms.")
             1 -> Said("Before I can ring, Android has to allow ", "one thing")

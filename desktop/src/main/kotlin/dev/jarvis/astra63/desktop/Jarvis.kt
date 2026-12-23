@@ -1,0 +1,374 @@
+package dev.jarvis.astra63.desktop
+
+import dev.jarvis.astra63.WorksOn
+import dev.jarvis.astra63.chat.BrainState
+import dev.jarvis.astra63.chat.ChatEntry
+import dev.jarvis.astra63.chat.HistoryFile
+import dev.jarvis.astra63.chat.LiteRtBrain
+import dev.jarvis.astra63.core.DownloadProgress
+import dev.jarvis.astra63.core.GemmaE4B
+import dev.jarvis.astra63.core.JarvisModels
+import dev.jarvis.astra63.core.LocalModel
+import dev.jarvis.astra63.core.Memory
+import dev.jarvis.astra63.core.ModelDownload
+import dev.jarvis.astra63.core.Outcome
+import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.chat.Assistant
+import dev.jarvis.astra63.core.chat.Attached
+import dev.jarvis.astra63.core.chat.Exchange
+import dev.jarvis.astra63.core.chat.Progress
+import dev.jarvis.astra63.core.looks.Looks
+import dev.jarvis.astra63.core.memory.Personal
+import dev.jarvis.astra63.core.memory.learnable
+import dev.jarvis.astra63.core.memory.mayBePersonal
+import dev.jarvis.astra63.core.speaking.Move
+import dev.jarvis.astra63.core.things.Cloud
+import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.droid.content.Context
+import dev.jarvis.astra63.look.Persona
+import dev.jarvis.astra63.memory.openMemory
+import dev.jarvis.astra63.memory.openNotes
+import dev.jarvis.astra63.visual.Drawn
+import java.io.File
+import java.io.IOException
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** A model on its way here, with how much of it has arrived, or being checked. */
+internal data class Coming(val model: LocalModel, val bytes: Long, val checking: Boolean = false)
+
+internal data class PcState(
+    val entries: List<ChatEntry> = emptyList(),
+    val installed: List<LocalModel> = emptyList(),
+    val chosen: LocalModel? = null,
+    val brain: BrainState = BrainState.Unloaded,
+    val coming: Coming? = null,
+    val who: Persona = Persona.Iris,
+    /** The request being answered. */
+    val request: String? = null,
+    val partial: String = "",
+    val picture: Picture? = null,
+    val form: Shaped? = null,
+    val reading: Pair<Int, Int>? = null,
+    val attached: Attached? = null,
+    val attaching: Boolean = false,
+    val busy: Boolean = false,
+    val outcome: Outcome? = null,
+    val notice: String? = null,
+    val memories: List<Memory>? = null,
+)
+
+/** Something that the character has turned into: what it is called, and all its dots. */
+internal class Shaped(val name: String, val cloud: Cloud)
+
+/**
+ * Jarvis on a PC. He only ever opens what the owner hands him and what is in his own [folder]. There is nothing in here
+ * that could open, read or change anything else on the PC, and there should never be.
+ */
+internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
+    val context = Context(folder)
+    val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val downloads = JarvisModels.associate { it.id to ModelDownload(File(folder, "models"), it.file) }
+    private val history = HistoryFile(File(folder, "chat/history.json"))
+    val brain = LiteRtBrain(context.cacheDir, ::contextOf, LONGEST_REPLY)
+    private val memory = openMemory(context) { forgotten -> history.forget(forgotten) }
+    private val notes = openNotes(context, { memory.search("", 1_000) }, memory::places)
+    private val personal = Personal(brain, memory)
+    val looks = Looks({ settings.getString("look_$it", null) }, { name, look -> settings.edit().putString("look_$name", look).apply() })
+    private val assistant = Assistant(
+        brain = brain, memory = memory, notes = notes, looks = looks,
+        today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
+        name = { current.value.who.name },
+    )
+    private val current = MutableStateFlow(PcState(who = Persona.saved(settings)))
+    val state = current.asStateFlow()
+    private val moving = MutableSharedFlow<List<Move>>(extraBufferCapacity = 16)
+
+    /** What the character should do with his face now. */
+    val moves = moving.asSharedFlow()
+
+    private val reading = scope.launch(Dispatchers.IO) { history.load() }
+    private var loading: Job? = null
+    private var download: Job? = null
+    private var noticing: Job? = null
+    private var shaping: Job? = null
+
+    init {
+        scope.launch { history.entries.collect { entries -> current.update { it.copy(entries = entries) } } }
+        scope.launch { brain.state.collect { brain -> current.update { it.copy(brain = brain) } } }
+        scope.launch {
+            lookForModels()
+            current.value.chosen?.let(::load)
+        }
+    }
+
+    private suspend fun lookForModels() {
+        val installed = withContext(Dispatchers.IO) { JarvisModels.filter { downloads.getValue(it.id).installed() != null } }
+        val saved = settings.getString(MODEL, null)
+        current.update { it.copy(installed = installed, chosen = installed.find { model -> model.id == saved } ?: installed.find { model -> model == GemmaE4B } ?: installed.firstOrNull()) }
+    }
+
+    private fun load(model: LocalModel) {
+        val file = downloads.getValue(model.id).installed() ?: return
+        loading?.cancel()
+        loading = scope.launch {
+            brain.load(model, file, WorksOn.named(settings.getString(THINKS_ON, null)))
+            reading.join()
+            readAhead()
+        }
+    }
+
+    // ---- Models ----
+
+    fun choose(model: LocalModel) {
+        if (model == current.value.chosen && brain.state.value !is BrainState.Failed) return
+        assistant.stop()
+        settings.edit().putString(MODEL, model.id).apply()
+        current.update { it.copy(chosen = model, notice = null) }
+        load(model)
+    }
+
+    /** Fetches a model that the owner asked for. It goes on where it stopped the last time. */
+    fun get(model: LocalModel) {
+        if (download?.isActive == true) return
+        current.update { it.copy(coming = Coming(model, downloads.getValue(model.id).downloadedBytes()), notice = null) }
+        download = scope.launch {
+            try {
+                downloads.getValue(model.id).fetch { progress ->
+                    when (progress) {
+                        is DownloadProgress.Transferring -> current.update { it.copy(coming = Coming(model, progress.bytes)) }
+                        DownloadProgress.Verifying -> current.update { it.copy(coming = Coming(model, model.file.bytes, checking = true)) }
+                    }
+                }
+                lookForModels()
+                if (brain.state.value is BrainState.Unloaded) current.value.chosen?.let(::load)
+            } catch (failure: IOException) {
+                tell(failure.message.orEmpty().onPc())
+            } finally {
+                current.update { it.copy(coming = null) }
+            }
+        }
+    }
+
+    fun pause() {
+        download?.cancel()
+    }
+
+    fun remove(model: LocalModel) {
+        scope.launch {
+            try {
+                if (model == current.value.chosen) {
+                    assistant.stop()
+                    loading?.cancel()
+                    brain.unload()
+                }
+                downloads.getValue(model.id).delete()
+            } catch (failure: IOException) {
+                tell(failure.message.orEmpty())
+            }
+            lookForModels()
+            if (brain.state.value is BrainState.Unloaded) current.value.chosen?.let(::load)
+        }
+    }
+
+    /** How much of a model that was stopped halfway is here. */
+    fun begun(model: LocalModel) = downloads.getValue(model.id).downloadedBytes()
+
+    // ---- The chat ----
+
+    private fun exchanges() = history.entries.value.filter { it.usable }.map { Exchange(it.id, it.request, it.reply) }
+
+    private suspend fun readAhead() {
+        if (brain.state.value is BrainState.Ready) assistant.prepare(exchanges())
+    }
+
+    fun meet(who: Persona) {
+        if (who == current.value.who) return
+        who.save(settings)
+        shaping?.cancel()
+        current.update { it.copy(who = who, form = null) }
+        if (!current.value.busy) scope.launch { readAhead() }
+    }
+
+    fun send(text: String) {
+        val request = text.trim()
+        if (request.isEmpty() || current.value.busy) return
+        noticing?.cancel()
+        current.update { it.copy(request = request, partial = "", picture = null, busy = true, notice = null, outcome = null) }
+        scope.launch {
+            try {
+                reading.join()
+                val id = maxOf(System.currentTimeMillis(), (history.entries.value.lastOrNull()?.id ?: 0) + 1)
+                val forgotten = history.timesForgotten
+                val model = current.value.chosen?.name
+                val attached = current.value.attached
+                // A photo belongs to one request, and a file stays until it is taken away.
+                if (attached is Attached.Paper) current.update { it.copy(attached = attached.copy(fresh = false)) }
+                val outcome = withContext(Dispatchers.Default) {
+                    assistant.answer(id, request, exchanges(), speak = false, history.entries.value.lastOrNull()?.picture, attached, current.value.form?.name) { progress ->
+                        when (progress) {
+                            is Progress.Reading -> current.update { it.copy(reading = progress.part to progress.of) }
+                            is Progress.Partial -> current.update { it.copy(partial = progress.text, reading = null) }
+                            is Progress.Moving -> moving.tryEmit(progress.moves)
+                            is Progress.Forming -> become(progress.form)
+                            is Progress.Drawing -> {
+                                Drawn.add(progress.picture)
+                                current.update { it.copy(picture = progress.picture) }
+                            }
+                            is Progress.Finished -> add(id, request, progress.outcome, model, history.timesForgotten > forgotten)
+                            else -> Unit
+                        }
+                    }
+                }
+                try {
+                    withContext(Dispatchers.IO) { history.save() }
+                } catch (_: IOException) {
+                    tell("I couldn’t save this chat. Free some space on your PC.")
+                }
+                if (outcome !is Outcome.Answered || outcome.picture != null) scope.launch { readAhead() }
+                noticeSoon()
+            } finally {
+                current.update { it.copy(request = null, partial = "", picture = null, reading = null, busy = false) }
+            }
+        }
+    }
+
+    private fun become(form: dev.jarvis.astra63.core.things.Form?) {
+        shaping?.cancel()
+        if (form == null) return current.update { it.copy(form = null) }
+        shaping = scope.launch(Dispatchers.Default) {
+            val shaped = Shaped(form.name, form.cloud(FORM_DOTS))
+            current.update { it.copy(form = shaped) }
+        }
+    }
+
+    private fun add(id: Long, request: String, outcome: Outcome, model: String?, forgot: Boolean) {
+        val answered = outcome as? Outcome.Answered
+        history.add(
+            if (forgot) ChatEntry(id, "(removed)", "I’ve forgotten it, and removed it from this chat.", null, System.currentTimeMillis(), usable = false)
+            else ChatEntry(
+                id, request, outcome.text.onPc(), model.takeIf { answered != null }, System.currentTimeMillis(), answered?.sources.orEmpty(),
+                usable = answered != null || outcome is Outcome.Succeeded, picture = answered?.picture ?: current.value.picture?.source,
+            ),
+        )
+        current.update { it.copy(entries = history.entries.value, request = null, partial = "", picture = null, outcome = outcome) }
+    }
+
+    /** Once the chat has been quiet for a moment, he remembers what was personal in it. A new request stops that. */
+    private fun noticeSoon() {
+        noticing?.cancel()
+        noticing = scope.launch {
+            delay(QUIET_MS)
+            current.first { !it.busy && it.brain is BrainState.Ready }
+            val entries = history.entries.value
+            val may = learnable(entries.map { it.request })
+            val seen = settings.getLong(NOTICED, 0)
+            val found = ArrayList<String>()
+            try {
+                for ((index, entry) in entries.withIndex()) {
+                    if (entry.id <= seen) continue
+                    if (may[index] && entry.usable && entry.model != null && entry.picture == null && mayBePersonal(entry.request))
+                        found += personal.notice(entry.request, entry.atMs, entries.subList(maxOf(0, index - 2), index + 1).map { it.reply })
+                    settings.edit().putLong(NOTICED, entry.id).apply()
+                }
+            } catch (_: TimeoutCancellationException) {
+                // The next quiet moment is another chance.
+            } catch (_: PartFailure) {
+                // The same.
+            }
+            if (found.isNotEmpty()) {
+                tell("I’ll remember this: ${found.take(3).joinToString(" ")}")
+                if (current.value.memories != null) showMemories()
+            }
+        }
+    }
+
+    fun stop() = assistant.stop()
+
+    fun clear() {
+        if (current.value.busy) return
+        scope.launch {
+            withContext(Dispatchers.IO) { history.clear() }
+            current.update { it.copy(attached = null, notice = null, outcome = null, form = null) }
+            readAhead()
+        }
+    }
+
+    // ---- What the owner hands him ----
+
+    fun attach(file: File) {
+        if (current.value.attaching) return
+        current.update { it.copy(attaching = true, notice = null) }
+        scope.launch {
+            try {
+                val attached = withContext(Dispatchers.IO) { readAttached(file, context.cacheDir) }
+                val chosen = current.value.chosen
+                current.update { it.copy(attached = attached) }
+                if (attached is Attached.Photo && chosen != null && !chosen.sees) tell("${chosen.name} can’t look at photos. Choose ${JarvisModels.filter { it.sees }.joinToString(" or ") { it.name }} under Models.")
+            } catch (failure: PartFailure) {
+                tell(failure.message.orEmpty())
+            } finally {
+                current.update { it.copy(attaching = false) }
+            }
+        }
+    }
+
+    fun detach() = current.update { it.copy(attached = null) }
+    fun tell(notice: String?) = current.update { it.copy(notice = notice) }
+
+    // ---- What he remembers ----
+
+    fun showMemories() {
+        scope.launch {
+            val all = trying { memory.search("", 1_000) } ?: return@launch
+            current.update { it.copy(memories = all) }
+        }
+    }
+
+    fun forget(one: Memory) {
+        scope.launch {
+            trying { memory.delete(one.id) }
+            showMemories()
+            readAhead()
+        }
+    }
+
+    private suspend fun <T> trying(what: suspend () -> T): T? = try {
+        what()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        tell((failure as? PartFailure)?.message ?: "I couldn’t open my memory.")
+        null
+    }
+
+    companion object {
+        const val MODEL = "chat_model"
+        const val THINKS_ON = "model_on"
+        private const val NOTICED = "noticed_up_to"
+        private const val QUIET_MS = 15_000L
+        private const val FORM_DOTS = 48_000
+        private const val LONGEST_REPLY = 1_200
+
+        /** The two Gemmas can have more before them at once than a phone has room for. The others were made for this much. */
+        fun contextOf(model: LocalModel) = if (model.sees) 4_096 else 2_048
+
+        /** Several parts were written for a phone, and say so when something goes wrong. */
+        fun String.onPc() = replace("your phone", "your PC").replace("This phone", "This PC").replace("this phone", "this PC").replace("Tap its name below and choose", "Under Models, choose").replace("Tap Try again", "Choose it again under Models")
+    }
+}

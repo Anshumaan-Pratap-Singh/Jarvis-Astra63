@@ -26,6 +26,7 @@ import dev.jarvis.astra63.actions.XiaomiStep
 import dev.jarvis.astra63.chat.MenuCalls
 import dev.jarvis.astra63.chat.MenuScreen
 import dev.jarvis.astra63.chat.PicturesScreen
+import dev.jarvis.astra63.core.link.Pc
 import dev.jarvis.astra63.core.Ears
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
@@ -131,6 +132,9 @@ class OtherScreensTest : LookTest() {
     @Test fun detail() = topic(Topic.Detail, quiet.copy(detail = 70))
     @Test fun drawing() = topic(Topic.Drawing, quiet.copy(report = listOf("Characters: 58 pictures a second, 6.2 ms each", "Language model: graphics chip")), dark = true)
     @Test fun thinking() = topic(Topic.Thinking, quiet)
+    @Test fun noPc() = topic(Topic.Pc, quiet, name = "pc-none")
+    @Test fun pcThere() = topic(Topic.Pc, quiet.copy(pc = Pc.Here("STUDY-PC", "Gemma 4 E4B", true)), name = "pc-here", dark = true)
+    @Test fun pcAway() = topic(Topic.Pc, quiet.copy(pc = Pc.Away("STUDY-PC")), name = "pc-away")
     @Test fun backup() = topic(Topic.Backup, fresh)
     @Test fun licences() = topic(Topic.Licences, fresh)
 

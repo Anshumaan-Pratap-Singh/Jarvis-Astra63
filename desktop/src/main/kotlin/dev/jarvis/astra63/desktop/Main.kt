@@ -1,0 +1,121 @@
+package dev.jarvis.astra63.desktop
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.decodeToImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Tray
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import dev.jarvis.astra63.droid.LocalContext
+import dev.jarvis.astra63.droid.util.Log
+import dev.jarvis.astra63.look.Persona
+import java.awt.Dimension
+import java.awt.FileDialog
+import java.awt.Frame
+import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.StringSelection
+import java.awt.dnd.DnDConstants
+import java.awt.dnd.DropTarget
+import java.awt.dnd.DropTargetAdapter
+import java.awt.dnd.DropTargetDropEvent
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.channels.FileLock
+import kotlin.system.exitProcess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/** Where everything of Jarvis's lies on this PC: the models, the chat, what he remembers and the phones. */
+private fun home(): File {
+    val user = File(System.getProperty("user.home"))
+    return when {
+        onWindows -> File(System.getenv("LOCALAPPDATA") ?: File(user, "AppData/Local").path, "Jarvis")
+        System.getProperty("os.name").startsWith("Mac") -> File(user, "Library/Application Support/Jarvis")
+        else -> File(System.getenv("XDG_DATA_HOME") ?: File(user, ".local/share").path, "jarvis")
+    }
+}
+
+/** Two of him would write into the same files. Held until the app ends. */
+@Suppress("unused") private var alone: FileLock? = null
+
+private fun onlyOne(folder: File): Boolean = try {
+    folder.mkdirs()
+    alone = RandomAccessFile(File(folder, "open"), "rw").channel.tryLock()
+    alone != null
+} catch (_: IOException) {
+    true
+}
+
+fun main(arguments: Array<String>) {
+    if (arguments.firstOrNull() == "check") exitProcess(check(arguments.drop(1)))
+    val folder = home()
+    if (!onlyOne(folder)) return
+    Log.file = File(folder, "problems.txt")
+    Log.i("Start", "Java ${System.getProperty("java.version")} on ${System.getProperty("os.name")} ${System.getProperty("os.version")}, shader compiler: ${loadShaderCompiler()}")
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val jarvis = Jarvis(folder, scope)
+    val phones = Phones(jarvis, scope).apply { start() }
+    val stage = Stage()
+    application {
+        var visible by remember { mutableStateOf(true) }
+        val icon = remember { BitmapPainter(Persona::class.java.getResourceAsStream("/icon.png")!!.use { it.readBytes() }.decodeToImageBitmap()) }
+        fun leave() {
+            stage.close()
+            exitApplication()
+        }
+        // The window can be closed and Jarvis still answers the phone.
+        Tray(icon, tooltip = "Jarvis", onAction = { visible = true }) {
+            Item("Open Jarvis") { visible = true }
+            Item("Quit") { leave() }
+        }
+        val state = rememberWindowState(size = DpSize(1240.dp, 840.dp), position = WindowPosition(Alignment.Center))
+        Window({ if (phones.state.value.phones.isEmpty()) leave() else visible = false }, state, visible, "Jarvis", icon) {
+            LaunchedEffect(visible, state.isMinimized) { stage.hidden = !visible || state.isMinimized }
+            DisposableEffect(window) {
+                window.minimumSize = Dimension(940, 640)
+                window.contentPane.dropTarget = DropTarget(window.contentPane, Drops(jarvis))
+                onDispose { window.contentPane.dropTarget = null }
+            }
+            CompositionLocalProvider(LocalContext provides jarvis.context) {
+                Screen(jarvis, phones, stage, { chosen(window)?.let(jarvis::attach) }, { text -> Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) })
+            }
+        }
+    }
+    exitProcess(0)
+}
+
+/** The owner picks one file in the window that Windows itself has for that. */
+private fun chosen(over: Frame): File? = FileDialog(over, "Give Jarvis a file", FileDialog.LOAD).run {
+    file = if (onWindows) (PHOTOS + "pdf" + TEXTS).joinToString(";") { "*.$it" } else null
+    isVisible = true
+    files.firstOrNull()
+}
+
+/** A file that the owner drops on the window. */
+private class Drops(private val jarvis: Jarvis) : DropTargetAdapter() {
+    override fun drop(event: DropTargetDropEvent) {
+        if (!event.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) return event.rejectDrop()
+        event.acceptDrop(DnDConstants.ACTION_COPY)
+        val file = try {
+            (event.transferable.getTransferData(DataFlavor.javaFileListFlavor) as List<*>).firstOrNull() as? File
+        } catch (_: IOException) {
+            null
+        }
+        event.dropComplete(file != null)
+        file?.let(jarvis::attach)
+    }
+}
