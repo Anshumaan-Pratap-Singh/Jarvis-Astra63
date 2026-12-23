@@ -26,7 +26,9 @@ goes_on() {
     sleep 2
   done
   echo "The download stood still at ${now:-nothing} %" >&2
-  adb shell dumpsys jobscheduler "$package" | head -80 >&2
+  # The settings come first and are long. What says why the job waits comes after them.
+  adb shell dumpsys jobscheduler "$package" | sed -n '/Registered [0-9]* jobs/,$p' | grep -E -A45 "JOB #|Pending|Active jobs|Job history|$package" | head -150 >&2
+  adb shell dumpsys activity exit-info "$package" | head -30 >&2
   return 1
 }
 

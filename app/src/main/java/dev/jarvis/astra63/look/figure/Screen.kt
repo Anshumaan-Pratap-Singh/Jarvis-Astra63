@@ -23,8 +23,8 @@ internal interface Screen : AutoCloseable {
     fun leave()
 
     companion object {
-        /** Fast cores that the phone can spare. */
-        private const val THREADS = 3
+        /** Besides the voice there is one fast core left, and then the small ones. */
+        private const val THREADS = 4
 
         /** The language model has the graphics chip for itself. Only where the app's own part for it is missing, the characters are drawn there too. */
         fun make(): Screen = try {

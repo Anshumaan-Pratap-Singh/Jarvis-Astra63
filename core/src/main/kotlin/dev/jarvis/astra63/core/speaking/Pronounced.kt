@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.core.speaking
 
+import dev.jarvis.astra63.core.language.languageOf
 import java.text.Normalizer
 
 /**
@@ -15,39 +16,46 @@ class Pronounced internal constructor(val text: String, private val changes: Lis
     }
 }
 
+/** Letters of an English text that are said as [native], which is in the language with this [code]. */
+class Regional(val letters: IntRange, val native: String, val code: String)
+
+/** What an English voice reads, and the places whose sound comes from another language instead. */
+class Mixed(val text: String, val parts: List<Regional>)
+
 /**
- * Names and words that English spelling leads voices to say wrong, as they sound where they come from. First the word,
- * then its own script, then a spelling that an English voice says nearly right. The downloaded voices can read the
- * script. Each was tried with them, and where the script came out worse it is left out. A name with an English form of
- * its own, such as Plato or Athens, keeps that.
+ * Names and words that English spelling leads voices to say wrong. First the word, then how it is written where it comes
+ * from, with the language where the script alone doesn't tell, and then a spelling that an English voice says nearly
+ * right. The downloaded voices say the second in its own language, and the phone's voice reads the third. Brahma is
+ * written as Hindi speakers say it, with the m before the h. A name with an English form of its own, such as Plato or
+ * Athens, keeps that.
  */
 private val SAID = """
-Brahma|ब्रह्मा|Brumhaa
+Brahma|ब्रम्हा|Brumhaa
 Brahman|ब्रह्मन|Bruh-mun
 Vishnu|विष्णु|Vish-noo
-Shiva||Shi-vah
-Krishna||Krish-nah
-Rama||Rah-mah
+Shiva|शिवा|Shivah
+Krishna|कृष्णा|Krish-nah
+Rama|रामा|Rah-mah
 Sita|सीता|See-tah
 Lakshmi|लक्ष्मी|Luck-shmee
 Saraswati|सरस्वती|Suh-russ-wuh-tee
-Parvati||Pahr-vuh-tee
+Parvati|पार्वती|Pahr-vuh-tee
 Ganesha|गणेशा|Guh-nay-shah
 Hanuman|हनुमान|Huh-noo-mahn
 Durga|दुर्गा|Door-gah
 Indra|इंद्रा|In-druh
 Agni|अग्नि|Ugg-nee
 Arjuna|अर्जुना|Ar-joo-nuh
-karma||kur-mah
-dharma||dhur-mah
+karma|कर्मा|kur-mah
+dharma|धर्मा|dhur-mah
 moksha|मोक्षा|mohk-shah
 nirvana|निर्वाणा|neer-vah-nah
 samsara|संसारा|sun-sah-rah
 Atman|आत्मन|Aht-mun
 Veda|वेदा|Vay-dah
 Vedas|वेदाज़|Vay-duz
-Rigveda|ऋग्वेदा|Rig-vay-dah
-Rig Veda|ऋग्वेदा|Rig-vay-dah
+Rigveda|रिग्वेदा|Rig-vay-dah
+Rig Veda|रिग्वेदा|Rig-vay-dah
 Upanishads|उपनिषद्स|Oo-puh-nee-shuds
 Bhagavad Gita|भगवद गीता|Bhuh-guh-vud Gee-tah
 Mahabharata|महाभारता|Muh-hah-bhah-ruh-tah
@@ -57,14 +65,15 @@ Gandhi|गांधी|Gahn-dhee
 namaste|नमस्ते|nuh-muss-tay
 Diwali|दिवाली|Dih-vah-lee
 mantra|मंत्रा|mun-truh
-chakra||chuck-ruh
+chakra|चक्रा|chuck-ruh
 Anshumaan|अंशुमान|Un-shoo-mahn
 Anshuman|अंशुमान|Un-shoo-mahn
-Siva||Shi-vah
+Siva|शिवा|Shivah
+Shiv|शिव|
 Visnu|विष्णु|Vish-noo
-Krsna||Krish-nah
+Krsna|कृष्णा|Krish-nah
 Trimurti|त्रिमूर्ति|Trih-moor-tee
-Rigvedic|ऋग्वैदिक|Rig-vay-dick
+Rigvedic|रिग्वैदिक|Rig-vay-dick
 Vedic|वैदिक|Vay-dick
 Yajurveda|यजुर्वेदा|Yuh-joor-vay-dah
 Samaveda|सामवेदा|Sah-muh-vay-dah
@@ -95,7 +104,7 @@ ashram|आश्रम|ahsh-rum
 prana|प्राणा|prah-nah
 bhakti|भक्ति|bhuck-tee
 sutra|सूत्रा|soo-truh
-Sanskrit|संस्कृत|Sun-skrit
+Sanskrit|सन्स्कृत|Sun-skrit
 Holi|होली|Hoh-lee
 Navaratri|नवरात्रि|Nuh-vuh-rah-tree
 Ashoka|अशोका|Uh-shoh-kah
@@ -106,56 +115,56 @@ Tagore|टैगोर|Tuh-gore
 Nehru|नेहरू|Nay-roo
 Shah Rukh|शाहरुख|Shah-rookh
 Taj Mahal|ताज महल|Tahj Muh-hull
-Mumbai|मुंबई|Moom-buy
+Mumbai|मुम्बई|Moom-buy
 Delhi|दिल्ली|Dill-ee
 Kolkata|कोलकाता|Kole-kah-tah
 paneer|पनीर|puh-neer
 biryani|बिरयानी|beer-yah-nee
-Nietzsche||Nee-chuh
-Kierkegaard||Keer-kuh-gore
-Schrodinger||Shrur-ding-er
-Poincare||Pwan-kah-ray
-Galois||Gal-wah
-Cauchy||Koh-shee
-Fourier||Foo-ree-ay
-Debussy||Deb-yoo-see
-Monet||Moh-nay
-Hokusai||Hoh-koo-sigh
-Kyoto||Kyoh-toh
+Nietzsche|de:Nietzsche|Neechuh
+Kierkegaard|da:Kierkegaard|Keer-kuh-gore
+Schrodinger|de:Schrödinger|Shrur-ding-er
+Poincare|fr:Poincaré|Pwan-kah-ray
+Galois|fr:Galois|Gal-wah
+Cauchy|fr:Cauchy|Kohshee
+Fourier|fr:Fourier|Foo-ree-ay
+Debussy|fr:Debussy|Deb-yoo-see
+Monet|fr:Monet|Moh-nay
+Hokusai|ja:北斎|Hoh-koo-sigh
+Kyoto|ja:京都|Kyoh-toh
 Beijing||Bay-jing
 Dostoevsky|Достоевский|Dus-tah-yev-skee
 Tolstoy|Толстой|Tull-stoy
 Tchaikovsky|Чайковский|Chy-koff-skee
-Goethe||Gur-tuh
-Descartes||Day-cart
-Sartre||Sar-truh
-Camus||Kah-moo
-Rousseau||Roo-soh
-Foucault||Foo-koh
-Van Gogh||Vun Khokh
-Chopin||Shoh-pan
-Dvorak||Dvor-zhahk
-Beethoven||Bayt-hoh-fun
-Mozart||Moht-sart
-Wagner||Vahg-ner
-Einstein||Ine-shtine
-Euler||Oy-ler
-Dijkstra||Dyke-strah
-Siobhan||Shiv-awn
+Goethe|de:Goethe|Gur-tuh
+Descartes|fr:Descartes|
+Sartre|fr:Sartre|
+Camus|fr:Camus|
+Rousseau|fr:Rousseau|Roo-soh
+Foucault|fr:Foucault|Foo-koh
+Van Gogh|nl:Van Gogh|Vun Khokh
+Dvorak|cs:Dvořák|Dvor-zhahk
+Chopin|fr:Chopin|
+Beethoven|de:Beethoven|
+Mozart|de:Mozart|Moht-sart
+Wagner|de:Wagner|Vahgner
+Einstein|de:Einstein|Ine-shtine
+Euler|de:Euler|Oy-ler
+Dijkstra|nl:Dijkstra|Dyke-strah
+Siobhan||Shivawn
 Niamh||Neev
-Saoirse||Seer-shuh
+Saoirse||Seershuh
 Xi Jinping||Shee Jin-ping
-Nguyen||Ngwen
-Quixote||Kee-hoh-tay
-croissant||kwah-son
-karaoke||kah-rah-oh-kay
-Versailles||Vair-sigh
-Laozi||Lao-dzuh
-Lao Tzu||Lao-dzuh
-Iran||Ee-rahn
-Iraq||Ee-rahk
-Louvre||Loov-ruh
-""".trim().lines().associate { line -> line.split('|').let { (word, script, sound) -> word.lowercase() to (script to sound) } }
+Nguyen|vi:Nguyễn|Ngwen
+Quixote|es:Quijote|Kee-hoh-tay
+croissant|fr:croissant|kwah-son
+karaoke|カラオケ|kah-rah-oh-kay
+Versailles|fr:Versailles|Vair-sigh
+Louvre|fr:Louvre|
+Laozi||Laodzuh
+Lao Tzu||Laodzuh
+Iran||Eerahn
+Iraq||Eerahk
+""".trim().lines().associate { line -> line.split('|').let { (word, native, sound) -> word.lowercase() to (native to sound.ifEmpty { word }) } }
 
 private val WORDS = wordsOf(SAID.keys)
 
@@ -166,29 +175,86 @@ private fun plain(text: String) = if (text.all { it.code < 0x80 }) text else Str
     else Normalizer.normalize(letter.toString(), Normalizer.Form.NFD)[0]
 })
 
-/** The script and the sound of a name that Jarvis knows, or null. The script may be empty. */
-internal fun known(word: String): Pair<String, String>? = SAID[plain(word).lowercase()]
+/** How a name that Jarvis knows is written where it comes from, and its sound, or null. The first may be empty. */
+internal fun known(word: String): Pair<String, String>? = SAID[plain(word).lowercase()]?.let { (native, sound) -> native.substringAfter(':') to sound }
 
 private fun wordsOf(names: Collection<String>) =
     Regex("(?<![\\p{L}\\p{M}\\d])(?:${names.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }})(?![\\p{L}\\p{M}\\d])", RegexOption.IGNORE_CASE)
 
+/** The runs of words in [text] that are in the alphabet of another language that the voices speak. */
+private fun scripts(text: String): List<IntRange> {
+    fun foreign(letter: Char) = languageOf(letter.toString()) != null
+    val runs = ArrayList<IntRange>()
+    var at = 0
+    while (at < text.length) {
+        if (!foreign(text[at])) { at++; continue }
+        val from = at
+        var end = at
+        // Marks and signs belong to the letter before them, and a single space may stand between two words.
+        while (at < text.length && (foreign(text[at]) || text[at].code > 0x36F && !text[at].isWhitespace() && text[at] !in OTHER_MARKS || (text[at] == ' ' || text[at] == '-') && at + 1 < text.length && foreign(text[at + 1]))) {
+            if (text[at] != ' ' && text[at] != '-') end = at
+            at++
+        }
+        runs += from..end
+    }
+    return runs
+}
+
+/** They follow a word without belonging to it. */
+private const val OTHER_MARKS = "‘’“”–—…•।॥。、，！？؟،€→"
+
+/** An English voice says something in place of words that it can't read, and it is never heard. */
+private const val STAND_IN = "Amara"
+
+private val NATIVES = SAID.entries.filter { it.value.first.isNotEmpty() }.associate { (word, ways) -> ways.first to word.replaceFirstChar(Char::uppercase) }
+
+private fun regional(letters: IntRange, native: String): Regional? =
+    if (native.getOrNull(2) == ':') Regional(letters, native.substring(3), native.substring(0, 2))
+    else languageOf(native)?.let { Regional(letters, native, it.code) }
+
 /**
- * [text] for a voice that reads letters. [scripts] says whether it can also read the alphabets of other languages. What
- * the owner taught Jarvis to say, in [own], goes before everything else.
+ * [text] for the downloaded voices, which speak many languages, but only one at a time without an accent. So the names in
+ * it, and words in other alphabets, are left for them to say on their own. What the owner taught Jarvis to say, in
+ * [own], goes before everything else.
  */
-fun pronounced(text: String, scripts: Boolean, own: Map<String, String> = emptyMap()): Pronounced {
+fun mixed(text: String, own: Map<String, String> = emptyMap()): Mixed {
+    val out = StringBuilder()
+    val parts = ArrayList<Regional>()
+    var from = 0
+    fun put(at: Int, to: Int, read: String, native: String?) {
+        if (at < from) return
+        out.append(text, from, at)
+        native?.let { regional(out.length until out.length + read.length, it) }?.let { parts += it }
+        out.append(read)
+        from = to
+    }
+    val words = if (own.isEmpty()) WORDS else wordsOf(SAID.keys + own.keys)
+    val names = words.findAll(plain(text)).map { found ->
+        val word = found.value.lowercase()
+        val (native, sound) = SAID[word] ?: ("" to found.value)
+        val taught = own[word]?.takeIf { !it.equals(word, ignoreCase = true) }
+        val foreign = taught?.any { it.code >= 0x370 } == true
+        val shown = text.substring(found.range)
+        Triple(found.range, if (taught != null && !foreign) taught else if (native.isEmpty() && !foreign) sound else shown, if (foreign) taught else native.takeIf { it.isNotEmpty() && taught == null })
+    }
+    val scripts = scripts(text).map { range -> text.substring(range).let { Triple(range, NATIVES[it] ?: STAND_IN, it) } }
+    for ((range, read, native) in (names.toList() + scripts).sortedBy { it.first.first }) put(range.first, range.last + 1, read, native)
+    return Mixed(if (from == 0) text else out.append(text, from, text.length).toString(), parts)
+}
+
+/** [text] for a voice that only reads English. What the owner taught Jarvis to say, in [own], goes before everything else. */
+fun pronounced(text: String, own: Map<String, String> = emptyMap()): Pronounced {
     val out = StringBuilder()
     val changes = ArrayList<Pronounced.Change>()
     var from = 0
     val words = if (own.isEmpty()) WORDS else wordsOf(SAID.keys + own.keys)
     for (found in words.findAll(plain(text))) {
         val word = found.value.lowercase()
-        val (script, sound) = SAID[word] ?: ("" to found.value)
-        val taught = own[word]?.takeIf { scripts || it.all { letter -> letter.code < 0x370 } }
+        val sound = own[word]?.takeIf { it.all { letter -> letter.code < 0x370 } } ?: SAID[word]?.second ?: found.value
         val to = found.range.last + 1
         out.append(text, from, found.range.first)
         val at = out.length
-        out.append(taught ?: if (scripts && script.isNotEmpty()) script else sound)
+        out.append(sound)
         changes += Pronounced.Change(at, out.length, found.range.first, to)
         from = to
     }

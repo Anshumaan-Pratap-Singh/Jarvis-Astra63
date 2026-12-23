@@ -7,14 +7,18 @@ import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
+import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.VOICE_CORES
 import dev.jarvis.astra63.core.language.Tongue
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
 import dev.jarvis.astra63.core.speaking.inHall
+import dev.jarvis.astra63.core.speaking.mixed
 import dev.jarvis.astra63.core.speaking.pitched
-import dev.jarvis.astra63.core.speaking.pronounced
+import dev.jarvis.astra63.core.speaking.rested
+import dev.jarvis.astra63.core.speaking.spliced
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -42,21 +46,27 @@ internal class OwnTalker private constructor(
     @Volatile var steps = steps
         private set
 
-    /** How many seconds of speech it makes in one second. */
+    /** How many seconds of speech it makes in one second, without the silence around each piece. */
     var pace = 0f
         private set
 
-    // The model's own threads take over the priority of the one that loads it. A late sentence is heard at once, so the
-    // voice goes before the drawing of the character.
+    // The model's own threads take over the priority and the cores of the one that loads it. A late sentence is heard at
+    // once, so the voice goes before everything else.
     private val thread = Executors.newSingleThreadExecutor {
         Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
+            Processor.takeForVoice()
             it.run()
         }, "voice")
     }
     private val worker = CoroutineScope(SupervisorJob() + thread.asCoroutineDispatcher())
     private var model: OfflineTts? = null
     private val tongue = Tongue()
+
+    /** Words from other languages that were said before, so that a name that comes again costs nothing. */
+    private val words = object : LinkedHashMap<String, ShortArray>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, ShortArray>) = size > MOST_WORDS
+    }
 
     /** Smoothness only changes between replies, because it can be heard. */
     override fun begin() {
@@ -79,7 +89,7 @@ internal class OwnTalker private constructor(
         return true
     }
 
-    override fun make(text: String): Flow<Utterance> = flow { emit(onThread { timed(text) }) }
+    override fun make(text: String): Flow<Utterance> = flow { emit(onThread { say(text) }) }
 
     /** Waits for [work], but not for the end of it when this is cancelled. */
     private suspend fun <T> onThread(work: () -> T): T {
@@ -103,26 +113,52 @@ internal class OwnTalker private constructor(
     private fun say(text: String): Utterance.Sound {
         val manner = manner
         val language = tongue.of(text)
-        // Lowering the pitch stretches the sound, so it is made that much faster first.
-        val how = GenerationConfig(speed = speed * manner.pace / manner.pitch, sid = checkNotNull(manner.speaker.id), numSteps = steps, extra = mapOf("lang" to (language?.code ?: "en"), "seed" to SEED))
-        val sound = checkNotNull(model).generateWithConfig(if (language == null) pronounced(text, scripts = true, own = own()).text else text, how)
-        val samples = ShortArray(sound.samples.size) { (sound.samples[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }
-        val low = pitched(samples, manner.pitch)
-        return Utterance.Sound(if (manner.hall) inHall(low, sound.sampleRate) else low, sound.sampleRate)
+        val low = pitched(if (language == null) english(text) else read(text, language.code), manner.pitch)
+        val rate = checkNotNull(model).sampleRate()
+        return Utterance.Sound(if (manner.hall) inHall(low, rate) else low, rate)
     }
 
-    /** Says it and learns from that how fast this phone is while everything else goes on. */
-    private fun timed(text: String): Utterance.Sound {
+    /**
+     * English only ever sounds English, and a word from another language only as it does there. The voice can't do both in
+     * one go, so it says them one by one.
+     */
+    private fun english(text: String): ShortArray {
+        val mixed = mixed(text, own())
+        val sentence = read(mixed.text, ENGLISH, measured = true)
+        val others = mixed.parts.map { part -> part.letters to words.getOrPut("${part.code} ${part.native} $manner $speed") { word(part.native, part.code) } }
+        return spliced(sentence, checkNotNull(model).sampleRate(), mixed.text, others) ?: sentence
+    }
+
+    /** A word alone is said too fast to be made out, and a short one even more so. */
+    private fun word(native: String, code: String): ShortArray {
+        val word = read(native, code, WORD_PACE)
+        return if (word.size < checkNotNull(model).sampleRate() * SHORT_WORD) read(native, code, SHORT_WORD_PACE) else word
+    }
+
+    /** Reads [text] in one language. When it is [measured], it shows how fast this phone is while everything else goes on. */
+    private fun read(text: String, code: String, pace: Float = 1f, measured: Boolean = false): ShortArray {
+        val manner = manner
+        // Lowering the pitch stretches the sound, so it is made that much faster first.
+        val how = GenerationConfig(speed = speed * pace * manner.pace / manner.pitch, sid = checkNotNull(manner.speaker.id), numSteps = steps, extra = mapOf("lang" to code, "seed" to SEED))
         val started = System.nanoTime()
-        val sound = say(text)
-        val seconds = sound.samples.size / sound.samplesPerSecond.toFloat()
-        // A word or two always takes long for its length.
-        if (seconds > 1.5f) {
-            val now = seconds / ((System.nanoTime() - started) / 1e9f)
-            pace = if (pace == 0f) now else pace + (now - pace) * 0.4f
-            if (steps == BEST_STEPS && pace < LATE) use(QUICK_STEPS)
+        Processor.voiceWorks = true
+        val sound = try {
+            checkNotNull(model).generateWithConfig(text, how)
+        } finally {
+            Processor.voiceWorks = false
         }
-        return sound
+        val samples = rested(ShortArray(sound.samples.size) { (sound.samples[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }, sound.sampleRate, LONGEST_REST_MS)
+        if (measured) learn(samples.size / sound.sampleRate.toFloat() / manner.pitch, (System.nanoTime() - started) / 1e9f)
+        return samples
+    }
+
+    /** It took [work] seconds to make so many [seconds] of speech. */
+    private fun learn(seconds: Float, work: Float) {
+        // A word or two always takes long for its length.
+        if (seconds < 1.5f) return
+        val now = seconds / work
+        pace = if (pace == 0f) now else pace + (now - pace) * 0.4f
+        if (steps == BEST_STEPS && pace < LATE) use(QUICK_STEPS)
     }
 
     private fun load() {
@@ -134,13 +170,13 @@ internal class OwnTalker private constructor(
                         vectorEstimator = files.vectorEstimator.path, vocoder = files.vocoder.path, ttsJson = files.settings.path,
                         unicodeIndexer = files.characters.path, voiceStyle = files.voices.path,
                     ),
-                    numThreads = THREADS,
+                    numThreads = VOICE_CORES,
                 ),
             ),
         )
         // The first sentence is always slow.
         say("Hello.")
-        timed("This is about as long as most of the pieces are that a reply is cut into.")
+        say("This is about as long as most of the pieces are that a reply is cut into.")
         begin()
     }
 
@@ -166,8 +202,16 @@ internal class OwnTalker private constructor(
         /** Slower than this, more would be silence than speech. */
         private const val SLOWEST = 0.7f
 
-        /** Leaves a fast core each for the screen and the language model. */
-        private const val THREADS = 3
+        private const val ENGLISH = "en"
+
+        /** How much slower a word is said that stands alone, also one shorter than so many seconds, and how many are kept. */
+        private const val WORD_PACE = 0.8f
+        private const val SHORT_WORD = 0.45f
+        private const val SHORT_WORD_PACE = 0.7f
+        private const val MOST_WORDS = 150
+
+        /** The longest rest at a comma. The voices sometimes wait twice as long. */
+        private const val LONGEST_REST_MS = 240
         private const val START_LIMIT_MS = 60_000L
         private const val STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
 

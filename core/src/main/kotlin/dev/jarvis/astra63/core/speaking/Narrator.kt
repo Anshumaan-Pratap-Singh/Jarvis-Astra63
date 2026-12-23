@@ -55,9 +55,10 @@ class SpeechReport(val pieces: Int, val pace: Float, val gaps: Int, val voiceGap
 /**
  * Reads a reply aloud while it is still being written.
  *
- * It starts with the first few words. While that sound plays, more text arrives, so later pieces are whole
- * sentences. A piece is cut short only when the sound is about to run out. The silence that an engine adds around
- * each piece is removed, so that the pieces join up.
+ * While the first piece plays, the next one arrives and is made. An engine that takes long for that would leave a
+ * pause between the two, so the first sound waits until the second can follow it. Pieces are whole sentences, and one is
+ * cut short only when the sound is about to run out. The silence that an engine adds around each piece is removed, so
+ * that the pieces join up.
  */
 class Narrator(
     private val engine: SpeechEngine,
@@ -85,7 +86,10 @@ class Narrator(
         private var ended = false
         private val news = Channel<Unit>(Channel.CONFLATED)
 
+        /** Null while the first sound waits in [held]. */
         private var output: Loudspeaker? = null
+        private val held = ArrayList<ShortArray>()
+        private var holdsSince = 0L
         private var rate = 1
         private var queued = 0L
         private val loudness = ArrayList<Float>()
@@ -95,6 +99,7 @@ class Narrator(
 
         private var pieces = 0
         private var workMs = 0L
+        private var letters = 0
         private var soundMs = 0L
         private var gaps = 0
         private var voiceGapMs = 0L
@@ -102,6 +107,8 @@ class Narrator(
         private var silent = false
         private var making = false
         private var allMade = false
+        private var firstText = 0L
+        private var arrived = 0
 
         /** Ask for the next piece when this much sound is left. It allows for how long the engine takes to begin. */
         private var marginMs = 2 * leastMarginMs
@@ -110,6 +117,8 @@ class Narrator(
             coroutineScope {
                 launch {
                     text.collect {
+                        if (firstText == 0L) firstText = System.nanoTime()
+                        arrived += it.length
                         cutter.add(it)
                         news.trySend(Unit)
                     }
@@ -122,8 +131,9 @@ class Narrator(
                         delay(FOLLOW_MS)
                     }
                 }
-                while (true) say(next() ?: break)
+                while (true) say((if (held.isEmpty()) next() else second()) ?: break)
                 if (queued == 0L) throw PartFailure("There was nothing to say aloud.")
+                start()
                 allMade = true
                 finishPlaying()
                 follower.cancel()
@@ -142,12 +152,45 @@ class Narrator(
                 if (left >= marginMs) waited = 0 else if (waited == 0L) waited = System.nanoTime()
                 // Silence between two sentences sounds natural, and in the middle of one it doesn't. So wait a little for
                 // the end of the sentence, and longer once something has been said.
-                val patience = (if (pieces == 0) FIRST_WAIT else LATER_WAIT) * leastMarginMs / 10 - (if (waited == 0L) 0 else (System.nanoTime() - waited) / 1_000_000)
+                val patience = (if (pieces == 0) FIRST_WAIT else LATER_WAIT) * leastMarginMs / 10 - (if (waited == 0L) 0 else since(waited))
                 cutter.next(hurry = waited != 0L && patience <= 0)?.let { return it }
                 if (ended) return cutter.finish()
                 if (left < marginMs) { if (patience > 0) withTimeoutOrNull(patience + 1) { news.receive() } else news.receive() } else withTimeoutOrNull(left - marginMs + 1) { news.receive() }
             }
         }
+
+        /** The next piece while the first sound still waits, which begins as soon as nothing will hold up what follows it. */
+        private suspend fun second(): Piece? {
+            if (holdsSince == 0L) holdsSince = System.nanoTime()
+            while (true) {
+                val left = leftMs()
+                val held = since(holdsSince)
+                val piece = cutter.next(hurry = false) ?: if (ended) cutter.finish() else null
+                if (piece != null || ended) {
+                    if (piece == null || workFor(piece.text.length) <= left || held >= LONGEST_HOLD_MS) start()
+                    return piece
+                }
+                // How long it takes until an ordinary sentence has arrived and is made.
+                val missing = (SENTENCE - cutter.waiting).coerceAtLeast(0)
+                val wait = missing * since(firstText) / arrived.coerceAtLeast(1) + workFor(SENTENCE) - left
+                if (wait <= 0 || held >= LONGEST_HOLD_MS) {
+                    start()
+                    return next()
+                }
+                withTimeoutOrNull(min(wait, LONGEST_HOLD_MS - held)) { news.receive() }
+            }
+        }
+
+        private fun start() {
+            if (held.isEmpty()) return
+            output = speaker(rate).also { speaker -> held.forEach(speaker::play) }
+            held.clear()
+        }
+
+        /** About how long it takes to make so many [letters]. A few take nearly as long as many. */
+        private fun workFor(letters: Int) = workMs * (letters + EXTRA_LETTERS) / this.letters.coerceAtLeast(1) * 5 / 4
+
+        private fun since(then: Long) = (System.nanoTime() - then) / 1_000_000
 
         private suspend fun say(piece: Piece) = coroutineScope {
             // A comma tells the voice that the sentence goes on, so it doesn't drop its pitch.
@@ -159,6 +202,7 @@ class Narrator(
             var samples = 0
             var timed = false
             val whole = ArrayList<ShortArray>()
+            var parts = 0
             mouth?.begin(start, piece.raw)
             making = true
             val made = engine.make(text).catch { throw it as? PartFailure ?: PartFailure(VOICE_STOPPED) }.produceIn(this)
@@ -168,11 +212,13 @@ class Narrator(
                     part.exceptionOrNull()?.let { throw it }
                     when (val utterance = part.getOrNull() ?: break) {
                         is Utterance.Sound -> {
-                            if (samples == 0) marginMs = ((System.nanoTime() - asked) / 1_000_000 * 2 + 300).coerceIn(leastMarginMs, 2_500)
+                            if (samples == 0) marginMs = (since(asked) * 2 + 300).coerceIn(leastMarginMs, 2_500)
                             samples += utterance.samples.size
                             val ready = trim.add(utterance.samples)
                             whole += ready
                             queue(ready, utterance.samplesPerSecond)
+                            // An engine that hands over a piece bit by bit is much faster than speech.
+                            if (++parts > 1) start()
                         }
                         is Utterance.Word -> {
                             timed = true
@@ -185,8 +231,10 @@ class Narrator(
                 making = false
             }
             pieces++
-            workMs += (System.nanoTime() - asked) / 1_000_000
-            soundMs += samples * 1000L / rate
+            workMs += since(asked)
+            letters += text.length + EXTRA_LETTERS
+            // Without the silence around it, which nobody waits for.
+            soundMs += (queued - start) * 1000L / rate
             if (samples == 0) throw PartFailure(VOICE_STOPPED)
             val long = (queued - start).toInt()
             queue(ShortArray(rate * piece.pauseMs / 1000), rate)
@@ -199,10 +247,9 @@ class Narrator(
 
         private suspend fun queue(samples: ShortArray, samplesPerSecond: Int) {
             if (samples.isEmpty()) return
-            if (output != null && samplesPerSecond != rate) throw PartFailure(VOICE_STOPPED)
+            if (queued > 0 && samplesPerSecond != rate) throw PartFailure(VOICE_STOPPED)
             rate = samplesPerSecond
-            val speaker = output ?: speaker(rate).also { output = it }
-            speaker.play(samples)
+            output?.play(samples) ?: held.add(samples)
             val step = (rate * LEVEL_STEP_MS / 1000).coerceAtLeast(1)
             for (from in samples.indices step step) {
                 val to = min(from + step, samples.size)
@@ -216,7 +263,7 @@ class Narrator(
             queued += samples.size
         }
 
-        private fun leftMs() = output?.let { (queued - it.heard()) * 1000 / rate } ?: 0L
+        private fun leftMs() = (queued - (output?.heard() ?: 0)) * 1000 / rate
 
         private fun follow() {
             val output = output ?: return
@@ -268,6 +315,13 @@ class Narrator(
         /** How long to wait for the end of a sentence, in tenths of the least margin. */
         const val FIRST_WAIT = 12
         const val LATER_WAIT = 30
+
+        /** The first sound never waits longer than this for the second. */
+        const val LONGEST_HOLD_MS = 3_000L
+
+        /** How many letters an ordinary sentence has, and how many more would take as long as it takes to begin a piece. */
+        const val SENTENCE = 90
+        const val EXTRA_LETTERS = 60
 
         /** Ordinary speech averages about a quarter of full scale at most, so this fills the 0 to 1 range. */
         const val LOUDNESS = 4
@@ -341,12 +395,5 @@ private class Trimmer {
         val ready = quiet + samples.copyOfRange(from, to)
         quiet = samples.copyOfRange(to, samples.size)
         return ready
-    }
-
-    private companion object {
-        const val SILENCE = 160
-
-        /** Keeps soft consonants at the edges, about 10 milliseconds. */
-        const val EDGE = 240
     }
 }

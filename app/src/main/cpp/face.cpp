@@ -17,15 +17,30 @@
 #include "shaders.h"
 #ifdef __ANDROID__
 #include <android/native_window_jni.h>
-#include <sys/resource.h>
 #endif
+#include <sched.h>
+#include <sys/resource.h>
+#include <unistd.h>
 
 namespace {
+
+/** The thread that calls this stays on the processor cores in [cores], one bit for each. The phone may refuse. */
+bool stay(uint64_t cores) {
+  cpu_set_t set; CPU_ZERO(&set); for (int i = 0; i < 64; i++) if (cores >> i & 1) CPU_SET(i, &set); return sched_setaffinity(0, sizeof set, &set) == 0;
+}
 
 /** A few threads that share out one job at a time. */
 class Team {
  public:
-  explicit Team(int extra) { for (int i = 0; i < extra; i++) hands.emplace_back([this] { serve(); }); }
+  /** Where the other threads belong from their next job on, or 0 before anybody has said it. */
+  std::atomic<uint64_t> cores{0};
+  /** The numbers that the phone knows them by. */
+  std::vector<int> names() { std::lock_guard<std::mutex> hold(lock); return numbers; }
+
+  explicit Team(int extra) {
+    for (int i = 0; i < extra; i++) hands.emplace_back([this] { serve(); });
+    std::unique_lock<std::mutex> hold(lock); rest.wait(hold, [&] { return (int)numbers.size() == extra; });
+  }
   ~Team() {
     { std::lock_guard<std::mutex> hold(lock); done = true; round++; }
     wake.notify_all(); for (auto& hand : hands) hand.join();
@@ -42,15 +57,16 @@ class Team {
 #ifdef __ANDROID__
     setpriority(PRIO_PROCESS, 0, -4);
 #endif
-    unsigned seen_ = 0; std::unique_lock<std::mutex> hold(lock);
+    unsigned seen_ = 0; uint64_t mine = 0; std::unique_lock<std::mutex> hold(lock); numbers.push_back(gettid()); rest.notify_one();
     while (true) {
       wake.wait(hold, [&] { return round != seen_; }); seen_ = round; if (done) return;
-      hold.unlock(); for (int i; (i = next++) < many;) job(i); hold.lock();
+      hold.unlock(); if (uint64_t now = cores; now != mine) stay(mine = now);
+      for (int i; (i = next++) < many;) job(i); hold.lock();
       if (--busy == 0) rest.notify_one();
     }
   }
   std::vector<std::thread> hands; std::mutex lock; std::condition_variable wake, rest; std::function<void(int)> job;
-  std::atomic<int> next{0}; int many = 0, busy = 0; unsigned round = 0; bool done = false;
+  std::vector<int> numbers; std::atomic<int> next{0}; int many = 0, busy = 0; unsigned round = 0; bool done = false;
 };
 
 enum Kind { Sky, Shadow, Lens, Fibres, Rods, Points };
@@ -133,8 +149,10 @@ class Face {
     team.share((rows + 63) / 64, false, [&](int part) { for (int y = part * 64; y < rows && y < part * 64 + 64; y++) memcpy(to + (size_t)y * stride, &colours[(size_t)y * line], columns * 4); });
   }
 
+  Team team;
+
  private:
-  Team team; int line = 0; bool clean = false; std::vector<uint32_t> colours, sky; std::vector<float> far; float skyNow[18] = {};
+  int line = 0; bool clean = false; std::vector<uint32_t> colours, sky; std::vector<float> far; float skyNow[18] = {};
   std::vector<Spot> spots; std::vector<int> counts; std::vector<Piece> pieces; std::vector<std::vector<int>> bins;
 
   int bands() const { return (high_ + BAND - 1) / BAND; }
@@ -161,7 +179,7 @@ class Face {
     if (same) return;
     layout.versions.clear(); layout.rows.clear(); layout.at.clear(); std::vector<int> order;
     // Dots of the same sort that face the same way are read together, because most of the work then falls away for all eight.
-    // Only within blocks, because a phone with less time draws just the first part of them all.
+    // Only within blocks, so that those that come later still lie over the ones before them.
     int kindAt = !strcmp(made->name, "brahma-dots") ? 3 : -1, wayAt = kindAt > 0 ? 7 : !strcmp(made->name, "plato-stone") ? 3 : -1;
     for (const Source& source : layout.sources) {
       const Bytes& bytes = buffers[source.buffer]; layout.versions.push_back(bytes.version); int many = (int)(bytes.data.size() / source.stride);
@@ -250,23 +268,27 @@ class Face {
 
   /** Where the look through a point of the screen meets the plane that he stands in, which gives a shadow its shape. */
   void shadow(const Uniforms& U) {
-    depths(); const float* m = U.view; const float ex = 1.f / U.lens[0], ey = 1.f / U.lens[5];
+    const float* m = U.view; const float ex = 1.f / U.lens[0], ey = 1.f / U.lens[5];
     float a[9] = {m[0], m[1], m[2], m[4], m[5], m[6], m[12], m[13], m[14]}, b[9]; // Columns: across, up, middle.
     float c0 = a[4] * a[8] - a[7] * a[5], c1 = a[7] * a[2] - a[1] * a[8], c2 = a[1] * a[5] - a[4] * a[2], det = a[0] * c0 + a[3] * c1 + a[6] * c2; if (std::fabs(det) < 1e-12f) return;
     b[0] = c0 / det; b[1] = c1 / det; b[2] = c2 / det; b[3] = (a[6] * a[5] - a[3] * a[8]) / det; b[4] = (a[0] * a[8] - a[6] * a[2]) / det; b[5] = (a[3] * a[2] - a[0] * a[5]) / det;
     b[6] = (a[3] * a[7] - a[6] * a[4]) / det; b[7] = (a[6] * a[1] - a[0] * a[7]) / det; b[8] = (a[0] * a[4] - a[3] * a[1]) / det;
     float reach = 3.f, size = std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]) * reach * 1.05f / -m[14], mx = m[12] / -m[14], my = m[13] / -m[14];
     int x0 = std::max(0, (int)(((mx - size) * U.lens[0] * .5f + .5f) * wide)), x1 = std::min(wide, (int)(((mx + size) * U.lens[0] * .5f + .5f) * wide) + 1), y0 = std::max(0, (int)((.5f - (my + size) * U.lens[5] * .5f) * high_)), y1 = std::min(high_, (int)((.5f - (my - size) * U.lens[5] * .5f) * high_) + 1);
-    F open = u1(open);
+    F open = u1(open); const int APART = 16, many = (x1 - x0 + APART - 1) / APART + 1; if (x1 <= x0) return;
+    const Bits colour = packed(rgb(.12f, .07f, .10f));
+    // It is so soft that it is only worked out for every sixteenth point of a row. Nothing has been drawn before it that could hide it.
     team.share(bands(), false, [&](int band) {
+      std::vector<float> covers(many + LANES);
       for (int y = std::max(y0, band * BAND); y < std::min(y1, (band + 1) * BAND); y++) {
-        uint32_t* row = &colours[(size_t)y * line]; float* deep = &far[(size_t)y * line]; float up = 1.f - (y + .5f) / high_ * 2.f, ry = up * ey;
+        uint32_t* row = &colours[(size_t)y * line]; float up = 1.f - (y + .5f) / high_ * 2.f, ry = up * ey;
+        for (int i = 0; i < many; i += LANES) {
+          F rx = (((COUNT + (float)i) * (float)APART + (x0 + .5f)) / (float)wide * 2.f - 1.f) * ex, k = b[2] * rx + b[5] * ry - b[8], px = (b[0] * rx + b[3] * ry - b[6]) / k, py = (b[1] * rx + b[4] * ry - b[7]) / k, z = m[2] * px + m[6] * py + m[14], r = length(vec2{px, py});
+          store(&covers[i], pick(z < (F)0.f, .46f * (1.f - smoothstep(.55f, open + 1.5f, r)) * smoothstep(0.f, open * .8f, r + .15f) * 256.f, (F)0.f));
+        }
         for (int x = x0; x < x1; x += LANES) {
-          F rx = ((COUNT + (x + .5f)) / (float)wide * 2.f - 1.f) * ex; F k = b[2] * rx + b[5] * ry - b[8], px = (b[0] * rx + b[3] * ry - b[6]) / k, py = (b[1] * rx + b[4] * ry - b[7]) / k, z = m[2] * px + m[6] * py + m[14];
-          F r = length(vec2{px, py}), cover; vec3 c; I in = z < (F)0.f & __builtin_convertvector(COUNT, I) < x1 - x;
-          cover = .46f * (1.f - smoothstep(.55f, open + 1.5f, r)) * smoothstep(0.f, open * .8f, r + .15f) * step(r, 4.f); c = rgb(.12f, .07f, .10f);
-          if (tests) in &= load(deep + x) >= (z * U.lens[10] + U.lens[14]) / -z;
-          Bits cover_ = __builtin_convertvector(clamp(cover, 0.f, 1.f) * 256.f + .5f, Bits) & (Bits)in, under; memcpy(&under, row + x, 32); under = blend(under, packed(c), cover_); memcpy(row + x, &under, 32);
+          const int i = (x - x0) / APART; const float from = covers[i], each = (covers[i + 1] - from) / APART; if (from <= 0.f && covers[i + 1] <= 0.f) continue;
+          Bits cover = __builtin_convertvector(from + each * (COUNT + (float)(x - x0 - i * APART)) + .5f, Bits) & (Bits)(__builtin_convertvector(COUNT, I) < x1 - x), under; memcpy(&under, row + x, 32); under = blend(under, colour, cover); memcpy(row + x, &under, 32);
         }
       }
     });
@@ -410,6 +432,10 @@ CALL(void, state)(JNIEnv*, jclass, jlong self, jboolean tests, jboolean writes) 
 CALL(void, begin)(JNIEnv*, jclass, jlong self, jint wide, jint high) { SELF->begin(wide, high); }
 CALL(void, draw)(JNIEnv*, jclass, jlong self, jint shape, jint layout, jint first, jint count) { SELF->draw(layout, first, count, shape); }
 CALL(void, corners)(JNIEnv*, jclass, jlong self, jint layout, jint count, jint copies) { SELF->corners(layout, count, copies); }
+/** Keeps the thread that calls it, and the threads that it starts from now on, on some cores. */
+CALL(jboolean, stay)(JNIEnv*, jclass, jlong cores) { return stay((uint64_t)cores); }
+CALL(void, keep)(JNIEnv*, jclass, jlong self, jlong cores) { SELF->team.cores = (uint64_t)cores; }
+CALL(jintArray, threads)(JNIEnv* env, jclass, jlong self) { std::vector<int> all = SELF->team.names(); all.push_back(gettid()); jintArray made = env->NewIntArray((jsize)all.size()); if (made) env->SetIntArrayRegion(made, 0, (jsize)all.size(), all.data()); return made; }
 CALL(void, pixels)(JNIEnv* env, jclass, jlong self, jobject to) { SELF->copy((uint32_t*)env->GetDirectBufferAddress(to), SELF->wide, SELF->wide, SELF->high_); }
 #ifdef __ANDROID__
 CALL(jlong, window)(JNIEnv* env, jclass, jobject surface) { return (jlong)ANativeWindow_fromSurface(env, surface); }

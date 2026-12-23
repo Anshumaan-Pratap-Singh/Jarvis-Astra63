@@ -75,7 +75,7 @@ internal class AndroidSpeech(private val tts: TextToSpeech, private val scratch:
 
     override fun make(text: String): Flow<Utterance> = callbackFlow {
         val id = "jarvis-${nextId.incrementAndGet()}"
-        val words = pronounced(text, scripts = false, own = own())
+        val words = pronounced(text, own())
         requests[id] = Request(channel, words)
         scratch.parentFile?.mkdirs()
         if (tts.synthesizeToFile(words.text, null, scratch, id) != TextToSpeech.SUCCESS) close(PartFailure(STOPPED))

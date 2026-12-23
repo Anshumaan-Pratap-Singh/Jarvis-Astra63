@@ -42,9 +42,6 @@ internal class Feel {
 
     /** Where he fades out, from -1 at the bottom of the screen to 1 at its top. */
     var floor = -1f
-
-    /** The share of his dots that this phone can draw. */
-    var share = 1f
 }
 
 /** Someone who can be on the stage. */

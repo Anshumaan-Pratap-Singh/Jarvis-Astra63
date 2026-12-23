@@ -71,6 +71,15 @@ private class FakeEngine(
     }
 }
 
+/** Makes a whole piece before it hands anything over, as the downloaded voices do: [startMs], and then [workMs] for each letter. */
+private class SlowEngine(private val startMs: Long, private val workMs: Long, private val letterMs: Int) : SpeechEngine {
+    override fun make(text: String): Flow<Utterance> = flow {
+        delay(startMs + workMs * text.length)
+        val edge = ShortArray(RATE / 2)
+        emit(Utterance.Sound(edge + ShortArray(text.length * RATE * letterMs / 1000) { 8_000 } + edge, RATE))
+    }
+}
+
 class NarratorTest {
     private val speaker = FakeSpeaker()
     private fun narrator(engine: SpeechEngine, patienceMs: Long = 10_000, leastMarginMs: Long = 500) = Narrator(engine, { rate ->
@@ -105,6 +114,21 @@ class NarratorTest {
         assertTrue("${speaker.gapsMs} ms of gaps in ${engine.said}", speaker.gapsMs < 60)
         assertEquals(reply, engine.said.joinToString(" ").replace(Regex(",(?= (?!which|while))"), ""))
         assertTrue("later pieces are whole sentences: ${engine.said}", engine.said.last().endsWith("stay dry.") && engine.said.size <= 5)
+    }
+
+    @Test fun theFirstSoundWaitsWhenAPauseWouldFollowIt() = runBlocking {
+        // A short first sentence: 160 ms of sound, and then 480 ms of work for the next one.
+        val text = "Yes, it is. " + reply
+        val report = narrator(SlowEngine(startMs = 120, workMs = 4, letterMs = 14), leastMarginMs = 125).speak(flowOf(text))
+        assertEquals("no pause in ${speaker.gapsMs} ms", 0, report.gaps)
+        assertTrue("${speaker.gapsMs} ms of gaps", speaker.gapsMs < 30)
+        assertTrue("only sound that is heard counts for the pace, not ${report.pace}", report.pace in 1.5f..3.2f)
+    }
+
+    @Test fun aSingleSentenceStartsAsSoonAsItIsMade() = runBlocking {
+        val began = System.nanoTime()
+        narrator(SlowEngine(startMs = 50, workMs = 2, letterMs = 5)).speak(flowOf("It is ten past four."))
+        assertTrue(speaker.startedPlaying - began < 300_000_000)
     }
 
     @Test fun theSilenceAroundEachPieceIsRemoved() = runBlocking {

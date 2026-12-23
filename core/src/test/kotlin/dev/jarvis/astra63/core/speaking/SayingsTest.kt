@@ -8,7 +8,7 @@ import org.junit.Test
 class SayingsTest {
     private var kept = ""
     private val sayings = Sayings(keep = { kept = it })
-    private fun say(text: String) = pronounced(text, scripts = true, own = sayings.all()).text
+    private fun say(text: String) = mixed(text, sayings.all()).text
 
     @Test fun `a spelling teaches a sound and is kept`() {
         assertTrue(sayings.command("Say Priya like pree-yuh", null)!!.startsWith("Thank you"))
@@ -21,7 +21,7 @@ class SayingsTest {
 
     @Test fun `the ear chooses when the letters don't`() {
         val offer = sayings.command("You're saying Brahma wrong.", null)!!
-        assertTrue(offer, "One: ब्रह्मा." in offer && "Two: Brumhaa." in offer)
+        assertTrue(offer, "One: ब्रम्हा." in offer && "Two: Brumhaa." in offer)
         assertTrue(sayings.command("The second one", offer)!!.startsWith("Thank you"))
         assertEquals("I am Brumhaa.", say("I am Brahma."))
         // The recogniser wrote the usual spelling, which says nothing about the sound.

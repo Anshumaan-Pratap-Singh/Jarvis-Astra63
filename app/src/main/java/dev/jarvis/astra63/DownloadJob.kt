@@ -70,6 +70,9 @@ class DownloadJob : JobService() {
     internal companion object {
         private const val ID = 64
 
+        /** How soon Android starts it again the first time that it was cut off. Shorter isn't allowed. */
+        private const val SOON_MS = 10_000L
+
         /** Only touched on the main thread. */
         var running: DownloadJob? = null
             private set
@@ -79,6 +82,7 @@ class DownloadJob : JobService() {
             val jobs = context.getSystemService(JobScheduler::class.java)
             fun plan() = JobInfo.Builder(ID, ComponentName(context, DownloadJob::class.java))
                 .setRequiredNetworkType(if (freeOnly) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
+                .setBackoffCriteria(SOON_MS, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 try {
                     if (jobs.schedule(plan().setUserInitiated(true).build()) == JobScheduler.RESULT_SUCCESS) return true

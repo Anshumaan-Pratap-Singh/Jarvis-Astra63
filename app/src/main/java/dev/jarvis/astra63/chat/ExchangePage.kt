@@ -40,7 +40,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -153,8 +155,10 @@ internal fun ExchangePage(
         if (list.firstVisibleItemIndex >= page.index) list.requestScrollToItem(index)
         page.index = index
     }
-    // Something new to read or a voice to follow brings the page back, wherever it was.
-    LaunchedEffect(now.caption, now.live) { if (now.live) page.goToNow() }
+    // Something new to read or a voice to follow brings the page back, wherever it was. Each time it gets there before it
+    // looks at what is new since, or words that come quickly would keep it from ever getting there.
+    val caption by rememberUpdatedState(now.caption)
+    LaunchedEffect(now.live, index) { if (now.live) snapshotFlow { caption }.collect { page.goToNow() } }
     val away by remember { derivedStateOf { list.firstVisibleItemIndex < page.index && page.slide() > page.viewHeight * 0.5f } }
     BackHandler(away) { scope.launch { page.goToNow() } }
 

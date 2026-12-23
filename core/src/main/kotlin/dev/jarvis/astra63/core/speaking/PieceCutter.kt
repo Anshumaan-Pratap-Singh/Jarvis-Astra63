@@ -62,6 +62,9 @@ class PieceCutter(private val joins: Boolean = false) {
     private var position = 0
     private var inCode = false
 
+    /** How much text there is that isn't part of a piece yet. */
+    val waiting get() = pending.length
+
     fun add(chunk: String) {
         pending.append(chunk)
     }

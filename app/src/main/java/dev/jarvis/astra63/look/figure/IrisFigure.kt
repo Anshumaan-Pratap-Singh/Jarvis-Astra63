@@ -31,7 +31,6 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
     private val whole = Place()
     private val ball = Place()
     private val tints = Tints(0xe89c14, 0x078c86, 0x7a4dff, 0x2a7fff, 0xff5233)
-    private var copies = FIBRES
     private var open = 0.42f
     private var spin = 0f
     private var scan = 0f
@@ -75,10 +74,8 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
     }
 
     override fun move(dt: Float, now: Float, feel: Feel, fresh: Boolean) {
-        val share = 0.2f + 0.8f * feel.share
         val act = feel.acting
-        copies = (FIBRES * share).toInt()
-        dials.set("fill", 1 / sqrt(share))
+        dials.set("fill", 1f)
         dials.set("t", now)
         dials.set("level", feel.level)
         dials.set("w", feel.hear, feel.think, feel.search, feel.speak)
@@ -127,6 +124,12 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
     override fun draw(eye: Eye, at: Place, pixel: Float, ratio: Float) {
         dials.set("pixel", pixel)
         whole.set(at, body)
+        // Everything else lies over his shadow, so it comes first and needn't be compared with anything.
+        gl.blend(true)
+        gl.depth(test = false, write = false)
+        dark.use(dials, eye, all.set(whole, part.set(0.30f, -0.36f, -0.42f)))
+        gl.draw(Gl.Shape.Strip, shadow, 0, 4)
+
         gl.blend(false)
         gl.depth(test = true, write = true)
         val r = max(0.02f, open * 1.06f)
@@ -135,12 +138,10 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
         glass.use(dials, eye, ball.set(all, part.set(0f, 0f, 0f, PI.toFloat() / 2)))
         gl.corners(lens, lensCorners)
         fibre.use(dials, eye, whole)
-        gl.corners(fibres, STEPS * 6, copies)
+        gl.corners(fibres, STEPS * 6, FIBRES)
 
         gl.blend(true)
         gl.depth(test = true, write = false)
-        dark.use(dials, eye, all.set(whole, part.set(0.30f, -0.36f, -0.42f)))
-        gl.draw(Gl.Shape.Strip, shadow, 0, 4)
         rod.use(dials, eye, whole)
         gl.draw(Gl.Shape.Lines, pins, 0, PINS * 2)
         bead.use(dials, eye, whole)

@@ -3,9 +3,11 @@ package dev.jarvis.astra63.look
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.PerformanceHintManager
 import android.os.Process
 import android.util.Log
 import android.view.Choreographer
@@ -17,13 +19,15 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.compose.ui.graphics.Color
+import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.core.speaking.Feeling
 import dev.jarvis.astra63.core.speaking.Move
+import dev.jarvis.astra63.look.figure.Hand
+import dev.jarvis.astra63.look.figure.HandGl
 import dev.jarvis.astra63.look.figure.House
 import dev.jarvis.astra63.look.figure.Screen
 import dev.jarvis.astra63.look.figure.Theatre
 import dev.jarvis.astra63.look.figure.Wishes
-import dev.jarvis.astra63.look.figure.Work
 import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -50,10 +54,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     private val main = Handler(Looper.getMainLooper())
     private val wishes = Wishes()
 
-    // Up to 0.4.6-preview6 the voice, which works on the same processor, made him look too heavy for it.
-    private val shares = context.getSharedPreferences("figures_own_time", Context.MODE_PRIVATE)
     private val density = context.resources.displayMetrics.density
-    private var sharp = Work.SHARP
     private var picture: Picture? = null
     private var stage: Stage? = null
     private var holds = false
@@ -140,8 +141,8 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         }
 
         /** Draws fewer points than the screen has. The part of the phone that puts the layers together stretches them for nothing. */
-        fun fit() {
-            val part = (sharp / density).coerceAtMost(1f)
+        private fun fit() {
+            val part = (SHARP / density).coerceAtMost(1f)
             if (width > 0 && height > 0) holder.setFixedSize((width * part).roundToInt(), (height * part).roundToInt())
         }
 
@@ -183,6 +184,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             private set
         private var screen: Screen? = null
         private var theatre: Theatre? = null
+        private var haste: Haste? = null
         private var held = false
         private var due = false
         private var falls = 0
@@ -248,6 +250,8 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             val theatre = theatre ?: Theatre(screen.gl, ::read, wishes, this).also { theatre = it }
             theatre.size(size.pixelsWide, size.pixelsHigh, size.wide, size.high)
             theatre.wake(now())
+            val hand = screen.gl as? HandGl
+            if (hand != null && haste == null) haste = Haste(context, Hand.threads(hand.self))
             shows = true
             Pace.start(size.pixelsWide, size.pixelsHigh, screen.gl.apart)
             Log.i("Face", "${size.pixelsWide} by ${size.pixelsHigh} points")
@@ -259,6 +263,8 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             due = false
             shows = false
             theatre = null
+            haste?.close()
+            haste = null
             screen?.close()
             screen = null
         }
@@ -276,12 +282,15 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             val ms = nanos / 1e6
             // A fast screen asks two or four times for each frame of his.
             if (ms - drawn >= theatre.gap(ms, cost) - EARLY_MS) trying {
+                (screen?.gl as? HandGl)?.keep(Processor.free)
                 val began = now()
                 val gap = theatre.gap(ms, cost)
                 theatre.frame(ms, cost)
-                present()
+                // Without the wait for the screen, which says nothing about him.
                 val took = now() - began
+                present()
                 cost += (took - cost) * 0.1
+                haste?.took(took)
                 Pace.add(took, ms - drawn - gap)
                 drawn = ms
             }
@@ -320,15 +329,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
 
         override val loudness get() = this@FaceStage.loudness()
         override val mouth get() = this@FaceStage.mouth()
-        override fun known(who: String) = shares.getFloat(who, 0f)
-        override fun learn(who: String, share: Float) = shares.edit().putFloat(who, share).apply()
-        override fun sharpen(ratio: Float) {
-            main.post {
-                sharp = ratio
-                picture?.fit()
-            }
-        }
-
+        override val alone get() = Processor.shared
         override fun tapped() {
             main.post { this@FaceStage.tapped() }
         }
@@ -343,10 +344,39 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     private class Size(val surface: Surface, val pixelsWide: Int, val pixelsHigh: Int, val wide: Float, val high: Float)
 
     private companion object {
+        /** Twice as many points as dp are as sharp as the eye can tell here. */
+        const val SHARP = 2f
+
         /** Screens keep time only roughly. */
         const val EARLY_MS = 3
         const val MOST_FALLS = 5
         fun now() = System.nanoTime() / 1e6
+    }
+}
+
+/**
+ * Tells the phone how long each frame took, so that it lets the processor run as fast as he needs and no faster. Without
+ * it the speed only rises after a while, and he works for too short a time to get that far.
+ */
+private class Haste(context: Context, threads: IntArray) {
+    private val session = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) null else try {
+        context.getSystemService(PerformanceHintManager::class.java)?.createHintSession(threads, WISH_NS)
+    } catch (_: RuntimeException) {
+        // Only a wish.
+        null
+    }
+
+    fun took(ms: Double) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ms > 0) session?.reportActualWorkDuration((ms * 1e6).toLong())
+    }
+
+    fun close() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) session?.close()
+    }
+
+    private companion object {
+        /** That leaves time for the screen in a sixtieth of a second. */
+        const val WISH_NS = 9_000_000L
     }
 }
 
@@ -377,5 +407,5 @@ internal object Pace {
     }
 
     @Synchronized fun describe(): String? = if (frames < 60) null else
-        String.format(Locale.UK, "Character: %.1f ms a frame, %.0f ms at most, %.1f%% late. %s.", work / frames, longest, 100.0 * late / frames, size)
+        String.format(Locale.UK, "Character: %.1f ms a frame, %.0f ms at most, %.1f%% late. %s%s.", work / frames, longest, 100.0 * late / frames, size, if (Processor.shared) ", apart from the voice" else "")
 }

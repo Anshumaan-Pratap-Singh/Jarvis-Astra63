@@ -39,7 +39,6 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
     private var near = 1f
     private var high = 2.5f
     private var made = 0f
-    private var share = 1f
 
     private val jaw = Limb(40f)
     private val pout = Limb(40f)
@@ -142,10 +141,9 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
             hear * -0.05f + speak * sin(now * 1.1f) * 0.02f - feel.curious * 0.09f + act.roll,
         )
         turned.set(figure, head)
-        share = 0.1f + 0.9f * feel.share
         // Small enough that every dot can be seen on its own, as on Plato. Larger ones ran together into a solid face.
-        dials.set("fill", FILL * share.pow(-0.4f))
-        dials.set("near", 1 / sqrt(share))
+        dials.set("fill", FILL)
+        dials.set("near", 1f)
         dials.set("fine", 0.6f)
         dials.set("veda", 1f, 0.827f, 0.302f)
         dials.set("beam", if (search > 0.03f) 28 - now * 34 % 78 else 9999f)
@@ -160,7 +158,7 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         gl.depth(test = false, write = false)
         whole.set(at, ring)
         halo.use(dials, eye, whole)
-        gl.draw(Gl.Shape.Points, haloDots, 0, (HALO * share).toInt())
+        gl.draw(Gl.Shape.Points, haloDots, 0, HALO)
 
         whole.set(at, turned)
         mouth.use(dials, eye, whole)
@@ -169,10 +167,10 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         gl.draw(Gl.Shape.Points, eyeDots, MOUTH, 2 * EYE)
         gl.depth(test = true, write = false)
         dust.use(dials, eye, part.set(at, figure))
-        gl.draw(Gl.Shape.Points, dustDots, 0, (DUST * share).toInt())
+        gl.draw(Gl.Shape.Points, dustDots, 0, DUST)
         gl.depth(test = true, write = true)
         face.use(dials, eye, whole)
-        gl.draw(Gl.Shape.Points, faceDots, 0, (faceMany * share).toInt())
+        gl.draw(Gl.Shape.Points, faceDots, 0, faceMany)
         gl.depth(test = true, write = false)
         air.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, airDots, 0, AIR)

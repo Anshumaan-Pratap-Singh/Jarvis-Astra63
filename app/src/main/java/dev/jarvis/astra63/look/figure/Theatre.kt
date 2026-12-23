@@ -6,6 +6,7 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 
 /** Everything that the app has asked for. The app writes it at any time, and the stage reads it for each frame. */
@@ -37,19 +38,15 @@ internal interface House {
     /** Six parts of a mouth, the stress of the word and the feeling, or null when nobody knows. */
     val mouth: FloatArray?
 
-    /** The share of his dots that this phone could draw last time, or 0. */
-    fun known(who: String): Float
-    fun learn(who: String, share: Float)
-
-    /** How many dots of the screen there should be for each dp. */
-    fun sharpen(ratio: Float)
+    /** The voice doesn't work where he is drawn. */
+    val alone: Boolean
     fun tapped()
 }
 
 /**
  * The stage on which one of the characters lives. Everything here happens on one thread, which has the graphics chip for itself.
  *
- * He always moves at full speed. A phone that can't draw him in time gives him fewer dots and then a coarser picture.
+ * He always has all of his dots, and they are always as sharp. On a phone that can't draw him in time he moves less often.
  */
 internal class Theatre(private val gl: Gl, private val files: Files, private val wishes: Wishes, private val house: House) {
     private val cast = HashMap<String, Figure>()
@@ -62,7 +59,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     private val field = gl.layout(listOf(gl.floatSource(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f), "position" to 2)))
     private val light = Dials()
     private val swarm = Swarm(gl, files)
-    private val work = Work(house)
+    private val work = Work()
 
     private var wide = 1f
     private var high = 1f
@@ -103,10 +100,14 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     }
 
     /**
-     * Milliseconds from one frame to the next, when each takes [cost] to draw. A phone that can't even draw the least in
-     * time rests half of the time, so that the rest of it can still move.
+     * Milliseconds from one frame to the next, when each takes [cost] to draw. A phone that needs longer than that rests
+     * half of the time, so that the rest of it can still move.
      */
-    fun gap(ms: Double, cost: Double = 0.0) = if (work.calm && cost > 16) cost * 2 else if (!swarm.flying && !finger && (work.calm || gl.apart && works() || wishes.aside || !busy() && ms - moved > QUIET_MS)) 33.3 else 16.6
+    fun gap(ms: Double, cost: Double = 0.0) = when {
+        cost > 16 -> max(SLOW, cost * 2)
+        work.calm || wishes.aside || gl.apart && !house.alone && wishes.pose == "speak" || !busy() && ms - moved > QUIET_MS -> SLOW
+        else -> QUICK
+    }
 
     /** After a few quiet minutes he holds still, and so he does when the phone shows no animations. */
     fun rests(ms: Double) = swarm.gone || !busy() && (wishes.still || ms - moved > STILL_MS)
@@ -152,13 +153,13 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         show = if (wishes.still) 1f else 0f
         fresh = true
         feel.turn.fill(0f)
-        work.begin(name)
+        work.begin()
         steady = false
     }
 
     /** Draws him as he is at [ms]. */
     fun frame(ms: Double, cost: Double = 0.0) {
-        if (steady) work.judge(ms - last - gap(ms, cost), if (gl.apart) works() else thinks(), show >= 0.98f)
+        if (steady && show >= 0.98f) work.judge(ms - last - gap(ms, cost), cost)
         steady = true
         val dt = min(0.07, (ms - last) / 1000).coerceAtLeast(0.001).toFloat()
         last = ms
@@ -166,7 +167,6 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         enter()
         fun ease(speed: Float) = if (still) 1f else 1 - exp(-dt * speed)
         if (!still) now += dt
-        feel.share = work.share
         POSES.forEachIndexed { i, pose -> feel.does[i] += ((if (pose == wishes.pose) 1 else 0) - feel.does[i]) * ease(4.2f) }
         feel.chant += ((if (wishes.pose == "chant") 1 else 0) - feel.chant) * ease(4.2f)
         feel.acting.move(dt)
@@ -205,10 +205,6 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         swarm.draw(eye, at, wide, high, middle, reach, wishes.there, pixelsWide / wide)
         gl.end()
     }
-
-    /** The model or the voice needs the processor more than he does. */
-    private fun works() = thinks() || wishes.pose == "speak"
-    private fun thinks() = wishes.pose == "think" || wishes.pose == "search"
 
     /** The app listens to the voice and knows the shape of the mouth for each sound. */
     private fun listen(dt: Float) {
@@ -273,6 +269,8 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     private companion object {
         val POSES = listOf("idle", "hear", "think", "search", "speak")
+        const val QUICK = 16.6
+        const val SLOW = 33.3
         const val QUIET_MS = 45_000
         const val STILL_MS = 180_000
         const val DOTS = 4_500
@@ -280,82 +278,53 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 }
 
 /**
- * How much this phone can draw in time. Only frames that really came late count. The language model takes most of the
- * chip while it thinks, which says nothing about other times, so where he is drawn there too, only the pace changes then.
+ * How often he can move on this phone. When frames keep coming late he moves half as often, because an even pace looks
+ * better than an uneven one, and after a while he tries again. Nothing is ever taken away from him instead: up to
+ * 0.4.6-preview7 a phone that was busy for a moment, as it is right after the app has opened, left him with a coarser
+ * picture for good, and the owner saw that dots were missing.
  */
-internal class Work(private val house: House) {
-    private var who = ""
-    private var full = 1f
-    private var most = 1f
-    private var sharp = SHARP
+internal class Work {
     private var late = 0
     private var seen = 0
-    private var thought = false
+    private var good = 0
+    private var patience = FIRST_PATIENCE
 
-    /** With fewer dots Plato and Brahma have holes in their faces, which looks worse than moving less often. */
-    private val least get() = if (who == "Iris") 0.6f else 1f
-
-    /** Even the least was too much, so he moves at half the pace, which looks better than an uneven one. */
     var calm = false
         private set
-    val share get() = full
 
-    fun begin(name: String) {
-        who = name
-        full = house.known(name).let { if (it > 0) it.coerceIn(least, 1f) else 1f }
-        most = 1f
+    fun begin() {
         late = 0
         seen = 0
+        good = 0
         calm = false
-        if (sharp != SHARP) {
-            sharp = SHARP
-            house.sharpen(sharp)
-        }
+        patience = FIRST_PATIENCE
     }
 
-    /** One frame came [ms] later than it should have. */
-    fun judge(ms: Double, thinks: Boolean, whole: Boolean) {
-        if (thinks != thought) {
-            thought = thinks
-            calm = false
-            late = 0
-            seen = 0
-        }
-        if (!whole || ms > 1000) return
+    /** One frame came [ms] later than it should have, and each takes about [cost] to draw. */
+    fun judge(ms: Double, cost: Double) {
+        if (ms > 1000) return
         seen++
         if (ms > 12) late++
         if (seen < 60 && late < 15) return
         val part = late.toFloat() / seen
         late = 0
         seen = 0
-        if (part > 0.2f) less(part, thinks) else if (part < 0.03f && !thinks && full < most) set(min(most, full * 1.12f))
+        if (!calm) {
+            if (part < 0.2f && cost < 13) return
+            calm = true
+            good = 0
+        } else if (part > 0.05f || cost > 10) {
+            good = 0
+        } else if (++good >= patience) {
+            calm = false
+            // Each time that it was too early he waits longer.
+            patience = min(patience * 2, 60)
+        }
     }
 
-    private fun set(share: Float) {
-        full = share
-        house.learn(who, share)
-    }
-
-    private fun less(part: Float, thinks: Boolean) {
-        if (thinks) calm = true
-        else if (sharp > CRISP) {
-            // Fewer points first, because that takes nothing away from him.
-            sharp = CRISP
-            house.sharpen(sharp)
-        } else if (full > least) {
-            // An amount that was once too much isn't tried again, so he doesn't go back and forth over the edge.
-            most = (full * 0.9f).coerceAtLeast(least)
-            set((full * (if (part > 0.7f) 0.45f else 0.7f)).coerceAtLeast(least))
-        } else if (sharp > 1) {
-            sharp = 1f
-            house.sharpen(sharp)
-        } else calm = true
-    }
-
-    companion object {
-        /** Twice as many points as dp are as sharp as the eye can tell here. */
-        const val SHARP = 2f
-        private const val CRISP = 1.6f
+    private companion object {
+        /** In groups of 60 frames, which are two seconds each. */
+        const val FIRST_PATIENCE = 3
     }
 }
 

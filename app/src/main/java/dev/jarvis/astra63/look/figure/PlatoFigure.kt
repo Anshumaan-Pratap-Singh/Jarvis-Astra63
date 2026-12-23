@@ -37,7 +37,6 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
     private val blink = Blink(2.4f, 1.9f, 3.4f, 5.4f)
     private var ring = 0f
     private var made = 0f
-    private var share = 1f
 
     private val jaw = Limb(42f)
     private val wide = Limb(42f)
@@ -122,8 +121,7 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
     override fun move(dt: Float, now: Float, feel: Feel, fresh: Boolean) {
         if (fresh) made = 0f
         made = min(1f, made + dt * 0.55f)
-        share = 0.22f + 0.78f * feel.share
-        dials.set("fill", min(1.6f, 1 / sqrt(share)))
+        dials.set("fill", 1f)
         dials.set("gather", made * feel.whole)
         dials.set("t", now)
         dials.set("level", feel.level)
@@ -191,13 +189,13 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
         gl.depth(test = false, write = false)
         orbit(eye, behind = true)
         stone.use(dials, eye, whole)
-        gl.draw(Gl.Shape.Points, stoneDots, 0, (stoneMany * share).toInt())
+        gl.draw(Gl.Shape.Points, stoneDots, 0, stoneMany)
         inner.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, innerDots, 0, INNER)
         eyes.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, eyeDots, 0, 240)
         air.use(dials, eye, whole)
-        gl.draw(Gl.Shape.Points, airDots, 0, (DUST * share).toInt())
+        gl.draw(Gl.Shape.Points, airDots, 0, DUST)
         orbit(eye, behind = false)
     }
 

@@ -17,6 +17,15 @@ internal object Hand {
     @JvmStatic external fun begin(self: Long, wide: Int, high: Int)
     @JvmStatic external fun draw(self: Long, shape: Int, layout: Int, first: Int, count: Int)
     @JvmStatic external fun corners(self: Long, layout: Int, count: Int, copies: Int)
+
+    /** Keeps the thread that calls it, and those that it starts later, on [cores], one bit for each. False when the phone refuses. */
+    @JvmStatic external fun stay(cores: Long): Boolean
+
+    /** The same for the other threads that draw, from the next frame on. */
+    @JvmStatic external fun keep(self: Long, cores: Long)
+
+    /** The numbers of all threads that draw, with the one that calls it. */
+    @JvmStatic external fun threads(self: Long): IntArray
     @JvmStatic external fun pixels(self: Long, to: ByteBuffer)
     @JvmStatic external fun window(surface: Any): Long
     @JvmStatic external fun leave(window: Long)
@@ -52,4 +61,14 @@ internal class HandGl(threads: Int) : Gl, AutoCloseable {
     override fun begin(width: Int, height: Int) = Hand.begin(self, width, height)
     override fun end() = Unit
     override fun close() = Hand.drop(self)
+
+    private var cores = 0L
+
+    /** Draws only on these [cores] from now on. Call it on the thread that draws. */
+    fun keep(cores: Long) {
+        if (cores == 0L || cores == this.cores) return
+        this.cores = cores
+        Hand.keep(self, cores)
+        Hand.stay(cores)
+    }
 }

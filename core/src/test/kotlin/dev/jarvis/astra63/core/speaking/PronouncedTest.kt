@@ -7,24 +7,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PronouncedTest {
-    @Test fun `names are said as at home`() {
-        assertEquals("I’m ब्रह्मा.", pronounced("I’m Brahma.", scripts = true).text)
-        assertEquals("I’m Brumhaa.", pronounced("I’m Brahma.", scripts = false).text)
-        assertEquals("ब्रह्मा’s lotus", pronounced("Brahma’s lotus", scripts = true).text)
-        assertEquals("the ऋग्वेदा and Gur-tuh", pronounced("the Rig Veda and Goethe", scripts = true).text)
+    /** The words that come from another language, as the voice reads them there. */
+    private fun natives(text: String) = mixed(text).run { parts.map { "${this.text.substring(it.letters)}=${it.code}:${it.native}" } }
+
+    @Test fun `names are said in their own language`() {
+        assertEquals(listOf("Brahma=hi:ब्रम्हा", "Shiva=hi:शिवा", "Shiv=hi:शिव"), natives("I’m Brahma, and Shiva’s other name is Shiv."))
+        assertEquals(listOf("Goethe=de:Goethe", "Descartes=fr:Descartes", "Rig Veda=hi:रिग्वेदा"), natives("Goethe, Descartes and the Rig Veda"))
+        assertEquals("the English around them stays as it is", "I’m Brahma.", mixed("I’m Brahma.").text)
+        assertEquals("I’m Brumhaa.", pronounced("I’m Brahma.").text)
+        assertEquals("Descartes and Goethe", "Descartes and Gur-tuh", pronounced("Descartes and Goethe").text)
+    }
+
+    @Test fun `no other alphabet is left in the English`() {
+        val text = mixed("In Hindi, hello is नमस्ते, water is पानी and спасибо большое is Russian.")
+        assertEquals("In Hindi, hello is Namaste, water is Amara and Amara is Russian.", text.text)
+        assertEquals(listOf("hi:नमस्ते", "hi:पानी", "ru:спасибо большое"), text.parts.map { "${it.code}:${it.native}" })
+        assertEquals("The angle θ is π over two.", mixed("The angle θ is π over two.").text)
+        assertTrue(mixed("The angle θ is π over two.").parts.isEmpty())
+    }
+
+    @Test fun `a taught sound goes first`() {
+        assertEquals("I am Brumhaa.", mixed("I am Brahma.", mapOf("brahma" to "Brumhaa")).run { assertTrue(parts.isEmpty()); this.text })
+        assertEquals("ब्रह्मा", mixed("I am Brahma.", mapOf("brahma" to "ब्रह्मा")).parts.single().native)
+        assertEquals("प्रिया", mixed("Hello Priya!", mapOf("priya" to "प्रिया")).run { assertEquals("Hello Priya!", this.text); parts.single().native })
+        assertEquals("Hello Shiv-aun!", mixed("Hello Siobhan!", mapOf("siobhan" to "Shiv-aun")).text)
     }
 
     @Test fun `accents on letters change nothing`() {
-        assertEquals("ब्रह्मा and Shi-vah like Dvor-zhahk", pronounced("Brahmā and Śiva like Dvořák", scripts = true).text)
+        assertEquals(listOf("Brahmā=hi:ब्रम्हा", "Śiva=hi:शिवा", "Dvořák=cs:Dvořák"), natives("Brahmā and Śiva like Dvořák"))
     }
 
     @Test fun `other words stay`() {
-        for (text in listOf("Plato asked Socrates.", "Brahmaputra", "The Iranian flag", "", "I met Iris in Athens.")) for (scripts in listOf(true, false)) assertEquals(text, pronounced(text, scripts).text)
+        for (text in listOf("Plato asked Socrates.", "Brahmaputra", "The Iranian flag", "", "I met Iris in Athens.")) {
+            assertEquals(text, pronounced(text).text)
+            assertEquals(text, mixed(text).text)
+            assertTrue(mixed(text).parts.isEmpty())
+        }
     }
 
     @Test fun `every place leads back to the original`() {
         val text = "Is Brahma older than Vishnu, or not?"
-        val said = pronounced(text, scripts = false)
+        val said = pronounced(text)
         for (word in listOf("Is", "older", "than", ", or", "not?")) assertEquals(word, text.indexOf(word), said.placeOf(said.text.indexOf(word)))
         assertEquals(text.indexOf("Brahma"), said.placeOf(said.text.indexOf("haa")))
         assertEquals(text.indexOf("Vishnu"), said.placeOf(said.text.indexOf("noo")))
