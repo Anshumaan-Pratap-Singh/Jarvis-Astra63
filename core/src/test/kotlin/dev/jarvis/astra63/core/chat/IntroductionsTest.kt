@@ -51,7 +51,7 @@ class IntroductionsTest {
     }
 
     @Test fun `finds what the owner is called`() {
-        assertEquals(listOf("Rowan", "Hale"), ownerNames(systemText("Monday", "The owner's name is Rowan Hale.\nAs you would say it to the owner:\nYour cat is called Biscuit.", "Plato")))
+        assertEquals(listOf("Rowan", "Hale"), ownerNames(systemText("Monday", "The owner's name is Rowan Hale.\nEveryone calls the owner Rowan.", "Plato")))
         assertEquals(emptyList<String>(), ownerNames(systemText("Monday", "", "Plato")))
     }
 }

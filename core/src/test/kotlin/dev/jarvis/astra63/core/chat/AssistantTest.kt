@@ -6,6 +6,7 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.MemoryStore
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.Notes
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,7 +51,7 @@ private class FakeVoice(val onSpeak: suspend (String) -> Unit = {}) : Voice {
 private open class FakeMemory : MemoryStore {
     val learned = CopyOnWriteArrayList<String>()
     override suspend fun profile() = "Called Sam."
-    override suspend fun recall(request: String) = listOf(Memory("1", "Sam likes tea", 0, 0))
+    override suspend fun recall(request: String, wide: Boolean) = listOf(Memory("1", "Sam likes tea", 0, 0))
     override suspend fun learn(ownerText: String) { learned += ownerText }
     override suspend fun command(ownerText: String): Outcome? = null
     override suspend fun search(query: String, limit: Int) = emptyList<Memory>()
@@ -64,9 +66,9 @@ private class FakeNotes(val kept: suspend () -> List<Note> = { emptyList() }, va
     val before = CopyOnWriteArrayList<Pair<String?, String?>>()
     override suspend fun command(ownerText: String, lastRequest: String?, lastReply: String?) = handle(ownerText).also { before += lastRequest to lastReply }
     override suspend fun movedOn() { movedOn++ }
-    override suspend fun recall(request: String, memories: List<Memory>) = kept()
+    override suspend fun recall(request: String, memories: List<Memory>, wide: Boolean) = kept()
     override suspend fun map() = NoteMap()
-    override suspend fun add(text: String) = Unit
+    override suspend fun add(text: String, title: String?, file: NoteFile?) = ""
     override suspend fun edit(id: String, text: String) = Unit
     override suspend fun delete(id: String) = Unit
     override suspend fun deleteAll() = Unit
@@ -136,12 +138,27 @@ class AssistantTest {
         val message = brain.prompts.last().message
         assertEquals("A fact already recalled is not repeated", 1, message.split("likes tea").size - 1)
         assertTrue(message, "- Tea should steep for four minutes\n" in message)
-        assertTrue(message, "- Green tea is cooler (a reply of yours that the owner kept)" in message)
+        assertTrue(message, "- Green tea is cooler (a reply of yours that I kept)" in message)
         assertTrue("${message.length}", estimateTokens(message) < 520)
         progress.clear()
         val failing = FakeNotes({ throw IllegalStateException() }) { null }
         assertEquals("Yes.", ask(assistant(brain, memory = FakeMemory(), notes = failing)).text)
-        assertTrue("Notes the owner kept" !in brain.prompts.last().message)
+        assertTrue("Notes I kept" !in brain.prompts.last().message)
+    }
+
+    @Test fun aWideQuestionReadsEverythingInParts() {
+        val brain = FakeBrain { it("Sam likes tea.") }
+        val many = List(12) { Note("n$it", "Economics idea $it. " + "Prices carry news about what is scarce. ".repeat(20), 0, 0) }
+        val history = List(6) { Exchange(it + 1L, "Tell me about rivers $it", "Rivers run to the sea. ".repeat(12)) }
+        val answer = ask(assistant(brain, memory = FakeMemory(), notes = FakeNotes({ many }) { null }), request = "Summarise my notes on economics", history = history)
+        assertEquals("Sam likes tea.", answer.text)
+        val parts = brain.prompts.filter { "<notes>" in it.message }
+        assertTrue("${parts.size}", parts.size in 3..5)
+        assertTrue("Economics idea 0" in parts.first().message && "- Sam likes tea." in brain.prompts.last().message)
+        assertTrue(brain.prompts.all { prompt -> estimateTokens(prompt.system + prompt.message + prompt.history.joinToString { it.request + it.reply }) < 1_700 })
+        progress.clear()
+        ask(assistant(brain, memory = FakeMemory(), notes = FakeNotes({ many.take(2) }) { null }), request = "Summarise my notes on economics", history = history)
+        assertTrue("Two notes fit at once", "Economics idea 1" in brain.prompts.last().message && "<notes>" !in brain.prompts.last().message)
     }
 
     @Test fun notesHearWhenMemoryAnswered() {
@@ -198,7 +215,7 @@ class AssistantTest {
         val memory = object : FakeMemory() {
             override suspend fun command(ownerText: String): Outcome? = throw PartFailure("No database.")
             override suspend fun profile(): String = awaitCancellation()
-            override suspend fun recall(request: String): List<Memory> = throw IllegalStateException()
+            override suspend fun recall(request: String, wide: Boolean): List<Memory> = throw IllegalStateException()
         }
         assertEquals(Outcome.Answered("Hello."), ask(assistant(memory = memory)))
     }
@@ -266,11 +283,11 @@ class AssistantTest {
         assertEquals(listOf(source), (outcome as Outcome.Answered).sources)
         Thread.sleep(50)
         assertEquals(listOf("Hi"), memory.learned)
-        val prompt = hello.prompts.single()
+        val prompt = hello.prompts.last()
         assertTrue("Called Sam." in prompt.system)
-        assertTrue("- Sam likes tea." in prompt.message)
+        assertTrue("- Sam likes tea\n" in prompt.message)
         assertEquals(1, prompt.message.split("</reference>").size - 1)
-        assertTrue(prompt.message.endsWith("The owner says: Hi"))
+        assertTrue(prompt.message.endsWith("What I say now: Hi"))
     }
 
     @Test fun promptDoesNotGrowWithHistory() {
@@ -282,10 +299,44 @@ class AssistantTest {
         assertTrue(recent(listOf(Exchange(1, "x".repeat(9_000), "y"))).isEmpty())
     }
 
-    @Test fun memoriesAreWordedForTheOwner() {
+    @Test fun memoriesStayInTheOwnersWords() {
         val message = messageText("What is my cat called?", listOf(Memory("1", "My cat is called Biscuit", 0, 0)), emptyList())
-        assertTrue(message, "- Your cat is called Biscuit." in message)
-        assertTrue(message, message.endsWith("The owner says: What is my cat called?"))
+        assertTrue(message, "- My cat is called Biscuit\n" in message)
+        assertTrue(message, message.endsWith("What I say now: What is my cat called?"))
+    }
+
+    @Test fun whatOnlySoundsAlikeIsLeftOutOfTheAnswer() {
+        val memory = object : FakeMemory() {
+            override suspend fun recall(request: String, wide: Boolean) = listOf(Memory("1", "The tea is in the tin", 0, 0), Memory("2", "Sofas wear out", 0, 0), Memory("3", "Milk upsets my stomach", 0, 0))
+        }
+        val notes = FakeNotes({ listOf(Note("4", "The bus is number nine", 0, 0)) }) { null }
+        var judging = 0
+        val brain = FakeBrain { emit -> judging++; emit(if (judging == 2) "Yes, and" else "No."); emit(" so on") }
+        ask(assistant(brain, memory = memory, notes = notes), request = "How do I take my tea?")
+        assertEquals("What shares a word isn't judged", 4, brain.prompts.size)
+        assertTrue(brain.prompts.take(3).all { it.aside })
+        val message = brain.prompts.last().message
+        assertTrue(message, "- The tea is in the tin\n- Milk upsets my stomach\n" in message && "Sofas" !in message && "bus" !in message)
+    }
+
+    @Test fun whatOnlyTheOwnerKnowsIsNotMadeUp() {
+        for (asked in listOf("Where are my keys?", "What do I still need to pay?", "Can you tell me how far I run each week?", "Did I lock the door?")) assertTrue(asked, unknownNote(asked) != null)
+        for (asked in listOf("What is a kidney?", "How many bones do I have in my hand?", "How do I tie a tie?", "Why am I tired?", "Tell me a story", "What should I do if my phone gets wet?", "What can you do?")) assertNull(asked, unknownNote(asked))
+        ask(assistant(memory = object : FakeMemory() { override suspend fun recall(request: String, wide: Boolean) = emptyList<Memory>() }), request = "Where are my keys?")
+        assertTrue(hello.prompts.last().message.startsWith("Where are my keys?\n(I haven't told you"))
+    }
+
+    @Test fun anAnswerDoesNotWaitLongForWhatMayMatter() {
+        val brain = object : Brain {
+            val asked = CopyOnWriteArrayList<Prompt>()
+            override suspend fun awaitReady() = Unit
+            override suspend fun prepare(system: String, history: List<Exchange>) = Unit
+            override fun reply(prompt: Prompt): Flow<String> = flow { asked += prompt; if (prompt.aside) delay(60_000); emit("Boil it.") }
+        }
+        val began = System.nanoTime()
+        assertEquals("Boil it.", ask(Assistant(brain, memory = FakeMemory(), today = { "Tuesday" }, limits = Limits(judgeMs = 100)), request = "How do I cook an egg?").text)
+        assertTrue((System.nanoTime() - began) / 1_000_000 < 5_000)
+        assertTrue("tea" !in brain.asked.last().message)
     }
 
     /** Translates for the skills, and answers in Hindi itself. */

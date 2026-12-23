@@ -22,12 +22,12 @@ import dev.jarvis.astra63.core.looks.asksBack
 import dev.jarvis.astra63.core.looks.colourAsked
 import dev.jarvis.astra63.core.looks.likeSomeone
 import dev.jarvis.astra63.core.looks.seemsPerson
+import dev.jarvis.astra63.core.memory.asksWidely
 import dev.jarvis.astra63.core.memory.toldToOwner
 import dev.jarvis.astra63.core.notes.noteCommand
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.speaking.Sayings
 import dev.jarvis.astra63.core.speaking.StageDirections
-import dev.jarvis.astra63.core.speaking.faceNote
 import dev.jarvis.astra63.core.speaking.moved
 import dev.jarvis.astra63.core.speaking.repeated
 import dev.jarvis.astra63.core.sums.exactAnswer
@@ -87,6 +87,8 @@ data class Limits(
     val commandMs: Long = 10_000,
     val lookUpMs: Long = 10_000,
     val recallMs: Long = 1_500,
+    /** For judging what search by meaning found. The owner is waiting, and an answer without it is still an answer. */
+    val judgeMs: Long = 5_000,
     val loadMs: Long = 240_000,
     /** A model that was just switched on must first read the conversation, which is slow without the GPU. */
     val firstWordMs: Long = 120_000,
@@ -435,20 +437,48 @@ class Assistant(
     }
 
     private suspend fun reply(id: Long, request: String, history: List<Exchange>, page: Page, foreign: Foreign? = null, couldNotDraw: Boolean = false): Outcome {
+        val wide = asksWidely(request)
         val (profile, remembered, passages) = coroutineScope {
             val profile = async { profile() }
-            val remembered = async { recall(request).let { it to linked(request, it) } }
+            val remembered = async { recall(request, wide).let { it to linked(request, it, wide) } }
             val passages = async { lookUp(request, page) }
             Triple(profile.await(), remembered.await(), passages.await())
         }
-        val (memories, kept) = remembered
+        val (memories, kept) = if (wide) remembered else {
+            val found = remembered.first
+            val linked = remembered.second.filter { note -> found.none { it.id == note.id } }
+            within(limits.loadMs) { brain.awaitReady() }
+            // Both are judged together, so that they share the time.
+            val matters = brain.whatMatters(request, found.map { it.id to it.text } + linked.map { it.id to it.text }, limits.judgeMs) { it.second }.mapTo(HashSet()) { it.first }
+            found.filter { it.id in matters } to linked.filter { it.id in matters }
+        }
         val own = asOwnerSaid(request, foreign)
         val asked = if (couldNotDraw) "$own\n(There is no picture this time, so answer in words.)" else own
-        val message = listOfNotNull(messageText(asked, memories, passages, kept), faceNote(request), looks?.note(request, name(), page.being)).joinToString("\n")
+        if (wide) readAcross(id, asked, memories, kept, profile, page, foreign)?.let { return it }
+        val message = listOfNotNull(messageText(asked, memories, passages, kept, if (wide) WIDE_TOKENS else REMEMBERED_TOKENS), if (memories.isEmpty() && kept.isEmpty()) unknownNote(request) else null, bodyNote(request, name()), looks?.note(request, name(), page.being)).joinToString("\n")
         val system = systemText(today(), profile, name())
-        val prompt = Prompt(id, system, recent(history.asHis(system)), message)
+        val prompt = Prompt(id, system, if (wide) recent(history.asHis(system), SHORT_HISTORY) else recent(history.asHis(system)), message)
         within(limits.loadMs) { brain.awaitReady() }
         return Outcome.Answered(sayIn(foreign, request, prompt, page), passages.map { it.source })
+    }
+
+    /** More was found than a model can take in at once, so it reads one part after another and answers from what it found. Null when it fits. */
+    private suspend fun readAcross(id: Long, request: String, memories: List<Memory>, notes: List<Note>, profile: String, page: Page, foreign: Foreign?): Outcome? {
+        val found = everythingFound(memories, notes)
+        if (estimateTokens(found) <= WIDE_TOKENS) return null
+        // The best comes first, so what no longer fits matters least.
+        val all = Attached.Paper("", found).everyReading()
+        val readings = all.take(MOST_READINGS)
+        val system = systemText(today(), profile, name())
+        within(limits.loadMs) { brain.awaitReady() }
+        val helpful = readings.mapIndexedNotNull { index, part ->
+            page.reading(index + 1, readings.size)
+            val line = StringBuilder()
+            write(Prompt(id, system, emptyList(), partMessage(part.text, request))) { line.append(it) }
+            line.toString().trim().take(PAPER_LENGTH / readings.size).takeUnless { it.isEmpty() || it.startsWith("None", ignoreCase = true) }
+        }
+        val text = sayIn(foreign, request, Prompt(id, system, emptyList(), foundMessage(helpful, request)), page)
+        return Outcome.Answered(text)
     }
 
     /** The request in the owner's own words, with the language to answer in unless that is English. */
@@ -655,8 +685,8 @@ class Assistant(
             }
             memories.await() to passages.await()
         }
-        val notes = memories.map { "- ${toldToOwner(it.text)}" } + listOfNotNull(passages.takeIf { it.isNotEmpty() }?.asReference())
         within(limits.loadMs) { brain.awaitReady() }
+        val notes = brain.whatMatters(request, memories, limits.judgeMs) { it.text }.map { "- ${toldToOwner(it.text)}" } + listOfNotNull(passages.takeIf { it.isNotEmpty() }?.asReference())
 
         var prompt = picturePrompt(id, request, history.lastOrNull().takeIf { wish != Wish.New }, change, notes.joinToString("\n"))
         repeat(2) {
@@ -732,12 +762,12 @@ class Assistant(
     private suspend fun profile(): String =
         memory?.let { ignoringFailure { within(limits.recallMs) { it.profile() } } }.orEmpty()
 
-    private suspend fun recall(request: String): List<Memory> =
-        memory?.let { ignoringFailure { within(limits.recallMs) { it.recall(request) } } }.orEmpty()
+    private suspend fun recall(request: String, wide: Boolean = false): List<Memory> =
+        memory?.let { ignoringFailure { within(limits.recallMs) { it.recall(request, wide) } } }.orEmpty()
 
     /** The owner's notes that belong to [request] or to the [memories] found for it. */
-    private suspend fun linked(request: String, memories: List<Memory>): List<Note> =
-        notes?.let { ignoringFailure { within(limits.recallMs) { it.recall(request, memories) } } }.orEmpty()
+    private suspend fun linked(request: String, memories: List<Memory>, wide: Boolean = false): List<Note> =
+        notes?.let { ignoringFailure { within(limits.recallMs) { it.recall(request, memories, wide) } } }.orEmpty()
 
     private suspend fun <T> ignoringFailure(block: suspend () -> T): T? = try {
         block()

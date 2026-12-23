@@ -1,19 +1,27 @@
 package dev.jarvis.astra63.core.chat
 
 import dev.jarvis.astra63.core.Memory
-import dev.jarvis.astra63.core.memory.toldToModel
+import dev.jarvis.astra63.core.memory.aboutOwner
+import dev.jarvis.astra63.core.memory.namesOwner
+import dev.jarvis.astra63.core.memory.toldToOwner
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 
 class NamesTest {
     @Test fun eachKnowsItsBody() {
-        for ((name, body) in listOf("Iris" to "a living 3D eye", "Plato" to "a 3D stone head", "Brahma" to "a 3D face made of dots")) assertTrue(name, body in systemText("Monday", "", name))
-        assertFalse("without a character there is nothing to see", "3D" in systemText("Monday", ""))
+        for ((name, body) in listOf("Iris" to "a living 3D eye", "Plato" to "a 3D stone head", "Brahma" to "a 3D face made of dots")) {
+            assertTrue(name, body in bodyNote("What do you look like?", name)!!)
+            assertFalse("a small model would describe itself in every reply", "3D" in systemText("Monday", "", name))
+        }
+        assertNull("without a character there is nothing to see", bodyNote("What do you look like?", "Jarvis"))
+        assertNull(bodyNote("How far away is the Moon?", "Plato"))
+        assertTrue("*smile*" in bodyNote("Smile and tell me a joke", "Plato")!!)
     }
 
-    @Test fun eachGoesByItsOwnName() = assertEquals("You are Plato, ", systemText("Monday", "", "Plato").take(15))
+    @Test fun eachGoesByItsOwnName() = assertEquals("You are Plato. ", systemText("Monday", "", "Plato").take(15))
 
     @Test fun leavesOutTheNameOfWhoeverIsAsked() {
         for ((said, meant) in mapOf(
@@ -58,9 +66,9 @@ class NamesTest {
     }
 
     @Test fun theOwnersNameIsNeverYours() {
-        assertEquals("The owner's name is Rowan Hale.", toldToModel("My name is Rowan Hale"))
-        assertEquals("Everyone calls the owner Ro.", toldToModel("Everyone calls me Ro"))
-        assertEquals("Your cat's name is Biscuit.", toldToModel("My cat's name is Biscuit"))
-        assertTrue("- The owner's name is Rowan." in messageText("Who is Rowan?", listOf(Memory("1", "My name is Rowan", 0, 0)), emptyList()))
+        assertEquals("The owner's name is Rowan Hale.", aboutOwner(toldToOwner("My name is Rowan Hale")))
+        assertEquals("Everyone calls the owner Ro.", aboutOwner(toldToOwner("Everyone calls me Ro")))
+        assertFalse(namesOwner(toldToOwner("My cat's name is Biscuit")))
+        assertTrue("What I told you before, in my own words" in messageText("Who is Rowan?", listOf(Memory("1", "My name is Rowan", 0, 0)), emptyList()))
     }
 }

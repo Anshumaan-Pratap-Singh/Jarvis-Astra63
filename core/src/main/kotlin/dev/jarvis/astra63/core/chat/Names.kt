@@ -30,6 +30,9 @@ private val whoAreYou = Regex(
 )
 private val areYou = Regex(BEFORE + """(?:are you|you['’]re|you are|aren['’]t you|is your name|your name is|i thought you were)\s+($NAMES|jarvis)(?:,? right|,? aren['’]t you|\s+now|\s+or\s+(?:$NAMES))?\W*$""", RegexOption.IGNORE_CASE)
 
+private val andYours = Regex("""\bmy (?:\w+ )?name(?: is|['’]?s)\b.*\b(?:what(?:['’]?s| is)|and|what about) yours\W*$""", RegexOption.IGNORE_CASE)
+private val home = Regex(BEFORE + """(?:where (?:do|r|are) you (?:live|living|based|from|staying)|where (?:is|['’]?s) (?:your )?(?:home|house)|where are you)""" + AFTER, RegexOption.IGNORE_CASE)
+
 /**
  * What a character called [name] says when he is asked who he is, or null. A small model would get it wrong now and
  * then, above all when it reads what another character said earlier in the same chat, or what the owner is called.
@@ -38,7 +41,9 @@ internal fun whoAnswers(request: String, name: String): String? {
     val asked = areYou.find(request)?.groupValues?.get(1)
     return when {
         asked != null -> if (asked.equals(name, ignoreCase = true)) "Yes, I’m $name." else "No, I’m $name."
-        nameAsked.containsMatchIn(request) -> "I’m $name."
+        nameAsked.containsMatchIn(request) || andYours.containsMatchIn(request) -> "I’m $name."
+        // A small model gives the owner's home as its own.
+        home.containsMatchIn(request) -> "I live on this phone."
         whoAreYou.containsMatchIn(request) -> "I’m $name, and I live on this phone."
         else -> null
     }

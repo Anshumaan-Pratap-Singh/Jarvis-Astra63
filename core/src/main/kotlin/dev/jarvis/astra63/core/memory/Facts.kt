@@ -489,9 +489,6 @@ private val ownerNamed = pattern("^(?:Your (?:\\w+ )?name(?: is|['’]s)|You(?: 
 /** Whether [told], worded as Jarvis would say it, is about what the owner is called. */
 internal fun namesOwner(told: String) = ownerNamed.containsMatchIn(told)
 
-/** As [toldToOwner], except for the owner's name. A small model takes "Your name is Rowan" for its own name. */
-internal fun toldToModel(text: String): String {
-    val told = toldToOwner(text)
-    if (!namesOwner(told)) return told
-    return told.replace(pattern("\\byou(?: are|['’]re)\\b"), "the owner is").replace(pattern("\\byou go\\b"), "the owner goes").replace(pattern("\\byour\\b"), "the owner's").replace(pattern("\\byou\\b"), "the owner").replaceFirstChar { it.uppercase() }
-}
+/** [told], which names the owner, as a sentence about the owner. A small model takes "Your name is Rowan" for its own name. */
+internal fun aboutOwner(told: String): String =
+    told.replace(pattern("\\byou(?: are|['’]re)\\b"), "the owner is").replace(pattern("\\byou go\\b"), "the owner goes").replace(pattern("\\byour\\b"), "the owner's").replace(pattern("\\byou\\b"), "the owner").replaceFirstChar { it.uppercase() }

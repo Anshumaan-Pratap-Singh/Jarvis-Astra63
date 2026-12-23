@@ -105,7 +105,7 @@ private class Result(val request: Request, val outcome: Outcome, val turns: List
     }
 }
 
-/** Usage: MODEL_ID held-out|fresh|practice|remember|talk FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES] */
+/** Usage: MODEL_ID held-out|fresh|practice|remember|sort|unknown|talk FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES] */
 fun main(args: Array<String>) = runBlocking {
     val (id, set, models, results) = args
     val most = (args.getOrNull(4)?.toLong() ?: 100) * 60_000_000_000
@@ -125,8 +125,14 @@ fun main(args: Array<String>) = runBlocking {
         engine.initialize()
         println("Loaded after ${seconds()} s")
         val brain = ComputerBrain(engine)
-        if (set == "remember" || set == "talk") {
-            val summary = if (set == "talk") talking(brain, model.name) else remembering(brain, model.name)
+        val summary = when (set) {
+            "remember" -> remembering(brain, model.name)
+            "sort" -> sorting(brain, model.name)
+            "unknown" -> unknown(brain, model.name)
+            "talk" -> talking(brain, model.name)
+            else -> null
+        }
+        if (summary != null) {
             File(out, "$id-$set-summary.md").writeText(summary)
             log.close()
             println(summary)

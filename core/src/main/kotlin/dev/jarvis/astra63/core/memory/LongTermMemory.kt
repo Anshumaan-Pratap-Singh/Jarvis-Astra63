@@ -6,14 +6,10 @@ import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -44,11 +40,7 @@ class LongTermMemory(
     private val meaningLock = Mutex()
     private var database: Sql? = null
 
-    // A native model ignores cancellation, so a slow one is left to finish here.
-    private val background = CoroutineScope(SupervisorJob() + io)
-
-    @Volatile
-    private var crowd: Crowd? = null
+    private val asking = Asking()
 
     // What the last few turns were about. Never written to storage.
     private var question: Question? = null
@@ -60,26 +52,30 @@ class LongTermMemory(
     private class Question(val ids: List<String>, val askedAt: Long)
 
     override suspend fun profile(): String = use { sql ->
-        val lines = sql.read("SELECT text FROM memories WHERE rank < ${Rank.OTHER} ORDER BY rank, updated DESC LIMIT 25") { toldToModel(it.text(0)) }
-        var used = estimateTokens(PROFILE_OPENING)
-        val kept = lines.filter { line -> (used + estimateTokens(line) <= PROFILE_TOKENS).also { if (it) used += estimateTokens(line) } }
-        val (names, others) = kept.partition { it.startsWith("The owner") }
-        (names + listOfNotNull(others.takeIf { it.isNotEmpty() }?.joinToString("\n", PROFILE_OPENING))).joinToString("\n")
+        sql.read("SELECT text FROM memories WHERE rank < ${Rank.OTHER} ORDER BY rank, updated DESC LIMIT 25") { toldToOwner(it.text(0)) }
+            .filter(::namesOwner).take(MOST_NAMES).joinToString("\n", transform = ::aboutOwner)
     }
 
-    override suspend fun recall(request: String): List<Memory> {
+    override suspend fun recall(request: String, wide: Boolean): List<Memory> {
         val need = use { sql -> needFor(request) { word, misheard -> knows(sql, word, misheard) } }
-        if (need == Need.NOTHING) return emptyList()
-        val byWord = use { sql -> KeywordSearch(sql).find(request, if (need == Need.FACT) FACT_FLOOR else PERSONAL_FLOOR, MAX_ITEMS) }
+        val most = if (wide) WIDE_ITEMS else MAX_ITEMS
+        val byWord = if (need == Need.NOTHING) emptyList() else use { sql -> KeywordSearch(sql).find(request, if (need == Need.FACT) FACT_FLOOR else PERSONAL_FLOOR, most) }
         // Meaning search costs far more than keywords, so it runs only when they leave doubt.
-        val byMeaning = if (need == Need.PERSONAL && (byWord.firstOrNull()?.score ?: 0.0) < SURE) nearest(request) else emptyList()
+        val doubt = wide || (byWord.firstOrNull()?.score ?: 0.0) < SURE
+        val byMeaning = if (doubt && (need != Need.NOTHING || mayBeOwn(request))) nearest(request, need == Need.PERSONAL || wide, most) else emptyList()
         val both = byWord.map { it.id }.filter { it in byMeaning }
-        val ids = (both + byWord.map { it.id } + byMeaning).distinct().take(MAX_ITEMS)
+        val ids = (both + byWord.map { it.id } + byMeaning).distinct().take(most)
         var used = 0
         return use { sql -> ids.mapNotNull { byId(sql, it) } }.takeWhile { memory ->
             used += estimateTokens(memory.text)
-            used <= RECALL_TOKENS
+            used <= if (wide) WIDE_TOKENS else RECALL_TOKENS
         }
+    }
+
+    /** Where every memory lies in meaning, by id, for the ones already placed by [embedder]. */
+    suspend fun places(): Map<String, ByteArray> {
+        val model = embedder?.id ?: return emptyMap()
+        return use { sql -> sql.read("SELECT id, vector FROM vectors JOIN memories ON row = memory WHERE model = ?", model) { it.text(0) to it.bytes(1) } }.toMap()
     }
 
     override suspend fun learn(ownerText: String) {
@@ -248,6 +244,9 @@ class LongTermMemory(
             }
         }
     }
+
+    /** Goes up with every change, so that others can tell cheaply whether there is anything new to pass on. */
+    suspend fun changes(): Long = use { sql -> sql.read("SELECT total_changes()") { it.long(0) }.single() }
 
     /** Lets go of the database. The next call opens it again. */
     suspend fun close() = withContext(io) {
@@ -470,24 +469,11 @@ class LongTermMemory(
         return Outcome.Answered("You told me that ${listed(hits.map { spokenBack(it.text) })}.")
     }
 
-    private suspend fun nearest(request: String): List<String> {
+    private suspend fun nearest(request: String, personal: Boolean, most: Int): List<String> {
         val embedder = embedder ?: return emptyList()
-        return try {
-            val asked = background.async { embedder.embed(request, isQuestion = true) }
-            // The first use loads the model, which can take longer than the owner should wait.
-            val wanted = pack(withTimeoutOrNull(MEANING_MS) { asked.await() } ?: return emptyList())
-            val others = (crowd?.takeIf { it.isOf(embedder) } ?: Crowd(embedder).also { crowd = it }).closenessTo(wanted)
-            val candidates = use { sql ->
-                sql.read("SELECT id, vector FROM vectors JOIN memories ON row = memory WHERE model = ?", embedder.id) {
-                    it.text(0) to closeness(wanted, it.bytes(1))
-                }
-            }
-            standouts(candidates, others, STANDS_OUT)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            emptyList()
-        }
+        val wanted = asking.place(embedder, request) ?: return emptyList()
+        val level = if (personal) embedder.near else embedder.certain
+        return places().map { (id, place) -> id to closeness(wanted, place) }.filter { it.second >= level }.sortedByDescending { it.second }.take(most).map { it.first }
     }
 
     private fun count(sql: Sql) = sql.read("SELECT count(*) FROM memories") { it.long(0) }.single()
@@ -496,10 +482,15 @@ class LongTermMemory(
 
     private companion object {
         const val SELECT = "SELECT id, text, created, updated FROM memories"
-        const val PROFILE_OPENING = "As you would say it to the owner:\n"
-        const val PROFILE_TOKENS = 150
+
+        /** Such as the owner's name and a short form of it. */
+        const val MOST_NAMES = 3
         const val RECALL_TOKENS = 400
         const val MAX_ITEMS = 5
+
+        /** For "what do you know about my studies?", which one or two memories can't answer. */
+        const val WIDE_ITEMS = 40
+        const val WIDE_TOKENS = 1_500
         const val MAX_LENGTH = 300
 
         /** How much of a request a memory must account for. Tuned on the practice questions in the tests. */
@@ -512,13 +503,10 @@ class LongTermMemory(
         const val SCREEN_FLOOR = 0.3
         const val SURE = 0.9
 
-        /** In standard deviations. Chosen with a small stand-in model, so check it on the phone. */
-        const val STANDS_OUT = 7.5
         const val CHOICES = 3
         const val MANY = 20
         const val SPOKEN_ITEMS = 5
         const val QUESTION_LASTS_MS = 2 * 60 * 1000L
-        const val MEANING_MS = 800L
     }
 }
 

@@ -333,13 +333,10 @@ class LongTermMemoryTest {
     }
 
     @Test
-    fun profileHoldsTheMostLastingFactsWithinItsLimit() = runBlocking {
+    fun profileSaysOnlyWhatTheOwnerIsCalled() = runBlocking {
         learnAll("I love olives", "I'm flying to Lisbon on 3 May", "My name is Rowan", "I live in Leeds")
         for (i in 1..200) store.command("Remember that I like snack number $i from the corner shop")
-        val profile = store.profile()
-        assertTrue(profile, profile.startsWith("The owner's name is Rowan.\nAs you would say it to the owner:\nYou live in Leeds."))
-        assertFalse(profile.contains("Lisbon"))
-        assertTrue(estimateTokens(profile) <= 150)
+        assertEquals("The owner's name is Rowan.", store.profile())
     }
 
     @Test
@@ -426,7 +423,7 @@ class LongTermMemoryTest {
         for (question in listOf("What does Zephyrine do?", "Where does Zephyrine keep her kiln?", "What does my sister do for work?", "Who do I know in Todmorden?", "where is zefirine's kiln")) {
             assertTrue(question, store.recall(question).none { it.text != kept })
         }
-        assertEquals("As you would say it to the owner:\n${toldToOwner(kept)}", store.profile())
+        assertEquals("", store.profile())
         assertFalse(store.exportJson().contains("Zephyrine"))
         assertTrue(doomed.none { it.id in store.exportJson() })
         assertTrue(store.command("Forget about Zephyrine") is Outcome.Failed)
@@ -499,7 +496,7 @@ class LongTermMemoryTest {
         assertTrue(store.recall("What's my blood group?").isEmpty())
         val asked = meanings.questions
         assertEquals(listOf("I love olives"), store.recall("Do I love olives?").map { it.text })
-        store.recall("What's the capital of Peru?")
+        store.recall("How are you?")
         store.recall("Set a timer for ten minutes")
         assertEquals("Meaning search ran when it was not needed", asked, meanings.questions)
 

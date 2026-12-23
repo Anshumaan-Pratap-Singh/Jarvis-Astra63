@@ -6,6 +6,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.memory.JdbcSql
 import dev.jarvis.astra63.core.notes.LinkedNotes
@@ -32,8 +33,12 @@ class SharingTest {
         val sent = mutableListOf<JsonObject>()
         var status = 200
         var authorization: String? = null
-        val last get() = sent.last()
-        fun texts() = last["items"].asJsonArray.map { it.asJsonObject["text"].asString }
+        /** From before 0.4.7. */
+        var old = false
+        private val kept = LinkedHashMap<String, JsonObject>()
+        /** The newest message about everything, rather than one part of it. */
+        val last get() = sent.last { it.has("taken") }
+        fun texts() = (if (old) last["items"].asJsonArray.map { it.asJsonObject } else last["all"].asJsonArray.map { kept.getValue(it.asJsonArray[0].asString) }).map { it["text"].asString }
 
         fun add(id: String, text: String, from: String = "Claude", vararg links: String) = waiting.add(
             JsonObject().apply {
@@ -44,8 +49,11 @@ class SharingTest {
 
         fun answer(body: JsonObject): String {
             sent += body
-            if (body.has("wipe")) waiting.clear() else body["taken"].asJsonArray.forEach { id -> waiting.removeAll { it["id"] == id } }
-            return Gson().toJson(mapOf("added" to waiting, "keys" to emptyList<Any>()))
+            if (body.has("place")) return "{\"left\":0}"
+            if (body.has("give")) return "{}".also { body["give"].asJsonArray.forEach { kept[it.asJsonObject["id"].asString] = it.asJsonObject } }
+            if (body.has("wipe")) waiting.clear() else body["taken"]?.asJsonArray?.forEach { id -> waiting.removeAll { it["id"] == id } }
+            val missing = body["all"]?.asJsonArray?.map { it.asJsonArray }.orEmpty().filter { kept[it[0].asString]?.get("hash") != it[1] }.map { it[0].asString }
+            return Gson().toJson(mapOf("missing" to missing, "added" to waiting, "keys" to emptyList<Any>()))
         }
 
         fun open(url: URL): HttpURLConnection = object : HttpURLConnection(url) {
@@ -55,7 +63,11 @@ class SharingTest {
             override fun usingProxy() = false
             override fun setRequestProperty(key: String, value: String) { if (key == "Authorization") authorization = value }
             override fun getOutputStream() = body
-            override fun getResponseCode() = if (status == 0) throw IOException("No network") else status
+            override fun getResponseCode() = when {
+                status == 0 -> throw IOException("No network")
+                old && !JsonParser.parseString(body.toString("UTF-8")).asJsonObject.let { it.has("items") || it.has("wipe") } -> 400
+                else -> status
+            }
             override fun getInputStream() = ByteArrayInputStream(answer(JsonParser.parseString(body.toString("UTF-8")).asJsonObject).toByteArray())
         }
     }
@@ -119,8 +131,9 @@ class SharingTest {
         val map = notes.map()
         assertEquals(listOf("fact" to "new"), map.links)
         assertEquals("Claude", map.notes.last().from)
+        val before = server.sent.size
         assertTrue(sharing.sync().isEmpty())
-        assertEquals("Told once", 0, server.last["taken"].asJsonArray.size())
+        assertTrue("Told once", server.sent.drop(before).none { it.has("taken") })
     }
 
     @Test fun aNoteDeletedBeforeTheServerHeardOfItStaysDeleted() = runBlocking {
@@ -161,7 +174,7 @@ class SharingTest {
         assertTrue(sharing.isOn)
         server.status = 200
         sharing.stop()
-        assertTrue(server.last["wipe"].asBoolean)
+        assertTrue(server.sent.last()["wipe"].asBoolean)
         assertFalse(sharing.isOn)
         assertTrue("Switch sharing on" in failure { sharing.allow("Claude", mayAdd = true) })
     }
@@ -197,5 +210,31 @@ class SharingTest {
         opened.close()
         old.delete()
         Unit
+    }
+
+    @Test fun sendsOnlyTheWordsThatChanged() = runBlocking {
+        notes.add("Buy milk")
+        sharing.start("https://example.com/memory")
+        val first = server.sent.size
+        sharing.sync()
+        assertEquals("Nothing changed, so it only asks for news", listOf(setOf("news"), setOf("place")), server.sent.drop(first).map { it.keySet() })
+        notes.add("Call the bank".repeat(3), "Money", NoteFile.PDF)
+        sharing.sync()
+        val given = server.sent.last { it.has("give") }["give"].asJsonArray.single().asJsonObject
+        assertEquals("Money", given["title"].asString)
+        assertEquals("PDF", given["file"].asString)
+        assertEquals(3, server.texts().size)
+    }
+
+    @Test fun stillWorksWithAServerFromBefore() = runBlocking {
+        server.old = true
+        notes.add("word ".repeat(1_500))
+        sharing.start("https://example.com/memory")
+        assertEquals(2, server.texts().size)
+        assertTrue(server.texts().all { it.length <= 4_000 })
+        sharing.allow("Claude", mayAdd = true)
+        server.add("new", "Tea party on Friday")
+        assertEquals(1, sharing.sync().size)
+        assertTrue(sharing.sync().isEmpty())
     }
 }

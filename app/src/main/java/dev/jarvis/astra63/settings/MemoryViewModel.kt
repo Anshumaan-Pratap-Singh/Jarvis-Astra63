@@ -1,17 +1,28 @@
 package dev.jarvis.astra63.settings
 
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.JarvisApp
+import dev.jarvis.astra63.chat.BrainState
+import dev.jarvis.astra63.chat.readAttached
 import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.chat.Attached
+import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.core.notes.tagsOf
+import dev.jarvis.astra63.core.notes.wordsIn
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,17 +36,28 @@ internal enum class MemoryView { Brain, List }
 /**
  * @property map Everything Jarvis keeps, or null until it has been read.
  * @property found What the search in the list has found, newest first.
+ * @property tag Only notes with this tag are in [found], unless it is null.
+ * @property picture A picture that the owner is adding, or null.
  */
 internal data class MemoryState(
     val map: NoteMap? = null, val query: String = "", val found: List<Note> = emptyList(), val view: MemoryView = MemoryView.Brain, val message: String? = null,
+    val tag: String? = null, val picture: NewPicture? = null,
 ) {
     val notes get() = map?.notes.orEmpty()
+
+    val tags get() = notes.flatMap(::tagsOf).groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+
+    /** Whether Jarvis linked these two by himself. */
+    fun madeByHim(one: String, other: String) = map?.made.orEmpty().any { it == one to other || it == other to one }
 
     fun linkedTo(id: String): List<Note> {
         val ids = map?.links.orEmpty().mapNotNull { (first, second) -> if (first == id) second else first.takeIf { second == id } }.toSet()
         return notes.filter { it.id in ids }
     }
 }
+
+/** @property words What the owner can still change before it is saved, or null while the language model is reading it. */
+internal data class NewPicture(val from: Uri, val name: String, val words: String?)
 
 internal class MemoryViewModel(private val app: Application) : AndroidViewModel(app) {
     private val parts = (app as JarvisApp).parts
@@ -44,6 +66,7 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
     private val current = MutableStateFlow(MemoryState(view = MemoryView.entries.find { it.name == parts.settings.getString(VIEW, null) } ?: MemoryView.Brain))
     val state = current.asStateFlow()
     private var searching: Job? = null
+    private var adding: Job? = null
 
     /** Reads everything again, because the owner may have said more since. */
     fun open() {
@@ -72,16 +95,87 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
 
     private suspend fun refresh() {
         val map = notes.map()
-        current.update { it.copy(map = map) }
+        current.update { it.copy(map = map, tag = it.tag?.takeIf { tag -> map.notes.any { note -> tag in tagsOf(note) } }) }
+        withContext(Dispatchers.IO) { parts.noteFiles.keepOnly(map.notes.mapTo(HashSet()) { it.id }) }
         find()
     }
 
     private suspend fun find() {
         val query = current.value.query
-        val facts = if (query.isBlank()) emptySet() else memory.search(query, limit = 200).mapTo(HashSet()) { it.id }
+        // By their words, and by what they mean.
+        val near = if (query.isBlank()) emptySet() else (memory.search(query, limit = 200) + memory.recall(query)).mapTo(HashSet()) { it.id } + notes.recall(query, emptyList()).map { it.id }
         val words = query.trim().split(Regex("\\s+"))
         current.update { now ->
-            now.copy(found = now.notes.asReversed().filter { note -> note.id in facts || words.all { note.text.contains(it, ignoreCase = true) } })
+            now.copy(found = now.notes.asReversed().filter { note ->
+                (now.tag == null || now.tag in tagsOf(note)) && (note.id in near || words.all { note.text.contains(it, ignoreCase = true) || note.title?.contains(it, ignoreCase = true) == true })
+            })
+        }
+    }
+
+    /** Shows only the notes with [tag], or all of them again when it was chosen already. */
+    fun filter(tag: String) {
+        current.update { it.copy(tag = tag.takeIf { _ -> it.tag != tag }) }
+        viewModelScope.launch { attempt { find() } }
+    }
+
+    /** Adds a PDF or text file at once. The words of a picture are shown first, because reading those can go wrong. */
+    fun addFile(uri: Uri) {
+        current.update { it.copy(message = "Reading the file.") }
+        adding?.cancel()
+        adding = viewModelScope.launch {
+            attempt {
+                when (val read = withContext(Dispatchers.IO) { readAttached(app, uri) }) {
+                    is Attached.Paper -> {
+                        val text = read.text.replace('\u000C', '\n').trim()
+                        val id = notes.add(text.take(LinkedNotes.MAX_FILE), read.name.substringBeforeLast('.'), if (read.name.endsWith(".pdf", ignoreCase = true) || app.contentResolver.getType(uri) == "application/pdf") NoteFile.PDF else NoteFile.TEXT)
+                        withContext(Dispatchers.IO) { parts.noteFiles.keep(id, uri) }
+                        refresh()
+                        current.update { it.copy(message = if (text.length > LinkedNotes.MAX_FILE) "Added the first ${100 * LinkedNotes.MAX_FILE / text.length}% of ${read.name}. The rest is too long to search." else "Added ${read.name}.") }
+                    }
+                    is Attached.Photo -> {
+                        val name = read.name.substringBeforeLast('.')
+                        val sees = (parts.brain.state.value as? BrainState.Ready)?.model?.sees == true
+                        current.update { it.copy(picture = NewPicture(uri, name, if (sees) null else ""), message = null) }
+                        if (sees) {
+                            val words = try {
+                                parts.brain.wordsIn(read)
+                            } catch (_: PartFailure) {
+                                ""
+                            } catch (_: TimeoutCancellationException) {
+                                ""
+                            }
+                            current.update { it.copy(picture = it.picture?.takeIf { now -> now.from == uri }?.copy(words = words)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun leavePicture() {
+        adding?.cancel()
+        current.update { it.copy(picture = null, message = null) }
+    }
+
+    fun addPicture(words: String) {
+        val picture = current.value.picture ?: return
+        current.update { it.copy(picture = null) }
+        change("Added the picture.") {
+            val id = notes.add(words, picture.name, NoteFile.PICTURE)
+            withContext(Dispatchers.IO) { parts.noteFiles.keep(id, picture.from) }
+        }
+    }
+
+    fun fileOf(note: Note): File? = if (note.file == null) null else parts.noteFiles.of(note.id)
+
+    /** Opens the file of a note in whatever app the owner has for it. */
+    fun openFile(note: Note) {
+        val file = fileOf(note) ?: return current.update { it.copy(message = "That file isn’t on this phone. Its words are still here.") }
+        val show = Intent(Intent.ACTION_VIEW).setDataAndType(parts.noteFiles.address(file), parts.noteFiles.type(file)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            app.startActivity(show)
+        } catch (_: ActivityNotFoundException) {
+            current.update { it.copy(message = "There is no app on this phone that opens this file.") }
         }
     }
 

@@ -181,6 +181,35 @@ internal fun needFor(request: String, knows: (String, Boolean) -> Boolean): Need
     return if (mine.containsMatchIn(asked) || aboutOwner.containsMatchIn(asked)) Need.PERSONAL else Need.FACT
 }
 
+/**
+ * Whether a question that [needFor] takes for one about the world may still lean on something the owner told, such as
+ * "What should I order here?". Only search by meaning is precise enough for these.
+ */
+internal fun mayBeOwn(request: String): Boolean {
+    val asked = askingMe.replace(tidy(request), "")
+    return !orders.containsMatchIn(asked) && !toJarvis.containsMatchIn(asked) && !seasonsAndSkies.containsMatchIn(asked.trimEnd('?', '.', '!', ' ')) &&
+        (aboutOwner.containsMatchIn(asked) || mine.containsMatchIn(asked))
+}
+
+private val whichThing = pattern("^(?:what(?:'s|s)?|which|where(?:'s|s)?|when(?:'s|s)?|who(?:'s|s)?|whose|how (?:far|much|many|often|long|old|tall|big|fast|heavy)|did i|do i|have i|had i|was i|were we|did we|have we)\\b")
+
+private val aboutAnyone = pattern("\\b(?:means?|called|bones?|muscles?|teeth|body|blood|organs?|brain|heart)\\b")
+
+/** Whether nobody but the owner can know the answer, as with "Where are my keys?". Without a memory of it, a small model makes one up. */
+fun onlyOwnerKnows(request: String): Boolean {
+    val asked = askingMe.replace(tidy(request), "")
+    return whichThing.containsMatchIn(asked) && !aboutAnyone.containsMatchIn(asked) && !generalAdvice.containsMatchIn(asked) && needFor(request) { _, _ -> false } == Need.PERSONAL
+}
+
+private val wide = pattern(
+    "\\b(?:everything|all (?:of )?(?:my|the|our)|every (?:note|memory|one of my)|overview|summ?ari[sz]e|sum up|summary of my|compare|" +
+        "go through|look through|read through|across my|what (?:have|do) (?:my notes|i have|you have|you know|you remember)|how (?:do|are) (?:my|these|those).{0,40} (?:connect|relate|linked)|" +
+        "connections? between|what links|patterns? in my|themes? in my|in full|in detail)\\b",
+)
+
+/** Whether a request asks about much of what the owner told or noted at once, instead of one thing. */
+fun asksWidely(request: String): Boolean = wide.containsMatchIn(request) && (mine.containsMatchIn(request) || aboutOwner.containsMatchIn(request) || Regex("\\b(?:notes?|memor(?:y|ies))\\b", RegexOption.IGNORE_CASE).containsMatchIn(request))
+
 private val ordinals = listOf(
     "first|1st|number one|1|one", "second|2nd|number two|2|two", "third|3rd|number three|3|three",
     "fourth|4th|number four|4|four", "fifth|5th|number five|5|five",

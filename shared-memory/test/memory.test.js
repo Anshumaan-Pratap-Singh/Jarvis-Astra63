@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { createClient } from "@libsql/client";
 import { guestDoor, ownerDoor } from "../lib/doors.js";
+import { meaning } from "../lib/meaning.js";
 import { SharedMemory } from "../lib/memory.js";
 
 // Knocks on both doors as Vercel does, with a real libSQL database in a file. Every memory here is made up.
@@ -108,7 +109,7 @@ test("refuses secrets, unknown links and AIs that may only read", async () => {
   assert.ok((await rpc(reader, "tools/call", { name: "remember", arguments: { text: "Hats" } })).error);
   const told = [(await rpc(reader, "initialize")).result.instructions, ...(await rpc(claude, "tools/list")).result.tools.map((tool) => tool.description)];
   for (const text of told) assert.match(text, /[Oo]nly .*when the owner asks for it in this chat/);
-  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories"]);
+  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "list_topics", "read_topic", "read_memory"]);
 });
 
 test("speaks the protocol", async () => {
@@ -128,4 +129,94 @@ test("two thousand memories sync and are searched quickly", async () => {
   await sync(many);
   assert.equal((await search("box 7007"))[0].id, "m1001");
   assert.ok(performance.now() - start < 3_000);
+});
+
+// ---- As phones send it since 0.4.7 ----
+
+const owner = async (body) => {
+  const reply = await send("/owner", phone, body);
+  assert.equal(reply.status, 200, await reply.clone().text());
+  return reply.json();
+};
+const stamped = (thing) => ({ ...thing, hash: hash(JSON.stringify(thing)) });
+const update = async (things, more = {}) => {
+  const all = things.map(stamped);
+  const reply = await owner({ all: all.map((thing) => [thing.id, thing.hash]), links: [], keys, topics: [], taken: [], ...more });
+  if (reply.missing.length) await owner({ give: all.filter((thing) => reply.missing.includes(thing.id)) });
+  while ((await owner({ place: true })).left);
+  return reply;
+};
+const party = { id: "t1", name: "Priya's party", summary: "Ideas for a cake that Priya can eat.", members: ["cake", "priya"] };
+
+test("the phone only sends the words of what is new", async () => {
+  assert.deepEqual((await update([cake, priya])).missing, ["cake", "priya"]);
+  assert.deepEqual((await update([cake, priya])).missing, []);
+  assert.deepEqual((await update([{ ...cake, text: "Birthday cake idea: chocolate" }, lake])).missing, ["cake", "lake"]);
+  assert.equal((await search("lemon drizzle almonds")).filter((one) => /lemon/.test(one.text)).length, 0);
+  assert.equal((await search("Priya allergic")).filter((one) => one.id === "priya").length, 0);
+  // Between hearing of a change and getting the words, the old ones are gone already.
+  await owner({ all: [["lake", "other"]], links: [], keys, topics: [], taken: [] });
+  assert.match((await use(claude, "recent_memories", {})).text, /Nothing/);
+  await sync([lake]);
+  assert.deepEqual((await update([lake])).missing, ["lake"], "After an older version of the app everything is sent once more");
+});
+
+test("a topic can be read as a whole, and goes with its memories", async () => {
+  await update([cake, priya, lake], { links: [["cake", "priya"]], topics: [party] });
+  assert.deepEqual(JSON.parse((await use(reader, "list_topics", {})).text), [{ id: "t1", name: party.name, summary: party.summary, memories: 2 }]);
+  const topic = JSON.parse((await use(reader, "read_topic", { topic: "priya's party" })).text);
+  assert.equal(topic.summaryByJarvis, party.summary);
+  assert.deepEqual(topic.memories.map((one) => [one.id, one.linkedTo.map((other) => other.id)]).sort(), [["cake", ["priya"]], ["priya", ["cake"]]]);
+  assert.equal((await use(reader, "read_topic", { topic: "whales" })).failed, true);
+  await update([lake]);
+  assert.match((await use(reader, "list_topics", {})).text, /Nothing/);
+});
+
+test("a long file is found by its parts and read in stretches", async () => {
+  const filler = "Clouds drift over quiet hills while people walk home. ".repeat(300);
+  const lecture = { ...item("pdf", `${filler}\n\nInflation is a rise in what things cost.\n\n${filler}`), title: "Economics lecture 3", file: "PDF" };
+  await update([lecture, lake]);
+  const [found] = await search("economics inflation");
+  assert.equal(found.title, "Economics lecture 3");
+  assert.ok(found.onlyPart && found.text.length <= 900);
+  const first = JSON.parse((await use(reader, "read_memory", { id: "pdf" })).text);
+  const rest = JSON.parse((await use(reader, "read_memory", { id: "pdf", from: first.goesOnAt })).text);
+  assert.equal(first.text + rest.text, lecture.text);
+  assert.equal(rest.goesOnAt, undefined);
+});
+
+test("news is what other AIs added", async () => {
+  await update([cake]);
+  await use(claude, "remember", { text: "The party starts at six", linkTo: ["cake"] });
+  const { added: [party] } = await owner({ news: true });
+  assert.deepEqual([party.text, party.source, party.links], ["The party starts at six", "Claude", ["cake"]]);
+  await update([cake], { taken: [party.id] });
+  assert.deepEqual((await owner({ news: true })).added, []);
+});
+
+test("refuses what no phone would send", async () => {
+  const whole = { all: [], links: [], keys, topics: [], taken: [] };
+  for (const bad of [{ ...whole, all: [["a", ""]] }, { ...whole, all: [["a", "1"], ["a", "2"]] }, { ...whole, topics: [{ id: "a" }] }, { ...whole, topics: undefined }, { give: [item("a", "Without a hash")] }, { give: "all" }]) {
+    assert.equal((await send("/owner", phone, bad)).status, 400, JSON.stringify(bad));
+  }
+});
+
+test("opens a database from the first release", async () => {
+  const database = createClient({ url: `file:${join(mkdtempSync(join(tmpdir(), "memory-")), "old.db")}` });
+  await database.execute("CREATE TABLE items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, size INTEGER NOT NULL, source TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)");
+  await database.execute("INSERT INTO items VALUES('a', 'note', 'Tea steeps for four minutes', 4, NULL, 1, 1)");
+  const [one, other] = [new SharedMemory(database, async () => null), new SharedMemory(database, async () => null)];
+  assert.equal((await one.recent(5))[0].text, "Tea steeps for four minutes");
+  assert.equal((await other.recent(5)).length, 1);
+  assert.deepEqual(await one.placeAll(), { left: 0 });
+});
+
+test("finds what is meant in other words", { skip: !(await meaning()) && "The model isn't here: npm run postinstall" }, async () => {
+  const mind = [["nuts", "I'm allergic to penicillin"], ["rent", "My rent goes up to seven hundred in April"], ["fly", "I'm terrified of flying"], ["cat", "The vet said Biscuit is overweight"], ["maya", "My sister Maya lives in Leeds"]];
+  await update(mind.map(([id, text]) => item(id, text)));
+  for (const [query, id] of [["Which medicines should I avoid?", "nuts"], ["How much will my flat cost?", "rent"], ["Would I enjoy a trip by plane?", "fly"], ["Does my pet need a diet?", "cat"]]) {
+    assert.equal((await search(query))[0]?.id, id, query);
+  }
+  await use(claude, "remember", { text: "I keep my passport in the desk" });
+  assert.equal((await search("Where are my travel documents?"))[0].text, "I keep my passport in the desk", "An addition is found by meaning at once");
 });

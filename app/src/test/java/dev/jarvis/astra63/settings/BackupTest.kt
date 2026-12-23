@@ -4,6 +4,7 @@ import dev.jarvis.astra63.chat.ChatEntry
 import dev.jarvis.astra63.chat.HistoryFile
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Source
@@ -25,7 +26,7 @@ class BackupTest {
         var notes = NoteMap()
         val backup = Backup(
             history, { memories }, { new -> new.count { memory -> memories.none { it.id == memory.id } && memories.add(memory) } },
-            { notes }, { new, links -> new.count { it !in notes.notes }.also { notes = NoteMap(new, links) } },
+            { notes }, { new, links, made -> new.count { it !in notes.notes }.also { notes = NoteMap(new, links, made = made) } },
         )
     }
 
@@ -36,8 +37,8 @@ class BackupTest {
         val old = Phone(folder.newFile("old").also { it.delete() }, tea)
         old.history.add(entry(1))
         old.history.add(entry(3))
-        val note = Note("n", "Buy tea", 3, 4)
-        old.notes = NoteMap(listOf(note, Note("a", "Likes tea", 1, 2, fact = true)), listOf("a" to "n"))
+        val note = Note("n", "Buy tea", 3, 4, title = "Shopping", file = NoteFile.PICTURE)
+        old.notes = NoteMap(listOf(note, Note("a", "Likes tea", 1, 2, fact = true)), listOf("a" to "n"), made = setOf("a" to "n"))
         val file = old.backup.text()
 
         val saved = File(folder.root, "new")
@@ -46,7 +47,7 @@ class BackupTest {
         assertEquals("Restored 1 memory, 1 note and 2 messages from the chat.", new.backup.restore(file))
         assertEquals(listOf(entry(1), entry(2), entry(3)), new.history.entries.value)
         assertEquals(listOf(tea), new.memories.toList())
-        assertEquals(NoteMap(listOf(note), listOf("a" to "n")), new.notes)
+        assertEquals(NoteMap(listOf(note), listOf("a" to "n"), made = setOf("a" to "n")), new.notes)
         // It is on the disk, not only on the screen.
         assertEquals(3, HistoryFile(saved).also { it.load() }.entries.value.size)
         assertEquals("Everything in that backup is already here.", new.backup.restore(file))

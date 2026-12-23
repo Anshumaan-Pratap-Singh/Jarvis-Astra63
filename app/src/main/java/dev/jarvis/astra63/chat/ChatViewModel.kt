@@ -121,6 +121,7 @@ internal class Shaped(val name: String, val cloud: Cloud)
 
 internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val parts = (app as JarvisApp).parts
+    private val tending = (app as JarvisApp).tending
     private val settings = parts.settings
     private val current = MutableStateFlow(
         ChatState(speaks = settings.getBoolean(SPEAKS, true), microphone = settings.getBoolean(MICROPHONE, false), overhears = settings.getBoolean(OVERHEARS, true))
@@ -151,7 +152,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** Call whenever the chat comes on screen. Models may have been added, deleted or unloaded since. */
     fun open() {
         val installed = JarvisModels.filter { parts.downloads.getValue(it.id).installed() != null }
-        val saved = settings.getString(MODEL, null)
+        val saved = settings.getString(Parts.MODEL, null)
         val chosen = installed.find { it.id == saved } ?: installed.firstOrNull()
         current.update {
             it.copy(overhears = settings.getBoolean(OVERHEARS, true), installed = installed, chosen = chosen, canHear = parts.hearing.installed() != null, visible = true)
@@ -209,7 +210,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun choose(model: LocalModel) {
         if (current.value.tries || model == current.value.chosen && parts.brain.state.value !is BrainState.Failed) return
         parts.assistant.stop()
-        settings.edit().putString(MODEL, model.id).apply()
+        settings.edit().putString(Parts.MODEL, model.id).apply()
         current.update { it.copy(chosen = model, notice = null) }
         load(model)
     }
@@ -323,6 +324,12 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 tooSlow = newest
             } catch (_: PartFailure) {
                 // The same.
+            }
+            // Then a few steps of sorting, or all of it while the phone charges. A new request stops this as well.
+            try {
+                if (parts.organiser.work(if (tending.charging()) Int.MAX_VALUE else FEW_STEPS) > 0) read = true
+            } catch (_: TimeoutCancellationException) {
+            } catch (_: PartFailure) {
             }
             if (found.isNotEmpty()) current.update { it.copy(notice = "I’ll remember this: ${found.take(3).joinToString(" ")}") }
             if (read && !current.value.busy) readAhead()
@@ -657,6 +664,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         private const val TOLD_VOICES = "told_own_voices"
         const val DEFAULT_SILENCE_MS = 700
 
+        /** Sorting the memory takes the language model a few seconds a step, which a battery feels. */
+        private const val FEW_STEPS = 3
+
         /** For so long after the microphone has opened, what it hears may be the end of his own reply. */
         private const val ECHO_MS = 6_000
         private const val MICROPHONE = "microphone"
@@ -664,7 +674,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         /** The newest message in which Jarvis has looked for personal things. */
         private const val NOTICED = "noticed_up_to"
         private const val QUIET_MS = 15_000L
-        private const val MODEL = "chat_model"
         private const val SPEAKS = "speak_replies"
     }
 }

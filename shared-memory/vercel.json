@@ -3,7 +3,19 @@
   "framework": null,
   "regions": ["lhr1"],
   "rewrites": [
-    { "source": "/owner", "destination": "/api/owner" },
-    { "source": "/mcp", "destination": "/api/mcp" }
-  ]
+    {
+      "source": "/owner",
+      "destination": "/api/owner"
+    },
+    {
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    }
+  ],
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 60,
+      "includeFiles": "{model/*,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{wasm,mjs}}"
+    }
+  }
 }

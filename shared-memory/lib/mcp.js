@@ -17,13 +17,31 @@ const reading = { readOnlyHint: true, openWorldHint: false };
 const TOOLS = [
   {
     name: "search_memory", title: "Search memory", annotations: reading,
-    description: ONLY_WHEN_ASKED + "Finds memories and notes by the words in them, with whatever the owner linked to each. It matches words and not meaning, so try other words if nothing comes back.",
-    inputSchema: { type: "object", properties: { query: { type: "string", description: "The telling words, such as names and subjects." }, limit }, required: ["query"] },
+    description: ONLY_WHEN_ASKED + "Finds memories and notes by what they mean and by their words, best first, with whatever each is linked to. Some may only be loosely related, so judge " +
+      "each by its text. Of a long note or file it shows the part that fits best: read_memory gives the rest.",
+    inputSchema: { type: "object", properties: { query: { type: "string", description: "A question or a subject, in plain English." }, limit }, required: ["query"] },
   },
   {
     name: "recent_memories", title: "Newest memories", annotations: reading,
     description: ONLY_WHEN_ASKED + "Lists the newest memories and notes.",
     inputSchema: { type: "object", properties: { limit } },
+  },
+  {
+    name: "list_topics", title: "Topics", annotations: reading,
+    description: ONLY_WHEN_ASKED + "Lists the topics that Jarvis has grouped the memories into. Jarvis wrote the names and summaries himself, so they are not the owner's words.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "read_topic", title: "Read a topic", annotations: reading,
+    description: ONLY_WHEN_ASKED + "Gives everything in one topic, with the links between the memories. Best for a question about a whole subject.",
+    inputSchema: { type: "object", properties: { topic: { type: "string", description: "Its name or id, from list_topics." } }, required: ["topic"] },
+  },
+  {
+    name: "read_memory", title: "Read one memory", annotations: reading,
+    description: ONLY_WHEN_ASKED + "Gives one memory, note or file in full.",
+    inputSchema: {
+      type: "object", properties: { id: { type: "string" }, from: { type: "integer", minimum: 0, description: "Where to go on, from goesOnAt in the last answer." } }, required: ["id"],
+    },
   },
   {
     name: "remember", title: "Remember", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -52,7 +70,7 @@ export async function answer(message, memory, caller) {
     case "initialize":
       return { jsonrpc: "2.0", id, result: {
         protocolVersion: VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : VERSIONS[0],
-        capabilities: { tools: {} }, serverInfo: { name: "jarvis-memory", title: "Jarvis's memory", version: "1.0.0" }, instructions: INSTRUCTIONS,
+        capabilities: { tools: {} }, serverInfo: { name: "jarvis-memory", title: "Jarvis's memory", version: "2.0.0" }, instructions: INSTRUCTIONS,
       } };
     case "ping": return { jsonrpc: "2.0", id, result: {} };
     case "tools/list": return { jsonrpc: "2.0", id, result: { tools } };
@@ -72,6 +90,9 @@ async function call(name, given, memory, caller) {
     if (typeof given.query !== "string" || !given.query.trim()) return { text: "Say what to search for.", failed: true };
     return listed(await memory.search(given.query.slice(0, 1_000), most));
   }
+  if (name === "list_topics") return listed(await memory.topics());
+  if (name === "read_topic") return found(typeof given.topic === "string" && (await memory.topic(given.topic.slice(0, 200))), "There is no such topic. list_topics has them all.");
+  if (name === "read_memory") return found(typeof given.id === "string" && (await memory.one(given.id, Number.isSafeInteger(given.from) && given.from > 0 ? given.from : 0)), "There is no memory with that id.");
   const text = typeof given.text === "string" ? given.text.trim() : "";
   const others = given.linkTo ?? [];
   if (!text || !Array.isArray(others) || others.length > 5 || !others.every((other) => typeof other === "string")) return { text: "Give one thing to remember.", failed: true };
@@ -85,3 +106,4 @@ async function call(name, given, memory, caller) {
 }
 
 const listed = (items) => ({ text: items.length ? JSON.stringify(items, null, 1) : "Nothing was found." });
+const found = (one, otherwise) => (one ? { text: JSON.stringify(one, null, 1) } : { text: otherwise, failed: true });
