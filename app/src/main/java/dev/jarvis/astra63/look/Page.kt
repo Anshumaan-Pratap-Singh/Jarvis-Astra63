@@ -70,7 +70,8 @@ internal fun Page(
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             val deck: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier.padding(horizontal = Look.rim).padding(bottom = Look.rim, top = Look.gap), Arrangement.spacedBy(Look.gap)) {
-                    above?.invoke()
+                    // The way back is always there, however large the letters are. What lies above it takes what is left.
+                    if (above != null) Box(Modifier.weight(1f, fill = false)) { above() }
                     Plates {
                         Word("Back", back, enabled = canLeave)
                         if (plates != null) plates(this) else Nothing(2f)

@@ -332,8 +332,8 @@ private fun Drawing(stage: MemoryStage, state: MemoryState, open: String?, only:
     val still = Look.still
     stage.picked = picked
     LaunchedEffect(stage, state.map) { state.map?.let(stage::load) }
-    val who = Look.who
-    LaunchedEffect(stage, who) { stage.dress(who) }
+    val palette = Look.palette
+    LaunchedEffect(stage, palette) { stage.dress(palette) }
     LaunchedEffect(stage, open) { stage.open(open) }
     LaunchedEffect(stage, only) { stage.only(only) }
     LaunchedEffect(stage, still) { stage.still(still) }
@@ -456,7 +456,7 @@ private fun Tags(state: MemoryState, choose: (String) -> Unit) = Row(
 /** The colours of the dots, a little deeper where the ground is pale. */
 @Composable
 private fun Dot(kind: Kind) {
-    Spacer(Modifier.padding(end = 7.dp).size(9.dp).background(kind.colour(Look.who), CircleShape))
+    Spacer(Modifier.padding(end = 7.dp).size(9.dp).background(kind.colour(Look.palette), CircleShape))
 }
 
 @Composable
