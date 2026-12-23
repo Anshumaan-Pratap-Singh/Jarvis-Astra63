@@ -39,6 +39,7 @@ internal class Tending(private val app: JarvisApp) {
         sorting?.cancel()
         watching?.cancel()
         watching = scope.launch {
+            attempt { snapshot() }
             var known = -1L
             var asked = 0L
             while (isActive) {
@@ -69,7 +70,10 @@ internal class Tending(private val app: JarvisApp) {
 
     /** Something was forgotten, so what was written from it goes too, here and on the server. */
     fun forgot() {
-        scope.launch { attempt { app.parts.notes.tidyUp() } }
+        scope.launch {
+            attempt { app.parts.notes.tidyUp() }
+            attempt { app.parts.snapshots.rememberOnly(app.parts.memory.search("", Int.MAX_VALUE).mapTo(HashSet()) { it.id }) }
+        }
         update()
     }
 
@@ -79,8 +83,11 @@ internal class Tending(private val app: JarvisApp) {
 
     suspend fun shareOnce() = attempt { app.parts.sharing.sync() }
 
+    private suspend fun snapshot() = app.parts.backup.snapshot(app.parts.snapshots)
+
     /** Links and groups what is new, for as long as Android allows and the owner stays away. */
     suspend fun sort() {
+        attempt { snapshot() }
         if (app.visible) return
         val job = scope.launch {
             attempt {

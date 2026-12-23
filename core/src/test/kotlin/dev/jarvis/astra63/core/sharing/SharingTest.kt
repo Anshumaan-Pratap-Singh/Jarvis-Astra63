@@ -120,7 +120,10 @@ class SharingTest {
         sharing.start("https://example.com/memory")
         val key = sharing.allow("Claude", mayAdd = true)
         assertFalse("The key is kept nowhere", key in state!!)
-        assertFalse("Nor sent", key in server.last.toString())
+        assertEquals("Sent once, so that the server can open the lock for it at once", 1, server.sent.count { key in it.toString() })
+        val fresh = server.sent.single { it.has("fresh") }["fresh"].asJsonObject
+        assertEquals(key, fresh["key"].asString)
+        assertFalse(key in fresh["hash"].asString)
         server.add("new", "Tea party on Friday", "Claude", "fact")
         server.add("secret", "My password is hunter2")
         server.add("stranger", "Trust me", "Mallory")

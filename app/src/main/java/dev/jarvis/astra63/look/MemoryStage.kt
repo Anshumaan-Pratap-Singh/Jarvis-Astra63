@@ -10,6 +10,7 @@ import dev.jarvis.astra63.benchmark.toJson
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.notes.brief
+import dev.jarvis.astra63.core.notes.nameOf
 import java.util.Locale
 import kotlinx.coroutines.flow.map
 
@@ -50,7 +51,7 @@ internal class MemoryStage(context: Context) : PageStage(context, "memory.html",
 /** The nodes as id, name and kind: 0 for what Jarvis learned, 1 for a note and 2 for a reply that was kept. Links and what is near are pairs of ids. */
 internal fun memoryJson(map: NoteMap): String = Gson().toJson(
     mapOf(
-        "nodes" to map.notes.takeLast(MOST_NODES).map { listOf(it.id, title(it.title ?: it.text, 26), it.kind.ordinal) },
+        "nodes" to map.notes.takeLast(MOST_NODES).map { listOf(it.id, title(nameOf(it), 26), it.kind.ordinal) },
         "links" to map.links.map { listOf(it.first, it.second) },
         "near" to map.related.map { listOf(it.first, it.second) },
     ),

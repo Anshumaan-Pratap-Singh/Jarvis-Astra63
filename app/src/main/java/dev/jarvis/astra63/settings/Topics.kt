@@ -86,7 +86,7 @@ internal fun SettingsState.says(topic: Topic, alarms: AlarmNeeds): Said {
         }
         Topic.Quick -> Said("You can open me ", "in one touch")
         Topic.Chat -> if (exchanges == 0) Said("We ", "haven’t talked", " yet.") else Said("This phone keeps ", if (exchanges == 1) "one question" else "$exchanges questions", ", with my answers.")
-        Topic.Backup -> Said("You can ", "save or restore", " our chat and my memories.")
+        Topic.Backup -> if (snapshots.isEmpty()) Said("You can ", "save or restore", " our chat and my memories.") else Said("I kept how things were on ", day(snapshots[0].takenAtMs), ", in case you lose something.")
         Topic.Licences -> Said("I’m based on ", "other people’s work")
     }
 }

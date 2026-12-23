@@ -15,9 +15,7 @@ import dev.jarvis.astra63.chat.ChatViewModel
 import dev.jarvis.astra63.core.DownloadFailure
 import dev.jarvis.astra63.core.DownloadProgress
 import dev.jarvis.astra63.core.PartFailure
-import dev.jarvis.astra63.core.backup.LARGEST_BACKUP
-import dev.jarvis.astra63.core.backup.sealed
-import dev.jarvis.astra63.core.backup.unsealed
+import dev.jarvis.astra63.core.backup.Snapshot
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
@@ -34,7 +32,6 @@ import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.look.Pace
 import dev.jarvis.astra63.speaking.OwnTalker
-import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.Locale
@@ -99,6 +96,8 @@ internal data class SettingsState(
     val aloud: Boolean = true,
     /** How much of the chat this phone keeps. */
     val exchanges: Int = 0,
+    /** What there was in each of the last months, newest first. */
+    val snapshots: List<Snapshot> = emptyList(),
     val busy: Boolean = false,
     val message: String? = null,
 )
@@ -147,9 +146,10 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val moreVoices = parts.voices.installed() != null
         falls = withContext(Dispatchers.IO) { Falls.describe(getApplication()) }
         val learned = learning.library.progress()
+        val snapshots = withContext(Dispatchers.IO) { parts.snapshots.all() }
         val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.guests) }
         current.update {
-            it.copy(sharing = sharing.copy(newKey = it.sharing.newKey), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
+            it.copy(snapshots = snapshots, sharing = sharing.copy(newKey = it.sharing.newKey), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
         }
     }
 
@@ -497,30 +497,25 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Writes the chat and memories to [uri], locked with [password] unless it is empty. */
     fun saveBackup(uri: Uri, password: String) = work("Saving your backup…") {
-        val text = parts.backup.text()
         withContext(Dispatchers.IO) {
-            val bytes = sealed(text, password)
-            (getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: throw PartFailure("Jarvis couldn’t write to that place. Choose another.")).use { it.write(bytes) }
+            (getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: throw PartFailure("Jarvis couldn’t write to that place. Choose another.")).use { parts.backup.write(it, password) }
         }
         if (password.isEmpty()) "Your backup is saved. It has no password, so anyone with the file can read it." else "Your backup is saved. You’ll need the password to restore it."
     }
 
     fun restoreBackup(uri: Uri, password: String) = work("Restoring your backup…") {
-        val text = withContext(Dispatchers.IO) {
-            val bytes = (getApplication<Application>().contentResolver.openInputStream(uri) ?: throw PartFailure("Jarvis couldn’t open that file.")).use { input ->
-                val out = ByteArrayOutputStream()
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    out.write(buffer, 0, read)
-                    if (out.size() > LARGEST_BACKUP) throw PartFailure("That file is too large to be a Jarvis backup.")
-                }
-                out.toByteArray()
-            }
-            unsealed(bytes, password)
+        withContext(Dispatchers.IO) {
+            (getApplication<Application>().contentResolver.openInputStream(uri) ?: throw PartFailure("Jarvis couldn’t open that file.")).use { parts.backup.read(it, password) }
         }
-        withContext(Dispatchers.IO) { parts.backup.restore(text) }
+    }
+
+    fun bringBack(snapshot: Snapshot) = work("Bringing it back…") {
+        withContext(Dispatchers.IO) { parts.backup.bringBack(parts.snapshots.open(snapshot.takenAtMs) ?: throw PartFailure("That snapshot is gone.")) }
+    }
+
+    fun removeSnapshots() = work("Deleting the snapshots…") {
+        withContext(Dispatchers.IO) { parts.snapshots.delete(null) }
+        "The snapshots are deleted. The next one is made when Jarvis is opened again."
     }
 
     fun cancel() {

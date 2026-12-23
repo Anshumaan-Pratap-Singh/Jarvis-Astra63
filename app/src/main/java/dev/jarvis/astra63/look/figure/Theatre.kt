@@ -93,6 +93,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     private val fittings = HashMap<Figure, Fitting>()
     private var on: Figure? = null
     private var who = ""
+    private var face = ""
     private val feel = Feel()
     private val eye = Eye()
     private val at = Place()
@@ -201,7 +202,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     private fun stream(dt: Float, ease: Float, still: Boolean) {
         air.dyes(wishes.air, ease)
         val share = 0.3f + 0.7f * show
-        air.move(dt, feel.level, feel.think + feel.search, still, who)
+        air.move(dt, feel.level, feel.think + feel.search, still, if (face.isEmpty()) who else "Plato")
         air.begin(wide, high, pixelsWide / wide, held)
         val close = 1 - ramp(reach / (wide * HOME), 0.72f, 1f)
         air.behind(eye, at, beside, high / 2 - middle, reach * share, wide, close, high / 2 - words[1], high / 2 - words[0], share, now, feel.hear)
@@ -220,9 +221,11 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     /** Lets the character in whom the app wants to see now. Call it before each frame. */
     fun enter() {
         val name = wishes.who
-        if (name == who) return
-        on = cast.getOrPut(name) {
-            when (name) {
+        val whose = wishes.looks[name]?.face.orEmpty()
+        if (name == who && whose == face) return
+        // With somebody's face he is that head, whoever he was before.
+        on = cast.getOrPut(whose.ifEmpty { name }) {
+            Head.ALL[whose]?.let { PlatoFigure(gl, files, it) } ?: when (name) {
                 "Iris" -> IrisFigure(gl, files)
                 "Plato" -> PlatoFigure(gl, files)
                 "Brahma" -> BrahmaFigure(gl, files)
@@ -230,6 +233,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
             }
         }
         who = name
+        face = whose
         show = if (wishes.still) 1f else 0f
         fresh = true
         work.begin()

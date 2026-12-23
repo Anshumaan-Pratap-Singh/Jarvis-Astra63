@@ -57,6 +57,7 @@ import dev.jarvis.astra63.look.Opening
 import dev.jarvis.astra63.look.Page
 import dev.jarvis.astra63.look.Plate
 import dev.jarvis.astra63.look.ProgressPlate
+import dev.jarvis.astra63.core.backup.Snapshot
 import dev.jarvis.astra63.look.ReadingPlate
 import dev.jarvis.astra63.look.Sentence
 import dev.jarvis.astra63.look.asWords
@@ -106,6 +107,8 @@ internal class SettingsCalls(
     val removeLearned: () -> Unit = {},
     val saveBackup: (password: String) -> Unit = {},
     val restoreBackup: (password: String) -> Unit = {},
+    val bringBack: (Snapshot) -> Unit = {},
+    val removeSnapshots: () -> Unit = {},
     val quick: QuickCalls = QuickCalls(),
     val mail: MailCalls = MailCalls(),
     val sharing: SharingCalls = SharingCalls(),
@@ -130,6 +133,7 @@ internal enum class Removal(val title: String, val text: String, val button: Str
     Sharing("Stop sharing your memory?", "The copy on the server is deleted, and every key stops working. Everything stays on this phone.", "Stop sharing"),
     Pc("Forget your PC?", "Jarvis will only think on this phone. To use the PC again, you’ll need a new code from it.", "Forget"),
     Chat("Clear this chat?", "This deletes the whole conversation from your phone. You can’t undo it.", "Clear chat"),
+    Snapshots("Delete the snapshots?", "What you deleted or changed in the last year can’t be brought back after this. Everything that is here now stays.", "Delete"),
     Key("Remove your key?", "Web search still works without one, with a lower limit."),
 }
 
@@ -182,6 +186,8 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
             password = it
             restore.launch(arrayOf("*/*"))
         },
+        bringBack = settings::bringBack,
+        removeSnapshots = settings::removeSnapshots,
         quick = quick,
         mail = mail,
         sharing = sharing,
@@ -242,6 +248,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
                     Removal.Pack -> calls.removePack()
                     Removal.Chat -> calls.clearChat()
                     Removal.Key -> calls.removeKey()
+                    Removal.Snapshots -> calls.removeSnapshots()
                     Removal.Learned -> calls.removeLearned()
                     Removal.Sharing -> calls.sharing.stop()
                     Removal.Pc -> calls.forgetPc()

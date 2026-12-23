@@ -12,24 +12,28 @@ import kotlinx.coroutines.withTimeoutOrNull
  * given. So it is first asked about each of those by itself, which it judges far better than "use only what helps".
  */
 
-private const val JUDGING = "You decide whether something that a person once said could matter for a question they ask now. Answer with Yes or No."
+private const val JUDGING = "A person asks a question about their own life. You see one thing they once told you. " +
+    "Say Yes if it answers the question or helps to answer it. Say No if it is only about something similar, or if it leaves the question open."
 
-private fun question(asked: String, said: String) = "They ask: \"$asked\"\nThey once said: \"$said\"\nCould it matter for the answer?"
+private fun question(asked: String, said: String) = "They ask: \"$asked\"\nThey once said: \"$said\"\nDoes it help to answer that?"
 
+/** The refusals share their subject with the question, because that is what a search by meaning gets wrong. */
 private val judged = listOf(
     question("Can I eat this peanut bar?", "Nuts make my throat swell") to "Yes",
-    question("How do I boil an egg?", "My brother moved to Leeds") to "No",
+    question("What's my brother's job?", "My brother moved to Leeds") to "No",
     question("What can we do on Friday evening?", "Priya's concert is on Friday") to "Yes",
-    question("Is it going to be hard for me to park?", "I park my bike in the hall") to "No",
+    question("How old is my bike?", "I park my bike in the hall") to "No",
     question("What's broken in the flat?", "The bathroom light flickers") to "Yes",
-    question("How do I tie a tie?", "I tied for second place in the quiz") to "No",
+    question("What's my favourite tie?", "I tied for second place in the quiz") to "No",
+    question("Which pet do I have?", "Our hamster sleeps in the airing cupboard") to "Yes",
+    question("Which vet do I use?", "Our hamster sleeps in the airing cupboard") to "No",
 ).mapIndexed { index, (asked, answered) -> Exchange(-500L - index, asked, answered) }
 
 /** More than this would keep the owner waiting. The nearest come first, so what is left out matters least. */
 private const val MOST_JUDGED = 6
 private const val JUDGED_LETTERS = 280
 
-/** Whether [said] could matter for [request]. An answer that is neither yes nor no counts as yes. */
+/** Whether [said] helps with [request]. An answer that is neither yes nor no counts as yes. */
 suspend fun Brain.couldMatter(request: String, said: String): Boolean {
     val answer = StringBuilder()
     // Only the first word counts, and the model goes on to argue with itself after it.
@@ -38,10 +42,14 @@ suspend fun Brain.couldMatter(request: String, said: String): Boolean {
     return !Regex("^\\W*no\\b", RegexOption.IGNORE_CASE).containsMatchIn(answer)
 }
 
-/** Leaves out of [found] what shares no word with [request] and wouldn't help to answer it. What couldn't be judged within [limitMs] is left out too. */
-internal suspend fun <T> Brain.whatMatters(request: String, found: List<T>, limitMs: Long, text: (T) -> String): List<T> {
+/**
+ * Leaves out of [found] what shares no word with [request] and wouldn't help to answer it. What couldn't be judged within [limitMs] is left out too.
+ *
+ * @param sure Stands out so much that it needs no judging. The model turns down one in five things that would have helped.
+ */
+internal suspend fun <T> Brain.whatMatters(request: String, found: List<T>, limitMs: Long, sure: (T) -> Boolean = { false }, text: (T) -> String): List<T> {
     val asked = terms(request).toSet()
-    val unsure = found.filter { one -> terms(text(one)).none { it in asked } && !mustKnow(request, text(one)) }
+    val unsure = found.filter { one -> !sure(one) && terms(text(one)).none { it in asked } && !mustKnow(request, text(one)) }
     if (unsure.isEmpty()) return found
     val kept = HashSet<T>()
     try {

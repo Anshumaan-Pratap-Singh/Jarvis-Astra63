@@ -198,8 +198,8 @@ internal fun performanceAsked(request: String): Performance? {
 private val tongue = whole("(?:stick|poke|put) (?:out )?your tongue(?: out)?$AT|show me your tongue")
 private val asksWhat = whole("what (?:can|could) (?:you do with )?your face(?: do)?|what (?:faces|expressions|gestures|face expressions|facial expressions) can you (?:do|make|pull)|what can you do with your (?:face|eyes?|head)|can you (?:move your face|make (?:faces|expressions)|control your (?:face|eyes?|own face|character|body))")
 
-/** Iris is an eye, so some things only look like something on the others. */
-private fun can(name: String, gesture: Gesture) = name != "Iris" || gesture != Gesture.Mouth && gesture != Gesture.Kiss && gesture != Gesture.Brows
+/** Some things only look like something on a face. */
+private fun can(eye: Boolean, gesture: Gesture) = !eye || gesture != Gesture.Mouth && gesture != Gesture.Kiss && gesture != Gesture.Brows
 
 private val COUNTED = "No One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve".split(' ')
 private val NOUNS = mapOf(Gesture.Blink to "blinks", Gesture.Wink to "winks", Gesture.WinkOther to "winks", Gesture.Nod to "nods", Gesture.Smile to "smiles", Gesture.Kiss to "kisses")
@@ -212,15 +212,15 @@ private fun asksAgain(request: String) = sameAgain.matches(plain(request).replac
 internal fun repeated(request: String, before: List<String>): String =
     if (!asksAgain(request)) request else before.lastOrNull { !asksAgain(it) }?.takeIf { gesturesAsked(it) != null } ?: request
 
-/** What a character called [name] says and does when he is asked to move his face, or null. */
-internal fun moved(request: String, name: String): Pair<String, List<Move>>? {
+/** What a character says and does when he is asked to move his face, or null. An [eye] has less to move. */
+internal fun moved(request: String, eye: Boolean = false): Pair<String, List<Move>>? {
     val said = plain(request).replace(opening, "").replace(ending, "")
-    val able = if (name == "Iris") "blink, wink, smile, look sad, cross or surprised, nod, shake my head and look around" else "blink, wink, smile, frown, look sad or surprised, raise my eyebrows, open my mouth, nod, shake my head and look around"
+    val able = if (eye) "blink, wink, smile, look sad, cross or surprised, nod, shake my head and look around" else "blink, wink, smile, frown, look sad or surprised, raise my eyebrows, open my mouth, nod, shake my head and look around"
     if (tongue.matches(said)) return "I can’t stick my tongue out, but I can $able." to emptyList()
     if (asksWhat.matches(said) || asksWhat.matches(plain(request))) return "I can $able. Just say so, and join them up if you like, such as “blink twice and then smile”." to listOf(Move(Gesture.Smile))
     val asked = performanceAsked(request) ?: return null
     val moves = asked.moves
-    val done = moves.filter { can(name, it.gesture) }
+    val done = moves.filter { can(eye, it.gesture) }
     if (done.isEmpty()) return "I’m an eye, so I haven’t got one of those. I can $able, though." to emptyList()
     val text = when {
         moves.any { it.keep } -> "Of course. Tell me when to stop."

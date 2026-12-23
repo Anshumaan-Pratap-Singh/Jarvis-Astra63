@@ -375,7 +375,7 @@ class Assistant(
             guarded { likenessAskedFor(request)?.let { formed(it, near = false) } }?.let { return become(it, page) }
         }
 
-        guarded { moved(repeated(request, history.map { it.request }), name()) }?.let { (answer, moves) ->
+        guarded { moved(repeated(request, history.map { it.request }), eye = looks?.eye(name()) ?: (name() == "Iris")) }?.let { (answer, moves) ->
             if (page.being != null && moves.isNotEmpty()) page.form(null)
             // His mouth can't do both at once.
             if (moves.isNotEmpty()) page.move(moves, if (moves.any { it.gesture.moves }) answer.length else 0)
@@ -449,13 +449,14 @@ class Assistant(
             val linked = remembered.second.filter { note -> found.none { it.id == note.id } }
             within(limits.loadMs) { brain.awaitReady() }
             // Both are judged together, so that they share the time.
-            val matters = brain.whatMatters(request, found.map { it.id to it.text } + linked.map { it.id to it.text }, limits.judgeMs) { it.second }.mapTo(HashSet()) { it.first }
+            val sure = standsOut(request)
+            val matters = brain.whatMatters(request, found.map { it.id to it.text } + linked.map { it.id to it.text }, limits.judgeMs, { it.first == sure }) { it.second }.mapTo(HashSet()) { it.first }
             found.filter { it.id in matters } to linked.filter { it.id in matters }
         }
         val own = asOwnerSaid(request, foreign)
         val asked = if (couldNotDraw) "$own\n(There is no picture this time, so answer in words.)" else own
         if (wide) readAcross(id, asked, memories, kept, profile, page, foreign)?.let { return it }
-        val message = listOfNotNull(messageText(asked, memories, passages, kept, if (wide) WIDE_TOKENS else REMEMBERED_TOKENS), if (memories.isEmpty() && kept.isEmpty()) unknownNote(request) else null, bodyNote(request, name()), looks?.note(request, name(), page.being)).joinToString("\n")
+        val message = listOfNotNull(messageText(asked, memories, passages, kept, if (wide) WIDE_TOKENS else REMEMBERED_TOKENS), if (memories.isEmpty() && kept.isEmpty()) unknownNote(request) else null, bodyNote(request, name(), looks?.of(name())?.face.orEmpty()), looks?.note(request, name(), page.being)).joinToString("\n")
         val system = systemText(today(), profile, name())
         val prompt = Prompt(id, system, if (wide) recent(history.asHis(system), SHORT_HISTORY) else recent(history.asHis(system)), message)
         within(limits.loadMs) { brain.awaitReady() }
@@ -686,7 +687,8 @@ class Assistant(
             memories.await() to passages.await()
         }
         within(limits.loadMs) { brain.awaitReady() }
-        val notes = brain.whatMatters(request, memories, limits.judgeMs) { it.text }.map { "- ${toldToOwner(it.text)}" } + listOfNotNull(passages.takeIf { it.isNotEmpty() }?.asReference())
+        val sure = standsOut(request)
+        val notes = brain.whatMatters(request, memories, limits.judgeMs, { it.id == sure }) { it.text }.map { "- ${toldToOwner(it.text)}" } + listOfNotNull(passages.takeIf { it.isNotEmpty() }?.asReference())
 
         var prompt = picturePrompt(id, request, history.lastOrNull().takeIf { wish != Wish.New }, change, notes.joinToString("\n"))
         repeat(2) {
@@ -764,6 +766,8 @@ class Assistant(
 
     private suspend fun recall(request: String, wide: Boolean = false): List<Memory> =
         memory?.let { ignoringFailure { within(limits.recallMs) { it.recall(request, wide) } } }.orEmpty()
+
+    private suspend fun standsOut(request: String): String? = memory?.let { ignoringFailure { it.standsOut(request) } }
 
     /** The owner's notes that belong to [request] or to the [memories] found for it. */
     private suspend fun linked(request: String, memories: List<Memory>, wide: Boolean = false): List<Note> =

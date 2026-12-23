@@ -3,7 +3,6 @@ package dev.jarvis.astra63.look.figure
 import dev.jarvis.astra63.core.looks.Dye
 import dev.jarvis.astra63.core.looks.Look
 import dev.jarvis.astra63.core.looks.Part
-import dev.jarvis.astra63.core.looks.Spot as WornOn
 import dev.jarvis.astra63.look.figure.Input.Kind
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -16,10 +15,11 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * Plato: fifty thousand dots on his ancient portrait. The dots of the jaw, lips, lids and brows move, so he talks.
- * The head is 750 high, x to his left, y up, z towards you, and the bridge of the nose is near 0, 0.
+ * A head that was carved: Plato's, or that of somebody else whom a character has become. Its forty thousand dots lie on
+ * the portrait, and those of the jaw, lips, lids and brows move, so it talks. It is 750 high, x to its left, y up, z
+ * towards you, and the bridge of the nose is near 0, 0.
  */
-internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figure {
+internal class PlatoFigure(private val gl: Gl, private val files: Files, private val made: Head = Head.PLATO) : Figure {
     override val size = 4.15f
     private val dials = Dials()
     private val stone = Shader(gl, files, "plato-stone", "position", "nor", "tone", "id", "dye")
@@ -45,7 +45,7 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
     private val tints = Tints(0xffd9c0, 0x58f2d4, 0xc9a2ff, 0xffe066, 0xffa36f)
     private val blink = Blink(2.4f, 1.9f, 3.4f, 5.4f)
     private var ring = 0f
-    private var made = 0f
+    private var grown = 0f
     private var time = 0f
     private var detail = 1f
 
@@ -66,7 +66,7 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
     private val gazeY = Limb(10f)
 
     init {
-        val bytes = files("plato.dots")
+        val bytes = files("${made.file}.dots")
         stoneMany = bytes.remaining() / STRIDE
         stonePaint = Paint(gl, stoneMany)
         stoneDots = gl.layout(
@@ -92,19 +92,19 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
         solidEnds = lines.runningFold(0) { sum, one -> sum + one.size / 3 }.toIntArray()
         val solidPaint = Paint(gl, solidEnds.last())
         solidDots = gl.layout(listOf(gl.floatSource(lines.reduce { a, b -> a + b }, "position" to 3), solidPaint.source()))
-        outfit = Outfit(gl, files, BODY, listOf(stonePaint, innerPaint, eyePaint, airPaint, solidPaint))
+        outfit = Outfit(gl, files, made.body, listOf(stonePaint, innerPaint, eyePaint, airPaint, solidPaint))
     }
 
     override fun coat(look: Look, ground: Int): Coat {
         // Stone as white as his can't be seen before something as light.
         val seen = if (Part.All in look.dyes || contrast(light(STONE), light(ground)) > LEAST) look else look.copy(dyes = mapOf(Part.All to Dye(SHADE)) + look.dyes)
-        val bytes = files("plato.dots").order(ByteOrder.LITTLE_ENDIAN)
-        val under = Under(look.wears, BODY)
+        val bytes = files("${made.file}.dots").order(ByteOrder.LITTLE_ENDIAN)
+        val under = Under(look.wears, made.body)
         val stone = Colours.of(seen, stoneMany, ground) { i, dab ->
             val (x, y, z) = List(3) { bytes.getShort(i * STRIDE + it * 2) / 50f }
             dab.x = x / FAR
             dab.y = y / FAR
-            dab.part = partOf(x, y, z)
+            dab.part = if (made.own) partOf(x, y, z) else Part.entries[bytes.get(i * STRIDE + 6).toInt()]
             dab.there = !under.hides(x, y, z)
         }
         val mouth = mouth()
@@ -130,10 +130,10 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
                 dab.x = which / 2f - 1
                 dab.y = dab.x
                 dab.part = Part.Halo
-                dab.there = Part.Halo !in look.without
+                dab.there = made.own && Part.Halo !in look.without
             },
         )
-        return Coat(look, ground, listOf(stone) + others, look.wears.map { sewn(it, BODY) }) { it / FAR }
+        return Coat(look, ground, listOf(stone) + others, look.wears.map { sewn(it, made.body) }) { it / FAR }
     }
 
     /** A row of teeth and a tongue. They show only between the lips, so the shader cuts them to the gap. */
@@ -154,10 +154,10 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
                 val turn = off * side - 0.25f
                 // Rounded, with the light from the left, as on the stone.
                 val light = (1 - 0.22f * turn * turn) * (1 - 0.72f * far * far)
-                put(-2 + side * x, 8 - b * long[tooth] * (1 - corner), 206 - far * far * 34, 0f, light)
+                put(-2 + side * x, 8 - b * long[tooth] * (1 - corner), made.lip - 20 - far * far * 34, 0f, light)
             }
         }
-        for ((a, b) in spread(TONGUE, 68f, 15f)) put(-2 + (a * 2 - 1) * 34 * sqrt(1 - 0.55f * b * b), 0f, 170 + b * 38, 1f, b)
+        for ((a, b) in spread(TONGUE, 68f, 15f)) put(-2 + (a * 2 - 1) * 34 * sqrt(1 - 0.55f * b * b), 0f, made.lip - 56 + b * 38, 1f, b)
         return out
     }
 
@@ -182,21 +182,22 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
             val r = if (i < 78) 9.2f + scattered(i, 0.7548) * 3.2f else if (i < 100) 4.8f else sqrt(scattered(i, 0.57)) * 2.6f
             out[n * 5] = (if (left) -72 else 76) + cos(a) * r
             out[n * 5 + 1] = (if (left) 86 else 90) + sin(a) * r
-            out[n * 5 + 2] = if (left) 200.2f else 191.9f
+            out[n * 5 + 2] = if (left) made.eyes.first else made.eyes.second
             out[n * 5 + 3] = if (left) 0f else 1f
             out[n * 5 + 4] = if (i < 78) 1f else if (i < 100) 0.35f else 1.2f
         }
     }
 
     override fun move(dt: Float, now: Float, feel: Feel, fresh: Boolean) {
-        if (fresh) made = 0f
-        made = min(1f, made + dt * 0.55f)
+        if (fresh) grown = 0f
+        grown = min(1f, grown + dt * 0.55f)
         time = now
         detail = feel.detail
         stones = (stoneMany * feel.detail).toInt()
         outfit.tell(dials)
+        dials.set("mold", made.broad, made.curl, made.mouth)
         dials.set("fill", wider(feel.detail) * outfit.fill)
-        dials.set("gather", made * feel.whole)
+        dials.set("gather", grown * feel.whole)
         dials.set("t", now)
         dials.set("level", feel.level)
         dials.set("w", feel.hear, feel.think, feel.search, feel.speak)
@@ -276,7 +277,8 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
         orbit(eye, behind = false)
     }
 
-    private fun orbit(eye: Eye, behind: Boolean) = solids.forEachIndexed { i, place ->
+    /** The solids that carry his name. Nobody else has them. */
+    private fun orbit(eye: Eye, behind: Boolean) = if (!made.own) Unit else solids.forEachIndexed { i, place ->
         if (place.m[14] < 0 == behind) {
             solid.use(dials, eye, part.set(whole, place))
             gl.draw(Gl.Shape.Points, solidDots, solidEnds[i], solidEnds[i + 1] - solidEnds[i])
@@ -284,7 +286,7 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
     }
 
     override fun dots(many: Int): FloatArray {
-        val bytes = files("plato.dots").order(ByteOrder.LITTLE_ENDIAN)
+        val bytes = files("${made.file}.dots").order(ByteOrder.LITTLE_ENDIAN)
         return front(many, stoneMany, whole = head, size) { i, spot ->
             for (k in 0..2) spot.at[k] = bytes.getShort(i * STRIDE + k * 2) / 50f
             for (k in 0..2) spot.way[k] = if (stonePaint.gone(i)) 0f else bytes.get(i * STRIDE + 8 + k) / 127f
@@ -314,14 +316,6 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
         /** What his stone looks like, and what it becomes when it is as light behind him. */
         const val STONE = 0xDCE6FF
         const val SHADE = 0x3C4866
-
-        val BODY = Body(
-            mapOf(
-                WornOn.Head to Fit(3f, 226f, -66f, 246f, 246f, 244f), WornOn.Eyes to Fit(2f, 88f, 200f, 74f), WornOn.Nose to Fit(0f, 14f, 256f, 34f),
-                WornOn.Mouth to Fit(-2f, -66f, 232f, 46f), WornOn.Ears to Fit(0f, 30f, 0f, 224f), WornOn.Neck to Fit(0f, -322f, 212f, 104f),
-            ),
-            ears = 2.95, reach = 400f, skull = Fit(0f, 20f, 0f, 160f, 300f, 180f),
-        )
 
         /** Lines on the stone: how high they are at so many places from its middle outwards. */
         val HAIR = Line(0f to 212f, 60f to 208f, 110f to 196f, 140f to 172f, 160f to 120f)

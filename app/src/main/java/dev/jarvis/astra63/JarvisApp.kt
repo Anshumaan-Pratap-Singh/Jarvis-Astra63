@@ -14,6 +14,7 @@ import dev.jarvis.astra63.chat.LiteRtBrain
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.backup.Snapshots
 import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.diary.DiaryAnswers
 import dev.jarvis.astra63.core.diary.InTurn
@@ -29,6 +30,7 @@ import dev.jarvis.astra63.core.memory.AskedOnce
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.memory.Personal
 import dev.jarvis.astra63.core.notes.Organiser
+import dev.jarvis.astra63.core.notes.Templates
 import dev.jarvis.astra63.core.sharing.Sharing
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Sayings
@@ -124,8 +126,11 @@ internal class Parts(private val app: Application) {
 
     val learning = Learning(app)
     val knowledge = AndroidKnowledge(app, learning.learned)
+    /** How the notes and memories were, once a month. */
+    val snapshots = Snapshots(File(app.noBackupFilesDir, "snapshots"))
     val memory = openMemory(app) { forgotten ->
         try {
+            snapshots.forget(forgotten)
             // Never waits for the memory, which is waiting here.
             runBlocking { learning.library.forget(forgotten) }
         } finally {
@@ -138,12 +143,13 @@ internal class Parts(private val app: Application) {
     /** How each character looks, which the owner can change by asking. */
     val looks = Looks({ settings.getString("$LOOK$it", null) }, { name, look -> settings.edit().putString("$LOOK$name", look).apply() })
     val notes = openNotes(app, { memory.search("", MOST_FACTS) }, memory::places)
-    val noteFiles = NoteFiles(app)
+    val noteFiles = NoteFiles(app, snapshots)
+    val templates = Templates(File(app.noBackupFilesDir, "templates.json"))
     val organiser = Organiser(mind, memory, notes)
 
     /** Off until the owner switches it on, and does nothing until then. */
     val sharing = Sharing(notes, LockedSharing(app))
-    val backup = Backup(history, memory, notes)
+    val backup = Backup(history, memory, notes, noteFiles, templates)
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
     private var meaning: GemmaEmbedder? = null
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))

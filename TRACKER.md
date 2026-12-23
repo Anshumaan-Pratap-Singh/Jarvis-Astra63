@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 23 December 2026 at 18:45.
+What is done and what is left. Updated on 23 December 2026 at 19:15.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -12,6 +12,20 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | Graphs and pictures | Working. Zoom, asymptotes and more ready-made pictures are left |
 | New look: Iris, Plato and Brahma | In the app. Preview 4 was "definitely better" on the owner's phone but still laggy, mostly while the model thinks. Since preview 5 the processor draws them. That ran on the phone, with Brahma slower than before, which preview 6 should mend |
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
+| Jarvis on a PC, and the phone thinking with it | Built, waiting for the owner's PC and phone |
+
+## Jarvis on a PC
+
+Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESKTOP_PLAN.md).
+
+- [ ] The window with the three characters, the chat, pictures, models, memories and the phone's place. Seen on Linux
+- [ ] Language models on the PC. LFM3 1.7B answered on a computer's processor. No graphics card has been tried
+- [ ] The phone uses the PC's model first and its own otherwise. Tested between two devices in one process, without iroh's servers, and never between a real phone and a real PC
+- [ ] Photos and the text of files go along with a question
+- [ ] Installer for Windows
+- [ ] Listening and speaking on the PC
+- [ ] Wikipedia and web search on the PC
+- [ ] Mac
 
 ## New look: Iris, Plato and Brahma
 
@@ -109,6 +123,12 @@ The owner chose three characters to replace the Thread look. He can switch betwe
   - A wide question reads up to 40 memories, in parts if needed
   - Long notes, tags, PDFs and pictures. The files stay on the phone
   - The online memory follows within seconds while Jarvis is open, and about every 15 minutes when it is closed. The phone's code was tried against the new server and the one from before. Xiaomi may stop the work in the background
+- [ ] The second memory upgrade, asked for by the owner on 23 December 2026 after he compared it with Obsidian, for the preview after 15 (built, tested on a computer). He wants no import from Obsidian and no widgets
+  - A snapshot every month, kept for a year, with "Bring back" in the settings and "Earlier versions" at a note. Backups hold PDFs and pictures now
+  - Headings, bold, lists, checklists to tick, tables, quotes, six templates and his own
+  - The online memory is locked in the database. Another AI needs its own key to open it. **The new server must go live before the new app is sent.** An AI that already had a key gets in after it has tried once and Jarvis was opened once
+  - Search for other AIs: 87% of 60 unseen, hard questions have the answer among the first eight, up from about 72%
+  - Search on the phone: 70% of the same questions, with 20% needless, where words alone find 1.7%. Worked out from the scores of the two real models on a computer, not measured on a phone
 - [ ] Personal things are remembered from ordinary chat, without "remember that". The owner reported that nothing was being saved (built, much better in preview 12). The four real models were asked, on a computer, what they would remember from made-up messages. LFM3 1.7B, which the owner uses, kept 22 of 30 things before the change, mostly because it answered one of the prompt's own examples or a question at the end of the message. After it, LFM3 kept 50 of 50 and left out 22 of 23 messages that don't matter. In messages that the prompt wasn't tuned to, it kept 16 of 17 and left out 4 of 7, and after one more small change 17 of 17 and 6 of 7. Gemma 4 E2B does as well, and Qwen3 1.7B keeps a little too much. Run the workflow with "remember" after every change to the question in `Personal.kt`
 
 **Asked for on 23 December 2026, for preview 14**
@@ -128,7 +148,7 @@ Everything here is built and tested on a computer. The owner ran preview 14 at 1
 
 **Asked for on 23 December 2026, for preview 15**
 
-Everything here is built and tested on a computer. Nobody has run preview 15 on a phone yet.
+The owner ran preview 15 at 18:35 and sent a photo of one fault, which is under preview 16. Nothing was said yet about how smooth it is.
 
 - [ ] "A complete overhaul of UI": every screen drawn anew in the look that the owner chose, Wind, with the menu that they chose, Glass. See [DECISIONS.md](docs/DECISIONS.md)
 - [ ] The characters are in the middle and nothing crosses them. A finger no longer turns a head, but the eyes still follow it
@@ -139,9 +159,17 @@ Everything here is built and tested on a computer. Nobody has run preview 15 on 
 - [ ] A character gives its own name. On preview 14 it sometimes gave the owner's, and kept introducing itself. With LFM3 1.7B on a computer it now says who it is unasked in 0 of 8 replies, gives another name in 0 of 14, and takes a fact about the owner for its own in 1 of 14
 - [ ] Dressing up as a well-known person, with hair, beard, hat and clothes. On preview 14 "change into face of abe linc" did nothing but was said to be done. A real face from a scan of a statue is planned for preview 16, Lincoln first
 
-**Agreed for after preview 15**
+**For preview 16, from the owner's photo of preview 15**
 
-- [ ] Faces of historical people from scans of their statues, which speak, blink and smile as Plato does
+Everything here is built and tested on a computer. Nobody has run preview 16 on a phone yet.
+
+- [ ] Only what the owner asks for changes. "Go clean shaven", heard as "though clean shaven", went to the language model, which made Brahma black, see-through and white behind, and left the beard on. Now such requests are understood without it, and of what a model writes only the parts that the owner spoke of are taken on. Costumes no longer bring a background with them
+- [ ] Brahma can be clean shaven and bald, with his own skin where the beard and the crown were
+- [ ] A see-through character stays visible before something light
+- [ ] 13 real faces from scans of statues, for all three characters, which speak, blink and smile: Lincoln, Washington, Franklin, Einstein, Darwin, Leonardo, Shakespeare, Mozart, Beethoven, Napoleon, Socrates, Marcus Aurelius and Augustus. "In natural colours" gives them the colours of life
+- [ ] The second memory upgrade: monthly snapshots, notes with headings, tables, checklists and templates, an encrypted online memory and better search
+
+**Agreed for after preview 16**
 
 - [ ] A wake word such as "Hey Plato", with an off switch, and a way to use it only while the phone charges or its screen is on
 - [ ] Plato and Brahma argue and Iris sums up, all on one screen, only when the owner asks for it

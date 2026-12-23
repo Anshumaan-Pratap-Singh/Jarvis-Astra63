@@ -16,6 +16,12 @@ internal sealed interface Change {
     data class Lose(val part: Part) : Change
     data class Resize(val of: Size, val by: Float) : Change
     data class Flip(val on: Boolean) : Change
+
+    /** He takes on somebody's head. */
+    data class TakeFace(val face: Face) : Change
+
+    /** The head that he took on gets the colours of life. */
+    data object Natural : Change
     data class Turning(val on: Boolean) : Change
 
     /** He dresses up as [name], who may be a real [person]. [lines] say what that takes. */
@@ -108,7 +114,20 @@ private val TURNING = Regex("(?:keep (?:changing|switching)|cycle|cycling|cycle 
 private val STILL = Regex("(?:stop|no more|quit) (?:the |your )?(?:changing|moving|flashing|cycling|switching|flowing|animating|shifting)(?: (?:your|the|through|all))*(?: colou?rs?)?")
 private val FLIP = Regex("(?:(?:turn|flip|stand|hang|be|go|do a|put)(?: (?:yourself|over|on|your|a))*|)\\s*(?:upside[ -]down|head ?stand|on your head|over|handstand)")
 private val UPRIGHT = Regex("(?:turn|flip|stand|be|go|get)(?: (?:yourself|back))*(?: (?:the )?right way (?:up|round)| upright| back up| the other way(?: round)?)")
-private val BALD = Regex("(?:go|be|become|make yourself|get|turn) (?:completely |totally )?bald|(?:shave|remove|lose|get rid of|cut off) your (?:head|hair)(?: off)?|bald")
+
+private const val LIVING = "(?:the |your |his |its |their |my )?(?:(?:real|natural|realistic|true|life-?like|living|proper|human|actual|full|original|normal|real[- ]life|true[- ]to[- ]life|skin|and) )*colours?"
+
+/** The colours of life, for a head that was carved. */
+private val NATURAL = Regex("(?:(?:go|be|look|appear|turn|change|switch|come|show yourself|make (?:it|yourself|the face|your face|him)|have|use|take on|put on|give yourself|show me|show|get|wear)(?: (?:to|into|it|yourself|him|back))* )?(?:in )?$LIVING|(?:look|be|become|make (?:it|yourself|the face|your face|him) (?:look )?)(?: ?more| ?a bit more)? ?(?:real|realistic|human|life-?like|alive|like a real (?:person|human|man))")
+private val IN_COLOUR = Regex(",? in $LIVING$")
+
+/** What may stand before "bald" and "clean shaven". Speech recognition also hears "though" where the owner said "go". */
+private const val GO = "(?:(?:go|be|become|make yourself|get|turn|look|do|though|so|a|an|all|completely|totally|fully|entirely|nice|nicely) )*"
+private val BALD = Regex("$GO(?:bald|hairless)(?: head)?|(?:shave|remove|lose|get rid of|cut off|take off|delete|ditch|no|no more|without)(?: your| all your| the| any)? (?:head|hair)(?: off| completely)?")
+private val SHAVEN = Regex(
+    "$GO(?:clean[- ]?(?:shaven|shaved|shave|chaven)|cleanly shaven|shaven|shaved|beardless)(?: face)?|(?:have|get|give yourself)(?: a)?(?: clean| close)? shave|shave|shave (?:yourself|it all|everything|your face)(?: off)?|" +
+        "(?:shave|remove|lose|get rid of|cut off|take off|delete|ditch|no|no more|without)(?: your| all your| the| any)? facial hair(?: off)?",
+)
 
 /** [request] in small letters, without what only makes it polite. */
 internal fun plain(request: String): String {
@@ -154,14 +173,16 @@ internal fun changesAsked(request: String, look: Look, eye: Boolean = false): Li
     if (text.isEmpty() || text.length > 200) return null
     if (UNDO.matches(text)) return listOf(Change.Undo)
     if (BACK.matches(text)) return listOf(Change.Back)
+    if (look.face.isNotEmpty() && NATURAL.matches(text)) return listOf(Change.Natural)
     if (STILL.matches(text)) return listOf(Change.Turning(false))
     if (UPRIGHT.matches(text)) return listOf(Change.Flip(false))
     if (FLIP.matches(text)) return listOf(Change.Flip(true))
-    if (BALD.matches(text)) return listOf(Change.PutOn(Wear(GARMENTS.first { it.name == "bald cap" })))
-    COSTUME.firstNotNullOfOrNull { pattern -> pattern.matchEntire(text)?.groupValues?.get(1)?.let(::costume) }?.let { return listOf(it) }
+    val living = IN_COLOUR.containsMatchIn(text)
+    COSTUME.firstNotNullOfOrNull { pattern -> pattern.matchEntire(text.replace(IN_COLOUR, ""))?.groupValues?.get(1)?.let(::costume) }?.let { return if (living && linesRead(it.lines).any { line -> line is Change.TakeFace }) listOf(it, Change.Natural) else listOf(it) }
     if (Regex("(?:be|look|sound) (?:quiet|silent|careful|nice|honest|serious)").matches(text)) return null
-    if (!REQUEST.containsMatchIn(text) && !TURNING.matches(text)) return null
-    if (!HIM.containsMatchIn(text) && !INTRANSITIVE.containsMatchIn(text) && !HIM.containsMatchIn(request.lowercase())) return null
+    val bare = BALD.containsMatchIn(text) || SHAVEN.containsMatchIn(text)
+    if (!REQUEST.containsMatchIn(text) && !TURNING.matches(text) && !bare) return null
+    if (!bare && !HIM.containsMatchIn(text) && !INTRANSITIVE.containsMatchIn(text) && !HIM.containsMatchIn(request.lowercase())) return null
     val out = ArrayList<Change>()
     var open = Pieces()
     var off = false
@@ -174,6 +195,13 @@ internal fun changesAsked(request: String, look: Look, eye: Boolean = false): Li
             continue
         }
         val away = OFF.matchEntire(segment)
+        if (BALD.matches(segment) || SHAVEN.matches(segment)) {
+            if (!close()) return null
+            out += if (BALD.matches(segment)) listOf(Change.PutOn(Wear(Garment.BALD))) else listOf(Change.Lose(Part.Beard), Change.Lose(Part.Moustache))
+            // "Shave your head and your beard" goes on with what is taken off.
+            off = away != null
+            continue
+        }
         if (away != null) off = true else if (Regex("^(?:put|wear|give|make|turn|change|paint|dye|add|try|go)\\b").containsMatchIn(segment)) off = false
         if (off) { if (!close()) return null; out += taken(away?.groupValues?.get(1)?.trim() ?: segment, look) ?: return null; continue }
         val pieces = read(segment) ?: return null
@@ -352,12 +380,41 @@ internal fun dyeSaid(text: String): Dye? {
     return if (out.dyes.isEmpty() || out.things.any { it !is Part } || out.amounts.isNotEmpty()) null else joined(out.dyes, out.pattern)
 }
 
-/** What lines such as "hair: dark brown" and "wear: top hat | red" ask for. Those that can't be read are left out. */
-internal fun linesRead(text: String): List<Change> = text.lines().mapNotNull { line ->
+/** Whether [request] speaks of what [change] would change. A language model that is asked for one thing likes to add others. */
+internal fun speaksOf(request: String, change: Change): Boolean {
+    val words = plain(request).replace("'", "").replace(Regex("[-,]"), " ").split(' ').filter { it.isNotEmpty() }
+    fun says(all: List<Pair<List<String>, Any>>, fits: (Any) -> Boolean) = all.any { (phrase, what) -> fits(what) && words.windowed(phrase.size).any { it == phrase } }
+    fun says(part: Part) = says(PARTS) { it == part }
+    val parts = Part.entries.filter { it != Part.All && it != Part.Room && says(it) }
+    return when (change) {
+        is Change.Dyed -> if (change.part == Part.Room) says(Part.Room) else change.part in parts || parts.isEmpty() && change.part != Part.Eyes && change.part != Part.Teeth
+        is Change.PutOn -> if (change.wear.garment === Garment.BALD) Part.Hair in parts else parts.isEmpty() || "wear" in words || says(GARMENT_WORDS) { it == change.wear.garment }
+        is Change.Lose -> change.part in parts
+        is Change.Resize -> says(AMOUNTS + SHAPES) {
+            val clear = it is Amount && it.clear
+            val shine = it is Amount && it.shine
+            clear == (change.of == Size.Cover) && shine == (change.of == Size.Shine)
+        }
+        is Change.Flip, is Change.Turning -> false
+        else -> true
+    }
+}
+
+/** What lines such as "hair: dark brown", "wear: top hat | red" and "without: beard" ask for. Those that can't be read are left out. */
+internal fun linesRead(text: String): List<Change> = text.lines().flatMap { line ->
     val name = line.substringBefore(':').lowercase().trim(' ', '-', '*', '•', '`')
     val said = line.substringAfter(':', "").trim(' ', '.', '*', '`').lowercase()
-    if (said.isEmpty() || said == "none" || said == "no" || said == "normal") return@mapNotNull null
-    when (name) {
+    val part = Part.entries.find { it.word == name || it.name.equals(name, ignoreCase = true) }
+    if (name == "without") return@flatMap said.split(Regex("\\s*(?:,|\\band\\b)\\s*")).mapNotNull { one -> Part.entries.find { it.word == one }?.let(::gone) }
+    if (part != null && (said == "none" || said == "no" || said == "gone")) return@flatMap listOfNotNull(gone(part))
+    listOfNotNull(if (said.isEmpty() || said == "none" || said == "no" || said == "normal") null else lineRead(name, said, part))
+}
+
+/** [part] taken off. Without hair he is bald. */
+private fun gone(part: Part): Change? = if (part == Part.Hair) Change.PutOn(Wear(Garment.BALD)) else if (part == Part.All || part == Part.Skin || part == Part.Room) null else Change.Lose(part)
+
+private fun lineRead(name: String, said: String, part: Part?): Change? {
+    return when (name) {
         "wear", "wears", "wearing" -> {
             val (what, colour) = if ('|' in said) said.substringBefore('|').trim() to said.substringAfter('|').trim() else if ('(' in said) said.substringBefore('(').trim() to said.substringAfter('(').trim(' ', ')') else said to ""
             val words = what.replace("'", "").removePrefix("a ").removePrefix("an ").split(' ')
@@ -365,10 +422,11 @@ internal fun linesRead(text: String): List<Change> = text.lines().mapNotNull { l
             words.indices.firstNotNullOfOrNull { i -> GARMENT_WORDS.find { it.first == words.drop(i) }?.let { found -> found.second as Garment to words.take(i).joinToString(" ") } }
                 ?.let { (garment, before) -> Change.PutOn(Wear(garment, dyeSaid(colour.ifEmpty { before })), colour.ifEmpty { before }) }
         }
+        "face" -> faceCalled(said)?.let(Change::TakeFace)
         "upside down" -> Change.Flip(said.startsWith("y"))
         "moving colours", "moving colors" -> Change.Turning(said.startsWith("y"))
         else -> Size.entries.find { it.word == name }?.let { of -> Regex("\\d+(?:\\.\\d+)?").find(said)?.value?.toFloatOrNull()?.let { Change.Resize(of, if ('%' in said) it / 100 else it) } }
-            ?: Part.entries.find { it.word == name || it.name.equals(name, ignoreCase = true) }?.let { part -> dyeSaid(said)?.let { Change.Dyed(part, it, said) } }
+            ?: part?.let { dyeSaid(said)?.let { dye -> Change.Dyed(part, dye, said) } }
     }
 }
 

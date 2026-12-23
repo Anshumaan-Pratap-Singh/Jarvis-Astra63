@@ -62,7 +62,8 @@ class LongTermMemory(
         val byWord = if (need == Need.NOTHING) emptyList() else use { sql -> KeywordSearch(sql).find(request, if (need == Need.FACT) FACT_FLOOR else PERSONAL_FLOOR, most) }
         // Meaning search costs far more than keywords, so it runs only when they leave doubt.
         val doubt = wide || (byWord.firstOrNull()?.score ?: 0.0) < SURE
-        val byMeaning = if (doubt && (need != Need.NOTHING || mayBeOwn(request))) nearest(request, need == Need.PERSONAL || wide, most) else emptyList()
+        val own = need == Need.PERSONAL || mayBeOwn(request)
+        val byMeaning = if (doubt && (own || need != Need.NOTHING)) nearest(request, most, own) { if (wide) it.near else if (own) it.likely else it.certain } else emptyList()
         val both = byWord.map { it.id }.filter { it in byMeaning }
         val careful = if (needsCare(request)) use { sql -> sql.read("SELECT id, text FROM memories WHERE rank < ${Rank.OTHER} ORDER BY rank, updated DESC") { it.text(0) to it.text(1) } }.filter { mustKnow(request, it.second) }.map { it.first }.take(MOST_CAREFUL) else emptyList()
         val ids = (careful + both + byWord.map { it.id } + byMeaning).distinct().take(most)
@@ -470,12 +471,19 @@ class LongTermMemory(
         return Outcome.Answered("You told me that ${listed(hits.map { spokenBack(it.text) })}.")
     }
 
-    private suspend fun nearest(request: String, personal: Boolean, most: Int): List<String> {
+    private suspend fun nearest(request: String, most: Int, personal: Boolean, level: (Embedder) -> Double): List<String> {
         val embedder = embedder ?: return emptyList()
         val wanted = asking.place(embedder, request) ?: return emptyList()
-        val level = if (personal) embedder.near else embedder.certain
-        return places().map { (id, place) -> id to closeness(wanted, place) }.filter { it.second >= level }.sortedByDescending { it.second }.take(most).map { it.first }
+        val near = places().map { (id, place) -> id to closeness(wanted, place) }.sortedByDescending { it.second }
+        val best = near.firstOrNull()
+        ahead = if (personal && best != null && best.second >= embedder.near && best.second - (near.getOrNull(1)?.second ?: 0.0) >= AHEAD) request to best.first else null
+        return near.take(most).filter { it.second >= level(embedder) }.map { it.first }
     }
+
+    override suspend fun standsOut(request: String): String? = ahead?.takeIf { it.first == request }?.second
+
+    /** The last request that one memory was by far the nearest to, and that memory. */
+    @Volatile private var ahead: Pair<String, String>? = null
 
     private fun count(sql: Sql) = sql.read("SELECT count(*) FROM memories") { it.long(0) }.single()
     private fun byId(sql: Sql, id: String) = sql.read("$SELECT WHERE id = ?", id, row = ::memory).firstOrNull()
@@ -496,6 +504,9 @@ class LongTermMemory(
         const val WIDE_ITEMS = 40
         const val WIDE_TOKENS = 1_500
         const val MAX_LENGTH = 300
+
+        /** How far the nearest must be from the next. On the exams in the tests this found one in ten more, and next to nothing that didn't help. */
+        const val AHEAD = 0.05
 
         /** How much of a request a memory must account for. Tuned on the practice questions in the tests. */
         const val PERSONAL_FLOOR = 0.64

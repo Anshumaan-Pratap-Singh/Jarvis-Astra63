@@ -19,23 +19,26 @@ import javax.crypto.spec.SecretKeySpec
 // PBKDF2. The file is the mark, the salt, the nonce and the locked text.
 
 private val MARK = "JARVIS-BACKUP-1\n".toByteArray()
-private const val SALT = 16
+internal const val SALT = 16
 private const val NONCE = 12
 private const val ROUNDS = 600_000
 
 /** Far more than 500 exchanges and every memory. Stops a hostile file from filling the phone's memory. */
 const val LARGEST_BACKUP = 64 * 1024 * 1024
 
-private fun cipher(mode: Int, password: String, salt: ByteArray, nonce: ByteArray): Cipher {
+internal fun keyFrom(password: String, salt: ByteArray): SecretKeySpec {
     val spec = PBEKeySpec(password.toCharArray(), salt, ROUNDS, 256)
-    val key = SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES")
+    return SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES")
+}
+
+private fun cipher(mode: Int, password: String, salt: ByteArray, nonce: ByteArray): Cipher {
     return Cipher.getInstance("AES/GCM/NoPadding").apply {
-        init(mode, key, GCMParameterSpec(128, nonce))
+        init(mode, keyFrom(password, salt), GCMParameterSpec(128, nonce))
         updateAAD(MARK)
     }
 }
 
-/** What to write to the file. With an empty [password], plain text that anyone can read. */
+/** How backups were written before [writeArchive]. Only the tests still do, to show that old ones open. With an empty [password], plain text that anyone can read. */
 fun sealed(text: String, password: String): ByteArray {
     if (password.isEmpty()) return text.toByteArray()
     val random = SecureRandom()

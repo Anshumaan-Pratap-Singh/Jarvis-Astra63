@@ -1,15 +1,15 @@
 #use dots
 #use dyed
-uniform float jaw, pout, smile, brow, frown, lid, wink, wide, press, bite, fill; const vec2 LEFT = vec2(-72., 86.), RIGHT = vec2(76., 90.);
-// Moves a dot of the stone with the face. seen: 0 where a lid covers the eye.
+uniform float jaw, pout, smile, brow, frown, lid, wink, wide, press, bite, fill; uniform vec3 mold; const vec2 LEFT = vec2(-72., 86.), RIGHT = vec2(76., 90.);
+// Moves a dot of the stone with the face. seen: 0 where a lid covers the eye. mold: how much closer together his eyes are than Plato's, how far his lips curve down, and how much narrower his mouth is.
 vec3 face(vec3 p, out float seen) {
-  float front = smoothstep(70., 150., p.z), x = p.x + 2., ax = abs(x), line = -61. - 9. * (x / 45.) * (x / 45.), over = p.y - line; seen = 1.;
-  float lips = smoothstep(58., 42., ax), under = step(over, 0.), drop = mix(smoothstep(15., -85., over), max(under, 0.), lips) * smoothstep(210., 60., ax) * smoothstep(40., 150., p.z);
+  p.x *= mold.x; float front = smoothstep(70., 150., p.z), x = (p.x + 2.) * mold.z, ax = abs(x), line = -61. - mold.y * (x / 45.) * (x / 45.), over = p.y - line; seen = 1.;
+  float lips = smoothstep(58., 42., ax), under = step(over, 0.), drop = mix(smoothstep(15., -85., over), max(under, 0.), lips) * smoothstep(210., 60., abs(p.x + 2.)) * smoothstep(40., 150., p.z);
   float rounded = exp(-over * over / 900.) * smoothstep(75., 30., ax) * front, corner = exp(-(ax - 47.) * (ax - 47.) / 520. - over * over / 620.) * front;
   p.y -= jaw * drop * (40. + 10. * under * lips); p.z -= jaw * drop * 12.; p.y += jaw * 5. * lips * (1. - under) * smoothstep(26., 0., over) * front;
-  p.x -= x * pout * .36 * rounded; p.z += pout * 13. * rounded; p.x += sign(x) * smile * 9. * corner; p.y += smile * 11. * corner;
+  p.x -= x * pout * .36 * rounded / mold.z; p.z += pout * 13. * rounded; p.x += sign(x) * smile * 9. * corner / mold.z; p.y += smile * 11. * corner;
   // EE draws the corners out and thins the lips; M shuts and flattens them; F tucks the lower lip under the teeth.
-  p.x += x * wide * .42 * exp(-over * over / 1500.) * smoothstep(105., 40., ax) * front; p.y -= over * wide * .22 * rounded;
+  p.x += x * wide * .42 * exp(-over * over / 1500.) * smoothstep(105., 40., ax) * front / mold.z; p.y -= over * wide * .22 * rounded;
   p.y += wide * (over > 0. ? 4.5 : -4.5) * lips * exp(-over * over / 260.) * front; p.z -= wide * 6. * corner;
   p.y -= over * press * .42 * rounded; p.z -= press * 4. * rounded; p.y += bite * 9. * under * rounded * lips;
   p.z -= bite * 9. * under * rounded;
@@ -18,7 +18,7 @@ vec3 face(vec3 p, out float seen) {
   vec2 q = p.xy - (p.x < 0. ? LEFT : RIGHT); float arch = sqrt(max(0., 1. - q.x * q.x / 1764.)), shut = max(lid, p.x < 0. ? -wink : wink), edge = (12.5 - 25. * shut) * arch;
   if (front > .3 && abs(q.x) < 41.) { if (q.y > 12. * arch && q.y < 38.) p.y -= shut * 24. * arch * (38. - q.y) / (38. - 12. * arch);
     else if (q.y <= 12. * arch && q.y > edge && q.y > -13. * arch) seen = 0.; }
-  return p;
+  p.x /= mold.x; return p;
 }
 // How far a larger or smaller nose and ears move what is there, and last how much wider its dots are.
 vec4 grown(vec3 p) { vec3 n = p - vec3(0., 24., 206.), e = p - vec3(sign(p.x) * 176., 44., -8.); float a = nosed * exp(-n.x * n.x / 1500. - n.y * n.y / 2300.) * smoothstep(-4., 20., n.z), b = eared * exp(-dot(e, e) / 5200.); return vec4(n * a + e * b, 1. + .8 * (a + b)); }

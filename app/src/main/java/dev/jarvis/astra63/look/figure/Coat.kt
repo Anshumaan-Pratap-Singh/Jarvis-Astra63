@@ -118,8 +118,8 @@ internal class Colours(val many: Int, val each: Int = 1) {
     companion object {
         const val BYTES = 4
 
-        /** All of them as they always were. */
-        fun plain(many: Int, each: Int = 1) = Colours(many, each).also { for (i in 0 until many * each) it.bytes[i * BYTES + 3] = 1 }
+        /** All of them as they always were, or not [there] at all. */
+        fun plain(many: Int, each: Int = 1, there: Boolean = true) = Colours(many, each).also { if (there) for (i in 0 until many * each) it.bytes[i * BYTES + 3] = 1 }
 
         /**
          * Colours [many] dots as [look] wants them. [read] says about each what there is to know. The colours of a [Dye] go

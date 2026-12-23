@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.look.figure
 
 import dev.jarvis.astra63.core.looks.Dye
+import dev.jarvis.astra63.core.looks.FACES
 import dev.jarvis.astra63.core.looks.Garment
 import dev.jarvis.astra63.core.looks.Look
 import dev.jarvis.astra63.core.looks.Part
@@ -76,6 +77,38 @@ class OutfitTest {
         assertTrue(coat.colours[0].counted().second > 5_000)
         val bald = figure.coat(look("without: crown", "wear: bald cap"), blue)
         assertFalse(bald.worn.any { it.wear.garment === Garment.UNDER_CROWN })
+    }
+
+    @Test fun `under his beard and his crown Brahma has skin`() {
+        val figure = BrahmaFigure(Still(), files)
+        fun skin(vararg lines: String) = figure.coat(look(*lines), blue).colours[4].let { it.many * it.each - it.counted().second }
+        assertEquals("nobody would see it", 0, skin("beard: #22cc88"))
+        val shaven = skin("without: beard", "without: moustache")
+        val bald = skin("without: crown", "wear: bald cap")
+        assertTrue("$shaven and $bald", shaven > 1_000 && bald > 1_000)
+        assertEquals(shaven + bald, skin("without: beard", "without: moustache", "without: crown", "wear: bald cap"))
+        assertTrue("a cap of cloth would stand off his head", figure.coat(look("without: crown", "wear: bald cap"), blue).worn.isEmpty())
+    }
+
+    @Test fun `every famous face can be drawn, and all it is made of can have a colour`() {
+        assertEquals(FACES.map { it.id }.toSet(), Head.ALL.keys)
+        for (face in FACES) {
+            val figure = PlatoFigure(Still(), files, Head.ALL.getValue(face.id))
+            for (part in face.parts - setOf(Part.All, Part.Room, Part.Eyes, Part.Teeth)) {
+                val dyed = figure.coat(look("face: ${face.id}", "${part.word}: #22cc88"), blue).colours[0].counted().third
+                assertTrue("${face.id} has $dyed dots of ${part.word}", dyed > if (part == Part.Lips || part == Part.Brows) 50 else 100)
+            }
+            assertTrue(face.id, figure.coat(look("face: ${face.id}", "wear: top hat"), blue).colours[0].counted().second > 1_000)
+        }
+    }
+
+    @Test fun `he can't vanish before something light`() {
+        val figure = PlatoFigure(Still(), files)
+        val ghost = look("solid: 0.2")
+        for ((ground, clear) in listOf(blue to 0.8f, 0xF4F0E8 to 0.55f)) {
+            figure.outfit.wear(figure.coat(ghost, ground), atOnce = true)
+            assertEquals("%06x".format(ground), clear, figure.outfit.clearer, 0.01f)
+        }
     }
 
     @Test fun `colours come down over him, and clothes gather`() {

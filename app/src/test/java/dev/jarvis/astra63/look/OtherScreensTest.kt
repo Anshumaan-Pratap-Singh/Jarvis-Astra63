@@ -38,8 +38,11 @@ import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.Topic as MemoryTopic
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
+import dev.jarvis.astra63.core.backup.Earlier
+import dev.jarvis.astra63.core.backup.Snapshot as Kept
 import dev.jarvis.astra63.core.learning.LearnedPage
 import dev.jarvis.astra63.core.learning.Progress
+import dev.jarvis.astra63.core.notes.Template
 import dev.jarvis.astra63.core.sharing.Guest
 import dev.jarvis.astra63.core.sharing.Sharing
 import dev.jarvis.astra63.core.speaking.Speaker
@@ -136,6 +139,7 @@ class OtherScreensTest : LookTest() {
     @Test fun pcThere() = topic(Topic.Pc, quiet.copy(pc = Pc.Here("STUDY-PC", "Gemma 4 E4B", true)), name = "pc-here", dark = true)
     @Test fun pcAway() = topic(Topic.Pc, quiet.copy(pc = Pc.Away("STUDY-PC")), name = "pc-away")
     @Test fun backup() = topic(Topic.Backup, fresh)
+    @Test fun snapshots() = topic(Topic.Backup, fresh.copy(snapshots = listOf(Kept(1_797_900_000_000, 41, 128), Kept(1_795_300_000_000, 1, 96))), name = "backup-snapshots")
     @Test fun licences() = topic(Topic.Licences, fresh)
 
     /** A sentence opens in its place and closes again, and can turn round on the way. */
@@ -266,6 +270,22 @@ class OtherScreensTest : LookTest() {
     @Test fun memoryUndo() = dark("memory-undo") { MemoryScreen(full, MemoryCalls(), sheet = MemorySheet.Linking("7")) }
     @Test fun memoryPicture() = dark("memory-picture") { MemoryScreen(full.copy(picture = NewPicture(Uri.EMPTY, "Notes", "Board: supply and demand. A graph with two crossing lines.")), MemoryCalls()) }
     @Test @Config(qualifiers = SMALL) fun smallSorted() = dark("memory-file-small-large-text", textScale = 2f) { MemoryScreen(full, MemoryCalls(), opened = "7") }
+
+    private val written = Note(
+        "9", "# Camping in June\nWe leave **early** on *Friday*, before the traffic.\n\n## To pack\n- [x] tent\n- [ ] sleeping bags for everyone, and the two spare ones from the loft\n- [ ] stove\n\n## What it costs\n" +
+            "| What | Who pays | Cost |\n| --- | --- | --- |\n| Pitch | Sam | £48 |\n| Food | everyone | **£60** |\n\n1. Book the pitch\n2. Ask about dogs\n  - and about fires\n\n> Bring a coat, even in June.", 0, 0,
+    )
+    private val shaped = brain.copy(map = kept.copy(notes = kept.notes + written), found = (kept.notes + written).asReversed(), templates = listOf(Template("Recipe", "# {date}\n- [ ] Flour")), earlier = "9" to listOf(Earlier(1_796_000_000_000, null, "# Camping in May\nWe leave late.")))
+
+    @Test fun memoryShaped() = dark("memory-shaped") { MemoryScreen(shaped, MemoryCalls(), opened = "9") }
+    @Test fun memoryShapedList() = both("memory-shaped-list") { MemoryScreen(shaped.copy(view = MemoryView.List), MemoryCalls(), opened = "9") }
+    @Test fun memoryWriting() = dark("memory-writing") { MemoryScreen(shaped, MemoryCalls(), sheet = MemorySheet.Writing) }
+    @Test fun memoryChangingShaped() = dark("memory-change-shaped") { MemoryScreen(shaped, MemoryCalls(), opened = "9", sheet = MemorySheet.Changing(written)) }
+    @Test fun memoryReading() = dark("memory-reading") { MemoryScreen(shaped, MemoryCalls(), opened = "9", sheet = MemorySheet.Reading("9")) }
+    @Test fun memoryBefore() = dark("memory-before") { MemoryScreen(shaped, MemoryCalls(), opened = "9", sheet = MemorySheet.Before("9")) }
+    @Test fun memoryNewTemplate() = dark("memory-template") { MemoryScreen(shaped, MemoryCalls(), sheet = MemorySheet.NewTemplate(written.text, "Camping")) }
+    @Test fun memoryTemplates() = dark("memory-templates") { MemoryScreen(shaped, MemoryCalls(), sheet = MemorySheet.OwnTemplates) }
+    @Test @Config(qualifiers = SMALL) fun smallShaped() = dark("memory-shaped-small-large-text", textScale = 2f) { MemoryScreen(shaped, MemoryCalls(), opened = "9") }
     @Test fun memoryLinks() = dark("memory-links") { MemoryScreen(brain, MemoryCalls(), opened = "3", sheet = MemorySheet.Linking("3")) }
     @Test fun memoryChanging() = dark("memory-change") { MemoryScreen(brain, MemoryCalls(), opened = "4", sheet = MemorySheet.Changing(kept.notes[4])) }
     @Test @Config(qualifiers = SMALL) fun smallMemory() = dark("memory-small-large-text", textScale = 2f) { MemoryScreen(brain, MemoryCalls(), opened = "4") }
