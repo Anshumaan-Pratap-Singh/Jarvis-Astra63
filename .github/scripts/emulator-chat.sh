@@ -44,17 +44,23 @@ tap 'Talk to Jarvis'
 wait_free 120
 open_menu
 tap 'Settings'
-wait_for 'text="Download speech recognition \([0-9.]*.[GM]B\)"'
+sleep 2
 shot 4b-settings
+open_part 'Talking to Jarvis'
+wait_for 'text="Download speech recognition \([0-9.]*.[GM]B\)"'
 tap 'Download speech recognition \([0-9.]*.[GM]B\)'
-wait_for 'text="Remove speech recognition"' 300
-close_message
+wait_for 'text="Remove speech recognition"' 900
+# Sharper hearing comes with it. Until that is here too, the other downloads wait.
+close_message 900
+go_back
+open_part 'Memory'
 scroll_to 'Download better memory search \(164.MB\)'
 nudge
 tap 'Download better memory search \(164.MB\)'
 wait_for 'text="Better memory search is on' 300
 shot 4c-memory-search
-adb shell input keyevent KEYCODE_BACK
+go_back
+go_back
 
 # Everything after this must work without a connection.
 adb shell cmd connectivity airplane-mode enable
@@ -199,7 +205,7 @@ wait_for 'text="I’ve forgotten that your cat is called Biscuit' 60
 wait_for 'text="\(removed\)"'
 shot 9c-forgotten
 open_menu
-tap 'Memories'
+tap 'Memories and notes'
 wait_for 'text="Nothing yet'
 shot 9d-memories
 no_crash "$package"

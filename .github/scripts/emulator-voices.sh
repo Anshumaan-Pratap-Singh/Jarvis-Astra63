@@ -16,6 +16,8 @@ adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
 wait_for 'text="Hello, I’m Iris\."' 60
 open_menu
 tap 'Settings'
+sleep 2
+open_part 'Jarvis’s voice'
 scroll_to 'Download the characters’ voices \([0-9]+.MB\)'
 nudge
 tap 'Download the characters’ voices \([0-9]+.MB\)'
@@ -38,6 +40,8 @@ sleep 15
 tap 'Jarvis'
 wait_for 'text="Using your phone’s own voice' 60
 sleep 12
+go_back
+open_part 'Speed'
 scroll_to 'Last speech: [^"]*'
 dump | grep -oE 'text="(Last speech|Screen updates)[^"]*"'
 no_crash "$package"

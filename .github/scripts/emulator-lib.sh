@@ -64,6 +64,9 @@ type_message() {
 }
 # Sheets slide in, so let them settle before tapping what is on them.
 open_menu() { tap 'Menu'; wait_for 'text="Settings"'; sleep 1; }
+# Each part of the settings has a page of its own, which unfolds from its row. Starts at the list of parts.
+open_part() { scroll_to "$1"; tap "$1"; sleep 2; }
+go_back() { adb shell input keyevent KEYCODE_BACK; sleep 2; }
 no_crash() {
   if adb logcat -d -b crash | grep -q "$1"; then adb logcat -d -b crash > "$out/crash.txt"; echo "The app crashed." >&2; return 1; fi
 }

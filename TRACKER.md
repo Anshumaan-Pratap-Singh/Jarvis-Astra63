@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 23 December 2026 at 10:45.
+What is done and what is left. Updated on 23 December 2026 at 14:40.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -98,8 +98,30 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 - [ ] Photos and files in a chat: PDF, text and Markdown (built)
 - [ ] Linked notes, in the style of a Zettelkasten. A note is saved only when the owner says "note this", and linked only when he says yes. The owner chose the picture on 23 December 2026: one ball of a constant size for each memory or note, lines only between linked ones, and no base model, so a few make a web and hundreds make a brain (built, waiting for the next test build)
 - [ ] Iris, Plato and Brahma answer from the notes too, and follow the links between notes and memories (built, tested without a real model, waiting for the next test build)
-- [ ] Other AIs can use the memory, which the owner chose on 23 December 2026 and wants on Vercel with a Turso database (the server, the phone's side and the switch in settings are built and tested with made-up memories, but not yet on a real Vercel server, and nothing is online)
+- [ ] Other AIs can use the memory, which the owner chose on 23 December 2026 and wants on Vercel with a Turso database (the server, the phone's side and the switch in settings are built and tested with made-up memories. It is in preview 14, and the owner has a server of their own running)
 - [ ] Personal things are remembered from ordinary chat, without "remember that". The owner reported that nothing was being saved (built, much better in preview 12). The four real models were asked, on a computer, what they would remember from made-up messages. LFM3 1.7B, which the owner uses, kept 22 of 30 things before the change, mostly because it answered one of the prompt's own examples or a question at the end of the message. After it, LFM3 kept 50 of 50 and left out 22 of 23 messages that don't matter. In messages that the prompt wasn't tuned to, it kept 16 of 17 and left out 4 of 7, and after one more small change 17 of 17 and 6 of 7. Gemma 4 E2B does as well, and Qwen3 1.7B keeps a little too much. Run the workflow with "remember" after every change to the question in `Personal.kt`
+
+**Asked for on 23 December 2026, for preview 14**
+
+Everything here is built and tested on a computer. Nobody has run preview 14 on a phone yet.
+
+- [ ] New looks on request, "to whatever I request. No limits": colours, patterns, clothes, hats, glasses, sizes and backgrounds for all three, drawn by the processor and by the graphics chip, with the face still working. On preview 13 Plato said that his dots were purple and they weren't. Now the app makes the change, and says so when it can't
+- [ ] The app takes on the colour of the background that the owner asks for, and its words stay readable on it
+- [ ] Plato's and Brahma's own dots form about 150 things in 3D, and turn back into the face
+- [ ] The whole app refined: type, spacing, motion, settings with a page for each part, plots and 3D pictures. The characters stay as they are
+- [ ] A choice of processor, graphics chip or automatic for the characters, and of processor or graphics chip for the language model. "Find the fastest setup" tries them on the phone and keeps the best
+- [ ] A slider for how much detail the faces have
+- [ ] Natural teeth for Plato and Brahma
+- [ ] Technical words said right, such as "stochastic", whose "ch" was read as in "church"
+- [ ] A picture that a character promises is really drawn. On preview 13 a promised Mandelbrot set never came
+- [ ] Orders to a character and its own words are no longer saved as things about the owner. Three such memories were found on preview 13
+
+**Agreed for after preview 14**
+
+- [ ] A wake word such as "Hey Plato", with an off switch, and a way to use it only while the phone charges or its screen is on
+- [ ] Plato and Brahma argue and Iris sums up, all on one screen, only when the owner asks for it
+- [ ] Images made on the phone, for all three characters
+- [ ] Films made on the phone from moving 3D scenes, diagrams and made images
 
 ## Sent, waiting for the owner's verdict
 
@@ -212,3 +234,4 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 | [51273466069](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51273466069) | 0.4.6 preview 11, before the last change to memory | Both faults are gone. Something moves the page back about a second after every typed question, and it now returns within a second. A killed download was running again within 8 seconds. Three graphs, the calendar, "What is the capital of France?", downloads and voices passed. Then "Honestly I get really nervous before exams" was answered but not remembered within ten minutes, most likely because the model had 60 seconds to read it and this emulator needs longer. It now has 4 minutes, and a message that is too slow twice no longer keeps later ones from being read. The pictures step had no model, because it follows the step that failed |
 | [51281507432](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51281507432) | 0.4.6 preview 11, as sent | Iris, three graphs, the calendar, "What is the capital of France?", the page, a killed download (running again about a minute later) and the voices passed. LFM3 1.7B now had time to read "Honestly I get really nervous before exams" (71 seconds here), but nothing was kept from what it wrote. The steps after that one were not reached: the model picker, the loudspeaker, two real models and pictures |
 | [51296140297](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51296140297) | 0.4.6 preview 12, before the last change to memory | Everything passed but one step: questions, graphs, the calendar, a personal thing noticed in ordinary chat, the model picker, a killed download, the loudspeaker, voices, and making and changing pictures with a real model. The conversation with two real models stopped in Settings, because the test still looked for a download of 171 MB, which has grown to 834 MB. The test now takes any size |
+| [51311970891](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51311970891) | 0.4.6 preview 13 | Everything passed but the conversation with two real models. Its download of speech recognition was at 21% when the test expected it to be done. The test now waits up to 15 minutes, and knows the new settings |
