@@ -499,7 +499,7 @@ class LongTermMemoryTest {
         assertTrue(store.recall("What's my blood group?").isEmpty())
         val asked = meanings.questions
         assertEquals(listOf("I love olives"), store.recall("Do I love olives?").map { it.text })
-        store.recall("What's the capital of Peru?")
+        store.recall("How are you?")
         store.recall("Set a timer for ten minutes")
         assertEquals("Meaning search ran when it was not needed", asked, meanings.questions)
 

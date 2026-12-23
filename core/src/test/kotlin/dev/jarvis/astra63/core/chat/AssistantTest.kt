@@ -6,6 +6,7 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.MemoryStore
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.Notes
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
@@ -49,7 +50,7 @@ private class FakeVoice(val onSpeak: suspend (String) -> Unit = {}) : Voice {
 private open class FakeMemory : MemoryStore {
     val learned = CopyOnWriteArrayList<String>()
     override suspend fun profile() = "Called Sam."
-    override suspend fun recall(request: String) = listOf(Memory("1", "Sam likes tea", 0, 0))
+    override suspend fun recall(request: String, wide: Boolean) = listOf(Memory("1", "Sam likes tea", 0, 0))
     override suspend fun learn(ownerText: String) { learned += ownerText }
     override suspend fun command(ownerText: String): Outcome? = null
     override suspend fun search(query: String, limit: Int) = emptyList<Memory>()
@@ -64,9 +65,9 @@ private class FakeNotes(val kept: suspend () -> List<Note> = { emptyList() }, va
     val before = CopyOnWriteArrayList<Pair<String?, String?>>()
     override suspend fun command(ownerText: String, lastRequest: String?, lastReply: String?) = handle(ownerText).also { before += lastRequest to lastReply }
     override suspend fun movedOn() { movedOn++ }
-    override suspend fun recall(request: String, memories: List<Memory>) = kept()
+    override suspend fun recall(request: String, memories: List<Memory>, wide: Boolean) = kept()
     override suspend fun map() = NoteMap()
-    override suspend fun add(text: String) = Unit
+    override suspend fun add(text: String, title: String?, file: NoteFile?) = ""
     override suspend fun edit(id: String, text: String) = Unit
     override suspend fun delete(id: String) = Unit
     override suspend fun deleteAll() = Unit
@@ -143,6 +144,21 @@ class AssistantTest {
         assertTrue("Notes the owner kept" !in brain.prompts.last().message)
     }
 
+    @Test fun aWideQuestionReadsEverythingInParts() {
+        val brain = FakeBrain { it("Sam likes tea.") }
+        val many = List(12) { Note("n$it", "Economics idea $it. " + "Prices carry news about what is scarce. ".repeat(20), 0, 0) }
+        val history = List(6) { Exchange(it + 1L, "Tell me about rivers $it", "Rivers run to the sea. ".repeat(12)) }
+        val answer = ask(assistant(brain, memory = FakeMemory(), notes = FakeNotes({ many }) { null }), request = "Summarise my notes on economics", history = history)
+        assertEquals("Sam likes tea.", answer.text)
+        val parts = brain.prompts.filter { "<notes>" in it.message }
+        assertTrue("${parts.size}", parts.size in 3..5)
+        assertTrue("Economics idea 0" in parts.first().message && "- Sam likes tea." in brain.prompts.last().message)
+        assertTrue(brain.prompts.all { prompt -> estimateTokens(prompt.system + prompt.message + prompt.history.joinToString { it.request + it.reply }) < 1_700 })
+        progress.clear()
+        ask(assistant(brain, memory = FakeMemory(), notes = FakeNotes({ many.take(2) }) { null }), request = "Summarise my notes on economics", history = history)
+        assertTrue("Two notes fit at once", "Economics idea 1" in brain.prompts.last().message && "<notes>" !in brain.prompts.last().message)
+    }
+
     @Test fun notesHearWhenMemoryAnswered() {
         val memory = object : FakeMemory() { override suspend fun command(ownerText: String) = Outcome.Succeeded("Remembered.") }
         val notes = FakeNotes { null }
@@ -197,7 +213,7 @@ class AssistantTest {
         val memory = object : FakeMemory() {
             override suspend fun command(ownerText: String): Outcome? = throw PartFailure("No database.")
             override suspend fun profile(): String = awaitCancellation()
-            override suspend fun recall(request: String): List<Memory> = throw IllegalStateException()
+            override suspend fun recall(request: String, wide: Boolean): List<Memory> = throw IllegalStateException()
         }
         assertEquals(Outcome.Answered("Hello."), ask(assistant(memory = memory)))
     }

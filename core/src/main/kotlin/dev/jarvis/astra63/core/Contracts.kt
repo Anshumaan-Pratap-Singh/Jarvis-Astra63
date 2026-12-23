@@ -72,8 +72,12 @@ interface MemoryStore {
     /** Up to 150 tokens about the owner, or an empty string. */
     suspend fun profile(): String
 
-    /** What this request needs: at most 5 items and 400 tokens. Empty when nothing is relevant. */
-    suspend fun recall(request: String): List<Memory>
+    /**
+     * What this request needs: at most 5 items and 400 tokens. Empty when nothing is relevant.
+     *
+     * @param wide The request is about much of what is remembered, so up to 40 items and 1,500 tokens.
+     */
+    suspend fun recall(request: String, wide: Boolean = false): List<Memory>
 
     /** Learns lasting facts that the owner stated. Only ever receives the owner's own words. */
     suspend fun learn(ownerText: String)
@@ -96,24 +100,39 @@ interface MemoryStore {
  * @property fact Whether it came from [MemoryStore], which then owns it. It can be linked, but not changed through [Notes].
  * @property byJarvis Whether the words are a reply of Jarvis's that the owner asked to keep.
  * @property from The other AI that added it, such as "Claude", or null.
+ * @property title What it is called, for something long or from a file. Null for a note of a few sentences.
+ * @property file What it was read from, or null. The words are in [text], and the file itself stays on the phone.
  */
 data class Note(
     val id: String, val text: String, val createdAtMs: Long, val updatedAtMs: Long,
     val fact: Boolean = false, val byJarvis: Boolean = false, val from: String? = null,
+    val title: String? = null, val file: NoteFile? = null,
 )
+
+enum class NoteFile { PDF, PICTURE, TEXT }
+
+/**
+ * Notes and memories that belong together. Jarvis found the group and wrote [name] and [summary] from them, so those are
+ * always shown as his words, never as the owner's, and never as something remembered.
+ *
+ * @property members Ids of what it was written from.
+ */
+data class Topic(val id: String, val name: String, val summary: String, val members: List<String>)
 
 /**
  * @property links Pairs of ids from [notes]. Each pair appears once, in either order.
  * @property related Pairs of ids that seem to be about the same thing. They only lie closer together, and are never shown as links.
+ * @property made The [links] that Jarvis made by himself.
  */
 data class NoteMap(
     val notes: List<Note> = emptyList(), val links: List<Pair<String, String>> = emptyList(), val related: List<Pair<String, String>> = emptyList(),
+    val made: Set<Pair<String, String>> = emptySet(), val topics: List<Topic> = emptyList(),
 )
 
 /**
- * Notes that the owner links to each other and to what Jarvis remembers. A note is saved only when the owner says so, or
- * when another AI that the owner has let in adds one,
- * and linked only when the owner agrees. The language model reads a note only when a request is about it, and never writes one.
+ * Notes, linked to each other and to what Jarvis remembers. A note is saved only when the owner says so, or when another AI
+ * that the owner has let in adds one. Jarvis links them by himself, and a link that the owner takes away is never made again.
+ * The language model reads notes when a request is about them and when it sorts them, and never writes one.
  */
 interface Notes {
     /**
@@ -128,20 +147,26 @@ interface Notes {
 
     /**
      * What this request needs besides [memories], which [MemoryStore.recall] found for it: notes about the same thing, and
-     * then whatever the owner linked to those or to [memories]. At most 4, best first. Empty when nothing is relevant.
+     * then whatever is linked to those or to [memories]. At most 4, best first. Empty when nothing is relevant. Of something
+     * long, only the part that the request is about.
+     *
+     * @param wide The request is about much of what is noted, so up to 30, with more of each.
      */
-    suspend fun recall(request: String, memories: List<Memory>): List<Note>
+    suspend fun recall(request: String, memories: List<Memory>, wide: Boolean = false): List<Note>
 
     /** Everything Jarvis keeps, oldest first, with the links between them. */
     suspend fun map(): NoteMap
 
-    suspend fun add(text: String)
+    /** Returns the new note's id. */
+    suspend fun add(text: String, title: String? = null, file: NoteFile? = null): String
     suspend fun edit(id: String, text: String)
 
     /** Also removes its links. */
     suspend fun delete(id: String)
     suspend fun deleteAll()
     suspend fun link(first: String, second: String)
+
+    /** Jarvis doesn't link these two by himself again. */
     suspend fun unlink(first: String, second: String)
 
     /** The notes and all links, but not the facts, which [MemoryStore.exportJson] holds. */

@@ -4,14 +4,12 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
-import dev.jarvis.astra63.core.chat.agreedOrder
 import dev.jarvis.astra63.core.memory.JdbcSql
 import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.time.ZonedDateTime
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -89,43 +87,12 @@ class LinkedNotesTest {
         assertEquals(listOf(setOf(map.notes[0].id, map.notes[2].id)), map.related.map { setOf(it.first, it.second) })
     }
 
-    @Test fun savesOnlyWhenAskedAndLinksOnlyAfterAYes() {
+    @Test fun savesOnlyWhenAskedAndWithoutAQuestion() {
         assertNull(say("A continuous function has no jumps"))
         assertTrue(texts().isEmpty())
         assertEquals(Outcome.Succeeded("Noted: “A continuous function has no jumps”."), say("Note this"))
-        val offer = say("Note this: a continuous function on a closed interval is bounded")!!
-        assertEquals("Noted: “A continuous function on a closed interval is bounded”. It looks related to “A continuous function has no jumps”. Shall I link them?", offer.text)
-        assertNull("The yes must reach the notes", agreedOrder("Yes", offer.text, ZonedDateTime.now(clock)))
-        assertTrue(links().isEmpty())
-        assertTrue(say("No") is Outcome.Cancelled)
-        assertTrue(links().isEmpty())
-        say("Note this: a continuous function can take every value between two others")
-        assertEquals("Linked to “A continuous function has no jumps” and “A continuous function on a closed interval is bounded”.".length, say("Yes")!!.text.length)
-        assertEquals(2, links().size)
-        assertNull("The question is settled", say("Yes"))
-    }
-
-    @Test fun oneOfSeveralCanBeLinked() {
-        say("Note this: a sequence converges to a limit")
-        say("Note this: a series is a sequence of partial sums")
-        say("No")
-        val offer = say("Note this: a sequence that is bounded and monotone converges")!!.text
-        assertTrue(offer, "1, “A sequence converges to a limit”; 2, “A series" in offer)
-        say("Yes, just the second one")
-        assertEquals(setOf(setOf("A sequence that is bounded and monotone converges", "A series is a sequence of partial sums")), links())
-    }
-
-    @Test fun aQuestionLapsesWhenTheOwnerMovesOn() = runBlocking {
-        say("Note this: a set is a collection")
-        say("Note this: the empty set is a set without members")
-        notes.movedOn()
-        assertNull(say("Yes"))
-        say("Note this: a power set is the set of every subset")
-        assertNull(say("What's the weather like?"))
-        assertNull(say("Yes"))
-        say("Note this: a set is countable if a list can hold it")
-        clock.now = clock.now.plusSeconds(180)
-        assertNull(say("Yes"))
+        assertEquals("Noted: “A continuous function on a closed interval is bounded”.", say("Note this: a continuous function on a closed interval is bounded")!!.text)
+        assertNull("Nothing was asked", say("Yes"))
         assertTrue(links().isEmpty())
     }
 
@@ -154,7 +121,7 @@ class LinkedNotesTest {
     }
 
     @Test fun findsLinksAndDeletesByVoice() {
-        for (text in listOf("Bayes turns the odds around", "The Eiffel tower is in Paris", "Paris has forty bridges")) { say("Note this: $text"); say("No") }
+        for (text in listOf("Bayes turns the odds around", "The Eiffel tower is in Paris", "Paris has forty bridges")) { say("Note this: $text") }
         assertEquals("“Bayes turns the odds around”", say("Find my notes about Bayes")!!.text)
         assertEquals("You have 2 notes about that: 1, “The Eiffel tower is in Paris”; 2, “Paris has forty bridges”.", say("What did I note about Paris?")!!.text)
         assertEquals("I couldn’t find a note about “whales”.", say("Find my notes about whales")!!.text)
@@ -177,8 +144,8 @@ class LinkedNotesTest {
 
     @Test fun rememberedFactsAreNodesThatCanBeLinked() = runBlocking {
         facts = listOf(Memory("m1", "My sister is called Priya", 1, 1), Memory("m2", "I live in Leeds", 2, 2))
-        assertEquals("Noted: “Ideas for Priya's wedding speech”. It looks related to “your sister is called Priya”. Shall I link them?", say("Note this: ideas for Priya's wedding speech")!!.text)
-        say("Yes please")
+        say("Note this: ideas for Priya's wedding speech")
+        notes.link("m1", notes.map().notes.last().id)
         assertEquals(1, links().size)
         assertEquals(listOf(true, true, false), notes.map().notes.map { it.fact })
         notes.link("m1", "m2")
@@ -190,7 +157,7 @@ class LinkedNotesTest {
 
     @Test fun nothingSecretOrTooLongIsKept() = runBlocking {
         assertTrue(say("Note this: my PIN is 4821") is Outcome.Failed)
-        assertTrue(say("Note this: " + "very long ".repeat(300)) is Outcome.Failed)
+        assertTrue(say("Note this: " + "very long ".repeat(3_000)) is Outcome.Failed)
         assertTrue(say("Note this: P(A|B)=P(A∩B)/P(B)") is Outcome.Succeeded)
         for (bad in listOf(" ", "The door code is 1234")) try {
             notes.add(bad)

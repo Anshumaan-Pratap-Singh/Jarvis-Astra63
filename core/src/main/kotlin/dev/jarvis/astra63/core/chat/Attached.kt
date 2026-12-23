@@ -24,7 +24,7 @@ sealed interface Attached {
 /** What a model can read at once, beside the conversation and its own reply. */
 internal const val PAPER_LENGTH = 2_400
 private const val PIECE = 600
-private const val MOST_READINGS = 5
+internal const val MOST_READINGS = 5
 
 /** A stretch of a file. [page] is null when the file has no pages. */
 internal data class Piece(val text: String, val page: Int?)
@@ -87,6 +87,13 @@ internal fun Attached.Paper.partsFor(request: String): List<Piece> {
  * spread evenly from its beginning to its end.
  */
 internal fun Attached.Paper.readings(): Pair<List<Piece>, Int> {
+    val all = everyReading()
+    if (all.size <= MOST_READINGS) return all to all.size
+    return List(MOST_READINGS) { all[it * (all.size - 1) / (MOST_READINGS - 1)] } to all.size
+}
+
+/** All of the file, however many readings that takes. */
+internal fun Attached.Paper.everyReading(): List<Piece> {
     // Short pages belong together.
     val all = ArrayList<Piece>()
     for (piece in pieces(PAPER_LENGTH)) {
@@ -94,8 +101,7 @@ internal fun Attached.Paper.readings(): Pair<List<Piece>, Int> {
         if (last != null && last.text.length + piece.text.length < PAPER_LENGTH) all[all.size - 1] = Piece(last.text + "\n" + piece.text, last.page)
         else all += piece
     }
-    if (all.size <= MOST_READINGS) return all to all.size
-    return List(MOST_READINGS) { all[it * (all.size - 1) / (MOST_READINGS - 1)] } to all.size
+    return all
 }
 
 internal fun Attached.Paper.source(parts: List<Piece>): Source {
