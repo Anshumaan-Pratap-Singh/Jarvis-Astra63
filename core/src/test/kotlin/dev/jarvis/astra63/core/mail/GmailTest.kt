@@ -63,7 +63,9 @@ class GmailTest {
         assertEquals(2, gmail.find(Search(), 1).many)
         assertEquals(listOf(false, true, false, true), tokens)
         status = { 401 }
-        assertThrows(PartFailure::class.java) { runBlocking { gmail.find(Search(), 1) } }
+        assertTrue("Sign in again" in assertThrows(PartFailure::class.java) { runBlocking { gmail.find(Search(), 1) } }.message!!)
+        status = { 403 }
+        assertTrue("Switch Gmail on" in assertThrows(PartFailure::class.java) { runBlocking { gmail.find(Search(), 1) } }.message!!)
     }
 
     @Test fun searchesOnlyForWords() {

@@ -86,7 +86,7 @@ class UseTest : ScreenTest() {
         open { ModelsScreen(SetupState(JarvisModels.map { ModelState(it, it == GemmaE2B, 0) }, GemmaE2B.id), ModelCalls()) }
         checkEverything()
     }
-    @Test @Config(qualifiers = "w393dp-h2600dp-320dpi") fun settingsAreEasyToPress() {
+    @Test @Config(qualifiers = "w393dp-h3300dp-320dpi") fun settingsAreEasyToPress() {
         open { SettingsScreen(SettingsState(hearing = true, moreVoices = true, hasKey = true), AlarmNeeds(), SettingsCalls()) }
         checkEverything()
     }

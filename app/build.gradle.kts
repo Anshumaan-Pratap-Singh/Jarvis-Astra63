@@ -19,8 +19,8 @@ android {
         applicationId = if (sideBySide) "dev.jarvis.astra63.compare" else "dev.jarvis.astra63"
         minSdk = 29
         targetSdk = 36
-        versionCode = 24
-        versionName = "0.4.6-preview9"
+        versionCode = 25
+        versionName = "0.4.6-preview10"
         buildConfigField("String", "LITERT_LM_VERSION", "\"$liteRtLmVersion\"")
         buildConfigField("String", "APP_LABEL", "\"$appLabel\"")
         manifestPlaceholders["appLabel"] = appLabel
@@ -75,6 +75,7 @@ dependencies {
     implementation("com.github.luben:zstd-jni:1.5.7-8@aar")
     implementation("com.k2fsa.sherpa.onnx:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
     implementation("com.google.ai.edge.litertlm:litertlm-android:$liteRtLmVersion")
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")

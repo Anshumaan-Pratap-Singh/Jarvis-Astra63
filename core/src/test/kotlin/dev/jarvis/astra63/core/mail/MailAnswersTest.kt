@@ -1,6 +1,13 @@
 package dev.jarvis.astra63.core.mail
 
+import dev.jarvis.astra63.core.Knowledge
 import dev.jarvis.astra63.core.Outcome
+import dev.jarvis.astra63.core.Passage
+import dev.jarvis.astra63.core.Source
+import dev.jarvis.astra63.core.diary.Diary
+import dev.jarvis.astra63.core.diary.DiaryAnswers
+import dev.jarvis.astra63.core.diary.Event
+import dev.jarvis.astra63.core.diary.OwnKnowledge
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.runBlocking
@@ -48,6 +55,7 @@ class MailAnswersTest {
         for (request in listOf("Did Sam email me?", "has Sam emailed me back", "Has Sam replied to my email?", "Has Sam replied?", "do I have an email from Sam")) assertTrue(request, said(request)!!.startsWith("You have one email from Sam"))
         assertEquals("You have one email about tax return, yesterday. HMRC: Your tax return is due.", said("Search my emails for tax return"))
         assertEquals("I can’t find any emails from Alex.", said("Did Alex email me?"))
+        assertTrue(said("What did Sam say in his email about lunch?")!!.startsWith("Sam Patel wrote today"))
         assertNull(said("Has Alex replied?"))
         assertEquals("dentist appointment", run { said("find the email about my dentist appointment"); searched.last().words!!.removePrefix("my ") })
     }
@@ -76,10 +84,29 @@ class MailAnswersTest {
         assertTrue(answers.passages("What's the capital of France?").isEmpty())
     }
 
+    @Test fun ownThingsComeBeforeTheWorld() = runBlocking<Unit> {
+        val diary = object : Diary {
+            override val open = true
+            override fun ask() = Unit
+            override suspend fun events(from: ZonedDateTime, until: ZonedDateTime) = emptyList<Event>()
+        }
+        val world = object : Knowledge { override suspend fun lookUp(request: String) = listOf(Passage("world", Source("World", ""))) }
+        val all = OwnKnowledge(answers, DiaryAnswers(diary) { now }, world)
+        assertEquals("Your emails", all.lookUp("Summarise my unread emails").first().source.title)
+        assertEquals("The owner’s calendar is empty for the next two weeks.", all.lookUp("Should I move my appointments?").single().text)
+        assertEquals("world", all.lookUp("How far is the moon?").single().text)
+    }
+
     @Test fun neverSendsOrDeletes() = runBlocking<Unit> {
         for (request in listOf("Delete the email from Sam", "Reply to Sam's email", "send an email to Sam", "Archive all my emails", "email Sam that I'm late", "send Sam an email saying hello", "forward the last email to Priya"))
             assertEquals(request, "I can read your emails, but I can’t send, change or delete any.", (answers.handle(request) as Outcome.Failed).text)
         assertTrue(searched.isEmpty())
+    }
+
+    @Test fun saysWhetherItCanRead() = runBlocking<Unit> {
+        for (request in listOf("Do you have access to my emails?", "Can you see my inbox?", "Iris, are you able to access my Gmail account?")) assertTrue(request, said(request)!!.startsWith("Yes, I can read your Gmail, but"))
+        open = false
+        assertTrue(answers.handle("Do you have access to my emails?") is Outcome.NeedsClarification)
     }
 
     @Test fun leavesOtherQuestionsAlone() = runBlocking<Unit> {

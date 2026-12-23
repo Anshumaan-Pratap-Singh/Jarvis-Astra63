@@ -46,7 +46,7 @@ private const val SMALL = "w320dp-h568dp-320dpi"
 private const val WIDE = "w873dp-h393dp-440dpi"
 
 /** Long enough to see a whole page at once. */
-private const val TALL = "w393dp-h2600dp-320dpi"
+private const val TALL = "w393dp-h3300dp-320dpi"
 
 class OtherScreensTest : LookTest() {
     private fun models(vararg here: Pair<Int, Long>) = JarvisModels.mapIndexed { i, model ->
@@ -72,7 +72,7 @@ class OtherScreensTest : LookTest() {
     }
 
     private val settled = SettingsState(
-        hearing = true, moreVoices = true, speaker = Speaker.Arthur, webSearch = true, hasKey = true, voice = "Using Arthur, in 8 steps.",
+        hearing = true, moreVoices = true, speaker = Speaker.Arthur, webSearch = true, hasKey = true, mail = true, voice = "Using Arthur, in 8 steps.",
         learning = true, learned = Progress(1_284, 96_000_000, 0),
         meaningBytes = 98_000_000, busy = true, message = "Downloading better memory search…",
     )

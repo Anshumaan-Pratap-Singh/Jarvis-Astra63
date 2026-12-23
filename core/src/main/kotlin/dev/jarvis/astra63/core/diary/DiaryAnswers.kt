@@ -11,6 +11,7 @@ import dev.jarvis.astra63.core.actions.remainingName
 import dev.jarvis.astra63.core.actions.sentence
 import dev.jarvis.astra63.core.actions.spokenList
 import dev.jarvis.astra63.core.actions.timeName
+import dev.jarvis.astra63.core.mail.MailAnswers
 import java.time.Duration
 import java.time.ZonedDateTime
 
@@ -34,6 +35,7 @@ class DiaryAnswers(private val diary: Diary, private val clock: () -> ZonedDateT
             diary.ask()
             return Outcome.NeedsClarification("I need to see your calendar for that. Allow it when Android asks, and I’ll answer.")
         }
+        if (asking == Asking.Access) return Outcome.Answered("Yes, I can read your calendar, but I can’t change it. Ask me “what’s on tomorrow?”, for example.", listOf(SOURCE))
         val text = try {
             answer(asking, now)
         } catch (failure: PartFailure) {
@@ -50,7 +52,7 @@ class DiaryAnswers(private val diary: Diary, private val clock: () -> ZonedDateT
         val now = clock()
         val coming = events(now, now.plusDays(AHEAD_DAYS)).take(AHEAD_MOST)
         val text = if (coming.isEmpty()) "The owner’s calendar is empty for the next two weeks." else
-            "The owner’s calendar for the next two weeks:\n" + coming.joinToString("\n") { line(it, now, days = true) }
+            "The owner’s calendar for the next two weeks: " + coming.joinToString("; ") { line(it, now, days = true) }
         return Passage(text, SOURCE)
     }
 
@@ -59,7 +61,7 @@ class DiaryAnswers(private val diary: Diary, private val clock: () -> ZonedDateT
         is Asking.Free -> free(asking.time, now)
         is Asking.Next -> next(asking, now)
         is Asking.Find -> find(asking, now)
-        Asking.Change -> null
+        Asking.Access, Asking.Change -> null
     }
 
     private suspend fun events(from: ZonedDateTime, until: ZonedDateTime): List<Event> = diary.events(from, until)
@@ -241,9 +243,10 @@ private fun Event.fits(words: List<String>): Boolean {
     return words.all { word -> own.any { it == word || word.length >= 3 && it.startsWith(word) || it.length >= 4 && (word == it + "s" || word == it + "es") } }
 }
 
-/** The owner's own calendar comes before anything that the world knows. */
-class OwnKnowledge(private val diary: DiaryAnswers, private val world: Knowledge) : Knowledge {
-    override suspend fun lookUp(request: String): List<Passage> = diary.passage(request)?.let { listOf(it) } ?: world.lookUp(request)
+/** The owner's own emails and calendar come before anything that the world knows. */
+class OwnKnowledge(private val mail: MailAnswers, private val diary: DiaryAnswers, private val world: Knowledge) : Knowledge {
+    override suspend fun lookUp(request: String): List<Passage> =
+        mail.passages(request).ifEmpty { listOfNotNull(diary.passage(request)) }.ifEmpty { world.lookUp(request) }
 }
 
 /** Asks each of [all] in turn, and the first that understands answers. */

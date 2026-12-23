@@ -20,6 +20,9 @@ import dev.jarvis.astra63.core.diary.OwnKnowledge
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
+import dev.jarvis.astra63.core.mail.Gmail
+import dev.jarvis.astra63.core.mail.MailAnswers
+import dev.jarvis.astra63.core.mail.Mailbox
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.memory.Personal
 import dev.jarvis.astra63.core.speaking.Manner
@@ -31,6 +34,7 @@ import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.Persona
+import dev.jarvis.astra63.mail.GoogleMail
 import dev.jarvis.astra63.memory.GemmaEmbedder
 import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.memory.openNotes
@@ -40,6 +44,7 @@ import dev.jarvis.astra63.settings.SettingsViewModel
 import dev.jarvis.astra63.speaking.JarvisVoice
 import dev.jarvis.astra63.speaking.VoiceChoice
 import java.io.File
+import java.net.HttpURLConnection
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -163,13 +168,16 @@ internal class Parts(private val app: Application) {
 
     val diary = PhoneDiary(app)
     private val ownDiary = DiaryAnswers(diary)
+    val mail = GoogleMail(app, settings)
+    val mailbox: Mailbox = Gmail({ mail.signedIn }, { it.openConnection() as HttpURLConnection }, mail::token)
+    private val ownMail = MailAnswers(mailbox)
 
     val assistant = Assistant(
         brain = brain,
         voice = voice,
         memory = memory,
-        actions = InTurn(ownDiary, JarvisAlerts.actions(app)),
-        knowledge = OwnKnowledge(ownDiary, knowledge),
+        actions = InTurn(ownDiary, ownMail, JarvisAlerts.actions(app)),
+        knowledge = OwnKnowledge(ownMail, ownDiary, knowledge),
         notes = notes,
         sayings = sayings,
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },

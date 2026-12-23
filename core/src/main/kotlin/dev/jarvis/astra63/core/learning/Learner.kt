@@ -3,17 +3,20 @@ package dev.jarvis.astra63.core.learning
 import dev.jarvis.astra63.core.Knowledge
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
+import dev.jarvis.astra63.core.diary.diaryAsked
 import dev.jarvis.astra63.core.knowledge.Keywords
 import dev.jarvis.astra63.core.knowledge.Need
 import dev.jarvis.astra63.core.knowledge.Question
 import dev.jarvis.astra63.core.knowledge.Refused
 import dev.jarvis.astra63.core.knowledge.Web
 import dev.jarvis.astra63.core.knowledge.minimalQuery
+import dev.jarvis.astra63.core.mail.mailAsked
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * What Jarvis learned by itself, as a source of answers. What was learned stays of use when [isOn] says that learning
@@ -45,6 +48,9 @@ class Learned(val library: Library, private val isOn: () -> Boolean) : Knowledge
 
 /** The subject of a question about the world, or null for everything else. */
 internal fun topicOf(request: String): String? {
+    // What the owner asks about their own emails and days never goes to a site.
+    val now = ZonedDateTime.now()
+    if (OWN_THINGS.containsMatchIn(request) || mailAsked(request, now)?.sure == true || diaryAsked(request, now)?.sure == true) return null
     var question = Question.of(request)
     if (question.need == Need.Search) question = Question.of("what is ${minimalQuery(question.topic)}")
     if (question.need != Need.Fact && question.need != Need.Recent) return null
@@ -53,6 +59,8 @@ internal fun topicOf(request: String): String? {
     if (content.none { words.weight(it) >= 1.0 && words.words[it].length > 1 } || content.size > LONGEST_TOPIC) return null
     return content.joinToString(" ") { words.words[it] }
 }
+
+private val OWN_THINGS = Regex("""(?i)\b(?:my|our|his|her|their|the|an|that|this|’s|'s)\s(?:\S+\s){0,2}(?:e-?mails?|inbox|calendar|diary|schedule|appointments?|meetings?)\b""")
 
 /** Longer ones are stories, which no page has for a title. */
 private const val LONGEST_TOPIC = 8

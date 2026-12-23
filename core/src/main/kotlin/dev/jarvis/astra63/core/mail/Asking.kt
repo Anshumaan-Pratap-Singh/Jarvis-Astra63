@@ -18,11 +18,17 @@ internal sealed interface Asking {
     /** For the language model to sum up. */
     data class Sum(val search: Search, override val sure: Boolean = true) : Asking
 
+    /** Whether Jarvis can read them. */
+    data object Access : Asking { override val sure = true }
+
     /** To send, answer, change or delete one. */
     data object Change : Asking { override val sure = true }
 }
 
 private const val MAIL = "(?:e mails?|emails?|inbox|gmail)"
+
+/** "Do you have access to…", but not "can you read…", which asks for them. */
+internal const val ACCESS = "(?:(?:hey |ok )?(?:jarvis|iris|plato|brahma) )?(?:(?:do|did|will) you (?:now |still )?(?:have|get|need) access to|have you (?:now )?(?:got )?access to|(?:can|could|are) you (?:now |able to |already )*(?:access|see|get into|connect to|connected to)|are you signed in to)"
 private const val OWN = "(?:any |the |my |all |all my |some |of my |of the |a |an )*"
 private const val KIND = "((?:new |unread |latest |newest |recent |last |most recent |important |today’s |todays )*)"
 private const val THEIRS = "(?: (?:do i have|have i got|did i get|did i receive|are there|came in|have come in|came|in my (?:inbox|gmail|email)|waiting|for me|yet|recently|lately))*"
@@ -39,6 +45,7 @@ private fun Spoken.own(match: MatchResult, group: Int): String? {
 
 /** Null when [ownerText] isn't about emails. [listed] means that some were listed just now, so "the second one" is one of them. */
 internal fun mailAsked(ownerText: String, now: ZonedDateTime, listed: Boolean = false): Asking? {
+    if (Spoken.of(ownerText).fits("$ACCESS (?:my |the )?(?:e mails?|emails?|inbox|gmail)(?: (?:account|inbox|now|yet))*") != null) return Asking.Access
     val said = Spoken.of(ownerText).plain()
     if (said.size == 0 || said.size > 24) return null
     if (said.fits("(?:send|send off|reply to|respond to|answer|delete|remove|archive|forward|move|mark|star|bin|trash|unsubscribe from|clear|empty|get rid of) (?:\\S+ ){0,5}?$MAIL\\b.*|" +
@@ -61,9 +68,9 @@ internal fun mailAsked(ownerText: String, now: ZonedDateTime, listed: Boolean = 
         val from = rest.own(it, 2); val words = rest.own(it, 3)
         return Asking.Read(search("", from, words), placeOf(it.groupValues[1]), named(from, words))
     }
-    rest.fits("what (?:did|does) (.+?) (?:say|write|want|mean|ask)(?: me)?(?: in| by| over) (?:his|her|their|the|that|an)?(?: last| latest)? ?(?:e mail|email)")?.let {
-        val from = rest.own(it, 1)
-        return Asking.Read(search("", from), asked = named(from, null))
+    rest.fits("what (?:did|does) (.+?) (?:say|write|want|mean|ask)(?: me)?(?: in| by| over) (?:his|her|their|the|that|an)?(?: last| latest)? ?(?:e mail|email)(?: about (.+))?")?.let {
+        val from = rest.own(it, 1); val words = rest.own(it, 2)
+        return Asking.Read(search("", from, words), asked = named(from, words))
     }
     // Which there are
     rest.fits("(?:search|look in|look through|check) $OWN$MAIL (?:for|about) (?:anything (?:from|about) )?(.+)")?.let {

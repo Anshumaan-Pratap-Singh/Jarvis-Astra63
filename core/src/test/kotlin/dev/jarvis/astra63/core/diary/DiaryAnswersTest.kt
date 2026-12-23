@@ -137,6 +137,7 @@ class DiaryAnswersTest {
     }
 
     @Test fun asksForThePermissionOnlyWhenItIsNeeded() = runBlocking<Unit> {
+        assertTrue(said("Do you have access to my calendar?")!!.startsWith("Yes, I can read your calendar, but"))
         open = false
         assertNull(said("When is Priya's birthday?"))
         assertEquals(0, asked)

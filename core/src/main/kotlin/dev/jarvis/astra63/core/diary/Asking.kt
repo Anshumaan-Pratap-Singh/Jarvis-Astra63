@@ -2,6 +2,7 @@ package dev.jarvis.astra63.core.diary
 
 import dev.jarvis.astra63.core.actions.Spoken
 import dev.jarvis.astra63.core.actions.plain
+import dev.jarvis.astra63.core.mail.ACCESS
 import java.time.ZonedDateTime
 
 /**
@@ -23,6 +24,9 @@ internal sealed interface Asking {
     /** When or where the thing with these [words] is. */
     data class Find(val words: kotlin.collections.List<String>, val said: String, val time: Stretch?, val where: Boolean, val past: Boolean, override val sure: Boolean) : Asking
 
+    /** Whether Jarvis can read it. */
+    data object Access : Asking { override val sure = true }
+
     /** To add, move or cancel something. */
     data object Change : Asking { override val sure = true }
 }
@@ -40,6 +44,7 @@ private fun Spoken.fits(pattern: String) = Regex(pattern).matchEntire(text)
 
 /** Null when [ownerText] isn't about the calendar. */
 internal fun diaryAsked(ownerText: String, now: ZonedDateTime): Asking? {
+    if (Spoken.of(ownerText).fits("$ACCESS $MINE$CALENDAR(?: (?:now|yet))?") != null) return Asking.Access
     val said = Spoken.of(ownerText).plain()
     if (said.size == 0 || said.size > 24) return null
     if (said.fits("(?:add|put|create|schedule|book|make|set up|enter|save|write|note|stick) .* (?:to|in|into|on) (?:my |the |our )$CALENDAR.*|" +
@@ -124,6 +129,6 @@ internal fun diaryAskedAgain(ownerText: String, before: Asking, now: ZonedDateTi
         is Asking.Free -> Asking.Free(timed.stretch)
         is Asking.Next -> Asking.Next(timed.stretch, before.where)
         is Asking.Find -> Asking.List(timed.stretch)
-        Asking.Change -> null
+        Asking.Access, Asking.Change -> null
     }
 }

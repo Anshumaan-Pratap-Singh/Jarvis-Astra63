@@ -1,6 +1,8 @@
 package dev.jarvis.astra63.settings
 
 import android.app.Application
+import android.app.PendingIntent
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,6 +23,7 @@ import dev.jarvis.astra63.core.hearing.WorldHearingModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Ending
 import dev.jarvis.astra63.core.learning.Progress
+import dev.jarvis.astra63.core.mail.Search
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
@@ -79,6 +82,8 @@ internal data class SettingsState(
     val learning: Boolean = false,
     val learningLimit: Int = Learning.DEFAULT_LIMIT,
     val learned: Progress? = null,
+    /** The owner lets Jarvis read their Gmail. */
+    val mail: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
 )
@@ -121,7 +126,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         falls = withContext(Dispatchers.IO) { Falls.describe(getApplication()) }
         val learned = learning.library.progress()
         current.update {
-            it.copy(learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, report = report())
+            it.copy(learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
         }
     }
 
@@ -134,6 +139,30 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         Pace.describe(),
         falls,
     )
+
+    val fingerprint get() = parts.mail.fingerprint()
+
+    /** Signs in to Gmail. [show] opens Google's own page when it wants to ask the owner first. */
+    fun signIn(show: (PendingIntent) -> Unit) = work("Asking Google…") {
+        val question = parts.mail.begin()
+        if (question == null) lookIn() else null.also { show(question) }
+    }
+
+    fun signedIn(answer: Intent?) = work("Asking Google…") {
+        parts.mail.finish(answer)
+        lookIn()
+    }
+
+    /** Google lets the owner sign in before Gmail is switched on for this app, so only looking shows whether it works. */
+    private suspend fun lookIn(): String {
+        withContext(Dispatchers.IO) { parts.mailbox.find(Search(), 1) }
+        return "Jarvis can read your emails now. Ask “any new emails?” in the chat."
+    }
+
+    fun signOut() = work("Signing out…") {
+        parts.mail.leave()
+        "Jarvis can’t read your emails any more. To take the permission away at Google too, open your Google account, Security, Third-party connections."
+    }
 
     fun installHearing() = download("Downloading speech recognition…", HEARING, "Speech recognition") {
         current.update { it.copy(hearingBytes = parts.hearing.downloadedBytes()) }

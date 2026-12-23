@@ -53,7 +53,8 @@ class Gmail(private val signedIn: () -> Boolean, connect: (URL) -> HttpURLConnec
             } catch (refused: Refused) {
                 when {
                     refused.status == 401 && again == 0 -> Unit
-                    refused.status == 401 || refused.status == 403 -> throw PartFailure("Google didn’t let me read your emails. Sign in again in Settings, under Email.")
+                    refused.status == 403 -> throw PartFailure("Google won’t let me read your emails yet. Switch Gmail on for this app in Settings, under Email. If you just did, wait a few minutes.")
+                    refused.status == 401 -> throw PartFailure("Google didn’t let me read your emails. Sign in again in Settings, under Email.")
                     refused.status == 429 -> throw PartFailure("Google asks me to wait before I look at your emails again. Try again in a minute.")
                     else -> throw PartFailure("Gmail didn’t answer properly. Try again in a minute.")
                 }

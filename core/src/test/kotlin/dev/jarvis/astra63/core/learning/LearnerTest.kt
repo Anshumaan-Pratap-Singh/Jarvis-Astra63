@@ -69,7 +69,8 @@ class LearnerTest {
     }
 
     @Test fun writesNothingPersonalDown() {
-        for (request in listOf("what's my sister's name", "set an alarm for seven", "I'm sad", "is it going to rain today", "what should I cook", "how are you")) {
+        for (request in listOf("what's my sister's name", "set an alarm for seven", "I'm sad", "is it going to rain today", "what should I cook", "how are you",
+            "what did Sam say in his email about the tax return", "find emails about my operation", "what is on my calendar about chemotherapy")) {
             assertNull(request, topicOf(request))
         }
         assertEquals("quantum computers", topicOf("search the web for quantum computers because I'm writing about them for my teacher Sam"))

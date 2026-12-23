@@ -29,12 +29,14 @@ class MailAnswers(private val mailbox: Mailbox, private val clock: () -> ZonedDa
         val asking = mailAsked(ownerText, now, listed(now) != null) ?: return null
         if (asking == Asking.Change) return Outcome.Failed("I can read your emails, but I can’t send, change or delete any.")
         if (!mailbox.open) return if (asking.sure) Outcome.NeedsClarification("I can’t see your emails yet. Open Settings and choose Email to sign in.") else null
+        if (asking == Asking.Access) return Outcome.Answered("Yes, I can read your Gmail, but I can’t send, change or delete anything. Ask me “any new emails?”, for example.", listOf(SOURCE))
         // The model sums up, from what [passages] gives it.
         if (asking is Asking.Sum) return null
         val text = try {
             when (asking) {
                 is Asking.List -> list(asking, now)
                 is Asking.Read -> read(asking, now)
+                else -> null
             }
         } catch (failure: PartFailure) {
             if (asking.sure) throw failure

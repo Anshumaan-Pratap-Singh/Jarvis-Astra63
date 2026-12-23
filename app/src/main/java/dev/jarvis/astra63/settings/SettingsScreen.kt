@@ -3,6 +3,7 @@ package dev.jarvis.astra63.settings
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -97,6 +98,7 @@ internal class SettingsCalls(
     val saveBackup: (password: String) -> Unit = {},
     val restoreBackup: (password: String) -> Unit = {},
     val quick: QuickCalls = QuickCalls(),
+    val mail: MailCalls = MailCalls(),
     val allow: (SetupNeed) -> Unit = {},
     val open: (XiaomiStep) -> Unit = {},
 )
@@ -145,6 +147,8 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
         password = null
     }
     val quick = remember { quickCalls(context) }
+    val google = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { settings.signedIn(it.data) }
+    val mail = remember { mailCalls(context, settings) { google.launch(IntentSenderRequest.Builder(it.intentSender).build()) } }
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
         settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing,
@@ -162,6 +166,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
             restore.launch(arrayOf("*/*"))
         },
         quick = quick,
+        mail = mail,
         allow = { need ->
             if (need == SetupNeed.Notifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 ask.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -207,6 +212,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
         Wikipedia(state, calls) { removing = it }
         WebSearch(state, calls) { removing = it }
         LearningSettings(state, calls) { removing = it }
+        MailSettings(state.mail, state.busy, calls.mail)
         AlarmSettings(alarms, calls)
         QuickOpening(calls.quick)
         BackupSettings(state, calls)
