@@ -115,7 +115,7 @@ class Sharing(
         val key = newKey()
         write(state.copy(guests = state.guests + Guest(hash(key), called, mayAdd)))
         try {
-            exchange()
+            exchange(fresh = key)
         } catch (failure: Exception) {
             write(state)
             throw failure
@@ -146,13 +146,14 @@ class Sharing(
     /** The server is from before 0.4.7, as far as is known since Jarvis was opened. It has to be sent everything each time. */
     private var old = false
 
-    private suspend fun exchange(): List<Note> {
+    /** @param fresh A key that was just made. The server locks everything, and this lets it hand that guest what opens it. */
+    private suspend fun exchange(fresh: String? = null): List<Note> {
         val added = mutableListOf<Note>()
         // The second round tells the server what the first one took. More rounds are only needed after a flood.
         for (round in 1..MOST_ROUNDS) {
             val state = sharing()
             val now = Everything(notes.linked(), state)
-            val reply = read(told(now, state))
+            val reply = read(told(now, state, fresh))
             write(state.copy(handled = emptyList(), sent = if (old) null else now.state, guests = state.guests.map { guest -> guest.copy(usedAtMs = reply.keys.firstOrNull { it.hash == guest.id }?.used ?: guest.usedAtMs) }))
             if (reply.added.isEmpty()) break
             val names = state.guests.map { it.name }
@@ -179,17 +180,18 @@ class Sharing(
         private val told = gson.toJson(rest + mapOf("all" to items.map { listOf(it["id"], it["hash"]) }, "topics" to map.topics))
         val state: String = hash(told)
 
-        fun compared(taken: List<String>) = told.dropLast(1) + ",\"taken\":${gson.toJson(taken)}}"
+        fun compared(taken: List<String>, fresh: String?) =
+            told.dropLast(1) + ",\"taken\":${gson.toJson(taken)}" + (fresh?.let { ",\"fresh\":${gson.toJson(mapOf("hash" to hash(it), "key" to it))}" } ?: "") + "}"
 
         /** For a server from before 0.4.7, which knows no long notes. */
         fun whole(taken: List<String>): String =
             gson.toJson(rest + mapOf("items" to items.map { it - setOf("title", "file", "hash") + ("text" to (it["text"] as String).take(OLD_LONGEST)) }, "taken" to taken))
     }
 
-    private suspend fun told(now: Everything, state: State): Map<*, *> {
+    private suspend fun told(now: Everything, state: State, fresh: String?): Map<*, *> {
         // "Is there anything new?" costs next to nothing, so it can be asked often.
         if (!old && now.state == state.sent && state.handled.isEmpty()) ask(state, "{\"news\":true}", mayRefuse = true)?.let { return it }
-        val reply = ask(state, now.compared(state.handled), mayRefuse = true)
+        val reply = ask(state, now.compared(state.handled, fresh), mayRefuse = true)
         old = reply == null
         if (reply == null) return ask(state, now.whole(state.handled))
         val missing = (reply["missing"] as? List<*>).orEmpty().toSet()

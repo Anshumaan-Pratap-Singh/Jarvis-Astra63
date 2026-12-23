@@ -61,7 +61,7 @@ const TOOLS = [
 const fault = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
 
 /** Returns null for a notification, which gets no reply. */
-export async function answer(message, memory, caller) {
+export async function answer(message, caller) {
   if (!message || message.jsonrpc !== "2.0" || typeof message.method !== "string") return fault(message?.id ?? null, -32600, "Not a JSON-RPC 2.0 request.");
   const { id, method, params = {} } = message;
   if (id === undefined) return null;
@@ -70,20 +70,23 @@ export async function answer(message, memory, caller) {
     case "initialize":
       return { jsonrpc: "2.0", id, result: {
         protocolVersion: VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : VERSIONS[0],
-        capabilities: { tools: {} }, serverInfo: { name: "jarvis-memory", title: "Jarvis's memory", version: "2.0.0" }, instructions: INSTRUCTIONS,
+        capabilities: { tools: {} }, serverInfo: { name: "jarvis-memory", title: "Jarvis's memory", version: "3.0.0" }, instructions: INSTRUCTIONS,
       } };
     case "ping": return { jsonrpc: "2.0", id, result: {} };
     case "tools/list": return { jsonrpc: "2.0", id, result: { tools } };
     case "tools/call": {
       if (!tools.some((tool) => tool.name === params?.name)) return fault(id, -32602, "There is no such tool.");
-      const { text, failed } = await call(params.name, params.arguments ?? {}, memory, caller);
+      const { text, failed } = await call(params.name, params.arguments ?? {}, caller);
       return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: failed ?? false } };
     }
     default: return fault(id, -32601, "There is no such method.");
   }
 }
 
-async function call(name, given, memory, caller) {
+const LOCKED = "The memory is locked, and this key can't open it yet. Ask the owner to open Jarvis on their phone once, wait a few seconds, and try again.";
+
+async function call(name, given, { memories: memory, name: caller }) {
+  if (!memory) return { text: LOCKED, failed: true };
   const most = Number.isInteger(given.limit) ? Math.min(Math.max(given.limit, 1), 20) : 8;
   if (name === "recent_memories") return listed(await memory.recent(most));
   if (name === "search_memory") {
@@ -97,7 +100,7 @@ async function call(name, given, memory, caller) {
   const others = given.linkTo ?? [];
   if (!text || !Array.isArray(others) || others.length > 5 || !others.every((other) => typeof other === "string")) return { text: "Give one thing to remember.", failed: true };
   try {
-    const added = await memory.add(text, others, caller.name);
+    const added = await memory.add(text, others, caller);
     return { text: added.known ? "That was remembered already." : `Remembered, with the id ${added.id}.` };
   } catch (error) {
     if (error instanceof Refused) return { text: error.message, failed: true };

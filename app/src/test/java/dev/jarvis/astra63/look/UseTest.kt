@@ -296,6 +296,24 @@ class UseTest : ScreenTest() {
     @Test fun theBrainIsEasyToPress() { memory(MemoryView.Brain, "a"); checkEverything() }
     @Test fun theMemoryListIsEasyToPress() { memory(MemoryView.List); checkEverything() }
 
+    @Test fun writesANoteFromATemplate() {
+        memory(MemoryView.List)
+        for (name in listOf("Write a note", "Meeting", "Table", "Save note")) {
+            compose.onNodeWithText(name).performSemanticsAction(SemanticsActions.OnClick)
+            Snapshot.sendApplyNotifications()
+            pass(900)
+        }
+        assertTrue(done.toString(), done.single().let { it.startsWith("add # Meeting on") && "| Name | Notes |" in it })
+    }
+
+    @Test fun ticksABoxInANote() {
+        val ticked = mutableListOf<Int>()
+        open { MemoryScreen(MemoryState(NoteMap(listOf(Note("s", "Shop\n- [ ] tea\n- [x] milk", 1, 1)))), MemoryCalls(tick = { _, line -> ticked += line }), opened = "s") }
+        for (box in listOf("tea", "milk")) compose.onNodeWithText(box).performClick()
+        checkEverything()
+        assertEquals(listOf(1, 2), ticked)
+    }
+
     @Test fun followsALinkAndGoesBack() {
         memory(MemoryView.Brain, "a")
         compose.onNodeWithText("Series are limits").performClick()

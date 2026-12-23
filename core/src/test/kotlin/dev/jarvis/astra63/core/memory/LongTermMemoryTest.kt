@@ -517,6 +517,26 @@ class LongTermMemoryTest {
     }
 
     @Test
+    fun knowsWhenOneMemoryStandsOut() = runBlocking {
+        store.embedder = object : Embedder {
+            override val id = "angles"
+            private fun at(close: Double) = floatArrayOf(close.toFloat(), kotlin.math.sqrt(1 - close * close).toFloat())
+            override suspend fun embed(text: String, isQuestion: Boolean) = at(if (isQuestion) 1.0 else if ("plumber" in text) 0.82 else if ("dentist" in text) 0.79 else 0.7)
+        }
+        store.command("Remember that the plumber is called Stan")
+        store.command("Remember that my bike is green")
+        val asked = "Who fixes my pipes?"
+        store.catchUp()
+        store.recall(asked)
+        assertEquals(store.search("plumber").single().id, store.standsOut(asked))
+        assertNull("Only for the request that was looked up", store.standsOut("Who else?"))
+        store.command("Remember that my dentist is Ana")
+        store.catchUp()
+        store.recall(asked)
+        assertNull("Two are about as near", store.standsOut(asked))
+    }
+
+    @Test
     fun aBrokenMeaningModelLeavesKeywordsWorking() = runBlocking {
         store.embedder = object : Embedder {
             override val id = "broken"

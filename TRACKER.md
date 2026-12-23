@@ -109,6 +109,12 @@ The owner chose three characters to replace the Thread look. He can switch betwe
   - A wide question reads up to 40 memories, in parts if needed
   - Long notes, tags, PDFs and pictures. The files stay on the phone
   - The online memory follows within seconds while Jarvis is open, and about every 15 minutes when it is closed. The phone's code was tried against the new server and the one from before. Xiaomi may stop the work in the background
+- [ ] The second memory upgrade, asked for by the owner on 23 December 2026 after he compared it with Obsidian, for the preview after 15 (built, tested on a computer). He wants no import from Obsidian and no widgets
+  - A snapshot every month, kept for a year, with "Bring back" in the settings and "Earlier versions" at a note. Backups hold PDFs and pictures now
+  - Headings, bold, lists, checklists to tick, tables, quotes, six templates and his own
+  - The online memory is locked in the database. Another AI needs its own key to open it. **The new server must go live before the new app is sent.** An AI that already had a key gets in after it has tried once and Jarvis was opened once
+  - Search for other AIs: 87% of 60 unseen, hard questions have the answer among the first eight, up from about 72%
+  - Search on the phone: 70% of the same questions, with 20% needless, where words alone find 1.7%. Worked out from the scores of the two real models on a computer, not measured on a phone
 - [ ] Personal things are remembered from ordinary chat, without "remember that". The owner reported that nothing was being saved (built, much better in preview 12). The four real models were asked, on a computer, what they would remember from made-up messages. LFM3 1.7B, which the owner uses, kept 22 of 30 things before the change, mostly because it answered one of the prompt's own examples or a question at the end of the message. After it, LFM3 kept 50 of 50 and left out 22 of 23 messages that don't matter. In messages that the prompt wasn't tuned to, it kept 16 of 17 and left out 4 of 7, and after one more small change 17 of 17 and 6 of 7. Gemma 4 E2B does as well, and Qwen3 1.7B keeps a little too much. Run the workflow with "remember" after every change to the question in `Personal.kt`
 
 **Asked for on 23 December 2026, for preview 14**

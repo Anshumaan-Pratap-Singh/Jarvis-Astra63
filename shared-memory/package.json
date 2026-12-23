@@ -11,6 +11,6 @@
   },
   "dependencies": {
     "@libsql/client": "0.18.0",
-    "onnxruntime-web": "1.31.1"
+    "onnxruntime-node": "1.30.0"
   }
 }

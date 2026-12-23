@@ -79,6 +79,9 @@ interface MemoryStore {
      */
     suspend fun recall(request: String, wide: Boolean = false): List<Memory>
 
+    /** The id of a memory that is so much closer to the owner's question than all others that it needs no second look, or null. */
+    suspend fun standsOut(request: String): String? = null
+
     /** Learns lasting facts that the owner stated. Only ever receives the owner's own words. */
     suspend fun learn(ownerText: String)
 

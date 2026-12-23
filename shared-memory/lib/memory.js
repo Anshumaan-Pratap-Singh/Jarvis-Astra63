@@ -1,4 +1,5 @@
 import { closeness, meaning, MODEL, partsOf } from "./meaning.js";
+import { lockOf, Vault } from "./vault.js";
 import { wordsOf } from "./words.js";
 
 const MOST_WAITING = 500;
@@ -7,41 +8,32 @@ const MOST_WAITING = 500;
 const SHOWN = 900;
 
 /** How much a match in words adds to closeness in meaning. Chosen on the exams in core/src/test. */
-const WORDS_COUNT = 0.12;
+const WORDS_COUNT = 0.06;
 
-/** Less close than this has nothing to do with the question, unless it shares its words. */
-const CLOSE = 0.45;
+/** Less close than this has nothing to do with the question, unless it shares its words. It is low, because an AI can tell for itself what helps. */
+const CLOSE = 0.62;
+
 const PLACING_MS = 8_000;
 const LONGEST = 2_000;
 
 /** A mistake in what was sent, in words that the sender may see. */
 export class Refused extends Error {}
 
-// `source` is null for what the phone sent, and otherwise the AI that added it. The words have a table of their own, because
-// Turso's two kinds of database don't share a way to search text.
+// Only ids, times of use and the names of the guests can be read here. Everything else is locked, see vault.js.
+// `added` is 1 for what another AI added and the phone hasn't taken yet.
 const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, size INTEGER NOT NULL, source TEXT,
-    created INTEGER NOT NULL, updated INTEGER NOT NULL)`,
-  "CREATE INDEX IF NOT EXISTS items_updated ON items(updated)",
-  "CREATE TABLE IF NOT EXISTS words(word TEXT NOT NULL, item TEXT NOT NULL, PRIMARY KEY(word, item))",
-  "CREATE INDEX IF NOT EXISTS words_item ON words(item)",
-  "CREATE TABLE IF NOT EXISTS links(first TEXT NOT NULL, second TEXT NOT NULL, PRIMARY KEY(first, second))",
-  "CREATE INDEX IF NOT EXISTS links_second ON links(second)",
-  "CREATE TABLE IF NOT EXISTS places(item TEXT NOT NULL, part INTEGER NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL, place BLOB NOT NULL, PRIMARY KEY(item, part))",
-  "CREATE TABLE IF NOT EXISTS topics(id TEXT PRIMARY KEY, name TEXT NOT NULL, summary TEXT NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS members(topic TEXT NOT NULL, item TEXT NOT NULL, PRIMARY KEY(topic, item))",
+  `CREATE TABLE IF NOT EXISTS boxes(id TEXT PRIMARY KEY, mark TEXT, added INTEGER NOT NULL, item BLOB NOT NULL, finding BLOB NOT NULL, places BLOB, model TEXT)`,
+  "CREATE TABLE IF NOT EXISTS pages(name TEXT PRIMARY KEY, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS keys(hash TEXT PRIMARY KEY, name TEXT NOT NULL, may_add INTEGER NOT NULL, used INTEGER)",
 ];
 
-/** Added to `items` since the first release, whose database is still in use. */
-const LATER = ["hash TEXT", "title TEXT", "file TEXT"];
+/** Added to `keys` since the first release: what its vault key goes behind, and that key once it is there. */
+const LATER = ["lock BLOB", "vault BLOB"];
 
-/**
- * The owner's memories and notes, as his phone last sent them, and what other AIs added since.
- *
- * The phone decides what is true. Each sync replaces its whole side, so whatever was forgotten there goes from here too.
- * An addition waits here until the phone has taken it, and AIs can already find it meanwhile.
- */
+/** Until version 3 everything was readable, in these tables. */
+const READABLE = ["items", "words", "links", "places", "members", "topics"];
+
+/** The owner's database, which nobody can read without a key. */
 export class SharedMemory {
   /**
    * @param database A client from libSQL.
@@ -52,227 +44,31 @@ export class SharedMemory {
     this.model = model;
   }
 
-  /** Whose key this is, or null. */
-  async whose(hash) {
+  /** Opens it with the phone's key. The first time, whatever was readable is locked or deleted. */
+  async forPhone(key) {
+    const memories = new Memories(this, Vault.ofPhone(key));
     await this.prepared();
-    const { rows: [key] } = await this.database.execute({ sql: "UPDATE keys SET used = ? WHERE hash = ? RETURNING name, may_add", args: [Date.now(), hash] });
-    return key ? { name: key.name, mayAdd: key.may_add === 1 } : null;
+    // Once for each time that the server wakes up is enough.
+    if (this.checked !== memories.vault.mark("phone")) await memories.lockUp();
+    this.checked = memories.vault.mark("phone");
+    await this.letIn(memories.vault);
+    return memories;
   }
 
-  // ---- For the phone ----
-
-  /** For phones before 0.4.7, which send everything each time. */
-  async sync({ items, links, keys, taken }) {
-    await this.whole(async (sql) => {
-      const here = new Map((await sql("SELECT id, kind, text, source, created, updated FROM items")).map((item) => [item.id, item]));
-      // Rewriting only what changed keeps far below the free plan's writes.
-      const changed = items.filter((item) => {
-        const old = here.get(item.id);
-        return !old || old.source !== null || ["kind", "text", "created", "updated"].some((part) => old[part] !== item[part]);
-      });
-      const sent = new Set(items.map((item) => item.id));
-      const gone = lost(here, sent, taken);
-      await this.remove(sql, [...gone, ...changed.map((item) => item.id)]);
-      await this.insert(sql, changed.map((item) => ({ ...item, source: null })));
-      await this.arrange(sql, sent, waitingIn(here, sent, gone), links, keys);
-    });
-    return this.news();
+  /** Whose key this is, or null. `memories` is null until the phone has been here since the key was first used. */
+  async forGuest(key, hash) {
+    const [guest] = await this.read("UPDATE keys SET used = ? WHERE hash = ? RETURNING name, may_add, lock, vault", Date.now(), hash);
+    if (!guest) return null;
+    if (!guest.lock) await this.read("UPDATE keys SET lock = unhex(?) WHERE hash = ?", hex(lockOf(key)), hash);
+    return { name: guest.name, mayAdd: guest.may_add === 1, memories: guest.vault ? new Memories(this, Vault.ofGuest(key, guest.vault)) : null };
   }
 
-  /**
-   * What there is on the phone, without the words: `all` holds an id and a hash for each item. Whatever isn't in it is
-   * forgotten at once. The reply names what the phone must send with [take], because it is new or has changed.
-   */
-  async compare({ all, links, keys, topics, taken }) {
-    let missing;
-    await this.whole(async (sql) => {
-      const here = new Map((await sql("SELECT id, hash, source FROM items")).map((item) => [item.id, item]));
-      const sent = new Map(all);
-      const gone = lost(here, sent, taken);
-      // An old text must not stay readable while the new one is on its way.
-      missing = all.filter(([id, hash]) => here.get(id)?.hash !== hash || here.get(id).source !== null).map(([id]) => id);
-      const waiting = waitingIn(here, sent, gone);
-      await this.remove(sql, [...gone, ...missing.filter((id) => here.has(id))]);
-      await this.arrange(sql, sent, waiting, links, keys);
-      const old = await sql("SELECT id, name, summary, (SELECT json_group_array(item) FROM (SELECT item FROM members WHERE topic = topics.id ORDER BY item)) AS members FROM topics");
-      const known = topics.map((topic) => JSON.stringify([topic.id, topic.name, topic.summary, [...topic.members].sort()]));
-      if (JSON.stringify(old.map((topic) => JSON.stringify([topic.id, topic.name, topic.summary, JSON.parse(topic.members)])).sort()) !== JSON.stringify([...known].sort())) {
-        await sql("DELETE FROM members");
-        await sql("DELETE FROM topics");
-        await sql("INSERT INTO topics SELECT value->>'id', value->>'name', value->>'summary' FROM json_each(?)", JSON.stringify(topics));
-        await sql("INSERT OR IGNORE INTO members SELECT value->>0, value->>1 FROM json_each(?)", JSON.stringify(topics.flatMap((topic) => topic.members.map((item) => [topic.id, item]))));
-      }
-    });
-    return { missing, ...(await this.news()) };
-  }
-
-  /** The words of what [compare] asked for, in as many goes as the phone needs. */
-  async take(items) {
-    await this.whole(async (sql) => {
-      await this.remove(sql, items.map((item) => item.id));
-      await this.insert(sql, items.map((item) => ({ ...item, source: null })));
-    });
-    return {};
-  }
-
-  /** Works out where new texts lie in meaning, for a while. The phone calls this until nothing is left. */
-  async placeAll(ms = PLACING_MS) {
-    const model = await this.model();
-    if (!model) return { left: 0 };
-    const until = Date.now() + ms;
-    await this.read("DELETE FROM places WHERE model <> ?", MODEL);
-    while (true) {
-      const waiting = await this.read("SELECT id, text, title, hash FROM items WHERE id NOT IN (SELECT item FROM places) ORDER BY size LIMIT 24");
-      for (const item of waiting) {
-        await this.place(model, item);
-        if (Date.now() > until) return { left: (await this.read("SELECT count(*) AS left FROM items WHERE id NOT IN (SELECT item FROM places)"))[0].left };
-      }
-      if (waiting.length < 24) return { left: 0 };
+  /** Puts the key to the memories behind the lock of every guest that has shown one. */
+  async letIn(vault) {
+    for (const { hash, lock } of await this.read("SELECT hash, lock FROM keys WHERE lock IS NOT NULL AND vault IS NULL")) {
+      await this.read("UPDATE keys SET vault = unhex(?) WHERE hash = ?", hex(vault.behind(Buffer.from(lock))), hash);
     }
   }
-
-  async place(model, item) {
-    // Something without a word in it still needs a place, or it would wait for one for ever.
-    const parts = partsOf(item.text).length ? partsOf(item.text) : [item.title ?? "-"];
-    const places = [];
-    for (const part of parts) places.push(await model.place(item.title ? `${item.title}: ${part}` : part));
-    await this.whole(async (sql) => {
-      // It may have changed or gone meanwhile.
-      const [now] = await sql("SELECT text FROM items WHERE id = ?", item.id);
-      if (now?.text !== item.text) return;
-      await sql("INSERT OR REPLACE INTO places SELECT ?, key, ?, value->>0, unhex(value->>1) FROM json_each(?)", item.id, MODEL, JSON.stringify(places.map((place, part) => [parts[part], Buffer.from(place.buffer).toString("hex")])));
-    });
-  }
-
-  /** The links and keys as the phone has them. */
-  async arrange(sql, sent, waiting, links, keys) {
-    const wanted = new Set(links.filter(([one, other]) => one !== other && [one, other].every((id) => sent.has(id) || waiting.has(id))).map(pair));
-    const cut = [];
-    for (const { first, second } of await sql("SELECT first, second FROM links")) {
-      // A link to an addition stays for as long as the addition waits.
-      const stays = [first, second].some((id) => waiting.has(id)) && [first, second].every((id) => waiting.has(id) || sent.has(id));
-      if (!wanted.delete(pair([first, second])) && !stays) cut.push([first, second]);
-    }
-    if (cut.length) await sql("DELETE FROM links WHERE (first, second) IN (SELECT value->>0, value->>1 FROM json_each(?))", JSON.stringify(cut));
-    if (wanted.size) await sql("INSERT OR IGNORE INTO links SELECT value->>0, value->>1 FROM json_each(?)", `[${[...wanted].join()}]`);
-    await sql("DELETE FROM keys WHERE hash NOT IN (SELECT value FROM json_each(?))", JSON.stringify(keys.map((key) => key.hash)));
-    for (const key of keys) {
-      await sql(`INSERT INTO keys(hash, name, may_add) VALUES(?, ?, ?) ON CONFLICT(hash) DO UPDATE SET name = excluded.name, may_add = excluded.may_add
-        WHERE name <> excluded.name OR may_add <> excluded.may_add`, key.hash, key.name, key.mayAdd ? 1 : 0);
-    }
-  }
-
-  /** What other AIs added that the phone hasn't taken yet, and when each was last here. Cheap enough to ask every few seconds. */
-  async news() {
-    const added = await this.read("SELECT id, text, source, created FROM items WHERE source IS NOT NULL ORDER BY created, id LIMIT 100");
-    const others = await this.linkedTo(added.map((item) => item.id));
-    return {
-      added: added.map((item) => ({ ...item, links: others.get(item.id).map((other) => other.id) })),
-      keys: await this.read("SELECT hash, used FROM keys"),
-    };
-  }
-
-  /** Leaves nothing behind, keys included. */
-  async wipe() {
-    await this.whole(async (sql) => {
-      for (const table of ["links", "words", "places", "members", "topics", "items", "keys"]) await sql(`DELETE FROM ${table}`);
-    });
-  }
-
-  // ---- For other AIs ----
-
-  /** The closest in meaning, with something extra for the same words. Rare words count for more. */
-  async search(query, limit) {
-    const byWord = await this.matching(query);
-    const close = new Map();
-    const parts = new Map();
-    const model = await this.model();
-    if (model) {
-      const asked = await model.ask(query);
-      for (const { item, part, place } of await this.read("SELECT item, part, place FROM places WHERE model = ?", MODEL)) {
-        const near = closeness(asked, new Int8Array(place));
-        if (near > (close.get(item) ?? CLOSE)) {
-          close.set(item, near);
-          parts.set(item, part);
-        }
-      }
-    }
-    const score = (id) => (close.get(id) ?? CLOSE) + WORDS_COUNT * (byWord.get(id) ?? 0);
-    const best = [...new Set([...close.keys(), ...byWord.keys()])].sort((one, other) => score(other) - score(one)).slice(0, limit);
-    const items = new Map((await this.read("SELECT * FROM items WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(best))).map((item) => [item.id, item]));
-    const texts = new Map((await this.read(
-      "SELECT places.item, places.text FROM json_each(?) JOIN places ON places.item = value->>0 AND places.part = value->>1", JSON.stringify(best.filter((id) => parts.has(id)).map((id) => [id, parts.get(id)])),
-    )).map((row) => [row.item, row.text]));
-    return this.shown(best.map((id) => items.get(id)).filter(Boolean), texts);
-  }
-
-  /** From 0 to 1 for each item: how much of what was asked is in it, word for word. */
-  async matching(query) {
-    const words = wordsOf(query).slice(0, 20);
-    const asked = JSON.stringify(words);
-    const [{ all }] = await this.read("SELECT count(*) AS \"all\" FROM items");
-    const seen = new Map((await this.read("SELECT word, count(*) AS times FROM words WHERE word IN (SELECT value FROM json_each(?)) GROUP BY word", asked)).map((row) => [row.word, row.times]));
-    if (seen.size === 0) return new Map();
-    const weight = (word) => Math.log(1 + all / (seen.get(word) ?? 0.5));
-    const whole = words.reduce((sum, word) => sum + weight(word), 0);
-    const rows = await this.read(
-      `SELECT words.item, sum(asked.value->>1) AS score FROM json_each(?) AS asked JOIN words ON words.word = asked.value->>0
-        GROUP BY words.item ORDER BY score DESC LIMIT 200`, JSON.stringify([...seen.keys()].map((word) => [word, weight(word)])),
-    );
-    return new Map(rows.map((row) => [row.item, row.score / whole]));
-  }
-
-  /** What Jarvis has grouped, with his own short summary of each. */
-  async topics() {
-    return this.read("SELECT id, name, summary, (SELECT count(*) FROM members JOIN items ON items.id = item WHERE topic = topics.id) AS memories FROM topics ORDER BY memories DESC, name");
-  }
-
-  /** Everything in a topic, in full, with its links. Null when there is no such topic. */
-  async topic(asked) {
-    const topics = await this.topics();
-    const words = wordsOf(asked);
-    const topic = topics.find((one) => one.id === asked) ?? topics.find((one) => one.name.toLowerCase() === asked.trim().toLowerCase()) ??
-      topics.map((one) => [one, wordsOf(one.name).filter((word) => words.includes(word)).length]).filter(([, shared]) => shared).sort((one, other) => other[1] - one[1])[0]?.[0];
-    if (!topic) return null;
-    const items = await this.read("SELECT items.* FROM members JOIN items ON items.id = item WHERE topic = ? ORDER BY created, items.id", topic.id);
-    return { name: topic.name, summaryByJarvis: topic.summary, memories: await this.shown(items, new Map(), 4_000) };
-  }
-
-  /** One memory or note in full, a stretch at a time. Null when it isn't here. */
-  async one(id, from) {
-    const [item] = await this.read("SELECT * FROM items WHERE id = ?", id);
-    if (!item) return null;
-    const [shown] = await this.shown([{ ...item, text: item.text.slice(from) }], new Map(), 20_000);
-    return { ...shown, goesOnAt: item.text.length > from + 20_000 ? from + 20_000 : undefined };
-  }
-
-  async recent(limit) {
-    return this.shown(await this.read("SELECT * FROM items ORDER BY updated DESC, id LIMIT ?", limit));
-  }
-
-  async add(text, others, source) {
-    if (text.length > LONGEST) throw new Refused(`Keep a memory to one idea, in ${LONGEST} characters or fewer.`);
-    if (holdsSecret(text)) throw new Refused("Passwords, PINs and card numbers are never kept here.");
-    const done = await this.whole(async (sql) => {
-      const [{ waiting }] = await sql("SELECT count(*) AS waiting FROM items WHERE source IS NOT NULL");
-      if (waiting >= MOST_WAITING) throw new Refused("Too many additions are waiting for the owner's phone. Ask the owner to open Jarvis.");
-      const [same] = await sql("SELECT id FROM items WHERE text = ? COLLATE NOCASE LIMIT 1", text);
-      if (same) return { id: same.id, known: true };
-      const known = (await sql("SELECT id FROM items WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(others))).map((item) => item.id);
-      const missing = others.find((other) => !known.includes(other));
-      if (missing) throw new Refused(`There is no memory with the id ${missing}.`);
-      const id = crypto.randomUUID();
-      const now = Date.now();
-      await this.insert(sql, [{ id, kind: "note", text, source, created: now, updated: now }]);
-      for (const other of known) await sql("INSERT OR IGNORE INTO links VALUES(?, ?)", ...[id, other].sort());
-      return { id, known: false };
-    });
-    const model = done.known ? null : await this.model();
-    if (model) await this.place(model, { id: done.id, text });
-    return done;
-  }
-
-  // ---- Storage ----
 
   async prepared() {
     this.ready ??= this.prepare().catch((error) => {
@@ -284,10 +80,10 @@ export class SharedMemory {
 
   async prepare() {
     await this.database.batch(SCHEMA, "write");
-    const here = (await this.database.execute("SELECT * FROM items LIMIT 0")).columns;
+    const here = (await this.database.execute("SELECT * FROM keys LIMIT 0")).columns;
     for (const column of LATER.filter((one) => !here.includes(one.split(" ")[0]))) {
       // Two instances may start at the same moment, and then the other one has added it.
-      await this.database.execute(`ALTER TABLE items ADD COLUMN ${column}`).catch((error) => {
+      await this.database.execute(`ALTER TABLE keys ADD COLUMN ${column}`).catch((error) => {
         if (!/duplicate column/i.test(error.message)) throw error;
       });
     }
@@ -310,63 +106,296 @@ export class SharedMemory {
       transaction.close();
     }
   }
+}
 
-  async insert(sql, items) {
+/**
+ * The owner's memories and notes, as his phone last sent them, and what other AIs added since.
+ *
+ * The phone decides what is true. Each sync replaces its whole side, so whatever was forgotten there goes from here too.
+ * An addition waits here until the phone has taken it, and AIs can already find it meanwhile.
+ */
+class Memories {
+  constructor(shared, vault) {
+    this.shared = shared;
+    this.vault = vault;
+  }
+
+  // ---- For the phone ----
+
+  /** Locks what an older server left readable. Only additions are kept, because the phone sends the rest again. */
+  async lockUp() {
+    const old = (await this.shared.read("SELECT name FROM sqlite_master WHERE type = 'table'")).map((table) => table.name).filter((name) => READABLE.includes(name));
+    if (old.includes("items")) {
+      await this.shared.whole(async (sql) => {
+        const added = await sql("SELECT id, text, source, created, updated FROM items WHERE source IS NOT NULL");
+        const links = (await sql("SELECT first, second FROM links")).map(({ first, second }) => [first, second]);
+        await this.insert(sql, added.map((item) => ({ ...item, kind: "note" })), true);
+        if (added.length) await this.write(sql, "waiting", links.filter((link) => link.some((id) => added.some((item) => item.id === id))));
+        for (const table of old) await sql(`DROP TABLE ${table}`);
+      });
+    }
+    // With another phone's key there is nothing here to read, so the phone starts afresh.
+    const [page] = await this.shared.read("SELECT name, box FROM pages LIMIT 1");
+    if (page) {
+      try {
+        this.vault.open(page.name, page.box);
+      } catch {
+        await this.shared.whole(async (sql) => {
+          for (const table of ["boxes", "pages"]) await sql(`DELETE FROM ${table}`);
+          await sql("UPDATE keys SET vault = NULL");
+        });
+      }
+    }
+  }
+
+  /** For phones before 0.4.7, which send everything each time. */
+  async sync({ items, links, keys, taken }) {
+    const marked = items.map((item) => ({ ...item, hash: JSON.stringify([item.kind, item.text, item.created, item.updated]) }));
+    const { missing } = await this.compare({ all: marked.map((item) => [item.id, item.hash]), links, keys, taken });
+    const wanted = new Set(missing);
+    if (wanted.size) await this.take(marked.filter((item) => wanted.has(item.id)));
+    return this.news();
+  }
+
+  /**
+   * What there is on the phone, without the words: `all` holds an id and a hash for each item. Whatever isn't in it is
+   * forgotten at once. The reply names what the phone must send with [take], because it is new or has changed.
+   *
+   * @param fresh A key that the phone has just made, so that its owner can be let in before it is first used.
+   */
+  async compare({ all, links, keys, topics, taken, fresh }) {
+    let missing;
+    await this.shared.whole(async (sql) => {
+      const here = new Map((await sql("SELECT id, mark, added FROM boxes")).map((box) => [box.id, box]));
+      const sent = new Set(all.map(([id]) => id));
+      // An addition only goes once the phone says that it has dealt with it.
+      const gone = [...here.values()].filter((box) => !sent.has(box.id) && (!box.added || taken.includes(box.id))).map((box) => box.id);
+      const waiting = new Set([...here.values()].filter((box) => box.added && !sent.has(box.id) && !gone.includes(box.id)).map((box) => box.id));
+      // An old text must not stay behind while the new one is on its way.
+      missing = all.filter(([id, hash]) => here.get(id)?.mark !== this.vault.mark(hash) || here.get(id).added).map(([id]) => id);
+      await this.remove(sql, [...gone, ...missing.filter((id) => here.has(id))]);
+
+      const isHere = (id) => sent.has(id) || waiting.has(id);
+      // A link to an addition stays for as long as the addition waits.
+      const kept = [...(await this.page(sql, "waiting", [])), ...(await this.page(sql, "links", []))].filter((link) => link.some((id) => waiting.has(id)));
+      const joined = new Set([...links, ...kept].filter(([one, other]) => one !== other && isHere(one) && isHere(other)).map(pair));
+      await this.write(sql, "links", [...joined].sort().map((link) => JSON.parse(link)));
+      await sql("DELETE FROM pages WHERE name = 'waiting'");
+      if (topics) await this.write(sql, "topics", topics);
+
+      await sql("DELETE FROM keys WHERE hash NOT IN (SELECT value FROM json_each(?))", JSON.stringify(keys.map((key) => key.hash)));
+      for (const key of keys) {
+        await sql(`INSERT INTO keys(hash, name, may_add) VALUES(?, ?, ?) ON CONFLICT(hash) DO UPDATE SET name = excluded.name, may_add = excluded.may_add
+          WHERE name <> excluded.name OR may_add <> excluded.may_add`, key.hash, key.name, key.mayAdd ? 1 : 0);
+      }
+      if (fresh) await sql("UPDATE keys SET vault = unhex(?), lock = unhex(?) WHERE hash = ?", hex(this.vault.behind(lockOf(fresh.key))), hex(lockOf(fresh.key)), fresh.hash);
+    });
+    return { missing, ...(await this.news()) };
+  }
+
+  /** The words of what [compare] asked for, in as many goes as the phone needs. */
+  async take(items) {
+    await this.shared.whole(async (sql) => {
+      await this.remove(sql, items.map((item) => item.id));
+      await this.insert(sql, items, false);
+    });
+    return {};
+  }
+
+  /** Works out where new texts lie in meaning, for a while. The phone calls this until nothing is left. */
+  async placeAll(ms = PLACING_MS) {
+    const model = await this.shared.model();
+    if (!model) return { left: 0 };
+    const until = Date.now() + ms;
+    const without = "FROM boxes WHERE model IS NULL OR model <> ?";
+    while (true) {
+      const waiting = await this.shared.read(`SELECT id, item ${without} ORDER BY length(item) LIMIT 24`, MODEL);
+      for (const { id, item } of waiting) {
+        await this.place(model, { id, box: item, ...this.vault.open(`item ${id}`, item) });
+        if (Date.now() > until) return { left: (await this.shared.read(`SELECT count(*) AS left ${without}`, MODEL))[0].left };
+      }
+      if (waiting.length < 24) return { left: 0 };
+    }
+  }
+
+  async place(model, item) {
+    const parts = [];
+    for (const part of partsOf(item.text)) parts.push(await model.place(item.title ? `${item.title}: ${part}` : part));
+    // It may have changed or gone meanwhile, and then this is of no use.
+    await this.shared.read("UPDATE boxes SET places = unhex(?), model = ? WHERE id = ? AND item = unhex(?)",
+      hex(this.vault.close(`places ${item.id}`, parts.map(coded))), MODEL, item.id, hex(item.box));
+  }
+
+  /** What other AIs added that the phone hasn't taken yet, and when each was last here. Cheap enough to ask every few seconds. */
+  async news() {
+    // Without this page the phone has never told what it has, so it should.
+    if ((await this.shared.read("SELECT 1 FROM pages WHERE name = 'links'")).length === 0) throw new Refused("Send everything first.");
+    const added = (await this.shared.read("SELECT id, item FROM boxes WHERE added = 1")).map(({ id, item }) => ({ id, ...this.vault.open(`item ${id}`, item) }))
+      .sort((one, other) => one.created - other.created || (one.id < other.id ? -1 : 1)).slice(0, 100);
+    const links = added.length ? await this.links() : [];
+    return {
+      added: added.map(({ id, text, source, created }) => ({ id, text, source, created, links: neighbours(links, id) })),
+      keys: await this.shared.read("SELECT hash, used FROM keys"),
+    };
+  }
+
+  /** Leaves nothing behind, keys included. */
+  async wipe() {
+    await this.shared.whole(async (sql) => {
+      for (const table of ["boxes", "pages", "keys"]) await sql(`DELETE FROM ${table}`);
+    });
+  }
+
+  // ---- For other AIs ----
+
+  /** The closest in meaning, with something extra for the same words. Rare words count for more. */
+  async search(query, limit) {
+    const model = await this.shared.model();
+    const asked = model && (await model.ask(query));
+    const all = (await this.shared.read("SELECT id, finding, places, model FROM boxes")).map(({ id, finding, places, model: by }) => {
+      const { words } = this.vault.open(`finding ${id}`, finding);
+      return { id, words: new Set(words), ...(asked && places && by === MODEL ? closest(asked, this.vault.open(`places ${id}`, places)) : { near: 0 }) };
+    });
+    const words = wordsOf(query).slice(0, 20);
+    const weights = words.map((word) => Math.log(1 + all.length / (all.filter((one) => one.words.has(word)).length || 0.5)));
+    const whole = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+    const best = all.map(({ id, words: here, near, part }) => {
+      const shared = words.reduce((sum, word, at) => sum + (here.has(word) ? weights[at] : 0), 0) / whole;
+      return { id, part, fits: near > CLOSE || shared > 0, score: Math.max(near, CLOSE) + WORDS_COUNT * shared };
+    }).filter((one) => one.fits).sort((one, other) => other.score - one.score).slice(0, limit);
+    const items = await this.items(best.map((one) => one.id));
+    return this.shown(items, new Map(best.map(({ id, part }) => [id, part])));
+  }
+
+  /** What Jarvis has grouped, with his own short summary of each. */
+  async topics() {
+    const here = new Set((await this.shared.read("SELECT id FROM boxes")).map((box) => box.id));
+    return (await this.page(this.read, "topics", [])).map(({ id, name, summary, members }) => ({ id, name, summary, memories: members.filter((member) => here.has(member)).length }))
+      .filter((topic) => topic.memories > 0).sort((one, other) => other.memories - one.memories || one.name.localeCompare(other.name));
+  }
+
+  /** Everything in a topic, in full, with its links. Null when there is no such topic. */
+  async topic(asked) {
+    const topics = await this.page(this.read, "topics", []);
+    const words = wordsOf(asked);
+    const topic = topics.find((one) => one.id === asked) ?? topics.find((one) => one.name.toLowerCase() === asked.trim().toLowerCase()) ??
+      topics.map((one) => [one, wordsOf(one.name).filter((word) => words.includes(word)).length]).filter(([, shared]) => shared).sort((one, other) => other[1] - one[1])[0]?.[0];
+    if (!topic) return null;
+    const items = (await this.items(topic.members)).sort((one, other) => one.created - other.created);
+    return { name: topic.name, summaryByJarvis: topic.summary, memories: await this.shown(items, new Map(), 4_000) };
+  }
+
+  /** One memory or note in full, a stretch at a time. Null when it isn't here. */
+  async one(id, from) {
+    const [item] = await this.items([id]);
+    if (!item) return null;
+    const [shown] = await this.shown([{ ...item, text: item.text.slice(from) }], new Map(), 20_000);
+    return { ...shown, goesOnAt: item.text.length > from + 20_000 ? from + 20_000 : undefined };
+  }
+
+  async recent(limit) {
+    const newest = (await this.shared.read("SELECT id, finding FROM boxes")).map(({ id, finding }) => ({ id, updated: this.vault.open(`finding ${id}`, finding).updated }))
+      .sort((one, other) => other.updated - one.updated).slice(0, limit);
+    return this.shown(await this.items(newest.map((one) => one.id)));
+  }
+
+  async add(text, others, source) {
+    if (text.length > LONGEST) throw new Refused(`Keep a memory to one idea, in ${LONGEST} characters or fewer.`);
+    if (holdsSecret(text)) throw new Refused("Passwords, PINs and card numbers are never kept here.");
+    const done = await this.shared.whole(async (sql) => {
+      const here = await sql("SELECT id, added, finding FROM boxes");
+      if (here.filter((box) => box.added).length >= MOST_WAITING) throw new Refused("Too many additions are waiting for the owner's phone. Ask the owner to open Jarvis.");
+      const same = here.find((box) => this.vault.open(`finding ${box.id}`, box.finding).same === this.vault.mark(text.toLowerCase()));
+      if (same) return { id: same.id, known: true };
+      const missing = others.find((other) => !here.some((box) => box.id === other));
+      if (missing) throw new Refused(`There is no memory with the id ${missing}.`);
+      const id = crypto.randomUUID();
+      const now = Date.now();
+      await this.insert(sql, [{ id, kind: "note", text, source, created: now, updated: now }], true);
+      if (others.length) {
+        const joined = new Set([...(await this.page(sql, "links", [])), ...others.map((other) => [id, other])].map(pair));
+        await this.write(sql, "links", [...joined].map((link) => JSON.parse(link)));
+      }
+      return { id, known: false };
+    });
+    const model = done.known ? null : await this.shared.model();
+    if (model) {
+      const [{ item }] = await this.shared.read("SELECT item FROM boxes WHERE id = ?", done.id);
+      await this.place(model, { id: done.id, text, box: item });
+    }
+    return done;
+  }
+
+  // ---- Storage ----
+
+  read = (sql, ...args) => this.shared.read(sql, ...args);
+
+  async page(sql, name, otherwise) {
+    const [page] = await sql("SELECT box FROM pages WHERE name = ?", name);
+    return page ? this.vault.open(name, page.box) : otherwise;
+  }
+
+  /** Leaves an unchanged page alone, which keeps far below the free plan's writes. */
+  async write(sql, name, thing) {
+    if (JSON.stringify(await this.page(sql, name, null)) !== JSON.stringify(thing)) await sql("INSERT OR REPLACE INTO pages VALUES(?, unhex(?))", name, hex(this.vault.close(name, thing)));
+  }
+
+  links() {
+    return this.page(this.read, "links", []);
+  }
+
+  async insert(sql, items, added) {
     if (items.length === 0) return;
-    const words = new Map(items.map((item) => [item.id, wordsOf(`${item.title ?? ""} ${item.text}`)]));
-    await sql(
-      `INSERT INTO items(id, kind, text, size, source, created, updated, hash, title, file)
-        SELECT value->>'id', value->>'kind', value->>'text', value->>'size', value->>'source', value->>'created', value->>'updated', value->>'hash', value->>'title', value->>'file' FROM json_each(?)`,
-      JSON.stringify(items.map((item) => ({ ...item, size: words.get(item.id).length }))),
-    );
-    await sql("INSERT INTO words SELECT value->>0, value->>1 FROM json_each(?)", JSON.stringify([...words].flatMap(([id, all]) => all.map((word) => [word, id]))));
+    const rows = items.map(({ id, hash, ...item }) => {
+      const finding = { words: wordsOf([item.title ?? "", item.text].join(" ")), updated: item.updated, same: this.vault.mark(item.text.toLowerCase()) };
+      return [id, hash === undefined ? null : this.vault.mark(hash), added ? 1 : 0, hex(this.vault.close(`item ${id}`, item)), hex(this.vault.close(`finding ${id}`, finding))];
+    });
+    await sql("INSERT INTO boxes(id, mark, added, item, finding) SELECT value->>0, value->>1, value->>2, unhex(value->>3), unhex(value->>4) FROM json_each(?)", JSON.stringify(rows));
   }
 
   async remove(sql, ids) {
-    if (ids.length === 0) return;
-    await sql("DELETE FROM words WHERE item IN (SELECT value FROM json_each(?))", JSON.stringify(ids));
-    await sql("DELETE FROM places WHERE item IN (SELECT value FROM json_each(?))", JSON.stringify(ids));
-    await sql("DELETE FROM items WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids));
+    if (ids.length) await sql("DELETE FROM boxes WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids));
   }
 
-  // ---- Reading ----
-
-  /** What each of these is linked to, by id. */
-  async linkedTo(ids) {
-    const found = new Map(ids.map((id) => [id, []]));
-    if (ids.length === 0) return found;
-    const wanted = JSON.stringify(ids);
-    const rows = await this.read(
-      `SELECT near.one, items.id, items.title, substr(items.text, 1, 201) AS text FROM (
-        SELECT first AS one, second AS other FROM links WHERE first IN (SELECT value FROM json_each(?))
-        UNION ALL SELECT second, first FROM links WHERE second IN (SELECT value FROM json_each(?))
-      ) AS near JOIN items ON items.id = near.other ORDER BY items.created, items.id`, wanted, wanted,
-    );
-    for (const { one, id, title, text } of rows) found.get(one).push({ id, text: title ?? (text.length > 200 ? `${text.slice(0, 200)}…` : text) });
-    return found;
+  /** These items in the same order, without those that aren't here. */
+  async items(ids) {
+    if (ids.length === 0) return [];
+    const found = new Map((await this.shared.read("SELECT id, item FROM boxes WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids))).map(({ id, item }) => [id, { id, ...this.vault.open(`item ${id}`, item) }]));
+    return ids.map((id) => found.get(id)).filter(Boolean);
   }
 
-  /** @param parts For a long text, the part to show instead of its beginning. */
+  /** @param parts For a long text, which part to show instead of its beginning. */
   async shown(items, parts = new Map(), most = SHOWN) {
-    const others = await this.linkedTo(items.map((item) => item.id));
+    const links = await this.links();
+    const others = new Map((await this.items([...new Set(items.flatMap((item) => neighbours(links, item.id)))])).map((item) => [item.id, item]));
     return items.map((item) => {
       const long = item.text.length > most;
       return {
         id: item.id, kind: item.kind, title: item.title ?? undefined, from: item.file ? `a file (${item.file.toLowerCase()})` : undefined,
-        text: long ? parts.get(item.id) ?? item.text.slice(0, most) : item.text, onlyPart: long || undefined, addedBy: item.source ?? "the owner's phone",
-        updated: new Date(item.updated).toISOString().slice(0, 10), linkedTo: others.get(item.id),
+        text: long ? partsOf(item.text)[parts.get(item.id)] ?? item.text.slice(0, most) : item.text, onlyPart: long || undefined, addedBy: item.source ?? "the owner's phone",
+        updated: new Date(item.updated).toISOString().slice(0, 10),
+        linkedTo: neighbours(links, item.id).map((id) => others.get(id)).filter(Boolean).sort((one, other) => one.created - other.created)
+          .map(({ id, title, text }) => ({ id, text: title ?? (text.length > 200 ? `${text.slice(0, 200)}…` : text) })),
       };
     });
   }
 }
 
-/** What the phone no longer has. An addition only goes once the phone says that it has dealt with it. */
-const lost = (here, sent, taken) => [...here.values()].filter((item) => !sent.has(item.id) && (item.source === null || taken.includes(item.id))).map((item) => item.id);
+/** How close the best part is, and which one. */
+function closest(asked, parts) {
+  let near = -1, part = 0;
+  parts.forEach((place, at) => {
+    const here = closeness(asked, uncoded(place));
+    if (here > near) [near, part] = [here, at];
+  });
+  return { near, part };
+}
 
-/** Additions that the phone hasn't seen. */
-const waitingIn = (here, sent, gone) => new Set([...here.values()].filter((item) => item.source !== null && !sent.has(item.id) && !gone.includes(item.id)).map((item) => item.id));
-
+const coded = (place) => Buffer.from(place.buffer, place.byteOffset, place.length).toString("base64");
+const uncoded = (text) => new Int8Array(Buffer.from(text, "base64"));
+const hex = (bytes) => Buffer.from(bytes).toString("hex");
 const pair = (link) => JSON.stringify([...link].sort());
+const neighbours = (links, id) => links.filter((link) => link.includes(id)).map(([one, other]) => (one === id ? other : one));
 
 /** Rows as ordinary objects, by the names of their columns. */
 const plain = ({ rows, columns }) => rows.map((row) => Object.fromEntries(columns.map((column, at) => [column, row[at]])));

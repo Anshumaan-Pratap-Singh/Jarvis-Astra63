@@ -1,7 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "regions": ["lhr1"],
+  "regions": [
+    "lhr1"
+  ],
   "rewrites": [
     {
       "source": "/owner",
@@ -15,7 +17,8 @@
   "functions": {
     "api/*.js": {
       "maxDuration": 60,
-      "includeFiles": "{model/*,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{wasm,mjs}}"
+      "includeFiles": "{model/*,node_modules/onnxruntime-node/bin/napi-v6/linux/x64/*}",
+      "excludeFiles": "node_modules/onnxruntime-node/bin/napi-v6/{darwin,win32}/**"
     }
   }
 }

@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -60,6 +61,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,6 +73,9 @@ import dev.jarvis.astra63.chat.words
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.chat.Brain
+import dev.jarvis.astra63.core.notes.Shape
+import dev.jarvis.astra63.core.notes.nameOf
+import dev.jarvis.astra63.core.notes.shapesOf
 import dev.jarvis.astra63.core.visual.Words
 import dev.jarvis.astra63.look.Ask
 import dev.jarvis.astra63.look.ChoicePlate
@@ -88,7 +93,6 @@ import dev.jarvis.astra63.look.News
 import dev.jarvis.astra63.look.Opening
 import dev.jarvis.astra63.look.Page
 import dev.jarvis.astra63.look.Persona
-import dev.jarvis.astra63.look.colour
 import dev.jarvis.astra63.look.Plate
 import dev.jarvis.astra63.look.Plates
 import dev.jarvis.astra63.look.Quiet
@@ -97,6 +101,7 @@ import dev.jarvis.astra63.look.Rising
 import dev.jarvis.astra63.look.Room
 import dev.jarvis.astra63.look.Stuff
 import dev.jarvis.astra63.look.WritingPlate
+import dev.jarvis.astra63.look.colour
 import dev.jarvis.astra63.look.dress
 import dev.jarvis.astra63.look.edges
 import dev.jarvis.astra63.look.kind
@@ -121,9 +126,15 @@ internal class MemoryCalls(
     val openFile: (Note) -> Unit = {},
     val edit: (Note, String) -> Unit = { _, _ -> },
     val delete: (Note) -> Unit = {},
+    /** The owner is reading this note, so its earlier versions may be wanted. */
+    val read: (Note) -> Unit = {},
     val link: (note: Note, other: Note, linked: Boolean) -> Unit = { _, _, _ -> },
     val deleteAll: () -> Unit = {},
     val export: () -> Unit = {},
+    /** Ticks the box on this line of a note, or empties it. */
+    val tick: (Note, Int) -> Unit = { _, _ -> },
+    val keepTemplate: (name: String, text: String) -> Unit = { _, _ -> },
+    val deleteTemplate: (String) -> Unit = {},
 )
 
 /** The brain only shows in the dark, so for a pale character it is in Brahma's room. */
@@ -163,8 +174,9 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
         state,
         MemoryCalls(
             back, memories::show, memories::search, memories::add, memories::filter, { files.launch(FILE_TYPES + "image/*") }, memories::addPicture, memories::leavePicture, memories::openFile,
-            memories::edit, memories::delete, memories::link, memories::deleteAll,
-        ) { export.launch("jarvis-memories.json") },
+            memories::edit, memories::delete, memories::read, memories::link, memories::deleteAll,
+            { export.launch("jarvis-memories.json") }, memories::tick, memories::keepTemplate, memories::deleteTemplate,
+        ),
         stage,
     )
 }
@@ -174,6 +186,16 @@ internal sealed interface MemorySheet {
     data object Writing : MemorySheet
     data class Changing(val note: Note) : MemorySheet
     data class Linking(val id: String) : MemorySheet
+
+    /** Keeps [text] to begin other notes with. */
+    data class NewTemplate(val text: String, val name: String) : MemorySheet
+    data object OwnTemplates : MemorySheet
+
+    /** A whole note, with nothing beside it. */
+    data class Reading(val id: String) : MemorySheet
+
+    /** How a note read before. */
+    data class Before(val id: String) : MemorySheet
 
     /** @property id The topic that is open, or null for all of them. */
     data class Topics(val id: String? = null) : MemorySheet
@@ -204,7 +226,10 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
     var only by remember { mutableStateOf<Kind?>(null) }
     var deleting by remember { mutableStateOf<Note?>(null) }
     var deletingAll by remember { mutableStateOf(false) }
+    // It waits here until it is saved, also when the owner looks something up first.
+    var written by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     val open = state.notes.find { it.id == openId }
+    LaunchedEffect(open?.id, open?.updatedAtMs) { open?.let(calls.read) }
     val list = state.view == MemoryView.List
     val covered = over != null || state.picture != null || deleting != null || deletingAll
     BackHandler(open != null && !covered) { openId = null }
@@ -225,30 +250,46 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
         },
         above = {
             val shown = lastOf(open)
-            Opening(open != null) { if (shown != null) OpenNote(shown, state, calls, { over = MemorySheet.Topics(it) }) { openId = it } }
+            Opening(open != null) { if (shown != null) OpenNote(shown, state, calls, { over = MemorySheet.Topics(it) }, { over = MemorySheet.Before(shown.id) }, { over = MemorySheet.Reading(shown.id) }) { openId = it } }
         },
         under = if (list) null else ({ if (stage != null) Drawing(stage, state, openId, only, top, floor) { openId = it } }),
         over = {
-            var written by remember(over is MemorySheet.Writing) { mutableStateOf("") }
             Rising(over is MemorySheet.Writing, "New note", { over = null }) {
-                Words(written, "What do you want to keep?") { written = it }
-                Plate("Add a PDF or a picture instead", { over = null; calls.addFile() }, Modifier.fillMaxWidth())
+                if (written.text.isBlank()) TemplateRow(state.templates, { written = it }) { over = MemorySheet.OwnTemplates }
+                NoteField(written, "What do you want to keep?") { written = it }
+                if (written.text.isBlank()) Plate("Add a PDF or a picture instead", { over = null; calls.addFile() }, Modifier.fillMaxWidth())
                 Plates {
                     Plate("Keep writing later", { over = null }, tall = 64.dp)
-                    Plate("Save note", { over = null; calls.add(written) }, stuff = Stuff.Live, enabled = written.isNotBlank(), tall = 64.dp)
+                    Plate("Save note", { over = null; calls.add(written.text); written = TextFieldValue() }, stuff = Stuff.Live, enabled = written.text.isNotBlank(), tall = 64.dp)
                 }
             }
             val changing = lastOf((over as? MemorySheet.Changing)?.note)
-            var text by remember(changing?.id, over is MemorySheet.Changing) { mutableStateOf(changing?.text.orEmpty()) }
+            var text by remember(changing?.id, over is MemorySheet.Changing) { mutableStateOf(TextFieldValue(changing?.text.orEmpty())) }
             Rising(over is MemorySheet.Changing, if (changing?.fact == true) "Change this memory" else "Change this note", { over = null }) {
-                Words(text, "Words") { text = it }
+                NoteField(text, "Words", formats = changing?.fact != true) { text = it }
+                if (changing?.fact == false && changing.file == null) Plate("Keep as a template", { over = MemorySheet.NewTemplate(text.text, title(nameOf(changing), 40)) }, Modifier.fillMaxWidth(), enabled = text.text.isNotBlank())
                 Plates {
                     Plate("Delete", { over = null; deleting = changing }, tall = 64.dp)
-                    Plate("Save", { over = null; changing?.let { calls.edit(it, text) } }, share = 1.4f, stuff = Stuff.Live, enabled = text.isNotBlank() && text != changing?.text, tall = 64.dp)
+                    Plate("Save", { over = null; changing?.let { calls.edit(it, text.text) } }, share = 1.4f, stuff = Stuff.Live, enabled = text.text.isNotBlank() && text.text != changing?.text, tall = 64.dp)
                 }
             }
+            Rising(over is MemorySheet.NewTemplate, "New template", { over = null }) { lastOf(over as? MemorySheet.NewTemplate)?.let { NewTemplate(it, calls) { over = null } } }
+            Rising(over is MemorySheet.OwnTemplates, "Your templates", { over = MemorySheet.Writing }) { OwnTemplates(state.templates, calls) }
             val from = lastOf(state.notes.find { it.id == (over as? MemorySheet.Linking)?.id })
             Rising(over is MemorySheet.Linking, "Links", { over = null }) { if (from != null) Links(from, state, calls) { over = null } }
+
+            val now = lastOf(state.notes.find { it.id == (over as? MemorySheet.Before)?.id })
+            val read = lastOf(state.notes.find { it.id == (over as? MemorySheet.Reading)?.id })
+            Rising(over is MemorySheet.Reading, read?.shown(60).orEmpty(), { over = null }) {
+                if (read != null) ReadingPlate { Shapes(remember(read.text) { shapesOf(read.text.take(LONGEST_CHANGED)) }) { calls.tick(read, it) } }
+            }
+            Rising(over is MemorySheet.Before, "Earlier versions", { over = null }) {
+                for (old in now?.let(state::earlierOf).orEmpty()) ReadingPlate {
+                    Heading(day(old.takenAtMs))
+                    Shapes(remember(old) { shapesOf(old.text.take(READ_HERE)) })
+                    Plate("Put this one back", { over = null; now?.let { calls.edit(it, old.text) } }, Modifier.fillMaxWidth())
+                }
+            }
 
             Rising(over is MemorySheet.Topics, "Topics", { over = null }) {
                 lastOf(over as? MemorySheet.Topics)?.let { Topics(it.id, state, { id -> over = MemorySheet.Topics(id) }) { id -> over = null; openId = id } }
@@ -258,11 +299,11 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             val leaving = lastOf(deleting)
             Ask(
                 deleting != null, if (leaving?.fact == true) "Delete this memory?" else "Delete this note?",
-                "“${leaving?.shown(80).orEmpty()}” and its links will be gone for good.", "Delete", { deleting = null },
+                "“${leaving?.shown(80).orEmpty()}” and its links will be gone" + if (leaving == null || leaving.fact || !leaving.isIn(state.snapshots)) " for good." else ". It stays in your monthly snapshots, under Backup in the settings.", "Delete", { deleting = null },
             ) { openId = null; leaving?.let(calls.delete) }
             Ask(
                 deletingAll, "Delete every memory and note?",
-                "${LocalName.current} will forget everything it has learned about you, and your notes, their links and this chat will be gone. You can’t undo this.",
+                "${LocalName.current} will forget everything it has learned about you, and your notes, their links, the snapshots and this chat will be gone. You can’t undo this.",
                 "Delete everything", { deletingAll = false }, calls.deleteAll,
             )
         },
@@ -347,17 +388,20 @@ private fun Drawing(stage: MemoryStage, state: MemoryState, open: String?, only:
 
 /** One memory or note, whose it is, and what it is linked to. */
 @Composable
-private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: (String) -> Unit, open: (String) -> Unit) = ReadingPlate {
+private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: (String) -> Unit, before: () -> Unit, whole: () -> Unit, open: (String) -> Unit) = ReadingPlate {
     val linked = state.linkedTo(note.id)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Dot(note.kind)
         Quiet(note.whose(), style = MaterialTheme.typography.bodySmall)
     }
     note.title?.let { Text(it, color = Look.line, style = MaterialTheme.typography.headlineMedium) }
-    Box(Modifier.heightIn(max = 210.dp).verticalScroll(rememberScrollState())) {
-        // A whole file would take seconds to lay out.
-        val text = if (note.text.length > READ_HERE) note.text.take(READ_HERE) + "…" else note.text
-        Text(text, color = Look.line, style = if (text.length < 120 && note.title == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyLarge)
+    // A whole file would take seconds to lay out.
+    val text = if (note.text.length > READ_HERE) note.text.take(READ_HERE) + "…" else note.text
+    // What the owner said, or a file holds, has no marks.
+    val shapes = remember(text) { if (note.fact || note.file != null) null else shapesOf(text).takeIf { it.size > 1 || it.firstOrNull() !is Shape.Words } }
+    Box(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+        if (shapes != null) Shapes(shapes) { calls.tick(note, it) }
+        else Text(text, color = Look.line, style = if (text.length < 120 && note.title == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyLarge)
     }
     if (linked.isEmpty()) Quiet("Not linked to anything yet.", style = MaterialTheme.typography.bodySmall)
     else Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(Look.gap)) {
@@ -374,7 +418,11 @@ private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: 
     }
     if (linked.any { state.madeByHim(note.id, it.id) }) Quiet("${LocalName.current} made some of these links. Under Link you can undo them.", style = MaterialTheme.typography.bodySmall)
     val own = state.map?.topics.orEmpty().firstOrNull { note.id in it.members }
-    if (own != null || note.file != null) Plates {
+    val changed = state.earlierOf(note).isNotEmpty()
+    val long = note.file == null && !note.fact && (text.length > 400 || shapes.orEmpty().size > 6)
+    if (own != null || note.file != null || changed || long) Plates {
+        if (long) Plate("Read it all", whole)
+        if (changed) Plate("Earlier versions", before)
         if (own != null) Plate("Topic: ${own.name}", { topic(own.id) })
         if (note.file != null) Plate(if (note.file == NoteFile.PICTURE) "Open the picture" else "Open the file", { calls.openFile(note) })
     }
@@ -393,8 +441,11 @@ private fun Note.whose() = from?.let { "Added by $it" } ?: when (file) {
     null -> kind.words(LocalName.current)
 }
 
+/** Whether a snapshot was made since. */
+private fun Note.isIn(snapshots: Long?) = snapshots != null && createdAtMs < snapshots
+
 /** What it is called, or how it begins. */
-private fun Note.shown(most: Int) = title(title ?: text, most)
+private fun Note.shown(most: Int) = title(nameOf(this), most)
 
 /** The topics that Jarvis found, or one of them with everything in it. */
 @Composable
@@ -504,7 +555,7 @@ private fun MemoryList(state: MemoryState, calls: MemoryCalls, only: Kind?, choo
         }
         itemsIndexed(found, key = { _, note -> note.id }) { i, note ->
             Kept(
-                note.title ?: note.text, listOfNotNull(note.whose(), state.linkedTo(note.id).size.takeIf { it > 0 }?.let { counted(it, "link", "links") }).joinToString(", "),
+                nameOf(note), listOfNotNull(note.whose(), state.linkedTo(note.id).size.takeIf { it > 0 }?.let { counted(it, "link", "links") }).joinToString(", "),
                 (i - list.firstVisibleItemIndex).coerceIn(0, 10) + 2, Modifier.animateItem(tween(200), Look.settle(IntOffset.VisibilityThreshold), tween(120)), note.kind, chosen = note.id == openId,
             ) { open(note) }
         }
