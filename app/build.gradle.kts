@@ -52,7 +52,11 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.maxHeapSize = "3g" }
+            all {
+                it.maxHeapSize = "3g"
+                // What ran before in the same process changes how much memory drawing takes, so each class gets one of its own.
+                it.setForkEvery(1)
+            }
         }
     }
 
