@@ -93,7 +93,7 @@ class LinkedNotes(
         val everything = everything(sql)
         val ids = everything.mapTo(HashSet()) { it.id }
         // A fact may have been forgotten since it was linked.
-        NoteMap(everything, links(sql).filter { (first, second) -> first in ids && second in ids })
+        NoteMap(everything, links(sql).filter { (first, second) -> first in ids && second in ids }, Related(everything).pairs())
     }
 
     override suspend fun add(text: String) = use { sql -> insert(sql, checked(text), false); Unit }
@@ -144,7 +144,7 @@ class LinkedNotes(
                 throw error
             } catch (_: Exception) {
                 // SQLite's own message could quote a note.
-                throw PartFailure("Jarvis couldn’t open your notes just now.")
+                throw PartFailure("I couldn’t open your notes just now.")
             }
         }
     }
@@ -404,7 +404,7 @@ class LinkedNotes(
 }
 
 /** The first sentence or so of a note, to tell it from the others. */
-internal fun brief(text: String, most: Int): String {
+fun brief(text: String, most: Int): String {
     val plain = tidy(text).trimEnd('.')
     if (plain.length <= most) return plain
     val sentence = Regex("^.{8,}?[.!?](?= )").find(plain)?.value?.trimEnd('.')

@@ -46,6 +46,13 @@ class LinkedNotesTest {
         Unit
     }
 
+    @Test fun relatedNotesAreNotLinks() {
+        for (text in listOf("A continuous function has no jumps", "Buy oat milk", "A continuous function on a closed interval is bounded")) runBlocking { notes.add(text) }
+        val map = runBlocking { notes.map() }
+        assertTrue(map.links.isEmpty())
+        assertEquals(listOf(setOf(map.notes[0].id, map.notes[2].id)), map.related.map { setOf(it.first, it.second) })
+    }
+
     @Test fun savesOnlyWhenAskedAndLinksOnlyAfterAYes() {
         assertNull(say("A continuous function has no jumps"))
         assertTrue(texts().isEmpty())

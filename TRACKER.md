@@ -54,7 +54,7 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 - [ ] Faster opening: assistant gesture, widget, quick tile and shortcuts (started, unfinished)
 - [ ] Backup and restore of chats, memories and notes (started, unfinished)
 - [ ] Photos and files in a chat: PDF, text and Markdown (started, unfinished)
-- [ ] Linked notes, in the style of a Zettelkasten. A note is saved only when the owner says "note this", and linked only when he says yes (started, unfinished)
+- [ ] Linked notes, in the style of a Zettelkasten. A note is saved only when the owner says "note this", and linked only when he says yes. The owner chose the picture on 23 December 2026: one ball of a constant size for each memory or note, lines only between linked ones, and no base model, so a few make a web and hundreds make a brain (built, waiting for the next test build)
 
 ## Sent, waiting for the owner's verdict
 

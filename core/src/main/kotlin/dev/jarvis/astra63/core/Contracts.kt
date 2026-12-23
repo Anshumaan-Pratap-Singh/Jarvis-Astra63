@@ -101,8 +101,13 @@ data class Note(
     val fact: Boolean = false, val byJarvis: Boolean = false,
 )
 
-/** @property links Pairs of ids from [notes]. Each pair appears once, in either order. */
-data class NoteMap(val notes: List<Note> = emptyList(), val links: List<Pair<String, String>> = emptyList())
+/**
+ * @property links Pairs of ids from [notes]. Each pair appears once, in either order.
+ * @property related Pairs of ids that seem to be about the same thing. They only lie closer together, and are never shown as links.
+ */
+data class NoteMap(
+    val notes: List<Note> = emptyList(), val links: List<Pair<String, String>> = emptyList(), val related: List<Pair<String, String>> = emptyList(),
+)
 
 /**
  * Notes that the owner links to each other and to what Jarvis remembers. A note is saved only when the owner says so,

@@ -19,14 +19,17 @@ import dev.jarvis.astra63.actions.XiaomiStep
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.Lfm3
-import dev.jarvis.astra63.core.Memory
+import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.settings.AlarmNeeds
 import dev.jarvis.astra63.settings.MemoryCalls
 import dev.jarvis.astra63.settings.MemoryScreen
+import dev.jarvis.astra63.settings.MemorySheet
 import dev.jarvis.astra63.settings.MemoryState
+import dev.jarvis.astra63.settings.MemoryView
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.SettingsCalls
@@ -85,13 +88,28 @@ class OtherScreensTest : LookTest() {
         SettingsScreen(SettingsState(hearing = true), AlarmNeeds(), SettingsCalls())
     }
 
-    private val memories = MemoryState(found = listOf(
-        "Your cat is called Biscuit.", "You are allergic to penicillin.", "Your sister Maya lives in Leeds, and her birthday is on 4 March.", "You prefer tea.",
-    ).mapIndexed { i, text -> Memory("$i", text, 0, 0) })
+    private val kept = NoteMap(
+        listOf(
+            Note("0", "Your cat is called Biscuit.", 0, 0, fact = true), Note("1", "You are allergic to penicillin.", 0, 0, fact = true),
+            Note("2", "Your sister Maya lives in Leeds, and her birthday is on 4 March.", 0, 0, fact = true),
+            Note("3", "Ideas for Maya’s birthday: a day at the Royal Armouries, then supper by the canal.", 0, 0),
+            Note("4", "Bayes’ theorem turns P(B|A) into P(A|B). The starting odds matter as much as the evidence.", 0, 0),
+            Note("5", "A tide has two bulges, because the Moon pulls harder on the near side than on the far side.", 0, 0, byJarvis = true),
+        ),
+        listOf("2" to "3"),
+    )
+    private val brain = MemoryState(kept, found = kept.notes.asReversed())
+    private val list = brain.copy(view = MemoryView.List)
 
-    @Test fun memories() = both("memories") { MemoryScreen(memories, MemoryCalls()) }
-    @Test fun noMemories() = both("memories-none", alsoDark = false) { MemoryScreen(MemoryState(), MemoryCalls()) }
-    @Test fun oneMemory() = both("memory-open") { MemoryScreen(memories, MemoryCalls(), memories.found[2]) }
+    @Test fun memoryBrain() = both("memory-brain", alsoDark = false) { MemoryScreen(brain, MemoryCalls()) }
+    @Test fun memoryBrainOpen() = both("memory-brain-open", alsoDark = false) { MemoryScreen(brain, MemoryCalls(), opened = "2") }
+    @Test fun noMemories() = both("memory-none", alsoDark = false) { MemoryScreen(MemoryState(NoteMap()), MemoryCalls()) }
+    @Test fun memoryList() = both("memory-list") { MemoryScreen(list, MemoryCalls()) }
+    @Test fun memoryListOpen() = both("memory-list-open") { MemoryScreen(list, MemoryCalls(), opened = "3") }
+    @Test fun memoryLinks() = both("memory-links", alsoDark = false) { MemoryScreen(brain, MemoryCalls(), opened = "3", sheet = MemorySheet.Linking("3")) }
+    @Test fun memoryChanging() = both("memory-change", alsoDark = false) { MemoryScreen(brain, MemoryCalls(), opened = "4", sheet = MemorySheet.Changing(kept.notes[4])) }
+    @Test @Config(qualifiers = SMALL) fun smallMemory() = both("memory-small-large-text", textScale = 2f, alsoDark = false) { MemoryScreen(brain, MemoryCalls(), opened = "4") }
+    @Test @Config(qualifiers = WIDE) fun wideMemory() = both("memory-wide", alsoDark = false) { MemoryScreen(brain, MemoryCalls(), opened = "3") }
 
     private fun alarm(name: String, dark: Boolean, vararg alerts: Alert) = shoot(name, dark, afterMs = 200) {
         AndroidView(

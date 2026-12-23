@@ -16,8 +16,23 @@ internal class Related(private val notes: List<Note>, private val termsOf: (Stri
     /** Notes close enough to [note] to offer a link, nearest first. */
     fun to(note: Note, limit: Int): List<Note> {
         val own = termsOf(note.text)
+        return nearest(own, notes.filter { it.id != note.id }, limit)
+    }
+
+    /** Each note with its nearest few, as ids. Words that many notes share say little, and are skipped to keep this quick. */
+    fun pairs(each: Int = 2): List<Pair<String, String>> {
+        val sharing = HashMap<String, MutableList<Note>>()
+        for ((note, words) in terms) for (word in words) sharing.getOrPut(word) { mutableListOf() }.add(note)
+        return notes.flatMap { note ->
+            val own = terms.getValue(note)
+            val others = own.mapNotNull { word -> sharing.getValue(word).takeIf { it.size <= COMMON } }.flatten().toSet() - note
+            nearest(own, others, each).map { if (note.id < it.id) note.id to it.id else it.id to note.id }
+        }.distinct()
+    }
+
+    private fun nearest(own: List<String>, others: Collection<Note>, limit: Int): List<Note> {
         fun size(terms: List<String>) = terms.sumOf(::weight)
-        return notes.filter { it.id != note.id }.map { other ->
+        return others.map { other ->
             val theirs = terms.getValue(other)
             val shared = own.filter { it in theirs }.sumOf { term ->
                 weight(term) * (if (own.indexOf(term) < OPENING) SUBJECT else 1.0) * (if (theirs.indexOf(term) < OPENING) SUBJECT else 1.0)
@@ -41,6 +56,7 @@ internal class Related(private val notes: List<Note>, private val termsOf: (Stri
         /** A small collection says little about which words are rare. */
         const val FEW = 30
         const val OPENING = 4
+        const val COMMON = 40
         const val SUBJECT = 1.4
 
         /** Tuned on the sample notes in the tests. */

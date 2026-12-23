@@ -210,7 +210,8 @@ class Assistant(
     }
 
     private suspend fun decide(id: Long, said: String, history: List<Exchange>, showing: String?, page: Page): Outcome {
-        val request = guarded { agreedOrder(said, history.lastOrNull()?.reply, ZonedDateTime.now()) } ?: said
+        val asked = guarded { withoutName(said) } ?: said
+        val request = guarded { agreedOrder(asked, history.lastOrNull()?.reply, ZonedDateTime.now()) } ?: asked
         memory?.let { store ->
             try {
                 within(limits.commandMs) { store.command(request) }?.let {
@@ -236,22 +237,22 @@ class Assistant(
         }
         actions?.let { phone -> within(limits.commandMs) { phone.handle(request) }?.let { return it } }
 
-        val asked = guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
-        val wish = guarded { pictureWish(asked, showing) }
+        val pictured = guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
+        val wish = guarded { pictureWish(pictured, showing) }
         if (wish != null) {
             // What is said exactly needs no model, so it works even before one is chosen.
             val exact = guarded {
                 when {
-                    wish == Wish.Change -> exactChange(asked, showing.orEmpty())
+                    wish == Wish.Change -> exactChange(pictured, showing.orEmpty())
                     // "Make me a bar chart" means the numbers that were just said.
                     wish == Wish.NewFromChat && hasNumbers(history.lastOrNull()?.reply) -> null
-                    else -> exactPicture(asked) ?: readyPicture(asked)
+                    else -> exactPicture(pictured) ?: readyPicture(pictured)
                 }
             }
-            exact?.let { drawExactly(it, asked, page) }?.let { return it }
+            exact?.let { drawExactly(it, pictured, page) }?.let { return it }
         }
         try {
-            return if (wish == null) keepPromise(id, request, reply(id, request, history, page), history, page) else draw(id, asked, wish, history, showing, page)
+            return if (wish == null) keepPromise(id, request, reply(id, request, history, page), history, page) else draw(id, pictured, wish, history, showing, page)
         } finally {
             // What the owner said is worth learning even when the reply fails.
             memory?.let { store -> background.launch { ignoringFailure { store.learn(request) } } }
