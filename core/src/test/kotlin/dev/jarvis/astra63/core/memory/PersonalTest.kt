@@ -38,6 +38,8 @@ class PersonalTest {
         check("my knee's been bad since the accident so I gave up football", "- My knee has been bad since the accident\n- I gave up football.", "My knee has been bad since the accident", "I gave up football")
         check("me and my brother don’t talk any more", "My brother and I don't talk any more", "My brother and I don't talk any more")
         check("I'm coeliac, so what can I cook?", "I am coeliac", "I am coeliac")
+        check("Honestly I get really nervous before exams", "Honestly I get really nervous before exams", "I get really nervous before exams")
+        check("oh and by the way, my sister's a nurse", "And by the way, my sister is a nurse.", "My sister is a nurse")
         check("I want to become a surgeon", "I want to become a surgeon", "I want to become a surgeon")
     }
 

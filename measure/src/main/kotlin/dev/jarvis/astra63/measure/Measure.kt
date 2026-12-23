@@ -35,9 +35,10 @@ import kotlinx.coroutines.runBlocking
 // The same as the app: see LiteRtBrain.
 private const val CONTEXT_TOKENS = 2_048
 private const val REPLY_TOKENS = 512
+private const val ASIDE_TOKENS = 240
 
 /** One reply of the model, and what it cost. */
-private class Turn(val prompt: Prompt) {
+internal class Turn(val prompt: Prompt) {
     val reply = StringBuilder()
     var pieces = 0
     var tokens = 0
@@ -46,7 +47,7 @@ private class Turn(val prompt: Prompt) {
 }
 
 /** Writes replies the way the app does, on this computer's processor. */
-private class ComputerBrain(private val engine: Engine) : Brain {
+internal class ComputerBrain(private val engine: Engine) : Brain {
     val turns = ArrayList<Turn>()
     override suspend fun awaitReady() = Unit
     override suspend fun prepare(system: String, history: List<Exchange>) = Unit
@@ -57,13 +58,13 @@ private class ComputerBrain(private val engine: Engine) : Brain {
         val config = ConversationConfig(
             systemInstruction = Contents.of(prompt.system),
             initialMessages = prompt.history.flatMap { listOf(Message.user(it.request), Message.model(it.reply)) },
-            samplerConfig = if (prompt.drawing) SamplerConfig(PICTURE_TOP_K, PICTURE_TOP_P, PICTURE_TEMPERATURE) else null,
+            samplerConfig = if (prompt.aside) SamplerConfig(1, 1.0, 0.0) else if (prompt.drawing) SamplerConfig(PICTURE_TOP_K, PICTURE_TOP_P, PICTURE_TEMPERATURE) else null,
             thinkingConfig = ThinkingConfig(enableThinking = false),
         )
         engine.createConversation(config).use { talk ->
             val guard = RepeatGuard()
             val end = PictureEnd()
-            talk.sendMessageStream(prompt.message, maxOutputToken = if (prompt.drawing) PICTURE_TOKENS else REPLY_TOKENS).takeWhile { part ->
+            talk.sendMessageStream(prompt.message, maxOutputToken = if (prompt.aside) ASIDE_TOKENS else if (prompt.drawing) PICTURE_TOKENS else REPLY_TOKENS).takeWhile { part ->
                 turn.pieces++
                 val text = guard.filter(part.toString()).let { if (prompt.drawing) end.filter(it) else it }
                 turn.reply.append(text)
@@ -104,7 +105,7 @@ private class Result(val request: Request, val outcome: Outcome, val turns: List
     }
 }
 
-/** Usage: MODEL_ID held-out|fresh|practice FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES] */
+/** Usage: MODEL_ID held-out|fresh|practice|remember FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES] */
 fun main(args: Array<String>) = runBlocking {
     val (id, set, models, results) = args
     val most = (args.getOrNull(4)?.toLong() ?: 100) * 60_000_000_000
@@ -124,6 +125,13 @@ fun main(args: Array<String>) = runBlocking {
         engine.initialize()
         println("Loaded after ${seconds()} s")
         val brain = ComputerBrain(engine)
+        if (set == "remember") {
+            val summary = remembering(brain, model.name)
+            File(out, "$id-$set-summary.md").writeText(summary)
+            log.close()
+            println(summary)
+            return@runBlocking
+        }
         val limits = Limits(firstWordMs = 600_000, betweenWordsMs = 120_000, replyMs = 1_200_000)
         Assistant(brain, today = { "Tuesday 22 December 2026" }, limits = limits).use { assistant ->
             for (request in requests) {

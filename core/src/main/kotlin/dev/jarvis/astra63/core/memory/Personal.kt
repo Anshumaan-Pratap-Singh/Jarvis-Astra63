@@ -18,19 +18,22 @@ class Personal(private val brain: Brain, private val memory: LongTermMemory) {
     /** Returns what is newly remembered, as Jarvis would say it to the owner. Cancel it as soon as the owner wants something. */
     suspend fun notice(said: String): List<String> {
         if (!mayBePersonal(said)) return emptyList()
-        val answer = StringBuilder()
-        withTimeout(TIME_MS) {
-            brain.awaitReady()
-            // A model that rambles is stopped, because nobody sees that it is still writing.
-            brain.reply(Prompt(0, SYSTEM, examples, said.trim(), aside = true)).takeWhile { answer.count { it == '\n' } <= MOST_FACTS && answer.length < MOST_FACTS * MOST_LETTERS }.collect(answer::append)
-        }
-        return memory.keep(personalFacts(answer.toString(), said)).map(::toldToOwner)
+        return memory.keep(brain.personalThingsIn(said)).map(::toldToOwner)
     }
+}
 
-    private companion object {
-        /** Without a graphics chip, reading alone can take a minute. */
-        const val TIME_MS = 240_000L
+/** Without a graphics chip, reading alone can take a minute. */
+private const val TIME_MS = 240_000L
+
+/** What the model finds worth remembering in what the owner [said], in the owner's own words. */
+suspend fun Brain.personalThingsIn(said: String): List<String> {
+    val answer = StringBuilder()
+    withTimeout(TIME_MS) {
+        awaitReady()
+        // A model that rambles is stopped, because nobody sees that it is still writing.
+        reply(Prompt(0, SYSTEM, examples, said.trim(), aside = true)).takeWhile { answer.count { it == '\n' } <= MOST_FACTS && answer.length < MOST_FACTS * MOST_LETTERS }.collect(answer::append)
     }
+    return personalFacts(answer.toString(), said)
 }
 
 private const val SYSTEM = "You pick out what a private assistant should remember about its owner. Read what the owner said. " +
@@ -88,7 +91,8 @@ internal fun personalFacts(answer: String, said: String): List<String> {
     // Half a sentence can carry the "not" or the "if" of the other half.
     val parts = sentences.findAll(text).flatMap { it.value.split(breaks) }.map { it.trim() }.filter { it.isNotEmpty() }.toList()
     return answer.lines().mapNotNull { line ->
-        val fact = evenCase(tidy(line.replace(bullet, ""))).trim(' ', '"', '“', '”', '.')
+        // A model that copies the whole sentence also copies its "Honestly".
+        val fact = evenCase(fillers.replace(tidy(line.replace(bullet, "")).trim(' ', '"', '“', '”', '.'), "")).replaceFirstChar { it.uppercase() }
         val words = terms(spelledOut(fact))
         if (!mine.containsMatchIn(fact) || noted.containsMatchIn(fact) || fact.length > MOST_LETTERS || fact.endsWith("?") || holdsSecret(fact) || passing.containsMatchIn(fact)) return@mapNotNull null
         if (words.isEmpty() || !heard.containsAll(words)) return@mapNotNull null
