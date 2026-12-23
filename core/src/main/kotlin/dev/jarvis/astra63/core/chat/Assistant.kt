@@ -11,6 +11,17 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.Voice
+import dev.jarvis.astra63.core.images.DECENT
+import dev.jarvis.astra63.core.images.ImageWish
+import dev.jarvis.astra63.core.images.Painter
+import dev.jarvis.astra63.core.images.WHAT_TO_SHOW
+import dev.jarvis.astra63.core.images.asHimself
+import dev.jarvis.astra63.core.images.changePrompt
+import dev.jarvis.astra63.core.images.describedIn
+import dev.jarvis.astra63.core.images.imageWish
+import dev.jarvis.astra63.core.images.indecent
+import dev.jarvis.astra63.core.images.ofTheOwner
+import dev.jarvis.astra63.core.images.topicPrompt
 import dev.jarvis.astra63.core.knowledge.asReference
 import dev.jarvis.astra63.core.language.Language
 import dev.jarvis.astra63.core.language.Translator
@@ -50,6 +61,10 @@ import dev.jarvis.astra63.core.visual.forPicture
 import dev.jarvis.astra63.core.visual.hasNumbers
 import dev.jarvis.astra63.core.visual.likenessAskedFor
 import dev.jarvis.astra63.core.visual.needsFacts
+import dev.jarvis.astra63.core.visual.paintedFrom
+import dev.jarvis.astra63.core.visual.painting
+import dev.jarvis.astra63.core.visual.paintingIn
+import dev.jarvis.astra63.core.visual.paintingName
 import dev.jarvis.astra63.core.visual.pictureOf
 import dev.jarvis.astra63.core.visual.picturePrompt
 import dev.jarvis.astra63.core.visual.pictureReader
@@ -57,12 +72,14 @@ import dev.jarvis.astra63.core.visual.pictureWish
 import dev.jarvis.astra63.core.visual.promisedPicture
 import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.core.visual.readyPicture
+import dev.jarvis.astra63.core.visual.seedOf
 import dev.jarvis.astra63.core.visual.settled
 import dev.jarvis.astra63.core.visual.shapeAskedFor
 import dev.jarvis.astra63.core.visual.thingAskedFor
 import dev.jarvis.astra63.core.visual.wantsFlat
 import java.util.concurrent.TimeoutException
 import java.time.ZonedDateTime
+import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -96,6 +113,8 @@ data class Limits(
     val replyMs: Long = 300_000,
     val slowMs: Long = 2_000,
     val searchShownMs: Long = 400,
+    /** For making an image, which takes a phone much longer than words. The owner can stop it. */
+    val paintMs: Long = 900_000,
     val speechGraceMs: Long = 20_000,
     val speechPerCharacterMs: Long = 150,
 )
@@ -162,6 +181,7 @@ class Assistant(
     private val notes: Notes? = null,
     private val sayings: Sayings? = null,
     private val looks: Looks? = null,
+    private val painter: Painter? = null,
     private val today: () -> String,
     /** What Jarvis calls himself now. */
     private val name: () -> String = { "Jarvis" },
@@ -383,6 +403,8 @@ class Assistant(
 
         guarded { Debate.askedFor(request, history.lastOrNull()?.reply) }?.let { return debate(id, it, page, foreign) }
 
+        painter?.let { able -> guarded { imageWish(request, showing, history.lastOrNull()?.reply) }?.let { wish -> paint(id, request, wish, able, history.lastOrNull(), showing, page)?.let { return it } } }
+
         val thing = guarded { thingAskedFor(request) }
         guarded { formed(thing ?: return@guarded null, near = false) }?.let { return become(it, page) }
         if (page.being != null && guarded { asksHimBack(request) || asksBack(request) } == true) {
@@ -432,12 +454,14 @@ class Assistant(
         val shape = guarded { shapeAskedFor(request) }
         val pictured = shape ?: guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
         val paper = guarded { (attached as? Attached.Paper)?.partsFor(request)?.takeIf { it.isNotEmpty() }?.let { Extract(attached, it) } }
-        val wish = if (attached is Attached.Photo) null else if (shape != null) Wish.New else guarded { pictureWish(pictured, showing) }
+        // Lines can't change an image, so what sounds like a change to one is a wish for a picture of its own.
+        val drawing = showing.takeIf { paintingIn(it) == null }
+        val wish = if (attached is Attached.Photo) null else if (shape != null) Wish.New else guarded { pictureWish(pictured, drawing) }
         if (wish != null) {
             // What is said exactly needs no model, so it works even before one is chosen.
             val exact = guarded {
                 when {
-                    wish == Wish.Change -> exactChange(pictured, showing.orEmpty())
+                    wish == Wish.Change -> exactChange(pictured, drawing.orEmpty())
                     // "Make me a bar chart" means the numbers that were just said.
                     wish == Wish.NewFromChat && hasNumbers(history.lastOrNull()?.reply) -> null
                     else -> exactPicture(pictured) ?: readyPicture(pictured)
@@ -451,7 +475,7 @@ class Assistant(
             return when {
                 attached is Attached.Photo -> look(id, request, chat, attached, page, foreign)
                 thing != null && shape != null && !wantsFlat(shape) && shape.endsWith(" in 3D") -> imagine(id, shape, thing, page)
-                wish != null -> draw(id, pictured, wish, history, showing, paper, page, foreign)
+                wish != null -> draw(id, pictured, wish, history, drawing, paper, page, foreign)
                 paper != null -> read(id, request, chat, paper, page, foreign)
                 foreign != null -> reply(id, request, chat, page, foreign)
                 else -> keepPromise(id, request, reply(id, request, history, page), history, page)
@@ -625,6 +649,44 @@ class Assistant(
         if (page.being != null) page.form(null)
         page.show(answer)
         return Outcome.Succeeded(answer)
+    }
+
+    // ---- Images ----
+
+    /** Makes the image that [wish] is about. Null when it can't be made here, and a drawing made of lines will do. */
+    private suspend fun paint(id: Long, request: String, wish: ImageWish, painter: Painter, last: Exchange?, showing: String?, page: Page): Outcome? {
+        fun say(answer: String): Outcome {
+            page.show(answer)
+            return Outcome.Answered(page.text)
+        }
+        painter.unable()?.let { why -> return if (wish is ImageWish.New && !wish.sure || guarded { pictureWish(request) } != null) null else say(why) }
+        val before = paintedFrom(showing)
+        val seed = seedOf(paintingIn(showing)).takeIf { wish is ImageWish.Change } ?: Random.nextLong(1, Long.MAX_VALUE)
+        if (wish is ImageWish.New && wish.of.isEmpty()) return say(WHAT_TO_SHOW)
+        if (indecent(request)) return say(DECENT)
+        if (page.being != null) page.form(null)
+        page.show("Give me a moment to paint that.")
+        val description = when (wish) {
+            is ImageWish.New -> asHimself(wish.of, name())
+            ImageWish.Again -> before.orEmpty()
+            is ImageWish.Change -> inOneLine(changePrompt(id, before.orEmpty(), wish.words)) ?: "$before, ${wish.words}"
+            is ImageWish.FromChat -> last?.let { inOneLine(topicPrompt(id, wish.words, it)) } ?: return say(" $WHAT_TO_SHOW")
+        }
+        if (indecent(description)) return say(" $DECENT")
+        if (ofTheOwner(description)) return say(" But I don’t know what you look like, so it would be somebody else. Describe who you want to see, and I’ll paint that.")
+        val name = paintingName(seed)
+        val picture = painting(name, description)
+        within(limits.paintMs) { painter.paint(name, description, seed) { readPicture(picture)?.let(page.draw) } }
+        page.show(" Here it is.")
+        return Outcome.Answered(page.text, picture = picture)
+    }
+
+    /** What the language model answers to [prompt], or null when it can't. */
+    private suspend fun inOneLine(prompt: Prompt): String? = ignoringFailure {
+        within(limits.loadMs) { brain.awaitReady() }
+        val line = StringBuilder()
+        write(prompt, { describedIn(line.toString().substringBeforeLast('\n', "")) != null }) { line.append(it) }
+        describedIn(line.toString())
     }
 
     // ---- What the owner attached ----

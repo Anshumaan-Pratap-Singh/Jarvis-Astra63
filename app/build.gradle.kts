@@ -92,6 +92,8 @@ dependencies {
     implementation("com.github.luben:zstd-jni:1.5.7-8@aar")
     implementation("com.k2fsa.sherpa.onnx:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
     implementation("com.google.ai.edge.litertlm:litertlm-android:$liteRtLmVersion")
+    // Runs the image model. LiteRT-LM brings the same version along, and only its classes have to be named here.
+    implementation("com.google.ai.edge.litert:litert-api:2.5.0")
     implementation("com.google.android.gms:play-services-auth:22.0.0")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")

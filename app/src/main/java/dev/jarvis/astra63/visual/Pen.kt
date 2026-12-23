@@ -327,8 +327,10 @@ internal class Pen(
             imageShader = BitmapShader(made, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { if (Build.VERSION.SDK_INT >= 33) it.filterMode = BitmapShader.FILTER_MODE_LINEAR }
             imageOf = mark.colours
         }
-        onto.setScale(mark.width * dp / mark.columns, mark.height * dp / mark.rows)
-        onto.postTranslate(mark.left * dp, mark.top * dp)
+        val across = mark.width * dp / (mark.columns * mark.share)
+        val down = mark.height * dp / (mark.rows * mark.share)
+        onto.setScale(across, down)
+        onto.postTranslate(mark.left * dp - mark.fromX * across, mark.top * dp - mark.fromY * down)
         paint.color = -0x1000000
         paint.alpha = (255 * drawn).toInt()
         paint.style = Paint.Style.FILL
@@ -385,8 +387,13 @@ internal class Pen(
                 val cells = 24
                 val area = mark.width * mark.height / (cells * cells)
                 if (area > 0 && area.isFinite()) for (row in 0 until cells) for (column in 0 until cells) {
-                    val colour = mark.colours[(row * 2 + 1) * mark.rows / (2 * cells) * mark.columns + (column * 2 + 1) * mark.columns / (2 * cells)]
-                    if (colour ushr 24 > 60) bits += Bit(area) { u, v -> Triple(mark.left + (column + u) * mark.width / cells, mark.top + (row + v) * mark.height / cells, colour) }
+                    fun colour(across: Float, down: Float) = mark.colours[
+                        (mark.fromY + down / cells * mark.rows * mark.share).toInt().coerceIn(0, mark.rows - 1) * mark.columns +
+                            (mark.fromX + across / cells * mark.columns * mark.share).toInt().coerceIn(0, mark.columns - 1),
+                    ]
+                    if (colour(column + 0.5f, row + 0.5f) ushr 24 > 60) bits += Bit(area) { u, v ->
+                        Triple(mark.left + (column + u) * mark.width / cells, mark.top + (row + v) * mark.height / cells, colour(column + u, row + v))
+                    }
                 }
             }
             is Words -> {}

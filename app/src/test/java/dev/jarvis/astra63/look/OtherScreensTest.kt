@@ -122,6 +122,8 @@ class OtherScreensTest : LookTest() {
     @Test fun ears() = topic(Topic.Ears, fresh, dark = true)
     @Test fun silence() = topic(Topic.Wait, quiet, dark = true)
     @Test fun twice() = topic(Topic.Twice, settled.copy(sharpBytes = 139_000_000, meaningBytes = null, message = "Downloading sharper hearing…"))
+    @Test fun imagesBefore() = topic(Topic.Images, quiet, name = "images-before", dark = true)
+    @Test fun images() = topic(Topic.Images, quiet.copy(images = true))
     @Test fun callsBefore() = topic(Topic.Calls, quiet, name = "calls-before", dark = true)
     @Test @Config(qualifiers = TALL) fun calls() = topic(
         Topic.Calls, quiet.copy(callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Brahma to listOf("▁HE Y ▁BRO M ▁HA"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000),

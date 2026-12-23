@@ -1,5 +1,7 @@
 package dev.jarvis.astra63.look
 
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import dev.jarvis.astra63.chat.BrainState
 import dev.jarvis.astra63.chat.ChatEntry
 import dev.jarvis.astra63.chat.ChatState
@@ -12,6 +14,13 @@ import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.chat.Progress
+import dev.jarvis.astra63.core.visual.Paintings
+import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.core.visual.Pixels
+import dev.jarvis.astra63.core.visual.painting
+import dev.jarvis.astra63.core.visual.readPicture
+import dev.jarvis.astra63.visual.Keeping
+import kotlin.math.hypot
 
 /** Made-up moments for the screenshots. None of this is anybody's real chat. */
 internal object Examples {
@@ -87,4 +96,23 @@ internal object Examples {
         Source("Moon", "Wikipedia, December 2026"),
         Source("How far away is the Moon?", "nasa.gov", "https://spaceplace.nasa.gov/moon-distance/"),
     )
+
+    val keeping = object : Keeping {
+        override suspend fun save(name: String) = true
+        override fun share(name: String) = Unit
+    }
+
+    /** A made-up image: a light over the sea. IMAGE can name a real one, to see how that looks. */
+    fun image(): Picture {
+        val side = 128
+        val real = System.getenv("IMAGE")?.let { BitmapFactory.decodeFile(it) }
+        val pixels = if (real != null) Pixels(real.width, real.height, IntArray(real.width * real.height).also { real.getPixels(it, 0, real.width, 0, 0, real.width, real.height) })
+        else Pixels(side, side, IntArray(side * side) { i ->
+            val far = hypot(i % side - 80f, i / side - 40f)
+            val light = (255 - far * 3).toInt().coerceIn(0, 255)
+            if (i / side > 88) Color.rgb(light / 4, 40 + light / 4, 90 + light / 3) else Color.rgb(20 + light * 9 / 10, 24 + light * 7 / 10, 60 + light / 3)
+        })
+        Paintings.find = { pixels }
+        return checkNotNull(readPicture(painting("1-1", "a lighthouse in a storm")))
+    }
 }

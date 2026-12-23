@@ -25,9 +25,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,12 +54,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.core.visual.paintingIn
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Plate
 import dev.jarvis.astra63.look.Plates
 import dev.jarvis.astra63.look.Stuff
 import dev.jarvis.astra63.look.rememberGlass
 import dev.jarvis.astra63.settings.describe
+import kotlinx.coroutines.launch
 
 /** How far a drawing keeps from the edges of its glass. */
 private val INSET = 10.dp
@@ -108,9 +112,9 @@ internal fun PictureView(
                 val sides = Modifier.padding(horizontal = Look.inset)
                 if (readout == null) ReadoutText(says, sides.padding(bottom = 16.dp))
                 Drawing(scene, scene.height.dp, Modifier.padding(horizontal = INSET).then(drawing))
-                if (answers.needHint && !writing) Hint(scene, sides)
+                if (answers.needHint && !writing) Hint(scene, paintingIn(picture.source) != null, sides)
             }
-            Controls(scene, picture, wide, close)
+            Controls(scene, picture, wide, close, writing)
         }
         Motion(scene, picture, writing)
     }
@@ -174,7 +178,7 @@ private fun Drawing(scene: Scene, height: Dp, modifier: Modifier) {
 
 /** Tells the owner that a picture answers a finger, but only the first few times, and never once they know. */
 @Composable
-private fun Hint(scene: Scene, modifier: Modifier) {
+private fun Hint(scene: Scene, image: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val notes = remember(context) { context.getSharedPreferences("pictures", Context.MODE_PRIVATE) }
     val wanted = rememberSaveable { notes.getInt("hints", 3) > 0 }
@@ -183,7 +187,7 @@ private fun Hint(scene: Scene, modifier: Modifier) {
     LaunchedEffect(knows) { notes.edit().putInt("hints", if (knows) 0 else notes.getInt("hints", 3) - 1).apply() }
     AnimatedVisibility(!knows, exit = fadeOut(tween(120)) + shrinkVertically(tween(220, easing = EaseOut))) {
         Text(
-            if (scene.turns) "Drag the picture to turn it. Spread two fingers to come closer." else "Touch the picture to explore it.", modifier.padding(top = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant,
+            if (image) "Spread two fingers to come closer." else if (scene.turns) "Drag the picture to turn it. Spread two fingers to come closer." else "Touch the picture to explore it.", modifier.padding(top = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
         )
     }
@@ -191,15 +195,23 @@ private fun Hint(scene: Scene, modifier: Modifier) {
 
 /** The sliders, and below them play or pause and the way out. Everything is as low and as wide as it can be, for one thumb. */
 @Composable
-private fun Controls(scene: Scene, picture: Picture, width: Dp, close: (() -> Unit)?) {
+private fun Controls(scene: Scene, picture: Picture, width: Dp, close: (() -> Unit)?, writing: Boolean) {
     val sliders = picture.sliders
     val columns = if (sliders.size > 1 && width / LocalDensity.current.fontScale >= 520.dp) 2 else 1
     for (row in sliders.chunked(columns)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Look.gap)) {
         for (slider in row) LineSlider(slider, { scene.value(slider) }, { scene.set(slider, it) }, Modifier.weight(1f))
         if (row.size < columns) Spacer(Modifier.weight(1f))
     }
-    if (picture.moves || close != null) Plates {
+    val image = remember(picture) { paintingIn(picture.source) }.takeIf { !writing }
+    val keeping = LocalKeeping.current.takeIf { image != null }
+    if (picture.moves || close != null || keeping != null) Plates {
         if (picture.moves) Plate(if (scene.playing) "Pause" else "Play", scene::togglePlaying, stuff = if (scene.playing) Stuff.Soft else Stuff.Solid)
+        if (image != null && keeping != null) {
+            val scope = rememberCoroutineScope()
+            var kept by remember(image) { mutableStateOf<Boolean?>(null) }
+            Plate(when (kept) { null -> "Save"; true -> "Saved"; false -> "No room" }, { scope.launch { kept = keeping.save(image) } }, enabled = kept != true, says = if (kept == null) "Save to photos" else null)
+            Plate("Share", { keeping.share(image) }, says = "Share the image")
+        }
         if (close != null) Plate("Close", close, says = "Close the picture")
     }
 }

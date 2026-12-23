@@ -164,6 +164,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
                 is PlotItem -> { things += thing(line.part, item, line.items.indexOf(item)); if (planeAt < 0) planeAt = at }
                 is ChartItem -> if (item.chart == Chart.Points) { things += points(line.part, item); if (planeAt < 0) planeAt = at } else chart(line.part, item).let { block -> order += at to { block } }
                 is FractalItem -> Fractal(line.part, item.kind).let { block -> order += at to { block } }
+                is PaintingItem -> Painting(line.part, item.pixels, item.shows).let { block -> order += at to { block } }
                 is StepsItem -> steps(line.part, item).let { block -> order += at to { block } }
                 is LinkItem -> { bind(item.label); bind(item.from.text); bind(item.to.text); links += line to item }
                 is TimelineItem -> Timeline(line.part, item.events, item.events.map { bind(it.text)!! }, ::start).let { block -> order += at to { block } }
@@ -385,8 +386,8 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
         return Math.ceil(wanted(full - 2 * edge(full), type).toDouble()).toFloat()
     }
 
-    /** Words keep this far from the sides of the screen, like the rest of the page. Only lines may go further. */
-    private fun edge(width: Float) = if (width < 340) 16f else 24f
+    /** Words keep this far from the sides of the screen, like the rest of the page. Only lines may go further, and an image. */
+    private fun edge(width: Float) = if (blocks.singleOrNull() is Painting) 4f else if (width < 340) 16f else 24f
 
     private fun wanted(width: Float, type: Lettering) = blocks.sumOf { it.height(width, type).toDouble() }.toFloat() + SPACE * maxOf(0, blocks.size - 1)
 
@@ -437,7 +438,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
             is Fill -> Fill(mark.part, mark.ink, points(mark.points), mark.round * shrink, mark.alpha, mark.light)
             is Disc -> Disc(mark.part, mark.ink, mark.x * shrink + left, mark.y * shrink, mark.radius * shrink, mark.ring * shrink, mark.handle, mark.alpha, mark.ball)
             is Mesh -> mark.moved(points(mark.points))
-            is Raster -> Raster(mark.part, mark.left * shrink + left, mark.top * shrink, mark.width * shrink, mark.height * shrink, mark.columns, mark.rows, mark.colours)
+            is Raster -> Raster(mark.part, mark.left * shrink + left, mark.top * shrink, mark.width * shrink, mark.height * shrink, mark.columns, mark.rows, mark.colours, mark.fromX, mark.fromY, mark.share)
             is Words -> Words(mark.part, mark.ink, mark.x * shrink + left, mark.y * shrink, mark.text, mark.size * shrink, mark.align, mark.bold, mark.alpha)
         }
     }

@@ -173,6 +173,9 @@ jobs:
       # Each step says something of its own, so one that fails doesn't hide the others.
       - name: Ask questions and draw pictures
         run: .github/scripts/emulator-ask.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
+      - name: Make images with the real model
+        if: ${{ !cancelled() }}
+        run: .github/scripts/emulator-images.sh dev.jarvis.astra63.compare screenshots
       - name: Launch the app and use the picker
         if: ${{ !cancelled() }}
         run: .github/scripts/emulator-smoke.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots

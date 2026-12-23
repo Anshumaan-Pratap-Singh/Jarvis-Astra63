@@ -25,6 +25,7 @@ import dev.jarvis.astra63.core.hearing.CallModels
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
+import dev.jarvis.astra63.core.images.ImageModels
 import dev.jarvis.astra63.core.looks.Looks
 import dev.jarvis.astra63.core.mail.Gmail
 import dev.jarvis.astra63.core.mail.MailAnswers
@@ -39,9 +40,13 @@ import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Sayings
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
+import dev.jarvis.astra63.core.visual.Paintings
+import dev.jarvis.astra63.core.visual.paintingIn
 import dev.jarvis.astra63.diary.PhoneDiary
 import dev.jarvis.astra63.hearing.CallSettings
 import dev.jarvis.astra63.hearing.SherpaEars
+import dev.jarvis.astra63.images.ImageStore
+import dev.jarvis.astra63.images.PhonePainter
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.Persona
@@ -130,7 +135,8 @@ class JarvisApp : Application(), ViewModelStoreOwner {
 
 internal class Parts(private val app: Application) {
     val downloads = JarvisModels.associate { it.id to ModelDownload(File(app.noBackupFilesDir, "models"), it.file) }
-    val history = HistoryFile(File(app.noBackupFilesDir, "chat/history.json"))
+    val images = ImageStore(File(app.noBackupFilesDir, "images"))
+    val history = HistoryFile(File(app.noBackupFilesDir, "chat/history.json")) { left -> images.keepOnly(left.mapNotNullTo(HashSet()) { paintingIn(it.picture) }) }
     val brain = LiteRtBrain(app.cacheDir)
 
     /** The owner's PC, if there is one. */
@@ -181,6 +187,8 @@ internal class Parts(private val app: Application) {
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))
     val secondHearing = SecondHearingModels(File(app.noBackupFilesDir, "hearing"))
     val worldHearing = WorldHearingModels(File(app.noBackupFilesDir, "hearing"))
+    val imageModels = ImageModels(File(app.noBackupFilesDir, "images-model"))
+    val painter = PhonePainter(app, imageModels, images)
     val callModels = CallModels(File(app.noBackupFilesDir, "hearing"))
     val calls = CallSettings(settings)
     private var ears: SherpaEars? = null
@@ -265,6 +273,7 @@ internal class Parts(private val app: Application) {
         today = ::today,
         name = { Persona.saved(settings).name },
         looks = looks,
+        painter = painter,
     )
 
     /** Answers whoever calls while the phone is locked. He knows nothing about the owner, so he can't give anything away. */
@@ -277,6 +286,10 @@ internal class Parts(private val app: Application) {
         name = { Persona.saved(settings).name },
         looks = looks,
     )
+
+    init {
+        Paintings.find = images::find
+    }
 
     private fun today() = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK))
 

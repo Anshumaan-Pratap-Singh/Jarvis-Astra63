@@ -74,8 +74,13 @@ class Mesh internal constructor(
 /**
  * A small image, worked out point by point, that fills a place. [colours] has its rows from the top, as 0xAARRGGBB, and
  * is the same array as long as nothing in it changes.
+ *
+ * @property fromX The point of it that lies in the upper left corner of the place, with [fromY], when only a [share] of it is seen.
  */
-class Raster(override val part: Int, val left: Float, val top: Float, val width: Float, val height: Float, val columns: Int, val rows: Int, val colours: IntArray) : Mark {
+class Raster(
+    override val part: Int, val left: Float, val top: Float, val width: Float, val height: Float, val columns: Int, val rows: Int, val colours: IntArray,
+    val fromX: Float = 0f, val fromY: Float = 0f, val share: Float = 1f,
+) : Mark {
     override val ink get() = Ink.Blue
 }
 

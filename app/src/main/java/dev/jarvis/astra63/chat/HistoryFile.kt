@@ -34,8 +34,10 @@ internal data class ChatEntry(
 /**
  * The shared conversation, kept only in the app's private storage.
  * The oldest entries are dropped once there are more than [limit].
+ *
+ * @param saved Gets all that is left each time it was saved or cleared, so that what belongs to the rest can go as well.
  */
-internal class HistoryFile(private val file: File, private val limit: Int = 500) {
+internal class HistoryFile(private val file: File, private val limit: Int = 500, private val saved: (List<ChatEntry>) -> Unit = {}) {
     private val current = MutableStateFlow<List<ChatEntry>>(emptyList())
     val entries = current.asStateFlow()
     private var loaded = false
@@ -48,8 +50,8 @@ internal class HistoryFile(private val file: File, private val limit: Int = 500)
         if (loaded) return
         try {
             if (file.isFile) {
-                val saved: List<ChatEntry>? = Gson().fromJson(file.readText(), object : TypeToken<List<ChatEntry>>() {}.type)
-                current.update { saved.orEmpty() + it }
+                val before: List<ChatEntry>? = Gson().fromJson(file.readText(), object : TypeToken<List<ChatEntry>>() {}.type)
+                current.update { before.orEmpty() + it }
             }
         } catch (_: JsonParseException) {
             // Keep the damaged file for recovery and start again.
@@ -71,6 +73,7 @@ internal class HistoryFile(private val file: File, private val limit: Int = 500)
             output.fd.sync()
         }
         Files.move(next.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        saved(current.value)
     }
 
     /**
@@ -114,6 +117,7 @@ internal class HistoryFile(private val file: File, private val limit: Int = 500)
         loaded = true
         current.value = emptyList()
         for (path in listOf(file, next, damaged)) path.delete()
+        saved(emptyList())
     }
 
     private val next get() = File("${file.path}.new")

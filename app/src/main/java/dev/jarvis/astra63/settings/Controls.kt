@@ -35,11 +35,13 @@ import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WhenLocked
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
+import dev.jarvis.astra63.core.images.ImageModels
 import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.knowledge.Learning
+import dev.jarvis.astra63.images.PhonePainter
 import dev.jarvis.astra63.look.Choice
 import dev.jarvis.astra63.look.ChoicePlate
 import dev.jarvis.astra63.look.FillSlider
@@ -102,6 +104,13 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
     Topic.Learning -> LearningByMyself(state, calls, remove)
     Topic.Email -> Email(state.mail, state.busy, calls.mail)
     Topic.Sharing -> Sharing(state.sharing, state.busy, calls.sharing) { remove(Removal.Sharing) }
+    Topic.Images -> {
+        Extra(
+            if (state.images) "Say “Make me an image of a lighthouse in a storm”, then “make it night” or “another one”. It happens on this phone, and nobody else sees it." else "Ask for an image of anything and I’ll paint it, on this phone and without a connection. While I use it, it takes another ${bytesName(PhonePainter.PACKED_BYTES)} of storage.",
+            state.images, state.imageBytes, ImageModels.totalBytes, "Download image making", "Remove image making", state, calls.installImages, calls.cancel,
+        ) { remove(Removal.Images) }
+        Why("Powered by Stability AI", below = true)
+    }
     Topic.Detail -> FillSlider(
         "Detail", if (state.detail == 100) "Every dot" else "${state.detail}%", state.detail.toFloat(), LEAST_DETAIL..100f, 5f, says = "Detail of the faces",
     ) { calls.setDetail(it.roundToInt()) }.also { Why("With fewer dots each one is a little larger, and I’m lighter to draw. I’m up there, so you can see what it does.", below = true) }
@@ -136,6 +145,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
     Topic.Licences -> {
         Why("Plato is based on “Plato” by the Fitzwilliam Museum (sketchfab.com/fitzwilliammuseum), under CC BY 4.0. He was refitted, turned into dots and made to move.")
         Why("The famous faces come from scans of statues, turned into dots and made to move. Under CC BY 4.0, from sketchfab.com: Abraham Lincoln by Brad Short, Albert Einstein by ewa_podermanska, Charles Darwin by Manun, Benjamin Franklin by Wes Bedrosian, Leonardo da Vinci by Mario Stocco, Shakespeare by Huuxloc, Mozart by pixelsound, Beethoven by Moshe Caine, Napoleon by the Virtual Museums of Małopolska, Socrates by nikolettarok, and Marcus Aurelius and Augustus by Geoffrey Marchal. George Washington is by the Smithsonian Institution (CC0).")
+        Why("Powered by Stability AI. This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved. It is SD-Turbo, made ready for phones by frankdu, with TAESD by Ollin Boer Bohan (MIT) for the last step.")
         Why("Brahma’s face starts from the MakeHuman model (CC0). The memories are drawn with three.js (MIT).")
         Why("The letters are cut from Mona Sans by GitHub, under the SIL Open Font License 1.1.")
     }

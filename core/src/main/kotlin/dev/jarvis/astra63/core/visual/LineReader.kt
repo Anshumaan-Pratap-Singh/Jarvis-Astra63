@@ -12,7 +12,7 @@ internal enum class Command(names: String) {
     Steps("steps process flow sequence flowchart stages"), Cycle("cycle lifecycle"), Link("link links connect edge"),
     Timeline("timeline history events"), Compare("compare comparison table versus vs"), Row("row rows"),
     Readout("readout show value display measure readouts"),
-    Space("space 3d camera"), Flat("flat 2d"), Solid("cube"), Surface("surface"), Sculpture("sculpture"), Fractal("fractal");
+    Space("space 3d camera"), Flat("flat 2d"), Solid("cube"), Surface("surface"), Sculpture("sculpture"), Fractal("fractal"), Painting("painting");
 
     val names = names.split(' ')
 }
@@ -193,6 +193,10 @@ internal class LineReader(private val line: String, private val known: Set<Strin
             Command.Curve -> listOf(curve(loops))
             Command.Sculpture -> listOf(sculpture())
             Command.Fractal -> listOf(FractalItem(FractalKind.of(text) ?: throw Puzzled("fractal needs a name such as mandelbrot, julia or koch snowflake")))
+            Command.Painting -> {
+                val told = tokens.filter { it.kind == Kind.Quote }
+                listOf(PaintingItem(told.firstOrNull()?.let { Paintings.find(it.text) } ?: throw Puzzled("there is no image of that name"), told.getOrNull(1)?.text.orEmpty()))
+            }
             Command.Repeat -> repeated(found.rest, loops)
             Command.Plot, Command.Shade -> if (tokens.firstOrNull()?.word("z") == true && tokens.getOrNull(1)?.sign("=") == true) listOf(surface(loops)) else plots(found.command == Command.Shade, loops)
             Command.Bars -> listOf(chart(Chart.Bars))

@@ -39,9 +39,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.core.speaking.isHymn
+import dev.jarvis.astra63.core.images.isAbout
 import dev.jarvis.astra63.core.visual.Picture
-import dev.jarvis.astra63.core.visual.Wish
-import dev.jarvis.astra63.core.visual.pictureWish
 import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.look.HisPart
 import dev.jarvis.astra63.look.HisPlace
@@ -154,7 +153,7 @@ internal fun ChatRoute(
     val pictureOf: (ChatEntry) -> Picture? = { entry -> entry.picture?.let { pictures.getOrPut(it) { Drawn.of(it) ?: readPicture(it) } } }
     val last = state.entries.lastOrNull()
     // While Jarvis works on a change, the picture to change stays in view.
-    val changing = remember(state.request, last?.picture) { state.request?.let { pictureWish(it, last?.picture) } == Wish.Change }
+    val changing = remember(state.request, last?.picture) { state.request?.let { isAbout(it, last?.picture) } == true }
     val newest = when {
         state.request != null -> state.picture ?: last?.takeIf { changing }?.let(pictureOf)
         // The app opens on a greeting, with everything earlier above it.

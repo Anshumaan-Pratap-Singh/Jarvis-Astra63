@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,6 +37,7 @@ import dev.jarvis.astra63.chat.PicturesScreen
 import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.hearing.CallService
+import dev.jarvis.astra63.images.PhoneKeeping
 import dev.jarvis.astra63.look.CharacterCalls
 import dev.jarvis.astra63.look.CharactersScreen
 import dev.jarvis.astra63.look.FaceStage
@@ -58,6 +60,7 @@ import dev.jarvis.astra63.settings.MemoryViewModel
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.SettingsRoute
+import dev.jarvis.astra63.visual.LocalKeeping
 import dev.jarvis.astra63.visual.share
 import dev.jarvis.astra63.visual.watch
 import kotlinx.coroutines.flow.collect
@@ -169,54 +172,57 @@ class MainActivity : ComponentActivity() {
 
             val become = (application as JarvisApp)::become
 
+            val keeping = remember { PhoneKeeping(this, parts.images, lifecycleScope) }
             JarvisTheme(who, his = his) {
-                World(stage, here, watches = screen != Screen.Chat) {
-                    Journey(path, canLeave = state.operation == null, back) { shown ->
-                        when (shown) {
-                            Screen.Chat -> ChatRoute(talk, chat, become, { open(Screen.Models) }, { open(Screen.Menu) }, { open(Screen.Settings) }, earlier, wanted) { wanted = null }
-                            Screen.Menu -> {
-                                LaunchedEffect(Unit) { memories.open() }
-                                val kept by memories.state.collectAsState()
-                                val stands = buildMap {
-                                    if (kept.map != null) put(Living.Memories, kept.notes.size.toString())
-                                    if (talk.entries.isNotEmpty()) put(Living.Earlier, talk.entries.size.toString())
-                                    put(Living.Models, talk.chosen?.name ?: "none yet")
+                CompositionLocalProvider(LocalKeeping provides keeping) {
+                    World(stage, here, watches = screen != Screen.Chat) {
+                        Journey(path, canLeave = state.operation == null, back) { shown ->
+                            when (shown) {
+                                Screen.Chat -> ChatRoute(talk, chat, become, { open(Screen.Models) }, { open(Screen.Menu) }, { open(Screen.Settings) }, earlier, wanted) { wanted = null }
+                                Screen.Menu -> {
+                                    LaunchedEffect(Unit) { memories.open() }
+                                    val kept by memories.state.collectAsState()
+                                    val stands = buildMap {
+                                        if (kept.map != null) put(Living.Memories, kept.notes.size.toString())
+                                        if (talk.entries.isNotEmpty()) put(Living.Earlier, talk.entries.size.toString())
+                                        put(Living.Models, talk.chosen?.name ?: "none yet")
+                                    }
+                                    MenuScreen(
+                                        stands,
+                                        MenuCalls(
+                                            back,
+                                            open = {
+                                                when (it) {
+                                                    Living.Memories -> open(Screen.Memories)
+                                                    Living.Pictures -> open(Screen.Pictures)
+                                                    Living.Earlier -> { earlier++; talkTo() }
+                                                    Living.Alarms -> open(Screen.Alarms)
+                                                    Living.Characters -> open(Screen.Characters)
+                                                    Living.Models -> open(Screen.Models)
+                                                    Living.Settings -> open(Screen.Settings)
+                                                }
+                                            },
+                                            talk = { wanted = Opening.Talk; talkTo() }, write = { wanted = Opening.Type; talkTo() },
+                                        ),
+                                    )
                                 }
-                                MenuScreen(
-                                    stands,
-                                    MenuCalls(
-                                        back,
-                                        open = {
-                                            when (it) {
-                                                Living.Memories -> open(Screen.Memories)
-                                                Living.Pictures -> open(Screen.Pictures)
-                                                Living.Earlier -> { earlier++; talkTo() }
-                                                Living.Alarms -> open(Screen.Alarms)
-                                                Living.Characters -> open(Screen.Characters)
-                                                Living.Models -> open(Screen.Models)
-                                                Living.Settings -> open(Screen.Settings)
-                                            }
-                                        },
-                                        talk = { wanted = Opening.Talk; talkTo() }, write = { wanted = Opening.Type; talkTo() },
+                                Screen.Models -> ModelsScreen(
+                                    state,
+                                    ModelCalls(
+                                        setup::select, setup::download, setup::downloadAll, setup::delete, setup::cancel,
+                                        setup::quickTest, setup::compare, setup::sustainedTest, { export.launch("jarvis-comparison.json") }, back, talkTo,
                                     ),
                                 )
+                                Screen.Settings -> SettingsRoute(settings, talk, chat::setSpeaks, chat::clear, { open(Screen.Memories) }, { open(Screen.Learned) }, findFastest, back)
+                                Screen.Pictures -> PicturesScreen(talk.entries, { it.picture?.let(::readPicture) }, back)
+                                Screen.Alarms -> AlarmsRoute(back)
+                                Screen.Characters -> CharactersScreen(
+                                    Persona.entries.filterTo(HashSet()) { !looks.his(it).plain }, extras.voice, extras.busy,
+                                    CharacterCalls(back, become, { parts.looks.reset(it.name) }, settings::tryVoice),
+                                )
+                                Screen.Learned -> LearnedRoute(learned, back)
+                                Screen.Memories -> MemoryRoute(memories, back) { theirs = it }
                             }
-                            Screen.Models -> ModelsScreen(
-                                state,
-                                ModelCalls(
-                                    setup::select, setup::download, setup::downloadAll, setup::delete, setup::cancel,
-                                    setup::quickTest, setup::compare, setup::sustainedTest, { export.launch("jarvis-comparison.json") }, back, talkTo,
-                                ),
-                            )
-                            Screen.Settings -> SettingsRoute(settings, talk, chat::setSpeaks, chat::clear, { open(Screen.Memories) }, { open(Screen.Learned) }, findFastest, back)
-                            Screen.Pictures -> PicturesScreen(talk.entries, { it.picture?.let(::readPicture) }, back)
-                            Screen.Alarms -> AlarmsRoute(back)
-                            Screen.Characters -> CharactersScreen(
-                                Persona.entries.filterTo(HashSet()) { !looks.his(it).plain }, extras.voice, extras.busy,
-                                CharacterCalls(back, become, { parts.looks.reset(it.name) }, settings::tryVoice),
-                            )
-                            Screen.Learned -> LearnedRoute(learned, back)
-                            Screen.Memories -> MemoryRoute(memories, back) { theirs = it }
                         }
                     }
                 }

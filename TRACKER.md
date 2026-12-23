@@ -193,9 +193,9 @@ How often a call was heard, with made-up voices, ten of them at two speeds, at t
 
 In five hours of other people reading aloud nothing was taken for a call, at any of the three settings. After three examples from the same voice the Hindi "Brahma" was heard 38 times out of 50 instead of 9, so teaching is worth it. It worked 1.7 seconds of one core of a server for each minute of speech.
 
-**For preview 18**
+**In preview 18**, sent on 23 December 2026 at 21:00 UTC
 
-Built and tested on a computer. Nobody has run it on a phone yet.
+Answering questions and drawing pictures passed on an emulator before it was sent. The debate wasn't tried there yet. Nobody has run it on a phone yet.
 
 - [ ] Plato and Brahma argue and Iris sums up, only when the owner asks for it: "Let Plato and Brahma argue about tea or coffee", "Debate whether free will exists". Whoever is named first begins, and the third one sums up
 - [ ] All three on one screen. The one who speaks is larger, the background takes his colours, and the others listen and look at him. Drawing the three takes about as long as drawing one of them, on a computer
@@ -204,9 +204,19 @@ Built and tested on a computer. Nobody has run it on a phone yet.
 
 Read on a computer with the real models, two to four debates each: Gemma 4 E2B argues best. LFM3 1.7B keeps to its side but likes the same words. Qwen3 1.7B copied the other one's whole speech, so sentences that were already said are left out now, and whoever only copies is asked again without having read the other.
 
-**Agreed for after preview 18**
+**For preview 19**
 
-- [ ] Images made on the phone, for all three characters
+Built and tested on a computer. Nobody has run it on a phone yet.
+
+- [ ] Images made on the phone, by all three characters: "Make me an image of a lighthouse in a storm". A download of 1.22 GB, in Settings under "Making images"
+- [ ] "Make it night", "with a red hat" and "another one" for the image on the screen, and "make an image of that" for what was just said
+- [ ] "Save" puts it into the phone's photos, "Share" hands it to another app, two fingers come closer
+- [ ] How long an image takes. The speed report in Settings says it: "The last image took …". On a computer with four cores it is 5 to 10 seconds
+
+The descriptions that the language models write for changes were read for 17 changes each. Gemma 4 E2B got all of them right. LFM3 1.7B forgets now and then to leave something out, which the app now does itself.
+
+**Agreed for after preview 19**
+
 - [ ] Films made on the phone from moving 3D scenes, diagrams and made images
 
 ## Sent, waiting for the owner's verdict

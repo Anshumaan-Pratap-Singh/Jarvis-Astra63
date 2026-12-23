@@ -22,6 +22,7 @@ import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
+import dev.jarvis.astra63.core.images.ImageModels
 import dev.jarvis.astra63.core.hearing.ownCall
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Ending
@@ -70,6 +71,9 @@ internal data class SettingsState(
     /** Jarvis hears Hindi and other languages too. */
     val worldHearing: Boolean = false,
     val worldBytes: Long? = null,
+    /** Whether Jarvis can make images, and how much of what it needs for that is here while it downloads. */
+    val images: Boolean = false,
+    val imageBytes: Long? = null,
     /** How Jarvis can be called by name, whether the listener for that is here, and how long it took so far. */
     val calls: CallChoices = CallChoices(),
     val callsHere: Boolean = false,
@@ -160,6 +164,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val hearing = parts.hearing.installed() != null
         val sharpHearing = parts.secondHearing.installed() != null
         val worldHearing = parts.worldHearing.installed() != null
+        val images = parts.imageModels.installed() != null
         val meaning = parts.meaningDownload.installed() != null
         val moreVoices = parts.voices.installed() != null
         val callsHere = parts.callModels.installed() != null
@@ -169,7 +174,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val snapshots = withContext(Dispatchers.IO) { parts.snapshots.all() }
         val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.guests) }
         current.update {
-            it.copy(callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, sharing = sharing.copy(newKey = it.sharing.newKey), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
+            it.copy(images = images, callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, sharing = sharing.copy(newKey = it.sharing.newKey), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
         }
     }
 
@@ -177,6 +182,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         "Jarvis ${BuildConfig.VERSION_NAME}.",
         parts.voice.lastReply?.let { "Last speech: $it" } ?: "Speech: nothing spoken yet.",
         parts.voice.ownVoiceProblem,
+        parts.painter.stepMs.takeIf { it.isNotEmpty() }?.let { steps -> "The last image took ${"%.0f".format(Locale.UK, steps.sum() / 1000f)} s, in steps of ${steps.joinToString { "%.1f".format(Locale.UK, it / 1000f) }} s." },
         parts.secondHearingMs()?.let { "Hearing the last sentence again took ${"%.1f".format(Locale.UK, it / 1000f)} s." },
         FrameCount.describe(),
         parts.brain.lastReply?.let { "Language model: $it" },
@@ -324,6 +330,24 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.closeEars()
         parts.worldHearing.delete()
         "Jarvis only hears English now. You can still type in other languages."
+    }
+
+    fun installImages() = download("Downloading what I need for images…", IMAGES, "Making images") {
+        current.update { it.copy(imageBytes = parts.imageModels.downloadedBytes()) }
+        parts.imageModels.download { progress ->
+            if (progress is DownloadProgress.Transferring) {
+                current.update { it.copy(imageBytes = progress.bytes) }
+                wanted.report("Making images", progress.bytes, ImageModels.totalBytes)
+            }
+        }
+        "I can make images now. Ask me for an image of anything you like."
+    }
+
+    fun removeImages() = work("Removing what makes images…") {
+        wanted.forget(listOf(IMAGES))
+        parts.imageModels.delete()
+        parts.painter.forget()
+        "I can’t make new images now. Those in our chat are still there."
     }
 
     /** Downloads the listener for the characters' names if it isn't here yet, and begins to listen. */
@@ -602,6 +626,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 WORLD -> installWorldHearing()
                 MEANING -> installMeaning()
                 CALLS -> installCalls()
+                IMAGES -> installImages()
                 VOICES -> installVoices()
                 PACK -> withContext(Dispatchers.IO) { packs.unfinished() }?.let(::install) ?: wanted.forget(listOf(PACK))
             }
@@ -630,7 +655,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 message = "The connection failed. Check it, then try again."
             } finally {
                 val shown = message
-                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, sharpBytes = null, worldBytes = null, callBytes = null, meaningBytes = null, voiceBytes = null, message = shown) }
+                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, sharpBytes = null, imageBytes = null, worldBytes = null, callBytes = null, meaningBytes = null, voiceBytes = null, message = shown) }
                 viewModelScope.launch { refresh() }
             }
         }
@@ -647,10 +672,11 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         const val HEARING = "hearing"
         const val SHARP = "sharp"
         const val WORLD = "world"
+        const val IMAGES = "images"
         const val MEANING = "meaning"
         const val CALLS = "calls"
         const val VOICES = "voices"
         const val PACK = "pack"
-        val NAMES = listOf(HEARING, SHARP, WORLD, MEANING, CALLS, VOICES, PACK)
+        val NAMES = listOf(HEARING, SHARP, WORLD, MEANING, CALLS, VOICES, IMAGES, PACK)
     }
 }

@@ -6,7 +6,14 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.Voice
+import dev.jarvis.astra63.core.images.DECENT
+import dev.jarvis.astra63.core.images.Painter
+import dev.jarvis.astra63.core.images.WHAT_TO_SHOW
 import dev.jarvis.astra63.core.looks.Looks
+import dev.jarvis.astra63.core.visual.Paintings
+import dev.jarvis.astra63.core.visual.Pixels
+import dev.jarvis.astra63.core.visual.paintedFrom
+import dev.jarvis.astra63.core.visual.painting
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -274,5 +281,94 @@ class AssistantPicturesTest {
         val outcome = assistant.answer(1, "Draw a griffin", emptyList(), false) { progress += it }
         assertTrue(outcome is Outcome.Cancelled && outcome.text.startsWith("Half."))
         assertEquals(1, progress.count { it is Progress.Finished })
+    }
+
+    // ---- Images ----
+
+    /** Notes what it is asked to paint. */
+    private class NotingPainter(private val why: String? = null, private val fails: Boolean = false) : Painter {
+        val painted = ArrayList<Pair<String, Long>>()
+        override fun unable() = why
+        override suspend fun paint(name: String, description: String, seed: Long, show: () -> Unit) {
+            if (fails) throw PartFailure("This phone couldn’t run it.")
+            painted += description to seed
+            repeat(2) { show() }
+        }
+    }
+
+    private fun paint(painter: Painter?, brain: Brain, request: String, showing: String? = null, history: List<Exchange> = emptyList(), being: String? = null, name: String = "Plato") = runBlocking {
+        progress.clear()
+        Paintings.find = { Pixels(2, 2, IntArray(4)) }
+        try {
+            Assistant(brain, painter = painter, today = { "Tuesday" }, name = { name }, limits = quick).answer(7, request, history, false, showing, being = being) { progress += it }
+        } finally {
+            Paintings.find = { null }
+        }
+    }
+
+    @Test fun makesAnImageWithoutAskingTheModel() {
+        val painter = NotingPainter()
+        val outcome = paint(painter, ScriptedBrain(), "Make me an image of a fox in the snow", being = "a cat") as Outcome.Answered
+        assertEquals("Give me a moment to paint that. Here it is.", outcome.text)
+        assertEquals("a fox in the snow", painter.painted.single().first)
+        assertEquals("a fox in the snow", paintedFrom(outcome.picture))
+        // It is seen while it becomes clearer, and he is himself again to make room for it.
+        assertEquals(listOf(outcome.picture, outcome.picture), drawings.map { it.source })
+        assertEquals(listOf(null), forms)
+    }
+
+    @Test fun aChangeStartsFromTheSameSeedAndAnotherOneDoesNot() {
+        val painter = NotingPainter()
+        val first = (paint(painter, ScriptedBrain(), "Make an image of a cat on a wall") as Outcome.Answered).picture
+        val brain = ScriptedBrain(says("a cat on a wall at night\n"))
+        val second = (paint(painter, brain, "Make it night", first) as Outcome.Answered).picture
+        assertTrue(brain.prompts.single().aside && brain.prompts.single().message == "Image: a cat on a wall\nChange: Make it night")
+        assertEquals("a cat on a wall at night" to painter.painted[0].second, painter.painted[1])
+        assertTrue(first != second)
+        paint(painter, ScriptedBrain(), "Another one", second)
+        assertEquals("a cat on a wall at night", painter.painted[2].first)
+        assertTrue(painter.painted[2].second != painter.painted[1].second)
+        // Without a model that can answer, the change is simply added.
+        paint(painter, ScriptedBrain({ throw PartFailure("No.") }), "Make it night", first)
+        assertEquals("a cat on a wall, Make it night", painter.painted[3].first)
+    }
+
+    @Test fun paintsWhatWasJustTalkedAbout() {
+        val painter = NotingPainter()
+        val brain = ScriptedBrain(says("penguins on the ice"))
+        paint(painter, brain, "Make an image of that", history = listOf(Exchange(1, "Where do penguins live?", "In Antarctica.")))
+        assertEquals("penguins on the ice", painter.painted.single().first)
+        assertTrue("In Antarctica." in brain.prompts.single().message)
+    }
+
+    @Test fun asksWhatAnImageShouldShow() {
+        val painter = NotingPainter()
+        assertEquals(WHAT_TO_SHOW, paint(painter, ScriptedBrain(), "Create an image").text)
+        paint(painter, ScriptedBrain(), "A lighthouse in a storm", history = listOf(Exchange(1, "Create an image", WHAT_TO_SHOW)))
+        assertEquals("A lighthouse in a storm", painter.painted.single().first)
+    }
+
+    @Test fun saysWhatItNeedsAndDrawsWithLinesUntilThen() {
+        val painter = NotingPainter("I can’t make images yet.")
+        assertEquals("I can’t make images yet.", paint(painter, ScriptedBrain(), "Make an image of a fox").text)
+        // This always gave a drawing, and still does.
+        assertTrue((paint(painter, ScriptedBrain(says(DRAGON)), "Make a picture of a griffin") as Outcome.Answered).picture!!.contains("circle"))
+        // Where nobody can make images, the model answers as before.
+        assertEquals("No.", paint(null, ScriptedBrain(says("No.")), "Make an image of a fox").text)
+    }
+
+    @Test fun refusesAndFailsInWords() {
+        val painter = NotingPainter()
+        assertEquals(DECENT, paint(painter, ScriptedBrain(), "Make an image of a naked woman").text)
+        assertTrue("don’t know what you look like" in paint(painter, ScriptedBrain(), "Make an image of me on the moon").text)
+        assertTrue(painter.painted.isEmpty())
+        val failed = paint(NotingPainter(fails = true), ScriptedBrain(), "Make an image of a fox")
+        assertTrue(failed is Outcome.Failed && failed.text.endsWith("This phone couldn’t run it."))
+    }
+
+    @Test fun aDrawingAfterAnImageIsANewOne() {
+        val image = painting("1-5", "a cat on a wall")
+        val outcome = paint(NotingPainter(), ScriptedBrain(says(DRAGON)), "Draw a griffin", image) as Outcome.Answered
+        assertTrue("circle" in outcome.picture!! && "painting" !in outcome.picture!!)
     }
 }

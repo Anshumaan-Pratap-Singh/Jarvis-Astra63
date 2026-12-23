@@ -86,6 +86,8 @@ internal class SettingsCalls(
     val removeSharpHearing: () -> Unit = {},
     val installWorldHearing: () -> Unit = {},
     val removeWorldHearing: () -> Unit = {},
+    val installImages: () -> Unit = {},
+    val removeImages: () -> Unit = {},
     val call: CallCalls = CallCalls(),
     val setSilence: (Int) -> Unit = {},
     val setOverhears: (Boolean) -> Unit = {},
@@ -144,6 +146,7 @@ internal enum class Removal(val title: String, val text: String, val button: Str
     Hearing("Remove speech recognition?", "You’ll need to download it again before you can talk to Jarvis."),
     SharpHearing("Remove sharper hearing?", "Jarvis will still listen, and will mishear you more often."),
     WorldHearing("Remove the other languages?", "Jarvis will only hear English. You can still type in other languages."),
+    Images("Remove image making?", "You’ll need to download it again before I can make new ones. The images in our chat stay."),
     Voices("Remove the extra voices?", "Jarvis will use your phone’s own voice until you download them again."),
     Meaning("Remove better memory search?", "Jarvis keeps your memories and still searches them by their words."),
     Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),
@@ -213,7 +216,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
     }
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
-        settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing,
+        settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing, settings::installImages, settings::removeImages,
         CallCalls(
             install = { withEars(settings::installCalls) }, settings::setCalls, teach = { callee -> withEars { settings.teach(callee) } }, settings::forgetTaught,
             openAnywhere = { context.opens(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))) },
@@ -288,6 +291,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
                     Removal.Hearing -> calls.removeHearing()
                     Removal.SharpHearing -> calls.removeSharpHearing()
                     Removal.WorldHearing -> calls.removeWorldHearing()
+                    Removal.Images -> calls.removeImages()
                     Removal.Voices -> calls.removeVoices()
                     Removal.Meaning -> calls.removeMeaning()
                     Removal.Pack -> calls.removePack()

@@ -14,6 +14,24 @@ The owner asked on 23 December 2026 for Jarvis to learn from trusted sites witho
 
 **Storage.** One SQLite file with full-text search, outside the backup, 5 GB unless the owner chooses another limit. When it is full, pages about new questions replace the ones furthest from the owner's topics. Pages are read again after 30 days. A page that the owner deletes stays away.
 
+## Images made on the phone (v0.4.6, preview 19)
+
+The owner asked on 23 December 2026 for "image creation" by all three characters, and agreed to a download of over a gigabyte for it.
+
+**The model.** SD-Turbo by Stability AI, in 8 bits and cut into parts for LiteRT by frankdu, pinned to one revision, 1.22 GB. It was made to need few steps: one step already gives an image, and four look much better, so there are four. Its files were cut up so that only one of them has to be in memory at a time. Larger models are better at hands and at writing, and would need several times the memory and time.
+
+**The last part.** What turns the model's own small image into one that people can see took 10.6 of 14 seconds and 1.7 GB of memory on a computer. TAESD by Ollin Boer Bohan does the same in 0.4 seconds, and the images look almost the same. It only exists as a file of numbers, so the app brings the LiteRT file without them (15 KB) and `Developer` puts them in. `/mnt/project-files/tools/images/` has the scripts that made that file.
+
+**Speed.** On a computer with four cores a step took 2.7 seconds, of which 1.9 went into arranging the model's numbers for the processor, again for each part. LiteRT can keep the arranged numbers in files, and then a step takes 1.2 seconds and at most 520 MB of memory. They take 0.9 GB in the app's cache, where Android may delete them. The time on the owner's phone isn't known yet. It works on the processor, because the graphics chip already has the language model and the character, and its threads give way to the voice and the character.
+
+**What counts as asking.** `core/images/AskingImage.kt` decides by the words alone. "An image of", "a photo of", "a painting of", "a wallpaper" and the like make an image. "Make a picture of" makes one when the download is there, unless it has to be exact, such as a graph. "Draw" still draws with lines. While an image is on the screen, "make it night", "with a red hat" or "a dog instead" change it, and "another one" makes one that is different.
+
+**Changes.** The same seed with a slightly different description gives a similar image, so a change keeps the seed. The language model writes the new description. Whatever a description names is painted, also after "without", so such words are taken out again.
+
+**What it doesn't do.** Indecent images are refused by their words, before and after the language model. It never starts from a photo, so nobody's photo can be changed with it, and it says that it doesn't know what the owner looks like. A copy that is saved or shared says inside that it is an AI image.
+
+**Where they are kept.** In the app's private storage, as long as the chat that shows them. They aren't part of the backup file yet.
+
 ## A debate between the three (v0.4.6, preview 18)
 
 The owner asked on 23 December 2026 for Plato and Brahma to argue and Iris to sum up: "Only if I specifically request it though, and put them all on one screen when I ask."

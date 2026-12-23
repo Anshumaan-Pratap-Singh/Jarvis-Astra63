@@ -10,6 +10,7 @@ import dev.jarvis.astra63.core.hearing.CallModels
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
+import dev.jarvis.astra63.core.images.ImageModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.looks.Looks
@@ -23,7 +24,7 @@ import dev.jarvis.astra63.look.bytesName
 import java.util.Locale
 
 /** What the settings are about. */
-internal enum class About(val title: String) { Hearing("How I hear you"), Voice("How I speak"), Knowing("What I know"), Looks("How I move"), Computer("On your PC"), Phone("On this phone") }
+internal enum class About(val title: String) { Hearing("How I hear you"), Voice("How I speak"), Knowing("What I know"), Making("What I make"), Looks("How I move"), Computer("On your PC"), Phone("On this phone") }
 
 /** Everything that can be set. He says each of them in one sentence. */
 internal enum class Topic(val about: About, val title: String) {
@@ -33,6 +34,7 @@ internal enum class Topic(val about: About, val title: String) {
     Aloud(About.Voice, "Speaking aloud"), Voice(About.Voice, "Voice"), Speed(About.Voice, "Speaking speed"),
     Memory(About.Knowing, "Memory"), Wikipedia(About.Knowing, "Wikipedia"), Web(About.Knowing, "Web search"),
     Learning(About.Knowing, "Learning at night"), Email(About.Knowing, "Gmail"), Sharing(About.Knowing, "Other AIs"),
+    Images(About.Making, "Making images"),
     Detail(About.Looks, "Detail of our faces"), Drawing(About.Looks, "What draws us"), Thinking(About.Looks, "What I think on"),
     Pc(About.Computer, "Your PC"),
     Ringing(About.Phone, "Timers and alarms"), Quick(About.Phone, "Quick ways in"),
@@ -74,6 +76,7 @@ internal fun SettingsState.says(topic: Topic, alarms: AlarmNeeds): Said {
             sharing.guests.isEmpty() -> Said("I share your memories with ", "nobody yet")
             else -> Said("I share your memories with ", if (sharing.guests.size < 3) sharing.guests.joinToString(" and ") { it.name } else "${sharing.guests.size} other AIs")
         }
+        Topic.Images -> if (coming != null) Said("What I need for images is ", coming) else Said("I ", if (images) "can" else "can’t", if (images) " make images for you." else " make images yet.")
         Topic.Detail -> Said("I show you ", if (detail == 100) "every dot" else "$detail% of my dots")
         Topic.Drawing -> Said("I’m drawn by ", when (drawsOn) {
             WorksOn.Automatic -> "whatever is free"
@@ -104,6 +107,7 @@ internal fun SettingsState.downloading(topic: Topic): Pair<Long, Long>? = when (
     Topic.Ears -> hearingBytes?.to(HearingModels.totalBytes)
     Topic.Twice -> sharpBytes?.to(SecondHearingModels.totalBytes)
     Topic.Languages -> worldBytes?.to(WorldHearingModels.totalBytes)
+    Topic.Images -> imageBytes?.to(ImageModels.totalBytes)
     Topic.Calls -> callBytes?.to(CallModels.totalBytes)
     Topic.Voice -> voiceBytes?.to(VoiceModels.totalBytes)
     Topic.Memory -> meaningBytes?.to(MeaningModel.bytes)
