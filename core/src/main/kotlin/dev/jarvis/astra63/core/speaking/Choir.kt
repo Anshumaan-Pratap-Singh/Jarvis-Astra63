@@ -6,9 +6,9 @@ import kotlin.math.tanh
 
 /** Letters that only appear when a mantra or a verse is written out. */
 private val sanskrit = Regex("[āīūṛṝḷṃṁḥṅñṭḍṇśṣ]", RegexOption.IGNORE_CASE)
+// One piece of text, because the check with Android's engine reads only the first.
 private val together = Regex(
-    """\b(?:all (?:four|4|your|of your) (?:\w+ )?(?:heads|faces|mouths|voices)|(?:four|4) (?:heads|faces|mouths|voices)|(?:speak|talk|say (?:it|that|this)|sing|recite|answer)(?: \w+){0,3} (?:together|in unison|as one)|""" +
-        """chant|mantra|recite the vedas?|sing (?:me )?(?:a |the )?hymn)\b""",
+    """\b(?:all (?:four|4|your|of your) (?:\w+ )?(?:heads|faces|mouths|voices)|(?:four|4) (?:heads|faces|mouths|voices)|(?:speak|talk|say (?:it|that|this)|sing|recite|answer)(?: \w+){0,3} (?:together|in unison|as one)|chant|mantra|recite the vedas?|sing (?:me )?(?:a |the )?hymn)\b""",
     RegexOption.IGNORE_CASE,
 )
 

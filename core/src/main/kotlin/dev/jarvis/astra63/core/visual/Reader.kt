@@ -194,7 +194,7 @@ private class StreamReader : PictureReader {
 
     /** Reads one whole command and puts it in its place. */
     private fun accept(text: String, instead: PictureLine? = null, command: Command? = findCommand(text)?.command): Boolean {
-        val items = LineReader(text, known()).read()
+        val items = LineReader(text, known(), lines.any { line -> line.items.any { it is SpaceItem || it is SolidItem } }).read()
         val key = key(text, items)
         val same = instead ?: lines.firstOrNull { it in old && key(it.text, it.items) == key }
             ?: if (ONCE.any { key.startsWith(it) }) lines.firstOrNull { key(it.text, it.items) == key } else null
@@ -243,7 +243,7 @@ private class StreamReader : PictureReader {
         val words = tokens(text)
         if (words.size < 3 || words.count { it.kind == Kind.Word } < words.size * 0.6 || words.any { it.sign("=") }) return false
         if (fences >= 2) return true
-        if (lines.any { line -> line.items.any { it !is SayItem && it !is TitleItem } } || "\"" in text) return false
+        if (lines.any { line -> line.items.any { it !is SayItem && it !is TitleItem && it !is FlatItem } } || "\"" in text) return false
         return accept("say $text", command = Command.Say)
     }
 
@@ -272,6 +272,8 @@ private class StreamReader : PictureReader {
             is ShapeItem -> listOf(item.look.label?.plain)
             is CurveItem -> listOf(item.look.label?.plain)
             is PlotItem -> listOf(item.look.label?.plain)
+            is SolidItem -> listOf(item.look.label?.plain)
+            is SurfaceItem -> listOf(item.look.label?.plain)
             is SliderItem -> listOf(item.slider.name, item.slider.label)
             is LinkItem -> listOf(item.from.text.plain, item.to.text.plain)
             is RowItem -> listOf(item.cells[0].plain)
@@ -291,12 +293,14 @@ private class StreamReader : PictureReader {
             is LetItem -> "name ${item.let.name}"
             is ViewItem -> "view"
             is AxesItem -> "axes"
+            is SpaceItem -> "space"
+            is FlatItem -> "flat"
             is ChartItem -> "chart ${item.chart}"
             is StepsItem, is TimelineItem, is CompareItem -> item.javaClass.simpleName
             is LinkItem -> "link $label ${item.to.text.plain.lowercase()}"
             is RowItem -> "row $label"
             is ReadoutItem -> "readout $label"
-            is ShapeItem, is CurveItem, is PlotItem -> if (label.isNotEmpty()) "label $label"
+            is ShapeItem, is CurveItem, is PlotItem, is SolidItem, is SurfaceItem -> if (label.isNotEmpty()) "label $label"
                 else "mark " + tokens(text).filter { it.kind != Kind.Quote && it.text.lowercase() !in COLOURS }.joinToString(" ") { it.text }
         }
     }
@@ -305,4 +309,4 @@ private class StreamReader : PictureReader {
 private val BULLETED = Regex("^\\s*(?:[-*•‣]\\s+|\\(?\\d{1,2}[.)]\\s+)")
 private val REMOVE = Regex("^(?:remove|delete|erase)\\s+(?:the\\s+)?", RegexOption.IGNORE_CASE)
 private val LISTS = setOf(Command.Bars, Command.Trend, Command.Pie, Command.Points, Command.Steps, Command.Cycle, Command.Timeline, Command.Compare, Command.Row, Command.Link)
-private val ONCE = listOf("title", "name ", "view", "axes")
+private val ONCE = listOf("title", "name ", "view", "axes", "space", "flat")

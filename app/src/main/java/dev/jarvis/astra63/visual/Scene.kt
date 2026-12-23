@@ -15,6 +15,8 @@ import dev.jarvis.astra63.core.visual.Mark
 import dev.jarvis.astra63.core.visual.Moment
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.core.visual.Slider
+import dev.jarvis.astra63.core.visual.ZOOM
+import dev.jarvis.astra63.core.visual.ZOOMS
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -51,6 +53,14 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
 
     /** Whether a finger has chosen something in the picture, other than with a slider. */
     val pointed get() = values.keys.any { name -> picture?.sliders.orEmpty().none { it.name == name } }
+
+    /** Whether a finger turns it and two bring it closer. */
+    val turns get() = picture?.turns == true
+
+    /** Two fingers moved apart or together by this much. */
+    fun zoom(by: Float) {
+        if (by.isFinite() && by > 0) values = values + (ZOOM to ((values[ZOOM] ?: 1.0) * by).coerceIn(ZOOMS))
+    }
 
     /** Whether any of it can be seen. */
     var onScreen by mutableStateOf(false)
@@ -184,7 +194,7 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     }
 
     private fun moment(values: Map<String, Double>, seconds: Double = this.seconds) =
-        Moment(width, height, values, seconds, pen!!.textScale, pen!!.textWidth)
+        Moment(width, height, values, seconds, pen!!.textScale, deep = true, pen!!.textWidth)
 
     /** The same frame until something changes. Reading it in a drawing or a sentence keeps that up to date. */
     fun frame(): Frame {
@@ -235,7 +245,7 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     /** A time that shows most of a moving picture, for when it doesn't start by itself. */
     private fun tellingMoment(picture: Picture, pen: Pen, width: Float): Double {
         return listOf(1.5, 1.0, 2.0, 0.5, 3.0, 0.0).maxBy { at ->
-            picture.frame(Moment(width, height, values, at, pen.textScale, pen.textWidth)).marks.count { mark ->
+            picture.frame(Moment(width, height, values, at, pen.textScale, deep = true, pen.textWidth)).marks.count { mark ->
                 mark !is Disc || mark.x in 0f..width && mark.y in 0f..height
             }
         }

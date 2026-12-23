@@ -160,7 +160,7 @@ private fun Hint(scene: Scene, modifier: Modifier) {
     LaunchedEffect(knows) { notes.edit().putInt("hints", if (knows) 0 else notes.getInt("hints", 3) - 1).apply() }
     AnimatedVisibility(!knows, exit = fadeOut(tween(120)) + shrinkVertically(tween(220, easing = EaseOut))) {
         Text(
-            "Touch the picture to explore it.", modifier.padding(top = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant,
+            if (scene.turns) "Drag the picture to turn it. Spread two fingers to come closer." else "Touch the picture to explore it.", modifier.padding(top = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
         )
     }

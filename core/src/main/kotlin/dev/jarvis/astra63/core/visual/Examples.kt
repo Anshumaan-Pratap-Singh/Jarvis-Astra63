@@ -60,7 +60,7 @@ internal fun stems(text: String): Set<String> =
 internal fun readyPicture(request: String): String? {
     val asked = stems(request)
     if (asked.isEmpty()) return null
-    return Examples.firstOrNull { example -> stems(example.request) == asked || example.names.any { stems(it) == asked } }?.source
+    return Examples.firstOrNull { example -> stems(example.request) == asked || example.names.any { stems(it) == asked } }?.source?.let { fitted(it, request) }
 }
 
 /** The most useful examples for this request, best last, because a small model copies what it read last. */

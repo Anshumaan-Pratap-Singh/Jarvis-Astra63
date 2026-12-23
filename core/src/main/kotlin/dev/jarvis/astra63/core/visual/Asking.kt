@@ -152,6 +152,7 @@ private val changeIt = pattern(
         """(?:twice|half|double|three times|ten times) (?:as |the )?.+|""" +
         """in $COLOUR(?: (?:and|instead|please|this time|for) ?.*)?|in (?:two|three|different|lots of|more|black and white|greyscale|degrees|radians|centimetres|metres|miles|kilometres|percentages?|pounds|3d)\b.*|$COLOUR(?: (?:instead|please|this time))?|""" +
         """with (?:out |no )?(?!that\b|respect|regards?|it\b|who\b|me\b|you\b).+|without .+|as (?:a |an |two |some )?$DESCRIBED(?:$PICTURE|table|steps|cycle|bars|dots|lines?)\b.*|""" +
+        """(?:look at (?:it|that|this) |seen |viewed )?from (?:the )?(?:above|top|below|bottom|underneath|side|front|back|behind|other side)|(?:in )?(?:2|3|two|three)-?d|stop (?:it )?(?:turning|spinning|rotating)|(?:hold|keep) it still|keep (?:it )?(?:turning|spinning|rotating)|""" +
         """(?:from|between) .*(?:\d|zero|one|two|three|four|five|six|seven|eight|nine|ten|hundred|pi)\b.*(?:to|and|until) .+|start(?:ing)? (?:from|at) .+|up to .+|over \d.+|""" +
         """(?:and|plus) (?:a|an|another|one|two|three|some|make|add|in|with|label|colour|put|remove|draw) .+|another .+|""" +
         """(?:fewer|less|more) (?!about\b|on\b|than\b|info|information|detail\b.*about|help|importantly).+|""" +

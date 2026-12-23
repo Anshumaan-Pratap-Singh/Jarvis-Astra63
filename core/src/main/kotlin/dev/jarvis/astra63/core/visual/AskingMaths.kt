@@ -164,6 +164,9 @@ internal sealed interface Maths {
 
         /** The formula that these words are, from the first to the last. Null if anything in them is not maths. */
         fun read(text: String): Maths? = MathsReader(mathsTokens(text) ?: return null).whole()
+
+        /** The same for a formula that has a y and a z as well. */
+        fun readInSpace(text: String): Maths? = MathsReader(mathsTokens(text, space = true) ?: return null).whole()
     }
 }
 
@@ -264,8 +267,9 @@ private val token = Regex("""\d+(?:\.\d+)?|\.\d+|[a-z]+(?:'[a-z]+)?|\^|[-+*/()|]
 private val names = Maths.functions.keys + setOf("pi", "^^", "of")
 
 /** Null when a word is not maths. "^^" is a spoken power, which takes in more than a written one. */
-private fun mathsTokens(text: String): List<String>? {
+private fun mathsTokens(text: String, space: Boolean = false): List<String>? {
     var plain = text.lowercase()
+    if (space) plain = plain.replace(Regex("""\b(?:why|wye)\b"""), "y").replace(Regex("""\b(?:zed|zee|said)\b"""), "z").replace(Regex("""\b([yz])(\d)\b"""), "$1^$2")
     for ((from, to) in unicode) plain = plain.replace(from, to)
     plain = plain.replace(Regex("""\bx(\d)\b"""), "x^$1").replace(Regex("""\b(sin|cos|tan)\s*(?:\^\s*(?:\(\s*-\s*1\s*\)|-\s*1)|⁻¹)"""), "a$1")
     if (token.replace(plain, "").isNotBlank()) return null
@@ -286,25 +290,25 @@ private fun mathsTokens(text: String): List<String>? {
             word == "nth" && tokens.lastOrNull() == "^^" -> { tokens[tokens.lastIndex] = "^"; tokens += "n" }
             // "to x squared" is how a recogniser hears "two x squared".
             (word == "to" || word == "too") && tokens.lastOrNull().let { it == null || it in listOf("+", "-", "sin", "cos", "tan") } -> tokens += "2"
-            word.length == 1 && word !in setOf("i", "o", "y") -> tokens += word
-            else -> tokens += run(word) ?: return null
+            word.length == 1 && (word !in setOf("i", "o", "y") || space && word == "y") -> tokens += word
+            else -> tokens += run(word, space) ?: return null
         }
     }
     // t is the time in the picture language, so a graph against t is drawn against x.
-    return if ("x" in tokens) tokens else tokens.map { if (it == "t") "x" else it }
+    return if (space || "x" in tokens) tokens else tokens.map { if (it == "t") "x" else it }
 }
 
 /** "mx", "sinx" and "xcosx" without spaces. */
-private fun run(word: String): List<String>? {
+private fun run(word: String, space: Boolean): List<String>? {
     val parts = ArrayList<String>()
     var rest = word
     while (rest.isNotEmpty()) {
         val name = names.filter { it.length > 1 && rest.startsWith(it) && it != "of" }.maxByOrNull { it.length }
-        val part = name ?: rest.take(1).takeIf { it in setOf("x", "a", "b", "c", "k", "m", "n") } ?: return null
+        val part = name ?: rest.take(1).takeIf { it in setOf("x", "a", "b", "c", "k", "m", "n") || space && it in setOf("y", "z") } ?: return null
         parts += part
         rest = rest.drop(part.length)
     }
-    return parts.takeIf { "x" in it }
+    return parts.takeIf { "x" in it || space && ("y" in it || "z" in it) }
 }
 
 private class MathsReader(private val tokens: List<String>) {

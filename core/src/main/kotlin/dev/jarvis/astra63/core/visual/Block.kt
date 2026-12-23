@@ -10,6 +10,9 @@ internal abstract class Block {
     /** Whether it can be any height, as a graph can and a list cannot. */
     open val bends = false
 
+    /** Whether a finger can turn it, when it is drawn deep. */
+    open val turns = false
+
     /** The height it would like, whatever the time is. */
     abstract fun height(width: Float, type: Lettering): Float
 

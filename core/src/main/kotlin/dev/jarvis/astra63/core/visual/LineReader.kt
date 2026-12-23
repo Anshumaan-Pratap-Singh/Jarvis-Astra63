@@ -11,7 +11,8 @@ internal enum class Command(names: String) {
     Pie("pie piechart donut doughnut"), Points("points scatter scatterplot"),
     Steps("steps process flow sequence flowchart stages"), Cycle("cycle lifecycle"), Link("link links connect edge"),
     Timeline("timeline history events"), Compare("compare comparison table versus vs"), Row("row rows"),
-    Readout("readout show value display measure readouts");
+    Readout("readout show value display measure readouts"),
+    Space("space 3d camera"), Flat("flat 2d"), Solid("cube"), Surface("surface");
 
     val names = names.split(' ')
 }
@@ -39,6 +40,26 @@ private val SHAPES: Map<String, Pair<Shape, Int>> = buildMap {
     put(Shape.Gear, "gear cog cogwheel")
     put(Shape.Spring, "spring coil")
 }
+
+/** Words that always draw something solid. */
+private val SOLIDS: Map<String, Solid> = buildMap {
+    fun put(solid: Solid, names: String) { for (name in names.split(' ')) put(name, solid) }
+    put(Solid.Block, "cube cuboid brick")
+    put(Solid.Rod, "rod tube pipe stick pole beam")
+    put(Solid.Cylinder, "cylinder")
+    put(Solid.Cone, "cone")
+    put(Solid.Torus, "torus")
+    put(Solid.Pyramid, "pyramid")
+    put(Solid.Patch, "face")
+    put(Solid.Note, "note")
+}
+
+/** Words that draw something flat, or something solid when they have a z as well and the picture is in space. */
+private val SOLID_TOO = mapOf(
+    "ball" to Solid.Ball, "sphere" to Solid.Ball, "circle" to Solid.Ball, "dot" to Solid.Ball, "point" to Solid.Ball, "ring" to Solid.Ring, "hoop" to Solid.Ring,
+    "disc" to Solid.Disc, "disk" to Solid.Disc, "block" to Solid.Block, "box" to Solid.Block, "line" to Solid.Rod, "segment" to Solid.Rod, "polyline" to Solid.Rod,
+    "arrow" to Solid.Arrow, "vector" to Solid.Arrow, "polygon" to Solid.Patch, "triangle" to Solid.Patch, "text" to Solid.Note, "label" to Solid.Note, "write" to Solid.Note,
+)
 
 private val BEFORE_COMMANDS = setOf(
     "draw", "add", "create", "make", "put", "place", "show", "a", "an", "the", "diagram", "chart", "graph", "picture", "drawing", "image", "figure", "animate",
@@ -96,7 +117,7 @@ internal fun splitCommands(line: String): List<String> {
 /** The command that starts [line] and what follows it, or null when it is something else. */
 internal class Found(val command: Command, val word: String, val rest: String)
 
-private val FIRST_WORD = Regex("^([\\p{L}]+)(?=[^\\p{L}\\d_]|\\d|$)")
+private val FIRST_WORD = Regex("^([23][dD](?![\\p{L}\\d])|[\\p{L}]+)(?=[^\\p{L}\\d_]|\\d|$)")
 
 internal fun findCommand(line: String): Found? {
     var rest = line
@@ -106,7 +127,7 @@ internal fun findCommand(line: String): Found? {
         val next = FIRST_WORD.find(after.trimStart())?.value?.lowercase()
         // A name that happens to look like a command: value = 3.
         val named = after.trimStart().let { it.startsWith("=") && !it.startsWith("==") || it.startsWith(":=") }
-        if (word in BEFORE_COMMANDS && next != null && (next in COMMANDS || next in SHAPES || next in BEFORE_COMMANDS || next == "y")) {
+        if (word in BEFORE_COMMANDS && next != null && (next in COMMANDS || next in SHAPES || next in SOLIDS || next in BEFORE_COMMANDS || next == "y")) {
             rest = after.trimStart()
             return@repeat
         }
@@ -118,7 +139,7 @@ internal fun findCommand(line: String): Found? {
         if (word == "loop" && '"' in after && "->" in after) return Found(Command.Cycle, word, after)
         if (word == "diagram" && tokens(after).any { it.sign("->") }) return Found(Command.Steps, word, after)
         if (word == "chart") return Found(Command.Bars, word, after)
-        val command = COMMANDS[word] ?: if (word in SHAPES) Command.Draw else return null
+        val command = if (word in SOLIDS) Command.Solid else COMMANDS[word] ?: if (word in SHAPES) Command.Draw else return null
         val body = after.trimStart().let { if (it.startsWith(":") || it.startsWith("=")) it.substring(1) else it }.trimStart()
         if (next in KINDS_OF_CHART && command in setOf(Command.Bars, Command.Pie, Command.Points, Command.Steps)) {
             return Found(command, word, body.substring(next!!.length).trimStart(' ', ':'))
@@ -131,10 +152,12 @@ internal fun findCommand(line: String): Found? {
 /** What a formula runs over: from 0 to 5, for s from 0 to 5 step 1, 0 <= x <= 5 or [0, 5]. */
 private class Span(val name: String?, val from: Node, val to: Node, val step: Node?)
 
+private val SIZES = setOf("x", "y", "z", "r", "radius", "w", "h", "d", "width", "height", "depth", "x1", "y1", "z1", "x2", "y2", "z2")
+
 private val SPAN_WORDS = arrayOf("for", "over", "on", "where", "from", "between", "across", "in", "as")
 
-/** Reads one cleaned line. [known] are the names that earlier lines explained. Throws [Puzzled] with a reason. */
-internal class LineReader(private val line: String, private val known: Set<String>) {
+/** Reads one cleaned line. [known] are the names that earlier lines explained, and [space] is whether the picture is in three dimensions. Throws [Puzzled] with a reason. */
+internal class LineReader(private val line: String, private val known: Set<String>, private val space: Boolean = false) {
     private var text = line
     private var tokens = emptyList<Token>()
 
@@ -151,7 +174,7 @@ internal class LineReader(private val line: String, private val known: Set<Strin
         }
         text = found.rest
         tokens = tokens(text)
-        if (loops.isNotEmpty() && found.command !in setOf(Command.Draw, Command.Curve, Command.Plot, Command.Shade, Command.Repeat)) {
+        if (loops.isNotEmpty() && found.command !in setOf(Command.Draw, Command.Solid, Command.Surface, Command.Curve, Command.Plot, Command.Shade, Command.Repeat)) {
             throw Puzzled("repeat works with shapes, curves and plots, not with ${found.word}")
         }
         return when (found.command) {
@@ -161,10 +184,14 @@ internal class LineReader(private val line: String, private val known: Set<Strin
             Command.Let -> lets()
             Command.View -> listOf(view())
             Command.Axes -> listOf(axes())
-            Command.Draw -> SHAPES.getValue(found.word).let { (shape, sides) -> listOf(shape(shape, sides, found.word, loops)) }
+            Command.Draw -> listOf(solidToo(found.word, loops) ?: SHAPES.getValue(found.word).let { (shape, sides) -> shape(shape, sides, found.word, loops) })
+            Command.Space -> listOf(space())
+            Command.Flat -> listOf(FlatItem)
+            Command.Solid -> listOf(solid(SOLIDS.getValue(found.word), loops) ?: throw Puzzled(SOLIDS.getValue(found.word).help))
+            Command.Surface -> listOf(surface(loops))
             Command.Curve -> listOf(curve(loops))
             Command.Repeat -> repeated(found.rest, loops)
-            Command.Plot, Command.Shade -> plots(found.command == Command.Shade, loops)
+            Command.Plot, Command.Shade -> if (tokens.firstOrNull()?.word("z") == true && tokens.getOrNull(1)?.sign("=") == true) listOf(surface(loops)) else plots(found.command == Command.Shade, loops)
             Command.Bars -> listOf(chart(Chart.Bars))
             Command.Trend -> listOf(chart(Chart.Trend))
             Command.Pie -> listOf(chart(Chart.Pie))
@@ -180,7 +207,7 @@ internal class LineReader(private val line: String, private val known: Set<Strin
 
     private fun notACommand(line: String): String {
         val word = tokens(line).firstOrNull()?.text.orEmpty()
-        val near = (COMMANDS.keys + SHAPES.keys).filter { it.length > 2 }.minByOrNull { distance(it, word.lowercase()) }
+        val near = (COMMANDS.keys + SHAPES.keys + SOLIDS.keys).filter { it.length > 2 }.minByOrNull { distance(it, word.lowercase()) }
         if (near != null && word.length > 2 && distance(near, word.lowercase()) <= 2) return "“$word” is not a command. Did you mean $near?"
         return "a line starts with a command such as circle, line, text, plot, bars, steps or link. Words to speak belong in the say line"
     }
@@ -303,7 +330,7 @@ internal class LineReader(private val line: String, private val known: Set<Strin
     private fun axes(): AxesItem {
         val quotes = tokens.filter { it.kind == Kind.Quote }.map { it.text }
         val names = quotes.ifEmpty { text.split(',', ';', '|').map { it.trim().removePrefix("x ").removePrefix("y ").removePrefix("x:").removePrefix("y:").trim(' ', '=', ':') } }
-        return if (tokens.firstOrNull()?.word("y") == true && names.size == 1) AxesItem("", names[0]) else AxesItem(names.getOrElse(0) { "" }, names.getOrElse(1) { "" })
+        return if (tokens.firstOrNull()?.word("y") == true && names.size == 1) AxesItem("", names[0]) else AxesItem(names.getOrElse(0) { "" }, names.getOrElse(1) { "" }, names.getOrElse(2) { "" })
     }
 
     /** Reads the options that any mark can have. */
@@ -549,18 +576,103 @@ internal class LineReader(private val line: String, private val known: Set<Strin
             val next = r.peek()
             when {
                 sums.isEmpty() && next.sign("(", "[") && r.isTuple() -> r.at++
-                sums.size < 2 && next.kind == Kind.Word && (r.peek(1).sign("=")) -> r.at += 2
+                (sums.size < 2 || next.word("z")) && next.kind == Kind.Word && (r.peek(1).sign("=")) -> r.at += 2
                 sums.isNotEmpty() && span == null && spanNext(r) && !(sums.size == 1 && next.sign("(")) -> span = span(r) ?: run { r.at++; null }
                 next.kind == Kind.Sign && !next.sign("-", "+", "(", "|", "#", "[") -> r.at++
                 sums.isNotEmpty() && style.take() -> {}
                 sums.size < 2 -> sums += r.read()
+                // A third formula makes it a path in space.
+                sums.size == 2 && span == null && r.at > 0 && tokens[r.at - 1].sign(",") && startsNumber(r, needed = false) -> sums += r.read()
                 else -> { style.keep(next); r.at++ }
             }
         }
         // One formula is a graph.
         if (sums.size == 1) return PlotItem(sums[0], false, null, span?.name, span?.from, span?.to, style.look(), loops)
         if (sums.isEmpty()) throw Puzzled(help)
-        return CurveItem(sums[0], sums[1], span?.name, span?.from, span?.to, style.look(), loops)
+        val z = sums.getOrNull(2)?.takeIf { space || it !is Constant }
+        return CurveItem(sums[0], sums[1], span?.name, span?.from, span?.to, style.look(), loops, z)
+    }
+
+    // Space
+
+    private fun space(): SpaceItem {
+        val r = FormulaReader(tokens, known)
+        var turn: Node? = null; var tilt: Node? = null; var zoom: Node? = null
+        var spins = false
+        fun angle(): Node { while (r.peek().sign("=", ":") || r.peek().word("by", "of", "at")) r.at++; return when (val by = r.read()) { is Constant -> if (abs(by.value) > 7) Constant(Math.toRadians(by.value)) else by; else -> by } }
+        while (!r.done) {
+            val next = r.peek()
+            r.at++
+            if (next.word("spin", "spins", "spinning", "turning")) spins = true
+            else if (!r.done && next.word("turn", "turned", "rotate")) turn = angle()
+            else if (!r.done && next.word("tilt", "tilted", "above")) tilt = angle()
+            else if (!r.done && next.word("zoom", "closer")) zoom = r.read()
+        }
+        return SpaceItem(turn, tilt, zoom, spins)
+    }
+
+    /** A shape whose numbers say that it is in space, or null for a flat one. */
+    private fun solidToo(word: String, loops: List<Loop>): SolidItem? {
+        val kind = SOLID_TOO[word] ?: return null
+        if (!space && word != "ball" && word != "sphere") return null
+        val found = try { solid(kind, loops) } catch (e: Puzzled) { null } ?: return null
+        return found.takeIf { found.of.size >= if (!space || word == "circle") 4 else 0 }
+    }
+
+    /** Something solid, or null when there are too few numbers for it. */
+    private fun solid(kind: Solid, loops: List<Loop>): SolidItem? {
+        var trouble: Puzzled? = null
+        for (spaces in if (tokens.any { it.sign(",") }) listOf(false, true) else listOf(true, false)) try {
+            val r = FormulaReader(tokens, known)
+            r.spacesSeparate = spaces
+            val style = Style(r)
+            val given = ArrayList<Node>()
+            while (!r.done) {
+                val next = r.peek()
+                when {
+                    next.sign("(", "[") && r.isTuple() -> r.at++
+                    next.kind == Kind.Sign && !next.sign("-", "+", "(", "|", "#", "[") -> r.at++
+                    next.kind == Kind.Word && r.peek(1).sign("=", ":") && next.text.lowercase() in SIZES -> r.at += 2
+                    style.take() -> {}
+                    given.size < kind.most && startsNumber(r, given.size < kind.least) -> given += r.read()
+                    next.word(*FILLERS.toTypedArray()) -> r.at++
+                    else -> { style.keep(next); r.at++ }
+                }
+            }
+            // The foot of a cone and so on may be left without a height, and a line one number too long is cut.
+            val least = when (kind) { Solid.Cylinder, Solid.Cone, Solid.Pyramid -> 4; else -> kind.least }
+            val usable = if (kind == Solid.Rod || kind == Solid.Arrow || kind == Solid.Patch) given.take(given.size / 3 * 3) else given
+            if (usable.size < least || kind == Solid.Note && style.look().label == null) continue
+            return SolidItem(kind, usable, style.look(), loops)
+        } catch (e: Puzzled) { trouble = trouble ?: e }
+        if (trouble != null) throw trouble
+        return null
+    }
+
+    private fun surface(loops: List<Loop>): SurfaceItem {
+        val help = "surface needs a formula of x and y, such as surface sin(x)*cos(y) from -3 to 3"
+        val r = FormulaReader(tokens, known)
+        val style = Style(r)
+        var sum: Node? = null
+        var written = ""
+        val spans = ArrayList<Span>()
+        while (!r.done) {
+            val next = r.peek()
+            when {
+                sum == null && next.word("z") && r.peek(1).sign("=") -> r.at += 2
+                sum == null && next.kind == Kind.Word && r.peek(1).sign("(") && r.peek(2).word("x") && tokens.drop(r.at).take(8).any { it.sign("=") } -> r.at += tokens.drop(r.at).indexOfFirst { it.sign("=") } + 1
+                sum == null && startsNumber(r, needed = true) -> { val start = r.at; sum = r.read(); written = raw(tokens.subList(start, r.at)) }
+                sum != null && spans.size < 2 && spanNext(r) -> span(r)?.let { spans += it } ?: r.at++
+                sum != null && spans.size == 1 && next.word("and") -> r.at++
+                next.kind == Kind.Sign && !next.sign("-", "+", "(", "|", "#", "[") -> r.at++
+                sum != null && style.take() -> {}
+                else -> { if (next.kind == Kind.Word && !next.word(*FILLERS.toTypedArray())) style.keep(next); r.at++ }
+            }
+        }
+        val z = sum ?: throw Puzzled(help)
+        val y = spans.firstOrNull { it.name == "y" } ?: spans.getOrNull(1) ?: spans.firstOrNull { it.name == null }
+        val x = spans.firstOrNull { it.name != "y" && it !== y } ?: spans.firstOrNull { it.name != "y" } ?: y
+        return SurfaceItem(z, x?.let { it.from to it.to }, (y ?: x)?.let { it.from to it.to }, style.look(), loops, written)
     }
 
     private fun plots(shade: Boolean, loops: List<Loop>): List<Item> {

@@ -28,6 +28,7 @@ import dev.jarvis.astra63.core.visual.promisedPicture
 import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.core.visual.readyPicture
 import dev.jarvis.astra63.core.visual.settled
+import dev.jarvis.astra63.core.visual.wantsFlat
 import java.util.concurrent.TimeoutException
 import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
@@ -340,6 +341,7 @@ class Assistant(
         var prompt = picturePrompt(id, request, history.lastOrNull().takeIf { wish != Wish.New }, change, notes.joinToString("\n"))
         repeat(2) {
             val reader = reader(change)
+            if (change == null && wantsFlat(request)) reader.add("flat\n")
             val reply = StringBuilder()
             val speaking = page.text.isEmpty()
             fun read(more: Boolean) {

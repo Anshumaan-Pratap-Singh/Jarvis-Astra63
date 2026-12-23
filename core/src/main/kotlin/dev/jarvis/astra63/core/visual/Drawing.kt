@@ -28,6 +28,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
     private var moving = false
     private val plane: Plane?
     override val moves: Boolean
+    override val turns get() = blocks.any { it.turns }
 
     val kept: List<PictureLine>
     val shows get() = blocks.isNotEmpty()
@@ -50,6 +51,8 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
             is ShapeItem -> item.loops.mapTo(own) { it.name }
             is CurveItem -> { item.loops.mapTo(own) { it.name }; item.name?.let { own += it } }
             is PlotItem -> { item.loops.mapTo(own) { it.name }; item.name?.let { own += it } }
+            is SolidItem -> item.loops.mapTo(own) { it.name }
+            is SurfaceItem -> { item.loops.mapTo(own) { it.name }; own += "y" }
             is ChartItem -> item.loop?.let { own += it.name }
             else -> {}
         }
@@ -140,6 +143,11 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
         // Each block takes the place of the first line that belongs to it.
         val order = ArrayList<Pair<Int, () -> Block?>>()
         var planeAt = -1
+        val inSpace = lines.any { line -> line.items.any { it is SpaceItem || it is SolidItem || it is SurfaceItem || it is CurveItem && it.z != null } }
+        val bodies = ArrayList<Body>()
+        var spaceAt = -1
+        var eye: SpaceItem? = null
+        var flat = false
 
         for ((at, line) in lines.withIndex()) if (line !in troubles && line !in waiting) attempt(line) {
             for (item in line.items) when (item) {
@@ -148,7 +156,12 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
                     view = item
                 }
                 is AxesItem -> axes = item
-                is ShapeItem, is CurveItem, is PlotItem -> { things += thing(line.part, item, line.items.indexOf(item)); if (planeAt < 0) planeAt = at }
+                is SpaceItem -> { bind(item.turn ?: Constant(0.0)); bind(item.tilt ?: Constant(0.0)); eye = item; if (item.spins) moving = true }
+                is FlatItem -> flat = true
+                is SolidItem, is SurfaceItem -> { bodies += body(line.part, item); if (spaceAt < 0) spaceAt = at }
+                is ShapeItem, is CurveItem -> if (inSpace) { bodies += body(line.part, raised(item)); if (spaceAt < 0) spaceAt = at }
+                    else { things += thing(line.part, item, line.items.indexOf(item)); if (planeAt < 0) planeAt = at }
+                is PlotItem -> { things += thing(line.part, item, line.items.indexOf(item)); if (planeAt < 0) planeAt = at }
                 is ChartItem -> if (item.chart == Chart.Points) { things += points(line.part, item); if (planeAt < 0) planeAt = at } else chart(line.part, item).let { block -> order += at to { block } }
                 is StepsItem -> steps(line.part, item).let { block -> order += at to { block } }
                 is LinkItem -> { bind(item.label); bind(item.from.text); bind(item.to.text); links += line to item }
@@ -162,7 +175,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
                 is TitleItem, is SayItem, is SliderItem, is LetItem -> {}
             }
         }
-        if (axes != null && things.isEmpty()) axes = null
+        if (axes != null && things.isEmpty() && bodies.isEmpty()) axes = null
         var plane: Plane? = null
         if (things.isNotEmpty()) {
             val nodes = viewNodes
@@ -170,8 +183,13 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
                 fun range(a: Formula?, b: Formula?) = Range().also { if (a != null && b != null) { it.add(a.at(slots)); it.add(b.at(slots)) } }
                 World(range(nodes[0], nodes[1]), range(nodes[2], nodes[3]))
             }
-            plane = Plane(things, window, axes, sliders, moving, ::slots)
+            plane = Plane(things, window, axes.takeIf { bodies.isEmpty() }, sliders, moving, !flat, ::slots)
             order += planeAt to { plane }
+        }
+        if (bodies.isNotEmpty()) {
+            val look = eye
+            val nodes = listOf(look?.turn, look?.tilt, look?.zoom).map { node -> node?.let { bind(it) } }
+            order += spaceAt to { Space(bodies, look, nodes, axes, sliders, moving, ::slots) }
         }
         if (links.isNotEmpty()) order += lines.indexOf(links[0].first) to { diagram(links) }
         compare?.let { (line, item) -> order += lines.indexOf(line) to { comparison(line, item, rows) } }
@@ -213,6 +231,55 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
             PlotThing(part, bind(item.look, loops.own), loops.turns, index, y, other, item.shade, slot, name, item.from?.let { bind(it, loops.own) }, item.to?.let { bind(it, loops.own) }, inPi)
         }
         else -> error("not in the plane")
+    }
+
+    /** Something flat that was drawn into a scene in space lies on the ground, or gets a z when it has three numbers for each place. */
+    private fun raised(item: Item): Item {
+        if (item is CurveItem) return if (item.z != null) item else CurveItem(item.x, item.y, item.name, item.from, item.to, item.look, item.loops, Constant(0.0))
+        val shape = item as ShapeItem
+        val of = shape.of
+        val ground = Constant(0.0)
+        fun solid(kind: Solid, numbers: List<Node>) = SolidItem(kind, numbers, shape.look, shape.loops)
+        fun places() = if (of.size % 3 == 0) of else of.chunked(2).flatMap { it + ground }
+        return when (shape.shape) {
+            Shape.Circle -> solid(Solid.Ball, listOf(of[0], of[1], ground) + of.drop(2))
+            Shape.Ring -> solid(Solid.Ring, listOf(of[0], of[1], ground, of.getOrElse(2) { Constant(1.0) }))
+            Shape.Box -> solid(Solid.Block, listOf(of[0], of[1], ground, of[2]) + of.drop(3) + Constant(0.3).takeIf { of.size > 3 }.let(::listOfNotNull))
+            Shape.Line, Shape.Spring -> solid(Solid.Rod, places())
+            Shape.Arrow -> solid(Solid.Arrow, places())
+            Shape.Polygon -> solid(Solid.Patch, places())
+            Shape.Text -> solid(Solid.Note, listOf(of[0], of[1], ground))
+            else -> throw Puzzled("a picture in space is made of ball, block, rod, cylinder, cone, torus, pyramid, ring, disc, face, vector and note")
+        }
+    }
+
+    private fun body(part: Int, item: Item): Body = when (item) {
+        is SolidItem -> {
+            val loops = bind(item.loops)
+            val of = item.of.map { bind(it, loops.own) }
+            charge(times(loops.turns), of.sumOf { it.cost } + 120)
+            SolidBody(part, bind(item.look, loops.own), loops.turns, item.solid, of)
+        }
+        is CurveItem -> {
+            val loops = bind(item.loops)
+            val name = variable(listOf(item.x, item.y, item.z!!), item.name, loops.own.keys, "s")
+            val slot = binder.slot()
+            val own = loops.own + (name to slot)
+            val sums = listOf(item.x, item.y, item.z).map { bind(it, own) }
+            charge(times(loops.turns), sums.sumOf { it.cost } * 60)
+            PathBody(part, bind(item.look, loops.own), loops.turns, sums[0], sums[1], sums[2], slot, item.from?.let { bind(it, loops.own) } ?: Formula.of(0.0), item.to?.let { bind(it, loops.own) } ?: Formula.of(2 * Math.PI))
+        }
+        is SurfaceItem -> {
+            val loops = bind(item.loops)
+            val x = binder.slot(); val y = binder.slot()
+            val own = loops.own + mapOf("x" to x, "y" to y)
+            val z = bind(item.z, own)
+            if (times(loops.turns) > 3) throw Puzzled("it draws too many surfaces. Use at most 3")
+            charge(times(loops.turns), z.cost * 100)
+            val ends = listOf(item.x?.first, item.x?.second, item.y?.first, item.y?.second).mapIndexed { i, node -> node?.let { bind(it, loops.own) } ?: Formula.of(if (i % 2 == 0) -3.0 else 3.0) }
+            SurfaceBody(part, bind(item.look, loops.own), loops.turns, z, x, y, ends, item.written)
+        }
+        else -> error("not in space")
     }
 
     private fun mentionsPi(node: Node): Boolean = when (node) {
@@ -351,7 +418,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
         val lasts = plane?.lasts(moment.values) ?: Double.POSITIVE_INFINITY
         val seconds = if (moment.seconds.isFinite()) maxOf(0.0, moment.seconds) else 0.0
         val time = if (lasts.isInfinite()) seconds else minOf(seconds % lasts, lasts - 0.8)
-        val sheet = Sheet(width, edge, type, slots(moment.values, time), moment.values)
+        val sheet = Sheet(width, edge, type, slots(moment.values, time), moment.values, seconds, moment.deep)
         blocks.forEachIndexed { i, block -> block.draw(sheet, fit.tops[i], fit.heights[i]) }
         return Shown(sheet, fit.shrink, edge + width * (1 - fit.shrink) / 2)
     }
@@ -364,9 +431,10 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
 
         private fun points(of: FloatArray) = FloatArray(of.size) { i -> of[i] * shrink + if (i % 2 == 0) left else 0f }
         private fun placed(mark: Mark): Mark = when (mark) {
-            is Stroke -> Stroke(mark.part, mark.ink, points(mark.points), mark.width * shrink, mark.dashed, mark.arrow, mark.closed, mark.alpha)
-            is Fill -> Fill(mark.part, mark.ink, points(mark.points), mark.round * shrink, mark.alpha)
-            is Disc -> Disc(mark.part, mark.ink, mark.x * shrink + left, mark.y * shrink, mark.radius * shrink, mark.ring * shrink, mark.handle, mark.alpha)
+            is Stroke -> Stroke(mark.part, mark.ink, points(mark.points), mark.width * shrink, mark.dashed, mark.arrow, mark.closed, mark.alpha, mark.light)
+            is Fill -> Fill(mark.part, mark.ink, points(mark.points), mark.round * shrink, mark.alpha, mark.light)
+            is Disc -> Disc(mark.part, mark.ink, mark.x * shrink + left, mark.y * shrink, mark.radius * shrink, mark.ring * shrink, mark.handle, mark.alpha, mark.ball)
+            is Mesh -> mark.moved(points(mark.points))
             is Words -> Words(mark.part, mark.ink, mark.x * shrink + left, mark.y * shrink, mark.text, mark.size * shrink, mark.align, mark.bold, mark.alpha)
         }
     }

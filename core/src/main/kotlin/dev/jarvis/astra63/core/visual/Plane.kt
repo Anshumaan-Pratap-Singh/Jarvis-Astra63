@@ -35,7 +35,7 @@ internal class AxisName(words: String) {
 /** Shapes and graphs, which share one plane. */
 internal class Plane(
     private val things: List<Thing>, private val view: ((DoubleArray) -> World)?, axes: AxesItem?, private val sliders: List<Slider>,
-    private val moves: Boolean, private val setting: Setting,
+    private val moves: Boolean, private val solid: Boolean, private val setting: Setting,
 ) : Block() {
     override val bends get() = true
     private val shapes = things.filterIsInstance<ShapeThing>()
@@ -43,6 +43,7 @@ internal class Plane(
     private val curves = plots.filter { !it.shade }
     private val parts = things.mapTo(HashSet()) { it.part }
     private val graph = axes != null || plots.isNotEmpty() || things.any { it is PointsThing }
+    override val turns get() = solid && !graph && things.all { it is ShapeThing || it is CurveThing }
     private val across = AxisName(axes?.x.orEmpty())
     private val up = AxisName(axes?.y.orEmpty())
     private val start = setting.at(emptyMap(), 0.0)
@@ -467,7 +468,9 @@ internal class Plane(
 
     // Drawing
 
-    override fun draw(sheet: Sheet, top: Float, height: Float) {
+    override fun draw(sheet: Sheet, top: Float, height: Float) = if (sheet.deep && turns) raised(sheet, top, height) { drawFlat(it, top, height) } else drawFlat(sheet, top, height)
+
+    private fun drawFlat(sheet: Sheet, top: Float, height: Float) {
         val plan = plan(sheet.width, height, sheet.type)
         val world = world(sheet.values)
         val lens = lens(world, if (graph) margins(sheet.type, sheet.width, world) else plan.margins, sheet.width, top, height)

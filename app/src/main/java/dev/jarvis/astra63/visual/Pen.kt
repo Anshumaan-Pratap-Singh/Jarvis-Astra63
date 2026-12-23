@@ -6,6 +6,8 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.util.SparseArray
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
@@ -30,12 +32,15 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import dev.jarvis.astra63.core.visual.BALL
 import dev.jarvis.astra63.core.visual.Disc
 import dev.jarvis.astra63.core.visual.Fill
 import dev.jarvis.astra63.core.visual.Ink
 import dev.jarvis.astra63.core.visual.Mark
+import dev.jarvis.astra63.core.visual.Mesh
 import dev.jarvis.astra63.core.visual.Stroke
 import dev.jarvis.astra63.core.visual.Words
+import dev.jarvis.astra63.core.visual.lit
 import dev.jarvis.astra63.core.visual.shade
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -88,6 +93,10 @@ internal class Pen(
     private val dots = SparseArray<DashPathEffect>()
     private val corners = SparseArray<CornerPathEffect>()
 
+    /** The light on a ball of each ink, for a ball of size 1 at 0, 0. */
+    private val balls = arrayOfNulls<Shader>(Ink.entries.size)
+    private var shades = IntArray(0)
+
     private data class Lettering(val text: String, val size: Float, val bold: Boolean)
 
     private val lettering = object : LinkedHashMap<Lettering, TextLayoutResult>(64, 0.75f, true) {
@@ -118,6 +127,7 @@ internal class Pen(
                         is Stroke -> stroke(canvas, mark, shift, glideShare, EaseLine.transform(drawn))
                         is Fill -> fill(canvas, mark, shift, glideShare, EaseOut.transform(drawn))
                         is Disc -> disc(canvas, mark, shift, glideShare, EaseOut.transform(drawn), if (i == held) grip else 0f, mark.handle && liesAmongDots(marks))
+                        is Mesh -> mesh(canvas, mark, EaseOut.transform(drawn))
                         is Words -> words(mark, shift, glideShare, EaseOut.transform(drawn), halo = !liesOnShape(marks, i, mark))
                     }
                 }
@@ -130,7 +140,7 @@ internal class Pen(
         if (count == 0 || mark.width <= 0) return
         val width = mark.width * dp
         lay(count, mark.closed)
-        colour(mark.ink, mark.alpha)
+        colour(mark.ink, mark.alpha, mark.light)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = width
         paint.pathEffect = if (mark.dashed) dots(mark.width) else null
@@ -175,7 +185,7 @@ internal class Pen(
     private fun fill(canvas: Canvas, mark: Fill, shift: FloatArray?, share: Float, drawn: Float) {
         val count = place(mark.points, shift, share)
         if (count < 3) return
-        colour(mark.ink, mark.alpha * drawn)
+        colour(mark.ink, mark.alpha * drawn, mark.light)
         paint.style = Paint.Style.FILL
         if (mark.round > 0 && count == 4 && isUpright()) {
             val left = min(places[0], places[4])
@@ -201,6 +211,7 @@ internal class Pen(
         val y = (mark.y + (shift?.get(1) ?: 0f) * share) * dp
         var radius = (mark.radius + (shift?.get(2) ?: 0f) * share) * dp * (0.9f + 0.1f * drawn)
         if (!x.isFinite() || !y.isFinite() || !radius.isFinite() || radius <= 0) return
+        if (mark.ball) return ball(canvas, mark.ink, x, y, radius, mark.alpha * drawn)
         var ring = mark.ring * dp
         if (mark.handle) {
             radius = max(radius, HANDLE * dp) * (1 + 0.22f * grip)
@@ -219,6 +230,32 @@ internal class Pen(
         paint.style = if (ring > 0) Paint.Style.STROKE else Paint.Style.FILL
         paint.strokeWidth = ring
         canvas.drawCircle(x, y, radius, paint)
+    }
+
+    private fun ball(canvas: Canvas, ink: Ink, x: Float, y: Float, radius: Float, alpha: Float) {
+        paint.color = ground.toArgb()
+        paint.alpha = (255 * alpha.coerceIn(0f, 1f)).toInt()
+        paint.style = Paint.Style.FILL
+        paint.shader = balls[ink.ordinal] ?: RadialGradient(
+            -0.34f, -0.44f, 1.64f, IntArray(BALL.size) { lit(inks[ink.ordinal], BALL[it].second) }, FloatArray(BALL.size) { BALL[it].first }, Shader.TileMode.CLAMP,
+        ).also { balls[ink.ordinal] = it }
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.scale(radius, radius)
+        canvas.drawCircle(0f, 0f, 1f, paint)
+        canvas.restore()
+        paint.shader = null
+    }
+
+    private fun mesh(canvas: Canvas, mark: Mesh, drawn: Float) {
+        val size = mark.points.size
+        if (places.size < size) places = FloatArray(size * 2)
+        for (i in 0 until size) places[i] = mark.points[i] * dp
+        if (shades.size < mark.corners) shades = IntArray(mark.corners * 2)
+        mark.colours(inks, shades, drawn)
+        paint.color = -0x1000000
+        paint.style = Paint.Style.FILL
+        canvas.drawVertices(Canvas.VertexMode.TRIANGLES, size, places, 0, null, 0, shades, 0, null, 0, 0, paint)
     }
 
     /** Whether the picture has several small dots. A handle among them is a ring, so that it hides none. */
@@ -246,7 +283,7 @@ internal class Pen(
     /** Whether words lie on a filled shape, where a gap in the ground's colour would show. */
     private fun liesOnShape(marks: List<Mark>, index: Int, words: Words): Boolean {
         for (i in 0 until index) when (val mark = marks[i]) {
-            is Disc -> if (mark.ring == 0f && hypot(mark.x - words.x, mark.y - words.y) < mark.radius) return true
+            is Disc -> if (mark.ring == 0f && (!mark.ball || mark.part == words.part) && hypot(mark.x - words.x, mark.y - words.y) < mark.radius) return true
             is Fill -> if (spans(mark.points, 0, words.x) && spans(mark.points, 1, words.y)) return true
             else -> {}
         }
@@ -325,8 +362,8 @@ internal class Pen(
         return dot > 0 && dot * dot > 0.67f * (x * x + y * y) * (nextX * nextX + nextY * nextY)
     }
 
-    private fun colour(ink: Ink, alpha: Float) {
-        val colour = inks[ink.ordinal]
+    private fun colour(ink: Ink, alpha: Float, light: Float = 0f) {
+        val colour = lit(inks[ink.ordinal], light)
         paint.color = colour
         paint.alpha = ((colour ushr 24) * alpha.coerceIn(0f, 1f)).toInt()
     }
