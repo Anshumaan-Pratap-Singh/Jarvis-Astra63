@@ -17,7 +17,7 @@ import java.io.IOException
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-/** The images that Jarvis has made. They belong to the chat: they are only in the app's private storage, and go when it goes. */
+/** The images and films that Jarvis has made. They belong to the chat: they are only in the app's private storage, and go when it goes. */
 internal class ImageStore(private val folder: File) {
     private val newest = LruCache<String, Pixels>(6)
 
@@ -41,28 +41,45 @@ internal class ImageStore(private val folder: File) {
         if (!part.renameTo(file(name))) throw IOException("No room for the image")
     }
 
-    /** Deletes every image that the chat, which has [names], doesn't show any more. */
+    /** The film called [name], which has an image of the same name, or null when there is none. */
+    fun film(name: String): File? = if (NAMES.matches(name)) File(folder, "$name.mp4").takeIf { it.isFile } else null
+
+    /** Keeps the film that [write] puts into a file. One that is stopped half-way leaves nothing. */
+    @Throws(IOException::class)
+    fun keepFilm(name: String, write: (File) -> Unit) {
+        folder.mkdirs()
+        val part = File(folder, "$name.part")
+        try {
+            write(part)
+            if (!part.renameTo(File(folder, "$name.mp4"))) throw IOException("No room for the film")
+        } finally {
+            part.delete()
+        }
+    }
+
+    /** Deletes every image and film that the chat, which has [names], doesn't show any more. */
     fun keepOnly(names: Set<String>) {
         if (latest in names) latest = null
         folder.listFiles().orEmpty().forEach { file -> if (file.nameWithoutExtension.let { it !in names && it != latest }) file.delete() }
         newest.snapshot().keys.forEach { if (it !in names && it != latest) newest.remove(it) }
     }
 
-    /** Puts a copy into the phone's photos, where every app can find it. */
+    /** Puts a copy into the phone's photos, where every app can find it. A film goes among the videos there. */
     @Throws(IOException::class)
     fun save(context: Context, name: String) {
+        val film = film(name) != null
         val copy = copy(context, name)
         val photos = context.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "Jarvis ${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss"))}.jpg")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Jarvis")
-            put(MediaStore.Images.Media.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "Jarvis ${if (film) "AI film " else ""}${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss"))}.${copy.extension}")
+            put(MediaStore.MediaColumns.MIME_TYPE, type(name))
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${if (film) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES}/Jarvis")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val place = photos.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IOException("The phone has no place for photos")
+        val place = photos.insert(if (film) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IOException("The phone has no place for photos")
         try {
             (photos.openOutputStream(place) ?: throw IOException("The new photo can’t be opened")).use { out -> copy.inputStream().use { it.copyTo(out) } }
-            photos.update(place, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+            photos.update(place, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } catch (failure: IOException) {
             photos.remove(place)
             throw failure
@@ -75,8 +92,12 @@ internal class ImageStore(private val folder: File) {
     @Throws(IOException::class)
     fun address(context: Context, name: String): Uri = FileProvider.getUriForFile(context, "${context.packageName}.camera", copy(context, name))
 
-    /** A JPEG that says what made it, because nobody should take it for a real photo. */
+    /** What kind of file another app gets. */
+    fun type(name: String) = if (film(name) != null) "video/mp4" else "image/jpeg"
+
+    /** The film, or a JPEG that says what made it, because nobody should take it for a real photo. */
     private fun copy(context: Context, name: String): File {
+        film(name)?.let { film -> return film.copyTo(File(context.cacheDir, "images/Jarvis AI film.mp4"), overwrite = true) }
         val pixels = find(name) ?: throw IOException("The image is gone")
         val file = File(context.cacheDir, "images/Jarvis.jpg")
         file.parentFile?.mkdirs()

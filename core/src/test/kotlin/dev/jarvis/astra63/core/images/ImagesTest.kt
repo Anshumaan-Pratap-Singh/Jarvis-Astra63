@@ -15,34 +15,11 @@ import org.junit.rules.TemporaryFolder
 class ImagesTest {
     @get:Rule val folder = TemporaryFolder()
 
-    /** A model in four parts, written like the list of the real one. The noise is called t9, and t5 is needed again in each step. */
-    private fun plan(): Plan = Plan.from(File(folder.root, "manifest.json").apply {
-        writeText(
-            """{"externals": [
-              {"tensor": "t0", "kind": "tokens", "shape": [1, 77]}, {"tensor": "t1", "kind": "constant", "shape": [1]}, {"tensor": "t2", "kind": "latent", "shape": [1, 4, 64, 64]}],
-            "actions": [
-              {"model": "graphs/clip0.tflite", "signature": "s", "inputs": [{"name": "a", "tensor": "t0"}], "outputs": [{"name": "o", "tensor": "t5", "shape": [1, 3]}]},
-              {"model": "graphs/scale.tflite", "signature": "s", "inputs": [{"name": "a", "tensor": "t2"}], "outputs": [{"name": "o", "tensor": "t3", "shape": [1, 4, 64, 64]}]},
-              {"model": "graphs/unet-0.tflite", "signature": "s", "inputs": [{"name": "a", "tensor": "t3"}, {"name": "b", "tensor": "t1"}, {"name": "c", "tensor": "t5"}],
-               "outputs": [{"name": "o", "tensor": "t6", "shape": [2]}, {"name": "p", "tensor": "t7", "shape": [1, 4, 64, 64], "aliasOfInput": "a"}]},
-              {"model": "graphs/unet-1.tflite", "signature": "s", "inputs": [{"name": "a", "tensor": "t6"}, {"name": "b", "tensor": "t7"}], "outputs": [{"name": "o", "tensor": "t9", "shape": [1, 4, 64, 64]}]}]}""",
-        )
-    })
-
-    private class Tried(val file: String, val inputs: Map<String, Any>, val same: Map<String, String>)
-
-    private fun paint(steps: Int): Pair<List<Tried>, List<Pixels>> {
-        val tried = ArrayList<Tried>()
+    private fun paint(steps: Int): Pair<List<ImitationWorkshop.Tried>, List<Pixels>> {
+        val workshop = ImitationWorkshop()
         val shown = ArrayList<Pixels>()
-        val workshop = object : Workshop {
-            override fun run(file: String, signature: String, inputs: Map<String, Any>, outputs: Map<String, Int>, same: Map<String, String>): Map<String, FloatArray> {
-                tried += Tried(file, inputs, same)
-                return outputs.mapValues { (_, size) -> FloatArray(size) { if (file == Developer.FILE) (it % 3) / 2f else 0f } }
-            }
-            override fun close() = Unit
-        }
-        runBlocking { Brush(plan(), ClipWords(mapOf("hi</w>" to 7), mapOf("h i</w>" to 0)), workshop).paint("Hi", 3, steps) { image, done -> shown += image; assertEquals(done, tried.count { it.file == "unet-1.tflite" } == steps) } }
-        return tried to shown
+        runBlocking { imitationBrush(folder.root, workshop).paint("Hi", 3, steps) { image, done -> shown += image; assertEquals(done, workshop.tried.count { it.file == "unet-1.tflite" } == steps) } }
+        return workshop.tried to shown
     }
 
     @Test fun readsOnceAndLooksInEachStep() {
@@ -64,6 +41,27 @@ class ImagesTest {
         assertArrayEquals(canvas, first(), 0f)
         // The model expects numbers that spread about as far as one, however much noise there is.
         assertEquals(1.0, canvas.sumOf { it.toDouble() * it } / canvas.size, 0.05)
+    }
+
+    @Test fun whatFollowsAnImageBeginsHalfWay() {
+        val workshop = ImitationWorkshop()
+        val brush = imitationBrush(folder.root, workshop)
+        // The upper half goes past, and the rest stands still.
+        val drifts = FloatArray(64 * 64) { if (it < 32 * 64) 1f else 0f }
+        val images = runBlocking { brush.film("Hi", 3, 4, together = 2, { Motion(drifts, FloatArray(64 * 64)) }) { _, _ -> } }
+        assertEquals(5, images.size)
+        val seen = workshop.tried.filter { it.file == "unet-0.tflite" }
+        // Four steps for the first one, and the last two of them for each of the four others.
+        assertEquals(4 + 4 * 2, seen.size)
+        assertEquals(listOf(499f, 499f, 249f, 249f), seen.drop(4).take(4).map { (it.inputs.getValue("b") as FloatArray).single() })
+        val first = seen[2].inputs.getValue("a") as FloatArray
+        for (later in 1..2) {
+            val next = seen[3 + later].inputs.getValue("a") as FloatArray
+            for (place in listOf(0, 700, 2_000)) assertEquals(first[place - place % 64 + (place % 64 - later + 64) % 64], next[place], 1e-3f)
+            for (place in listOf(32 * 64, 3_000, 4_095)) assertEquals(first[place], next[place], 1e-3f)
+        }
+        // Where nothing moves, one image is enough.
+        assertEquals(1, runBlocking { brush.film("Hi", 3, 4, 2, { null }) { _, _ -> } }.size)
     }
 
     @Test fun readsAnyWordInPieces() {

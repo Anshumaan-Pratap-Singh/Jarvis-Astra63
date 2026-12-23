@@ -8,12 +8,15 @@ import android.media.ToneGenerator
 import android.util.Log
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Voice
+import dev.jarvis.astra63.core.films.Said
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Mouth
 import dev.jarvis.astra63.core.speaking.Narrator
 import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.SpeechReport
+import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
+import dev.jarvis.astra63.core.speaking.speakable
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -23,6 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,6 +53,9 @@ internal class JarvisVoice(context: Context, private val sayings: () -> Map<Stri
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
     private val turn = Mutex()
+
+    /** Only one engine is started at a time. */
+    private val door = Mutex()
     private val loudness = MutableStateFlow(0f)
 
     /** Loudness from 0 to 1 while Jarvis speaks, about 25 times a second, and otherwise 0. */
@@ -94,6 +102,21 @@ internal class JarvisVoice(context: Context, private val sayings: () -> Map<Stri
             // A fresh connection next time clears an engine that stalled or was stopped by the phone.
             close()
             throw error
+        }
+    }
+
+    /** Waits until nothing is being said. */
+    suspend fun quiet() = turn.withLock { }
+
+    /** Says [text] into a film instead of aloud, also while a reply is still being spoken. Null when no voice can. */
+    suspend fun record(text: String): Said? = withContext(Dispatchers.Default) {
+        try {
+            val sounds = connect(null).make(speakable(text)).filterIsInstance<Utterance.Sound>().toList()
+            val rate = sounds.firstOrNull()?.samplesPerSecond ?: return@withContext null
+            Said(ShortArray(sounds.sumOf { it.samples.size }).also { all -> sounds.fold(0) { at, sound -> sound.samples.copyInto(all, at); at + sound.samples.size } }, rate)
+        } catch (error: PartFailure) {
+            Log.w("JarvisVoice", "The film stays without a voice", error)
+            null
         }
     }
 
@@ -147,15 +170,17 @@ internal class JarvisVoice(context: Context, private val sayings: () -> Map<Stri
         )
     }
 
-    private suspend fun connect(who: String?): Talker = withContext(Dispatchers.IO) {
+    private suspend fun connect(who: String?): Talker = door.withLock { withContext(Dispatchers.IO) { reach(who) } }
+
+    private suspend fun reach(who: String?): Talker {
         val choice = choice(who)
         val files = choice.files.takeIf { choice.manner.speaker.id != null && ownVoiceProblem == null }
         // The phone's voice keeps the character's pitch and pace, and is a man or a woman as the character is.
         val manner = choice.manner
-        talker?.let { if (it is OwnTalker == (files != null) && it.use(manner, choice.speed)) return@withContext it }
+        talker?.let { if (it is OwnTalker == (files != null) && it.use(manner, choice.speed)) return it }
         close()
         val own = files?.let { startOwnVoice(it, manner, choice.speed) }
-        (own ?: PhoneTalker.start(appContext, manner, choice.speed, sayings)).also { talker = it }
+        return (own ?: PhoneTalker.start(appContext, manner, choice.speed, sayings)).also { talker = it }
     }
 
     private suspend fun startOwnVoice(files: VoiceFiles, manner: Manner, speed: Float): Talker? {

@@ -20,6 +20,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
@@ -41,39 +42,49 @@ internal class PhonePainter(private val app: Application, private val models: Im
     @Volatile var stepMs: List<Long> = emptyList()
         private set
 
-    override fun unable(): String? = when {
+    override fun unable(): String? = unable("images")
+
+    /** @param what Images, or something that is made from them. */
+    fun unable(what: String): String? = when {
         models.installed() != null -> null
-        models.downloadedBytes() > 0 -> "I can’t make images until their download is finished. You can see how far it is in Settings, under “Making images”."
-        else -> "I can’t make images yet. I need a download for it first: open Settings, and then “Making images”."
+        models.downloadedBytes() > 0 -> "I can’t make $what until the download for it is finished. You can see how far it is in Settings, under “Making images”."
+        else -> "I can’t make $what yet. I need a download for it first: open Settings, and then “Making images”."
     }
 
-    override suspend fun paint(name: String, description: String, seed: Long, show: () -> Unit) = withContext(hands) {
-        alone.withLock {
-            val files = models.installed() ?: throw PartFailure(unable().orEmpty())
-            val steps = ArrayList<Long>()
-            try {
-                LiteRtWorkshop(files, developer(files), packed()).use { workshop ->
-                    var began = System.nanoTime()
-                    Brush(Plan.from(files.plan), ClipWords.from(files.pieces), workshop).paint(description, seed) { pixels, _ ->
-                        steps += (System.nanoTime() - began) / 1_000_000
-                        store.show(name, pixels)
-                        show()
-                        began = System.nanoTime()
-                    }
+    override suspend fun paint(name: String, description: String, seed: Long, show: () -> Unit) {
+        val steps = ArrayList<Long>()
+        try {
+            work { brush, _ ->
+                var began = System.nanoTime()
+                brush.paint(description, seed) { pixels, _ ->
+                    steps += (System.nanoTime() - began) / 1_000_000
+                    store.show(name, pixels)
+                    show()
+                    began = System.nanoTime()
                 }
                 store.keep(name)
-            } catch (stopped: CancellationException) {
-                withContext(NonCancellable) { runCatching { store.keep(name) } }
-                throw stopped
+            }
+        } catch (stopped: CancellationException) {
+            withContext(NonCancellable + hands) { runCatching { store.keep(name) } }
+            throw stopped
+        } finally {
+            // One that was stopped before there was anything to see says nothing about this phone.
+            if (steps.isNotEmpty()) stepMs = steps
+        }
+    }
+
+    /** Runs [act] with everything that makes images, and with nobody else using it. */
+    suspend fun work(act: suspend CoroutineScope.(Brush, Workshop) -> Unit) = withContext(hands) {
+        alone.withLock {
+            val files = models.installed() ?: throw PartFailure(unable().orEmpty())
+            try {
+                LiteRtWorkshop(files, developer(files), packed()).use { workshop -> act(Brush(Plan.from(files.plan), ClipWords.from(files.pieces), workshop), workshop) }
             } catch (failure: IOException) {
-                throw PartFailure("I couldn’t save the image. Free some storage and try again.", failure)
+                throw PartFailure("I couldn’t save it. Free some storage and try again.", failure)
             } catch (failure: LiteRtException) {
                 throw PartFailure("This phone couldn’t run the part that makes images.", failure)
             } catch (failure: LinkageError) {
                 throw PartFailure("This phone couldn’t run the part that makes images.", failure)
-            } finally {
-                // One that was stopped before there was anything to see says nothing about this phone.
-                if (steps.isNotEmpty()) stepMs = steps
             }
         }
     }
@@ -107,23 +118,22 @@ internal class PhonePainter(private val app: Application, private val models: Im
 private class LiteRtWorkshop(files: ImageFiles, developer: File, private val packed: File?) : Workshop {
     private val places = files.parts + (Developer.FILE to developer)
 
-    override fun run(file: String, signature: String, inputs: Map<String, Any>, outputs: Map<String, Int>, same: Map<String, String>): Map<String, FloatArray> {
+    override fun run(file: String, signature: String, inputs: List<Map<String, Any>>, outputs: Map<String, Int>, same: Map<String, String>): List<Map<String, FloatArray>> {
         val options = CompiledModel.Options(Accelerator.CPU).apply {
             cpuOptions = CompiledModel.CpuOptions(Processor.threads, null, packed?.let { File(it, "$file.packed").path })
         }
         val buffers = ArrayList<TensorBuffer>()
         val model = CompiledModel.create(places.getValue(file).path, options)
         try {
-            val given = inputs.mapValues { (name, value) ->
-                model.createInputBuffer(name, signature).also { buffer ->
-                    buffers += buffer
-                    if (value is LongArray) buffer.writeLong(value) else buffer.writeFloat(value as FloatArray)
-                }
-            }
+            val given = inputs.first().keys.associateWith { name -> model.createInputBuffer(name, signature).also { buffers += it } }
             val wanted = outputs.mapValues { (name, _) -> model.createOutputBuffer(name, signature).also { buffers += it } }
             // What is only handed on stays where it is.
-            model.run(given, wanted + same.mapValues { (_, input) -> given.getValue(input) }, signature)
-            return wanted.mapValues { (name, buffer) -> buffer.readFloat().also { check(it.size == outputs[name]) { "$file gave ${it.size} numbers for $name" } } }
+            val all = wanted + same.mapValues { (_, input) -> given.getValue(input) }
+            return inputs.map { one ->
+                for ((name, value) in one) given.getValue(name).run { if (value is LongArray) writeLong(value) else writeFloat(value as FloatArray) }
+                model.run(given, all, signature)
+                wanted.mapValues { (name, buffer) -> buffer.readFloat().also { check(it.size == outputs[name]) { "$file gave ${it.size} numbers for $name" } } }
+            }
         } finally {
             buffers.forEach { it.close() }
             model.close()

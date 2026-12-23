@@ -11,6 +11,13 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.Voice
+import dev.jarvis.astra63.core.films.FilmWish
+import dev.jarvis.astra63.core.films.Filmer
+import dev.jarvis.astra63.core.films.NO_SUCH_FILM
+import dev.jarvis.astra63.core.films.Script
+import dev.jarvis.astra63.core.films.WHAT_TO_FILM
+import dev.jarvis.astra63.core.films.filmWish
+import dev.jarvis.astra63.core.films.scriptPrompt
 import dev.jarvis.astra63.core.images.DECENT
 import dev.jarvis.astra63.core.images.ImageWish
 import dev.jarvis.astra63.core.images.Painter
@@ -57,9 +64,13 @@ import dev.jarvis.astra63.core.visual.drawsTheSame
 import dev.jarvis.astra63.core.visual.exactChange
 import dev.jarvis.astra63.core.visual.exactPicture
 import dev.jarvis.astra63.core.visual.figuresFromMemory
+import dev.jarvis.astra63.core.visual.film
+import dev.jarvis.astra63.core.visual.filmIn
+import dev.jarvis.astra63.core.visual.filmedFrom
 import dev.jarvis.astra63.core.visual.forPicture
 import dev.jarvis.astra63.core.visual.hasNumbers
 import dev.jarvis.astra63.core.visual.likenessAskedFor
+import dev.jarvis.astra63.core.visual.madeIn
 import dev.jarvis.astra63.core.visual.needsFacts
 import dev.jarvis.astra63.core.visual.paintedFrom
 import dev.jarvis.astra63.core.visual.painting
@@ -115,6 +126,8 @@ data class Limits(
     val searchShownMs: Long = 400,
     /** For making an image, which takes a phone much longer than words. The owner can stop it. */
     val paintMs: Long = 900_000,
+    /** For making a film, which is many images. */
+    val filmMs: Long = 3_600_000,
     val speechGraceMs: Long = 20_000,
     val speechPerCharacterMs: Long = 150,
 )
@@ -182,6 +195,7 @@ class Assistant(
     private val sayings: Sayings? = null,
     private val looks: Looks? = null,
     private val painter: Painter? = null,
+    private val filmer: Filmer? = null,
     private val today: () -> String,
     /** What Jarvis calls himself now. */
     private val name: () -> String = { "Jarvis" },
@@ -403,6 +417,7 @@ class Assistant(
 
         guarded { Debate.askedFor(request, history.lastOrNull()?.reply) }?.let { return debate(id, it, page, foreign) }
 
+        filmer?.let { able -> guarded { filmWish(request, showing, history.lastOrNull()?.reply) }?.let { wish -> film(id, wish, able, history.lastOrNull(), showing, page)?.let { return it } } }
         painter?.let { able -> guarded { imageWish(request, showing, history.lastOrNull()?.reply) }?.let { wish -> paint(id, request, wish, able, history.lastOrNull(), showing, page)?.let { return it } } }
 
         val thing = guarded { thingAskedFor(request) }
@@ -455,7 +470,7 @@ class Assistant(
         val pictured = shape ?: guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
         val paper = guarded { (attached as? Attached.Paper)?.partsFor(request)?.takeIf { it.isNotEmpty() }?.let { Extract(attached, it) } }
         // Lines can't change an image, so what sounds like a change to one is a wish for a picture of its own.
-        val drawing = showing.takeIf { paintingIn(it) == null }
+        val drawing = showing.takeIf { madeIn(it) == null }
         val wish = if (attached is Attached.Photo) null else if (shape != null) Wish.New else guarded { pictureWish(pictured, drawing) }
         if (wish != null) {
             // What is said exactly needs no model, so it works even before one is chosen.
@@ -679,6 +694,65 @@ class Assistant(
         within(limits.paintMs) { painter.paint(name, description, seed) { readPicture(picture)?.let(page.draw) } }
         page.show(" Here it is.")
         return Outcome.Answered(page.text, picture = picture)
+    }
+
+    /** Makes the film that [wish] is about. Null when it can't be made here, and a drawing that moves will do. */
+    private suspend fun film(id: Long, wish: FilmWish, filmer: Filmer, last: Exchange?, showing: String?, page: Page): Outcome? {
+        fun say(answer: String): Outcome {
+            page.show(answer)
+            return Outcome.Answered(page.text)
+        }
+        filmer.unable()?.let { why -> return if (wish is FilmWish.New && !wish.sure) null else say(why) }
+        if (wish is FilmWish.New && wish.of.isEmpty()) return say(WHAT_TO_FILM)
+        val (before, wasTold) = filmedFrom(showing) ?: (paintedFrom(showing).orEmpty() to false)
+        val asked = when (wish) {
+            is FilmWish.New -> wish.of
+            is FilmWish.FromChat -> wish.words
+            is FilmWish.Change -> wish.words
+            else -> before
+        }
+        if (indecent(asked)) return say(NO_SUCH_FILM)
+        if (page.being != null) page.form(null)
+        page.show("Give me a few minutes to film that, and keep me open until then.")
+        val description = when (wish) {
+            is FilmWish.New -> asHimself(wish.of, name())
+            is FilmWish.FromChat -> last?.let { inOneLine(topicPrompt(id, wish.words, it)) } ?: return say(" $WHAT_TO_FILM")
+            is FilmWish.Change -> inOneLine(changePrompt(id, before, wish.words)) ?: "$before, ${wish.words}"
+            else -> before
+        }
+        if (ofTheOwner(description)) return say(" But I don’t know what you look like, so it would be somebody else. Describe who you want to see, and I’ll film that.")
+        val seed = seedOf(madeIn(showing)).takeUnless { wish is FilmWish.New || wish is FilmWish.FromChat || wish == FilmWish.Again } ?: Random.nextLong(1, Long.MAX_VALUE)
+        val told = if (wish is FilmWish.New) wish.told else wasTold
+        val seconds = when (wish) {
+            is FilmWish.New -> wish.seconds
+            is FilmWish.FromChat -> wish.seconds
+            is FilmWish.Lasting -> wish.seconds
+            else -> null
+        }
+        val script = when {
+            wish == FilmWish.Alive -> Script.of(description, seed)
+            // Without a story it is still a film of what was asked for.
+            told -> story(id, description, seconds, seed) ?: Script.of(description, seed, seconds)
+            else -> Script.of(description, seed, seconds)
+        }
+        if (indecent(description) || script.shots.any { indecent("${it.see} ${it.say}") }) return say(" $NO_SUCH_FILM")
+        val name = paintingName(seed)
+        within(limits.filmMs) {
+            filmer.film(name, script) { place ->
+                val far = if (place == null) "Putting it together" else if (script.shots.size == 1) "Filming" else "Scene $place of ${script.shots.size}"
+                readPicture(film(name, description, script.told, far))?.let(page.draw)
+            }
+        }
+        page.show(" Here it is.")
+        return Outcome.Answered(page.text, picture = film(name, description, script.told))
+    }
+
+    /** The story of a film about [description], or null when the language model can't write one. */
+    private suspend fun story(id: Long, description: String, seconds: Int?, seed: Long): Script? = ignoringFailure {
+        within(limits.loadMs) { brain.awaitReady() }
+        val lines = StringBuilder()
+        write(scriptPrompt(id, description, seconds)) { lines.append(it) }
+        Script.from(lines.toString(), seed)
     }
 
     /** What the language model answers to [prompt], or null when it can't. */

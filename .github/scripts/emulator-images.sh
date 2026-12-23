@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# Downloads what makes images in the app that emulator-ask.sh left installed, has two made by the real model, and saves
-# one to the phone's photos. How long that takes here says nothing about a phone.
+# Downloads what makes images, has two made by the real model, and saves one to the phone's photos. How long that takes
+# here says nothing about a phone.
 set -euo pipefail
-package=$1
-out=$2
+apk=$1
+package=$2
+out=$3
 . "$(dirname "$0")/emulator-lib.sh"
 trap 'adb logcat -d -s AndroidRuntime libc DEBUG litert tflite lowmemorykiller > "$out/images-log.txt" || true' EXIT
 made() { wait_for 'content-desc="Save to photos"' "$1"; wait_free 60; sleep 2; shot "$2"; no_crash "$package"; }
 
-adb shell am force-stop "$package"
-adb logcat -c
-adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
-wait_free 120
+mkdir -p "$out"
+with_model "$apk"
 # Until it is here, he says how to get it.
 type_message 'Make me an image of a fox'
 wait_for 'text="[^"]*open Settings, and then “Making images”' 30

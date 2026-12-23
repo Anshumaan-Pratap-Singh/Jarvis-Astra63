@@ -14,6 +14,24 @@ The owner asked on 23 December 2026 for Jarvis to learn from trusted sites witho
 
 **Storage.** One SQLite file with full-text search, outside the backup, 5 GB unless the owner chooses another limit. When it is full, pages about new questions replace the ones furthest from the owner's topics. Pages are read again after 30 days. A page that the owner deletes stays away.
 
+## Films made on the phone (v0.4.6, preview 20)
+
+The owner asked on 23 December 2026 for "video generation" by all three characters. A model that makes lifelike video needs far more memory and time than a phone has, so they chose between a service on the internet and films that the phone makes itself, and took "On the phone, animated". Nothing leaves the phone.
+
+**How a film is made.** Each place in it is one image from SD-Turbo. Depth Anything V2 Small, which comes with the same download, says how near everything in it is, and so a camera can move through it: near things pass faster than far ones, and what is near covers what is behind it. A film of 12 seconds is two such places, and one with a story has two to six.
+
+**What moves by itself.** Four more images follow the first. They start from what it was after half of its steps, with its noise a little further along: moved to the right where the sky is, and turned round where water or fire is. So clouds drift, waves roll and flames flicker while everything else stays as it was. Only the sky has no nearness at all, and that is how it is found, because a distant wood is nearly as far. Rain, snow, leaves, embers, bubbles and lightning are drawn between the near and the far things. People and animals don't walk or move their mouths.
+
+**The story.** "A film about" or "a story" makes the language model write it, one sentence to tell and one description to paint for each place. All places are painted in the way that the first one was. A film "of" something has no story. If the model writes something else, the film goes without one.
+
+**Sound.** The character on the screen tells the story in his own voice, with the words below the picture. Rain, thunder, wind, waves, a river, fire, birds, crickets, streets and the sea from below are worked out in code (`core/films/Sound.kt`), and so is the music that a story has. So there is nothing to download and nobody else owns any of it.
+
+**The file.** The phone's own encoder writes an MP4 of 720 by 720 points with 30 frames a second. It is kept with the chat and deleted with it. "Save to photos" puts a copy among the phone's films, and its name says that it is an AI film. While a film runs, the microphone is closed, because what is told in it isn't meant for Jarvis.
+
+**Time.** On a computer with four cores a place takes about 25 to 40 seconds, and a film of 27 seconds with a story took 2 minutes 39. The time on the owner's phone isn't known yet, so nobody is promised one. The speed report says how long the last film took.
+
+**What it won't make.** The same as for images: nothing indecent, and nobody whom it can only guess at, such as the owner. The words that the language model writes are checked too. The owner's own photos can't be animated.
+
 ## Images made on the phone (v0.4.6, preview 19)
 
 The owner asked on 23 December 2026 for "image creation" by all three characters, and agreed to a download of over a gigabyte for it.

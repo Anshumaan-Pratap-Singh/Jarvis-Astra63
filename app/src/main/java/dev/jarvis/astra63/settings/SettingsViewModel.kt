@@ -45,6 +45,7 @@ import dev.jarvis.astra63.speaking.OwnTalker
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -183,6 +184,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.voice.lastReply?.let { "Last speech: $it" } ?: "Speech: nothing spoken yet.",
         parts.voice.ownVoiceProblem,
         parts.painter.stepMs.takeIf { it.isNotEmpty() }?.let { steps -> "The last image took ${"%.0f".format(Locale.UK, steps.sum() / 1000f)} s, in steps of ${steps.joinToString { "%.1f".format(Locale.UK, it / 1000f) }} s." },
+        parts.filmer.last?.let { (took, long) -> "The last film took $took s and is ${long.roundToInt()} s long." },
         parts.secondHearingMs()?.let { "Hearing the last sentence again took ${"%.1f".format(Locale.UK, it / 1000f)} s." },
         FrameCount.describe(),
         parts.brain.lastReply?.let { "Language model: $it" },

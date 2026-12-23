@@ -30,6 +30,21 @@ fun paintingIn(source: String?): String? = source?.let { PAINTING.find(it)?.grou
 /** What the image in [source] was made from. */
 fun paintedFrom(source: String?): String? = source?.let { PAINTING.find(it)?.groupValues?.get(2) }
 
+/** The lines that show the film called [name], which was made from [description]. Until there is one, the [title] says how far it is. */
+fun film(name: String, description: String, told: Boolean, title: String? = null): String =
+    "film \"$name\" \"${description.replace('"', '\'')}\"${if (told) " told" else ""}\ntitle \"${(title ?: description).replace('"', '\'').replaceFirstChar { it.uppercaseChar() }}\""
+
+private val FILM = Regex("""^film "([^"]+)" "([^"]*)"( told)?""", RegexOption.MULTILINE)
+
+/** The name of the film that [source] shows, or null when it is another kind of picture. An image from it has the same name. */
+fun filmIn(source: String?): String? = source?.let { FILM.find(it)?.groupValues?.get(1) }
+
+/** What the film in [source] was made from, and whether somebody tells it. */
+fun filmedFrom(source: String?): Pair<String, Boolean>? = source?.let { FILM.find(it) }?.let { it.groupValues[2] to it.groupValues[3].isNotEmpty() }
+
+/** The name of the image or film that [source] shows. */
+fun madeIn(source: String?): String? = paintingIn(source) ?: filmIn(source)
+
 /** An image as large as the picture is wide. Two fingers come closer, and one moves it then. */
 internal class Painting(private val part: Int, private val pixels: Pixels, private val shows: String) : Block() {
     override val turns get() = true

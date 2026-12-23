@@ -6,12 +6,19 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.Voice
+import dev.jarvis.astra63.core.films.Filmer
+import dev.jarvis.astra63.core.films.NO_SUCH_FILM
+import dev.jarvis.astra63.core.films.Script
+import dev.jarvis.astra63.core.films.WHAT_TO_FILM
 import dev.jarvis.astra63.core.images.DECENT
 import dev.jarvis.astra63.core.images.Painter
 import dev.jarvis.astra63.core.images.WHAT_TO_SHOW
 import dev.jarvis.astra63.core.looks.Looks
 import dev.jarvis.astra63.core.visual.Paintings
 import dev.jarvis.astra63.core.visual.Pixels
+import dev.jarvis.astra63.core.visual.film
+import dev.jarvis.astra63.core.visual.filmIn
+import dev.jarvis.astra63.core.visual.filmedFrom
 import dev.jarvis.astra63.core.visual.paintedFrom
 import dev.jarvis.astra63.core.visual.painting
 import java.util.concurrent.CopyOnWriteArrayList
@@ -370,5 +377,90 @@ class AssistantPicturesTest {
         val image = painting("1-5", "a cat on a wall")
         val outcome = paint(NotingPainter(), ScriptedBrain(says(DRAGON)), "Draw a griffin", image) as Outcome.Answered
         assertTrue("circle" in outcome.picture!! && "painting" !in outcome.picture!!)
+    }
+
+    // ---- Films ----
+
+    /** Notes what it is asked to film. */
+    private class NotingFilmer(private val why: String? = null) : Filmer {
+        val filmed = ArrayList<Pair<String, Script>>()
+        override fun unable() = why
+        override suspend fun film(name: String, script: Script, show: (place: Int?) -> Unit) {
+            filmed += name to script
+            for (place in script.shots.indices) show(place + 1)
+            show(null)
+        }
+    }
+
+    private fun film(filmer: Filmer?, brain: Brain, request: String, showing: String? = null, history: List<Exchange> = emptyList()) = runBlocking {
+        progress.clear()
+        Paintings.find = { Pixels(2, 2, IntArray(4)) }
+        try {
+            Assistant(brain, painter = NotingPainter(), filmer = filmer, today = { "Tuesday" }, name = { "Plato" }, limits = quick).answer(7, request, history, false, showing) { progress += it }
+        } finally {
+            Paintings.find = { null }
+        }
+    }
+
+    private val story = says("Tell: A robot lived alone.\nShow: a rusty robot on a hill, oil painting\nTell: Then a bird came.\nShow: a rusty robot with a bird, oil painting\n")
+
+    @Test fun filmsAPlaceWithoutAskingTheModel() {
+        val filmer = NotingFilmer()
+        val outcome = film(filmer, ScriptedBrain(), "Make a video of a lighthouse in a storm") as Outcome.Answered
+        assertEquals("Give me a few minutes to film that, and keep me open until then. Here it is.", outcome.text)
+        assertEquals("a lighthouse in a storm" to false, filmedFrom(outcome.picture))
+        val (name, script) = filmer.filmed.single()
+        assertEquals(name, filmIn(outcome.picture))
+        assertEquals("a lighthouse in a storm", script.shots.first().see)
+        assertEquals(listOf("Scene 1 of 2", "Scene 2 of 2", "Putting it together"), drawings.map { drawing -> Regex("title \"(.*)\"").find(drawing.source)!!.groupValues[1] })
+    }
+
+    @Test fun aStoryIsWrittenFirstAndTold() {
+        val filmer = NotingFilmer()
+        val brain = ScriptedBrain(story)
+        val outcome = film(filmer, brain, "Make a 12 second film about a lonely robot") as Outcome.Answered
+        assertTrue(brain.prompts.single().aside && brain.prompts.single().message == "A film in 2 parts about a lonely robot")
+        assertEquals(listOf("A robot lived alone.", "Then a bird came."), filmer.filmed.single().second.shots.map { it.say })
+        assertEquals("a lonely robot" to true, filmedFrom(outcome.picture))
+        // A model that writes something else leaves a film without a story.
+        film(filmer, ScriptedBrain(says("Sorry.")), "Make a film about a lonely robot")
+        assertFalse(filmer.filmed.last().second.told)
+        assertTrue(filmer.filmed.last().second.shots.first().see.startsWith("a lonely robot"))
+    }
+
+    @Test fun anImageBeginsToMoveFromItsOwnSeed() {
+        val filmer = NotingFilmer()
+        val outcome = film(filmer, ScriptedBrain(), "Animate it", painting("1-5", "a cat on a wall")) as Outcome.Answered
+        assertEquals(listOf("a cat on a wall" to 5L), filmer.filmed.single().second.shots.map { it.see to it.seed })
+        assertEquals("a cat on a wall" to false, filmedFrom(outcome.picture))
+        assertEquals("Filming", Regex("title \"(.*)\"").find(drawings.first().source)!!.groupValues[1])
+    }
+
+    @Test fun aFilmCanBeChangedMadeLongerAndMadeAgain() {
+        val filmer = NotingFilmer()
+        val first = film("1-5", "a cat on a wall", told = false)
+        film(filmer, ScriptedBrain(says("a cat on a wall at night")), "Make it night", first)
+        assertEquals("a cat on a wall at night" to 5L, filmer.filmed.last().second.shots.first().let { it.see to it.seed })
+        film(filmer, ScriptedBrain(), "Make it longer", first)
+        assertEquals("a cat on a wall" to 5L, filmer.filmed.last().second.shots.first().let { it.see to it.seed })
+        assertEquals(4, filmer.filmed.last().second.shots.size)
+        film(filmer, ScriptedBrain(), "Again", first)
+        assertTrue(filmer.filmed.last().second.shots.first().seed != 5L)
+        // It is still told by somebody.
+        film(filmer, ScriptedBrain(story), "Again", film("1-5", "a robot", told = true))
+        assertTrue(filmer.filmed.last().second.told)
+    }
+
+    @Test fun saysWhyThereIsNoFilm() {
+        val filmer = NotingFilmer()
+        assertEquals(WHAT_TO_FILM, film(filmer, ScriptedBrain(), "Make a video").text)
+        assertEquals(NO_SUCH_FILM, film(filmer, ScriptedBrain(), "Make a video of a naked woman").text)
+        assertTrue("don’t know what you look like" in film(filmer, ScriptedBrain(), "Make a video of me on the moon").text)
+        // What the model makes of it counts as well.
+        assertTrue(film(filmer, ScriptedBrain(says("Tell: Two.\nShow: a naked man\nTell: Three.\nShow: a tree\n")), "Make a film about two people").text.endsWith(NO_SUCH_FILM))
+        assertTrue(filmer.filmed.isEmpty())
+        assertEquals("I can’t make films yet.", film(NotingFilmer("I can’t make films yet."), ScriptedBrain(), "Make a video of a fox").text)
+        // An animation was always a drawing that moves, and still is where there are no films.
+        assertTrue("circle" in (film(NotingFilmer("I can’t make films yet."), ScriptedBrain(says(DRAGON)), "Make an animation of a griffin") as Outcome.Answered).picture!!)
     }
 }

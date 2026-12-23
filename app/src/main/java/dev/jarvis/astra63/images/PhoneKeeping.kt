@@ -9,7 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Saves images to the phone's photos, and hands them to other apps when the owner asks for that. */
+/** Saves images and films to the phone's photos, and hands them to other apps when the owner asks for that. */
 internal class PhoneKeeping(private val context: Context, private val store: ImageStore, private val scope: CoroutineScope) : Keeping {
     override suspend fun save(name: String): Boolean = withContext(Dispatchers.IO) {
         try {
@@ -27,7 +27,7 @@ internal class PhoneKeeping(private val context: Context, private val store: Ima
             } catch (_: IOException) {
                 return@launch
             }
-            val send = Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, address).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val send = Intent(Intent.ACTION_SEND).setType(store.type(name)).putExtra(Intent.EXTRA_STREAM, address).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             context.startActivity(Intent.createChooser(send, null))
         }
     }

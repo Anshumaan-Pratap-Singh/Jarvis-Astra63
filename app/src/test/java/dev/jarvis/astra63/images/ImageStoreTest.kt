@@ -62,4 +62,24 @@ class ImageStoreTest {
         assertTrue("made by Jarvis with SD-Turbo" in String(copy.readBytes(), Charsets.ISO_8859_1))
         assertNotNull(address)
     }
+
+    @Test fun aFilmIsKeptWithItsImageAndGoesWithIt() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = ImageStore(folder.root)
+        assertEquals("image/jpeg", store.type("1-5"))
+        store.keepFilm("1-5") { it.writeText("a film") }
+        store.show("1-5", pixels(40))
+        store.keep("1-5")
+        assertEquals(listOf("1-5.mp4", "1-5.png"), files)
+        assertEquals("video/mp4", store.type("1-5"))
+        runCatching { store.address(context, "1-5") }
+        assertEquals("a film", File(context.cacheDir, "images/Jarvis AI film.mp4").readText())
+        assertNull(store.film("../1-5"))
+        // One that was stopped half-way leaves nothing.
+        assertTrue(runCatching { store.keepFilm("2-5") { it.writeText("half"); error("Stopped") } }.isFailure)
+        assertEquals(listOf("1-5.mp4", "1-5.png"), files)
+        store.show("3-5", pixels(1))
+        store.keepOnly(emptySet())
+        assertTrue(files.isEmpty())
+    }
 }

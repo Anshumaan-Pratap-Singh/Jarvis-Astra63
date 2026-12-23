@@ -216,9 +216,17 @@ On the emulator the real model was downloaded in 7 minutes, made a lighthouse in
 
 The descriptions that the language models write for changes were read for 17 changes each. Gemma 4 E2B got all of them right. LFM3 1.7B forgets now and then to leave something out, which the app now does itself.
 
-**Agreed for after preview 19**
+**For preview 20: films made on the phone.** Built and tested on a computer, where a film of 27 seconds with a story took 2 minutes 39. Not tried on a phone yet
 
-- [ ] Films made on the phone from moving 3D scenes, diagrams and made images
+- [ ] "Make me a video of a lighthouse in a storm": 12 seconds, seen by a camera that moves through the place, with moving clouds, water, fire, rain or snow, and its sounds
+- [ ] "Make a film about a lonely robot": the language model writes a story, and the character on the screen tells it, with subtitles and music
+- [ ] "Animate it" for the image on the screen. "Make it night", "longer", "20 seconds" and "another one" for the film on the screen
+- [ ] It plays where the picture is. "Save" puts it among the phone's films, "Share" hands it to another app
+- [ ] How long a film takes. The speed report says it: "The last film took …"
+
+**Agreed for after preview 20**
+
+- [ ] Films of moving 3D scenes and diagrams, and of the characters
 
 ## Sent, waiting for the owner's verdict
 

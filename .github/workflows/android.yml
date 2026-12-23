@@ -13,10 +13,10 @@ on:
         type: boolean
         default: true
       part:
-        description: Which of the two emulators
+        description: Which of the three emulators
         type: choice
-        options: [both, screens, talk]
-        default: both
+        options: [all, screens, talk, images]
+        default: all
       measure:
         description: Also ask the four real models to draw, which takes about an hour
         type: boolean
@@ -144,11 +144,11 @@ jobs:
     if: inputs.emulator && github.ref != 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 110
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.part == 'both' && '["screens", "talk"]' || format('["{0}"]', inputs.part)) }}
+        part: ${{ fromJSON(inputs.part == 'all' && '["screens", "talk", "images"]' || format('["{0}"]', inputs.part)) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -190,8 +190,11 @@ jobs:
         if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-ask.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Make images with the real model
-        if: ${{ !cancelled() && matrix.part == 'screens' }}
-        run: .github/scripts/emulator-images.sh dev.jarvis.astra63.compare screenshots
+        if: ${{ !cancelled() && matrix.part == 'images' }}
+        run: .github/scripts/emulator-images.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
+      - name: Make films with the real models
+        if: ${{ !cancelled() && matrix.part == 'images' }}
+        run: .github/scripts/emulator-films.sh dev.jarvis.astra63.compare screenshots
       - name: Launch the app and use the picker
         if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-smoke.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots

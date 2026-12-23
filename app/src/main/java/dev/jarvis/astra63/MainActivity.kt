@@ -60,6 +60,7 @@ import dev.jarvis.astra63.settings.MemoryViewModel
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.SettingsRoute
+import dev.jarvis.astra63.visual.LocalCinema
 import dev.jarvis.astra63.visual.LocalKeeping
 import dev.jarvis.astra63.visual.share
 import dev.jarvis.astra63.visual.watch
@@ -174,7 +175,7 @@ class MainActivity : ComponentActivity() {
 
             val keeping = remember { PhoneKeeping(this, parts.images, lifecycleScope) }
             JarvisTheme(who, his = his) {
-                CompositionLocalProvider(LocalKeeping provides keeping) {
+                CompositionLocalProvider(LocalKeeping provides keeping, LocalCinema provides parts.cinema) {
                     World(stage, here, watches = screen != Screen.Chat) {
                         Journey(path, canLeave = state.operation == null, back) { shown ->
                             when (shown) {

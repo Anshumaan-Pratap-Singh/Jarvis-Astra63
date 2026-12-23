@@ -4,12 +4,17 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,10 +37,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
@@ -54,6 +65,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.core.visual.filmIn
+import dev.jarvis.astra63.core.visual.madeIn
 import dev.jarvis.astra63.core.visual.paintingIn
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Plate
@@ -65,6 +78,10 @@ import kotlinx.coroutines.launch
 
 /** How far a drawing keeps from the edges of its glass. */
 private val INSET = 10.dp
+
+/** How round an image is, as [Pen] draws it, and how far it keeps from the edges of the drawing. */
+private val IMAGE_CORNER = 14.dp
+private val IMAGE_EDGE = 4.dp
 
 /**
  * An interactive picture on glass, with its sliders and its pause button below. It fills the width and takes the height it needs.
@@ -111,8 +128,14 @@ internal fun PictureView(
             ) {
                 val sides = Modifier.padding(horizontal = Look.inset)
                 if (readout == null) ReadoutText(says, sides.padding(bottom = 16.dp))
-                Drawing(scene, scene.height.dp, Modifier.padding(horizontal = INSET).then(drawing))
-                if (answers.needHint && !writing) Hint(scene, paintingIn(picture.source) != null, sides)
+                val film = remember(picture) { filmIn(picture.source) }
+                val cinema = LocalCinema.current.takeIf { film != null && !writing && it?.has(film) == true }
+                Box {
+                    Drawing(scene, scene.height.dp, Modifier.padding(horizontal = INSET).then(drawing))
+                    val place = Modifier.matchParentSize().padding(horizontal = INSET + IMAGE_EDGE).clip(RoundedCornerShape(IMAGE_CORNER))
+                    if (film != null && writing) Coming(picture.title, place) else if (film != null) cinema?.Show(film, place)
+                }
+                if (answers.needHint && !writing && cinema == null) Hint(scene, paintingIn(picture.source) != null, sides)
             }
             Controls(scene, picture, wide, close, writing)
         }
@@ -176,6 +199,23 @@ private fun Drawing(scene: Scene, height: Dp, modifier: Modifier) {
     ) { scene.draw(this) }
 }
 
+/** How far a film is that is still being made, with a light that goes past below it for as long. */
+@Composable
+private fun Coming(stage: String, modifier: Modifier) {
+    val light = Look.palette.main
+    val along = rememberInfiniteTransition(label = "coming").animateFloat(0f, 1f, infiniteRepeatable(tween(1_800, easing = LinearEasing)), label = "along")
+    Box(
+        modifier.drawBehind {
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f), startY = size.height * 0.66f))
+            val high = 3.dp.toPx()
+            val middle = size.width * (along.value * 1.6f - 0.3f)
+            val half = size.width * 0.3f
+            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.5f to light, 1f to Color.Transparent, startX = middle - half, endX = middle + half), Offset(0f, size.height - high), Size(size.width, high))
+        },
+        Alignment.BottomCenter,
+    ) { Text(stage, Modifier.padding(bottom = 18.dp), Color.White, style = MaterialTheme.typography.titleMedium) }
+}
+
 /** Tells the owner that a picture answers a finger, but only the first few times, and never once they know. */
 @Composable
 private fun Hint(scene: Scene, image: Boolean, modifier: Modifier) {
@@ -202,7 +242,7 @@ private fun Controls(scene: Scene, picture: Picture, width: Dp, close: (() -> Un
         for (slider in row) LineSlider(slider, { scene.value(slider) }, { scene.set(slider, it) }, Modifier.weight(1f))
         if (row.size < columns) Spacer(Modifier.weight(1f))
     }
-    val image = remember(picture) { paintingIn(picture.source) }.takeIf { !writing }
+    val image = remember(picture) { madeIn(picture.source) }.takeIf { !writing }
     val keeping = LocalKeeping.current.takeIf { image != null }
     if (picture.moves || close != null || keeping != null) Plates {
         if (picture.moves) Plate(if (scene.playing) "Pause" else "Play", scene::togglePlaying, stuff = if (scene.playing) Stuff.Soft else Stuff.Solid)
@@ -210,7 +250,7 @@ private fun Controls(scene: Scene, picture: Picture, width: Dp, close: (() -> Un
             val scope = rememberCoroutineScope()
             var kept by remember(image) { mutableStateOf<Boolean?>(null) }
             Plate(when (kept) { null -> "Save"; true -> "Saved"; false -> "No room" }, { scope.launch { kept = keeping.save(image) } }, enabled = kept != true, says = if (kept == null) "Save to photos" else null)
-            Plate("Share", { keeping.share(image) }, says = "Share the image")
+            Plate("Share", { keeping.share(image) }, says = if (filmIn(picture.source) == null) "Share the image" else "Share the film")
         }
         if (close != null) Plate("Close", close, says = "Close the picture")
     }

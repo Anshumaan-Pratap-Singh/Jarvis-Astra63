@@ -32,6 +32,23 @@ tap() {
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 }
 
+# Installs the app afresh and gives it a real language model.
+with_model() {
+  adb install -r "$1"
+  adb logcat -b all -c
+  adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
+  wait_for 'text="Hello, I’m Iris\."' 60
+  sleep 8; adb logcat -d -s Face; peek iris
+  tap 'Choose a model'
+  wait_for 'text="LFM3 1.7B"' 60
+  tap 'LFM3 1.7B'
+  wait_for 'text="Download \(989.MB\)"'
+  tap 'Download \(989.MB\)'
+  wait_for 'text="On this phone"' 600
+  tap 'Talk to Iris'
+  wait_free 180
+}
+
 # Drags the page up until the text is on screen.
 scroll_to() {
   for _ in $(seq 25); do

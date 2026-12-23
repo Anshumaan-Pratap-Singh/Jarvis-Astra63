@@ -10,19 +10,7 @@ trap 'adb logcat -d -s JarvisVoice AndroidRuntime libc DEBUG > "$out/ask-log.txt
 drawn() { wait_for 'content-desc="Close the picture"' "$1"; wait_free 120; sleep 2; shot "$2"; no_crash "$package"; }
 
 mkdir -p "$out"
-adb install -r "$apk"
-adb logcat -b all -c
-adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
-wait_for 'text="Hello, I’m Iris\."' 60
-sleep 8; adb logcat -d -s Face; peek iris
-tap 'Choose a model'
-wait_for 'text="LFM3 1.7B"' 60
-tap 'LFM3 1.7B'
-wait_for 'text="Download \(989.MB\)"'
-tap 'Download \(989.MB\)'
-wait_for 'text="On this phone"' 600
-tap 'Talk to Iris'
-wait_free 180
+with_model "$apk"
 
 type_message 'Plot x squared minus 3'
 drawn 40 a1-graph

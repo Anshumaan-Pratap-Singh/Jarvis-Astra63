@@ -33,6 +33,9 @@ import dev.jarvis.astra63.core.Trial
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.core.visual.film
+import dev.jarvis.astra63.core.visual.painting
+import dev.jarvis.astra63.visual.LocalCinema
 import dev.jarvis.astra63.visual.LocalKeeping
 import dev.jarvis.astra63.visual.cubic
 import org.junit.Test
@@ -75,12 +78,15 @@ class ChatScreensTest : LookTest() {
         compose.onNodeWithText("Drag the dot", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("the slope is", substring = true).assertExists()
     }
-    private fun image(name: String, state: ChatState) = both(name, calm = false) {
-        val picture = remember { Examples.image() }
-        CompositionLocalProvider(LocalKeeping provides Examples.keeping) { ChatScreen(state, ChatCalls(loudness = Examples.loudness()), picture) }
+    private fun image(name: String, state: ChatState, source: String = painting("1-1", "a lighthouse in a storm")) = both(name, calm = false) {
+        val picture = remember { Examples.image(source) }
+        CompositionLocalProvider(LocalKeeping provides Examples.keeping, LocalCinema provides Examples.cinema) { ChatScreen(state, ChatCalls(loudness = Examples.loudness()), picture) }
     }
     @Test fun image() = image("image", Examples.answered("Make me an image of a lighthouse in a storm", "Give me a moment to paint that. Here it is."))
     @Test fun imageComing() = image("image-coming", Examples.writing("Make it night", "Give me a moment to paint that."))
+    private val waits = "Give me a few minutes to film that, and keep me open until then."
+    @Test fun film() = image("film", Examples.answered("Make a short film about a lonely robot", "$waits Here it is."), film("1-1", "a lonely robot", told = true))
+    @Test fun filmComing() = image("film-coming", Examples.writing("Make a short film about a lonely robot", waits), film("1-1", "a lonely robot", told = true, title = "Scene 2 of 4"))
     @Test fun pictureArriving() = chat("picture-arriving", Examples.writing("Show me the slope of x³ − 3x", "Drag the dot to see the slope."), picture = curve, afterMs = 260, dark = false)
     @Test fun onlyThePcThinks() = chat("pc-thinks", ChatState(visible = true, pc = Pc.Here("STUDY-PC", "Gemma 4 E4B", true)), afterMs = 3_000)
     @Test fun welcome() = chat("welcome", ChatState(visible = true), afterMs = 3_000)

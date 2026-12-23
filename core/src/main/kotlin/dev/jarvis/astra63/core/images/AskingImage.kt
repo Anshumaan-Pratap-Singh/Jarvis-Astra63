@@ -2,9 +2,12 @@ package dev.jarvis.astra63.core.images
 
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
+import dev.jarvis.astra63.core.films.FilmWish
+import dev.jarvis.astra63.core.films.filmWish
 import dev.jarvis.astra63.core.visual.Wish
 import dev.jarvis.astra63.core.visual.asked
 import dev.jarvis.astra63.core.visual.exactPicture
+import dev.jarvis.astra63.core.visual.filmIn
 import dev.jarvis.astra63.core.visual.hasNumbers
 import dev.jarvis.astra63.core.visual.paintingIn
 import dev.jarvis.astra63.core.visual.pictureWish
@@ -30,9 +33,9 @@ internal sealed interface ImageWish {
 /** What Jarvis asks when nobody said what an image should show. The next thing that the owner says is taken for it. */
 internal const val WHAT_TO_SHOW = "What should the image show?"
 
-private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
+internal fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 
-private const val VERB = """(?:make|create|generate|paint|draw|design|produce|render|do|show|give|get|have|see)"""
+internal const val VERB = """(?:make|create|generate|paint|draw|design|produce|render|do|show|give|get|have|see)"""
 
 /** Only an image is one of these. */
 private const val IMAGE = """(?:images?|photos?|photographs?|paintings?|artworks?|(?:digital |concept |pixel |fantasy |fan |line |some |wall )?art|pieces? of art|works? of art|portraits?|wallpapers?|posters?|watercolou?rs?|album covers?|book covers?|logos?|selfies?)"""
@@ -51,9 +54,9 @@ private val realistic = pattern("""^(?:draw|make|create|generate|show)(?: (?:me|
 private val realPaint = pattern("""^paint (?:(?:the|a|an|some) (?:\w+ )?(?:rooms?|house|bedroom|kitchen|bathroom|walls?|fence|doors?|nails?|car|ceiling|face|eyes?|beard|hair|background)|(?:my|our|your|yourself|it|him|her)\b)""")
 
 /** It must be exact, and an image never is. */
-private val exact = pattern("""\b(?:graphs?|charts?|diagrams?|plots?|equations?|functions?|formulas?|tables?|timelines?|maps?|curves?|flow ?charts?|derivatives?|integrals?|theorem|triangles?|labell?ed|steps|cycle|3-?d|circuits?|parabola|sine|cosine)\b|^(?:how|why|what|when)\b|=""")
+internal val exact = pattern("""\b(?:graphs?|charts?|diagrams?|plots?|equations?|functions?|formulas?|tables?|timelines?|maps?|curves?|flow ?charts?|derivatives?|integrals?|theorem|triangles?|labell?ed|steps|cycle|3-?d|circuits?|parabola|sine|cosine)\b|^(?:how|why|what|when)\b|=""")
 private val solid = pattern("""\b3-?d\b(?! render)""")
-private val fromChat = pattern("""^(?:that|this|it|them|those|these|him|her|what (?:you|we|i) (?:just )?(?:said|described|talked about|told me)|your (?:last )?answer|the above)\b""")
+internal val fromChat = pattern("""^(?:that|this|it|them|those|these|him|her|what (?:you|we|i) (?:just )?(?:said|described|talked about|told me)|your (?:last )?answer|the above)\b""")
 private val ofOwner = pattern("""^(?:me|us|myself|my face)\b""")
 
 private const val ONE = """(?:one|image|picture|photo|painting|version|try|go)"""
@@ -83,15 +86,22 @@ private val notAChange = pattern("""^(?:(?:put|turn|switch|set|move|add|show|giv
 internal fun imageWish(request: String, showing: String? = null, before: String? = null): ImageWish? {
     val asked = request.asked()
     if (asked.none { it.isLetterOrDigit() } || asked.length > 600) return null
-    if (before == WHAT_TO_SHOW) return if (nothing.containsMatchIn(asked)) null else ImageWish.New(newIn(asked)?.of?.ifEmpty { null } ?: asked, sure = true)
-    if (paintingIn(showing) != null) {
-        if (again.matches(asked)) return ImageWish.Again
-        val new = newIn(asked)?.takeIf { it.of.isNotEmpty() }
-        if (new == null && !notAChange.matches(asked) && (change.matches(asked) || pictureWish(request, showing) == Wish.Change)) return ImageWish.Change(asked)
-    }
+    if (before == WHAT_TO_SHOW) return if (wantsNothing(asked)) null else ImageWish.New(newIn(asked)?.of?.ifEmpty { null } ?: asked, sure = true)
+    if (paintingIn(showing) != null) followUp(request, showing)?.let { return it }
     val new = newIn(asked) ?: return null
     return if (fromChat.containsMatchIn(new.about)) ImageWish.FromChat(asked) else ImageWish.New(new.of, new.sure)
 }
+
+/** What [request] wants of the image or film that [showing] draws, when it is about that one. */
+internal fun followUp(request: String, showing: String?): ImageWish? {
+    val asked = request.asked()
+    if (again.matches(asked)) return ImageWish.Again
+    if (newIn(asked)?.of?.isNotEmpty() == true || notAChange.matches(asked)) return null
+    return ImageWish.Change(asked).takeIf { change.matches(asked) || pictureWish(request, showing) == Wish.Change }
+}
+
+/** Whether the owner would rather leave it, after being asked what to show. */
+internal fun wantsNothing(asked: String) = nothing.containsMatchIn(asked)
 
 private val nothing = pattern("""^\W*(?:no|nothing|none|never ?mind|forget (?:it|that)|cancel|stop|leave it)\b""")
 
@@ -204,5 +214,8 @@ private fun withoutGone(description: String): String {
 private const val LONGEST = 320
 
 /** Whether [request] is about the picture that [showing] draws, which then stays in view until there is another one. */
-fun isAbout(request: String, showing: String?): Boolean =
-    if (paintingIn(showing) == null) pictureWish(request, showing) == Wish.Change else imageWish(request, showing).let { it is ImageWish.Change || it == ImageWish.Again }
+fun isAbout(request: String, showing: String?): Boolean = when {
+    filmIn(showing) != null || paintingIn(showing) != null && filmWish(request, showing) == FilmWish.Alive -> filmWish(request, showing).let { it != null && it !is FilmWish.New && it !is FilmWish.FromChat }
+    paintingIn(showing) != null -> imageWish(request, showing).let { it is ImageWish.Change || it == ImageWish.Again }
+    else -> pictureWish(request, showing) == Wish.Change
+}

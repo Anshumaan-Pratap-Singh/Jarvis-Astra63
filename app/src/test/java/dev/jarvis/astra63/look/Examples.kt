@@ -2,6 +2,8 @@ package dev.jarvis.astra63.look
 
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import dev.jarvis.astra63.chat.BrainState
 import dev.jarvis.astra63.chat.ChatEntry
 import dev.jarvis.astra63.chat.ChatState
@@ -19,6 +21,8 @@ import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.core.visual.Pixels
 import dev.jarvis.astra63.core.visual.painting
 import dev.jarvis.astra63.core.visual.readPicture
+import dev.jarvis.astra63.films.FilmStage
+import dev.jarvis.astra63.visual.Cinema
 import dev.jarvis.astra63.visual.Keeping
 import kotlin.math.hypot
 
@@ -102,8 +106,14 @@ internal object Examples {
         override fun share(name: String) = Unit
     }
 
+    /** Shows every film as one that was stopped a third of the way. */
+    val cinema = object : Cinema {
+        override fun has(name: String) = true
+        @Composable override fun Show(name: String, modifier: Modifier) = FilmStage(running = false, { 0.35f }, {}, modifier) {}
+    }
+
     /** A made-up image: a light over the sea. IMAGE can name a real one, to see how that looks. */
-    fun image(): Picture {
+    fun image(source: String = painting("1-1", "a lighthouse in a storm")): Picture {
         val side = 128
         val real = System.getenv("IMAGE")?.let { BitmapFactory.decodeFile(it) }
         val pixels = if (real != null) Pixels(real.width, real.height, IntArray(real.width * real.height).also { real.getPixels(it, 0, real.width, 0, 0, real.width, real.height) })
@@ -113,6 +123,6 @@ internal object Examples {
             if (i / side > 88) Color.rgb(light / 4, 40 + light / 4, 90 + light / 3) else Color.rgb(20 + light * 9 / 10, 24 + light * 7 / 10, 60 + light / 3)
         })
         Paintings.find = { pixels }
-        return checkNotNull(readPicture(painting("1-1", "a lighthouse in a storm")))
+        return checkNotNull(readPicture(source))
     }
 }

@@ -12,7 +12,7 @@ internal enum class Command(names: String) {
     Steps("steps process flow sequence flowchart stages"), Cycle("cycle lifecycle"), Link("link links connect edge"),
     Timeline("timeline history events"), Compare("compare comparison table versus vs"), Row("row rows"),
     Readout("readout show value display measure readouts"),
-    Space("space 3d camera"), Flat("flat 2d"), Solid("cube"), Surface("surface"), Sculpture("sculpture"), Fractal("fractal"), Painting("painting");
+    Space("space 3d camera"), Flat("flat 2d"), Solid("cube"), Surface("surface"), Sculpture("sculpture"), Fractal("fractal"), Painting("painting film");
 
     val names = names.split(' ')
 }

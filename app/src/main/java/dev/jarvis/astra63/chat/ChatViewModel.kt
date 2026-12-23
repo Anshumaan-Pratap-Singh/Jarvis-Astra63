@@ -89,6 +89,8 @@ internal data class ChatState(
     /** Who speaks from where in the newest reply on, when some of them argue. It stays until the next request. */
     val turns: List<Progress.Speaks> = emptyList(),
     val slow: Boolean = false,
+    /** A film is running, and what is told in it isn't meant for Jarvis. */
+    val filmRuns: Boolean = false,
     /** Reading Wikipedia or the web for an answer. */
     val searching: Boolean = false,
     /** Which part of a long file Jarvis is reading, and of how many. */
@@ -156,7 +158,7 @@ internal data class ChatState(
     val mayBeCalled get() = !called && !busy && !mayListen && !interrupting && !tries && ringing.isEmpty() && canHear && thinks
 
     // Jarvis must never take its own voice or an alarm for the owner.
-    val mayListen get() = open && !busy && !interrupting
+    val mayListen get() = open && !busy && !interrupting && !filmRuns
 
     /** The owner may talk over Jarvis, who then stops. This goes on until the owner has finished that sentence. */
     val mayOverhear get() = open && overhears && (busy && (spoken ?: 0) > 0 || interrupting)
@@ -205,6 +207,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+        viewModelScope.launch { parts.cinema.running.collect { runs -> current.update { it.copy(filmRuns = runs) } } }
         viewModelScope.launch { alerts.ringing.collect { ringing -> current.update { it.copy(ringing = ringing) } } }
     }
 
