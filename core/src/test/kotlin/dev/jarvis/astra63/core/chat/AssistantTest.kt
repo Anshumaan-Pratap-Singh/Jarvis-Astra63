@@ -43,8 +43,14 @@ private class FakeBrain(val ready: suspend () -> Unit = {}, val write: suspend (
 
 private class FakeVoice(val onSpeak: suspend (String) -> Unit = {}) : Voice {
     val spoken = CopyOnWriteArrayList<String>()
+    /** Everything that somebody was asked to say, with his name when it wasn't the one on the screen. */
+    val said = CopyOnWriteArrayList<Pair<String?, String>>()
     var tones = 0
-    override suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit) = text.collect { onSpeak(it); spoken += it }
+    override suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit, who: String?) {
+        val all = StringBuilder()
+        text.collect { onSpeak(it); spoken += it; all.append(it); onSpoken(all.length) }
+        said += who to all.toString()
+    }
     override suspend fun tone() { tones++ }
 }
 
@@ -379,6 +385,87 @@ class AssistantTest {
         assertEquals("राजधानी कैनबरा है।", ask(assistant(brain), request = said).text)
         val prompt = brain.prompts.single { !it.aside }
         assertTrue(prompt.message, said in prompt.message && "Reply only in Hindi" in prompt.message)
+    }
+
+    /** Says who speaks, and tries to go on for the next one. */
+    private class Debaters : Brain {
+        val prompts = CopyOnWriteArrayList<Prompt>()
+        override suspend fun awaitReady() = Unit
+        override suspend fun prepare(system: String, history: List<Exchange>) = Unit
+        override fun reply(prompt: Prompt): Flow<String> = flow {
+            prompts += prompt
+            val name = Regex("You are (\\w+),").find(prompt.system)!!.groupValues[1]
+            for (piece in listOf("$name: ", "Speech ${prompts.size} ", "is mine.\n", "\nNobody", ": No.", " More.")) emit(piece.replace("Nobody", if (name == "Plato") "Brahma" else "Plato"))
+        }
+    }
+
+    @Test fun eachArguesInHisOwnTurnAndWithHisOwnVoice() {
+        val brain = Debaters()
+        val voice = FakeVoice()
+        val outcome = ask(assistant(brain, voice), speak = true, request = "Let Plato and Brahma argue about tea or coffee")
+        val whole = "Plato: Speech 1 is mine.\n\nBrahma: Speech 2 is mine.\n\nPlato: Speech 3 is mine.\n\nBrahma: Speech 4 is mine.\n\nIris: Speech 5 is mine."
+        assertEquals(Outcome.Answered(whole), outcome)
+        assertEquals(listOf(null to "", "Plato" to "Speech 1 is mine.", "Brahma" to "Speech 2 is mine.", "Plato" to "Speech 3 is mine.", "Brahma" to "Speech 4 is mine.", "Iris" to "Speech 5 is mine."), voice.said)
+        assertEquals(0, voice.tones)
+        val turns = progress.filterIsInstance<Progress.Speaks>()
+        assertEquals(listOf("Plato", "Brahma", "Plato", "Brahma", "Iris"), turns.map { it.who })
+        assertTrue(turns.all { it.company == listOf("Plato", "Brahma", "Iris") && whole.startsWith("Speech", it.at) })
+        // The screen follows the voice, from the beginning of each turn to its end.
+        val spoken = progress.filterIsInstance<Progress.Spoken>().map { it.characters }
+        assertEquals(spoken.sorted(), spoken)
+        assertTrue(turns.all { it.at in spoken })
+        assertEquals(whole.length, spoken.last())
+        assertTrue(brain.prompts.all { it.history.isEmpty() })
+        assertTrue("Brahma has just said to you: “Speech 2 is mine.”" in brain.prompts[2].message)
+    }
+
+    @Test fun whoeverOnlyCopiesIsAskedAgainWithoutTheOtherSpeech() {
+        val prompts = CopyOnWriteArrayList<Prompt>()
+        val brain = object : Brain {
+            override suspend fun awaitReady() = Unit
+            override suspend fun prepare(system: String, history: List<Exchange>) = Unit
+            override fun reply(prompt: Prompt): Flow<String> = flow {
+                prompts += prompt
+                // Like Qwen3 1.7B, which says again what it reads.
+                emit(Regex("said to you: “(.*)”").find(prompt.message)?.groupValues?.get(1) ?: "This is the thought number ${prompts.size}.")
+            }
+        }
+        assertEquals(
+            "Plato: This is the thought number 1.\n\nBrahma: This is the thought number 3.\n\nPlato: This is the thought number 5.\n\nBrahma: This is the thought number 7.\n\nIris: This is the thought number 8.",
+            ask(assistant(brain), request = "Debate homework").text,
+        )
+        assertTrue("just said" in prompts[1].message && "just said" !in prompts[2].message)
+    }
+
+    @Test fun asksWhatTheDebateIsAboutAndThenHoldsIt() {
+        val brain = Debaters()
+        val jarvis = assistant(brain)
+        val question = ask(jarvis, request = "Have a debate").text
+        assertEquals("What should Plato and Brahma argue about?", question)
+        assertTrue(brain.prompts.isEmpty())
+        progress.clear()
+        assertTrue(ask(jarvis, request = "Homework", history = listOf(Exchange(1, "Have a debate", question))).text.startsWith("Plato: Speech 1"))
+        assertTrue(brain.prompts[0].message.startsWith("The debate: Homework."))
+    }
+
+    @Test fun nobodyArguesUnlessTheOwnerWantsIt() {
+        ask(assistant(), request = "Who is right about free will, Plato or Brahma?")
+        assertTrue(progress.none { it is Progress.Speaks })
+    }
+
+    @Test fun aDebateInHindiIsHeardInHindi() {
+        val brain = object : Brain {
+            override suspend fun awaitReady() = Unit
+            override suspend fun prepare(system: String, history: List<Exchange>) = Unit
+            override fun reply(prompt: Prompt): Flow<String> = flow {
+                emit(if ("into English" in prompt.system) "Let Plato and Brahma argue about tea or coffee" else if (prompt.aside) "चाय अच्छी है।" else "Tea is good.")
+            }
+        }
+        val voice = FakeVoice()
+        val text = ask(assistant(brain, voice), speak = true, request = "प्लेटो और ब्रह्मा चाय या कॉफ़ी पर बहस करें").text
+        assertTrue(text, text.startsWith("Plato: चाय अच्छी है।\n\nBrahma: चाय अच्छी है।"))
+        assertEquals(listOf("Plato", "Brahma", "Plato", "Brahma", "Iris"), voice.said.mapNotNull { it.first })
+        assertTrue(voice.said.drop(1).all { it.second == "चाय अच्छी है।" })
     }
 
     @Test fun englishIsNeverTranslated() {

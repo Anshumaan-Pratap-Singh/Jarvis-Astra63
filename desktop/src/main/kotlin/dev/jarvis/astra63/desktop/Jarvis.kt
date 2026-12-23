@@ -17,6 +17,7 @@ import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Progress
+import dev.jarvis.astra63.core.chat.debateInShort
 import dev.jarvis.astra63.core.looks.Looks
 import dev.jarvis.astra63.core.memory.Personal
 import dev.jarvis.astra63.core.memory.learnable
@@ -71,7 +72,13 @@ internal data class PcState(
     val outcome: Outcome? = null,
     val notice: String? = null,
     val memories: List<Memory>? = null,
-)
+    /** The two who argue and the one who sums up, until the next request, and who of them has the word. */
+    val company: List<String> = emptyList(),
+    val speaker: String? = null,
+) {
+    /** Whoever has the word is in front, and otherwise the one that the owner chose. */
+    val front get() = Persona.entries.find { busy && it.name == speaker } ?: who
+}
 
 /** Something that the character has turned into: what it is called, and all its dots. */
 internal class Shaped(val name: String, val cloud: Cloud)
@@ -191,13 +198,14 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
 
     // ---- The chat ----
 
-    private fun exchanges() = history.entries.value.filter { it.usable }.map { Exchange(it.id, it.request, it.reply) }
+    private fun exchanges() = history.entries.value.filter { it.usable }.map { Exchange(it.id, it.request, debateInShort(it.reply)) }
 
     private suspend fun readAhead() {
         if (brain.state.value is BrainState.Ready) assistant.prepare(exchanges())
     }
 
     fun meet(who: Persona) {
+        current.update { if (it.busy) it else it.copy(company = emptyList()) }
         if (who == current.value.who) return
         who.save(settings)
         shaping?.cancel()
@@ -209,7 +217,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
         val request = text.trim()
         if (request.isEmpty() || current.value.busy) return
         noticing?.cancel()
-        current.update { it.copy(request = request, partial = "", picture = null, busy = true, notice = null, outcome = null) }
+        current.update { it.copy(request = request, partial = "", picture = null, busy = true, notice = null, outcome = null, company = emptyList(), speaker = null) }
         scope.launch {
             try {
                 reading.join()
@@ -224,6 +232,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
                         when (progress) {
                             is Progress.Reading -> current.update { it.copy(reading = progress.part to progress.of) }
                             is Progress.Partial -> current.update { it.copy(partial = progress.text, reading = null) }
+                            is Progress.Speaks -> current.update { it.copy(company = progress.company, speaker = progress.who, form = null) }
                             is Progress.Moving -> moving.tryEmit(progress.moves)
                             is Progress.Forming -> become(progress.form)
                             is Progress.Drawing -> {

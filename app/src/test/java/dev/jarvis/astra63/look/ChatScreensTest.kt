@@ -89,6 +89,14 @@ class ChatScreensTest : LookTest() {
 
     @Test fun plato() = shoot("plato") { JarvisTheme(Persona.Plato) { InTheRoom(calm = false) { ChatScreen(Examples.moon, ChatCalls(loudness = Examples.loudness())) } } }
 
+    private fun debate(name: String, who: Persona, state: ChatState) = shoot("debate-$name") { JarvisTheme(who) { InTheRoom(calm = false) { ChatScreen(state, ChatCalls(loudness = Examples.loudness())) } } }
+    @Test fun platoArgues() = debate("plato", Persona.Plato, Examples.debate(Examples.DEBATE, 118))
+    @Test fun brahmaBegins() = debate("brahma-begins", Persona.Brahma, Examples.debate(Examples.DEBATE, Examples.DEBATE.indexOf("Steam is")))
+    @Test fun brahmaArgues() = debate("brahma", Persona.Brahma, Examples.debate(Examples.DEBATE, Examples.DEBATE.indexOf("sunrise") + 7))
+    @Test fun irisSumsUp() = debate("iris", Persona.Iris, Examples.debate(Examples.DEBATE, Examples.DEBATE.length - 12))
+    @Test fun debateWithoutAVoice() = debate("silent", Persona.Brahma, Examples.debate(Examples.DEBATE.substringBefore("\n\nIris"), null))
+    @Test fun debateDone() = debate("done", Persona.Plato, Examples.answered("Let Plato and Brahma argue about tea or coffee", Examples.DEBATE).copy(turns = Examples.debate(Examples.DEBATE, null).turns))
+
     /** The whole app takes on the colours of a room that the owner has asked for. */
     private fun room(name: String, colours: String, who: Persona = Persona.Plato, content: @Composable () -> Unit = { ChatScreen(Examples.answered("Make your background another colour", "Here you are.", sources = Examples.webSources), ChatCalls()) }) =
         shoot("room-$name") { JarvisTheme(who, his = HisLook.read("background: $colours")) { InTheRoom(calm = false) { content() } } }

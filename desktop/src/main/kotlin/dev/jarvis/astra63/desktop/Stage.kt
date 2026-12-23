@@ -107,6 +107,8 @@ internal class Stage : AutoCloseable {
         it.who = who.name
     }
 
+    /** The two who argue and the one who sums up, while they are all to be seen. Otherwise nobody. */
+    fun company(names: List<String>) = ask { it.company = names }
     fun looks(looks: Map<String, HisLook>) = ask { it.looks = looks }
     fun pose(pose: String, mood: Int) = ask {
         it.pose = pose

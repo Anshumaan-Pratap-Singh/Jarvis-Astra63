@@ -14,6 +14,18 @@ The owner asked on 23 December 2026 for Jarvis to learn from trusted sites witho
 
 **Storage.** One SQLite file with full-text search, outside the backup, 5 GB unless the owner chooses another limit. When it is full, pages about new questions replace the ones furthest from the owner's topics. Pages are read again after 30 days. A page that the owner deletes stays away.
 
+## A debate between the three (v0.4.6, preview 18)
+
+The owner asked on 23 December 2026 for Plato and Brahma to argue and Iris to sum up: "Only if I specifically request it though, and put them all on one screen when I ask."
+
+**When.** `core/chat/Debate.kt` looks for an order to debate or to argue, without the language model. A question about debates, a debate that the owner has tomorrow, or "argue with me" starts nothing. Without a topic Jarvis asks for one, and takes the next thing that is said for it.
+
+**How.** Five turns: each argues twice, then the third sums up and says who convinced it. Every turn is a request of its own to the same model, with that character's nature and side, and with what the other has just said. One long text by the model for all of them came out as one voice. Small models lose their side quickly, so each turn ends with a question that can only be answered from that side, and the second round gives each of them something else to think of. Sentences that somebody has already said are left out, and so are sentences in which a character speaks of itself as of somebody else.
+
+**On the stage.** `Theatre` can hold several characters. Those who argue stand side by side, and the one who listens steps back a little. Iris watches from above and comes down to the middle at the end. They share out the dots of one character, so that it takes about as long to draw all three as one. The lines of the wind part for all of them together.
+
+**On the screen.** While a voice reads it, only the words of whoever speaks are there, in his colours. All of it stays in the chat afterwards. The model later sees only the end of it, because the whole would push out the rest of the chat.
+
 ## Wind and Glass (v0.4.6, preview 15)
 
 The owner asked on 23 December 2026 for "a complete overhaul of UI", with nothing of the old one as a reference. From several live looks they chose **Wind**, and from three menus **Glass**.

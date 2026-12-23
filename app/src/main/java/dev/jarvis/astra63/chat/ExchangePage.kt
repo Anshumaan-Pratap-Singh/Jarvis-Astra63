@@ -82,8 +82,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
@@ -91,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.jarvis.astra63.core.chat.speeches
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.look.Heading
 import dev.jarvis.astra63.look.Label
@@ -314,6 +318,17 @@ private fun Frame(picture: Picture, modifier: Modifier, writing: Boolean = false
     )
 }
 
+/** In a debate the names stand out. */
+private fun withNames(reply: String) = buildAnnotatedString {
+    append(reply)
+    var at = 0
+    for (speech in speeches(reply)) {
+        at = reply.indexOf(speech.text, at)
+        addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), at - speech.who.length - 2, at - 1)
+        at += speech.text.length
+    }
+}
+
 /** How many characters each size of the large words is for, from a short reply to a long one. */
 private val Sizes = listOf(80, 170, 320, Int.MAX_VALUE)
 
@@ -425,7 +440,7 @@ internal fun NowWords(now: Now, turn: Int, page: PageState, model: String?, widt
             ) {
                 SelectionContainer {
                     Text(
-                        now.words, style = style, color = Look.line, onTextLayout = { layout = it },
+                        remember(now.words) { withNames(now.words) }, style = style, color = Look.line, onTextLayout = { layout = it },
                         modifier = Modifier.fillMaxWidth().graphicsLayer {
                             val left = 1 - shrink.value
                             val scale = 1 + (from / size - 1) * 0.6f * left
@@ -540,7 +555,7 @@ private fun Earlier(entry: ChatEntry, day: String?, picture: Picture?) {
     Column(Modifier.fillMaxWidth()) {
         if (day != null) Heading(day, Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 28.dp, bottom = 26.dp), MaterialTheme.typography.headlineLarge.copy(textAlign = TextAlign.Center))
         SelectionContainer(Modifier.padding(horizontal = Look.edge)) { Text(entry.request, color = Look.palette.second, style = MaterialTheme.typography.bodyMedium) }
-        SelectionContainer(Modifier.padding(horizontal = Look.edge).padding(top = 6.dp)) { Text(entry.reply, color = Look.line, style = reading(MaterialTheme.typography.bodyLarge)) }
+        SelectionContainer(Modifier.padding(horizontal = Look.edge).padding(top = 6.dp)) { Text(withNames(entry.reply), color = Look.line, style = reading(MaterialTheme.typography.bodyLarge)) }
         if (picture != null) Frame(picture, Modifier.padding(top = 14.dp))
         Origin(entry, Modifier.padding(horizontal = Look.edge).padding(top = 6.dp))
         // Far more space than inside an exchange is what keeps two of them apart.

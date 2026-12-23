@@ -75,6 +75,9 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     /** [who] is to be seen, and [room] behind him. */
     fun show(who: Persona, room: Room) = ask { wishes.dress(who, room) }
 
+    /** The two who argue and the one who sums up, while they are all to be seen. Otherwise nobody. */
+    fun company(names: List<String>) = ask { wishes.company = names }
+
     /** How each of them should look, by name, where that isn't how they always did. */
     fun looks(looks: Map<String, HisLook>) = ask { wishes.looks = looks }
 

@@ -115,13 +115,16 @@ class MainActivity : ComponentActivity() {
         FrameCount.watch(window) { chat.state.value.busy }
         lifecycleScope.launch { chat.moves.collect(stage::perform) }
         setContent {
-            val who by (application as JarvisApp).persona.collectAsState()
+            val chosen by (application as JarvisApp).persona.collectAsState()
+            val talk by chat.state.collectAsState()
+            // In a debate it is whoever has the word.
+            val who = talk.turn?.let { turn -> Persona.entries.find { it.name == turn.who } } ?: chosen
             val looks by asked.collectAsState()
             val his = looks.his(who)
             val room = remember(who, his) { who.room(his) }
             LaunchedEffect(looks) { stage.looks(looks) }
+            LaunchedEffect(talk.company) { stage.company(talk.company) }
             val state by setup.state.collectAsState()
-            val talk by chat.state.collectAsState()
             val extras by settings.state.collectAsState()
             // Where the owner came through, with the screen that is showing last.
             var path by rememberSaveable { mutableStateOf(listOf(Screen.Chat)) }

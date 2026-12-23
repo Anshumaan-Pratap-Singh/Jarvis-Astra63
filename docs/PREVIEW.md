@@ -1,21 +1,18 @@
-# Jarvis Test 0.4.6, preview 17
+# Jarvis Test 0.4.6, preview 18
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
 
-- **Call Jarvis by name.** Say "Hey Plato", "Hey Iris", "Hey Brahma" or "Hey Jarvis" and then what you want, from any app. The one you call comes on and answers aloud. Switch it on in **Settings**, **Being called**. It downloads 6 MB once and then needs no connection.
-- **When it listens is up to you:** only while the screen is on or the phone charges, or always. **Don't listen** switches it off, and so does the notification.
-- **Teach it your way of saying a name** by saying it up to three times.
-- **A locked phone keeps your secrets.** Memories, notes, calendar, emails and reminders stay private until you unlock it. You can change that.
-- **Your PC.** With Jarvis for Windows on your PC, the phone can think with the PC's language model, and uses its own when the PC is off.
+- **A debate.** Say "Let Plato and Brahma argue about tea or coffee" or "Debate whether free will exists". They answer each other twice, each with his own voice, and then Iris says who convinced her and why. You can name others too: "Let Iris and Plato argue about homework", and then Brahma sums up.
+- **All three on one screen.** Whoever speaks comes forward and the room takes his colours, while the others listen and look at him. It only happens when you ask for it. Tap or talk to stop them.
+- **Ask on afterwards.** The chat remembers how the debate ended.
 
 ## Good to know
 
-- After a restart, open Jarvis once, because Android doesn't let an app listen before that.
-- On Xiaomi phones choose "No restrictions" in Jarvis's battery settings, or the phone ends the listening after a while.
-- To open other apps for you from outside Jarvis, it needs Android's permission to show things over other apps. The settings page has a button for it.
+- Gemma 4 E2B argues best. LFM3 1.7B is quicker and keeps to its side, but likes to repeat words. Qwen3 1.7B is the weakest at it.
+- What they say is made up by the language model on your phone. It is for thinking and for fun, and it can be wrong.
 
 ## Tested
 
-All computer tests, signature and alignment. With made-up voices in a quiet room, each English call was heard 20 times out of 20, and five hours of other people's speech set nothing off. Not tried yet: a real voice on a real phone, what it costs in battery, and the way to a real PC. This is a development build, so expect faults.
+All computer tests, signature and alignment, and whole debates with the real language models on a computer. Not tried yet: a debate on a real phone, above all how smooth three characters are there, and how long the pause is between two speakers. This is a development build, so expect faults.

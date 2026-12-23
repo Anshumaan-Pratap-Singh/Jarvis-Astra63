@@ -114,6 +114,9 @@ sealed interface Progress {
     /** Jarvis is reading part [part] of [of] of a long file, before it answers. */
     data class Reading(val part: Int, val of: Int) : Progress
 
+    /** In a debate [who] speaks from character [at] of the reply on. [company] are the two who argue and the one who sums up. */
+    data class Speaks(val who: String, val at: Int, val company: List<String>) : Progress
+
     /** The character on screen does this when the voice reaches character [at] of the reply. */
     data class Moving(val moves: List<Move>, val at: Int) : Progress
 
@@ -200,19 +203,28 @@ class Assistant(
         being: String? = null,
         onProgress: (Progress) -> Unit,
     ): Outcome = supervisorScope {
-        val words = Channel<String>(Channel.UNLIMITED)
         val visible = StringBuilder()
+        // Everybody who speaks has a voice of his own, and most replies are only one part.
+        val parts = Channel<Part>(Channel.UNLIMITED)
+        var part = Part(null, 0).also { parts.trySend(it) }
         fun show(piece: String) {
             visible.append(piece)
-            words.trySend(piece)
+            part.words.trySend(piece)
             onProgress(Progress.Partial(visible.toString()))
+        }
+        fun turn(who: String, company: List<String>) {
+            part.words.close()
+            if (visible.isNotEmpty()) visible.append("\n\n")
+            visible.append(who).append(": ")
+            part = Part(who, visible.length).also { parts.trySend(it) }
+            onProgress(Progress.Speaks(who, visible.length, company))
         }
         val slow = launch {
             delay(limits.slowMs)
             if (visible.isEmpty()) onProgress(Progress.Slow)
         }
-        val speech = if (speak && voice != null) async { voice.speaks(words.receiveAsFlow()) { onProgress(Progress.Spoken(it)) } } else null
-        val page = Page(::show, { visible }, { onProgress(Progress.Drawing(it)) }, { part, of -> onProgress(Progress.Reading(part, of)) }, { moves, at -> onProgress(Progress.Moving(moves, at)) }, being, { onProgress(Progress.Forming(it)) }) { onProgress(Progress.Searching(it)) }
+        val speech = if (speak && voice != null) async { voice.speaks(parts) { onProgress(Progress.Spoken(it)) } } else null
+        val page = Page(::show, { visible }, { onProgress(Progress.Drawing(it)) }, { part, of -> onProgress(Progress.Reading(part, of)) }, { moves, at -> onProgress(Progress.Moving(moves, at)) }, being, { onProgress(Progress.Forming(it)) }, ::turn) { onProgress(Progress.Searching(it)) }
         val work = async { understand(id, request, history, showing, attached, page) }
         current = listOfNotNull(work, speech)
 
@@ -230,8 +242,9 @@ class Assistant(
         }
         slow.cancel()
         // The model's words are already queued. Queue whatever the outcome adds to them.
-        if (outcome !is Outcome.Cancelled) words.trySend(outcome.text.removePrefix(visible.trimEnd()))
-        words.close()
+        if (outcome !is Outcome.Cancelled) part.words.trySend(outcome.text.removePrefix(visible.trimEnd()))
+        part.words.close()
+        parts.close()
         onProgress(Progress.Finished(outcome))
 
         if (speech != null) {
@@ -258,8 +271,17 @@ class Assistant(
         outcome
     }
 
-    private suspend fun Voice.speaks(words: Flow<String>, onSpoken: (Int) -> Unit): Boolean = try {
-        speak(words, onSpoken)
+    /** What one of them says, which begins at character [from] of the reply. */
+    private class Part(val who: String?, val from: Int) {
+        val words = Channel<String>(Channel.UNLIMITED)
+    }
+
+    private suspend fun Voice.speaks(parts: Channel<Part>, onSpoken: (Int) -> Unit): Boolean = try {
+        for (part in parts) {
+            // Now it is his turn, also while nothing of what he says is written yet.
+            if (part.who != null) onSpoken(part.from)
+            speak(part.words.receiveAsFlow(), { onSpoken(part.from + it) }, part.who)
+        }
         true
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -270,7 +292,9 @@ class Assistant(
     /** Where a reply appears. [text] is what it says so far. */
     private class Page(
         val show: (String) -> Unit, private val visible: () -> CharSequence, val draw: (Picture) -> Unit,
-        val reading: (Int, Int) -> Unit, val move: (List<Move>, Int) -> Unit, val being: String?, val form: (Form?) -> Unit, val searching: (Boolean) -> Unit,
+        val reading: (Int, Int) -> Unit, val move: (List<Move>, Int) -> Unit, val being: String?, val form: (Form?) -> Unit,
+        /** Somebody else speaks from here on. */
+        val turn: (String, List<String>) -> Unit, val searching: (Boolean) -> Unit,
     ) {
         val text get() = visible().toString()
     }
@@ -296,7 +320,7 @@ class Assistant(
         val meant = synchronized(meanings) { history.map { meanings[it.id] ?: it } }
         val written = StringBuilder()
         val foreign = Foreign(language, said, page)
-        val quiet = Page({ written.append(it) }, { written }, page.draw, page.reading, { moves, _ -> page.move(moves, 0) }, page.being, page.form, page.searching)
+        val quiet = Page({ written.append(it) }, { written }, page.draw, page.reading, { moves, _ -> page.move(moves, 0) }, page.being, page.form, page.turn, page.searching)
         val outcome = decide(id, english ?: said, meant, showing, attached, quiet, foreign, history)
         if (english != null) synchronized(meanings) {
             meanings[id] = Exchange(id, english, outcome.text)
@@ -356,6 +380,8 @@ class Assistant(
             page.show(answer)
             return Outcome.Answered(answer)
         }
+
+        guarded { Debate.askedFor(request, history.lastOrNull()?.reply) }?.let { return debate(id, it, page, foreign) }
 
         val thing = guarded { thingAskedFor(request) }
         guarded { formed(thing ?: return@guarded null, near = false) }?.let { return become(it, page) }
@@ -436,6 +462,32 @@ class Assistant(
         }
     }
 
+    /** Each of them speaks in his own turn, after reading what the others have said. */
+    private suspend fun debate(id: Long, debate: Debate, page: Page, foreign: Foreign?): Outcome {
+        if (debate.topic.isEmpty()) {
+            page.show(Debate.WHAT_ABOUT)
+            return Outcome.Answered(page.text)
+        }
+        val shown = foreign?.page ?: page
+        foreign?.answered = true
+        val said = ArrayList<Speech>()
+        val sentences = HashSet<String>()
+        for (name in debate.turns) {
+            shown.turn(name, debate.company)
+            within(limits.loadMs) { brain.awaitReady() }
+            suspend fun speech(alone: Boolean): String {
+                val turn = Turn(name, sentences, if (name == debate.judge) Turn.SUMMED_UP else Turn.ENOUGH, name in debate.topic) { if (foreign == null) shown.show(it) }
+                write(debate.prompt(id, name, said, today(), alone), { turn.over }, turn::add)
+                turn.finish()
+                return turn.text
+            }
+            val speech = speech(alone = false).ifEmpty { speech(alone = true) }.ifEmpty { throw PartFailure("$name couldn’t think of anything to say. Try asking again.") }
+            said += Speech(name, speech)
+            if (foreign != null) shown.show(ignoringFailure { translator.into(foreign.language, speech) } ?: speech)
+        }
+        return Outcome.Answered(shown.text)
+    }
+
     private suspend fun reply(id: Long, request: String, history: List<Exchange>, page: Page, foreign: Foreign? = null, couldNotDraw: Boolean = false): Outcome {
         val wide = asksWidely(request)
         val (profile, remembered, passages) = coroutineScope {
@@ -514,7 +566,7 @@ class Assistant(
             moved = true
             page.move(listOf(move), page.text.length)
         }
-        write(prompt, directions::add)
+        write(prompt, take = directions::add)
         directions.finish()
         plain?.finish()
         if (moved && page.text.drop(before).isBlank()) page.show("Like this.")
@@ -547,7 +599,7 @@ class Assistant(
         page.show("Give me a moment to work out what $thing looks like.")
         var drawn: Picture? = null
         val words = StringBuilder()
-        val quiet = Page({ words.append(it) }, { words }, { drawn = it }, page.reading, { _, _ -> }, null, {}, page.searching)
+        val quiet = Page({ words.append(it) }, { words }, { drawn = it }, page.reading, { _, _ -> }, null, {}, { _, _ -> }, page.searching)
         val picture = (draw(id, request, Wish.New, emptyList(), null, null, quiet) as? Outcome.Answered)?.picture?.let(::readPicture)
         if (picture == null) {
             page.show(" No, I can’t make that one. Try something else.")
@@ -731,8 +783,8 @@ class Assistant(
         return reply(id, request, history, page, foreign, couldNotDraw = true)
     }
 
-    /** Hands over each piece that the model writes. Throws when it fails or goes quiet. */
-    private suspend fun write(prompt: Prompt, take: (String) -> Unit) {
+    /** Hands over each piece that the model writes, until there is [enough]. Throws when it fails or goes quiet. */
+    private suspend fun write(prompt: Prompt, enough: () -> Boolean = { false }, take: (String) -> Unit) {
         val pieces = Channel<String>(Channel.UNLIMITED)
         val writing = background.launch {
             try {
@@ -745,7 +797,7 @@ class Assistant(
         var started = false
         try {
             val finished = withTimeoutOrNull(limits.replyMs) {
-                while (true) {
+                while (!enough()) {
                     val patience = if (started) limits.betweenWordsMs else limits.firstWordMs
                     val piece = withTimeoutOrNull(patience) { pieces.receiveCatching() } ?: throw TimeoutException()
                     piece.exceptionOrNull()?.let { throw it.asPartFailure() }

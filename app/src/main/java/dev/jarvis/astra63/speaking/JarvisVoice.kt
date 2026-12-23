@@ -43,7 +43,7 @@ internal interface Talker : SpeechEngine, AutoCloseable {
 internal class VoiceChoice(val speed: Float, val files: VoiceFiles?, val manner: Manner)
 
 /** Reads replies aloud with the voice that the owner chose, or with the phone's offline voice if that one can't be used. */
-internal class JarvisVoice(context: Context, private val sayings: () -> Map<String, String>, private val choice: suspend () -> VoiceChoice) : Voice, AutoCloseable {
+internal class JarvisVoice(context: Context, private val sayings: () -> Map<String, String>, private val choice: suspend (who: String?) -> VoiceChoice) : Voice, AutoCloseable {
 
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
@@ -78,16 +78,16 @@ internal class JarvisVoice(context: Context, private val sayings: () -> Map<Stri
      * Starts the speech engine ahead of the first reply, because that can take a few seconds.
      * Returns the voice in use.
      */
-    suspend fun prepare(): Talker = turn.withLock { connect() }
+    suspend fun prepare(): Talker = turn.withLock { connect(null) }
 
     // Away from the thread that draws the screen, or every busy moment there would be a pause in the speech.
-    override suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit) = withContext(Dispatchers.Default) {
-        turn.withLock { speakInTurn(text, onSpoken) }
+    override suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit, who: String?) = withContext(Dispatchers.Default) {
+        turn.withLock { speakInTurn(text, onSpoken, who) }
     }
 
-    private suspend fun speakInTurn(text: Flow<String>, onSpoken: (Int) -> Unit) {
+    private suspend fun speakInTurn(text: Flow<String>, onSpoken: (Int) -> Unit, who: String?) {
         try {
-            say(connect(), text, onSpoken)
+            say(connect(who), text, onSpoken)
         } catch (error: PartFailure) {
             // These failures never contain what was said.
             Log.w("JarvisVoice", "The voice stopped", error)
@@ -147,8 +147,8 @@ internal class JarvisVoice(context: Context, private val sayings: () -> Map<Stri
         )
     }
 
-    private suspend fun connect(): Talker = withContext(Dispatchers.IO) {
-        val choice = choice()
+    private suspend fun connect(who: String?): Talker = withContext(Dispatchers.IO) {
+        val choice = choice(who)
         val files = choice.files.takeIf { choice.manner.speaker.id != null && ownVoiceProblem == null }
         // The phone's voice keeps the character's pitch and pace, and is a man or a woman as the character is.
         val manner = choice.manner

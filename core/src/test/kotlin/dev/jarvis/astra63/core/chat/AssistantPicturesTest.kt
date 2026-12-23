@@ -38,7 +38,7 @@ class AssistantPicturesTest {
     private val progress = CopyOnWriteArrayList<Progress>()
     private val spoken = CopyOnWriteArrayList<String>()
     private val voice = object : Voice {
-        override suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit) = text.collect { spoken += it }
+        override suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit, who: String?) = text.collect { spoken += it }
         override suspend fun tone() = Unit
     }
     private val quick = Limits(commandMs = 500, lookUpMs = 500, recallMs = 500, loadMs = 500, firstWordMs = 500, betweenWordsMs = 500, replyMs = 2_000, slowMs = 5_000, speechPerCharacterMs = 0)
