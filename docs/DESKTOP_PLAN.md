@@ -26,7 +26,7 @@ Everything that isn't Java (the drawing, LiteRT-LM, iroh, SQLite, the shader com
 
 `Start.kt` notes whether a start got to an open window. After one that didn't, the next does without the graphics card for the window, and the one after that without the character as well. A new version tries everything again.
 
-The drawing is built twice, `face` with AVX2 and FMA and `face_old` with AVX only. Java's own look at the processor decides. To try an old one: `qemu-x86_64 -cpu IvyBridge java -Xint -XX:+UseSerialGC`, since the emulator doesn't get along with Java's compilers.
+The drawing is built twice, `face` with AVX2 and FMA and `face_old` with AVX only. Java's own look at the processor decides. To try an old one: on Windows Intel's SDE (`sde.exe -snb -- Jarvis.exe`, the start takes about a minute and a half), on Linux `qemu-x86_64 -cpu SandyBridge java -Xint -XX:+UseSerialGC`, since that emulator doesn't get along with Java's compilers and is too slow for a language model.
 
 ## Models
 
