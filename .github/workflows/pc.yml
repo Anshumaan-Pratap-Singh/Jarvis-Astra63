@@ -34,6 +34,9 @@ jobs:
             21
       - name: Build and test
         run: ./gradlew --no-daemon :link:test :desktop:test :desktop:createDistributable --continue
+      - name: Where it crashed
+        if: failure()
+        run: for f in desktop/hs_err*.log; do sed -n '/^# Problematic/,/^Registers/p;/^siginfo/p' "$f" | head -80; grep -A24 "^Registers" "$f"; grep -A12 "^Instructions" "$f"; done
       - name: Build the installer
         if: ${{ !cancelled() }}
         run: ./gradlew --no-daemon :desktop:packageExe

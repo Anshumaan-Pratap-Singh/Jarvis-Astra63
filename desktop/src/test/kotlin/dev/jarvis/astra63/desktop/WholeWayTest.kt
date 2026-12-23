@@ -34,7 +34,7 @@ class WholeWayTest {
         assumeTrue("No model here", file.isFile)
         val model = JarvisModels.first { it.file.name == file.name }
         val folder = Files.createTempDirectory("jarvis").toFile()
-        Files.createLink(File(folder, "models").apply { mkdirs() }.toPath().resolve("${model.file.sha256}-${file.name}"), file.toPath())
+        file.copyTo(File(folder, "models/${model.file.sha256}-${file.name}"))
         // Nothing here to try out the graphics card with.
         File(folder, "settings.json").writeText("""{"model_on":"Processor"}""")
         val scope = CoroutineScope(Dispatchers.Default)
@@ -70,6 +70,7 @@ class WholeWayTest {
             jarvis.brain.unload()
             scope.cancel()
             phone.close()
+            folder.deleteRecursively()
         }
     }
 }

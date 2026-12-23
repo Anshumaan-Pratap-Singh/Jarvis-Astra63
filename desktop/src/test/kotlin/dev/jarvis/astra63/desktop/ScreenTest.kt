@@ -10,10 +10,12 @@ import dev.jarvis.astra63.look.Glass
 import dev.jarvis.astra63.look.Persona
 import java.io.File
 import java.nio.file.Files
+import javax.swing.SwingUtilities
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.swing.Swing
 import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,27 +46,36 @@ class ScreenTest {
                 assertTrue("No code: ${phones.state.value.problem}", phones.state.value.code != null)
             }
             val stage = Stage()
-            val scene = ImageComposeScene(1240, 840, Density(1f)) {
-                CompositionLocalProvider(LocalContext provides jarvis.context) { Screen(jarvis, phones, stage, {}, {}, place) }
+            // As in a window, everything about the screen happens on one thread.
+            val scene = onScreen {
+                ImageComposeScene(1240, 840, Density(1f), coroutineContext = Dispatchers.Swing) {
+                    CompositionLocalProvider(LocalContext provides jarvis.context) { Screen(jarvis, phones, stage, {}, {}, place) }
+                }
             }
             try {
                 var time = 0L
                 repeat(45) {
-                    scene.render(time).close()
+                    onScreen { scene.render(time).close() }
                     time += 33_000_000
                     Thread.sleep(33)
                 }
-                val picture = scene.render(time)
+                val picture = onScreen { scene.render(time) }
                 File(out, "${who.name}-${place.name}.png").writeBytes(picture.encodeToData(EncodedImageFormat.PNG)!!.bytes)
                 println("${who.name} takes ${"%.1f".format(stage.cost)} ms")
                 assertTrue("He was never drawn", stage.cost > 0)
             } finally {
-                scene.close()
+                onScreen { scene.close() }
                 stage.close()
                 scope.cancel()
                 folder.deleteRecursively()
             }
         }
+    }
+
+    private fun <T> onScreen(what: () -> T): T {
+        var made: Result<T>? = null
+        SwingUtilities.invokeAndWait { made = runCatching(what) }
+        return made!!.getOrThrow()
     }
 
     private companion object {
