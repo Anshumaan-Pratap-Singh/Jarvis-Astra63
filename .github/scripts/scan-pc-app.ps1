@@ -19,7 +19,7 @@ function Find-Threat($path) {
     $LASTEXITCODE
 }
 
-$known = "$env:RUNNER_TEMP/eicar.txt"
+$known = Join-Path $env:RUNNER_TEMP 'eicar.txt' # With a "/" in it Defender skips the file.
 [IO.File]::WriteAllText($known, 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE' + '!$H+H*')
 $until = (Get-Date).AddMinutes(2) # Defender takes a moment to follow new settings.
 while (($found = Find-Threat $known) -ne 2 -and (Get-Date) -lt $until) { Start-Sleep 10 }

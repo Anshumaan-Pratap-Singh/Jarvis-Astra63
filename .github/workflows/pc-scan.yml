@@ -27,8 +27,12 @@ jobs:
           Copy-Item -Recurse "$env:LOCALAPPDATA/Jarvis" desktop/build/compose/binaries/main/app/Jarvis
           foreach ($name in 'face', 'face_old') {
             $dll = "desktop/build/compose/binaries/main/app/Jarvis/app/resources/$name.dll"
-            $new = (& objdump -d $dll | Select-String 'vfmadd|vfnmadd|vfmsub|vpbroadcast|vpermq|vperm2i128|vextracti128|vinserti128|vcvtph|mulx|shlx|sarx|andn |tzcnt|lzcnt|movbe|rdrand').Count
-            "$name.dll: $((Get-Item $dll).Length) bytes, $new instructions newer than AVX"
+            "$name.dll"
+            & objdump -d --no-show-raw-insn $dll | Select-String '^\s*[0-9a-f]+:\s+(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } |
+              Where-Object { $_ -match '^(vfn?m|vpbroadcast|vpermq|vpermd|vperm2i|vextracti|vinserti|vcvtph|vcvtps2ph|mulx|shlx|shrx|sarx|rorx|andn|bextr|blsr|blsi|tzcnt|lzcnt|movbe|rdrand|rdseed|vgather|vpsllv|vpsrlv)' } |
+              Group-Object | ForEach-Object { "  $($_.Name): $($_.Count)" }
+            $where = ''
+            & objdump -d --no-show-raw-insn $dll | ForEach-Object { if ($_ -match '^[0-9a-f]+ <(.*)>:') { $where = $Matches[1] } elseif ($name -eq 'face_old' -and $_ -match ':\s+(vfn?m|vpbroad|vperm|vextracti|vinserti|vcvtph|mulx|shlx|sarx|andn|lzcnt|vgather|bextr|blsr)') { "    $where $_" } } | Select-Object -First 70
           }
       - name: Scan
         if: always()
