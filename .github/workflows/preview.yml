@@ -1,0 +1,95 @@
+# Publishes each new preview as a pre-release, because the owner asked for that. A preview is new when versionName in
+# app/build.gradle.kts ends in "-previewN" and has no release yet. docs/PREVIEW.md holds its notes.
+#
+# It does nothing until the owner stores the signing key once, as the repository secret PREVIEW_KEY: the keystore in
+# base64. Only the last job sees the key, so nothing that Gradle downloads can read it.
+name: Preview
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: [app/build.gradle.kts, .github/workflows/preview.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: preview
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      title: ${{ steps.version.outputs.title }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - id: version
+        name: Is there a preview to publish?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          if ! [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-preview([0-9]+)$ ]]; then echo "::notice::$version is not a preview."; exit 0; fi
+          title="Jarvis Test ${BASH_REMATCH[1]}, preview ${BASH_REMATCH[2]}"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" > /dev/null 2>&1; then echo "::notice::$title is published already."; exit 0; fi
+          if [ "$(head -1 docs/PREVIEW.md)" != "# $title" ]; then echo "::error::docs/PREVIEW.md must start with \"# $title\"."; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.version
+    uses: ./.github/workflows/android.yml
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      APK: Jarvis-Test-${{ needs.check.outputs.version }}.apk
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Fetch the APK from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Jarvis-Astra63-debug --dir built
+      # Every preview has the same key, or it couldn't be installed over the last one.
+      - name: Sign it with the owner's key
+        env:
+          PREVIEW_KEY: ${{ secrets.PREVIEW_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PREVIEW_KEY" ]; then echo "::error::The signing key is missing. Store it as the repository secret PREVIEW_KEY, then re-run this job."; exit 1; fi
+          umask 077
+          key="$RUNNER_TEMP/preview.keystore"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$PREVIEW_KEY" | base64 --decode --ignore-garbage > "$key"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" sign --ks "$key" --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android \
+            --out "$APK" built/Jarvis-Astra63-debug.apk
+          "$tools/apksigner" verify --print-certs "$APK" > signer.txt
+          grep -q 'SHA-256 digest: 13b63d9fca247332525d0ebc4fade377a8a672e222cbcea22681450d3701c997' signer.txt
+          "$tools/zipalign" -c -P 16 4 "$APK"
+          "$tools/aapt2" dump badging "$APK" > badging.txt
+          grep -q "^package: name='dev.jarvis.astra63.compare' .*versionName='$VERSION'" badging.txt
+          sha256sum "$APK" > "$APK.sha256"
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ needs.check.outputs.title }}
+        run: |
+          { tail -n +2 docs/PREVIEW.md; printf '\nSHA-256: `%s`\n' "$(cut -d ' ' -f 1 "$APK.sha256")"; } > notes.md
+          gh release create "v$VERSION" "$APK" "$APK.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --title "$TITLE" --notes-file notes.md

@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # preview.yml builds with it.
+  workflow_call:
   workflow_dispatch:
     inputs:
       emulator:
