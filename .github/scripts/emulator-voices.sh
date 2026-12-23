@@ -27,6 +27,8 @@ wait_for 'text="Iris is a calm woman' 5
 tap 'One for all'
 wait_for 'text="A warm, soft-spoken man\."|text="Your phone’s own voice\."' 30
 tap 'Arthur'
+# What is said about it comes below the last button.
+nudge
 wait_for 'text="Using [^"]*"' 90
 dump | grep -oE 'text="Using [^"]*"'
 shot voices-arthur

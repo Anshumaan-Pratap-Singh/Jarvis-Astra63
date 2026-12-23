@@ -72,7 +72,8 @@ internal class PhonePainter(private val app: Application, private val models: Im
             } catch (failure: LinkageError) {
                 throw PartFailure("This phone couldn’t run the part that makes images.", failure)
             } finally {
-                stepMs = steps
+                // One that was stopped before there was anything to see says nothing about this phone.
+                if (steps.isNotEmpty()) stepMs = steps
             }
         }
     }

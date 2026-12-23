@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 23 December 2026 at 20:30.
+What is done and what is left. Updated on 23 December 2026 at 22:30.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -195,7 +195,7 @@ In five hours of other people reading aloud nothing was taken for a call, at any
 
 **In preview 18**, sent on 23 December 2026 at 21:00 UTC
 
-Answering questions and drawing pictures passed on an emulator before it was sent. The debate wasn't tried there yet. Nobody has run it on a phone yet.
+Answering questions and drawing pictures passed on an emulator before it was sent, and the debate afterwards, with all three on one screen. Nobody has run it on a phone yet.
 
 - [ ] Plato and Brahma argue and Iris sums up, only when the owner asks for it: "Let Plato and Brahma argue about tea or coffee", "Debate whether free will exists". Whoever is named first begins, and the third one sums up
 - [ ] All three on one screen. The one who speaks is larger, the background takes his colours, and the others listen and look at him. Drawing the three takes about as long as drawing one of them, on a computer
@@ -204,9 +204,9 @@ Answering questions and drawing pictures passed on an emulator before it was sen
 
 Read on a computer with the real models, two to four debates each: Gemma 4 E2B argues best. LFM3 1.7B keeps to its side but likes the same words. Qwen3 1.7B copied the other one's whole speech, so sentences that were already said are left out now, and whoever only copies is asked again without having read the other.
 
-**For preview 19**
+**In preview 19**, sent on 23 December 2026 at 22:30 UTC
 
-Built and tested on a computer. Nobody has run it on a phone yet.
+On the emulator the real model was downloaded in 7 minutes, made a lighthouse in a storm in 90 seconds, changed it to night, put it into the photos and stopped when asked. Nobody has run it on a phone yet.
 
 - [ ] Images made on the phone, by all three characters: "Make me an image of a lighthouse in a storm". A download of 1.25 GB, in Settings under "Making images"
 - [ ] "Make it night", "with a red hat" and "another one" for the image on the screen, and "make an image of that" for what was just said

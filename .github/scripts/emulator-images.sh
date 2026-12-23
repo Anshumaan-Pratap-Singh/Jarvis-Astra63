@@ -34,6 +34,7 @@ type_message 'Make it night'
 # The one before stays until there is something new to see.
 sleep 5
 made 900 i2-night
+# A stopped one says nothing about the time, so this is about the one before.
 type_message 'Another one'
 sleep 12
 tap 'Stop'
