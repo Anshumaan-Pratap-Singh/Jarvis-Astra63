@@ -61,6 +61,7 @@ internal object Look {
     /** What the owner has asked of [who], which the characters themselves show, and [room], what is behind them. */
     val his: HisLook @Composable @ReadOnlyComposable get() = LocalHis.current
     val room: Room @Composable @ReadOnlyComposable get() = LocalRoom.current
+    val palette: Palette @Composable @ReadOnlyComposable get() = LocalRoom.current.palette
     val ground: Color @Composable @ReadOnlyComposable get() = LocalField.current.ground
     val line: Color @Composable @ReadOnlyComposable get() = LocalField.current.line
     val quiet: Color @Composable @ReadOnlyComposable get() = LocalField.current.quiet
@@ -70,17 +71,19 @@ internal object Look {
     val shade: Color @Composable @ReadOnlyComposable get() = LocalField.current.shade
     val still: Boolean @Composable @ReadOnlyComposable get() = LocalStill.current
 
-    /** Plates lie this close to the sides of the screen and to each other. */
-    val rim = 8.dp
-    val gap = 2.dp
+    /** Glass keeps this far from the sides of the screen, and from other glass. */
+    val rim = 12.dp
+    val gap = 8.dp
 
-    /** The words of a plate keep this far from its side, so that they stand in one line with the words that lie on nothing. */
-    val inset = 12.dp
+    /** The words on glass keep this far from its side, so that they stand in one line with the words that lie on nothing. */
+    val inset = 16.dp
 
     /** Where words begin. */
     val edge = rim + inset
 
-    val corner = RoundedCornerShape(7.dp)
+    /** How round the glass is that words lie on. What is pressed is a drop, so its ends are half circles. */
+    val round = 26.dp
+    val corner = RoundedCornerShape(round)
 
     /** For what comes, goes or answers a touch: quick at first, then gentle. */
     val easeOut = CubicBezierEasing(0.22f, 1f, 0.32f, 1f)
@@ -88,34 +91,34 @@ internal object Look {
     /** For what is already on the screen and goes somewhere else on it. It can be sent back halfway without a jolt. */
     fun <T> settle(threshold: T? = null) = spring(dampingRatio = 0.9f, stiffness = 420f, visibilityThreshold = threshold)
 
-    /** Figures of one width, so that a number that changes stays where it is. */
-    const val FIGURES = "tnum"
+    /** For drops, which run on a little before they lie still. */
+    fun <T> roll() = spring<T>(dampingRatio = 0.72f, stiffness = 380f)
 }
 
 // One file for each weight. HyperOS ignores the weight of a variable font and draws everything thin.
 private val Text = FontFamily(
-    Font(R.font.sans_regular, FontWeight.Normal), Font(R.font.sans_medium, FontWeight.Medium), Font(R.font.sans_semibold, FontWeight.SemiBold),
+    Font(R.font.sans_light, FontWeight.Light), Font(R.font.sans_regular, FontWeight.Normal), Font(R.font.sans_medium, FontWeight.Medium), Font(R.font.sans_semibold, FontWeight.SemiBold),
 )
 
-/** Wider letters, for the few words on a screen that everything else hangs on. */
+/** For the name of the place that the owner is in. */
 private val Display = FontFamily(Font(R.font.sans_display, FontWeight.SemiBold))
 
-private fun words(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0, family: FontFamily = Text) = TextStyle(
+private fun words(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = -0.006, family: FontFamily = Text) = TextStyle(
     fontFamily = family, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.em,
-    lineBreak = if (size >= 30) LineBreak.Heading else LineBreak.Paragraph,
+    lineBreak = if (size >= 23) LineBreak.Heading else LineBreak.Paragraph,
 )
 
-private fun display(size: Int, line: Int) = words(size, line, FontWeight.SemiBold, -0.028, Display)
+private fun display(size: Int, line: Int) = words(size, line, FontWeight.SemiBold, -0.035, Display)
 
 private val Words = Typography(
-    // Who is there, the ways from the menu, and the name of a place.
-    displayLarge = display(60, 64), displayMedium = display(47, 54), displaySmall = display(37, 42),
-    // What he says, the longer the smaller.
-    headlineLarge = words(31, 38, FontWeight.SemiBold, -0.02), headlineMedium = words(25, 33, FontWeight.Medium, -0.012), headlineSmall = words(21, 30, FontWeight.Medium, -0.006),
-    // A sentence in the settings, what stands on a plate, and what stands on a label.
-    titleLarge = words(22, 32, FontWeight.Medium, -0.01), titleMedium = words(17, 22, FontWeight.SemiBold, -0.004), titleSmall = words(15, 20, FontWeight.SemiBold),
-    bodyLarge = words(17, 26), bodyMedium = words(16, 24), bodySmall = words(14, 20),
-    labelLarge = words(17, 22, FontWeight.SemiBold), labelMedium = words(15, 20, FontWeight.Medium), labelSmall = words(14, 18, FontWeight.Medium),
+    // The time that an alert goes off, and the name of a place.
+    displayLarge = display(64, 68), displayMedium = display(44, 50), displaySmall = display(34, 40),
+    // What he says, the longer the smaller. It is light, because it is large.
+    headlineLarge = words(26, 32, FontWeight.Light, -0.022), headlineMedium = words(23, 29, FontWeight.Light, -0.018), headlineSmall = words(20, 28, FontWeight.Normal, -0.012),
+    // What something is called, on glass and in a list.
+    titleLarge = words(19, 25, FontWeight.Normal, -0.012), titleMedium = words(17, 22, FontWeight.Medium, -0.006), titleSmall = words(15, 20, FontWeight.Medium, -0.004),
+    bodyLarge = words(17, 25), bodyMedium = words(15, 21, spacing = -0.002), bodySmall = words(14, 19, spacing = 0.0),
+    labelLarge = words(17, 22, FontWeight.Medium), labelMedium = words(15, 20, FontWeight.Medium), labelSmall = words(14, 18, FontWeight.Medium, 0.0),
 )
 
 private val Corners = Shapes(extraSmall = Look.corner, small = Look.corner, medium = Look.corner, large = Look.corner, extraLarge = Look.corner)

@@ -6,14 +6,15 @@ import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -82,9 +84,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -119,6 +121,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Where things are on the page, in pixels. */
@@ -204,7 +207,7 @@ internal class PageState(val list: LazyListState) {
     }
 }
 
-/** The newest exchange, with every earlier one above it. It stands on the plates, and he has the room above it. */
+/** The newest exchange, right below him, with every earlier one above it. */
 @Composable
 internal fun ExchangePage(
     now: Now,
@@ -275,7 +278,7 @@ internal fun ExchangePage(
             }
             item(key = "now") {
                 // It fills the page, so that nothing earlier shows above it.
-                Box(Modifier.fillMaxWidth().heightIn(min = tall), Alignment.BottomStart) {
+                Box(Modifier.fillMaxWidth().heightIn(min = tall), if (picture == null) Alignment.TopCenter else Alignment.BottomCenter) {
                     Column(Modifier.fillMaxWidth().onSizeChanged { page.text = it.height + page.growing }) {
                         NowWords(now, index, page, model, width, readout.takeIf { picture != null })
                         if (picture != null) Frame(picture, Modifier.padding(bottom = Look.gap), writing, readout, morph, closePicture)
@@ -286,7 +289,7 @@ internal fun ExchangePage(
         AnimatedVisibility(
             away, Modifier.align(Alignment.BottomCenter).padding(horizontal = Look.rim).padding(bottom = Look.gap),
             enter = slideInVertically(tween(320, easing = Look.easeOut)) { it } + fadeIn(tween(100)), exit = slideOutVertically(tween(200, easing = Look.easeOut)) { it } + fadeOut(tween(160)),
-        ) { Plate("Back to now", { scope.launch { page.goToNow() } }, Modifier.fillMaxWidth(), Stuff.Solid) }
+        ) { Plate("Back to now", { scope.launch { page.goToNow() } }, stuff = Stuff.Solid) }
     }
 }
 
@@ -295,7 +298,7 @@ private fun Modifier.onWheel(moved: () -> Unit) = pointerInput(Unit) {
     awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Scroll) moved() }
 }
 
-/** A picture on a plate, because it hides what lies behind its shapes. What changes it lies on plates right below. */
+/** A picture on glass of its own, because it hides what lies behind its shapes. What changes it is right below. */
 @Composable
 private fun Frame(picture: Picture, modifier: Modifier, writing: Boolean = false, readout: Readout? = null, morph: Morph? = null, close: (() -> Unit)? = null) {
     val density = LocalDensity.current.density
@@ -314,8 +317,8 @@ private fun Frame(picture: Picture, modifier: Modifier, writing: Boolean = false
 /** How many characters each size of the large words is for, from a short reply to a long one. */
 private val Sizes = listOf(80, 170, 320, Int.MAX_VALUE)
 
-/** For more than a few lines: lighter, and with full lines instead of evenly broken ones. */
-private fun reading(style: TextStyle) = style.copy(fontWeight = FontWeight.Medium, lineBreak = LineBreak.Paragraph)
+/** For more than a few lines: these begin at the left and are full, instead of standing in the middle and being evenly broken. */
+private fun reading(style: TextStyle) = style.copy(lineBreak = LineBreak.Paragraph)
 
 /**
  * The size for some words. While a reply is being written nobody knows how long it will be, so it starts at the size
@@ -324,7 +327,7 @@ private fun reading(style: TextStyle) = style.copy(fontWeight = FontWeight.Mediu
 @Composable
 private fun sizeFor(now: Now, width: Int): TextStyle {
     val type = MaterialTheme.typography
-    val styles = listOf(type.displaySmall, type.headlineLarge, reading(type.headlineMedium), reading(type.headlineSmall))
+    val styles = remember(type) { listOf(type.headlineLarge, type.headlineMedium, type.headlineSmall).map { it.copy(textAlign = TextAlign.Center) } + reading(type.bodyLarge) }
     val measurer = rememberTextMeasurer(8)
     val longest = now.words.split(' ', '\n').maxBy { it.length }
     // A long word in large letters would be cut in two on a narrow screen or with large text.
@@ -346,21 +349,23 @@ internal fun wholeWord(text: String, said: Int): Int {
     return end
 }
 
-/** What the owner says or has said, on a plate, because it is theirs. It comes up from where they said it. */
+/** What the owner says, or what they asked, which is smaller and quieter than the answer. It comes up from where they said it. */
 @Composable
 private fun Asked(text: String, turn: Int, hears: Boolean, modifier: Modifier = Modifier) {
     val still = Look.still
     val come = remember(turn) { Animatable(0f) }
     LaunchedEffect(come) { come.animateTo(1f, tween(if (still) 160 else 520, easing = Look.easeOut)) }
+    val size by animateFloatAsState(if (hears) 21f else 15f, tween(if (still) 1 else 420, easing = Look.easeOut), label = "size")
+    val colour by animateColorAsState(if (hears) Look.line else Look.quiet, tween(420), label = "colour")
     SelectionContainer(
-        modifier.padding(start = Look.rim, end = Look.edge * 2).graphicsLayer {
+        modifier.fillMaxWidth().padding(horizontal = Look.edge).graphicsLayer {
             alpha = (come.value * 3).coerceAtMost(1f)
             if (!still) translationY = (1 - come.value) * 84.dp.toPx()
         },
     ) {
         Text(
-            text, Modifier.background(if (hears) Look.main else Look.soft, Look.corner).padding(horizontal = Look.inset, vertical = 9.dp), if (hears) Look.on else Look.line,
-            style = MaterialTheme.typography.titleMedium, maxLines = 5, overflow = TextOverflow.Ellipsis,
+            text, Modifier.fillMaxWidth(), colour, textAlign = TextAlign.Center, maxLines = if (hears) 5 else 3, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = size.sp, lineHeight = (size * 1.36f).sp),
         )
     }
 }
@@ -372,7 +377,7 @@ internal fun NowWords(now: Now, turn: Int, page: PageState, model: String?, widt
     var wordsTop by remember { mutableFloatStateOf(0f) }
     val still = Look.still
     val said = now.spoken?.let { wholeWord(now.words, it) } ?: Int.MAX_VALUE
-    // They stand on the plates and rise with each line that he begins, like subtitles.
+    // The room for them grows with each line that he begins, like subtitles.
     val line = layout?.takeIf { now.spoken != null && it.layoutInput.text.isNotEmpty() }?.let { it.getLineForOffset((said - 1).coerceIn(0, it.layoutInput.text.length - 1)) }
     val until = line?.let { layout?.getLineBottom(it) }
     val tall = remember(now.caption) { Animatable(0f) }
@@ -389,6 +394,8 @@ internal fun NowWords(now: Now, turn: Int, page: PageState, model: String?, widt
     LaunchedEffect(come) { come.animateTo(1f, tween(if (still) 200 else 760, easing = LinearEasing)) }
 
     val style = sizeFor(now, with(density) { width.roundToPx() })
+    val second = Look.palette.second
+    val spokenNow = remember(second) { ColorFilter.tint(second) }
     // A change of size is a new layout, so the words shrink into it instead of jumping.
     val size = style.fontSize.value
     var from by remember(now.caption) { mutableFloatStateOf(size) }
@@ -401,13 +408,13 @@ internal fun NowWords(now: Now, turn: Int, page: PageState, model: String?, widt
         when {
             now.hears -> Asked(now.words, turn, hears = true)
             now.asks -> Asked(now.caption, turn, hears = false)
-            now.caption.isNotEmpty() && now.caption != now.standing -> Quiet(now.caption, Modifier.padding(horizontal = Look.edge), MaterialTheme.typography.titleMedium, maxLines = 4)
+            now.caption.isNotEmpty() && now.caption != now.standing -> Quiet(now.caption, Modifier.fillMaxWidth().padding(horizontal = Look.edge), MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center), maxLines = 4)
         }
         if (now.hears || now.waits) return@Column
-        if (now.rings != null) RingsAt(now.rings, Modifier.padding(start = Look.edge, end = Look.edge, top = 10.dp).rises({ come.value }, still))
+        if (now.rings != null) RingsAt(now.rings, Modifier.fillMaxWidth().padding(start = Look.edge, end = Look.edge, top = 4.dp).rises({ come.value }, still))
         val touched = readout?.touched == true
         // Both keep their room, so that the picture doesn't move away from the first touch.
-        Box(Modifier.padding(horizontal = Look.edge).padding(top = 12.dp).onPlaced { wordsTop = it.positionInParent().y + 18 * density.density }) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 8.dp).onPlaced { wordsTop = it.positionInParent().y + 14 * density.density }) {
             Box(
                 Modifier.shownIf(!touched).layout { words, limits ->
                     val all = words.measure(limits)
@@ -419,15 +426,15 @@ internal fun NowWords(now: Now, turn: Int, page: PageState, model: String?, widt
                 SelectionContainer {
                     Text(
                         now.words, style = style, color = Look.line, onTextLayout = { layout = it },
-                        modifier = Modifier.graphicsLayer {
+                        modifier = Modifier.fillMaxWidth().graphicsLayer {
                             val left = 1 - shrink.value
                             val scale = 1 + (from / size - 1) * 0.6f * left
-                            transformOrigin = TransformOrigin(0f, 0f)
+                            transformOrigin = TransformOrigin(if (style.textAlign == TextAlign.Center) 0.5f else 0f, 0f)
                             scaleX = scale
                             scaleY = scale
                             alpha = 1 - 0.55f * left
                         }.rises({ come.value }, still) { layout }.drawWithContent {
-                            // Each word comes up as he says it. The rest keeps its place, so that nothing jumps.
+                            // Each word comes up in colour as he says it. The rest keeps its place, so that nothing jumps.
                             val text = layout
                             val end = text?.layoutInput?.text?.length ?: 0
                             if (text == null || said >= end) return@drawWithContent drawContent()
@@ -436,17 +443,17 @@ internal fun NowWords(now: Now, turn: Int, page: PageState, model: String?, widt
                             if (newest > 0) clipPath(text.getPathForRange(0, newest)) { this@drawWithContent.drawContent() }
                             if (last == newest) return@drawWithContent
                             val away = if (still) 0f else (1 - words.shown.value) * style.fontSize.toPx() * 0.5f
-                            drawContext.canvas.saveLayer(Rect(Offset.Zero, this.size), Paint().apply { alpha = words.shown.value })
+                            drawContext.canvas.saveLayer(Rect(Offset.Zero, this.size), Paint().apply { alpha = words.shown.value; colorFilter = spokenNow })
                             clipPath(text.getPathForRange(newest, last)) { translate(top = away) { this@drawWithContent.drawContent() } }
                             drawContext.canvas.restore()
                         },
                     )
                 }
             }
-            if (readout != null) Box(Modifier.shownIf(touched)) { ReadoutText(readout, style = MaterialTheme.typography.headlineLarge) }
+            if (readout != null) Box(Modifier.shownIf(touched)) { ReadoutText(readout, Modifier.fillMaxWidth(), MaterialTheme.typography.headlineMedium.copy(textAlign = TextAlign.Center)) }
         }
-        if (now.more != null) Quiet(now.more, Modifier.padding(horizontal = Look.edge).padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
-        if (now.entry != null && now.spoken == null) Origin(now.entry, Modifier.padding(horizontal = Look.edge).padding(top = 6.dp), chosen = model)
+        if (now.more != null) Quiet(now.more, Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center))
+        if (now.entry != null && now.spoken == null) Origin(now.entry, Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 6.dp), chosen = model, middle = true)
     }
 }
 
@@ -501,12 +508,12 @@ private fun Follow(now: Now, page: PageState, top: Float) {
 
 /** Where a reply came from: its sources, to open in the browser when they are on the web, and the model. */
 @Composable
-private fun Origin(entry: ChatEntry, modifier: Modifier = Modifier, chosen: String? = null) {
-    // The label under his name already names the model that is chosen now.
+private fun Origin(entry: ChatEntry, modifier: Modifier = Modifier, chosen: String? = null, middle: Boolean = false) {
+    // The model that is chosen now goes without saying.
     val model = entry.model.takeIf { it != chosen }
     if (model == null && entry.sources.isEmpty()) return
     val browser = LocalUriHandler.current
-    Column(modifier) {
+    Column(modifier, horizontalAlignment = if (middle) Alignment.CenterHorizontally else Alignment.Start) {
         for (source in entry.sources) {
             val name = "${source.title}, ${source.detail}"
             val url = source.url
@@ -531,11 +538,9 @@ private fun UriHandler.open(url: String) {
 @Composable
 private fun Earlier(entry: ChatEntry, day: String?, picture: Picture?) {
     Column(Modifier.fillMaxWidth()) {
-        if (day != null) Heading(day, Modifier.padding(horizontal = Look.edge).padding(top = 28.dp, bottom = 22.dp), MaterialTheme.typography.displaySmall)
-        SelectionContainer(Modifier.padding(start = Look.rim, end = Look.edge * 2)) {
-            Text(entry.request, Modifier.background(Look.soft, Look.corner).padding(horizontal = Look.inset, vertical = 9.dp), Look.line, style = MaterialTheme.typography.titleMedium)
-        }
-        SelectionContainer(Modifier.padding(horizontal = Look.edge).padding(top = 12.dp)) { Text(entry.reply, color = Look.line, style = reading(MaterialTheme.typography.headlineSmall)) }
+        if (day != null) Heading(day, Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 28.dp, bottom = 26.dp), MaterialTheme.typography.headlineLarge.copy(textAlign = TextAlign.Center))
+        SelectionContainer(Modifier.padding(horizontal = Look.edge)) { Text(entry.request, color = Look.palette.second, style = MaterialTheme.typography.bodyMedium) }
+        SelectionContainer(Modifier.padding(horizontal = Look.edge).padding(top = 6.dp)) { Text(entry.reply, color = Look.line, style = reading(MaterialTheme.typography.bodyLarge)) }
         if (picture != null) Frame(picture, Modifier.padding(top = 14.dp))
         Origin(entry, Modifier.padding(horizontal = Look.edge).padding(top = 6.dp))
         // Far more space than inside an exchange is what keeps two of them apart.
@@ -544,10 +549,11 @@ private fun Earlier(entry: ChatEntry, day: String?, picture: Picture?) {
 }
 
 /** The day, when it isn't the same as for the exchange before. */
-private fun day(entry: ChatEntry, before: ChatEntry?): String? {
-    fun of(it: ChatEntry) = Instant.ofEpochMilli(it.atMs).atZone(ZoneId.systemDefault()).toLocalDate()
-    val day = of(entry)
-    if (before != null && of(before) == day) return null
+private fun day(entry: ChatEntry, before: ChatEntry?) = whenSaid(entry.atMs).takeIf { before == null || it != whenSaid(before.atMs) }
+
+/** The day of something in the past. */
+internal fun whenSaid(atMs: Long): String {
+    val day = Instant.ofEpochMilli(atMs).atZone(ZoneId.systemDefault()).toLocalDate()
     return when (day) {
         LocalDate.now() -> "Today"
         LocalDate.now().minusDays(1) -> "Yesterday"
@@ -561,8 +567,8 @@ private fun RingsAt(atMs: Long, modifier: Modifier) {
     val whole = DateFormat.is24HourFormat(LocalContext.current)
     val time = SimpleDateFormat(if (whole) "HH:mm" else "h:mm", Locale.UK).format(Date(atMs))
     val half = if (whole) "" else SimpleDateFormat("a", Locale.UK).format(Date(atMs)).lowercase()
-    Row(modifier.clearAndSetSemantics { contentDescription = "Goes off at $time $half".trim() }, Arrangement.spacedBy(8.dp)) {
-        Text(time, Modifier.alignByBaseline(), color = Look.line, style = MaterialTheme.typography.displayLarge.copy(fontSize = 84.sp, lineHeight = 88.sp, fontFeatureSettings = Look.FIGURES), maxLines = 1)
+    Row(modifier.clearAndSetSemantics { contentDescription = "Goes off at $time $half".trim() }, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        Text(time, Modifier.alignByBaseline(), color = Look.line, style = MaterialTheme.typography.displayLarge, maxLines = 1)
         if (half.isNotEmpty()) Text(half, Modifier.alignByBaseline(), color = Look.line, style = MaterialTheme.typography.headlineLarge)
     }
 }

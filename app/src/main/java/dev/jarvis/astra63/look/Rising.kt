@@ -101,7 +101,7 @@ internal fun BoxScope.Rising(open: Boolean, title: String, close: () -> Unit, co
     }
     val shade = Look.shade
     Spacer(
-        Modifier.matchParentSize().graphicsLayer { alpha = shown.value * (1 - 0.6f * (pull.by / pull.tall).coerceIn(0f, 1f)) }.background(shade.copy(alpha = 0.62f))
+        Modifier.matchParentSize().graphicsLayer { alpha = shown.value * (1 - 0.6f * (pull.by / pull.tall).coerceIn(0f, 1f)) }.background(shade.copy(alpha = 0.90f))
             .clickable(remember { MutableInteractionSource() }, null, enabled = open, onClickLabel = "Close", role = Role.Button, onClick = close).clearAndSetSemantics {},
     )
     pull.leave = { leave() }
@@ -165,7 +165,7 @@ private fun Stack(shown: () -> Float, height: (Float) -> Unit, content: @Composa
 /** Asks before something that can't be undone. */
 @Composable
 internal fun BoxScope.Ask(open: Boolean, question: String, text: String, yes: String, close: () -> Unit, then: () -> Unit) = Rising(open, question, close) {
-    ReadingPlate(stuff = Stuff.Solid) {
+    ReadingPlate {
         Text(question, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
         Quiet(text)
     }

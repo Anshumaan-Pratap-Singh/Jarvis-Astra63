@@ -20,7 +20,7 @@ internal interface Gl {
     fun place(program: Int, name: String): Int
     fun use(program: Int)
 
-    /** One to four numbers, or a square of 9 or 16. */
+    /** One to four numbers, a square of 9 or 16, or a longer row of fours. */
     fun set(place: Int, values: FloatArray)
     fun buffer(bytes: ByteBuffer, corners: Boolean = false): Int
     fun change(buffer: Int, bytes: ByteBuffer)

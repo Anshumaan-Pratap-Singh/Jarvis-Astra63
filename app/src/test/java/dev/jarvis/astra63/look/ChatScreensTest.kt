@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import dev.jarvis.astra63.Chip
+import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.chat.BrainState
 import dev.jarvis.astra63.chat.ChatCalls
@@ -24,8 +26,8 @@ import dev.jarvis.astra63.chat.MenuScreen
 import dev.jarvis.astra63.chat.Tuning
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.Outcome
-import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.Trial
+import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.visual.cubic
@@ -38,10 +40,10 @@ private const val WIDE = "w873dp-h393dp-440dpi"
 /** The main screen in every state, and with the worst that real use can bring. */
 class ChatScreensTest : LookTest() {
     private fun chat(
-        name: String, state: ChatState, picture: Picture? = null, choosing: Boolean = false, typing: Boolean = false,
+        name: String, state: ChatState, picture: Picture? = null, typing: Boolean = false,
         textScale: Float = 1f, afterMs: Long = 1_200, still: Boolean = false, dark: Boolean = true,
     ) = both(name, textScale, afterMs, still, dark, calm = false) {
-        ChatScreen(state, ChatCalls(loudness = Examples.loudness()), picture, choosing = choosing, opensTyping = typing)
+        ChatScreen(state, ChatCalls(loudness = Examples.loudness()), picture, opensTyping = typing)
     }
 
     private val ready = Examples.ready
@@ -93,7 +95,7 @@ class ChatScreensTest : LookTest() {
     @Test fun redRoom() = room("red", "#e0202c")
     @Test fun greenRoom() = room("green", "#2fae4e", Persona.Brahma)
     @Test fun rainbowRoom() = room("rainbow", "fading #e8202c #ff8a1e #ffdc32 #2fae4e #2f6cf0 #4b2cc0 #a03ce0")
-    @Test fun nightRoom() = room("night", "fading #1a1040 #5a2a9a #101830", Persona.Brahma) { MenuScreen(Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), 24, MenuCalls()) }
+    @Test fun nightRoom() = room("night", "fading #1a1040 #5a2a9a #101830", Persona.Brahma) { MenuScreen(stands, MenuCalls()) }
 
     @Test fun searching() = chat("searching", Examples.writing("Who won the match?", "").copy(searching = true))
 
@@ -108,16 +110,12 @@ class ChatScreensTest : LookTest() {
     @Test @Config(qualifiers = SMALL) fun attachedSmall() = chat("attached-small", ready.copy(attached = Attached.Paper("report.pdf", "Text")), dark = false)
     @Test fun reading() = chat("reading", Examples.writing("Summarise this", "").copy(reading = 2 to 5), dark = false)
 
-    private val before = Examples.ready.copy(entries = Examples.history, speaks = true)
-    private fun menu(name: String, state: ChatState = before, memories: Int? = 24, clearing: Boolean = false, textScale: Float = 1f, dark: Boolean = true) =
-        both(name, textScale, alsoDark = dark) { MenuScreen(state, memories, MenuCalls(), clearing) }
+    private val stands = mapOf(Living.Memories to "24", Living.Earlier to "200", Living.Models to "Gemma 4 E2B")
+    private fun menu(name: String, textScale: Float = 1f, dark: Boolean = true, afterMs: Long = 1_200) = both(name, textScale, afterMs, alsoDark = dark) { MenuScreen(stands, MenuCalls()) }
 
     @Test fun menu() = menu("menu")
-    @Test fun emptyMenu() = menu("menu-empty", ChatState(visible = true), null, dark = false)
-    @Test fun clear() = menu("clear", clearing = true)
     @Test @Config(qualifiers = SMALL) fun smallMenu() = menu("menu-small", dark = false)
     @Test @Config(qualifiers = WIDE) fun wideMenu() = menu("menu-wide", dark = false)
-    @Test fun models() = chat("model-menu", Examples.answered("How far away is the Moon?", "About 384,000 kilometres."), choosing = true)
 
     @Test fun typing() {
         insets(top = 36, bottom = 300)
@@ -159,7 +157,7 @@ class ChatScreensTest : LookTest() {
     }
 }
 
-/** Draws one screen as Iris, which is light, and then as Brahma, which is dark. */
+/** Draws one screen as Iris and then as Brahma, whose colours are the furthest from hers. */
 abstract class LookTest : ScreenTest() {
     private var dark by mutableStateOf(false)
 

@@ -25,12 +25,15 @@ import java.util.Locale
 internal enum class About(val title: String) { Hearing("How I hear you"), Voice("How I speak"), Knowing("What I know"), Looks("How I move"), Phone("On this phone") }
 
 /** Everything that can be set. He says each of them in one sentence. */
-internal enum class Topic(val about: About) {
-    Ears(About.Hearing), Wait(About.Hearing), Interrupt(About.Hearing), Twice(About.Hearing), Languages(About.Hearing),
-    Voice(About.Voice), Speed(About.Voice),
-    Memory(About.Knowing), Wikipedia(About.Knowing), Web(About.Knowing), Learning(About.Knowing), Email(About.Knowing), Sharing(About.Knowing),
-    Detail(About.Looks), Drawing(About.Looks), Thinking(About.Looks),
-    Ringing(About.Phone), Quick(About.Phone), Backup(About.Phone), Licences(About.Phone);
+internal enum class Topic(val about: About, val title: String) {
+    Ears(About.Hearing, "Hearing"), Wait(About.Hearing, "How long I wait"), Interrupt(About.Hearing, "Interrupting me"),
+    Twice(About.Hearing, "Sharper hearing"), Languages(About.Hearing, "Languages"),
+    Aloud(About.Voice, "Speaking aloud"), Voice(About.Voice, "Voice"), Speed(About.Voice, "Speaking speed"),
+    Memory(About.Knowing, "Memory"), Wikipedia(About.Knowing, "Wikipedia"), Web(About.Knowing, "Web search"),
+    Learning(About.Knowing, "Learning at night"), Email(About.Knowing, "Gmail"), Sharing(About.Knowing, "Other AIs"),
+    Detail(About.Looks, "Detail of our faces"), Drawing(About.Looks, "What draws us"), Thinking(About.Looks, "What I think on"),
+    Ringing(About.Phone, "Timers and alarms"), Quick(About.Phone, "Quick ways in"),
+    Chat(About.Phone, "Our chat"), Backup(About.Phone, "Backup"), Licences(About.Phone, "Licences");
 
     /** Some of them only make sense once there is something to set. */
     fun shows(state: SettingsState) = when (this) {
@@ -48,6 +51,7 @@ internal fun SettingsState.says(topic: Topic, alarms: AlarmNeeds): Said {
         Topic.Interrupt -> Said("You ", if (overhears) "can" else "can’t", " interrupt me by talking.")
         Topic.Twice -> if (coming != null) Said("My second pair of ears is ", coming) else Said("I listen to each sentence ", if (sharpHearing) "twice" else "once", if (sharpHearing) ", to get it right." else "")
         Topic.Languages -> if (coming != null) Said("More languages are ", coming) else Said("I understand ", if (worldHearing) "Hindi and many more" else "only English")
+        Topic.Aloud -> if (aloud) Said("I say my answers ", "out loud") else Said("I give my answers ", "in writing")
         Topic.Voice -> when {
             coming != null -> Said("My voice is ", coming)
             !moreVoices -> Said("I speak with ", "the phone’s voice")
@@ -79,6 +83,7 @@ internal fun SettingsState.says(topic: Topic, alarms: AlarmNeeds): Said {
             else -> Said("Before I can ring, Android has to allow ", "$missing things")
         }
         Topic.Quick -> Said("You can open me ", "in one touch")
+        Topic.Chat -> if (exchanges == 0) Said("We ", "haven’t talked", " yet.") else Said("This phone keeps ", if (exchanges == 1) "one question" else "$exchanges questions", ", with my answers.")
         Topic.Backup -> Said("You can ", "save or restore", " our chat and my memories.")
         Topic.Licences -> Said("I’m based on ", "other people’s work")
     }

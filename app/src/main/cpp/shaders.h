@@ -9,15 +9,17 @@
 enum Dial {
   U_t, U_level, U_gather, U_pixel, U_ratio, U_amount, U_beam, U_w, U_poke, U_tint, U_jaw, U_pout, U_smile, U_press, U_bite, U_fill, U_brow, U_own, U_chant, U_near,
   U_floor_, U_veda, U_lid, U_wink, U_fine, U_gaze, U_tongue, U_wide, U_frown, U_open, U_spin, U_scan, U_happy, U_low, U_strength, U_far, U_glow, U_room, U_me, U_there,
-  U_at, U_see, U_be, U_pose, U_sinks, U_brighter, U_clearer, U_dense, U_nosed, U_eared, U_behind, U_mid, U_late, DIALS, M_view = DIALS, M_lens, M_normal
+  U_at, U_see, U_be, U_pose, U_sinks, U_brighter, U_clearer, U_dense, U_nosed, U_eared, U_behind, U_mid, U_late,
+  U_body, U_stream, U_quiet, U_ink, U_tone, U_pale, U_hot, U_touch, U_gust, U_voice, U_amid, DIALS, M_view = DIALS, M_lens, M_normal, M_heard, M_drops, ALL_DIALS
 };
 static const char* const NAMES[] = {
   "t", "level", "gather", "pixel", "ratio", "amount", "beam", "w", "poke", "tint", "jaw", "pout", "smile", "press", "bite", "fill", "brow", "own", "chant", "near",
   "floor_", "veda", "lid", "wink", "fine", "gaze", "tongue", "wide", "frown", "open", "spin", "scan", "happy", "low", "strength", "far", "glow", "room", "me", "there",
-  "at", "see", "be", "pose", "sinks", "brighter", "clearer", "dense", "nosed", "eared", "behind", "mid", "late", "modelViewMatrix", "projectionMatrix", "normalMatrix"
+  "at", "see", "be", "pose", "sinks", "brighter", "clearer", "dense", "nosed", "eared", "behind", "mid", "late",
+  "body", "stream", "quiet", "ink", "tone", "pale", "hot", "touch", "gust", "voice", "amid", "modelViewMatrix", "projectionMatrix", "normalMatrix", "heard", "drops"
 };
 /** [even] makes a normal as long as before after [normal] has turned it. It is 0 when that also squashes it, so that each one needs a number of its own. */
-struct Uniforms { float u[DIALS][4] = {}, view[16] = {}, lens[16] = {}, normal[9] = {}, even = 1; };
+struct Uniforms { float u[DIALS][4] = {}, view[16] = {}, lens[16] = {}, normal[9] = {}, heard[48] = {}, drops[24] = {}, even = 1; };
 
 #define u1(name) ((F)U.u[U_##name][0])
 #define u2(name) vec2{(F)U.u[U_##name][0], (F)U.u[U_##name][1]}
@@ -155,14 +157,14 @@ template <class Share> static int settled_brahma(std::vector<std::vector<float>>
   seen_.clear(); seen_.reserve(many); for (int i = 0; i < many; i++) if (const float part = rows[3][i]; !(part > 10.5f || (part > 5.5f && part < 6.5f && std::fabs(rows[0][i]) < 550.f && rows[1][i] < 72.f))) seen_.push_back(i);
   const int all = (int)seen_.size(), size = 4096; std::vector<std::vector<float>> to(B_rows, std::vector<float>(all + 8, 0.f));
   share((all + size - 1) / size, [&](int chunk) { for (int n = chunk * size; n < std::min(all, (chunk + 1) * size); n++) {
-    const int i = seen_[n]; const float x = rows[0][i] / 100.f, y = rows[1][i] / 100.f, z = rows[2][i] / 100.f, part = rows[3][i], id = rows[6][i];
-    const float nx = rows[7][i], ny = rows[8][i], nz = rows[9][i], one = 1.f / std::fmax(std::sqrt(nx * nx + ny * ny + nz * nz), 1e-6f); const bool beard = part > 1.5f && part < 2.5f, hair = part > 6.5f && part < 7.5f;
-    float wide = part < 1.5f ? .176f : part < 2.5f ? .172f : part < 3.5f ? .104f : part < 5.5f ? .156f : part < 6.5f ? .080f : part < 7.5f ? .165f : .092f, k = std::fmin(std::fmax((-9.f - y) / 12.f, 0.f), 1.f), tip = k * k * (3.f - 2.f * k);
+    const int i = seen_[n]; const float x = rows[0][i] / 100.f, y = rows[1][i] / 100.f, z = rows[2][i] / 100.f, part = rows[3][i], id = rows[5][i];
+    const float nx = rows[6][i], ny = rows[7][i], nz = rows[8][i], one = 1.f / std::fmax(std::sqrt(nx * nx + ny * ny + nz * nz), 1e-6f); const bool beard = part > 1.5f && part < 2.5f, hair = part > 6.5f && part < 7.5f;
+    float wide = part < 1.5f ? .190f : part < 2.5f ? .186f : part < 3.5f ? .104f : part < 5.5f ? .156f : part < 6.5f ? .080f : part < 7.5f ? .165f : .092f, k = std::fmin(std::fmax((-9.f - y) / 12.f, 0.f), 1.f), tip = k * k * (3.f - 2.f * k);
     if (part < 1.5f) { const float ex = (std::fabs(x) - 3.6f) / 2.3f, ey = (y + .2f) / 1.6f; wide *= 1.f - .20f * std::exp(-ex * ex - ey * ey); }
-    const float is[] = {x, y, z, nx * one, ny * one, nz * one, 0.f, 0.f, 0.f, part, rows[5][i], id, wide, beard || hair ? tip : 0.f, beard ? tip : 0.f, .05f * (id * 7.7f - std::floor(id * 7.7f))};
+    const float is[] = {x, y, z, nx * one, ny * one, nz * one, 0.f, 0.f, 0.f, part, rows[4][i], id, wide, beard || hair ? tip : 0.f, beard ? tip : 0.f, .05f * (id * 7.7f - std::floor(id * 7.7f))};
     for (int r = 0; r < B_jaw; r++) to[r][n] = is[r];
-    const int from[] = {13, 19, 22, 25, 28}; const float far[] = {4.f, 1.2f, 1.6f, 2.f, 1.f}; for (int g = 0; g < 5; g++) for (int d = 0; d < 3; d++) to[B_jaw + g * 3 + d][n] = rows[from[g] + d][i] * far[g];
-    uint8_t dye[4]; for (int d = 0; d < 4; d++) dye[d] = (uint8_t)std::lround(rows[31 + d][i] * 255.f); for (int d = 0; d < 3; d++) to[B_own + d][n] = rows[10 + d][i]; brahma_dyed(to, n, dye);
+    const int from[] = {12, 18, 21, 24, 27}; const float far[] = {4.f, 1.2f, 1.6f, 2.f, 1.f}; for (int g = 0; g < 5; g++) for (int d = 0; d < 3; d++) to[B_jaw + g * 3 + d][n] = rows[from[g] + d][i] * far[g];
+    uint8_t dye[4]; for (int d = 0; d < 4; d++) dye[d] = (uint8_t)std::lround(rows[30 + d][i] * 255.f); for (int d = 0; d < 3; d++) to[B_own + d][n] = rows[9 + d][i]; brahma_dyed(to, n, dye);
   } });
   rows = std::move(to); return all;
 }
@@ -305,11 +307,11 @@ static Dots plato_stone(const Uniforms& U, Given in) {
   if (U.u[U_poke][2] > .002f) { vec3 poke = u3(poke); vec2 d = {p.x - poke.x, p.y - poke.y}; F f = exp(-dot(d, d) / 5200.f) * poke.z; vec2 n = normalize(vec2{d.x + .01f, d.y + .01f}) * (f * 46.f); p.x += n.x; p.y += n.y; p.z += f * 60.f * (id.z - .3f); glow += f * .5f; }
   if (U.u[U_gather][0] < 1.f) p = gathered(U, p, id, 620.f);
   o.m = seen(U, p); vec3 V = normalize(o.m * -1.f);
-  F see = dot(N, V), light = .74f + .42f * max(N.x * -.5080f + N.y * .5588f + N.z * .6554f * 1.0009f, 0.f), rim = 1.f - max(see, 0.f), lit = tone * light; rim = rim * rim * rim;
+  F see = dot(N, V), light = .62f + .56f * max(N.x * -.5080f + N.y * .5588f + N.z * .6554f * 1.0009f, 0.f), rim = 1.f - max(see, 0.f), lit = tone * light; rim = rim * rim * rim;
   o.a = mix(smoothstep(.0f, .24f, see), .9f, max(go, 1.f - smoothstep(.6f, 1.f, u1(gather)))) * mix(1.f, seen_, 1.f - go) * mix(1.f, .62f, w.z * (1.f - hit));
-  o.c = mix(rgb(.55f, .70f, 1.f), rgb(1.f, 1.f, 1.f), smoothstep(.25f, .85f, lit)) * (.55f + .55f * lit); o.c = dyed(o.c, other, .30f + .80f * lit);
+  o.c = mix(rgb(.30f, .46f, .98f), rgb(1.f, 1.f, 1.f), smoothstep(.34f, .86f, lit)) * (.26f + .84f * lit); o.c = dyed(o.c, other, .30f + .80f * lit);
   o.c = mix(o.c, u3(tint), clamp(glow * .75f + rim * .45f * u1(amount), 0.f, .92f)); o.a *= min(1.f, mix(mix(.45f + .7f * lit, (F)1.f, .6f * other.share), clamp(1.55f - 1.05f * lit, .42f, 1.f), u1(dense)) + glow) * there(other);
-  o.wide = dotSize(U, mix(1.55f + 1.15f * tone, 2.5f / max(tone, .28f), u1(dense)) * wider * u1(fill) * (1.f + .5f * min(glow, 1.f)), o.m); return o;
+  o.wide = dotSize(U, mix(2.85f + .70f * tone, 3.1f / max(tone, .5f), u1(dense)) * wider * u1(fill) * (1.f + .5f * min(glow, 1.f)), o.m); return o;
 }
 static int settled_plato(std::vector<std::vector<float>>& rows, int many) {
   for (int i = 0; i < many; i++) {
@@ -416,4 +418,34 @@ static Dots swarm(const Uniforms& U, Given in) {
   p += vec2{cos(turn), sin(turn)} * (out_ * (18.f + 46.f * from.z)); p += vec2{-way.y, way.x} * (out_ * .16f * (to.z - .3f));
   o.c = mix(in.three(6), in.three(9), smoothstep(.25f, .8f, k)); o.a = u1(see) * (.75f + .25f * to.z); o.wide = (1.7f + 1.5f * to.z + .8f * out_) * u1(ratio);
   o.m = {p.x / room.x * 2.f - 1.f, 1.f - p.y / room.y * 2.f, (F)0.f}; o.flat = (I)-1; return o;
+}
+
+// ---- The air ----
+
+/** One line of the air at each of its points: how far down it is and half its width, both in pixels, and its colour and how much covers from there to the next. */
+struct Line { static const int POINTS = 97, ROOM = 104; float y[ROOM], half[ROOM], a[ROOM]; uint32_t colour[ROOM]; };
+const F COUNTED = {0, 1, 2, 3, 4, 5, 6, 7};
+INL float lucky(float n) { const float v = std::sin(n * 12.9898f) * 43758.5453f; return v - std::floor(v); }
+/** Works out line [k]. [ratio] is how many pixels there are for a dp. */
+static void air(const Uniforms& U, int k, float ratio, Line& to) {
+  const float *body = U.u[U_body], *stream = U.u[U_stream], *quiet = U.u[U_quiet], *voice = U.u[U_voice], flow = stream[0], across = stream[3], part = k / (stream[1] - 1.f) - .5f;
+  const float y0 = (part < 0.f ? -1.f : 1.f) * std::pow(std::fabs(part * 2.f), 1.12f) * stream[2], z = lucky((float)k), big = lucky(k + 71.f) >= .90f ? 1.f : 0.f, fades = 1.f - smoothstep((F).80f, (F)1.f, (F)(std::fabs(part) * 2.f))[0];
+  const vec3 ink = u3(ink), pale = u3(pale), tone = u3(tone), hot = u3(hot); const float warm = z >= .945f ? .95f : 0.f, runs = z >= .62f ? 1.f : 0.f, thick = big > 0.f ? 1.5f : .55f;
+  for (int at = 0; at < Line::ROOM; at += 8) {
+    const F u = (COUNTED + (float)at) * (1.f / 96.f), x = (u * 2.f - 1.f) * (across * 1.08f), start = y0 + 1.56f * sin(x * .013f - flow * 1.3f + y0 * .021f) + 1.02f * sin(x * .021f - flow * 2.1f - y0 * .013f);
+    const F qx = x / body[2], qy = start / body[3], s = pick(qy < (F)0.f, (F)-1.f, (F)1.f), y_ = abs(qy), x2 = qx * qx, least = sqrt(max((F)0.f, 1.f - x2)); F v = max(y_, least) + .02f;
+    for (int i = 0; i < 5; i++) { const F r = x2 + v * v, over = 1.f / r, f = v * (1.f - over) - y_, g = 1.f - over + 2.f * v * v * over * over; v = max(v - f / max(g, (F).05f), least + .001f); }
+    F y = s * v * body[3]; const F r = sqrt(x2 + v * v), away = sqrt(x * x + 900.f), q = clamp(away / (across * 1.3f) + max((F)0.f, r - 1.f) * .35f, 0.f, 1.f) * 45.f; F loud = (F)0.f;
+    if (voice[1] > 0.f) { const I j = whole(q); const F f = q - ints(j), e = 1.f - f; F a, b, c; for (int i = 0; i < 8; i++) { a[i] = U.heard[j[i]]; b[i] = U.heard[j[i] + 1]; c[i] = U.heard[j[i] + 2]; } loud = (a * e * e + b * (1.f + 2.f * f * e) + c * f * f) * (.5f * voice[1]); }
+    const F free = smoothstep((F)1.f, (F)1.5f, r); y += loud * sin(away * .055f - flow * 5.f + y0 * .05f) * 15.f * free; const F sx = body[0] + x; F sy = body[1] + y;
+    const float *touch = U.u[U_touch], *gust = U.u[U_gust];
+    if (touch[2] > .001f || std::fabs(gust[1]) > .1f) { const F dx = sx - touch[0], dy = sy - touch[1], near = dx * dx + dy * dy; sy += (exp(near * (-1.f / 5200.f)) * touch[2] * pick(dy < (F)0.f, (F)-34.f, (F)34.f) * (1.f - abs(dy) * .005f) + gust[1] * .35f * exp(near * (-1.f / 16000.f))) * free; }
+    for (int i = 0; i < 6; i++) { const float* d = &U.drops[i * 4]; if (d[3] <= 0.f) continue; const F ax = sx - d[0], ay = sy - d[1], m = sqrt(ax * ax + ay * ay), b = (m - d[2] * 430.f) / 40.f; sy += ay / max(m, (F)1.f) * exp(-b * b - d[2] * 2.2f) * (d[3] * 20.f) * free; }
+    const F far_x = (sx - body[0]) / body[2], far_y = (sy - body[1]) / body[3], r2 = sqrt(far_x * far_x + far_y * far_y), near = exp((r2 - 1.f) * -2.6f), along = x / across, a = (along - 1.5f * std::sin(flow * .35f + k * .012f)) / .34f, b = (along + 1.5f * std::sin(flow * .27f + k * .017f + 2.f)) / .22f;
+    const F sweep = exp(-a * a) + .7f * exp(-b * b); F p = (F)0.f; if (runs > 0.f) { p = .5f + .5f * sin(along * 3.f - flow * 3.2f + z * 40.f); const F p2 = p * p, p4 = p2 * p2; p = p4 * p4 * p4 * p2; }
+    const F light = .16f + .75f * sweep * (.35f + .65f * z) + .55f * near + p * .9f + loud * .62f; vec3 h = mix(tone, pale, clamp(sweep * .6f + near * .5f + loud * .6f, 0.f, 1.f)); h = mix(h, ink, clamp(sweep * sweep * (.55f * z) + p * .5f + big * .15f, 0.f, 1.f)); h = mix(h, hot, (F)warm);
+    F shows = quiet[2] * fades * smoothstep((F)1.f, (F)1.045f, r2) * (1.f - smoothstep((F).74f, (F)1.02f, abs(u * 2.f - 1.f)));
+    shows *= mix((F).10f, (F)1.f, smoothstep((F)(quiet[0] - 30.f), (F)(quiet[0] + 22.f), sy)) * mix((F).35f, (F)1.f, 1.f - smoothstep((F)(quiet[1] - 34.f), (F)quiet[1], sy));
+    const F glow = min(light * (.75f + .5f * big), (F)1.6f); const Bits colour = packed(h * max(glow, (F)1.f)); store(&to.y[at], ((F)(U.u[U_room][1] * .5f) - sy) * ratio); store(&to.a[at], shows * min(glow, (F)1.f)); memcpy(&to.colour[at], &colour, 32); store(&to.half[at], (thick + loud * .55f) * (voice[0] * ratio));
+  }
 }

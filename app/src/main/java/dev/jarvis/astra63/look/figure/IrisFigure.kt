@@ -49,6 +49,7 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
     private var there = 1f
     private var detail = 1f
     private val look = FloatArray(2)
+    private val sees = FloatArray(2)
     private val goal = FloatArray(2)
 
     init {
@@ -145,7 +146,7 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
         open += ((wide + act.wide * 0.16f) * shut * (1 - asked * 0.9f) - open) * min(1f, dt * 22)
         dials.set("open", open)
 
-        // It looks at the finger. When it searches it looks about.
+        // When it searches it looks about. Only the lens looks at a finger, and nothing else of it turns.
         glance -= dt
         if (glance < 0) {
             val seeks = feel.search > 0.5f
@@ -153,11 +154,13 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
             goal[0] = if (seeks) sin(now * 7.3f) * 0.5f else if (feel.think > 0.5f) 0.22f else sin(now * 3.1f) * 0.07f
             goal[1] = if (seeks) cos(now * 5.1f) * 0.32f else if (feel.think > 0.5f) 0.34f else cos(now * 2.3f) * 0.05f
         }
-        val to = if (feel.poke[2] > 0.05f) feel.gaze else goal
-        for (i in 0..1) look[i] += (act.look(i, to[i]) - look[i]) * min(1f, dt * 7)
+        for (i in 0..1) {
+            look[i] += (act.look(i, goal[i]) - look[i]) * min(1f, dt * 7)
+            sees[i] += (feel.gaze[i] * feel.poke[2] - sees[i]) * min(1f, dt * 7)
+        }
         body.set(
-            0f, 0f, 0f, -look[1] * 0.62f + feel.turn[1] + feel.stress * 0.10f + feel.sad * 0.16f - feel.wow * 0.08f + act.pitch,
-            look[0] * 0.62f + feel.turn[0] + feel.curious * 0.16f + act.yaw, act.roll,
+            0f, 0f, 0f, -look[1] * 0.62f + feel.stress * 0.10f + feel.sad * 0.16f - feel.wow * 0.08f + act.pitch,
+            look[0] * 0.62f + feel.curious * 0.16f + act.yaw, act.roll,
         )
         dials.set("poke", feel.poke[0], feel.poke[1], feel.poke[2])
         tints.mix(feel.does, dials.of("tint", 3))
@@ -179,7 +182,7 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
         gl.depth(test = true, write = true)
         val r = max(0.02f, open * 1.06f)
         // The lens points up as it is made, and is turned to the front.
-        all.set(whole, part.set(look[0] * 0.05f, look[1] * 0.05f, -r * 0.20f, wide = r, deep = r * 0.62f))
+        all.set(whole, part.set(look[0] * 0.05f + sees[0] * 0.09f, look[1] * 0.05f + sees[1] * 0.09f, -r * 0.20f, wide = r, deep = r * 0.62f))
         glass.use(dials, eye, ball.set(all, part.set(0f, 0f, 0f, PI.toFloat() / 2)))
         gl.corners(lens, lensCorners)
         fibre.use(dials, eye, whole)

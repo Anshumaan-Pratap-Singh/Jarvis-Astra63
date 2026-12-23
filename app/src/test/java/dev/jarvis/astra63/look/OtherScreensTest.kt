@@ -1,7 +1,7 @@
 package dev.jarvis.astra63.look
 
-import android.net.Uri
 import android.content.res.Configuration
+import android.net.Uri
 import android.widget.ImageView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -19,14 +19,18 @@ import dev.jarvis.astra63.ModelState
 import dev.jarvis.astra63.Operation
 import dev.jarvis.astra63.R
 import dev.jarvis.astra63.SetupState
+import dev.jarvis.astra63.actions.AlarmsScreen
 import dev.jarvis.astra63.actions.AlertView
 import dev.jarvis.astra63.actions.SetupNeed
 import dev.jarvis.astra63.actions.XiaomiStep
 import dev.jarvis.astra63.chat.MenuCalls
 import dev.jarvis.astra63.chat.MenuScreen
+import dev.jarvis.astra63.chat.PicturesScreen
+import dev.jarvis.astra63.core.Ears
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.Lfm3
+import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.NoteMap
@@ -36,8 +40,13 @@ import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.learning.LearnedPage
 import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.sharing.Guest
+import dev.jarvis.astra63.core.sharing.Sharing
 import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.visual.exactPicture
+import dev.jarvis.astra63.core.visual.readPicture
+import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.settings.AlarmNeeds
+import dev.jarvis.astra63.settings.Backup
 import dev.jarvis.astra63.settings.LearnedScreen
 import dev.jarvis.astra63.settings.LearnedState
 import dev.jarvis.astra63.settings.MemoryCalls
@@ -45,10 +54,10 @@ import dev.jarvis.astra63.settings.MemoryScreen
 import dev.jarvis.astra63.settings.MemorySheet
 import dev.jarvis.astra63.settings.MemoryState
 import dev.jarvis.astra63.settings.MemoryView
-import dev.jarvis.astra63.settings.NewPicture
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.NewKey
+import dev.jarvis.astra63.settings.NewPicture
 import dev.jarvis.astra63.settings.SettingsCalls
 import dev.jarvis.astra63.settings.SettingsScreen
 import dev.jarvis.astra63.settings.SettingsState
@@ -131,11 +140,11 @@ class OtherScreensTest : LookTest() {
         compose.onNodeWithContentDescription("I speak with a voice of my own.").performClick()
         for (i in 1..5) save("sentence-$i", 80)
         save("sentence-6", 700)
-        compose.onNodeWithText("The same for all").assertIsDisplayed()
+        compose.onNodeWithText("One for all").assertIsDisplayed()
         compose.onNodeWithText("Back").performClick()
         for (i in 1..3) save("sentence-back-$i", 80)
         save("sentence-back-4", 600)
-        compose.onNodeWithText("The same for all").assertDoesNotExist()
+        compose.onNodeWithText("One for all").assertDoesNotExist()
     }
 
     /** The word that is touched in the menu goes along and becomes the name of the place. */
@@ -145,7 +154,7 @@ class OtherScreensTest : LookTest() {
             JarvisTheme(Persona.Plato) {
                 InTheRoom {
                     Journey(path, true, {}) { place ->
-                        if (place == "menu") MenuScreen(Examples.ready.copy(entries = Examples.history), 24, MenuCalls(openSettings = { path = path + "settings" }))
+                        if (place == "menu") MenuScreen(emptyMap(), MenuCalls(open = { path = path + it.name }))
                         else SettingsScreen(quiet, AlarmNeeds(), SettingsCalls(back = { path = listOf("menu") }))
                     }
                 }
@@ -159,6 +168,26 @@ class OtherScreensTest : LookTest() {
         save("journey-back-4", 900)
         compose.onNodeWithText("Memories").assertIsDisplayed()
     }
+
+    private val drawn = listOf(
+        Examples.entry("Show me the slope of x³ − 3x", "Here it is.", 1), Examples.entry("Plot x squared minus 3", "Here it is.", 2).copy(picture = exactPicture("Plot x squared minus 3")),
+        Examples.entry("Plot arcsin x", "Here it is.", 3).copy(picture = exactPicture("Plot arcsin x")),
+    )
+    @Test fun pictures() = both("pictures") { PicturesScreen(drawn, { it.picture?.let(::readPicture) }, {}, opened = 2) }
+    @Test fun noPictures() = both("pictures-none", alsoDark = false) { PicturesScreen(emptyList(), { null }, {}) }
+
+    private val hour = 3_600_000L
+    @Test fun alarms() = both("alarms") {
+        val at = Examples.now
+        AlarmsScreen(
+            listOf(
+                Examples.alert(AlertKind.Timer, "Pasta").copy(dueMs = at + 252_000), Examples.alert(AlertKind.Reminder, "Take the bins out", 2).copy(dueMs = at + 3 * hour),
+                Examples.alert(AlertKind.Alarm, id = 3).copy(dueMs = at + 17 * hour), Examples.alert(AlertKind.Reminder, "Call Sam about the tickets for the concert on Saturday", 4).copy(dueMs = at + 70 * hour),
+            ), null, {}, {}, { at },
+        )
+    }
+    @Test fun noAlarms() = both("alarms-none", alsoDark = false) { AlarmsScreen(emptyList(), null, {}, {}) }
+    @Test fun characters() = both("characters") { CharactersScreen(setOf(Persona.Brahma), null, false, CharacterCalls()) }
 
     private val shared = SharingState(
         "https://jarvis-memory.vercel.app/mcp",

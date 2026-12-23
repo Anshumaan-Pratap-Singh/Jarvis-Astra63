@@ -17,11 +17,28 @@ import kotlinx.coroutines.flow.map
 /**
  * What is behind a character, and the colours of the app that go with it.
  *
- * @property ways The colours that it goes through, from where the light falls on it to its other end. They are two or four.
- * @property glow The light from below.
+ * @property ways The colours that it goes through, from right behind him to its edges. They are two or four.
+ * @property glow The light from two of its corners.
+ * @property palette What the lines and all the glass in it are made of.
+ * @property round The light is round him. Otherwise the colours lie above each other, from the top of the screen to its bottom.
  */
-internal class Room(val ways: List<Color>, val glow: Color, val field: Field) {
-    constructor(near: Color, far: Color, glow: Color, field: Field) : this(listOf(near, far), glow, field)
+internal class Room(val ways: List<Color>, val glow: Color, val field: Field, val palette: Palette, val round: Boolean = true) {
+    /** The room that belongs to these colours. */
+    constructor(palette: Palette) : this(
+        listOf(palette.run { Color(ground.red + deep.red * LIT, ground.green + deep.green * LIT, ground.blue + deep.blue * LIT) }, palette.ground), palette.main,
+        palette.run {
+            val on = if (contrast(light(ink.toArgb()), light(main.toArgb())) >= WORDS) ink else ground
+            lerp(ground, deep, 0.3f).let { Field(it, ink, ink.copy(alpha = 0.72f).compositeOver(it), main, on, dark = true) }
+        },
+        palette,
+    )
+
+    /** The colour on the way from its first one, at 0, to its last one, at 1. */
+    fun at(share: Float): Color {
+        val along = share.coerceIn(0f, 1f) * (ways.size - 1)
+        val from = along.toInt().coerceAtMost(ways.size - 2)
+        return lerp(ways[from], ways[from + 1], along - from)
+    }
 
     val near get() = ways.first()
     val far get() = ways.last()
@@ -39,7 +56,7 @@ internal class Room(val ways: List<Color>, val glow: Color, val field: Field) {
 /** The room with the light turned down, for places where there is more to read. A dark one gets darker and a pale one paler. */
 internal fun Room.calm(): Room {
     val to = if (field.dark) far else near
-    return Room(ways.map { lerp(it, to, CALM) }, lerp(glow, to, CALM), field)
+    return Room(ways.map { lerp(it, to, CALM) }, lerp(glow, to, CALM), field, palette, round)
 }
 
 /** The same room in the colours that the owner has asked for, if there are any in [look]. */
@@ -63,7 +80,8 @@ internal fun Persona.room(look: HisLook): Room {
     val own = room.field
     val stands = contrast(light(own.main.toArgb()), light(ground)) >= MAIN
     val field = Field(solid(ground), solid(line), solid(quiet), if (stands) own.main else solid(line), if (stands) own.on else solid(ground), dark)
-    return Room(ways.map(::solid), Color.White.copy(alpha = if (dark) 0.35f else 0.6f).compositeOver(solid(ways[ways.size / 2])), field)
+    val around = Color.White.copy(alpha = if (dark) 0.35f else 0.6f).compositeOver(solid(ways[ways.size / 2]))
+    return Room(ways.map(::solid), around, field, room.palette.before(solid(ground), solid(line), dark), round = single)
 }
 
 /** What has been asked of [who], where these are the looks of all characters by name. */
@@ -83,7 +101,10 @@ private fun Int.readable(words: Int, away: Int): Int {
 private fun solid(rgb: Int) = Color(0xFF000000 or rgb.toLong())
 
 /** So much of its difference a room gives up. */
-private const val CALM = 0.62f
+private const val CALM = 0.35f
+
+/** So much light of its own there is right behind him. */
+private const val LIT = 0.55f
 
 private const val WHITE = 0xFFFFFF
 private const val BLACK = 0x0B0910

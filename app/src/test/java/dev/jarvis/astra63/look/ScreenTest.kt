@@ -3,29 +3,18 @@ package dev.jarvis.astra63.look
 import android.app.Application
 import android.content.ComponentName
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ApplicationProvider
+import dev.jarvis.astra63.chat.THE_DROP
 import java.io.File
 import org.junit.Rule
 import org.junit.rules.ExternalResource
@@ -49,39 +38,34 @@ abstract class ScreenTest {
         override fun before() {
             val app = ApplicationProvider.getApplicationContext<Application>()
             shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, ComponentActivity::class.java))
+            // It is there from the first moment, because nobody waits for it here.
+            Glass.atOnce = true
         }
     }
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     @get:Rule val rules: RuleChain = RuleChain.outerRule(declared).around(compose)
 
-    /** Pictures of the characters, such as Plato.png, for looking at whole screens. Without them only their place is empty. */
-    private val figures = System.getenv("JARVIS_FIGURES")?.let(::File)
-    private var place by mutableStateOf<Rect?>(null)
+    /** Leaves out the room and says where he would be, so that a picture of him in it can be laid behind the screen. */
+    private val apart = System.getenv("JARVIS_APART") != null
 
-    /** The room that every screen lies in. He needs a graphics chip, so he is only there as a picture, and only if there is one. */
+    /** The room that every screen lies in. He needs a graphics chip, so he isn't there. */
     @Composable
-    protected fun InTheRoom(calm: Boolean = true, content: @Composable () -> Unit) = World(null, if (calm) Look.room.calm() else Look.room, watches = false) {
-        val who = Look.who.name
-        val picture = remember(who) { figures?.resolve("$who.png")?.takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path).asImageBitmap() } }
-        if (picture != null) Spacer(
-            Modifier.fillMaxSize().drawBehind {
-                val at = place ?: return@drawBehind
-                // The pictures show him from the middle of his face, and so much around it.
-                val tall = minOf(at.width, at.height) * 1.12f
-                val wide = tall * picture.width / picture.height
-                drawImage(
-                    picture, dstOffset = IntOffset((at.center.x - wide / 2).toInt(), (at.center.y - tall / 2).toInt()), dstSize = IntSize(wide.toInt(), tall.toInt())
-                )
-            },
-        )
-        content()
+    protected fun InTheRoom(calm: Boolean = true, content: @Composable () -> Unit) {
+        val own = if (calm) Look.room.calm() else Look.room
+        World(null, if (apart) Room(List(2) { Color.Transparent }, Color.Transparent, own.field, own.palette, round = false) else own, watches = false) {
+            who = Look.who
+            content()
+        }
     }
+
+    private var who = Persona.Iris
 
     /** Saves the screen as it looks [afterMs] milliseconds after it opens. Endless animations are fine. */
     protected fun shoot(name: String, dark: Boolean = false, textScale: Float = 1f, afterMs: Long = 1_000, content: @Composable () -> Unit) {
         RuntimeEnvironment.setQualifiers(if (dark) "+night" else "+notnight")
         compose.mainClock.autoAdvance = false
+        if (apart) compose.runOnUiThread { compose.activity.window.setBackgroundDrawable(null) }
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, textScale), content)
@@ -92,16 +76,15 @@ abstract class ScreenTest {
     /** Lets [afterMs] milliseconds pass and saves the screen again. */
     protected fun save(name: String, afterMs: Long = 0) {
         compose.mainClock.advanceTimeBy(afterMs)
-        if (figures != null) {
-            place = compose.onAllNodesWithTag(HIS_PLACE, useUnmergedTree = true).fetchSemanticsNodes().lastOrNull()?.boundsInRoot
-            Snapshot.sendApplyNotifications()
-            compose.mainClock.advanceTimeByFrame()
-        }
         val view = compose.activity.window.decorView
         val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(picture))
         val file = File("build/screens/$name.png")
         file.parentFile?.mkdirs()
         file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        if (!apart) return
+        fun place(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().lastOrNull()?.boundsInRoot
+        val dp = view.resources.displayMetrics.density
+        File("build/screens/$name.txt").writeText(listOf(who.name, view.width / dp, view.height / dp).joinToString(" ") + listOf(HIS_PLACE, THE_DROP).joinToString("") { tag -> place(tag).let { " " + if (it == null) "- - - -" else "${it.left / dp} ${it.top / dp} ${it.right / dp} ${it.bottom / dp}" } })
     }
 }

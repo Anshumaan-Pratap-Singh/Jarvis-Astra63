@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.look
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -24,8 +26,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import dev.jarvis.astra63.ModelState
+import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.SetupState
 import dev.jarvis.astra63.WorksOn
+import dev.jarvis.astra63.actions.AlarmsScreen
 import dev.jarvis.astra63.actions.SetupNeed
 import dev.jarvis.astra63.actions.XiaomiStep
 import dev.jarvis.astra63.chat.ChatCalls
@@ -36,10 +40,10 @@ import dev.jarvis.astra63.chat.MenuScreen
 import dev.jarvis.astra63.chat.Shaped
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
-import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
-import dev.jarvis.astra63.core.Qwen3
+import dev.jarvis.astra63.core.actions.AlertKind
+import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.settings.AlarmNeeds
@@ -54,6 +58,7 @@ import dev.jarvis.astra63.settings.SettingsScreen
 import dev.jarvis.astra63.settings.SettingsState
 import dev.jarvis.astra63.settings.Topic
 import dev.jarvis.astra63.settings.says
+import kotlinx.coroutines.flow.map
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,19 +78,16 @@ class UseTest : ScreenTest() {
             state,
             ChatCalls(
                 send = { done += "send $it" }, stop = { done += "stop" }, talk = { done += "talk" }, mute = { done += "mute" },
-                choose = { model: LocalModel -> done += "choose ${model.name}" }, openMenu = { done += "menu" }, become = { done += it.name },
+                openMenu = { done += "menu" }, become = { done += it.name },
                 openModels = { done += "models" }, dismissMissed = { done += "got it" }, comeBack = { done += "come back" },
             ),
         )
     }
 
-    private fun menu(state: ChatState = answered) = open {
+    private fun menu() = open {
         MenuScreen(
-            state, 24,
-            MenuCalls(
-                back = { done += "back" }, openEarlier = { done += "earlier" }, openMemories = { done += "memories" }, openModels = { done += "models" },
-                openSettings = { done += "settings" }, setSpeaks = { done += "speaks $it" }, clear = { done += "clear" },
-            ),
+            mapOf(Living.Memories to "24", Living.Models to "Gemma 4 E2B"),
+            MenuCalls(back = { done += "back" }, open = { done += it.name }, talk = { done += "talk" }, write = { done += "write" }),
         )
     }
 
@@ -127,10 +129,10 @@ class UseTest : ScreenTest() {
     }
 
     /** A sentence can open and close as often as the owner likes, at any moment. */
-    @Test fun aSettingCanTurnAroundHalfway() {
+    @Test @Config(qualifiers = "w393dp-h3300dp-320dpi") fun aSettingCanTurnAroundHalfway() {
         open { SettingsScreen(SettingsState(), AlarmNeeds(), SettingsCalls(back = { done += "back" })) }
         repeat(3) {
-            compose.onNodeWithContentDescription("I may not search the web for you.").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("I may not search the web for you.").performClick()
             pass(90)
             compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
             pass(70)
@@ -195,51 +197,59 @@ class UseTest : ScreenTest() {
         assertTrue(!compose.activity.isFinishing)
     }
 
-    @Test fun switchesModelFromTheTop() {
-        chat()
-        compose.onNodeWithContentDescription("Model: Gemma 4 E2B. Change model").performClick()
-        pass()
-        compose.onNodeWithText("Qwen3 1.7B", substring = true).performClick()
-        pass()
-        assertEquals(listOf("choose ${Qwen3.name}"), done)
-    }
-
     @Test fun asksBeforeClearing() {
-        menu()
-        compose.onNodeWithText("Clear chat").performClick()
-        pass()
-        compose.onNodeWithText("Clear this chat?").assertIsDisplayed()
-        assertTrue(done.isEmpty())
-        compose.onNodeWithText("Keep").performClick()
-        pass()
-        assertTrue(done.isEmpty())
+        open { SettingsScreen(SettingsState(exchanges = 3), AlarmNeeds(), SettingsCalls(clearChat = { done += "clear" }), Topic.Chat) }
+        repeat(2) { round ->
+            compose.onNodeWithText("Clear this chat").performClick()
+            pass()
+            compose.onNodeWithText("Clear this chat?").assertIsDisplayed()
+            assertTrue(done.isEmpty())
+            compose.onNodeWithText(if (round == 0) "Keep" else "Clear chat").performClick()
+            pass()
+        }
+        assertEquals(listOf("clear"), done)
     }
 
-    @Test fun everyWordOfTheMenuLeadsSomewhere() {
+    @Test fun everyPictureOfTheMenuLeadsSomewhere() {
         menu()
-        for (word in listOf("Earlier, 1", "Memories, 24", "Models, Gemma 4 E2B", "Settings", "I say my answers out loud.")) compose.onNodeWithContentDescription(word).performClick()
-        assertEquals(listOf("earlier", "memories", "models", "settings", "speaks false"), done)
+        for (word in listOf("Memories, 24", "Pictures", "Earlier", "Alarms", "Characters", "Models, Gemma 4 E2B", "Settings")) compose.onNodeWithContentDescription(word).performClick()
+        for (word in listOf("Write", "Talk", "Close")) compose.onNodeWithText(word).performClick()
+        assertEquals(Living.entries.map { it.name } + listOf("write", "talk", "back"), done)
+    }
+
+    @Test fun anAlarmIsCancelledWithOneTap() {
+        open { AlarmsScreen(listOf(Examples.alert(AlertKind.Alarm, "Leave for the station", 7)), null, {}, { done += "cancel ${it.id}" }, { Examples.now - 60_000 }) }
+        checkEverything()
+        compose.onNodeWithContentDescription("Cancel Leave for the station").performClick()
+        assertEquals(listOf("cancel 7"), done)
+    }
+
+    @Test fun someoneElseComesFromTheListToo() {
+        open { CharactersScreen(setOf(Persona.Iris), null, false, CharacterCalls(become = { done += it.name }, reset = { done += "reset ${it.name}" }, hear = { done += "hear" })) }
+        checkEverything()
+        for (word in listOf("Hear the voice", "Look as always")) compose.onNodeWithText(word).performClick()
+        compose.onNodeWithText("Brahma").performClick()
+        assertEquals(listOf("hear", "reset Iris", "Brahma"), done)
     }
 
     @Test fun anotherNameBringsSomeoneElse() {
         chat()
-        compose.onNodeWithText("Plato").performClick()
+        compose.onAllNodesWithText("Plato").onFirst().performClick()
         assertEquals(listOf("Plato"), done)
     }
 
     /** Changing your mind halfway must work, and the last choice counts. */
     @Test fun risingPlatesCanTurnAroundHalfway() {
-        chat()
+        open { SettingsScreen(SettingsState(exchanges = 3), AlarmNeeds(), SettingsCalls(clearChat = { done += "clear" }), Topic.Chat) }
         repeat(4) {
-            compose.onNodeWithContentDescription("Model: Gemma 4 E2B. Change model").performClick()
+            compose.onNodeWithText("Clear this chat").performClick()
             pass(90)
             compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
             pass(60)
         }
         pass(800)
-        compose.onNodeWithText("Download or test models").assertDoesNotExist()
-        compose.onNodeWithText("Mute").performClick()
-        assertEquals(listOf("mute"), done)
+        compose.onNodeWithText("Clear this chat?").assertDoesNotExist()
+        assertTrue(done.isEmpty())
     }
 
     @Test fun stopsWithOneTap() {

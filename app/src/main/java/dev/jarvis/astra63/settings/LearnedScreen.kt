@@ -124,8 +124,8 @@ internal fun LearnedScreen(state: LearnedState, back: () -> Unit, search: (Strin
     val list = rememberLazyListState()
     Page(
         "What I learned", "learned", { if (open != null) open = null else back() },
-        plates = {
-            open?.let { page ->
+        plates = open?.let { page ->
+            {
                 Plate("Delete", { open = null; delete(page) }, tall = 64.dp)
                 Plate("Open page", { visit(page) }, share = 1.4f, stuff = Stuff.Live, tall = 64.dp)
             }
@@ -133,7 +133,7 @@ internal fun LearnedScreen(state: LearnedState, back: () -> Unit, search: (Strin
         above = {
             val shown = lastOf(open)
             Opening(open != null) {
-                if (shown != null) ReadingPlate(stuff = Stuff.Solid) {
+                if (shown != null) ReadingPlate {
                     Heading(shown.title)
                     Quiet(shown.about())
                     Quiet(shown.url, style = MaterialTheme.typography.bodySmall)

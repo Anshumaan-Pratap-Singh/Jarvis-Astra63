@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.jarvis.astra63.chat.FILE_TYPES
-import dev.jarvis.astra63.chat.Ways
+import dev.jarvis.astra63.chat.key
 import dev.jarvis.astra63.chat.words
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
@@ -80,6 +80,7 @@ import dev.jarvis.astra63.look.HisLook
 import dev.jarvis.astra63.look.JarvisTheme
 import dev.jarvis.astra63.look.Kind
 import dev.jarvis.astra63.look.Label
+import dev.jarvis.astra63.look.Living
 import dev.jarvis.astra63.look.LocalHere
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.MOST_NODES
@@ -212,7 +213,7 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
     val density = LocalDensity.current.density
 
     Page(
-        "Memories", Ways.MEMORIES, { if (open != null) openId = null else calls.back() }, covered,
+        "Memories", Living.Memories.key, { if (open != null) openId = null else calls.back() }, covered,
         plates = {
             if (open != null) {
                 if (open.text.length > LONGEST_CHANGED) Plate("Delete", { deleting = open }, tall = 64.dp) else Plate("Change", { over = MemorySheet.Changing(open) }, tall = 64.dp)
@@ -344,7 +345,7 @@ private fun Drawing(stage: MemoryStage, state: MemoryState, open: String?, only:
 
 /** One memory or note, whose it is, and what it is linked to. */
 @Composable
-private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: (String) -> Unit, open: (String) -> Unit) = ReadingPlate(stuff = Stuff.Solid) {
+private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: (String) -> Unit, open: (String) -> Unit) = ReadingPlate {
     val linked = state.linkedTo(note.id)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Dot(note.kind)
@@ -399,14 +400,14 @@ private fun Topics(id: String?, state: MemoryState, choose: (String) -> Unit, op
     val topics = state.map?.topics.orEmpty()
     val topic = topics.find { it.id == id }
     if (topic == null) {
-        ReadingPlate(stuff = Stuff.Solid) {
+        ReadingPlate {
             Heading("Topics")
             Quiet("${LocalName.current} groups linked memories and names each group.")
         }
         for (one in topics.sortedByDescending { it.members.size }) ChoicePlate(one.name, false, { choose(one.id) }, "${one.members.size} memories and notes")
         return
     }
-    ReadingPlate(stuff = Stuff.Solid) {
+    ReadingPlate {
         Heading(topic.name)
         if (topic.summary.isNotBlank()) {
             Text(topic.summary, color = Look.line, style = MaterialTheme.typography.bodyLarge)
@@ -420,7 +421,7 @@ private fun Topics(id: String?, state: MemoryState, choose: (String) -> Unit, op
 @Composable
 private fun AddPicture(picture: NewPicture, calls: MemoryCalls) {
     var words by remember(picture.from, picture.words) { mutableStateOf(picture.words.orEmpty()) }
-    ReadingPlate(stuff = Stuff.Solid) {
+    ReadingPlate {
         Heading("Add this picture")
         Quiet(
             when {
@@ -474,7 +475,7 @@ private fun Links(note: Note, state: MemoryState, calls: MemoryCalls, close: () 
     // The order stays while the owner chooses, so that nothing jumps from under the finger.
     val first = remember(note.id) { linked.toSet() }
     val others = state.notes.asReversed().filter { it.id != note.id && (it.text.contains(query.trim(), ignoreCase = true) || it.title?.contains(query.trim(), ignoreCase = true) == true) }.sortedBy { it.id !in first }
-    ReadingPlate(stuff = Stuff.Solid) { Heading("Link “${note.shown(40)}” to") }
+    ReadingPlate { Heading("Link “${note.shown(40)}” to") }
     if (state.notes.size > 6) WritingPlate(query, { query = it }, "Search", singleLine = true)
     if (others.isEmpty()) ReadingPlate { Quiet(if (query.isBlank()) "There is nothing else to link to yet." else "No matches.") }
     for (other in others.take(SHOWN)) {

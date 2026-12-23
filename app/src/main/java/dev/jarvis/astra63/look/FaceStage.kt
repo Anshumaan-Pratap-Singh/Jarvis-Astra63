@@ -104,6 +104,13 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     /** Where there is room for him, in dp: his middle, how far he may reach from it, where he fades out, and how far right of the middle of the screen he is. */
     fun area(middle: Float, reach: Float, floor: Float, beside: Float = 0f) = ask { wishes.area = floatArrayOf(middle, reach, floor, beside) }
 
+    /** Where the words above him end and those below him begin, in dp from the top. The lines keep quiet there. */
+    fun words(above: Float, below: Float) = ask { wishes.words = floatArrayOf(above, below) }
+
+    /** Where the button to talk is, in dp from the top, with half its width and height. The lines part round it. Null when there is none. */
+    fun talk(middle: Float, wide: Float, high: Float) = ask { wishes.talk = floatArrayOf(middle, wide, high) }
+    fun noTalk() = ask { wishes.talk = null }
+
     /** His eyes follow a finger on something else, in dp, until it is no longer [down]. */
     fun watch(x: Float, y: Float, down: Boolean) {
         stage?.act { it.watch(x, y, down) }
@@ -427,6 +434,8 @@ internal fun figures(context: Context): Files = { name ->
 /** Lets [who] stand before the colours of [room]. */
 internal fun Wishes.dress(who: Persona, room: Room) {
     sky = room.numbers()
+    round = room.round
+    air = room.palette.air()
     this.who = who.name
 }
 

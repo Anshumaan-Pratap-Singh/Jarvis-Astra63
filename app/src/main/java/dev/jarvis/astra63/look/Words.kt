@@ -1,12 +1,14 @@
 package dev.jarvis.astra63.look
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -64,7 +66,7 @@ internal fun RisingWords(text: String, order: Int, modifier: Modifier = Modifier
 internal fun News(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, Look.line, style = MaterialTheme.typography.titleMedium)
 
-/** A plate to write on. It is solid, because while the owner writes nothing matters more. */
+/** Glass to write on. Its edge lights up while the owner writes. */
 @Composable
 internal fun WritingPlate(
     text: String,
@@ -79,15 +81,42 @@ internal fun WritingPlate(
     actions: KeyboardActions = KeyboardActions.Default,
     hide: VisualTransformation = VisualTransformation.None,
     focus: FocusRequester? = null,
-) = TurnedOver {
+) {
+    val glass = rememberGlass()
+    val source = remember { MutableInteractionSource() }
+    val writes by source.collectIsFocusedAsState()
+    val light = animateFloatAsState(if (writes) 0.6f else 0f, tween(260), label = "light")
+    Field(
+        text, change, says, hint,
+        modifier.drawBehind { glass?.run { sheet(corner = minOf(size.height / 2, Look.round.toPx()), light = light.value) } }.heightIn(min = tall).padding(horizontal = Look.inset, vertical = 14.dp),
+        singleLine, maxLines, keyboard, actions, hide, focus, source,
+    )
+}
+
+/** Only the words that the owner writes, for glass that holds more than them. */
+@Composable
+internal fun Field(
+    text: String,
+    change: (String) -> Unit,
+    says: String,
+    hint: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = false,
+    maxLines: Int = 6,
+    keyboard: KeyboardOptions = KeyboardOptions.Default,
+    actions: KeyboardActions = KeyboardActions.Default,
+    hide: VisualTransformation = VisualTransformation.None,
+    focus: FocusRequester? = null,
+    source: MutableInteractionSource = remember { MutableInteractionSource() },
+) {
     val style = MaterialTheme.typography.bodyLarge
     BasicTextField(
         text, change,
-        modifier.fillMaxWidth().then(if (focus == null) Modifier else Modifier.focusRequester(focus)).semantics { contentDescription = says },
+        Modifier.fillMaxWidth().then(if (focus == null) Modifier else Modifier.focusRequester(focus)).semantics { contentDescription = says },
         textStyle = style.copy(color = Look.line), keyboardOptions = keyboard, keyboardActions = actions, singleLine = singleLine, maxLines = maxLines,
-        visualTransformation = hide, cursorBrush = SolidColor(Look.line),
+        visualTransformation = hide, cursorBrush = SolidColor(Look.palette.second), interactionSource = source,
         decorationBox = { field ->
-            Box(Modifier.fillMaxWidth().clip(Look.corner).background(Look.ground).heightIn(min = tall).padding(horizontal = Look.inset, vertical = 14.dp), Alignment.CenterStart) {
+            Box(modifier.fillMaxWidth(), Alignment.CenterStart) {
                 if (text.isEmpty()) Text(hint, Modifier.clearAndSetSemantics {}, Look.quiet, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 field()
             }

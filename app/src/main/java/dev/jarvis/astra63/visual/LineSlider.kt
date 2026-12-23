@@ -1,13 +1,14 @@
 package dev.jarvis.astra63.visual
 
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
@@ -39,18 +40,20 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.core.visual.Slider
-import dev.jarvis.astra63.look.Filling
+import dev.jarvis.astra63.look.Gauge
+import dev.jarvis.astra63.look.GaugeEdge
 import dev.jarvis.astra63.look.Look
+import dev.jarvis.astra63.look.asWords
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 
 /**
- * One value that the owner can change: a plate that fills up to it.
+ * One value that the owner can change, by pulling the end of the glass on its line.
  *
- * Its edge stays under the finger, although the value moves in steps. It settles on its step when the finger lifts.
+ * It stays under the finger, although the value moves in steps. It settles on its step when the finger lifts.
  *
- * @param value Read while drawing, so that moving the edge composes only the number again.
+ * @param value Read while drawing, so that moving it composes only the number again.
  */
 @Composable
 internal fun LineSlider(slider: Slider, value: () -> Double, change: (Double) -> Unit, modifier: Modifier = Modifier) {
@@ -67,8 +70,8 @@ internal fun LineSlider(slider: Slider, value: () -> Double, change: (Double) ->
         }
     }
 
-    Filling(
-        { LEAST + (1 - LEAST) * at },
+    val grip = animateFloatAsState(if (held) 1f else 0f, Look.settle(), label = "held")
+    Column(
         modifier.clearAndSetSemantics {
             contentDescription = label
             stateDescription = slider.say(read()).replace("\u2009", "")
@@ -80,9 +83,9 @@ internal fun LineSlider(slider: Slider, value: () -> Double, change: (Double) ->
         }.pointerInput(slider) {
             awaitEachGesture {
                 val down = awaitFirstDown()
-                val start = LEAST * size.width
-                val span = (size.width - start).coerceAtLeast(1f)
-                // An edge that is caught off centre doesn't jump to the finger.
+                val start = GaugeEdge.toPx()
+                val span = (size.width - 2 * start).coerceAtLeast(1f)
+                // A knob that is caught off centre doesn't jump to the finger.
                 val off = (start + at * span - down.position.x).takeIf { abs(it) < 28.dp.toPx() } ?: 0f
                 val finger = watch(down)
                 if (finger == Finger.Scroll) return@awaitEachGesture
@@ -105,13 +108,14 @@ internal fun LineSlider(slider: Slider, value: () -> Double, change: (Double) ->
                     held = false
                 }
             }
-        },
-    ) { colour ->
+        }.padding(vertical = 6.dp),
+    ) {
         val style = MaterialTheme.typography.titleMedium
-        FlowRow(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = Look.inset, vertical = 10.dp), Arrangement.SpaceBetween, Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = colour, style = style)
-            Value(slider, value, colour, style.copy(fontFeatureSettings = Look.FIGURES))
+        FlowRow(Modifier.fillMaxWidth().asWords(), Arrangement.SpaceBetween, Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = Look.line, style = style)
+            Value(slider, value, Look.palette.second, style)
         }
+        Gauge({ at }, held = { grip.value })
     }
 }
 
@@ -129,6 +133,3 @@ private fun Value(slider: Slider, value: () -> Double, colour: Color, style: Tex
         style = style, textAlign = TextAlign.End,
     )
 }
-
-/** The least value still shows as an edge to pull. */
-private const val LEAST = 0.05f

@@ -48,6 +48,18 @@ internal class Wishes {
     /** The colours of the background as [SKY] names them, each as red, green and blue from 0 to 1. */
     @Volatile var sky = FloatArray(SKY.size * 3)
 
+    /** The light of the background is round him, or else it falls from above. */
+    @Volatile var round = true
+
+    /** The colours of the lines that stream past him, as [Air.DYES] names them. */
+    @Volatile var air = FloatArray(Air.DYES.size * 3)
+
+    /** The lines keep quiet above the first of these and below the second, in dp from the top, because there are words. */
+    @Volatile var words = floatArrayOf(0f, 0f)
+
+    /** The button to talk, round which lines part too: its middle from the top, half its width and half its height, in dp. */
+    @Volatile var talk: FloatArray? = null
+
     /** Where the upper left corner of the picture is that he turns into. */
     @Volatile var there = FloatArray(2)
 }
@@ -87,6 +99,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     private val sky = Shader(gl, files, "sky", "position")
     private val field = gl.layout(listOf(gl.floatSource(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f), "position" to 2)))
     private val light = Dials()
+    private val air = Air(gl, files)
     private val swarm = Swarm(gl, files)
     private val shape = Shape(gl, files)
     private var formed: Cloud? = null
@@ -111,7 +124,13 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     private var moved = 0.0
     private var steady = false
 
+    /** How far a finger turns what he has become. Himself nobody turns. */
     private val push = FloatArray(2)
+
+    /** Where the finger is from the middle of the screen, and how much it holds on. */
+    private val held = FloatArray(3)
+    private val words = FloatArray(2)
+    private val talk = FloatArray(4)
     private var finger = false
     private var touches = false
     private var fingerX = 0f
@@ -158,6 +177,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     /** Only the background, which is quick, so that nothing has to wait for him. */
     fun curtain() {
+        settle(1f)
         gl.begin(pixelsWide, pixelsHigh)
         backdrop(1f)
         gl.end()
@@ -170,10 +190,31 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
             for (k in 0..2) to[k] += (colours[n * 3 + k] - to[k]) * ease
         }
         light.set("room", wide, high)
+        light.set("amid", wide / 2 + beside, middle, reach.coerceAtLeast(40f), light.of("amid", 4)[3].let { it + ((if (wishes.round) 1 else 0) - it) * ease })
         gl.blend(false)
         gl.depth(test = false, write = false)
         sky.use(light, eye, at)
         gl.draw(Gl.Shape.Strip, field, 0, 4)
+    }
+
+    /** The lines behind him, and round the button to talk. */
+    private fun stream(dt: Float, ease: Float, still: Boolean) {
+        air.dyes(wishes.air, ease)
+        val share = 0.3f + 0.7f * show
+        air.move(dt, feel.level, feel.think + feel.search, still, who)
+        air.begin(wide, high, pixelsWide / wide, held)
+        val close = 1 - ramp(reach / (wide * HOME), 0.72f, 1f)
+        air.behind(eye, at, beside, high / 2 - middle, reach * share, wide, close, high / 2 - words[1], high / 2 - words[0], share, now, feel.hear)
+        if (talk[3] > 0.01f) air.round(eye, at, 0f, high / 2 - talk[0], talk[1], talk[2], wide, talk[3])
+    }
+
+    /** Moves everything by [ease] of its way to where the app wants it now. */
+    private fun settle(ease: Float) {
+        for (i in 0..1) words[i] += (wishes.words[i] - words[i]) * ease
+        val to = wishes.talk
+        // It fades where it is, and the next one comes out at its own place.
+        for (i in 0..2) if (to != null) talk[i] += (to[i] - talk[i]) * if (talk[3] < 0.01f) 1f else ease
+        talk[3] += ((if (to == null) 0 else 1) - talk[3]) * ease
     }
 
     /** Lets the character in whom the app wants to see now. Call it before each frame. */
@@ -191,7 +232,6 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         who = name
         show = if (wishes.still) 1f else 0f
         fresh = true
-        feel.turn.fill(0f)
         work.begin()
         steady = false
     }
@@ -256,10 +296,10 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         feel.acting.move(dt)
         listen(dt)
         for (i in 0..1) {
-            if (!shape.there) feel.turn[i] += push[i]
             push[i] *= exp(-dt * 3)
-            if (!finger) feel.turn[i] *= exp(-dt * 1.3f)
+            held[i] = if (i == 0) fingerX - wide / 2 else high / 2 - fingerY
         }
+        held[2] += ((if (finger) 1 else 0) - held[2]) * ease(9f)
         feel.poke[2] += ((if (finger && touches) 1 else 0) - feel.poke[2]) * ease(9f)
 
         // While he is a picture his old place stays, and on the way back he goes straight to the new one.
@@ -269,6 +309,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
             middle += (goal[0] - middle) * speed
             reach += (goal[1] - reach) * speed
             beside += (goal[3] - beside) * speed
+            settle(speed)
             placed = true
         }
         val form = wishes.form
@@ -285,6 +326,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
         gl.begin(pixelsWide, pixelsHigh)
         backdrop(ease(6f))
+        stream(dt, ease(6f), still)
         val figure = on
         val unit = 2 * Eye.FAR * Eye.HALF / high
         if (figure != null) {
@@ -342,6 +384,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         finger = true
         dragged = 0f
         push.fill(0f)
+        air.drop(x - wide / 2, high / 2 - y)
         aim(x, y)
     }
 
@@ -350,6 +393,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         dragged += abs(x - fingerX) + abs(y - fingerY)
         push[0] = (x - fingerX) * 0.0035f
         push[1] = (y - fingerY) * 0.0030f
+        air.stroke(x - wide / 2, high / 2 - y, x - fingerX, fingerY - y)
         aim(x, y)
     }
 
@@ -385,6 +429,9 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         const val QUIET_MS = 45_000
         const val STILL_MS = 180_000
         const val DOTS = 4_500
+
+        /** At home he reaches this far to both sides, as a share of the width of the screen. */
+        const val HOME = 0.455f
 
         /** So much of what is behind him has the first colour of the background. */
         const val NEAR = 0.7f

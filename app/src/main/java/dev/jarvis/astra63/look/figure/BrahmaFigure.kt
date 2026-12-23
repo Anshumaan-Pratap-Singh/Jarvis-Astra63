@@ -25,7 +25,7 @@ import kotlin.math.sqrt
 internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figure {
     override val size = 23.6f
     private val dials = Dials()
-    private val face = Shader(gl, files, "brahma-dots", "at", "kind", "depth", "shade", "id", "nor", "col", "g0", "g1", "g2", "g3", "g4", "dye")
+    private val face = Shader(gl, files, "brahma-dots", "at", "kind", "shade", "id", "nor", "col", "g0", "g1", "g2", "g3", "g4", "dye")
     private val eyes = Shader(gl, files, "brahma-eyes", "position", "dye", "dye2")
     private val mouth = Shader(gl, files, "brahma-mouth", "position", "dye")
     private val halo = Shader(gl, files, "brahma-halo", "position", "dye")
@@ -77,7 +77,7 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
                 Source(
                     gl.buffer(bytes), STRIDE,
                     listOf(
-                        Input("at", 3, Kind.Short, 0), Input("kind", 1, Kind.UByte, 6), Input("depth", 1, Kind.UByte, 7, true), Input("shade", 1, Kind.UByte, 11, true), Input("id", 1, Kind.UShort, 16, true),
+                        Input("at", 3, Kind.Short, 0), Input("kind", 1, Kind.UByte, 6), Input("shade", 1, Kind.UByte, 11, true), Input("id", 1, Kind.UShort, 16, true),
                         Input("nor", 3, Kind.Byte, 8, true), Input("col", 3, Kind.UByte, 12, true),
                     ) + moves,
                 ),
@@ -192,11 +192,11 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         dials.set("chant", chant)
         dials.set("floor_", feel.floor)
 
-        yaw += (feel.turn[0] + sin(now * 0.33f) * 0.13f * idle + sin(now * 0.5f) * 0.06f * (1 - idle) - yaw) * (1 - kotlin.math.exp(-dt * 9))
+        yaw += (sin(now * 0.33f) * 0.13f * idle + sin(now * 0.5f) * 0.06f * (1 - idle) - yaw) * (1 - kotlin.math.exp(-dt * 9))
         val soft = 1 - kotlin.math.exp(-dt * 2.6f)
         near += (1 + hear * 0.10f + speak * 0.12f + chant * 0.04f + think * 0.02f + search * 0.02f - near) * soft
         high += (HIGH - (hear + speak) * 1.2f - chant * 0.8f - high) * soft
-        figure.set(0f, -high * near, 0f, feel.turn[1] * 0.7f + 0.01f, yaw, 0f, near)
+        figure.set(0f, -high * near, 0f, 0.01f, yaw, 0f, near)
         ring.set(0f, -high * near, 0f, wide = near)
 
         // Each sound shapes the lips, jaw and tongue.
@@ -228,9 +228,9 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         val nods = talks
         head.set(
             0f, sin(now * 1.15f) * 0.12f, DEEP,
-            sin(now * 0.7f) * 0.012f + think * (0.05f + 0.02f * sin(now * 1.5f)) + nods * (sin(now * 2.3f) * 0.025f + level * 0.03f) + hear * 0.05f - held * feel.gaze[1] * 0.10f +
+            sin(now * 0.7f) * 0.012f + think * (0.05f + 0.02f * sin(now * 1.5f)) + nods * (sin(now * 2.3f) * 0.025f + level * 0.03f) + hear * 0.05f +
                 feel.stress * 0.055f + feel.sad * 0.08f - feel.wow * 0.04f + act.pitch,
-            search * sin(now * 0.8f) * 0.30f + held * feel.gaze[0] * 0.22f + speak * sin(now * 0.9f) * 0.09f + hear * 0.05f + act.yaw,
+            search * sin(now * 0.8f) * 0.30f + speak * sin(now * 0.9f) * 0.09f + hear * 0.05f + act.yaw,
             hear * -0.05f + speak * sin(now * 1.1f) * 0.02f - feel.curious * 0.09f + act.roll,
         )
         turned.set(figure, head)
@@ -289,7 +289,7 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
 
     private companion object {
         const val STRIDE = 40
-        const val FILL = 0.62f
+        const val FILL = 0.98f
         const val HALO = 4_500
         const val DUST = 1_200
         const val AIR = 480

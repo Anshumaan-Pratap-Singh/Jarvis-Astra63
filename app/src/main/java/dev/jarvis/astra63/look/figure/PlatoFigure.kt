@@ -229,15 +229,14 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
             gazeY.go(act.look(1, held * feel.gaze[1] + (1 - held) * think * 0.9f), dt),
         )
         yaw.go(
-            sin(now * 0.43f) * 0.16f * idle + hear * 0.14f - think * 0.30f + search * sin(now * 1.25f) * 0.50f + speak * sin(now * 0.9f) * 0.17f +
-                held * feel.gaze[0] * 0.42f, dt,
+            sin(now * 0.43f) * 0.16f * idle + hear * 0.14f - think * 0.30f + search * sin(now * 1.25f) * 0.50f + speak * sin(now * 0.9f) * 0.17f, dt,
         )
         pitch.go(
-            -sin(now * 0.6f) * 0.025f + hear * 0.07f + think * 0.12f + speak * (sin(now * 2.3f) * 0.045f + feel.level * 0.055f) -
-                held * feel.gaze[1] * 0.28f + feel.stress * 0.06f + feel.sad * 0.10f + feel.asleep * 0.10f - feel.wow * 0.05f, dt,
+            -sin(now * 0.6f) * 0.025f + hear * 0.07f + think * 0.12f + speak * (sin(now * 2.3f) * 0.045f + feel.level * 0.055f) +
+                feel.stress * 0.06f + feel.sad * 0.10f + feel.asleep * 0.10f - feel.wow * 0.05f, dt,
         )
         roll.go(hear * -0.13f + think * 0.08f + speak * sin(now * 1.1f) * 0.035f - feel.curious * 0.13f + feel.sad * 0.06f, dt)
-        head.set(0f, sin(now * 0.8f) * 0.05f, 0f, pitch.at + feel.turn[1] + act.pitch, yaw.at + feel.turn[0] + act.yaw, roll.at + act.roll, 0.01f)
+        head.set(0f, sin(now * 0.8f) * 0.05f, 0f, pitch.at + act.pitch, yaw.at + act.yaw, roll.at + act.roll, 0.01f)
         dials.set("poke", feel.poke[0] * 100, feel.poke[1] * 100, held * 0.9f)
         dials.set("beam", if (search > 0.03f) 430 - now * 330 % 1050 else 9999f)
         tints.mix(feel.does, dials.of("tint", 3))

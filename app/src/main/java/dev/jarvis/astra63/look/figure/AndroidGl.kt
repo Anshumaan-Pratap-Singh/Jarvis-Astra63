@@ -36,7 +36,8 @@ internal class AndroidGl : Gl {
         3 -> glUniform3fv(place, 1, values, 0)
         4 -> glUniform4fv(place, 1, values, 0)
         9 -> glUniformMatrix3fv(place, 1, false, values, 0)
-        else -> glUniformMatrix4fv(place, 1, false, values, 0)
+        16 -> glUniformMatrix4fv(place, 1, false, values, 0)
+        else -> glUniform4fv(place, values.size / 4, values, 0)
     }
 
     override fun buffer(bytes: ByteBuffer, corners: Boolean): Int {

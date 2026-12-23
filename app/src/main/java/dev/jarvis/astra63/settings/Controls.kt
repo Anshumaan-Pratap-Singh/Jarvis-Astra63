@@ -73,6 +73,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
         if (state.worldHearing) "I hear Hindi and many other languages, and answer in the one that you speak." else "Speak Hindi, Spanish, French, German and more. I work out the language by myself, on this phone.",
         state.worldHearing, state.worldBytes, WorldHearingModels.totalBytes, "Download more languages", "Remove the other languages", state, calls.installWorldHearing, calls.cancel,
     ) { remove(Removal.WorldHearing) }
+    Topic.Aloud -> YesOrNo(state.aloud, calls.setAloud, "Out loud", "In writing")
     Topic.Voice -> Voices(state, calls, remove)
     Topic.Speed -> {
         FillSlider("Speed", "${number(state.speed)} times", state.speed, 0.8f..1.6f, 0.05f, says = "Speaking speed") { calls.setSpeed((it * 20).roundToInt() / 20f) }
@@ -105,7 +106,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
         Choice(listOf(WorksOn.Automatic, WorksOn.Chip, WorksOn.Processor), state.drawsOn, { it.label }, calls.setDrawsOn)
         Plate("Find the fastest setup", calls.findFastest, Modifier.fillMaxWidth(), enabled = !state.busy)
         Why("I try both for a few seconds each and keep what runs best here. It takes a minute or two.", below = true)
-        for (line in state.report) Quiet(line, Modifier.asWords(), MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = Look.FIGURES))
+        for (line in state.report) Quiet(line, Modifier.asWords(), MaterialTheme.typography.bodySmall)
     }
     Topic.Thinking -> {
         Why(
@@ -116,6 +117,10 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
     }
     Topic.Ringing -> Ringing(alarms, calls)
     Topic.Quick -> QuickOpening(calls.quick)
+    Topic.Chat -> {
+        Why("Pull down in the chat to read what we said before. My memories stay when you clear it.")
+        Plate("Clear this chat", { remove(Removal.Chat) }, Modifier.fillMaxWidth(), enabled = state.exchanges > 0 && !state.busy)
+    }
     Topic.Backup -> Backup(state, calls)
     Topic.Licences -> {
         Why("Plato is based on “Plato” by the Fitzwilliam Museum (sketchfab.com/fitzwilliammuseum), under CC BY 4.0. He was refitted, turned into dots and made to move.")
@@ -181,7 +186,7 @@ private fun Voices(state: SettingsState, calls: SettingsCalls, remove: (Removal)
         return
     }
     Why(if (state.ownVoices) "Iris is a calm woman, Plato a warm old teacher, and Brahma is deep and slow." else "One voice for all of us.")
-    YesOrNo(state.ownVoices, calls.setOwnVoices, "One for each of us", "The same for all")
+    YesOrNo(state.ownVoices, calls.setOwnVoices, "Our own", "One for all")
     Opening(!state.ownVoices) {
         Column(Modifier.selectableGroup(), Arrangement.spacedBy(Look.gap)) {
             for (speaker in Speaker.entries) ChoicePlate(speaker.name, speaker == state.speaker, { calls.setSpeaker(speaker) }, speaker.manner)
@@ -298,7 +303,7 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sto
     var mayAdd by remember { mutableStateOf(true) }
     Part("Let another AI in")
     WritingPlate(name, { name = it }, "Its name", singleLine = true, hint = "Its name, such as Claude")
-    YesOrNo(mayAdd, { mayAdd = it }, "It may add notes", "It may only read")
+    YesOrNo(mayAdd, { mayAdd = it }, "Read and add", "Only read")
     Plates {
         Plate("Make a key", { calls.allow(name, mayAdd) }, stuff = Stuff.Solid, enabled = name.isNotBlank() && !busy)
         Plate("Copy the address", calls.copyAddress)

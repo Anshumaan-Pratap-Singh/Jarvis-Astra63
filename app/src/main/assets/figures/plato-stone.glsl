@@ -38,13 +38,13 @@ void main() {
   vec2 d = p.xy - poke.xy; float f = exp(-dot(d, d) / 5200.) * poke.z; p.xy += normalize(d + .01) * f * 46.; p.z += f * 60. * (id.z - .3); glow += f * .5;
   p = gathered(p, id, 620.);
   vec4 m = modelViewMatrix * vec4(p, 1.); vec3 N = normalize(normalMatrix * nor), V = normalize(-m.xyz);
-  float see = dot(N, V), light = .74 + .42 * max(dot(N, normalize(vec3(-.5, .55, .67))), 0.), rim = pow(1. - max(see, 0.), 3.);
+  float see = dot(N, V), light = .62 + .56 * max(dot(N, normalize(vec3(-.5, .55, .67))), 0.), lit = tone * light, rim = pow(1. - max(see, 0.), 3.);
   a = mix(smoothstep(.0, .24, see), .9, max(go, 1. - smoothstep(.6, 1., gather))) * mix(1., seen, 1. - go) * mix(1., .62, w.z * (1. - hit));
-  c = mix(vec3(.55, .70, 1.), vec3(1.), smoothstep(.25, .85, tone * light)) * (.55 + .55 * tone * light);
-  c = dyed(c, dye, .30 + .80 * tone * light); c = mix(c, tint, clamp(glow * .75 + rim * .45 * amount, 0., .92));
-  // Before something light he is drawn as in ink: the darker a place, the more of it there is. The stone has fewer dots there, so they are larger.
-  a *= min(1., mix(mix(.45 + .7 * tone * light, 1., .6 * other(dye)), clamp(1.55 - 1.05 * tone * light, .42, 1.), dense) + glow) * there(dye);
-  gl_PointSize = dotSize(mix(1.55 + 1.15 * tone, 2.5 / max(tone, .28), dense) * more.w * fill * (1. + .5 * min(glow, 1.)), m); gl_Position = a < .015 ? NOWHERE : projectionMatrix * m;
+  c = mix(vec3(.30, .46, .98), vec3(1.), smoothstep(.34, .86, lit)) * (.26 + .84 * lit);
+  c = dyed(c, dye, .30 + .80 * lit); c = mix(c, tint, clamp(glow * .75 + rim * .45 * amount, 0., .92));
+  // Before something light he is drawn as in ink: the darker a place, the more of it there is. There are a few dots fewer there, so they are larger.
+  a *= min(1., mix(mix(.45 + .7 * lit, 1., .6 * other(dye)), clamp(1.55 - 1.05 * lit, .42, 1.), dense) + glow) * there(dye);
+  gl_PointSize = dotSize(mix(2.85 + .70 * tone, 3.1 / max(tone, .5), dense) * more.w * fill * (1. + .5 * min(glow, 1.)), m); gl_Position = a < .015 ? NOWHERE : projectionMatrix * m;
 }
 // ---- fragment ----
 #use dots-fragment

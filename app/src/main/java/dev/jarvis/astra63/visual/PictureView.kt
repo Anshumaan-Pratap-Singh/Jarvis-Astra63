@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -32,6 +31,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
@@ -55,10 +56,14 @@ import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Plate
 import dev.jarvis.astra63.look.Plates
 import dev.jarvis.astra63.look.Stuff
+import dev.jarvis.astra63.look.rememberGlass
 import dev.jarvis.astra63.settings.describe
 
+/** How far a drawing keeps from the edges of its glass. */
+private val INSET = 10.dp
+
 /**
- * An interactive picture on a plate, with its sliders and its pause button on plates below. It fills the width and takes the height it needs.
+ * An interactive picture on glass, with its sliders and its pause button below. It fills the width and takes the height it needs.
  *
  * @param writing The model is still adding to it.
  * @param drawing For the drawing alone, without its words and controls, such as to learn where it is.
@@ -75,8 +80,10 @@ internal fun PictureView(
     val style = MaterialTheme.typography.bodyLarge
     val measurer = rememberTextMeasurer(0)
     val density = LocalDensity.current
-    val pen = remember(measurer, style, density, colours.background, colours.onBackground, colours.onSurfaceVariant) {
-        Pen(measurer, style, density, colours.background, colours.onBackground, colours.onSurfaceVariant)
+    val behind = Look.palette.sheet
+    val glass = rememberGlass()
+    val pen = remember(measurer, style, density, behind, colours.onBackground, colours.onSurfaceVariant) {
+        Pen(measurer, style, density, behind, colours.onBackground, colours.onSurfaceVariant)
     }
     val calm = animationsAreOff()
 
@@ -85,16 +92,22 @@ internal fun PictureView(
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val wide = maxWidth
-        scene.show(picture, pen, wide.value, writing, calm)
+        scene.show(picture, pen, (wide - INSET * 2).value, writing, calm)
         // Looking must not hold up a screen refresh for long, least of all while the picture still grows.
         val answers = remember(picture, pen, wide, writing) { scene.answers(if (writing) 3 else 10) }
         says.scene = scene
         says.examples = answers.sentences
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Look.gap)) {
-            Column(Modifier.fillMaxWidth().clip(Look.corner).background(colours.background).padding(vertical = 14.dp)) {
+            Column(
+                Modifier.fillMaxWidth().drawBehind {
+                    // Nothing shines through it, because the shapes hide each other with the colour behind them.
+                    drawRoundRect(behind, cornerRadius = CornerRadius(Look.round.toPx()))
+                    glass?.run { sheet(corner = Look.round.toPx()) }
+                }.clip(Look.corner).padding(vertical = 14.dp),
+            ) {
                 val sides = Modifier.padding(horizontal = Look.inset)
                 if (readout == null) ReadoutText(says, sides.padding(bottom = 16.dp))
-                Drawing(scene, scene.height.dp, drawing)
+                Drawing(scene, scene.height.dp, Modifier.padding(horizontal = INSET).then(drawing))
                 if (answers.needHint && !writing) Hint(scene, sides)
             }
             Controls(scene, picture, wide, close)

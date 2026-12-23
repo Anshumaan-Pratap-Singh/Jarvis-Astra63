@@ -2,6 +2,7 @@ package dev.jarvis.astra63.settings
 
 import android.Manifest
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -40,7 +41,8 @@ import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.actions.ActionSetup
 import dev.jarvis.astra63.actions.SetupNeed
 import dev.jarvis.astra63.actions.XiaomiStep
-import dev.jarvis.astra63.chat.Ways
+import dev.jarvis.astra63.chat.ChatState
+import dev.jarvis.astra63.chat.key
 import dev.jarvis.astra63.chat.now
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Learned
@@ -48,6 +50,7 @@ import dev.jarvis.astra63.core.sharing.Sharing
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.look.Ask
 import dev.jarvis.astra63.look.Heading
+import dev.jarvis.astra63.look.Living
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.News
 import dev.jarvis.astra63.look.Opening
@@ -56,7 +59,6 @@ import dev.jarvis.astra63.look.Plate
 import dev.jarvis.astra63.look.ProgressPlate
 import dev.jarvis.astra63.look.ReadingPlate
 import dev.jarvis.astra63.look.Sentence
-import dev.jarvis.astra63.look.Stuff
 import dev.jarvis.astra63.look.asWords
 import dev.jarvis.astra63.look.edges
 import dev.jarvis.astra63.look.lastOf
@@ -77,6 +79,8 @@ internal class SettingsCalls(
     val removeWorldHearing: () -> Unit = {},
     val setSilence: (Int) -> Unit = {},
     val setOverhears: (Boolean) -> Unit = {},
+    val setAloud: (Boolean) -> Unit = {},
+    val clearChat: () -> Unit = {},
     val setSpeed: (Float) -> Unit = {},
     val setSpeaker: (Speaker) -> Unit = {},
     val setOwnVoices: (Boolean) -> Unit = {},
@@ -122,12 +126,13 @@ internal enum class Removal(val title: String, val text: String, val button: Str
     Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),
     Learned("Delete everything it learned?", "Every page that Jarvis saved by itself will be gone, and the topics it wanted to read about.", "Delete"),
     Sharing("Stop sharing your memory?", "The copy on the server is deleted, and every key stops working. Everything stays on this phone.", "Stop sharing"),
+    Chat("Clear this chat?", "This deletes the whole conversation from your phone. You can’t undo it.", "Clear chat"),
     Key("Remove your key?", "Web search still works without one, with a lower limit."),
 }
 
 /** Connects the settings to the phone. */
 @Composable
-internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit, openLearned: () -> Unit, findFastest: () -> Unit, back: () -> Unit) {
+internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAloud: (Boolean) -> Unit, clearChat: () -> Unit, openMemories: () -> Unit, openLearned: () -> Unit, findFastest: () -> Unit, back: () -> Unit) {
     val state by settings.state.collectAsState()
     LaunchedEffect(Unit) { settings.open() }
     val context = LocalContext.current
@@ -160,7 +165,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
         settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing,
-        settings::setSilence, settings::setOverhears,
+        settings::setSilence, settings::setOverhears, setAloud, clearChat,
         settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::setDrawsOn, settings::setThinksOn, settings::setDetail, findFastest, settings::tryVoice, settings::installVoices, settings::removeVoices,
         settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
         settings::setWebSearch, settings::saveKey, settings::removeKey,
@@ -185,12 +190,12 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
         },
         open = { setup.open(it) },
     )
-    SettingsScreen(state, AlarmNeeds(missing, setup.xiaomiSteps), calls)
+    SettingsScreen(state.copy(aloud = talk.speaks, exchanges = talk.entries.size), AlarmNeeds(missing, setup.xiaomiSteps), calls)
 }
 
 /**
- * The settings. He says how he is, one sentence for each thing that can be changed, and the owner changes the part on the
- * label. So how everything stands can be read without opening anything.
+ * The settings. Each is a bead on a string, with a sentence of his about how it is, and the owner changes the part in colour.
+ * So how everything stands can be read without opening anything.
  *
  * @param opened What is open at first.
  */
@@ -213,7 +218,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
     BackHandler(open != null && removing == null) { open = null }
 
     Page(
-        "Settings", Ways.SETTINGS, { if (open != null) open = null else calls.back() }, covered = removing != null,
+        "Settings", Living.Settings.key, { if (open != null) open = null else calls.back() }, covered = removing != null,
         above = {
             // What is open already shows how far its own download is.
             val shown = open?.let(state::downloading) != null
@@ -229,6 +234,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
                     Removal.Voices -> calls.removeVoices()
                     Removal.Meaning -> calls.removeMeaning()
                     Removal.Pack -> calls.removePack()
+                    Removal.Chat -> calls.clearChat()
                     Removal.Key -> calls.removeKey()
                     Removal.Learned -> calls.removeLearned()
                     Removal.Sharing -> calls.sharing.stop()
@@ -246,12 +252,12 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
                     is About -> {
                         val back by animateFloatAsState(if (open != null) 0.34f else 1f, tween(260), label = "present")
                         Heading(
-                            row.title, Modifier.fillMaxWidth().graphicsLayer { alpha = back }.asWords().padding(top = if (i == 0) 10.dp else 34.dp, bottom = 8.dp).rises(order),
-                            MaterialTheme.typography.titleMedium.copy(color = Look.quiet),
+                            row.title, Modifier.fillMaxWidth().graphicsLayer { alpha = back }.asWords().padding(top = if (i == 0) 6.dp else 34.dp, bottom = 10.dp).rises(order),
+                            MaterialTheme.typography.headlineSmall,
                         )
                     }
                     is Topic -> Sentence(
-                        state.says(row, alarms), open == row, open != null && open != row, order, alert = row == Topic.Ringing && alarms.missing.isNotEmpty(),
+                        state.says(row, alarms), open == row, open != null && open != row, order, title = row.title, alert = row == Topic.Ringing && alarms.missing.isNotEmpty(),
                         onClick = { open = if (open == row) null else row },
                     ) { Controls(row, state, alarms, calls) { removing = it } }
                 }
@@ -272,7 +278,7 @@ private fun Message(text: String?, percent: Int?, busy: Boolean, close: () -> Un
     val shown = lastOf(text).orEmpty()
     Opening(text != null) {
         if (percent != null) ProgressPlate(shown, "$percent%", percent / 100f, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        else ReadingPlate(stuff = Stuff.Solid) {
+        else ReadingPlate {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 News(shown, Modifier.weight(1f))
                 if (!busy) Plate("Close", close, says = "Close this message", tall = 48.dp)

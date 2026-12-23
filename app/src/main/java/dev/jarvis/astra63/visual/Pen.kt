@@ -454,7 +454,6 @@ internal class Pen(
                 fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
                 letterSpacing = if (size >= 24) (-0.02).em else 0.em,
                 lineHeight = TextUnit.Unspecified,
-                fontFeatureSettings = "tnum",
             ),
             softWrap = false,
             density = density,

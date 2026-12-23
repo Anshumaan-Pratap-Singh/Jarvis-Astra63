@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -25,6 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -35,18 +38,23 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
- * A place with something to read or to set. Its name stands at the top and he beside it, the plates to go on with lie under
- * the thumb, and only what is between them moves.
+ * A place with something to read or to set. He is at the top with the wind around him, and the name of the place below him.
+ * Both give way while the owner reads on. What to go on with lies under the thumb, and only what is between them moves.
  *
  * @param key What its name is called on the way from another place. See [travels].
- * @param plates Between the way back and the right side.
+ * @param plates Beside the way back.
  * @param above Lies right above those plates.
  * @param under Fills the whole room behind all of this, and moves too, so he holds still meanwhile.
  */
@@ -64,27 +72,34 @@ internal fun Page(
                 Column(modifier.padding(horizontal = Look.rim).padding(bottom = Look.rim, top = Look.gap), Arrangement.spacedBy(Look.gap)) {
                     above?.invoke()
                     Plates {
-                        Plate("Back", back, enabled = canLeave, tall = 64.dp)
-                        plates?.invoke(this)
+                        Word("Back", back, enabled = canLeave)
+                        if (plates != null) plates(this) else Nothing(2f)
                     }
                 }
             }
-            val low = maxHeight < 420.dp
+            // Large letters and small screens need the room more than he does.
+            val his = if (LocalDensity.current.fontScale > 1.45f) 0.dp else minOf(maxHeight * 0.185f, 172.dp).takeIf { it > 96.dp } ?: 0.dp
             // A low and wide screen has no height to give away, so there he stands beside the page.
             if (maxWidth > maxHeight * 1.2f && maxHeight < 520.dp) Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    PageName(title, key, Modifier.padding(start = Look.edge, top = 10.dp))
-                    HisPlace(Modifier.weight(1f).fillMaxWidth().padding(8.dp))
+                    HisPlace(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
+                    PageName(title, key, Modifier.fillMaxWidth().padding(vertical = 4.dp))
                     deck(Modifier)
                 }
                 Box(Modifier.weight(1.35f).fillMaxHeight()) { content() }
             } else Column(Modifier.widthIn(max = 640.dp).fillMaxSize().align(Alignment.TopCenter)) {
-                val large = LocalDensity.current.fontScale > 1.45f
-                Row(Modifier.fillMaxWidth().heightIn(min = if (low) 52.dp else 96.dp).padding(start = Look.edge, end = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    PageName(title, key, Modifier.weight(1f).padding(vertical = 6.dp))
-                    if (!large && !low) HisPlace(Modifier.size(HIS_SIZE))
+                val fold = with(LocalDensity.current) { remember(his) { Fold((his * 0.62f).toPx()) } }
+                Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(fold)) {
+                    if (his > 0.dp) HisPlace(
+                        Modifier.fillMaxWidth().padding(top = 4.dp).layout { place, limits ->
+                            val tall = (his.toPx() - fold.by).roundToInt()
+                            val placed = place.measure(limits.copy(minHeight = tall, maxHeight = tall))
+                            layout(placed.width, tall) { placed.place(0, 0) }
+                        },
+                    ) { _, high -> high * 0.44f } else NoPlace()
+                    PageName(title, key, Modifier.fillMaxWidth().padding(top = if (his > 0.dp) 2.dp else 14.dp, bottom = 10.dp))
+                    Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                 deck(Modifier)
             }
         }
@@ -92,11 +107,23 @@ internal fun Page(
     over()
 }
 
-/** So much room he has beside the name of a place. */
-private val HIS_SIZE = 88.dp
+/** The top of a page, which gives way before anything below it moves, and comes back after everything has. */
+private class Fold(private val most: Float) : NestedScrollConnection {
+    var by by mutableFloatStateOf(0f)
+        private set
+
+    private fun move(way: Float): Offset {
+        val before = by
+        by = (before - way).coerceIn(0f, most)
+        return Offset(0f, before - by)
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (available.y < 0) move(available.y) else Offset.Zero
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (available.y > 0) move(available.y) else Offset.Zero
+}
 
 @Composable
-private fun PageName(title: String, key: String, modifier: Modifier) = Box(modifier) {
+private fun PageName(title: String, key: String, modifier: Modifier) = Box(modifier, Alignment.Center) {
     Text(title, Modifier.travels(key).semantics { heading() }, Look.line, style = MaterialTheme.typography.displaySmall)
 }
 

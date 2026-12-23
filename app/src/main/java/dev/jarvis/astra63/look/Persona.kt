@@ -2,7 +2,6 @@ package dev.jarvis.astra63.look
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.compose.ui.graphics.Color
 import dev.jarvis.astra63.core.speaking.Manner
 
 /**
@@ -13,31 +12,13 @@ import dev.jarvis.astra63.core.speaking.Manner
  */
 internal enum class Persona(val room: Room, val manner: Manner) {
     /** An eye of amber fibres round a glass lens. */
-    Iris(
-        Room(
-            Color(0xFFF5F3F0), Color(0xFFBCBABF), Color(0xFFFFB02E),
-            Field(Color(0xFFE6E4E3), Color(0xFF1D1522), Color(0xFF463E4C), Color(0xFFE89C14), Color(0xFF1D1522), dark = false),
-        ),
-        Manner.Iris,
-    ),
+    Iris(Room(palette(0xFFF6EE, 0xFF5416, 0xFFC67A, 0x1FE0CF, 0x070309, 0x3D0A38)), Manner.Iris),
 
     /** The philosopher's ancient portrait, in dots. */
-    Plato(
-        Room(
-            Color(0xFF3357E2), Color(0xFF0A124B), Color(0xFF6F9DFF),
-            Field(Color(0xFF2A46BE), Color(0xFFFFFFFF), Color(0xFFD6DEFF), Color(0xFFFFA36F), Color(0xFF141A4A), dark = true),
-        ),
-        Manner.Plato,
-    ),
+    Plato(Room(palette(0xF2F6FF, 0x2458FF, 0x8FD3FF, 0xFF4A2B, 0x03050B, 0x071A66)), Manner.Plato),
 
     /** An old face under a gold crown, before a halo, in dots. */
-    Brahma(
-        Room(
-            Color(0xFF5A1F2C), Color(0xFF12050C), Color(0xFFFFB02E),
-            Field(Color(0xFF3A1420), Color(0xFFFFF3E2), Color(0xFFE3C4B0), Color(0xFFFFC861), Color(0xFF3A0D14), dark = true),
-        ),
-        Manner.Brahma,
-    );
+    Brahma(Room(palette(0xFFF2E2, 0xD8142A, 0xFFB648, 0xFF7A1C, 0x080203, 0x4D0312)), Manner.Brahma);
 
     val field get() = room.field
 

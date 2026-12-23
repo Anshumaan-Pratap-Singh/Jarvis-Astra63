@@ -92,6 +92,10 @@ internal data class SettingsState(
     /** The owner lets Jarvis read their Gmail. */
     val mail: Boolean = false,
     val sharing: SharingState = SharingState(),
+    /** Answers are spoken, and not only written. */
+    val aloud: Boolean = true,
+    /** How much of the chat this phone keeps. */
+    val exchanges: Int = 0,
     val busy: Boolean = false,
     val message: String? = null,
 )

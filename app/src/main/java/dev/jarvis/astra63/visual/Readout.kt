@@ -60,7 +60,7 @@ internal class Readout {
 internal fun ReadoutText(readout: Readout, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.headlineMedium) {
     val words = readout.words
     if (words == null && readout.examples.isEmpty()) return
-    val figures = style.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    val figures = style.copy(fontWeight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer(0)
     val density = LocalDensity.current
     BoxWithConstraints(modifier.fillMaxWidth()) {

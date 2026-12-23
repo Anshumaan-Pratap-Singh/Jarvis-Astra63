@@ -27,16 +27,22 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.lifecycleScope
+import dev.jarvis.astra63.actions.AlarmsRoute
 import dev.jarvis.astra63.actions.detail
 import dev.jarvis.astra63.chat.ChatRoute
 import dev.jarvis.astra63.chat.ChatViewModel
 import dev.jarvis.astra63.chat.MenuCalls
 import dev.jarvis.astra63.chat.MenuScreen
+import dev.jarvis.astra63.chat.PicturesScreen
 import dev.jarvis.astra63.core.learning.Learned
+import dev.jarvis.astra63.core.visual.readPicture
+import dev.jarvis.astra63.look.CharacterCalls
+import dev.jarvis.astra63.look.CharactersScreen
 import dev.jarvis.astra63.look.FaceStage
 import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.look.JarvisTheme
 import dev.jarvis.astra63.look.Journey
+import dev.jarvis.astra63.look.Living
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.look.Room
 import dev.jarvis.astra63.look.World
@@ -59,7 +65,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 /** The places that the owner can be in. */
-private enum class Screen { Chat, Menu, Models, Settings, Memories, Learned }
+private enum class Screen { Chat, Menu, Models, Settings, Memories, Learned, Pictures, Alarms, Characters }
 
 class MainActivity : ComponentActivity() {
     private val setup by lazy { (application as JarvisApp).setup }
@@ -172,11 +178,27 @@ class MainActivity : ComponentActivity() {
                             Screen.Menu -> {
                                 LaunchedEffect(Unit) { memories.open() }
                                 val kept by memories.state.collectAsState()
+                                val stands = buildMap {
+                                    if (kept.map != null) put(Living.Memories, kept.notes.size.toString())
+                                    if (talk.entries.isNotEmpty()) put(Living.Earlier, talk.entries.size.toString())
+                                    put(Living.Models, talk.chosen?.name ?: "none yet")
+                                }
                                 MenuScreen(
-                                    talk, kept.notes.size.takeIf { kept.map != null },
+                                    stands,
                                     MenuCalls(
-                                        back, { earlier++; talkTo() }, { open(Screen.Memories) }, { open(Screen.Models) }, { open(Screen.Settings) },
-                                        chat::setSpeaks, { chat.clear(); talkTo() },
+                                        back,
+                                        open = {
+                                            when (it) {
+                                                Living.Memories -> open(Screen.Memories)
+                                                Living.Pictures -> open(Screen.Pictures)
+                                                Living.Earlier -> { earlier++; talkTo() }
+                                                Living.Alarms -> open(Screen.Alarms)
+                                                Living.Characters -> open(Screen.Characters)
+                                                Living.Models -> open(Screen.Models)
+                                                Living.Settings -> open(Screen.Settings)
+                                            }
+                                        },
+                                        talk = { wanted = Opening.Talk; talkTo() }, write = { wanted = Opening.Type; talkTo() },
                                     ),
                                 )
                             }
@@ -187,7 +209,13 @@ class MainActivity : ComponentActivity() {
                                     setup::quickTest, setup::compare, setup::sustainedTest, { export.launch("jarvis-comparison.json") }, back, talkTo,
                                 ),
                             )
-                            Screen.Settings -> SettingsRoute(settings, { open(Screen.Memories) }, { open(Screen.Learned) }, findFastest, back)
+                            Screen.Settings -> SettingsRoute(settings, talk, chat::setSpeaks, chat::clear, { open(Screen.Memories) }, { open(Screen.Learned) }, findFastest, back)
+                            Screen.Pictures -> PicturesScreen(talk.entries, { it.picture?.let(::readPicture) }, back)
+                            Screen.Alarms -> AlarmsRoute(back)
+                            Screen.Characters -> CharactersScreen(
+                                Persona.entries.filterTo(HashSet()) { !looks.his(it).plain }, extras.voice, extras.busy,
+                                CharacterCalls(back, become, { parts.looks.reset(it.name) }, settings::tryVoice),
+                            )
                             Screen.Learned -> LearnedRoute(learned, back)
                             Screen.Memories -> MemoryRoute(memories, back) { theirs = it }
                         }

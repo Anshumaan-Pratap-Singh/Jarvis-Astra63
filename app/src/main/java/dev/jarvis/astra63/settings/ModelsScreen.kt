@@ -2,13 +2,14 @@ package dev.jarvis.astra63.settings
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
@@ -23,7 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -31,11 +32,14 @@ import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.ModelState
 import dev.jarvis.astra63.Operation
 import dev.jarvis.astra63.SetupState
-import dev.jarvis.astra63.chat.Ways
+import dev.jarvis.astra63.chat.key
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.look.Ask
-import dev.jarvis.astra63.look.Filling
+import dev.jarvis.astra63.look.Bead
+import dev.jarvis.astra63.look.Gauge
 import dev.jarvis.astra63.look.Heading
+import dev.jarvis.astra63.look.High
+import dev.jarvis.astra63.look.Living
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.News
 import dev.jarvis.astra63.look.Opening
@@ -47,10 +51,9 @@ import dev.jarvis.astra63.look.ReadingPlate
 import dev.jarvis.astra63.look.RisingWords
 import dev.jarvis.astra63.look.Scrolling
 import dev.jarvis.astra63.look.Stuff
-import dev.jarvis.astra63.look.TurnedOver
 import dev.jarvis.astra63.look.asWords
 import dev.jarvis.astra63.look.bytesName
-import dev.jarvis.astra63.look.plate
+import dev.jarvis.astra63.look.rememberGlass
 import dev.jarvis.astra63.look.rises
 
 /** What the owner can do with the models. */
@@ -69,7 +72,7 @@ internal class ModelCalls(
     val talk: () -> Unit = {},
 )
 
-/** The language models. Each is a plate that fills while the model comes, and what can be done with the chosen one lies below it. */
+/** The language models. The drop in the bead before each of them grows while the model comes, and what can be done with the chosen one lies below it. */
 @Composable
 internal fun ModelsScreen(state: SetupState, calls: ModelCalls) {
     val idle = state.operation == null
@@ -77,8 +80,8 @@ internal fun ModelsScreen(state: SetupState, calls: ModelCalls) {
     var asking by remember { mutableStateOf(false) }
     val who = Look.who.name
     Page(
-        "Models", Ways.MODELS, calls.back, covered = asking, canLeave = idle,
-        plates = { if (!first) Plate("Talk to $who", calls.talk, share = 1.6f, stuff = Stuff.Solid, enabled = idle, tall = 64.dp) },
+        "Models", Living.Models.key, calls.back, covered = asking, canLeave = idle,
+        plates = if (first) null else ({ Plate("Talk to $who", calls.talk, share = 1.6f, stuff = Stuff.Solid, enabled = idle, tall = High) }),
         over = {
             Ask(asking, "Delete ${state.selected.model.name}?", "You’ll need to download it again to use it.", "Delete", { asking = false }, calls.delete)
         },
@@ -87,7 +90,7 @@ internal fun ModelsScreen(state: SetupState, calls: ModelCalls) {
             RisingWords(
                 if (first) "Choose what I think with. It downloads once, and then works without a connection."
                 else "I think with one of these. All of them run on this phone.",
-                1, Modifier.asWords().padding(top = 8.dp, bottom = 22.dp), MaterialTheme.typography.titleLarge,
+                1, Modifier.asWords().padding(top = 4.dp, bottom = 20.dp), MaterialTheme.typography.bodyLarge,
             )
             Column(Modifier.selectableGroup(), Arrangement.spacedBy(Look.gap)) {
                 state.models.forEachIndexed { i, entry -> ModelPlates(entry, i + 2, entry.model.id == state.selectedId, state, calls) { asking = true } }
@@ -109,23 +112,32 @@ private fun ModelPlates(entry: ModelState, order: Int, chosen: Boolean, state: S
     val idle = state.operation == null
     val busy = entry.model.id == state.busyId && state.operation == Operation.Download
     val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val focused by touch.collectIsFocusedAsState()
+    val glass = rememberGlass()
     val present by animateFloatAsState(if (idle || chosen || busy) 1f else 0.45f, tween(240), label = "present")
-    val here by animateFloatAsState(if (entry.installed && !busy) 0f else (entry.bytes.toDouble() / entry.model.file.bytes).toFloat(), tween(500, easing = Look.easeOut), label = "here")
-    val content: @Composable (Color) -> Unit = { colour ->
-        FlowRow(Modifier.fillMaxWidth().padding(horizontal = Look.inset, vertical = 14.dp), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.Top) {
-            Column(Modifier.padding(end = 12.dp), Arrangement.spacedBy(2.dp)) {
-                Text(entry.model.name, color = colour, style = MaterialTheme.typography.headlineMedium)
-                Text(entry.model.summary, color = colour.copy(alpha = 0.82f), style = MaterialTheme.typography.bodySmall)
+    val here by animateFloatAsState((entry.bytes.toDouble() / entry.model.file.bytes).toFloat().coerceIn(0f, 1f), tween(500, easing = Look.easeOut), label = "here")
+    val full by animateFloatAsState(if (entry.installed && !busy) (if (chosen) 1f else 0f) else here, Look.roll(), label = "full")
+    val lies by animateFloatAsState(if (chosen) 1f else if (pressed || focused) 0.7f else 0f, tween(260), label = "lies")
+    Column(
+        Modifier.fillMaxWidth().rises(order).graphicsLayer { alpha = present }.drawBehind { glass?.run { sheet(corner = Look.round.toPx(), alpha = lies) } }
+            .selectable(chosen, touch, null, enabled = idle, role = Role.RadioButton) { calls.select(entry.model) }.semantics(mergeDescendants = true) {}.padding(horizontal = 14.dp, vertical = 14.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Bead({ full }, 30.dp)
+            FlowRow(Modifier.weight(1f), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.Top) {
+                Column(Modifier.padding(end = 12.dp), Arrangement.spacedBy(2.dp)) {
+                    Text(entry.model.name, color = Look.line, style = MaterialTheme.typography.headlineSmall)
+                    Quiet(entry.model.summary, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(entry.status(), Modifier.padding(top = 5.dp), if (entry.installed) Look.quiet else Look.palette.second, style = MaterialTheme.typography.titleSmall)
             }
-            Text(entry.status(), Modifier.padding(top = 7.dp), colour, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = Look.FIGURES))
         }
+        // As far as it has come.
+        Opening(!entry.installed && entry.bytes > 0) { Gauge({ here }, Modifier.padding(start = 40.dp, top = 6.dp)) }
     }
-    val press = Modifier.fillMaxWidth().rises(order).graphicsLayer { alpha = present }.selectable(chosen, touch, null, enabled = idle, role = Role.RadioButton) { calls.select(entry.model) }.semantics(mergeDescendants = true) {}
-    // The chosen one is solid. One that is only partly here is solid up to there.
-    if (chosen && entry.installed) TurnedOver { Box(press.plate(Stuff.Soft, touch).background(Look.ground)) { content(Look.line) } }
-    else Filling({ here }, press, full = Look.main, content = content)
     Opening(entry.model.id == (state.busyId ?: state.selectedId)) {
-        Column(Modifier.padding(bottom = 18.dp), Arrangement.spacedBy(Look.gap)) { ModelActions(state, entry, calls, delete) }
+        Column(Modifier.padding(top = Look.gap, bottom = 18.dp), Arrangement.spacedBy(Look.gap)) { ModelActions(state, entry, calls, delete) }
     }
 }
 
@@ -140,7 +152,7 @@ private fun ColumnScope.ModelActions(state: SetupState, entry: ModelState, calls
     val idle = state.operation == null
     val total = bytesName(entry.model.file.bytes)
     if (state.operation == Operation.Download) {
-        Quiet("${bytesName(entry.bytes)} of $total", Modifier.asWords().padding(vertical = 8.dp), MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = Look.FIGURES))
+        Quiet("${bytesName(entry.bytes)} of $total", Modifier.asWords().padding(vertical = 8.dp), MaterialTheme.typography.bodyMedium)
         Plate("Pause download", calls.cancel, Modifier.fillMaxWidth())
     } else if (entry.installed) {
         Plate("Delete it from this phone", delete, Modifier.fillMaxWidth(), enabled = idle)
@@ -178,7 +190,7 @@ private fun SpeedTests(state: SetupState, calls: ModelCalls) {
         }
         for (report in state.reports) ReadingPlate(Modifier.padding(vertical = 2.dp)) {
             Heading(report.model.name, style = MaterialTheme.typography.titleLarge)
-            SelectionContainer { Text(report.summary, color = Look.line, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = Look.FIGURES)) }
+            SelectionContainer { Text(report.summary, color = Look.line, style = MaterialTheme.typography.bodyMedium) }
             report.sampleReply?.let {
                 Text("Sample reply. It stops early and isn’t saved.", Modifier.padding(top = 6.dp), Look.line, style = MaterialTheme.typography.titleSmall)
                 SelectionContainer { Quiet(it) }

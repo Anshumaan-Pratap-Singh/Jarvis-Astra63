@@ -43,7 +43,6 @@ internal class Feel {
 
     /** Where a finger touches him, in his own units, and how much. */
     val poke = floatArrayOf(9f, 9f, 0f)
-    val turn = FloatArray(2)
 
     /** Where he fades out, from -1 at the bottom of the screen to 1 at its top. */
     var floor = -1f

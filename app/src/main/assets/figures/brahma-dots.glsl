@@ -21,11 +21,11 @@ vec3 film(vec3 c) { c *= 1.05; c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) 
 // How far a larger or smaller nose and ears move what is there, and last how much wider its dots are. His earrings hang from his ears.
 vec4 grown(vec3 p, float part) { vec3 n = p - vec3(0., -3.8, 9.7), e = p - vec3(sign(p.x) * 8.9, -1., 0.); float a = nosed * step(part, 1.5) * exp(-n.x * n.x / 2.9 - n.y * n.y / 4.6) * smoothstep(-.3, .9, n.z), b = eared * (step(part, 1.5) + step(3.5, part) * step(part, 5.5)) * exp(-dot(e, e) / 16.); return vec4(n * a + e * b, 1. + .8 * (a + b)); }
 uniform float jaw, pout, smile, press, bite, fill, brow, own, chant, near, floor_;
-uniform vec3 veda; attribute vec3 at, nor, col; attribute float kind, depth, shade, id;
+uniform vec3 veda; attribute vec3 at, nor, col; attribute float kind, shade, id;
 attribute vec4 g0, g1, g2, g3; attribute vec2 g4; varying vec3 c; varying float a;
 void main() {
-  vec3 position = at / 100.; vec4 k = vec4(kind, id, depth, shade);
-  float part = k.x, ao = k.w, seen = 1., glow = 0., beard = step(1.5, part) * step(part, 2.5), hair = step(6.5, part) * step(part, 7.5); vec3 colour = mix(col, dye.rgb, other(dye));
+  vec3 position = at / 100.; vec3 k = vec3(kind, id, shade);
+  float part = k.x, ao = k.z, seen = 1., glow = 0., beard = step(1.5, part) * step(part, 2.5), hair = step(6.5, part) * step(part, 7.5); vec3 colour = mix(col, dye.rgb, other(dye));
   vec4 more = grown(position, part);
   // The moves of a living face: jaw, lids, brows, smile, lips.
   vec3 p = position + vec3(g0.xyz) * 4.00 * jaw + vec3(g1.zw, g2.x) * 0.80 * brow * 1.5 + g2.yzw * 1.60 * smile + g3.xyz * 2.00 * pout + vec3(g3.w, g4.xy) * 1.00 * press + more.xyz;
@@ -45,7 +45,7 @@ void main() {
   vec3 N = normalize(normalMatrix * nor), V = normalize(-m.xyz); float see = dot(N, V);
   vec3 lit = paint(colour, part, N, V, ao, k.y);
   c = film(lit + mix(vec3(1., .66, .24), veda, .7) * glow); a = smoothstep(.0, .16, see) * seen * there(dye);
-  float wide = part < 1.5 ? .176 : part < 2.5 ? .172 : part < 3.5 ? .104 : part < 5.5 ? .156 : part < 6.5 ? .080 : part < 7.5 ? .165 : part < 11.5 ? .070 : part < 12.5 ? .16 : part < 13.5 ? .155 : part > 14.5 && part < 15.5 ? .125 : .092;
+  float wide = part < 1.5 ? .190 : part < 2.5 ? .186 : part < 3.5 ? .104 : part < 5.5 ? .156 : part < 6.5 ? .080 : part < 7.5 ? .165 : part < 11.5 ? .070 : part < 12.5 ? .16 : part < 13.5 ? .155 : part > 14.5 && part < 15.5 ? .125 : .092;
   if (part < 1.5) wide *= mix(1., .80, exp(-pow((abs(position.x) - 3.6) / 2.3, 2.) - pow((position.y + .2) / 1.6, 2.)));
   gl_PointSize = dotSize(wide * more.w * (part < 10.5 ? fill : 1.), m); gl_Position = projectionMatrix * m;
   { float ndc = gl_Position.y / gl_Position.w; a *= smoothstep(floor_ + .005, floor_ + .11, ndc - .05 * fract(k.y * 7.7));
@@ -53,5 +53,5 @@ void main() {
 }
 // ---- fragment ----
 uniform float gather, brighter, clearer; varying vec3 c; varying float a; void main() { float r = length(gl_PointCoord - .5);
-  if (r > .5 || a < .04) discard; gl_FragColor = vec4(c * (1. + brighter), min(1., a) * (1. - smoothstep(.40, .5, r)) * smoothstep(0., .3, gather) * (1. - clearer));
+  if (r > .465 || a < .04) discard; gl_FragColor = vec4(c * (1. + brighter), min(1., a) * (1. - smoothstep(.40, .5, r)) * smoothstep(0., .3, gather) * (1. - clearer));
 }
