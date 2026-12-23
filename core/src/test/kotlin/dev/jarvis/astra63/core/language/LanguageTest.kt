@@ -21,7 +21,7 @@ class LanguageTest {
     @Test fun `English stays English`() {
         for (text in listOf(
             "What's the weather in San Francisco?", "Tell me about Brahma", "What does ब्रह्मा mean?", "Set a timer for ten minutes", "Who was Leonardo da Vinci?", "Play Despacito",
-            "How do I say thank you in Hindi?", "Blink", "Yes", "Draw y = x²", "", "42", "Is a La Niña a kind of El Niño?", "Tell me about the Tour de France", "Who are you?", "Die Hard", "Sum 3 and 4", "me too",
+            "How do I say thank you in Hindi?", "Blink", "Yes", "Draw y = x²", "", "42", "Is a La Niña a kind of El Niño?", "Tell me about the Tour de France", "Who are you?", "Die Hard", "Sum 3 and 4", "me too", "y + y", "x² + y² is y times y",
         )) assertNull(text, languageOf(text))
     }
 

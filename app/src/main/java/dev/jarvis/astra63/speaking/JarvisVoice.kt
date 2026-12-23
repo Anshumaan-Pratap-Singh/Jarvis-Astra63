@@ -142,11 +142,6 @@ internal class JarvisVoice(context: Context, private val choice: suspend () -> V
             Locale.UK, "%s. %d pieces, made at %.1f times the speed of speech. %d pauses: %.1f s for the voice, %.1f s for the model.",
             engine.name, report.pieces, report.pace, report.gaps, report.voiceGapMs / 1000f, report.textGapMs / 1000f,
         )
-        // It can be quick enough alone and still fall behind while the language model writes.
-        if (engine is OwnTalker && report.voiceGapMs > MOST_GAP_MS) {
-            // A pause is better than another voice, so the character keeps its own. The next start of Jarvis tries the best again.
-            engine.hurry()
-        }
     }
 
     private suspend fun connect(): Talker = withContext(Dispatchers.IO) {
@@ -186,7 +181,6 @@ internal class JarvisVoice(context: Context, private val choice: suspend () -> V
             .build()
 
     private companion object {
-        const val MOST_GAP_MS = 1_500
         const val TONE_MS = 400
         const val TONE_VOLUME = 70
         const val BLUETOOTH_DELAY_MS = 300L

@@ -192,4 +192,10 @@ class PieceCutterTest {
         assertEquals(listOf("आज मौसम अच्छा है।", "कल बारिश होगी।"), cut("आज मौसम अच्छा है। ", "कल बारिश होगी।"))
         assertEquals(listOf("今日は晴れです。", "明日は雨です。"), cut("今日は晴れです。明日は雨です。"))
     }
+
+    @Test fun `a short sentence is said with the next one when that is here`() {
+        fun all(vararg chunks: String) = PieceCutter(joins = true).run { chunks.flatMap { add(it); generateSequence { next(hurry = false) } } + listOfNotNull(finish()) }.map { it.text }
+        assertEquals(listOf("Hello there! How can I help you today?", "I know a lot about the history of tea."), all("Hello there! How can I help you today? I know a lot about the history of tea."))
+        assertEquals(listOf("Hello there!", "How can I help?"), all("Hello there! How", " can I help?"))
+    }
 }

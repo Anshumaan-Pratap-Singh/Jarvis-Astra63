@@ -65,7 +65,9 @@ fun languageOf(text: String): Language? {
     }
     GREETINGS[words.joinToString(" ")]?.let { return it }
     val english = words.count { it in ENGLISH }
-    val (language, count) = COMMON.mapValues { (_, common) -> words.count { it in common } }.maxByOrNull { it.value } ?: return null
+    // Single letters are more often maths, such as "x and y".
+    val long = words.filter { it.length > 1 }
+    val (language, count) = COMMON.mapValues { (_, common) -> long.count { it in common } }.maxByOrNull { it.value } ?: return null
     return language.takeIf { count >= 2 && count > english && count * 3 >= words.size }
 }
 

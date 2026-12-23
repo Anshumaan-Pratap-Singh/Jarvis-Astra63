@@ -8,7 +8,7 @@ fun pitched(samples: ShortArray, pitch: Float): ShortArray {
         val from = at.toInt().coerceAtMost(samples.lastIndex)
         fun sample(index: Int) = samples[index.coerceIn(0, samples.lastIndex)].toDouble()
         val t = at - from
-        val (a, b, c, d) = listOf(sample(from - 1), sample(from), sample(from + 1), sample(from + 2))
+        val a = sample(from - 1); val b = sample(from); val c = sample(from + 1); val d = sample(from + 2)
         // A smooth curve through four samples, because straight lines between them would sound dull and gritty.
         (b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))).toInt().coerceIn(-32_768, 32_767).toShort()
     }

@@ -6,6 +6,10 @@ private const val LONG_CLAUSE = 80
 /** The most text to wait for when nothing marks a place to pause. */
 private const val LONGEST_WAIT = 240
 
+/** A sentence that is said with the next one, and how long the two may be together. */
+private const val SHORT_SENTENCE = 25
+private const val LONGEST_JOINED = 120
+
 /** Give up on closing a link after this much text: the bracket was probably only a bracket. */
 private const val LONGEST_LINK = 300
 
@@ -52,8 +56,8 @@ private val HOLDS_ON = JOINING + setOf(
  */
 class Piece(val text: String, val raw: String, val from: Int, val pauseMs: Int)
 
-/** Cuts a reply into pieces to say while it is still being written. */
-class PieceCutter {
+/** Cuts a reply into pieces to say while it is still being written. [joins] puts a very short sentence together with the next. */
+class PieceCutter(private val joins: Boolean = false) {
     private val pending = StringBuilder()
     private var position = 0
     private var inCode = false
@@ -77,7 +81,7 @@ class PieceCutter {
             } else {
                 val sentence = sentenceEnd(start)
                 if (sentence != null) {
-                    take(sentence, SENTENCE_PAUSE_MS)
+                    take(joined(start, sentence), SENTENCE_PAUSE_MS)
                 } else {
                     val end = clauseEnd(start) ?: (if (hurry) phraseEnd(start) else null) ?: return null
                     take(end, if (pending[end - 1] in PAUSES) CLAUSE_PAUSE_MS else 0)
@@ -152,6 +156,14 @@ class PieceCutter {
             if (!following.isLowerCase() && !insideLink(start, end)) return end
         }
         return null
+    }
+
+    /** A short sentence takes a voice nearly as long as a longer one, so it goes together with the next if that is here. */
+    private fun joined(start: Int, end: Int): Int {
+        if (!joins || end - start > SHORT_SENTENCE || pending[end - 1] == '\n') return end
+        val from = (end until pending.length).firstOrNull { !pending[it].isWhitespace() } ?: return end
+        if (pending.substring(end, from).contains('\n')) return end
+        return sentenceEnd(from)?.takeIf { it - start <= LONGEST_JOINED } ?: end
     }
 
     /** Whether the full stop at [stop] belongs to a short form, an initial or a list number. */

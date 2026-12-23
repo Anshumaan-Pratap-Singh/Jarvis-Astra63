@@ -50,8 +50,8 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     private val main = Handler(Looper.getMainLooper())
     private val wishes = Wishes()
 
-    // Up to 0.4.6-preview4 the graphics chip drew them, which says nothing about what the processor can draw.
-    private val shares = context.getSharedPreferences("figures_apart", Context.MODE_PRIVATE)
+    // Up to 0.4.6-preview6 the voice, which works on the same processor, made him look too heavy for it.
+    private val shares = context.getSharedPreferences("figures_own_time", Context.MODE_PRIVATE)
     private val density = context.resources.displayMetrics.density
     private var sharp = Work.SHARP
     private var picture: Picture? = null

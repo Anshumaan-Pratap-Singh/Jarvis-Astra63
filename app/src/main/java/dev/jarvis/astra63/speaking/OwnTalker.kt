@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.speaking
 
+import android.os.Process
 import android.util.Log
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
@@ -45,12 +46,31 @@ internal class OwnTalker private constructor(
     var pace = 0f
         private set
 
-    private val thread = Executors.newSingleThreadExecutor { Thread(it, "voice") }
+    // The model's own threads take over the priority of the one that loads it. A late sentence is heard at once, so the
+    // voice goes before the drawing of the character.
+    private val thread = Executors.newSingleThreadExecutor {
+        Thread({
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
+            it.run()
+        }, "voice")
+    }
     private val worker = CoroutineScope(SupervisorJob() + thread.asCoroutineDispatcher())
     private var model: OfflineTts? = null
     private val tongue = Tongue()
 
-    override fun begin() = tongue.begin()
+    /** Smoothness only changes between replies, because it can be heard. */
+    override fun begin() {
+        tongue.begin()
+        if (pace > 0) use(if (paceAt(BEST_STEPS) >= COMFORTABLE) BEST_STEPS else QUICK_STEPS)
+    }
+
+    /** About how fast it would be with so many [steps]. The rest of the work takes about as long as one more. */
+    private fun paceAt(steps: Int) = pace * (this.steps + 1) / (steps + 1)
+
+    private fun use(steps: Int) {
+        pace = paceAt(steps)
+        this.steps = steps
+    }
 
     override fun use(manner: Manner, speed: Float): Boolean {
         if (manner.speaker.id == null || thread.isShutdown) return false
@@ -59,10 +79,7 @@ internal class OwnTalker private constructor(
         return true
     }
 
-    /** Gives up some smoothness to keep up. Returns false when there is none left to give. */
-    fun hurry(): Boolean = (steps > QUICK_STEPS).also { steps = QUICK_STEPS }
-
-    override fun make(text: String): Flow<Utterance> = flow { emit(onThread { say(text) }) }
+    override fun make(text: String): Flow<Utterance> = flow { emit(onThread { timed(text) }) }
 
     /** Waits for [work], but not for the end of it when this is cancelled. */
     private suspend fun <T> onThread(work: () -> T): T {
@@ -87,11 +104,25 @@ internal class OwnTalker private constructor(
         val manner = manner
         val language = tongue.of(text)
         // Lowering the pitch stretches the sound, so it is made that much faster first.
-        val how = GenerationConfig(speed = speed * manner.pace / manner.pitch, sid = checkNotNull(manner.speaker.id), numSteps = steps, extra = mapOf("lang" to (language?.code ?: "en")))
+        val how = GenerationConfig(speed = speed * manner.pace / manner.pitch, sid = checkNotNull(manner.speaker.id), numSteps = steps, extra = mapOf("lang" to (language?.code ?: "en"), "seed" to SEED))
         val sound = checkNotNull(model).generateWithConfig(if (language == null) pronounced(text, scripts = true).text else text, how)
         val samples = ShortArray(sound.samples.size) { (sound.samples[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }
         val low = pitched(samples, manner.pitch)
         return Utterance.Sound(if (manner.hall) inHall(low, sound.sampleRate) else low, sound.sampleRate)
+    }
+
+    /** Says it and learns from that how fast this phone is while everything else goes on. */
+    private fun timed(text: String): Utterance.Sound {
+        val started = System.nanoTime()
+        val sound = say(text)
+        val seconds = sound.samples.size / sound.samplesPerSecond.toFloat()
+        // A word or two always takes long for its length.
+        if (seconds > 1.5f) {
+            val now = seconds / ((System.nanoTime() - started) / 1e9f)
+            pace = if (pace == 0f) now else pace + (now - pace) * 0.4f
+            if (steps == BEST_STEPS && pace < LATE) use(QUICK_STEPS)
+        }
+        return sound
     }
 
     private fun load() {
@@ -109,17 +140,8 @@ internal class OwnTalker private constructor(
         )
         // The first sentence is always slow.
         say("Hello.")
-        pace = measure()
-        if (steps == BEST_STEPS && pace < COMFORTABLE) {
-            steps = QUICK_STEPS
-            pace = measure()
-        }
-    }
-
-    private fun measure(): Float {
-        val started = System.nanoTime()
-        val sound = say("This is about as long as most pieces are.")
-        return sound.samples.size / sound.samplesPerSecond.toFloat() / ((System.nanoTime() - started) / 1e9f)
+        timed("This is about as long as most of the pieces are that a reply is cut into.")
+        begin()
     }
 
     override fun close() {
@@ -132,8 +154,14 @@ internal class OwnTalker private constructor(
         const val BEST_STEPS = 8
         private const val QUICK_STEPS = 5
 
+        /** Every piece starts from the same noise. With a new one each time, the accent changed from piece to piece. */
+        private const val SEED = "7"
+
         /** Below this, a voice that is quick enough alone could fall behind while a model writes. */
         private const val COMFORTABLE = 2f
+
+        /** Too close to falling behind to wait for the end of the reply. */
+        private const val LATE = 1.3f
 
         /** Slower than this, more would be silence than speech. */
         private const val SLOWEST = 0.7f

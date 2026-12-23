@@ -1,5 +1,7 @@
 package dev.jarvis.astra63.core.speaking
 
+import java.text.Normalizer
+
 /**
  * Words as a voice should read them. [text] is what the voice gets, and [placeOf] finds the place in the original that
  * it is reading, so the screen and the mouth keep following the original.
@@ -58,6 +60,69 @@ mantra|मंत्रा|mun-truh
 chakra||chuck-ruh
 Anshumaan|अंशुमान|Un-shoo-mahn
 Anshuman|अंशुमान|Un-shoo-mahn
+Siva||Shi-vah
+Visnu|विष्णु|Vish-noo
+Krsna||Krish-nah
+Trimurti|त्रिमूर्ति|Trih-moor-tee
+Rigvedic|ऋग्वैदिक|Rig-vay-dick
+Vedic|वैदिक|Vay-dick
+Yajurveda|यजुर्वेदा|Yuh-joor-vay-dah
+Samaveda|सामवेदा|Sah-muh-vay-dah
+Atharvaveda|अथर्ववेदा|Uh-thur-vuh-vay-dah
+Purana|पुराणा|Poo-rah-nah
+Upanishad|उपनिषद|Oo-puh-nee-shud
+Gita|गीता|Gee-tah
+Shakti|शक्ति|Shuck-tee
+Kali|काली|Kah-lee
+Radha|राधा|Rah-dhah
+Ganesh|गणेश|Guh-naysh
+Ravana|रावणा|Rah-vuh-nah
+Lakshmana|लक्ष्मणा|Luck-shmuh-nah
+Garuda|गरुड़ा|Guh-roo-dah
+Nandi|नंदी|Nun-dee
+Surya|सूर्या|Soor-yah
+Varuna|वरुणा|Vuh-roo-nah
+Vayu|वायु|Vah-yoo
+Yama|यमा|Yuh-mah
+Kartikeya|कार्तिकेया|Kar-tih-kay-yah
+Kailash|कैलाश|Kai-lahsh
+Ganga|गंगा|Gun-gah
+Varanasi|वाराणसी|Vah-rah-nuh-see
+Ayurveda|आयुर्वेदा|Ah-yoor-vay-dah
+ahimsa|अहिंसा|uh-him-sah
+puja|पूजा|poo-jah
+ashram|आश्रम|ahsh-rum
+prana|प्राणा|prah-nah
+bhakti|भक्ति|bhuck-tee
+sutra|सूत्रा|soo-truh
+Sanskrit|संस्कृत|Sun-skrit
+Holi|होली|Hoh-lee
+Navaratri|नवरात्रि|Nuh-vuh-rah-tree
+Ashoka|अशोका|Uh-shoh-kah
+Chandragupta|चंद्रगुप्ता|Chun-druh-goop-tah
+Aryabhata|आर्यभट्टा|Ar-yuh-bhut-tah
+Ramanujan|रामानुजन|Rah-mah-noo-jun
+Tagore|टैगोर|Tuh-gore
+Nehru|नेहरू|Nay-roo
+Shah Rukh|शाहरुख|Shah-rookh
+Taj Mahal|ताज महल|Tahj Muh-hull
+Mumbai|मुंबई|Moom-buy
+Delhi|दिल्ली|Dill-ee
+Kolkata|कोलकाता|Kole-kah-tah
+paneer|पनीर|puh-neer
+biryani|बिरयानी|beer-yah-nee
+Nietzsche||Nee-chuh
+Kierkegaard||Keer-kuh-gore
+Schrodinger||Shrur-ding-er
+Poincare||Pwan-kah-ray
+Galois||Gal-wah
+Cauchy||Koh-shee
+Fourier||Foo-ree-ay
+Debussy||Deb-yoo-see
+Monet||Moh-nay
+Hokusai||Hoh-koo-sigh
+Kyoto||Kyoh-toh
+Beijing||Bay-jing
 Dostoevsky|Достоевский|Dus-tah-yev-skee
 Tolstoy|Толстой|Tull-stoy
 Tchaikovsky|Чайковский|Chy-koff-skee
@@ -69,7 +134,6 @@ Rousseau||Roo-soh
 Foucault||Foo-koh
 Van Gogh||Vun Khokh
 Chopin||Shoh-pan
-Dvořák||Dvor-zhahk
 Dvorak||Dvor-zhahk
 Beethoven||Bayt-hoh-fun
 Mozart||Moht-sart
@@ -95,12 +159,19 @@ Louvre||Loov-ruh
 
 private val WORDS = Regex("(?<![\\p{L}\\p{M}\\d])(?:${SAID.keys.sortedByDescending { it.length }.joinToString("|")})(?![\\p{L}\\p{M}\\d])", RegexOption.IGNORE_CASE)
 
+/** [text] with plain letters in the same places, so that Brahmā, Śiva and Dvořák are found too. */
+private fun plain(text: String) = if (text.all { it.code < 0x80 }) text else String(CharArray(text.length) { i ->
+    val letter = text[i]
+    if (letter.code < 0xC0 || letter.code > 0x24F && letter.code !in 0x1E00..0x1EFF) letter
+    else Normalizer.normalize(letter.toString(), Normalizer.Form.NFD)[0]
+})
+
 /** [text] for a voice that reads letters. [scripts] says whether it can also read the alphabets of other languages. */
 fun pronounced(text: String, scripts: Boolean): Pronounced {
     val out = StringBuilder()
     val changes = ArrayList<Pronounced.Change>()
     var from = 0
-    for (found in WORDS.findAll(text)) {
+    for (found in WORDS.findAll(plain(text))) {
         val (script, sound) = SAID.getValue(found.value.lowercase())
         val to = found.range.last + 1
         out.append(text, from, found.range.first)

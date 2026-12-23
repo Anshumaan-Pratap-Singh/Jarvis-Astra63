@@ -106,7 +106,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
      * Milliseconds from one frame to the next, when each takes [cost] to draw. A phone that can't even draw the least in
      * time rests half of the time, so that the rest of it can still move.
      */
-    fun gap(ms: Double, cost: Double = 0.0) = if (work.calm && cost > 16) cost * 2 else if (!swarm.flying && !finger && (work.calm || wishes.aside || !busy() && ms - moved > QUIET_MS)) 33.3 else 16.6
+    fun gap(ms: Double, cost: Double = 0.0) = if (work.calm && cost > 16) cost * 2 else if (!swarm.flying && !finger && (work.calm || gl.apart && works() || wishes.aside || !busy() && ms - moved > QUIET_MS)) 33.3 else 16.6
 
     /** After a few quiet minutes he holds still, and so he does when the phone shows no animations. */
     fun rests(ms: Double) = swarm.gone || !busy() && (wishes.still || ms - moved > STILL_MS)
@@ -158,7 +158,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     /** Draws him as he is at [ms]. */
     fun frame(ms: Double, cost: Double = 0.0) {
-        if (steady) work.judge(ms - last - gap(ms, cost), thinks() && !gl.apart, show >= 0.98f)
+        if (steady) work.judge(ms - last - gap(ms, cost), if (gl.apart) works() else thinks(), show >= 0.98f)
         steady = true
         val dt = min(0.07, (ms - last) / 1000).coerceAtLeast(0.001).toFloat()
         last = ms
@@ -206,6 +206,8 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         gl.end()
     }
 
+    /** The model or the voice needs the processor more than he does. */
+    private fun works() = thinks() || wishes.pose == "speak"
     private fun thinks() = wishes.pose == "think" || wishes.pose == "search"
 
     /** The app listens to the voice and knows the shape of the mouth for each sound. */
@@ -290,6 +292,9 @@ internal class Work(private val house: House) {
     private var seen = 0
     private var thought = false
 
+    /** With fewer dots Plato and Brahma have holes in their faces, which looks worse than moving less often. */
+    private val least get() = if (who == "Iris") 0.6f else 1f
+
     /** Even the least was too much, so he moves at half the pace, which looks better than an uneven one. */
     var calm = false
         private set
@@ -297,7 +302,7 @@ internal class Work(private val house: House) {
 
     fun begin(name: String) {
         who = name
-        full = house.known(name).let { if (it > 0) it.coerceIn(LEAST, 1f) else 1f }
+        full = house.known(name).let { if (it > 0) it.coerceIn(least, 1f) else 1f }
         most = 1f
         late = 0
         seen = 0
@@ -337,10 +342,10 @@ internal class Work(private val house: House) {
             // Fewer points first, because that takes nothing away from him.
             sharp = CRISP
             house.sharpen(sharp)
-        } else if (full > LEAST) {
+        } else if (full > least) {
             // An amount that was once too much isn't tried again, so he doesn't go back and forth over the edge.
-            most = (full * 0.9f).coerceAtLeast(LEAST)
-            set((full * (if (part > 0.7f) 0.45f else 0.7f)).coerceAtLeast(LEAST))
+            most = (full * 0.9f).coerceAtLeast(least)
+            set((full * (if (part > 0.7f) 0.45f else 0.7f)).coerceAtLeast(least))
         } else if (sharp > 1) {
             sharp = 1f
             house.sharpen(sharp)
@@ -348,8 +353,6 @@ internal class Work(private val house: House) {
     }
 
     companion object {
-        private const val LEAST = 0.3f
-
         /** Twice as many points as dp are as sharp as the eye can tell here. */
         const val SHARP = 2f
         private const val CRISP = 1.6f

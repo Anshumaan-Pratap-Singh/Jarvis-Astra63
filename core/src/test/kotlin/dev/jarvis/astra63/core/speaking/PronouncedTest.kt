@@ -14,6 +14,10 @@ class PronouncedTest {
         assertEquals("the ऋग्वेदा and Gur-tuh", pronounced("the Rig Veda and Goethe", scripts = true).text)
     }
 
+    @Test fun `accents on letters change nothing`() {
+        assertEquals("ब्रह्मा and Shi-vah like Dvor-zhahk", pronounced("Brahmā and Śiva like Dvořák", scripts = true).text)
+    }
+
     @Test fun `other words stay`() {
         for (text in listOf("Plato asked Socrates.", "Brahmaputra", "The Iranian flag", "", "I met Iris in Athens.")) for (scripts in listOf(true, false)) assertEquals(text, pronounced(text, scripts).text)
     }

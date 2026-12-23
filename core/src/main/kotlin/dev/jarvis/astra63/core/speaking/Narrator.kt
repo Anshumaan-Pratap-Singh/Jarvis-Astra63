@@ -81,7 +81,7 @@ class Narrator(
         withContext(Dispatchers.Default.limitedParallelism(1)) { Reply(onSpoken, onLevel).speak(text) }
 
     private inner class Reply(private val onSpoken: (Int) -> Unit, private val onLevel: (Float) -> Unit) {
-        private val cutter = PieceCutter()
+        private val cutter = PieceCutter(joins = true)
         private var ended = false
         private val news = Channel<Unit>(Channel.CONFLATED)
 
@@ -136,11 +136,16 @@ class Narrator(
         }
 
         private suspend fun next(): Piece? {
+            var waited = 0L
             while (true) {
                 val left = leftMs()
-                cutter.next(hurry = left < marginMs)?.let { return it }
+                if (left >= marginMs) waited = 0 else if (waited == 0L) waited = System.nanoTime()
+                // Silence between two sentences sounds natural, and in the middle of one it doesn't. So wait a little for
+                // the end of the sentence, and longer once something has been said.
+                val patience = (if (pieces == 0) FIRST_WAIT else LATER_WAIT) * leastMarginMs / 10 - (if (waited == 0L) 0 else (System.nanoTime() - waited) / 1_000_000)
+                cutter.next(hurry = waited != 0L && patience <= 0)?.let { return it }
                 if (ended) return cutter.finish()
-                if (left < marginMs) news.receive() else withTimeoutOrNull(left - marginMs + 1) { news.receive() }
+                if (left < marginMs) { if (patience > 0) withTimeoutOrNull(patience + 1) { news.receive() } else news.receive() } else withTimeoutOrNull(left - marginMs + 1) { news.receive() }
             }
         }
 
@@ -259,6 +264,10 @@ class Narrator(
     private companion object {
         const val FOLLOW_MS = 40L
         const val LEVEL_STEP_MS = 50
+
+        /** How long to wait for the end of a sentence, in tenths of the least margin. */
+        const val FIRST_WAIT = 12
+        const val LATER_WAIT = 30
 
         /** Ordinary speech averages about a quarter of full scale at most, so this fills the 0 to 1 range. */
         const val LOUDNESS = 4
