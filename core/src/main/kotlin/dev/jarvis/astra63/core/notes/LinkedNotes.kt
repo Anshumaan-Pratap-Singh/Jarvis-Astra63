@@ -25,7 +25,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Bump with a migration in [LinkedNotes.connect]. Exports carry it too. */
-const val NOTES_SCHEMA = 1
+const val NOTES_SCHEMA = 2
 
 /**
  * The owner's notes and the links between them, in one SQLite file of their own.
@@ -109,11 +109,16 @@ class LinkedNotes(
         (about + near.mapNotNull(all::get)).take(RECALLED)
     }
 
-    override suspend fun map(): NoteMap = use { sql ->
+    override suspend fun map(): NoteMap = use { sql -> linked(sql).let { it.copy(related = Related(it.notes).pairs()) } }
+
+    /** Like [map], without comparing the notes, which takes longest. */
+    internal suspend fun linked(): NoteMap = use(::linked)
+
+    private suspend fun linked(sql: Sql): NoteMap {
         val everything = everything(sql)
         val ids = everything.mapTo(HashSet()) { it.id }
         // A fact may have been forgotten since it was linked.
-        NoteMap(everything, links(sql).filter { (first, second) -> first in ids && second in ids }, Related(everything).pairs())
+        return NoteMap(everything, links(sql).filter { (first, second) -> first in ids && second in ids })
     }
 
     override suspend fun add(text: String) = use { sql -> insert(sql, checked(text), false); Unit }
@@ -139,7 +144,7 @@ class LinkedNotes(
 
     override suspend fun exportJson(): String = use { sql ->
         val notes = notes(sql).joinToString(",\n") {
-            "{\"id\":${json(it.id)},\"text\":${json(it.text)},\"byJarvis\":${it.byJarvis},\"createdAtMs\":${it.createdAtMs},\"updatedAtMs\":${it.updatedAtMs}}"
+            "{\"id\":${json(it.id)},\"text\":${json(it.text)},\"byJarvis\":${it.byJarvis},\"from\":${it.from?.let(::json)},\"createdAtMs\":${it.createdAtMs},\"updatedAtMs\":${it.updatedAtMs}}"
         }
         val links = links(sql).joinToString(",") { (first, second) -> "[${json(first)},${json(second)}]" }
         "{\"schema\":$NOTES_SCHEMA,\"exportedAtMs\":${clock.millis()},\"notes\":[\n$notes\n],\"links\":[$links]}\n"
@@ -158,7 +163,7 @@ class LinkedNotes(
                 if (words.isEmpty() || problem(words) != null) continue
                 val same = note(sql, old.id)?.id ?: byText[words]
                 if (same == null) {
-                    sql.run("INSERT INTO notes(id, text, by_jarvis, created, updated) VALUES(?, ?, ?, ?, ?)", old.id, words, if (old.byJarvis) 1 else 0, old.createdAtMs, old.updatedAtMs)
+                    sql.run("INSERT INTO notes(id, text, by_jarvis, source, created, updated) VALUES(?, ?, ?, ?, ?, ?)", old.id, words, if (old.byJarvis) 1 else 0, old.from, old.createdAtMs, old.updatedAtMs)
                     byText[words] = old.id
                     added++
                 }
@@ -216,6 +221,10 @@ class LinkedNotes(
                 // Either end may be a fact, which lives in another file. The lower id comes first, so no pair is there twice.
                 sql.run("CREATE TABLE links(first TEXT NOT NULL, second TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(first, second), CHECK(first < second)) WITHOUT ROWID")
                 sql.run("CREATE INDEX links_second ON links(second)")
+            }
+            // Which other AI added a note, since 0.4.6.
+            if (version < 2L) sql.transaction {
+                sql.run("ALTER TABLE notes ADD COLUMN source TEXT")
                 sql.run("PRAGMA user_version=$NOTES_SCHEMA")
             }
             ready = true
@@ -226,8 +235,8 @@ class LinkedNotes(
     }
 
     private fun notes(sql: Sql, where: String = "", vararg arguments: Any?) =
-        sql.read("SELECT id, text, by_jarvis, created, updated FROM notes $where ORDER BY row", *arguments) {
-            Note(it.text(0), it.text(1), it.long(3), it.long(4), byJarvis = it.long(2) != 0L)
+        sql.read("SELECT id, text, by_jarvis, created, updated, coalesce(source, '') FROM notes $where ORDER BY row", *arguments) {
+            Note(it.text(0), it.text(1), it.long(3), it.long(4), byJarvis = it.long(2) != 0L, from = it.text(5).ifEmpty { null })
         }
 
     private fun note(sql: Sql, id: String) = notes(sql, "WHERE id = ?", id).singleOrNull()
@@ -381,7 +390,7 @@ class LinkedNotes(
 
     private suspend fun readOut(sql: Sql, note: Note): String {
         val others = linkedTo(sql, note)
-        val source = if (note.byJarvis) "You kept this from one of my replies: " else ""
+        val source = if (note.from != null) "${note.from} added this: " else if (note.byJarvis) "You kept this from one of my replies: " else ""
         return "$source“${note.text}”" + if (others.isEmpty()) "" else "\n\nIt’s linked to ${listed(others)}."
     }
 

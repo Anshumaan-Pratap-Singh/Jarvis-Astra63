@@ -1,0 +1,7 @@
+{
+  "name": "jarvis-shared-memory",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/*.test.js" },
+  "devDependencies": { "deno": "2.9.10", "postgres": "3.4.7" }
+}

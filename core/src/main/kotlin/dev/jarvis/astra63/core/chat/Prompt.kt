@@ -102,7 +102,7 @@ fun messageText(request: String, memories: List<Memory>, passages: List<Passage>
         }
         if (written.isNotEmpty()) {
             appendLine("Notes the owner kept. Use them only if they help, and say that it comes from their notes:")
-            for (note in written) appendLine("- ${note.text}${if (note.byJarvis) " (a reply of yours that the owner kept)" else ""}")
+            for (note in written) appendLine("- ${note.text}${if (note.from != null) " (added by ${note.from}, another assistant)" else if (note.byJarvis) " (a reply of yours that the owner kept)" else ""}")
             appendLine()
         }
         if (passages.isNotEmpty()) {
