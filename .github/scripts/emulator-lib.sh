@@ -38,10 +38,16 @@ type_message() {
   wait_free 60
   if ! dump | grep -q 'content-desc="Send"\|content-desc="Stop typing"'; then tap 'Type instead'; fi
   wait_for 'content-desc="Message"'
-  tap 'Message'
-  adb shell input text "${1// /%s}"
-  # A busy emulator is still typing when the command returns.
-  wait_for "text=\"$(sed 's/[][\\.*^$+?(){}|]/\\&/g' <<< "$1")\"" 60
+  local words try
+  words=$(sed 's/[][\\.*^$+?(){}|]/\\&/g' <<< "$1")
+  for try in 1 2 3; do
+    tap 'Message'
+    adb shell input text "${1// /%s}"
+    # A busy emulator is still typing when the command returns. Now and then its keyboard adds a space or loses a word.
+    if wait_for "text=\" *$words *\"" 40; then break; fi
+    ((try < 3)) || return 1
+    adb shell input keycombination 113 29; adb shell input keyevent KEYCODE_DEL; sleep 1
+  done
   wait_for 'content-desc="Send"'
   tap 'Send'
 }

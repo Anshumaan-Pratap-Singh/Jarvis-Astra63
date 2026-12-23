@@ -168,10 +168,12 @@ jobs:
       - name: Launch the app and use the picker
         run: .github/scripts/emulator-smoke.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
       - name: Close the app while it downloads
+        if: ${{ !cancelled() }}
         run: .github/scripts/emulator-downloads.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Speak through the loudspeaker
         run: .github/scripts/emulator-voice.sh dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
       - name: Download more voices and switch between them
+        if: ${{ !cancelled() }}
         run: .github/scripts/emulator-voices.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Hold a conversation with two real models
         run: .github/scripts/emulator-chat.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
