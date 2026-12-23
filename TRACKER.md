@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 23 December 2026 at 18:45.
+What is done and what is left. Updated on 23 December 2026 at 19:15.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -134,7 +134,7 @@ Everything here is built and tested on a computer. The owner ran preview 14 at 1
 
 **Asked for on 23 December 2026, for preview 15**
 
-Everything here is built and tested on a computer. Nobody has run preview 15 on a phone yet.
+The owner ran preview 15 at 18:35 and sent a photo of one fault, which is under preview 16. Nothing was said yet about how smooth it is.
 
 - [ ] "A complete overhaul of UI": every screen drawn anew in the look that the owner chose, Wind, with the menu that they chose, Glass. See [DECISIONS.md](docs/DECISIONS.md)
 - [ ] The characters are in the middle and nothing crosses them. A finger no longer turns a head, but the eyes still follow it
@@ -145,9 +145,17 @@ Everything here is built and tested on a computer. Nobody has run preview 15 on 
 - [ ] A character gives its own name. On preview 14 it sometimes gave the owner's, and kept introducing itself. With LFM3 1.7B on a computer it now says who it is unasked in 0 of 8 replies, gives another name in 0 of 14, and takes a fact about the owner for its own in 1 of 14
 - [ ] Dressing up as a well-known person, with hair, beard, hat and clothes. On preview 14 "change into face of abe linc" did nothing but was said to be done. A real face from a scan of a statue is planned for preview 16, Lincoln first
 
-**Agreed for after preview 15**
+**For preview 16, from the owner's photo of preview 15**
 
-- [ ] Faces of historical people from scans of their statues, which speak, blink and smile as Plato does
+Everything here is built and tested on a computer. Nobody has run preview 16 on a phone yet.
+
+- [ ] Only what the owner asks for changes. "Go clean shaven", heard as "though clean shaven", went to the language model, which made Brahma black, see-through and white behind, and left the beard on. Now such requests are understood without it, and of what a model writes only the parts that the owner spoke of are taken on. Costumes no longer bring a background with them
+- [ ] Brahma can be clean shaven and bald, with his own skin where the beard and the crown were
+- [ ] A see-through character stays visible before something light
+- [ ] 13 real faces from scans of statues, for all three characters, which speak, blink and smile: Lincoln, Washington, Franklin, Einstein, Darwin, Leonardo, Shakespeare, Mozart, Beethoven, Napoleon, Socrates, Marcus Aurelius and Augustus. "In natural colours" gives them the colours of life
+- [ ] The second memory upgrade: monthly snapshots, notes with headings, tables, checklists and templates, an encrypted online memory and better search
+
+**Agreed for after preview 16**
 
 - [ ] A wake word such as "Hey Plato", with an off switch, and a way to use it only while the phone charges or its screen is on
 - [ ] Plato and Brahma argue and Iris sums up, all on one screen, only when the owner asks for it

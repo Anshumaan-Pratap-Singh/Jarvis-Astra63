@@ -28,6 +28,18 @@ The owner asked on 23 December 2026 for "a complete overhaul of UI", with nothin
 
 **The menu** shows a small living picture for each place: a web of memories, a knot, voices, a clock, dots, a ball of points and rings. Settings are beads on a string, each with a sentence in the character's words.
 
+## Faces of real people (v0.4.6, preview 16)
+
+The owner asked for the face of Abraham Lincoln and got only his clothes. On preview 15 a language model then changed colours and the background that nobody had spoken of.
+
+**Whose faces.** People of history of whom somebody scanned a statue and shares it under CC0 or CC BY 4.0. People who live now, and those without such a scan, stay costumes: hair, clothes and build on the character's own face.
+
+**How they are made.** The scan is turned to the front and scaled until its eyes and mouth stand where Plato's do. 42,277 evenly spaced dots are laid on it, as many as Plato has, with how much light reaches each. Then `plato-stone` moves it like Plato, with three numbers for how far apart the eyes are, how wide the mouth is and how it curves (`look/figure/Faces.kt`). Each dot also knows whether it is skin, hair, beard, eyebrow or lip.
+
+**Stone first.** A face looks as it was carved. The colours of life come when the owner asks for them, because nobody knows them exactly.
+
+**Only what was asked for.** Everything that a language model writes about a look is compared with the request, and what the request doesn't speak of is dropped (`speaksOf` in `core/looks/Asked.kt`). Costumes never change what is behind the character.
+
 ## The Thread design (v0.4.0, replaced)
 
 The owner chose direction B, Thread, from three on 22 December 2026: one unbroken line on a single field of colour, with large Figtree type and no cards. The line shows what Jarvis is doing. It hangs slack when idle, waves with the real microphone level, loops while thinking, closes into a circle when something is done, swells with the real voice level, breaks on an error and lies thin when muted. `look/LineMotion.kt` holds every shape as plain arithmetic. The line is drawn without recomposing the screen, at about 30 frames a second while the model writes, because the model shares the graphics chip.
