@@ -29,10 +29,8 @@ wait_for 'text="A warm, soft-spoken man\."|text="Your phone’s own voice\."' 30
 tap 'Arthur'
 # What is said about it comes below the last button.
 nudge
-wait_for 'text="Using [^"]*"' 90
-dump | grep -oE 'text="Using [^"]*"'
+wait_for 'text="Using Arthur, in [58] steps\.' 90
 shot voices-arthur
-wait_for 'text="Using Arthur, in [58] steps\.' 5
 sleep 20
 adb logcat -d -s JarvisVoice:V | tee "$out/voices-arthur.txt"
 if grep -q 'The voice stopped' "$out/voices-arthur.txt"; then echo "The voice failed." >&2; exit 1; fi

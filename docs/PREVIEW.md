@@ -1,22 +1,25 @@
-# Jarvis Test 0.4.6, preview 19
+# Jarvis Test 0.4.6, preview 20
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
 
-- **Images made on your phone.** Ask any of the three: "Make me an image of a lighthouse in a storm", "paint a fox in the snow in watercolour", "a photo of an old fisherman on a pier". Nothing leaves the phone, and it works without a connection. First open Settings, "Making images", and download the part that does it. It is 1.25 GB.
-- **Change it by asking.** "Make it night", "with a red hat", "zoom out", or "another one". "Make an image of that" shows what you were just talking about.
-- **Keep it.** "Save" puts it into your photos and "Share" hands it to another app. Spread two fingers to come closer.
-- **"Earlier" works again.** In the menu it leads to what was said before. Since the new look it only went back to the chat.
+- **Films made on your phone.** Ask any of the three: "Make me a video of a lighthouse in a storm", "film a dragon over a castle", "a 20 second video of a campfire at night". A camera moves through the place, clouds, water and fire move, it rains or snows, and you hear it. Nothing leaves the phone.
+- **Films with a story.** "Make a film about a lonely robot". Jarvis writes the story, and whoever is on the screen tells it, with subtitles and music.
+- **"Animate it"** makes an image move that Jarvis has just made.
+- **Change it by asking.** "Make it night", "longer", "20 seconds", "another one".
+- **Keep it.** "Save" puts the film among your phone's videos, and "Share" hands it to another app.
+
+Films need the same download as images: Settings, "Making images", 1.25 GB. If you have it already, there is nothing more to download.
 
 ## Good to know
 
-- Each image takes four steps, and you see it become clearer after each. Settings, "I'm drawn by", says how long the last one took on your phone.
-- It is a small model. Landscapes, animals, buildings and paintings come out best. Hands, faces in a crowd and written words often come out wrong.
-- Animated films are what I am working on next.
+- A film takes minutes, because each place in it is several images. Keep Jarvis open until it is done. Settings, "I'm drawn by", says how long the last one took on your phone.
+- Places, weather and the camera move. People and animals keep their pose, so nobody walks or moves their mouth.
+- A film is at most a minute long.
 
 ## Tested
 
-All computer tests, signature and alignment. On an Android emulator the real model was downloaded, made an image, changed it, saved it to the photos and stopped when asked. Not tried yet: a real phone, above all how long an image takes there. This is a development build, so expect faults.
+All computer tests, signature and alignment. On an Android emulator the real models made an image and animated it, and the film was played. A film with a story was made on a computer only. Not tried yet: a real phone, above all how long a film takes there. This is a development build, so expect faults.
 
 Images are made by SD-Turbo. Powered by Stability AI.

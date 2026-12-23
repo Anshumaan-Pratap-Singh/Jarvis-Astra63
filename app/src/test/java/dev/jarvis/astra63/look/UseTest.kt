@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -237,6 +238,8 @@ class UseTest : ScreenTest() {
 
     @Test fun anotherNameBringsSomeoneElse() {
         chat()
+        // A screen reader hears the name from the button, because Android leaves out letters that nobody sees.
+        compose.onNode(hasText("Plato") and hasClickAction(), useUnmergedTree = true).assertExists()
         compose.onAllNodesWithText("Plato").onFirst().performClick()
         assertEquals(listOf("Plato"), done)
     }

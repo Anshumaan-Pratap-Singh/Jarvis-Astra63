@@ -212,7 +212,7 @@ Read on a computer with the real models, two to four debates each: Gemma 4 E2B a
 
 **In preview 19**, sent on 23 December 2026 at 22:30 UTC
 
-On the emulator the real model was downloaded in 7 minutes, made a lighthouse in a storm in 90 seconds, changed it to night, put it into the photos and stopped when asked. Nobody has run it on a phone yet.
+On the emulator the real model was downloaded in 7 minutes, made a lighthouse in a storm in 90 seconds, changed it to night, put it into the photos and stopped when asked. Nobody has run it on a phone yet. It isn't among the releases on GitHub: a release is refused when `.github/workflows` has changed on the branch since its commit, so nothing there may be pushed until a preview is published.
 
 - [ ] Images made on the phone, by all three characters: "Make me an image of a lighthouse in a storm". A download of 1.25 GB, in Settings under "Making images"
 - [ ] "Make it night", "with a red hat" and "another one" for the image on the screen, and "make an image of that" for what was just said
@@ -222,7 +222,10 @@ On the emulator the real model was downloaded in 7 minutes, made a lighthouse in
 
 The descriptions that the language models write for changes were read for 17 changes each. Gemma 4 E2B got all of them right. LFM3 1.7B forgets now and then to leave something out, which the app now does itself.
 
-**For preview 20: films made on the phone.** Built and tested on a computer, where a film of 27 seconds with a story took 2 minutes 39. Not tried on a phone yet
+**In preview 20: films made on the phone**, sent on 23 December 2026 at 23:45 UTC
+
+On a computer a film of 27 seconds with a story took 2 minutes 20. On the emulator the real models made a lighthouse, animated it in 6 and a half minutes, and it was played. A film with a story wasn't tried there before it was sent. Nobody has run it on a phone yet.
+
 
 - [ ] "Make me a video of a lighthouse in a storm": 12 seconds, seen by a camera that moves through the place, with moving clouds, water, fire, rain or snow, and its sounds
 - [ ] "Make a film about a lonely robot": the language model writes a story, and the character on the screen tells it, with subtitles and music

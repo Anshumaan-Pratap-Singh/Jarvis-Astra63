@@ -6,7 +6,13 @@ package=$1
 out=$2
 . "$(dirname "$0")/emulator-lib.sh"
 trap 'adb logcat -d -s AndroidRuntime libc DEBUG litert MediaCodec MPEG4Writer MediaPlayer JarvisVoice lowmemorykiller > "$out/films-log.txt" || true' EXIT
-made() { wait_for 'content-desc="(Play|Pause) the film"' "$1"; shot "$2"; no_crash "$package"; }
+# Android lists what is on the screen only while it rests, so whether a film runs is asked of the loudspeaker.
+runs() { adb shell dumpsys audio | grep -E 'state:started.*CONTENT_TYPE_MOVIE' > /dev/null; }
+wait_run() {
+  local deadline=$((SECONDS + $1))
+  while ((SECONDS < deadline)); do if runs; then echo "The film runs."; return 0; fi; sleep 1; done
+  echo "No film ever ran." >&2; shot failure; peek failure 0 || true; adb shell dumpsys audio | grep -E 'state:.*MediaPlayer|MediaPlayer.*state:' | tail -5 >&2 || true; no_crash "$package"; return 1
+}
 
 adb shell am force-stop "$package"
 adb logcat -c
@@ -18,27 +24,31 @@ wait_free 60
 type_message 'Animate it'
 wait_for 'text="(Filming|Putting it together)"' 900
 shot f1-coming
-made 1800 f2-alive
 # It runs by itself once he has said that it is there.
-wait_for 'content-desc="Pause the film"' 30
-shot f3-running
+wait_run 1800
+sleep 2; shot f2-alive
 wait_for 'content-desc="Play the film"' 60
+no_crash "$package"
 tap 'Save to photos'
 wait_for 'text="Saved"' 30
 
 type_message 'Make a 12 second film about a lonely robot'
 wait_for 'text="Scene 1 of [2-6]"' 900
 shot f4-scene
-made 3000 f5-story
+wait_run 3000
+sleep 3; shot f5-story
 wait_for 'content-desc="Play the film"' 120
+no_crash "$package"
 tap 'Save to photos'
 wait_for 'text="Saved"' 30
 adb pull /sdcard/Movies/Jarvis "$out/films"
 [[ $(find "$out/films" -name '*.mp4' -size +200k | wc -l) == 2 ]] || { echo "The films were not saved." >&2; ls -la "$out/films" >&2; exit 1; }
 tap 'Play the film'
-wait_for 'content-desc="Pause the film"' 15
-tap 'Pause the film'
-wait_for 'content-desc="Play the film"' 15
+wait_run 15
+# The button is still where it was.
+adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+sleep 2
+if runs; then echo "The film can’t be paused." >&2; exit 1; fi
 no_crash "$package"
 open_menu
 open_page 'Settings'
