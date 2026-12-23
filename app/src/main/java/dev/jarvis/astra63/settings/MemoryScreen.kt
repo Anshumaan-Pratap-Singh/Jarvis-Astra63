@@ -121,6 +121,8 @@ internal class MemoryCalls(
     val openFile: (Note) -> Unit = {},
     val edit: (Note, String) -> Unit = { _, _ -> },
     val delete: (Note) -> Unit = {},
+    /** The owner is reading this note, so its earlier versions may be wanted. */
+    val read: (Note) -> Unit = {},
     val link: (note: Note, other: Note, linked: Boolean) -> Unit = { _, _, _ -> },
     val deleteAll: () -> Unit = {},
     val export: () -> Unit = {},
@@ -163,7 +165,7 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
         state,
         MemoryCalls(
             back, memories::show, memories::search, memories::add, memories::filter, { files.launch(FILE_TYPES + "image/*") }, memories::addPicture, memories::leavePicture, memories::openFile,
-            memories::edit, memories::delete, memories::link, memories::deleteAll,
+            memories::edit, memories::delete, memories::read, memories::link, memories::deleteAll,
         ) { export.launch("jarvis-memories.json") },
         stage,
     )
@@ -174,6 +176,9 @@ internal sealed interface MemorySheet {
     data object Writing : MemorySheet
     data class Changing(val note: Note) : MemorySheet
     data class Linking(val id: String) : MemorySheet
+
+    /** How a note read before. */
+    data class Before(val id: String) : MemorySheet
 
     /** @property id The topic that is open, or null for all of them. */
     data class Topics(val id: String? = null) : MemorySheet
@@ -205,6 +210,7 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
     var deleting by remember { mutableStateOf<Note?>(null) }
     var deletingAll by remember { mutableStateOf(false) }
     val open = state.notes.find { it.id == openId }
+    LaunchedEffect(open?.id, open?.updatedAtMs) { open?.let(calls.read) }
     val list = state.view == MemoryView.List
     val covered = over != null || state.picture != null || deleting != null || deletingAll
     BackHandler(open != null && !covered) { openId = null }
@@ -225,7 +231,7 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
         },
         above = {
             val shown = lastOf(open)
-            Opening(open != null) { if (shown != null) OpenNote(shown, state, calls, { over = MemorySheet.Topics(it) }) { openId = it } }
+            Opening(open != null) { if (shown != null) OpenNote(shown, state, calls, { over = MemorySheet.Topics(it) }, { over = MemorySheet.Before(shown.id) }) { openId = it } }
         },
         under = if (list) null else ({ if (stage != null) Drawing(stage, state, openId, only, top, floor) { openId = it } }),
         over = {
@@ -250,6 +256,15 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             val from = lastOf(state.notes.find { it.id == (over as? MemorySheet.Linking)?.id })
             Rising(over is MemorySheet.Linking, "Links", { over = null }) { if (from != null) Links(from, state, calls) { over = null } }
 
+            val now = lastOf(state.notes.find { it.id == (over as? MemorySheet.Before)?.id })
+            Rising(over is MemorySheet.Before, "Earlier versions", { over = null }) {
+                for (old in now?.let(state::earlierOf).orEmpty()) ReadingPlate {
+                    Heading(day(old.takenAtMs))
+                    Text(old.text.take(READ_HERE), color = Look.line, style = MaterialTheme.typography.bodyLarge)
+                    Plate("Put this one back", { over = null; now?.let { calls.edit(it, old.text) } }, Modifier.fillMaxWidth())
+                }
+            }
+
             Rising(over is MemorySheet.Topics, "Topics", { over = null }) {
                 lastOf(over as? MemorySheet.Topics)?.let { Topics(it.id, state, { id -> over = MemorySheet.Topics(id) }) { id -> over = null; openId = id } }
             }
@@ -258,11 +273,11 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             val leaving = lastOf(deleting)
             Ask(
                 deleting != null, if (leaving?.fact == true) "Delete this memory?" else "Delete this note?",
-                "“${leaving?.shown(80).orEmpty()}” and its links will be gone for good.", "Delete", { deleting = null },
+                "“${leaving?.shown(80).orEmpty()}” and its links will be gone" + if (leaving == null || leaving.fact || !leaving.isIn(state.snapshots)) " for good." else ". It stays in your monthly snapshots, under Backup in the settings.", "Delete", { deleting = null },
             ) { openId = null; leaving?.let(calls.delete) }
             Ask(
                 deletingAll, "Delete every memory and note?",
-                "${LocalName.current} will forget everything it has learned about you, and your notes, their links and this chat will be gone. You can’t undo this.",
+                "${LocalName.current} will forget everything it has learned about you, and your notes, their links the snapshots and this chat will be gone. You can’t undo this.",
                 "Delete everything", { deletingAll = false }, calls.deleteAll,
             )
         },
@@ -347,7 +362,7 @@ private fun Drawing(stage: MemoryStage, state: MemoryState, open: String?, only:
 
 /** One memory or note, whose it is, and what it is linked to. */
 @Composable
-private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: (String) -> Unit, open: (String) -> Unit) = ReadingPlate {
+private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: (String) -> Unit, before: () -> Unit, open: (String) -> Unit) = ReadingPlate {
     val linked = state.linkedTo(note.id)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Dot(note.kind)
@@ -374,7 +389,9 @@ private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: 
     }
     if (linked.any { state.madeByHim(note.id, it.id) }) Quiet("${LocalName.current} made some of these links. Under Link you can undo them.", style = MaterialTheme.typography.bodySmall)
     val own = state.map?.topics.orEmpty().firstOrNull { note.id in it.members }
-    if (own != null || note.file != null) Plates {
+    val changed = state.earlierOf(note).isNotEmpty()
+    if (own != null || note.file != null || changed) Plates {
+        if (changed) Plate("Earlier versions", before)
         if (own != null) Plate("Topic: ${own.name}", { topic(own.id) })
         if (note.file != null) Plate(if (note.file == NoteFile.PICTURE) "Open the picture" else "Open the file", { calls.openFile(note) })
     }
@@ -392,6 +409,9 @@ private fun Note.whose() = from?.let { "Added by $it" } ?: when (file) {
     NoteFile.TEXT -> "A file you added"
     null -> kind.words(LocalName.current)
 }
+
+/** Whether a snapshot was made since. */
+private fun Note.isIn(snapshots: Long?) = snapshots != null && createdAtMs < snapshots
 
 /** What it is called, or how it begins. */
 private fun Note.shown(most: Int) = title(title ?: text, most)

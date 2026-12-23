@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, test } from "node:test";
@@ -10,7 +10,9 @@ import { meaning } from "../lib/meaning.js";
 import { SharedMemory } from "../lib/memory.js";
 
 // Knocks on both doors as Vercel does, with a real libSQL database in a file. Every memory here is made up.
-const memory = new SharedMemory(createClient({ url: `file:${join(mkdtempSync(join(tmpdir(), "memory-")), "test.db")}` }));
+const folder = mkdtempSync(join(tmpdir(), "memory-"));
+const database = createClient({ url: `file:${join(folder, "test.db")}` });
+const memory = new SharedMemory(database);
 const newKey = () => randomBytes(32).toString("base64url");
 const hash = (key) => createHash("sha256").update(key).digest("hex");
 const phone = newKey(), claude = newKey(), reader = newKey();
@@ -31,8 +33,13 @@ const sync = async (items, more = {}) => {
   assert.equal(reply.status, 200, await reply.clone().text());
   return reply.json();
 };
+const letIn = new Set();
 const rpc = async (key, method, params) => (await send("/mcp", key, { jsonrpc: "2.0", id: 1, method, params })).json();
 const use = async (key, name, given) => {
+  // As when Jarvis is opened after an AI has used its key for the first time.
+  if (!letIn.has(key)) await rpc(key, "tools/call", { name: "recent_memories", arguments: {} });
+  if (!letIn.has(key)) await send("/owner", phone, { news: true });
+  letIn.add(key);
   const { result } = await rpc(key, "tools/call", { name, arguments: given });
   return { text: result.content[0].text, failed: result.isError };
 };
@@ -41,7 +48,10 @@ const search = async (query) => {
   return text.startsWith("[") ? JSON.parse(text) : [];
 };
 
-beforeEach(async () => assert.equal((await send("/owner", phone, { wipe: true })).status, 200));
+beforeEach(async () => {
+  letIn.clear();
+  assert.equal((await send("/owner", phone, { wipe: true })).status, 200);
+});
 
 test("refuses everyone without the right key", async () => {
   await sync([priya]);
@@ -201,14 +211,60 @@ test("refuses what no phone would send", async () => {
   }
 });
 
-test("opens a database from the first release", async () => {
-  const database = createClient({ url: `file:${join(mkdtempSync(join(tmpdir(), "memory-")), "old.db")}` });
-  await database.execute("CREATE TABLE items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, size INTEGER NOT NULL, source TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)");
-  await database.execute("INSERT INTO items VALUES('a', 'note', 'Tea steeps for four minutes', 4, NULL, 1, 1)");
-  const [one, other] = [new SharedMemory(database, async () => null), new SharedMemory(database, async () => null)];
-  assert.equal((await one.recent(5))[0].text, "Tea steeps for four minutes");
-  assert.equal((await other.recent(5)).length, 1);
-  assert.deepEqual(await one.placeAll(), { left: 0 });
+test("nothing that the owner said can be read in the database", async () => {
+  await update([{ ...cake, title: "Party plans" }, priya], { links: [["cake", "priya"]], topics: [party] });
+  await use(claude, "remember", { text: "Balloons are blue", linkTo: ["cake"] });
+  await database.execute("PRAGMA wal_checkpoint(TRUNCATE)");
+  const stored = readdirSync(folder).map((name) => readFileSync(join(folder, name)).toString("latin1")).join("\n");
+  assert.ok(stored.includes("Claude"), "The names of the guests aren't hidden");
+  for (const word of ["Birthday", "lemon", "drizzl", "Priya", "allerg", "Party", "Balloon", "blue", phone, claude, stamped(priya).hash]) assert.ok(!stored.includes(word), word);
+});
+
+test("an AI is let in once the phone has been there, and at once with a new key", async () => {
+  await update([cake]);
+  const first = (await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result;
+  assert.equal(first.isError, true);
+  assert.match(first.content[0].text, /open Jarvis/);
+  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 6);
+  await owner({ news: true });
+  assert.match((await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result.content[0].text, /lemon/);
+
+  const cursor = newKey();
+  const more = { keys: [...keys, { hash: hash(cursor), name: "Cursor", mayAdd: false }], fresh: { hash: hash(cursor), key: cursor } };
+  await update([cake], more);
+  assert.match((await rpc(cursor, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result.content[0].text, /lemon/);
+  assert.equal((await send("/owner", phone, { all: [], links: [], topics: [], taken: [], ...more, fresh: { hash: hash(claude), key: cursor } })).status, 400);
+});
+
+test("locks a database from an older release, and asks the phone for everything again", async () => {
+  const old = createClient({ url: `file:${join(mkdtempSync(join(tmpdir(), "memory-")), "old.db")}` });
+  await old.batch([
+    "CREATE TABLE items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, size INTEGER NOT NULL, source TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)",
+    "CREATE TABLE words(word TEXT NOT NULL, item TEXT NOT NULL, PRIMARY KEY(word, item))",
+    "CREATE TABLE links(first TEXT NOT NULL, second TEXT NOT NULL, PRIMARY KEY(first, second))",
+    "CREATE TABLE keys(hash TEXT PRIMARY KEY, name TEXT NOT NULL, may_add INTEGER NOT NULL, used INTEGER)",
+    "INSERT INTO items VALUES('tea', 'note', 'Tea steeps for four minutes', 4, NULL, 1, 1)",
+    "INSERT INTO items VALUES('pot', 'note', 'The pot is chipped', 2, 'Claude', 2, 2)",
+    "INSERT INTO links VALUES('pot', 'tea')",
+    `INSERT INTO keys VALUES('${hash(claude)}', 'Claude', 1, 5)`,
+  ], "write");
+  const door = new SharedMemory(old, async () => null);
+  const call = async (body) => ownerDoor(new Request("https://example.com/owner", { method: "POST", headers: { Authorization: `Bearer ${phone}` }, body: JSON.stringify(body) }), door, hash(phone));
+  assert.equal((await door.forGuest(claude, hash(claude))).memories, null);
+  assert.equal((await call({ news: true })).status, 400, "So the phone sends everything");
+  const { added } = await (await call({ items: [item("tea", "Tea steeps for four minutes")], links: [], keys: [keys[0]], taken: [] })).json();
+  assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
+  assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
+  const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((row) => row.name);
+  assert.deepEqual(tables.sort(), ["boxes", "keys", "pages"]);
+});
+
+test("starts afresh for a phone with another key", async () => {
+  await update([cake]);
+  const other = newKey();
+  const reply = await ownerDoor(new Request("https://example.com/owner", { method: "POST", headers: { Authorization: `Bearer ${other}` }, body: '{"news":true}' }), memory, hash(other));
+  assert.equal(reply.status, 400);
+  assert.equal((await database.execute("SELECT count(*) AS n FROM boxes")).rows[0].n, 0);
 });
 
 test("finds what is meant in other words", { skip: !(await meaning()) && "The model isn't here: npm run postinstall" }, async () => {

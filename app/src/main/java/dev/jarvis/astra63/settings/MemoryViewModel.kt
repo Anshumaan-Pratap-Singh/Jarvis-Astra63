@@ -13,6 +13,7 @@ import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.backup.Earlier
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.notes.LinkedNotes
 import dev.jarvis.astra63.core.notes.tagsOf
@@ -38,14 +39,19 @@ internal enum class MemoryView { Brain, List }
  * @property found What the search in the list has found, newest first.
  * @property tag Only notes with this tag are in [found], unless it is null.
  * @property picture A picture that the owner is adding, or null.
+ * @property earlier The note that is open, by its id, and how it read in the snapshots.
+ * @property snapshots When the newest snapshot was made, or null.
  */
 internal data class MemoryState(
     val map: NoteMap? = null, val query: String = "", val found: List<Note> = emptyList(), val view: MemoryView = MemoryView.Brain, val message: String? = null,
-    val tag: String? = null, val picture: NewPicture? = null,
+    val tag: String? = null, val picture: NewPicture? = null, val earlier: Pair<String, List<Earlier>>? = null, val snapshots: Long? = null,
 ) {
     val notes get() = map?.notes.orEmpty()
 
     val tags get() = notes.flatMap(::tagsOf).groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+
+    /** How [note] read before, without what it says now. */
+    fun earlierOf(note: Note) = earlier?.takeIf { it.first == note.id }?.second.orEmpty().filter { it.text != note.text }
 
     /** Whether Jarvis linked these two by himself. */
     fun madeByHim(one: String, other: String) = map?.made.orEmpty().any { it == one to other || it == other to one }
@@ -97,7 +103,18 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         val map = notes.map()
         current.update { it.copy(map = map, tag = it.tag?.takeIf { tag -> map.notes.any { note -> tag in tagsOf(note) } }) }
         withContext(Dispatchers.IO) { parts.noteFiles.keepOnly(map.notes.mapTo(HashSet()) { it.id }) }
+        val snapshots = withContext(Dispatchers.IO) { parts.snapshots.all().firstOrNull()?.takenAtMs }
+        current.update { it.copy(snapshots = snapshots) }
         find()
+    }
+
+    /** Looks up how [note] read in other months. */
+    fun read(note: Note) {
+        if (note.fact || note.file != null) return
+        viewModelScope.launch {
+            val earlier = withContext(Dispatchers.IO) { parts.snapshots.earlier(note) }
+            current.update { it.copy(earlier = note.id to earlier) }
+        }
     }
 
     private suspend fun find() {
@@ -192,6 +209,7 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
     fun deleteAll() = change("Every memory and note is gone, and the chat is cleared.") {
         notes.deleteAll()
         memory.deleteAll()
+        withContext(Dispatchers.IO) { parts.snapshots.delete(null) }
     }
 
     fun export(uri: Uri) = change("Your memories and notes are saved in that file.") {

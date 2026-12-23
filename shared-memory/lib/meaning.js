@@ -4,14 +4,19 @@ import { fileURLToPath } from "node:url";
 /**
  * Places text so that similar meanings sit close together. It runs right here, so nothing is sent to anyone else.
  *
- * The model is bge-small-en-v1.5 (MIT), which only knows English. Other languages are still found by their words.
+ * The model is EmbeddingGemma 2, text only (Apache-2.0), in four bits. The phone uses the same one.
  */
-export const MODEL = "bge-small-en-v1.5/q8";
+export const MODEL = "embeddinggemma-2-text-270m/q4";
 export const FOLDER = fileURLToPath(new URL("../model/", import.meta.url));
 
-/** What the model was taught to expect before a question. */
-const ASKING = "Represent this sentence for searching relevant passages: ";
+/** What the model was taught to expect before a question and before a text. */
+const ASKING = "task: search result | query: ";
+const TOLD = "title: none | text: ";
 const MOST_TOKENS = 192;
+
+/** The first numbers carry the most, and these few lose next to nothing. */
+const NUMBERS = 256;
+const NOT_TEXT = 512;
 
 let made;
 
@@ -25,18 +30,20 @@ export function meaning() {
 }
 
 async function start() {
-  const [ort, model, vocabulary] = await Promise.all([import("onnxruntime-web"), readFile(`${FOLDER}model.onnx`), readFile(`${FOLDER}vocab.txt`, "utf8")]);
-  ort.env.wasm.numThreads = 1;
-  const session = await ort.InferenceSession.create(model);
-  const pieces = new Map(vocabulary.split("\n").map((piece, at) => [piece, at]));
+  const [{ default: ort }, vocabulary] = await Promise.all([import("onnxruntime-node"), readFile(`${FOLDER}vocabulary.json`, "utf8")]);
+  const session = await ort.InferenceSession.create(`${FOLDER}model_q4.onnx`, { intraOpNumThreads: 1, interOpNumThreads: 1 });
+  const pieces = new Map(JSON.parse(vocabulary).map((piece, at) => [piece, at]));
+  const nothing = () => new ort.Tensor("float32", new Float32Array(0), [0, NOT_TEXT]);
   const place = async (text) => {
     const ids = tokens(text, pieces);
     const tensor = (numbers) => new ort.Tensor("int64", BigInt64Array.from(numbers, BigInt), [1, ids.length]);
-    const { last_hidden_state: { data, dims } } = await session.run({ input_ids: tensor(ids), attention_mask: tensor(ids.map(() => 1)), token_type_ids: tensor(ids.map(() => 0)) });
-    // The first token stands for the whole text.
-    return packed(data.slice(0, dims[2]));
+    const { sentence_embedding: { data } } = await session.run(
+      { input_ids: tensor(ids), attention_mask: tensor(ids.map(() => 1)), image_features: nothing(), video_features: nothing(), audio_features: nothing() },
+      ["sentence_embedding"],
+    );
+    return packed(data.slice(0, NUMBERS));
   };
-  return { ask: (question) => place(ASKING + question), place };
+  return { ask: (question) => place(ASKING + question), place: (text) => place(TOLD + text) };
 }
 
 /** One signed byte for each number, which is a quarter of the space with no visible change in the order. */
@@ -56,26 +63,30 @@ export function closeness(one, other) {
   return ones && others ? product / Math.sqrt(ones * others) : -1;
 }
 
-/** WordPiece, as BERT cuts its text. */
+/** Byte pair encoding: the two neighbours that make the most common piece are joined first, and common pieces have low numbers. */
 export function tokens(text, pieces) {
-  const plain = text.replace(/[\u0000\ufffd]/g, "").toLowerCase().normalize("NFD").replace(/\p{Mn}/gu, "");
   const ids = [];
-  for (const word of plain.match(/[\p{P}\p{S}]|\p{Script=Han}|[^\s\p{P}\p{S}\p{Script=Han}]+/gu) ?? []) {
-    const found = [];
-    for (let from = 0; from < word.length;) {
-      let to = word.length;
-      while (to > from && !pieces.has((from ? "##" : "") + word.slice(from, to))) to--;
-      if (to === from) {
-        found.splice(0, found.length, pieces.get("[UNK]"));
-        break;
+  const plain = text.replace(/\s+/g, " ").trim().replaceAll(" ", "▁");
+  // No piece has a space inside, so each word can be cut by itself.
+  for (const word of plain.match(/▁*[^▁]+/g) ?? []) {
+    const parts = [...word];
+    for (;;) {
+      let best = Infinity, at = -1;
+      for (let one = 0; one + 1 < parts.length; one++) {
+        const id = pieces.get(parts[one] + parts[one + 1]) ?? Infinity;
+        if (id < best) [best, at] = [id, one];
       }
-      found.push(pieces.get((from ? "##" : "") + word.slice(from, to)));
-      from = to;
+      if (at < 0) break;
+      parts.splice(at, 2, parts[at] + parts[at + 1]);
     }
-    ids.push(...found);
+    for (const part of parts) {
+      const id = pieces.get(part);
+      if (id !== undefined) ids.push(id);
+      else for (const byte of Buffer.from(part)) ids.push(pieces.get(`<0x${byte.toString(16).toUpperCase().padStart(2, "0")}>`));
+    }
     if (ids.length > MOST_TOKENS) break;
   }
-  return [pieces.get("[CLS]"), ...ids.slice(0, MOST_TOKENS), pieces.get("[SEP]")];
+  return [pieces.get("<bos>"), ...ids.slice(0, MOST_TOKENS), pieces.get("<eos>")];
 }
 
 const PART = 450;

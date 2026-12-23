@@ -49,6 +49,10 @@ import dev.jarvis.astra63.look.WritingPlate
 import dev.jarvis.astra63.look.YesOrNo
 import dev.jarvis.astra63.look.asWords
 import dev.jarvis.astra63.look.bytesName
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.cancel
 
@@ -121,7 +125,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
         Why("Pull down in the chat to read what we said before. My memories stay when you clear it.")
         Plate("Clear this chat", { remove(Removal.Chat) }, Modifier.fillMaxWidth(), enabled = state.exchanges > 0 && !state.busy)
     }
-    Topic.Backup -> Backup(state, calls)
+    Topic.Backup -> Backup(state, calls) { remove(Removal.Snapshots) }
     Topic.Licences -> {
         Why("Plato is based on “Plato” by the Fitzwilliam Museum (sketchfab.com/fitzwilliammuseum), under CC BY 4.0. He was refitted, turned into dots and made to move.")
         Why("Brahma’s face starts from the MakeHuman model (CC0). The memories are drawn with three.js (MIT).")
@@ -137,6 +141,11 @@ private val WorksOn.label get() = when (this) {
     WorksOn.Processor -> "Processor"
     WorksOn.Chip -> "Graphics chip"
 }
+
+private fun several(count: Int, one: String, many: String) = if (count == 0) null else "$count ${if (count == 1) one else many}"
+
+/** Such as "1 December 2026". */
+internal fun day(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK))
 
 /** What a choice means, before it or [below] it. */
 @Composable
@@ -338,9 +347,20 @@ private fun QuickOpening(calls: QuickCalls) {
 }
 
 @Composable
-private fun Backup(state: SettingsState, calls: SettingsCalls) {
+private fun Backup(state: SettingsState, calls: SettingsCalls, removeSnapshots: () -> Unit) {
+    if (state.snapshots.isNotEmpty()) {
+        Why("Once a month I keep how my memories and your notes are, for a year. So what you delete or change by mistake can come back. What you ask me to forget goes from here too.")
+        var chosen by remember { mutableStateOf<Long?>(null) }
+        for (one in state.snapshots) {
+            val open = one.takenAtMs == chosen
+            ChoicePlate(day(one.takenAtMs), open, { chosen = one.takenAtMs.takeUnless { open } }, listOfNotNull(several(one.notes, "note", "notes"), several(one.memories, "memory", "memories")).joinToString(" and "))
+            if (open) Plate("Bring back what is missing since", { chosen = null; calls.bringBack(one) }, Modifier.fillMaxWidth(), Stuff.Solid, enabled = !state.busy)
+        }
+        Why("An earlier version of one note is on its own page, under Memories.", below = true)
+        Plate("Delete the snapshots", removeSnapshots, Modifier.fillMaxWidth(), enabled = !state.busy)
+    }
     var password by remember { mutableStateOf("") }
-    Why("One file with our chat and what I remember, where you choose. Models, settings and your Tavily key aren’t in it.")
+    Part("A backup", "The snapshots are lost with your phone, and a backup isn’t. It is one file with our chat, what I remember, and your notes with their PDFs and pictures, wherever you choose. Models, settings and your Tavily key aren’t in it.")
     WritingPlate(
         password, { password = it }, "Password (optional)", singleLine = true, hide = PasswordVisualTransformation(),
         keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),

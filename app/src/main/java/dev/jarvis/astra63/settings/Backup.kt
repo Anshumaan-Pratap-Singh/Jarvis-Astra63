@@ -9,8 +9,15 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.backup.Snapshots
+import dev.jarvis.astra63.core.backup.readArchive
+import dev.jarvis.astra63.core.backup.writeArchive
 import dev.jarvis.astra63.core.memory.LongTermMemory
 import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.memory.NoteFiles
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 
 private const val KIND = "jarvis-backup"
 private const val SCHEMA = 1
@@ -32,9 +39,34 @@ internal class Backup(
     private val addMemories: suspend (List<Memory>) -> Int,
     private val notes: suspend () -> NoteMap = { NoteMap() },
     private val addNotes: suspend (List<Note>, List<Pair<String, String>>, Set<Pair<String, String>>) -> Int = { _, _, _ -> 0 },
+    private val files: () -> List<File> = { emptyList() },
+    private val putFile: (String, InputStream) -> Unit = { _, _ -> },
 ) {
-    constructor(history: HistoryFile, memory: LongTermMemory, notes: LinkedNotes) :
-        this(history, { memory.search("", Int.MAX_VALUE) }, memory::restore, notes::map, notes::restore)
+    constructor(history: HistoryFile, memory: LongTermMemory, notes: LinkedNotes, files: NoteFiles) :
+        this(history, { memory.search("", Int.MAX_VALUE) }, memory::restore, notes::map, notes::restore, files::all, files::putBack)
+
+    /** Writes everything, with the PDFs and pictures, locked with [password] unless it is empty. */
+    suspend fun write(out: OutputStream, password: String) = writeArchive(out, text(), files(), password)
+
+    /** Adds what is missing from a backup of any age, and returns what to tell the owner. */
+    suspend fun read(input: InputStream, password: String): String {
+        var said = ""
+        readArchive(input, password, { said = restore(it) }) { name, content -> putFile(name, content) }
+        return said
+    }
+
+    suspend fun snapshot(snapshots: Snapshots) {
+        if (snapshots.due()) snapshots.take(notes(), memories())
+    }
+
+    /** Adds what has gone since [snapshot]. What was changed since stays as it is now. */
+    suspend fun bringBack(snapshot: Pair<NoteMap, List<Memory>>): String {
+        val (old, remembered) = snapshot
+        val memories = addMemories(remembered)
+        val notes = addNotes(old.notes, old.links, old.made)
+        if (memories + notes == 0) return "Nothing from that day is missing."
+        return "Brought back " + listOfNotNull(count(memories, "memory", "memories").takeIf { memories > 0 }, count(notes, "note", "notes").takeIf { notes > 0 }).joinToString(" and ") + "."
+    }
 
     suspend fun text(): String {
         history.load()
