@@ -88,7 +88,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.core.visual.Picture
-import dev.jarvis.astra63.look.Divide
 import dev.jarvis.astra63.look.Heading
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Pill
@@ -468,7 +467,7 @@ private fun UriHandler.open(url: String) {
 private fun Earlier(entry: ChatEntry, day: String?, picture: Picture?) {
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Look.edge)) {
-            if (day != null) Heading(day, Modifier.padding(top = 28.dp, bottom = 16.dp), MaterialTheme.typography.titleMedium)
+            if (day != null) Heading(day, Modifier.padding(top = 20.dp, bottom = 20.dp), MaterialTheme.typography.titleMedium)
             SelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Quiet(entry.request)
@@ -479,7 +478,8 @@ private fun Earlier(entry: ChatEntry, day: String?, picture: Picture?) {
         if (picture != null) Card(picture, Modifier.padding(top = 12.dp))
         Column(Modifier.fillMaxWidth().padding(horizontal = Look.edge)) {
             Origin(entry, Modifier.padding(top = 10.dp))
-            Divide(Modifier.padding(top = 22.dp, bottom = 14.dp))
+            // Far more space than inside an exchange is what keeps two of them apart.
+            Spacer(Modifier.height(44.dp))
         }
     }
 }

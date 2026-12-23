@@ -35,3 +35,13 @@ internal object Chip {
         works.decrementAndGet()
     }
 }
+
+/** What the owner lets a part of the app work on. */
+internal enum class WorksOn {
+    /** Whichever does it best at that moment. */
+    Automatic, Processor, Chip;
+
+    companion object {
+        fun named(name: String?) = entries.find { it.name == name } ?: Automatic
+    }
+}

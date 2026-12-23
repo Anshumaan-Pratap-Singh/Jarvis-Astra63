@@ -17,7 +17,7 @@ class ShapesTest {
     @Test fun drawsWhatTheOwnerNames() {
         for ((asked, wanted) in listOf(
             "show me the Mandelbrot set" to "fractal mandelbrot", "Draw a Julia set" to "fractal julia", "can you show me a fractal" to "fractal mandelbrot",
-            "draw the sierpinski triangle" to "fractal sierpinski", "Sierpinski pyramid" to "sculpture sierpinski pyramid", "show me the mandelbrot set in 3d" to "sculpture mandelbrot mountain",
+            "draw the sierpinski triangle" to "fractal sierpinski", "Sierpinski pyramid" to "sculpture sierpinski pyramid", "show me the mandelbrot set in 3d" to "sculpture mandelbulb", "draw the mandelbrot landscape" to "sculpture mandelbrot mountain",
             "show me a Klein bottle" to "sculpture klein bottle", "draw a figure eight knot" to "sculpture figure eight knot", "menger sponge" to "sculpture menger sponge",
         )) assertTrue("$asked gives ${exactPicture(asked)}", exactPicture(asked).orEmpty().lines().last().startsWith(wanted))
         for (asked in listOf("who was Mandelbrot", "why is it called a Klein bottle", "what do you know about knots")) assertNull(asked, exactPicture(asked))

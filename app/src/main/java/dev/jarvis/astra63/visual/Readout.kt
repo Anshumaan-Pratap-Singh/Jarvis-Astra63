@@ -45,6 +45,9 @@ internal class Readout {
     /** Whether the owner has touched the picture or moved a slider, so that this is what they want to read. */
     val touched: Boolean by derivedStateOf { words != null && scene?.values?.isNotEmpty() == true }
 
+    /** Keeps the picture still while something is on its way into it. */
+    internal fun hold(on: Boolean) { scene?.held = on }
+
     /** See [Scene.dots]. */
     suspend fun dots(count: Int): ByteArray = scene?.dots(count) ?: ByteArray(0)
 

@@ -16,6 +16,7 @@ import dev.jarvis.astra63.core.visual.Mark
 import dev.jarvis.astra63.core.visual.Moment
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.core.visual.Slider
+import dev.jarvis.astra63.core.visual.SWING
 import dev.jarvis.astra63.core.visual.ZOOM
 import dev.jarvis.astra63.core.visual.ZOOMS
 import kotlin.math.hypot
@@ -84,12 +85,21 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     /** What is on the screen. */
     private var drawn = emptyList<Mark>()
 
+    /** From 1 to 0 while a solid picture turns to where it comes to rest, which shows that it is solid. */
+    private var swing by mutableStateOf(0f)
+    private var swung = 0L
+
+    /** Whether something else is on its way into the picture, so that it must keep still. */
+    var held by mutableStateOf(false)
+    private val swinging get() = swing > 0f && !held && onScreen && !pointed
+
     // What the frame below was made for.
     private var made: Frame? = null
     private var madeFor: Picture? = null
     private var madeWith: Pen? = null
     private var madeOf: Map<String, Double>? = null
     private var madeAt = 0.0
+    private var madeSwing = 0f
     private var madeWide = 0f
 
     /**
@@ -117,6 +127,7 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
         // What follows reads the state that the canvas draws from, and must not compose anything again when it changes.
         if (old !== picture) Snapshot.withoutReadObservation {
             if (old != null) values = kept(values, old, picture)
+            if (old == null && picture.turns && !calm && !restored) swing = 1f
             if (picture.moves && calm && choice == null) seconds = tellingMoment(picture, pen, width)
             if (calm || old == null && !writing && !restored) {
                 arrivals.know(frame().marks)
@@ -128,11 +139,15 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     }
 
     /** Whether something is still being drawn in or put in its new place. */
-    val settling get() = arrivals.busy || glide.busy
+    val settling get() = arrivals.busy || glide.busy || swinging
 
     /** Moves on to the next frame. [by] is how long the last one lasted, or 0 while the picture is still. */
     fun advance(to: Long, by: Long) {
-        if (settling) {
+        if (swinging) {
+            if (swung == 0L) swung = to
+            swing = 1 - EaseOut.transform(((to - swung) / SWING_NS).coerceIn(0f, 1f))
+        }
+        if (arrivals.busy || glide.busy) {
             val marks = frame().marks
             // What is new keeps out of the way until the rest has nearly moved over.
             val glides = glide.begin(marks, to)
@@ -210,7 +225,7 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     }
 
     private fun moment(values: Map<String, Double>, seconds: Double = this.seconds) =
-        Moment(width, height, values, seconds, pen!!.textScale, deep = true, pen!!.textWidth)
+        Moment(width, height, if (swing > 0f) values + (SWING to swing.toDouble()) else values, seconds, pen!!.textScale, deep = true, pen!!.textWidth)
 
     /** A picture remembers what it measured, so it makes one frame at a time. */
     private fun made(picture: Picture, moment: Moment): Frame = synchronized(picture) { picture.frame(moment) }
@@ -221,13 +236,14 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
         val pen = pen
         val values = values
         val seconds = seconds
+        val swing = swing
         val width = width
         val moment = moment(values)
         helper.launch {
             try {
                 val frame = withContext(Dispatchers.Default) { made(picture, moment).also { pen?.prepare(it.marks) } }
                 // The picture may have changed in the meantime.
-                if (picture === madeFor && pen === madeWith && width == madeWide) keep(frame, picture, pen, values, seconds, width)
+                if (picture === madeFor && pen === madeWith && width == madeWide) keep(frame, picture, pen, values, seconds, swing, width)
             } finally {
                 helping = false
                 arrived++
@@ -235,13 +251,14 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
         }
     }
 
-    private fun keep(frame: Frame, picture: Picture, pen: Pen?, values: Map<String, Double>, seconds: Double, width: Float) {
+    private fun keep(frame: Frame, picture: Picture, pen: Pen?, values: Map<String, Double>, seconds: Double, swing: Float, width: Float) {
         pen?.turnPage(frame.marks)
         made = frame
         madeFor = picture
         madeWith = pen
         madeOf = values
         madeAt = seconds
+        madeSwing = swing
         madeWide = width
     }
 
@@ -251,14 +268,14 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
         arrived
         val current = made
         if (current != null && madeFor === picture && madeWith === pen && madeWide == width) {
-            if (madeOf === values && madeAt == seconds) return current
+            if (madeOf === values && madeAt == seconds && madeSwing == swing) return current
             val helper = helper
             if (picture.turns && helper != null && helper.isActive) {
                 help(helper, picture)
                 return current
             }
         }
-        return made(picture, moment(values)).also { keep(it, picture, pen, values, seconds, width) }
+        return made(picture, moment(values)).also { keep(it, picture, pen, values, seconds, swing, width) }
     }
 
     fun draw(scope: DrawScope) {
@@ -307,6 +324,8 @@ internal class Scene(values: Map<String, Double> = emptyMap(), seconds: Double =
     }
 
     companion object {
+        private const val SWING_NS = 1.1e9f
+
         /** Keeps the sliders, the time and what was drawn already when the phone turns or the page scrolls away. */
         val Saver = listSaver<Scene, Any?>(
             save = { listOf(HashMap(it.values), it.seconds, it.choice, ArrayList(it.arrivals.shown)) },

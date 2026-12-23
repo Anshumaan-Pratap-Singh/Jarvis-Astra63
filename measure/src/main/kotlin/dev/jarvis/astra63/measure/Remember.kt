@@ -90,6 +90,9 @@ My dog died this morning => dog
 I passed my driving test today! => driving
 I had toast this morning => nothing
 I went to the supermarket yesterday => nothing
+Hide from my screen => nothing
+I changed those dots into purple ones => nothing
+Turn my background blue => nothing
 """)
 
 /** Never tune the question, its examples or the checks to these. They say how well Jarvis really remembers. Move them up once they have been used for that. */

@@ -29,7 +29,7 @@ class PersonalTest {
             "My knee has been bad since the accident", "me and my brother don't really talk any more", "I'm coeliac, so what can I cook tonight?",
             "Honestly I get nervous before exams", "What should I read? I love Dostoevsky", "ive got my viva in march and im terrified", "Our boiler keeps breaking",
             "I'm gay", "I'm dyslexic, any tips?", "When I'm stressed I bake", "Is it bad that my knee is always swollen?", "I'm tired of my job", "I want to learn Spanish",
-            "Loud noises really stress me out", "everyone at school ignores me", "I got engaged last night!",
+            "Loud noises really stress me out", "everyone at school ignores me", "I got engaged last night!", "Keep losing my keys", "I hide from my neighbours", "Call centres drive me up the wall and my boss won't help",
         )) assertTrue(said, mayBePersonal(said))
         for (said in listOf(
             "What is the capital of France?", "What can I have for dinner?", "Draw a circle", "How do I get to Leeds?", "When did we land on the moon?", "Tell me a joke",
@@ -37,6 +37,8 @@ class PersonalTest {
             "I'm really tired", "I don't understand, explain it again", "I was asking about the second one", "My question is about black holes", "I want a picture of a lighthouse",
             "I'd like to know how volcanoes work", "My phone is at 5 percent", "I like that picture", "I love it",
             "Wake me up", "please help me with this", "I can't believe how expensive petrol is", "The US election is soon", "I heard it's going to rain", "I'm looking for a word that means happy", "I was tired yesterday",
+            "Hide from my screen", "Go away and hide from my screen", "Please turn my background blue", "Can you put it on my screen", "Change those dots into purple ones but keep my functionality",
+            "I changed those dots into purple ones", "I will keep my functionality", "I want your dots to be purple", "I don't like your voice", "Don't move my picture",
         )) assertFalse(said, mayBePersonal(said))
     }
 
@@ -134,6 +136,20 @@ class PersonalTest {
         val says = Says("None")
         assertEquals(emptyList<String>(), Personal(says, memory).notice("What is the capital of France?"))
         assertEquals(0, says.asked)
+        memory.close()
+        file.delete()
+        Unit
+    }
+
+    @Test fun neverTakesItsOwnWordsForTheOwners() = runBlocking {
+        val file = File.createTempFile("personal", ".test").also { it.delete() }
+        val memory = LongTermMemory({ JdbcSql(file) })
+        suspend fun hear(said: String, vararg replies: String) = Personal(Says(said), memory).notice(said, replies = replies.toList())
+        // The microphone heard Plato say this, and it was saved as something about the owner.
+        assertEquals(emptyList<String>(), hear("I have loved wisdom since I was a young man in Athens", "I’ve loved wisdom since I was a young man in Athens. Ask me about justice."))
+        assertEquals(emptyList<String>(), hear("I taught my students under the olive trees", "Long ago I taught my students under those olive trees, and I miss it."))
+        assertEquals(listOf("Your sister is a nurse in Leeds."), hear("My sister is a nurse in Leeds", "So your sister is a nurse in Leeds. I didn’t know that."))
+        assertEquals(listOf("You study maths at Warwick."), hear("I study maths at Warwick", "You study maths at Warwick, and I can help with that."))
         memory.close()
         file.delete()
         Unit

@@ -1,9 +1,15 @@
 package dev.jarvis.astra63.look
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -54,7 +59,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,7 +95,7 @@ internal fun Modifier.gives(source: InteractionSource, to: Float = 0.97f): Modif
     }
 }
 
-/** The one shape for things to press: filled for the main one on the screen, and outlined for the rest. */
+/** The one shape for things to press: in the main colour for the most important one on the screen, and quiet for the rest. */
 @Composable
 internal fun Pill(
     text: String,
@@ -107,18 +111,28 @@ internal fun Pill(
     Box(
         modifier.gives(source, if (big) 0.975f else 0.97f)
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
-            .then(if (filled) Modifier.background(Look.main, shape) else Modifier.border(1.5.dp, line, shape))
+            .background(if (filled) Look.main else line.copy(alpha = 0.10f), shape)
             .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = if (big) 64.dp else 56.dp)
-            .padding(horizontal = if (big) 20.dp else 24.dp, vertical = 12.dp),
+            .heightIn(min = if (big) 64.dp else 52.dp)
+            .padding(horizontal = if (big) 20.dp else 22.dp, vertical = 12.dp),
         Alignment.Center,
     ) {
-        Text(
-            text, color = if (filled) Look.on else line, textAlign = TextAlign.Center,
-            style = if (big) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge,
-        )
+        val words = @Composable { name: String ->
+            Text(
+                name, color = if (filled) Look.on else line, textAlign = TextAlign.Center,
+                style = if (big) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge,
+            )
+        }
+        // The big one keeps its place while what it does changes, so the new word takes over from the old one.
+        if (big) AnimatedContent(text, contentAlignment = Alignment.Center, label = "word", transitionSpec = { Turnover }) { words(it) } else words(text)
     }
 }
+
+/** One word moves up and out, and the next one comes after it. */
+private val Turnover = ContentTransform(
+    slideInVertically(tween(260, easing = Look.easeOut)) { it / 2 } + fadeIn(tween(180, 40)),
+    slideOutVertically(tween(180, easing = Look.easeOut)) { -it / 2 } + fadeOut(tween(110)), sizeTransform = SizeTransform(false) { _, _ -> tween(260, easing = Look.easeOut) },
+)
 
 /** Plain words to press, for what matters least on a screen. */
 @Composable
@@ -187,9 +201,9 @@ internal fun Drawn(glyph: Glyph, modifier: Modifier = Modifier, size: Dp = glyph
     )
 }
 
-/** A name with a switch. The whole row can be pressed. */
+/** A name with a switch, and what it does. The whole row can be pressed. */
 @Composable
-internal fun SwitchRow(text: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.titleMedium) {
+internal fun SwitchRow(text: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, detail: String? = null, style: TextStyle = MaterialTheme.typography.titleMedium) {
     val source = remember { MutableInteractionSource() }
     val feel = LocalHapticFeedback.current
     Row(
@@ -197,47 +211,38 @@ internal fun SwitchRow(text: String, on: Boolean, onChange: (Boolean) -> Unit, m
             feel.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
             onChange(it)
         }.heightIn(min = 56.dp).padding(vertical = 8.dp),
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+        Arrangement.spacedBy(20.dp), if (detail == null) Alignment.CenterVertically else Alignment.Top,
     ) {
-        Text(text, Modifier.weight(1f), style = style)
+        Column(Modifier.weight(1f).padding(top = if (detail == null) 0.dp else 5.dp), Arrangement.spacedBy(4.dp)) {
+            Text(text, style = style)
+            if (detail != null) Quiet(detail)
+        }
         Knot(on)
     }
 }
 
-/** The switch. */
+/** The switch. Its bead stretches on the way over, and comes to rest round. */
 @Composable
 private fun Knot(on: Boolean) {
     val line = Look.line
     val main = Look.main
     val dark = Look.on
-    val at = animateFloatAsState(if (on) 1f else 0f, tween(220, easing = Look.easeOut), label = "switch")
+    val at = animateFloatAsState(if (on) 1f else 0f, Look.settle(), label = "switch")
     Spacer(
-        Modifier.size(58.dp, 34.dp).drawBehind {
-            val f = at.value
-            val edge = 1.dp.toPx()
+        Modifier.size(56.dp, 34.dp).drawBehind {
+            val f = at.value.coerceIn(0f, 1f)
             val corner = CornerRadius(size.height / 2)
+            drawRoundRect(line, cornerRadius = corner, alpha = 0.16f * (1 - f))
             drawRoundRect(main, cornerRadius = corner, alpha = f)
-            drawRoundRect(line, Offset(edge, edge), Size(size.width - 2 * edge, size.height - 2 * edge), CornerRadius(size.height / 2 - edge), Stroke(1.5f * edge), alpha = 0.7f * (1 - f))
-            val r = size.height / 2
-            val x = r + (size.width - 2 * r) * f
-            drawCircle(line, 9.dp.toPx(), Offset(x, r), alpha = 1 - f)
-            drawCircle(dark, 11.dp.toPx(), Offset(x, r), alpha = f)
+            val half = size.height / 2
+            val x = half + (size.width - 2 * half) * f
+            val r = 10.dp.toPx() + 1.5.dp.toPx() * f
+            val long = r + 5.dp.toPx() * 4 * f * (1 - f)
+            val bead = CornerRadius(r)
+            drawRoundRect(line, Offset(x - long, half - r), Size(2 * long, 2 * r), bead, alpha = 1 - f)
+            drawRoundRect(dark, Offset(x - long, half - r), Size(2 * long, 2 * r), bead, alpha = f)
         }
     )
-}
-
-/** One of a few, side by side. */
-@Composable
-internal fun Choice(text: String, chosen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val source = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(24.dp)
-    Box(
-        modifier.gives(source, 0.96f).graphicsLayer { alpha = if (enabled) 1f else 0.4f }
-            .then(if (chosen) Modifier.background(Look.line, shape) else Modifier.border(1.5.dp, Look.line, shape))
-            .selectable(chosen, source, null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 10.dp),
-        Alignment.Center,
-    ) { Text(text, color = if (chosen) Look.ground else Look.line, style = MaterialTheme.typography.labelLarge) }
 }
 
 /** A place to write. */
@@ -251,7 +256,7 @@ internal fun WritingLine(
     maxLines: Int = if (singleLine) 1 else 5,
     showLabel: Boolean = true,
     hint: String = "",
-    style: TextStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
+    style: TextStyle = MaterialTheme.typography.bodyLarge,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
     actions: KeyboardActions = KeyboardActions.Default,
     hide: VisualTransformation = VisualTransformation.None,
@@ -261,9 +266,10 @@ internal fun WritingLine(
     val focused by source.collectIsFocusedAsState()
     val line = Look.line
     val main = Look.main
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(28.dp)
+    val ring = animateFloatAsState(if (focused) 1f else 0f, tween(180, easing = Look.easeOut), label = "ring")
     Column(modifier) {
-        if (showLabel) Text(label, Modifier.padding(bottom = 6.dp), color = Look.quiet, style = MaterialTheme.typography.bodySmall)
+        if (showLabel) Text(label, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
         BasicTextField(
             value, onChange,
             Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).semantics { contentDescription = label },
@@ -272,8 +278,10 @@ internal fun WritingLine(
             visualTransformation = hide, interactionSource = source, cursorBrush = SolidColor(line),
             decorationBox = { field ->
                 Box(
-                    Modifier.background(line.copy(alpha = 0.10f), shape).then(if (focused) Modifier.border(2.dp, main, shape) else Modifier)
-                        .heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 12.dp),
+                    Modifier.background(line.copy(alpha = 0.10f), shape).drawBehind {
+                        val wide = 2.dp.toPx() * ring.value
+                        if (wide > 0f) drawRoundRect(main, Offset(wide / 2, wide / 2), Size(size.width - wide, size.height - wide), CornerRadius(28.dp.toPx() - wide / 2), Stroke(wide))
+                    }.heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 12.dp),
                     Alignment.CenterStart,
                 ) {
                     if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = Look.quiet, style = style, maxLines = 1)

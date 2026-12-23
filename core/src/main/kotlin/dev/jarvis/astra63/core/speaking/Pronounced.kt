@@ -150,6 +150,27 @@ Wagner|de:Wagner|Vahgner
 Einstein|de:Einstein|Ine-shtine
 Euler|de:Euler|Oy-ler
 Dijkstra|nl:Dijkstra|Dyke-strah
+Poisson|fr:Poisson|Pwah-sonn
+Fibonacci|it:Fibonacci|Fibbo-nah-chee
+Laplace|fr:Laplace|Luh-plahss
+Lagrange|fr:Lagrange|Luh-grahnzh
+Lebesgue|fr:Lebègue|Luh-beg
+Fermat|fr:Ferma|Fair-mah
+Noether|de:Nöter|Nur-ter
+Bach|de:Bach|
+Riemann|de:Riemann|Ree-mahn
+Gauss|de:Gauß|Gowss
+Leibniz|de:Leibniz|Lipe-nits
+Godel|de:Gödel|Gur-dle
+Heisenberg|de:Heisenberg|High-zen-bairk
+Pascal|fr:Pascal|
+Markov|Марков|Mar-koff
+Chebyshev|Чебышёв|Cheh-bih-shoff
+Kolmogorov|Колмогоров|Kul-muh-gore-uff
+Voltaire|fr:Voltaire|
+Cezanne|fr:Cézanne|Say-zahn
+Caravaggio|it:Caravaggio|Kah-rah-vah-joe
+Machiavelli|it:Machiavelli|Mah-kya-vell-ee
 Siobhan||Shivawn
 Niamh||Neev
 Saoirse||Seershuh
@@ -214,8 +235,8 @@ private fun regional(letters: IntRange, native: String): Regional? =
 
 /**
  * [text] for the downloaded voices, which speak many languages, but only one at a time without an accent. So the names in
- * it, and words in other alphabets, are left for them to say on their own. What the owner taught Jarvis to say, in
- * [own], goes before everything else.
+ * it, and words in other alphabets, are left for them to say on their own, and English words that they would get wrong are
+ * [respelled]. What the owner taught Jarvis to say, in [own], goes before everything else.
  */
 fun mixed(text: String, own: Map<String, String> = emptyMap()): Mixed {
     val out = StringBuilder()
@@ -223,7 +244,7 @@ fun mixed(text: String, own: Map<String, String> = emptyMap()): Mixed {
     var from = 0
     fun put(at: Int, to: Int, read: String, native: String?) {
         if (at < from) return
-        out.append(text, from, at)
+        out.append(respelled(text.substring(from, at)))
         native?.let { regional(out.length until out.length + read.length, it) }?.let { parts += it }
         out.append(read)
         from = to
@@ -239,7 +260,7 @@ fun mixed(text: String, own: Map<String, String> = emptyMap()): Mixed {
     }
     val scripts = scripts(text).map { range -> text.substring(range).let { Triple(range, NATIVES[it] ?: STAND_IN, it) } }
     for ((range, read, native) in (names.toList() + scripts).sortedBy { it.first.first }) put(range.first, range.last + 1, read, native)
-    return Mixed(if (from == 0) text else out.append(text, from, text.length).toString(), parts)
+    return Mixed(out.append(respelled(text.substring(from))).toString(), parts)
 }
 
 /** [text] for a voice that only reads English. What the owner taught Jarvis to say, in [own], goes before everything else. */

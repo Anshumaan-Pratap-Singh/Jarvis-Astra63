@@ -14,14 +14,17 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.chat.BrainState
 import dev.jarvis.astra63.chat.ChatCalls
 import dev.jarvis.astra63.chat.ChatScreen
 import dev.jarvis.astra63.chat.ChatState
 import dev.jarvis.astra63.chat.Over
+import dev.jarvis.astra63.chat.Tuning
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.actions.AlertKind
+import dev.jarvis.astra63.core.Trial
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.visual.cubic
@@ -83,6 +86,12 @@ class ChatScreensTest : LookTest() {
 
     @Test fun plato() = shoot("plato") { JarvisTheme(Persona.Plato) { ChatScreen(Examples.moon, ChatCalls()) } }
     @Test fun searching() = chat("searching", Examples.writing("Who won the match?", "").copy(searching = true))
+
+    private val apart = Trial(drawsOnChip = false, thinksOnChip = true, pictures = 57.6, late = 0.01, words = 9.4)
+    @Test fun findingTheFastest() = chat("fastest", ready.copy(tuning = Tuning(WorksOn.Processor, WorksOn.Chip, step = 1, steps = 3), listening = false))
+    @Test fun foundTheFastest() = chat("fastest-found", ready.copy(
+        tuning = Tuning(best = apart, tried = listOf(apart.copy(drawsOnChip = true, pictures = 23.0), apart, apart.copy(drawsOnChip = true, thinksOnChip = false, pictures = 59.0, words = 4.0))),
+    ))
 
     @Test fun attach() = chat("attach", ready, over = Over.Attach)
     @Test fun attached() = chat("attached", ready.copy(attached = Attached.Paper("Tenancy agreement, signed by both of us (final version 2).pdf", "Text")))

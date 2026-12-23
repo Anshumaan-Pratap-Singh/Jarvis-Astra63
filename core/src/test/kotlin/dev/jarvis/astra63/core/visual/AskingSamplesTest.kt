@@ -106,4 +106,32 @@ class AskingSamplesTest {
         assertNull(agreedPicture("yes", listOf("do you like art" to "I like pictures. Shall I go on?")))
         assertNull(agreedPicture("yes", emptyList()))
     }
+
+    @Test fun `showing something is a promise too`() {
+        val photo = "I apologize for the confusion. I haven't actually displayed any image yet. When you say \"draw\" I can show pictures, but I haven't done so for the Mandelbrot set. " +
+            "Let me show you the Mandelbrot set in three dimensions now.        . I'll generate it and present it. What would you like to see next?"
+        val solid = "draw the mandelbrot in 3D"
+        assertEquals(solid, promisedPicture(photo, "No, but you haven't shown me anything.", emptyList()))
+        for (reply in listOf("Let me show you the Mandelbrot set in 3D.", "I'll now show you the Mandelbrot set in three dimensions.", "Here's the 3D Mandelbrot set for you.")) assertEquals(reply, solid, promisedPicture(reply))
+        assertEquals("draw the klein bottle", promisedPicture("I'll show you a Klein bottle."))
+        assertTrue(exactPicture(solid)!!.contains("sculpture mandelbulb"))
+        assertTrue(exactPicture("draw a mandelbrot mountain")!!.contains("sculpture mandelbrot mountain"))
+        // "It" is what the owner asked for.
+        val chat = listOf("draw a red bicycle on a hill" to "Certainly.")
+        assertEquals("draw a red bicycle on a hill", promisedPicture("I'm sorry. Let me show you the picture now.", "you still haven't shown me anything", chat))
+        assertEquals("draw a picture of a volcano for me", promisedPicture("Let me show it to you now.", "draw a picture of a volcano for me"))
+        for (reply in listOf(
+            "Let me show you how it works.", "I'll show you why that is.", "Let me show you some respect.", "I'll present the case for tea.", "I'm showing you that I care.", "Here is the answer.", "I'm the Mandelbrot of this town, and nobody knows it.",
+        )) assertNull(reply, promisedPicture(reply, "what do you think", emptyList()))
+    }
+
+    @Test fun `being told that nothing was shown draws it`() {
+        val chat = listOf("Tell me about the Mandelbrot set in three dimensions" to "It is a fractal. Let me show you a picture of it.")
+        for (request in listOf(
+            "No, but you haven't shown me anything.", "you haven't shown me anything", "You didn't draw it", "you never showed me the picture", "there's no picture", "There is still no picture", "nothing's showing", "you said you would show me", "it's not on my screen",
+            "Plato, you haven't drawn anything yet", "you still haven't shown me",
+        )) assertEquals(request, "draw the mandelbrot in 3D", agreedPicture(request, chat))
+        for (request in listOf("you didn't answer my question", "you haven't told me anything", "there's no way that's true", "you have a nice voice")) assertNull(request, agreedPicture(request, chat))
+        assertNull(agreedPicture("you haven't shown me anything", listOf("hello" to "Hi.")))
+    }
 }

@@ -1,6 +1,8 @@
 package dev.jarvis.astra63.look.figure
 
+import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.core.speaking.Move
+import dev.jarvis.astra63.core.things.Cloud
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -21,8 +23,14 @@ internal class Wishes {
     /** Something else needs the phone more. */
     @Volatile var aside = false
 
-    /** The owner wants the graphics chip to draw him all the time, also while the language model works on it. */
-    @Volatile var chipAlways = false
+    /** What the owner wants to draw him. */
+    @Volatile var drawsOn = WorksOn.Automatic
+
+    /** How much of him the owner wants to see, as a share of all his dots. */
+    @Volatile var detail = 1f
+
+    /** What his dots should be instead of him, if anything. */
+    @Volatile var form: Cloud? = null
 
     /** In dp: the middle of his room from the top, how far he may reach, and where he fades out. */
     @Volatile var area: FloatArray? = null
@@ -62,6 +70,10 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     private val field = gl.layout(listOf(gl.floatSource(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f), "position" to 2)))
     private val light = Dials()
     private val swarm = Swarm(gl, files)
+    private val shape = Shape(gl, files)
+    private var formed: Cloud? = null
+    private val tints = Tints(0xffffff, 0x58f2d4, 0xc9a2ff, 0xffe066, 0xffd9a0)
+    private val tint = FloatArray(3)
     private val work = Work()
 
     private var wide = 1f
@@ -120,7 +132,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     private fun busy(): Boolean {
         val goal = wishes.area
-        return finger || feel.acting.busy || swarm.flying || wishes.pose != "idle" || show < 0.98f || who != wishes.who || abs(push[0]) > 0.002f ||
+        return finger || feel.acting.busy || swarm.flying || shape.flying || wishes.form !== formed || wishes.pose != "idle" || show < 0.98f || who != wishes.who || abs(push[0]) > 0.002f ||
             goal != null && abs(middle - goal[0]) + abs(reach - goal[1]) > 1
     }
 
@@ -178,7 +190,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         feel.acting.move(dt)
         listen(dt)
         for (i in 0..1) {
-            feel.turn[i] += push[i]
+            if (!shape.there) feel.turn[i] += push[i]
             push[i] *= exp(-dt * 3)
             if (!finger) feel.turn[i] *= exp(-dt * 1.3f)
         }
@@ -192,22 +204,31 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
             reach += (goal[1] - reach) * speed
             placed = true
         }
+        val form = wishes.form
+        if (form !== formed && (form == null || show > 0.6f)) {
+            formed = form
+            form(form)
+        }
         swarm.move(dt)
-        feel.whole = swarm.left
+        shape.move(dt, push, finger, still)
+        feel.whole = min(swarm.left, shape.left)
+        feel.detail = wishes.detail
         show += (1 - show) * ease(4f)
         feel.floor = if (goal == null) -1f else 1 - 2 * goal[2] / high
 
         gl.begin(pixelsWide, pixelsHigh)
         backdrop(ease(6f))
         val figure = on
+        val unit = 2 * Eye.FAR * Eye.HALF / high
         if (figure != null) {
-            val unit = 2 * Eye.FAR * Eye.HALF / high
             val size = reach * unit / figure.size * (0.3f + 0.7f * show) * (if (figure.shrinks) feel.whole.coerceAtLeast(0.001f) else 1f)
             at.set(0f, (high / 2 - middle) * unit, 0f, wide = size)
             figure.move(dt, now, feel, fresh)
             fresh = false
             if (feel.whole > 0.01f) figure.draw(eye, at, unit / Eye.FAR, pixelsWide / wide)
         }
+        tints.mix(feel.does, tint)
+        shape.draw(eye, feel, now, tint, (high / 2 - middle) * unit, reach * unit * (0.3f + 0.7f * show), unit / Eye.FAR, pixelsWide / wide)
         swarm.draw(eye, at, wide, high, middle, reach, wishes.there, pixelsWide / wide)
         gl.end()
     }
@@ -237,6 +258,12 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     fun perform(moves: List<Move>) = feel.acting.ask(moves)
 
     fun comeBack() = swarm.comeBack(wishes.still)
+
+    /** His dots become [cloud], and stay it until they are told to be him again with null. */
+    fun form(cloud: Cloud?) {
+        val figure = on
+        if (cloud == null || cloud.size == 0 || figure == null) shape.comeBack(wishes.still) else shape.become(cloud, figure.dots(FORMED), wishes.still)
+    }
 
     // ---- Fingers, in dp ----
 
@@ -280,6 +307,9 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         const val QUIET_MS = 45_000
         const val STILL_MS = 180_000
         const val DOTS = 4_500
+
+        /** From so many places on him the dots come that form something. */
+        const val FORMED = 24_000
     }
 }
 
@@ -358,19 +388,20 @@ private class Swarm(private val gl: Gl, files: Files) {
     fun leave(mine: FloatArray, packed: ByteArray) {
         val picture = ByteBuffer.wrap(packed).order(ByteOrder.LITTLE_ENDIAN)
         val spots = packed.size / 8
-        val n = mine.size / 5
+        val n = mine.size / Shape.SPOT
         if (spots == 0 || n == 0) return
         val out = FloatArray(n * 12)
         for (i in 0 until n) {
             val k = (((i * 0.618034 + 0.3) % 1) * spots).toInt() * 8
-            out[i * 12] = mine[i * 5]
-            out[i * 12 + 1] = mine[i * 5 + 1]
+            val m = i * Shape.SPOT
+            out[i * 12] = mine[m]
+            out[i * 12 + 1] = mine[m + 1]
             out[i * 12 + 2] = scattered(i, STEP_A, 0.0)
             out[i * 12 + 3] = picture.getShort(k) / 10f
             out[i * 12 + 4] = picture.getShort(k + 2) / 10f
             out[i * 12 + 5] = scattered(i, STEP_B, 0.0)
             for (c in 0..2) {
-                out[i * 12 + 6 + c] = mine[i * 5 + 2 + c]
+                out[i * 12 + 6 + c] = mine[m + 3 + c]
                 out[i * 12 + 9 + c] = (packed[k + 4 + c].toInt() and 255) / 255f
             }
         }

@@ -14,6 +14,8 @@ import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import dev.jarvis.astra63.Chip
+import dev.jarvis.astra63.Processor
+import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.benchmark.Attempt
 import dev.jarvis.astra63.benchmark.BenchmarkFailure
 import dev.jarvis.astra63.benchmark.BenchmarkStage
@@ -35,6 +37,7 @@ import dev.jarvis.astra63.core.visual.PICTURE_TOP_K
 import dev.jarvis.astra63.core.visual.PICTURE_TOP_P
 import dev.jarvis.astra63.core.visual.PictureEnd
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -76,6 +79,21 @@ internal sealed interface BrainState {
     data class Failed(val model: LocalModel, val message: String) : BrainState
 }
 
+/** How soon a reply begins, and how fast it goes on. A model writes about one piece of a word at a time. */
+private class Clock {
+    private val began = System.nanoTime()
+    private var first = 0L
+    private var last = 0L
+    private var pieces = 0
+
+    fun tick() {
+        last = System.nanoTime()
+        if (pieces++ == 0) first = last
+    }
+
+    fun describe() = if (pieces < 8) null else String.format(Locale.UK, "first word after %.1f s, then %.0f pieces of words a second", (first - began) / 1e9, (pieces - 1) * 1e9 / (last - first).coerceAtLeast(1))
+}
+
 /** Keeps one language model loaded, and swaps it for another on request. */
 internal class LiteRtBrain(context: Context) : Brain {
     /** A live conversation. [lastId] is the newest exchange the model has read. */
@@ -113,6 +131,14 @@ internal class LiteRtBrain(context: Context) : Brain {
     private var talk: Talk? = null
     private var drafting = false
 
+    /** The owner wanted the processor when the model was loaded. The chip may still have refused it otherwise. */
+    @Volatile private var onProcessor = false
+    fun fits(place: WorksOn) = onProcessor == (place == WorksOn.Processor)
+
+    /** How fast the last reply came, for the speed report in settings. */
+    @Volatile var lastReply: String? = null
+        private set
+
     /** Starts the engine again so that it can look at photos, which takes more memory. Null unless it can't look yet. */
     private var openEyes: (() -> Engine)? = null
 
@@ -120,14 +146,16 @@ internal class LiteRtBrain(context: Context) : Brain {
     val state = current.asStateFlow()
 
     /** Replaces the loaded model. Loading cannot be interrupted, so a cancelled load closes itself afterwards. */
-    suspend fun load(model: LocalModel, file: File) = withContext(Dispatchers.IO) {
+    suspend fun load(model: LocalModel, file: File, place: WorksOn) = withContext(Dispatchers.IO) {
         // Shown at once, because an earlier load may still hold the lock.
-        if ((current.value as? BrainState.Ready)?.model != model) current.value = BrainState.Loading(model)
+        if ((current.value as? BrainState.Ready)?.model != model || !fits(place)) current.value = BrainState.Loading(model)
         lock.withLock {
-            if (engine != null && (current.value as? BrainState.Ready)?.model == model) return@withLock
+            if (engine != null && fits(place) && (current.value as? BrainState.Ready)?.model == model) return@withLock
             release()
+            onProcessor = place == WorksOn.Processor
             var failure: BenchmarkFailure? = null
-            Chip.busy { for (attempt in attempts(model.drafts && model.draftsInChat)) {
+            val attempts = attempts(model.drafts && model.draftsInChat, chip = !onProcessor)
+            Chip.busy { for (attempt in attempts) {
                 currentCoroutineContext().ensureActive()
                 try {
                     val started = start(model, file, attempt)
@@ -164,7 +192,7 @@ internal class LiteRtBrain(context: Context) : Brain {
         val engine = Engine(
             EngineConfig(
                 modelPath = file.absolutePath,
-                backend = if (attempt.backend == "GPU") Backend.GPU() else Backend.CPU(),
+                backend = if (attempt.backend == "GPU") Backend.GPU() else Backend.CPU(threadCount = Processor.threads),
                 visionBackend = if (!eyes) null else if (attempt.backend == "GPU") Backend.GPU() else Backend.CPU(),
                 cacheDir = if (folder.isDirectory || folder.mkdirs()) folder.absolutePath else ":nocache",
                 maxNumTokens = CONTEXT_TOKENS,
@@ -291,12 +319,15 @@ internal class LiteRtBrain(context: Context) : Brain {
                 val open = usable ?: open(ready, prompt.system, prompt.history, readAhead = false, prompt.drawing, prompt.aside)
                 val guard = RepeatGuard()
                 val picture = if (prompt.drawing) PictureEnd() else null
+                val clock = Clock()
                 open.write(prompt.contents(), most)
                     .takeWhile { part ->
+                        clock.tick()
                         val text = guard.filter(part).let { picture?.filter(it) ?: it }
                         if (text.isNotEmpty()) emit(text)
                         !guard.finished && picture?.finished != true
                     }.collect()
+                clock.describe()?.let { lastReply = "$it on the ${if ((current.value as? BrainState.Ready)?.backend == "GPU") "graphics chip" else "processor"}." }
                 if (guard.finished || picture != null || prompt.aside) {
                     // The rest is a repeat, so stop writing it. The conversation can't continue after that, and
                     // nothing can follow a picture, because it was asked for with examples instead of the chat.

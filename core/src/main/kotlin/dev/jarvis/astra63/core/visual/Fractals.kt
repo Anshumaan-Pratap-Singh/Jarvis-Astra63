@@ -22,7 +22,7 @@ internal enum class FractalKind(
     names: String, val title: String, val say: String, val x: Double, val y: Double, val wide: Double, val high: Double,
 ) {
     Mandelbrot(
-        "mandelbrot|mandelbrot set|mandlebrot|mandelbrot fractal|mandel brot|mandel brought|mandelbrought", "The Mandelbrot set",
+        "mandelbrot|mandelbrot set|mandlebrot|mandelbrot fractal|mandel brot|mandel brought|mandelbrought|mandelbrod|mandel broad|mandel brod|mandle brot|mandle brought|mendelbrot|mendel brot|mandelbrat|mandel brat|mandelbrots|mandelbrot's", "The Mandelbrot set",
         "This is the Mandelbrot set. Take a point c, start at zero, and keep squaring and adding c. The black points never run away, and the colours show how soon the others do.", -0.62, 0.0, 3.2, 2.5,
     ),
     Julia("julia|julia set|julia fractal", "A Julia set", "This is a Julia set, a close relative of the Mandelbrot set. Every point is squared again and again with the same number added, and the colours show how soon it runs away.", 0.0, 0.0, 3.3, 2.3),

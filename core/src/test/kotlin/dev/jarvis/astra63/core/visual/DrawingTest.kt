@@ -41,7 +41,7 @@ class DrawingTest {
     @Test
     fun `a pole breaks the line`() {
         for (graph in listOf("plot 1/x from -5 to 5", "plot tan(x) from -5 to 5", "plot floor(x) from 0 to 5")) {
-            val strokes = draw(graph).frame(moment(height = 330f)).marks.filterIsInstance<Stroke>().filter { it.width > 4 }
+            val strokes = draw(graph).frame(moment(height = 330f)).marks.filterIsInstance<Stroke>().filter { it.width > 2.2f }
             assertTrue(graph, strokes.size >= 2)
             for (stroke in strokes) for (i in 0 until stroke.points.size / 2 - 1) {
                 assertTrue(graph, abs(stroke.points[2 * i + 3] - stroke.points[2 * i + 1]) < 250)

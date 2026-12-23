@@ -6,8 +6,10 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 /**
  * Plato: fifty thousand dots on his ancient portrait. The dots of the jaw, lips, lids and brows move, so he talks.
@@ -23,6 +25,7 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
     private val solid = Shader(gl, files, "plato-solids", "position")
     private val stoneDots: Int
     private val stoneMany: Int
+    private var stones = 0
     private val innerDots: Int
     private val eyeDots: Int
     private val airDots: Int
@@ -79,25 +82,36 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
 
     /** A row of teeth and a tongue. They show only between the lips, so the shader cuts them to the gap. */
     private fun mouth(): FloatArray {
-        val sizes = floatArrayOf(0f, 12.4f, 22f, 33f, 43f, 52f)
-        val tall = floatArrayOf(15.5f, 13.4f, 15f, 12.5f, 11.5f)
+        // From the middle to each side: where a tooth ends, and how long it is. The third is the pointed one.
+        val ends = floatArrayOf(0f, 14.5f, 26f, 36f, 43.5f, 49f)
+        val long = floatArrayOf(14f, 12.6f, 13.6f, 11.6f, 10.4f)
         val out = FloatArray(INNER * 5)
-        for (i in 0 until INNER) {
-            val a = scattered(i, STEP_A) * 2 - 1
-            val b = scattered(i, STEP_B)
-            if (i < INNER / 2) {
-                val x = abs(a) * 50
-                val k = (0..4).first { x < sizes[it + 1] }
-                val u = abs(x - (sizes[k] + sizes[k + 1]) / 2) / (sizes[k + 1] - sizes[k]) * 2
-                out[i * 5] = -2 + a * 50
-                out[i * 5 + 1] = 8 - b * tall[k] * (1 - 0.20f * u * u * u)
-                out[i * 5 + 2] = 206 - a * a * 34
-                out[i * 5 + 4] = (1 - 0.75f * u * u * u * u * u) * (1 - 0.55f * abs(a)) * (0.62f + 0.38f * b)
-            } else {
-                out[i * 5] = -2 + a * 34 * sqrt(1 - 0.55f * b * b)
-                out[i * 5 + 2] = 170 + b * 38
-                out[i * 5 + 3] = 1f
-                out[i * 5 + 4] = b
+        var at = 0
+        fun put(vararg dot: Float) = dot.copyInto(out, at).also { at += 5 }
+        for (tooth in 0..4) for (side in intArrayOf(-1, 1)) {
+            val half = (ends[tooth + 1] - ends[tooth]) / 2
+            for ((a, b) in spread(TEETH[tooth], half * 2, long[tooth])) {
+                val off = a * 2 - 1
+                val x = ends[tooth] + half + off * (half - 1f)
+                val corner = if (tooth == 2) 0.20f * abs(off).pow(1.5f) else 0.13f * off * off * off * off
+                val far = x / ends.last()
+                val turn = off * side - 0.25f
+                // Rounded, with the light from the left, as on the stone.
+                val light = (1 - 0.22f * turn * turn) * (1 - 0.72f * far * far)
+                put(-2 + side * x, 8 - b * long[tooth] * (1 - corner), 206 - far * far * 34, 0f, light)
+            }
+        }
+        for ((a, b) in spread(TONGUE, 68f, 15f)) put(-2 + (a * 2 - 1) * 34 * sqrt(1 - 0.55f * b * b), 0f, 170 + b * 38, 1f, b)
+        return out
+    }
+
+    /** [many] places from 0 to 1 in a field of [wide] by [tall], spread as unevenly as the dots of the stone but never close together: each is the farthest from the others of a few tries. */
+    private fun spread(many: Int, wide: Float, tall: Float): List<Pair<Float, Float>> {
+        val luck = Random(many)
+        val out = ArrayList<Pair<Float, Float>>(many)
+        repeat(many) {
+            out += List(TRIES) { luck.nextFloat() to luck.nextFloat() }.maxBy { (a, b) ->
+                out.minOfOrNull { (c, d) -> ((a - c) * wide).pow(2) + ((b - d) * tall).pow(2) } ?: 0f
             }
         }
         return out
@@ -121,7 +135,8 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
     override fun move(dt: Float, now: Float, feel: Feel, fresh: Boolean) {
         if (fresh) made = 0f
         made = min(1f, made + dt * 0.55f)
-        dials.set("fill", 1f)
+        stones = (stoneMany * feel.detail).toInt()
+        dials.set("fill", wider(feel.detail))
         dials.set("gather", made * feel.whole)
         dials.set("t", now)
         dials.set("level", feel.level)
@@ -189,7 +204,7 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
         gl.depth(test = false, write = false)
         orbit(eye, behind = true)
         stone.use(dials, eye, whole)
-        gl.draw(Gl.Shape.Points, stoneDots, 0, stoneMany)
+        gl.draw(Gl.Shape.Points, stoneDots, 0, stones)
         inner.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, innerDots, 0, INNER)
         eyes.use(dials, eye, whole)
@@ -220,7 +235,12 @@ internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figur
 
     private companion object {
         const val STRIDE = 20
-        const val INNER = 3000
+        const val TONGUE = 240
+
+        /** The dots of each tooth, from the middle to the side. */
+        val TEETH = intArrayOf(84, 62, 56, 38, 26)
+        val INNER = 2 * TEETH.sum() + TONGUE
+        const val TRIES = 12
         const val DUST = 1500
         const val GOLD = 1.618034f
 
@@ -257,7 +277,7 @@ internal class Spot {
 
 /** Picks up to [many] of [all] dots that face us, as [Figure.dots] wants them. [whole] is how the figure stands now. */
 internal fun front(many: Int, all: Int, whole: Place, size: Float, read: (Int, Spot) -> Unit): FloatArray {
-    val out = FloatArray(many * 5)
+    val out = FloatArray(many * Shape.SPOT)
     val spot = Spot()
     val m = whole.m
     var n = 0
@@ -267,10 +287,11 @@ internal fun front(many: Int, all: Int, whole: Place, size: Float, read: (Int, S
         val (x, y, z) = spot.way
         if (m[2] * x + m[6] * y + m[10] * z <= 0) continue
         val at = spot.at
-        out[n * 5] = (m[0] * at[0] + m[4] * at[1] + m[8] * at[2] + m[12]) / size
-        out[n * 5 + 1] = -(m[1] * at[0] + m[5] * at[1] + m[9] * at[2] + m[13]) / size
-        spot.colour.copyInto(out, n * 5 + 2)
-        n++
+        val to = n++ * Shape.SPOT
+        out[to] = (m[0] * at[0] + m[4] * at[1] + m[8] * at[2] + m[12]) / size
+        out[to + 1] = -(m[1] * at[0] + m[5] * at[1] + m[9] * at[2] + m[13]) / size
+        out[to + 2] = (m[2] * at[0] + m[6] * at[1] + m[10] * at[2] + m[14]) / size
+        spot.colour.copyInto(out, to + 3)
     }
-    return out.copyOf(n * 5)
+    return out.copyOf(n * Shape.SPOT)
 }

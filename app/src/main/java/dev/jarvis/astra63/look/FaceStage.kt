@@ -21,9 +21,12 @@ import android.widget.FrameLayout
 import androidx.compose.ui.graphics.Color
 import dev.jarvis.astra63.Chip
 import dev.jarvis.astra63.Processor
+import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.core.speaking.Feeling
 import dev.jarvis.astra63.core.speaking.Move
+import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.look.figure.BothScreen
+import dev.jarvis.astra63.look.figure.Files
 import dev.jarvis.astra63.look.figure.Hand
 import dev.jarvis.astra63.look.figure.HandScreen
 import dev.jarvis.astra63.look.figure.House
@@ -62,10 +65,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     private var stage: Stage? = null
     private var holds = false
 
-    fun show(who: Persona) = ask {
-        wishes.sky = floatArrayOf(who.near.red, who.near.green, who.near.blue, who.far.red, who.far.green, who.far.blue, who.glow.red, who.glow.green, who.glow.blue)
-        wishes.who = who.name
-    }
+    fun show(who: Persona) = ask { wishes.dress(who) }
 
     fun pose(pose: String) = ask { wishes.pose = pose }
     fun still(still: Boolean) = ask { wishes.still = still }
@@ -73,8 +73,11 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     /** Something lies over most of him, so he needn't hurry. */
     fun aside(aside: Boolean) = ask { wishes.aside = aside }
 
-    /** Whether the graphics chip draws him also while the language model works on it, or the processor does. */
-    fun chipAlways(always: Boolean) = ask { wishes.chipAlways = always }
+    /** What draws him. While that is left open, the processor does it for as long as the language model works on the chip. */
+    fun drawsOn(place: WorksOn) = ask { wishes.drawsOn = place }
+
+    /** How much of him there is to see, as a share of all his dots or fibres. */
+    fun detail(share: Float) = ask { wishes.detail = share }
 
     /** With his eyes half shut he shows that he can't hear anything. */
     fun mood(mood: Mood) = ask { wishes.mood = if (mood == Mood.Muted) Feeling.entries.size else mood.look.ordinal }
@@ -98,6 +101,9 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         stage.act { it.become(dots) }
         return true
     }
+
+    /** His dots become [cloud], and himself again when it is null. */
+    fun form(cloud: Cloud?) = ask { wishes.form = cloud }
 
     /** Puts himself together again. */
     fun comeBack() {
@@ -256,7 +262,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             val screen = screen ?: Screen.make(size.over).also { screen = it }
             screen.open(size.surface, size.over)
             if (old !== size.over) old?.close()
-            val theatre = theatre ?: Theatre(screen.gl, ::read, wishes, this).also { theatre = it }
+            val theatre = theatre ?: Theatre(screen.gl, figures(context), wishes, this).also { theatre = it }
             theatre.size(size.pixelsWide, size.pixelsHigh, size.wide, size.high)
             theatre.wake(now())
             val hand = processor
@@ -300,8 +306,9 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             if (ms - drawn >= theatre.gap(ms, cost) - EARLY_MS) trying {
                 val both = screen as? BothScreen
                 val free = Chip.free
+                val always = wishes.drawsOn == WorksOn.Chip
                 theatre.enter()
-                if (both?.choose(ms, free || wishes.chipAlways, wishes.chipAlways) == true) {
+                if (both?.choose(ms, always || free && wishes.drawsOn == WorksOn.Automatic, always) == true) {
                     cost = 0.0
                     theatre.changed()
                 }
@@ -359,12 +366,6 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         override fun tapped() {
             main.post { this@FaceStage.tapped() }
         }
-
-        private fun read(name: String): ByteBuffer = try {
-            context.assets.open("figures/$name").use { it.readBytes() }
-        } catch (error: FileNotFoundException) {
-            throw IllegalStateException(error)
-        }.let { ByteBuffer.allocateDirect(it.size).order(ByteOrder.nativeOrder()).put(it).apply { flip() } }
     }
 
     private class Size(val surface: Surface, val over: Over?, val pixelsWide: Int, val pixelsHigh: Int, val wide: Float, val high: Float)
@@ -378,6 +379,21 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         const val MOST_FALLS = 5
         fun now() = System.nanoTime() / 1e6
     }
+}
+
+/** What the characters are made of, from the app's own files. */
+internal fun figures(context: Context): Files = { name ->
+    try {
+        context.assets.open("figures/$name").use { it.readBytes() }
+    } catch (error: FileNotFoundException) {
+        throw IllegalStateException(error)
+    }.let { ByteBuffer.allocateDirect(it.size).order(ByteOrder.nativeOrder()).put(it).apply { flip() } }
+}
+
+/** The colours behind [who], as the stage wants them. */
+internal fun Wishes.dress(who: Persona) {
+    sky = floatArrayOf(who.near.red, who.near.green, who.near.blue, who.far.red, who.far.green, who.far.blue, who.glow.red, who.glow.green, who.glow.blue)
+    this.who = who.name
 }
 
 /**
@@ -434,13 +450,25 @@ internal object Pace {
     @Synchronized fun add(took: Double, after: Double, gap: Double, drawer: Drawer) {
         // He rests between moves, and that is no delay.
         if (after > 1_000) return
-        val tally = tallies.getOrNull(drawer.ordinal) ?: return
-        tally.frames++
-        if (after - gap > 12) tally.late++
-        tally.work += took
-        tally.time += after
-        if (took > tally.longest) tally.longest = took
+        for (tally in listOfNotNull(tallies.getOrNull(drawer.ordinal), watched)) {
+            tally.frames++
+            if (after - gap > 12) tally.late++
+            tally.work += took
+            tally.time += after
+            if (took > tally.longest) tally.longest = took
+        }
     }
+
+    private var watched: Tally? = null
+
+    /** Counts from now on, until [watched] is asked. */
+    @Synchronized fun watch() {
+        watched = Tally("")
+    }
+
+    /** How many pictures there were in a second since [watch], and the share that came late. Null when there were hardly any. */
+    @Synchronized fun watched(): Pair<Double, Double>? =
+        watched?.takeIf { it.frames >= 20 }?.let { it.frames * 1000 / it.time to it.late.toDouble() / it.frames }.also { watched = null }
 
     @Synchronized fun describe(): String? {
         val seen = tallies.filter { it.frames >= 60 }.ifEmpty { return null }

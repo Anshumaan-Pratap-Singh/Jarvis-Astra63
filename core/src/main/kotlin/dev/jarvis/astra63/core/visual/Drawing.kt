@@ -23,7 +23,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
     }
     private val binder = Binder(named)
     private val sliderSlots = sliders.map { binder.slider(it.name) }
-    private val blocks = ArrayList<Block>()
+    internal val blocks = ArrayList<Block>()
     private var work = 0L
     private var moving = false
     private val plane: Plane?

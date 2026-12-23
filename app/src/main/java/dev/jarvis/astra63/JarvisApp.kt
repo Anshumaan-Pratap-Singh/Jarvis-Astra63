@@ -20,6 +20,7 @@ import dev.jarvis.astra63.core.diary.OwnKnowledge
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
+import dev.jarvis.astra63.core.looks.Looks
 import dev.jarvis.astra63.core.mail.Gmail
 import dev.jarvis.astra63.core.mail.MailAnswers
 import dev.jarvis.astra63.core.mail.Mailbox
@@ -111,6 +112,9 @@ internal class Parts(private val app: Application) {
         }
     }
     val personal = Personal(brain, memory)
+
+    /** How each character looks, which the owner can change by asking. */
+    val looks = Looks({ settings.getString("$LOOK$it", null) }, { name, look -> settings.edit().putString("$LOOK$name", look).apply() })
     val notes = openNotes(app) { memory.search("", MOST_FACTS) }
     val backup = Backup(history, memory, notes)
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
@@ -191,12 +195,26 @@ internal class Parts(private val app: Application) {
         /** Whether each character has a voice of its own. */
         const val OWN_VOICES = "voice_by_character"
 
-        /** Whether the graphics chip draws the characters also while the language model works on it. */
-        const val CHIP_ALWAYS = "chip_draws_always"
+        /** What draws the characters, and what the language model runs on, each the name of a [WorksOn]. */
+        const val DRAWS_ON = "characters_on"
+        const val THINKS_ON = "model_on"
+
+        /** How much of the characters there is to see, in percent of their dots or fibres. */
+        const val DETAIL = "characters_detail"
+
+        /** Until 0.4.6-preview13 there was only this choice: whether the chip draws also while the language model works on it. */
+        private const val CHIP_ALWAYS = "chip_draws_always"
+
+        fun drawsOn(settings: SharedPreferences) =
+            if (DRAWS_ON !in settings && settings.getBoolean(CHIP_ALWAYS, false)) WorksOn.Chip else WorksOn.named(settings.getString(DRAWS_ON, null))
+        fun thinksOn(settings: SharedPreferences) = WorksOn.named(settings.getString(THINKS_ON, null))
 
         /** The owner found the phone's own speed too slow. */
         const val DEFAULT_SPEED = 1f
         const val SAYINGS = "sayings"
+
+        /** Before the name of a character, whose look is saved under it. */
+        private const val LOOK = "look_"
 
         /** The newest facts that notes can be linked to, and that the brain and the web show. */
         private const val MOST_FACTS = 1_000

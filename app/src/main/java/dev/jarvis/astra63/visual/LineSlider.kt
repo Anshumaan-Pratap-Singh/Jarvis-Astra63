@@ -121,12 +121,12 @@ internal fun LineSlider(slider: Slider, value: () -> Double, change: (Double) ->
             val inset = INSET.toPx()
             val middle = size.height / 2
             val place = Offset(inset + at * (size.width - 2 * inset), middle)
-            val radius = 14.dp.toPx() * (1 + 0.22f * grip.value)
-            val thin = 4.dp.toPx()
-            val thick = 9.dp.toPx()
-            drawLine(line, place, Offset(size.width - thin / 2, middle), thin, StrokeCap.Round)
+            val radius = 12.dp.toPx() * (1 + 0.25f * grip.value)
+            val thin = 3.dp.toPx()
+            val thick = 6.dp.toPx()
+            drawLine(line.copy(alpha = 0.28f), place, Offset(size.width - thin / 2, middle), thin, StrokeCap.Round)
             drawLine(line, Offset(thick / 2, middle), place, thick, StrokeCap.Round)
-            drawCircle(ground, radius + 5.dp.toPx(), place)
+            drawCircle(ground, radius + 4.dp.toPx(), place)
             drawCircle(line, radius, place)
         }
     }

@@ -1,7 +1,9 @@
 package dev.jarvis.astra63.chat
 
+import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.Outcome
+import dev.jarvis.astra63.core.Trial
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.look.Mood
@@ -100,5 +102,39 @@ class NowTest {
         assertEquals("About ", text.take(wholeWord(text, 6)))
         assertEquals("About 384,000 kilometres, or", text.take(wholeWord(text, 27)))
         assertEquals(text, text.take(wholeWord(text, 99)))
+    }
+
+    @Test fun findsTheFastestSetupInFrontOfTheOwner() {
+        val apart = Trial(drawsOnChip = false, thinksOnChip = true, pictures = 57.6, late = 0.01, words = 9.4)
+        val both = Trial(drawsOnChip = true, thinksOnChip = true, pictures = 23.0, late = 0.3, words = 8.1)
+        val trying = ready.copy(tuning = Tuning(WorksOn.Processor, WorksOn.Chip, step = 1, steps = 3, tried = listOf(both)))
+        assertTrue(trying.tries)
+        assertFalse("Talk would be in the way", trying.mayListen)
+        with(trying.now(false)) {
+            assertEquals(Main.Stop, main)
+            assertEquals(Mood.Thinking, mood)
+            assertEquals("Trying the processor for me and the graphics chip for thinking…", words)
+            assertEquals("Finding your fastest setup, 2 of 3", caption)
+        }
+        assertEquals("Loading my language model…", trying.copy(tuning = trying.tuning?.copy(loading = true)).now(false).words)
+        with(ready.copy(tuning = Tuning(tried = listOf(both, apart), best = apart)).now(false)) {
+            assertEquals("The processor is best for me, and the graphics chip for thinking.", words)
+            assertEquals(
+                "Processor for me, graphics chip for thinking: 58 pictures a second and 9 words a second.\nGraphics chip for both: 23 pictures a second and 8 words a second.", more,
+            )
+            assertEquals(Step.GotIt, step)
+            assertEquals(Main.Mute, main)
+        }
+        assertEquals("Nothing has changed. Keep this screen open while I try, and then start again.", ready.copy(tuning = Tuning()).now(false).more)
+        assertEquals("I’m smoothest on the graphics chip.", ready.copy(tuning = Tuning(best = both.copy(words = null))).now(false).words)
+    }
+
+    @Test fun keepsWhatWonTheSearch() {
+        fun kept(drawsOnChip: Boolean, thinksOnChip: Boolean, words: Double?) = Trial(drawsOnChip, thinksOnChip, 58.0, 0.0, words).let { it.draws to it.thinks }
+        assertEquals("The chip still draws while nobody thinks", WorksOn.Automatic to WorksOn.Chip, kept(drawsOnChip = false, thinksOnChip = true, words = 9.0))
+        assertEquals(WorksOn.Chip to WorksOn.Chip, kept(drawsOnChip = true, thinksOnChip = true, words = 9.0))
+        assertEquals(WorksOn.Automatic to WorksOn.Processor, kept(drawsOnChip = true, thinksOnChip = false, words = 9.0))
+        assertEquals(WorksOn.Processor, kept(drawsOnChip = false, thinksOnChip = true, words = null).first)
+        assertEquals(WorksOn.Automatic, kept(drawsOnChip = true, thinksOnChip = true, words = null).first)
     }
 }

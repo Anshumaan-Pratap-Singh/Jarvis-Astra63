@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.BuildConfig
 import dev.jarvis.astra63.Falls
 import dev.jarvis.astra63.JarvisApp
@@ -71,8 +72,11 @@ internal data class SettingsState(
     val speaker: Speaker = Speaker.Jarvis,
     /** Each character speaks with a voice of its own, instead of [speaker]. */
     val ownVoices: Boolean = true,
-    /** The graphics chip draws the characters also while the language model works on it. */
-    val chipAlways: Boolean = false,
+    /** What draws the characters, and what the language model runs on. */
+    val drawsOn: WorksOn = WorksOn.Automatic,
+    val thinksOn: WorksOn = WorksOn.Automatic,
+    /** How much of the characters there is to see, in percent. */
+    val detail: Int = 100,
     /** The four extra voices are downloaded. */
     val moreVoices: Boolean = false,
     val voiceBytes: Long? = null,
@@ -103,7 +107,9 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             webSearch = web.enabled, hasKey = web.hasKey, learning = learning.on, learningLimit = learning.limit,
             speed = saved.getFloat(Parts.SPEED, Parts.DEFAULT_SPEED),
             ownVoices = saved.getBoolean(Parts.OWN_VOICES, true),
-            chipAlways = saved.getBoolean(Parts.CHIP_ALWAYS, false),
+            drawsOn = Parts.drawsOn(saved),
+            thinksOn = Parts.thinksOn(saved),
+            detail = saved.getInt(Parts.DETAIL, 100),
             speaker = Speaker.named(saved.getString(Parts.SPEAKER, null)),
             silenceMs = saved.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS),
             overhears = saved.getBoolean(ChatViewModel.OVERHEARS, true),
@@ -139,6 +145,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.voice.ownVoiceProblem,
         parts.secondHearingMs()?.let { "Hearing the last sentence again took ${"%.1f".format(Locale.UK, it / 1000f)} s." },
         FrameCount.describe(),
+        parts.brain.lastReply?.let { "Language model: $it" },
         Pace.describe(),
         falls,
     )
@@ -277,9 +284,19 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setChipAlways(always: Boolean) {
-        saved.edit().putBoolean(Parts.CHIP_ALWAYS, always).apply()
-        current.update { it.copy(chipAlways = always) }
+    fun setDrawsOn(place: WorksOn) {
+        saved.edit().putString(Parts.DRAWS_ON, place.name).apply()
+        current.update { it.copy(drawsOn = place) }
+    }
+
+    fun setThinksOn(place: WorksOn) {
+        saved.edit().putString(Parts.THINKS_ON, place.name).apply()
+        current.update { it.copy(thinksOn = place) }
+    }
+
+    fun setDetail(percent: Int) {
+        saved.edit().putInt(Parts.DETAIL, percent).apply()
+        current.update { it.copy(detail = percent) }
     }
 
     fun installVoices() = download("Downloading the characters’ voices…", VOICES, "The characters’ voices") {

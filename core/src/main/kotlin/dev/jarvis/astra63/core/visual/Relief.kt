@@ -10,8 +10,8 @@ import kotlin.math.min
 // Gives a drawing made of flat shapes a thickness, light and a view that can be turned. What was drawn later stands
 // further out, so nothing that was in front is ever hidden.
 
-private const val TURN = -0.42
-private const val TILT = 0.2
+private const val TURN = -0.3
+private const val TILT = 0.13
 private val TURNS = -0.95..0.95
 private val TILTS = -0.6..0.75
 
@@ -21,8 +21,10 @@ private const val HIGHEST = 34f
 
 /** Draws what [draw] draws, standing out from its ground. */
 internal fun raised(sheet: Sheet, top: Float, height: Float, draw: (Sheet) -> Unit) {
-    val turn = (sheet.values[TURNED] ?: TURN).coerceIn(TURNS)
-    val tilt = (sheet.values[TILTED] ?: TILT).coerceIn(TILTS)
+    // It begins as the flat drawing that it is made of, and its depth shows as it turns.
+    val rest = 1 - (sheet.values[SWING] ?: 0.0)
+    val turn = (sheet.values[TURNED] ?: (TURN * rest)).coerceIn(TURNS)
+    val tilt = (sheet.values[TILTED] ?: (TILT * rest)).coerceIn(TILTS)
     val flat = Sheet(sheet.width, sheet.bleed, sheet.type, sheet.slots, sheet.values, sheet.seconds)
     draw(flat)
     val relief = Relief(sheet, sheet.width / 2, top + height / 2, max(sheet.width, height) / 2, turn, tilt, sheet.values[ZOOM] ?: 1.0)

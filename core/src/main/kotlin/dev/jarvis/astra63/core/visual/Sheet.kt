@@ -12,6 +12,15 @@ internal const val NORMAL = 15f
 internal const val LARGE = 17f
 internal const val FIGURE = 26f
 
+/** How thick lines are, in dp: what is measured, what joins things, and what only helps to read. */
+internal const val DATA_LINE = 2.5f
+internal const val LINK_LINE = 2f
+internal const val GRID_LINE = 1f
+
+/** How strongly a line of the grid shows, and the line of nought. */
+internal const val GRID_ALPHA = 0.16f
+internal const val NOUGHT_ALPHA = 0.5f
+
 /** The names under which [Frame.touch] keeps what the owner points at. A formula cannot use them. */
 internal const val CHOSEN_PART = "#part"
 internal const val CHOSEN_ITEM = "#item"

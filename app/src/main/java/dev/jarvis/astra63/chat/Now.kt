@@ -1,9 +1,12 @@
 package dev.jarvis.astra63.chat
 
+import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.actions.inWords
 import dev.jarvis.astra63.core.Outcome
+import dev.jarvis.astra63.core.Trial
 import dev.jarvis.astra63.look.Mood
 import dev.jarvis.astra63.look.Persona
+import kotlin.math.roundToInt
 
 /** What the wide button at the bottom does. */
 internal enum class Main(val label: String) {
@@ -58,7 +61,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
     val notice = notice?.replace(OWN_NAME, who.name)
     val button = when {
         ringing.isNotEmpty() -> Main.StopAlert
-        busy -> Main.Stop
+        busy || tries -> Main.Stop
         chosen == null && visible -> Main.Begin
         microphone && canHear -> Main.Mute
         else -> Main.Talk
@@ -101,6 +104,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
                 Mood.Ringing, alert.words, button, caption = alert.kinds, more = notice, done = true, rings = ringing.first().dueMs, live = true,
             )
         }
+        tuning != null && !busy -> tuning.now(button, rest)
         interrupting && heard.isNotEmpty() -> Now(Mood.Listening, heard, button, caption = "Listening", live = true)
         busy && request != null -> Now(
             mood = when {
@@ -147,3 +151,32 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
         )
     }
 }
+
+/** The search for the fastest setup, and afterwards what it found. */
+private fun Tuning.now(button: Main, rest: Mood): Now {
+    if (running) return Now(
+        Mood.Thinking, if (loading) "Loading my language model…" else "Trying the ${draws.said} for me${thinks?.let { if (it == draws) " and for thinking" else " and the ${it.said} for thinking" }.orEmpty()}…",
+        button, caption = "Finding your fastest setup, ${step + 1} of $steps", status = "Keep this screen open", live = true,
+    )
+    val best = best ?: return Now(Mood.Error, "I couldn’t measure anything.", button, caption = "Finding your fastest setup", more = "Nothing has changed. Keep this screen open while I try, and then start again.", step = Step.GotIt)
+    val found = when {
+        best.words == null -> "I’m smoothest on the ${best.on}."
+        best.drawsOnChip == best.thinksOnChip -> "The ${best.on} is best for both me and my thinking."
+        else -> "The ${best.on} is best for me, and the ${best.thinks.said} for thinking."
+    }
+    return Now(
+        rest, found, button, caption = "Your fastest setup, now in use",
+        more = tried.sortedByDescending { it === best }.joinToString("\n") { it.said }, step = Step.GotIt,
+    )
+}
+
+private val Trial.on get() = (if (drawsOnChip) WorksOn.Chip else WorksOn.Processor).said
+
+private val Trial.said: String
+    get() {
+        val pictures = "${pictures.roundToInt()} pictures a second"
+        val where = if (words == null) "" else if (drawsOnChip == thinksOnChip) " for both" else " for me, ${thinks.said} for thinking"
+        return "${on.replaceFirstChar(Char::uppercase)}$where: $pictures${words?.let { " and ${it.roundToInt()} words a second" }.orEmpty()}."
+    }
+
+private val WorksOn?.said get() = if (this == WorksOn.Processor) "processor" else "graphics chip"

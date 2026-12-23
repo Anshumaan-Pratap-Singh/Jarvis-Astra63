@@ -1,5 +1,11 @@
 package dev.jarvis.astra63.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.ModelState
@@ -29,19 +36,23 @@ import dev.jarvis.astra63.Operation
 import dev.jarvis.astra63.SetupState
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.look.Ask
-import dev.jarvis.astra63.look.Divide
+import dev.jarvis.astra63.look.Block
 import dev.jarvis.astra63.look.Downloading
 import dev.jarvis.astra63.look.Drawn
 import dev.jarvis.astra63.look.Glyph
+import dev.jarvis.astra63.look.Group
 import dev.jarvis.astra63.look.Heading
+import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.News
 import dev.jarvis.astra63.look.Part
 import dev.jarvis.astra63.look.Pill
 import dev.jarvis.astra63.look.Quiet
 import dev.jarvis.astra63.look.ScrollingPage
+import dev.jarvis.astra63.look.Spot
 import dev.jarvis.astra63.look.WordButton
 import dev.jarvis.astra63.look.bytesName
 import dev.jarvis.astra63.look.gives
+import dev.jarvis.astra63.look.grouped
 
 /** What the owner can do with the models. */
 internal class ModelCalls(
@@ -75,17 +86,8 @@ internal fun ModelsScreen(state: SetupState, calls: ModelCalls) {
             if (first) "It’s the part of me that thinks. It downloads once, and then works without a connection."
             else "Each one runs on this phone. Switch between them at any time from the top of the chat.",
         )
-        Column(Modifier.padding(top = 12.dp).selectableGroup()) {
-            for (entry in state.models) {
-                val chosen = entry.model.id == state.selectedId
-                ModelRow(entry, chosen, idle, busy = entry.model.id == state.busyId && state.operation == Operation.Download) { calls.select(entry.model) }
-                if (entry.model.id == (state.busyId ?: state.selectedId)) {
-                    Column(Modifier.padding(top = 4.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp)) {
-                        ModelActions(state, entry, calls) { asking = true }
-                    }
-                }
-                Divide()
-            }
+        Group(state.models, Modifier.padding(top = 20.dp).selectableGroup()) { entry, spot ->
+            ModelRow(entry, spot, entry.model.id == state.selectedId, state, calls) { asking = true }
         }
         val missing = state.models.filterNot { it.installed }
         if (missing.size > 1 && state.operation != Operation.Download) {
@@ -101,21 +103,36 @@ internal fun ModelsScreen(state: SetupState, calls: ModelCalls) {
     }
 }
 
+/** A model, with what can be done with the chosen one inside its row. */
 @Composable
-private fun ModelRow(entry: ModelState, chosen: Boolean, idle: Boolean, busy: Boolean, select: () -> Unit) {
+private fun ModelRow(entry: ModelState, spot: Spot, chosen: Boolean, state: SetupState, calls: ModelCalls, delete: () -> Unit) {
+    val idle = state.operation == null
+    val busy = entry.model.id == state.busyId && state.operation == Operation.Download
     val source = remember { MutableInteractionSource() }
-    Row(
-        Modifier.fillMaxWidth().gives(source, 0.985f).graphicsLayer { alpha = if (idle || chosen) 1f else 0.4f }
-            .selectable(chosen, source, null, enabled = idle, role = Role.RadioButton, onClick = select)
-            .heightIn(min = 64.dp).padding(vertical = 12.dp),
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(entry.model.name, style = MaterialTheme.typography.headlineMedium)
-            Quiet(entry.model.summary)
-            if (!busy) Quiet(entry.status())
+    // Large letters need the whole width.
+    val narrow = LocalDensity.current.fontScale > 1.3f
+    val standing = @Composable { Quiet(entry.status(), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = Look.FIGURES)) }
+    val enter = expandVertically(tween(300, easing = Look.easeOut)) + fadeIn(tween(200, 80))
+    val exit = shrinkVertically(tween(240, easing = Look.easeOut)) + fadeOut(tween(120))
+    Column(Modifier.fillMaxWidth().gives(source, 0.985f).graphicsLayer { alpha = if (idle || chosen || busy) 1f else 0.45f }.grouped(spot, source)) {
+        Row(
+            Modifier.fillMaxWidth().selectable(chosen, source, null, enabled = idle, role = Role.RadioButton) { calls.select(entry.model) }
+                .heightIn(min = 76.dp).padding(horizontal = 20.dp, vertical = 14.dp),
+            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
+                Text(entry.model.name, style = MaterialTheme.typography.titleLarge)
+                Quiet(entry.model.summary, style = MaterialTheme.typography.bodySmall)
+                if (narrow && !busy) standing()
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (chosen) Drawn(Glyph.Tick, weight = 2.4f)
+                if (!narrow && !busy) standing()
+            }
         }
-        if (chosen) Drawn(Glyph.Tick, size = 28.dp, weight = 2.4f)
+        AnimatedVisibility(entry.model.id == (state.busyId ?: state.selectedId), enter = enter, exit = exit) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 18.dp), Arrangement.spacedBy(12.dp)) { ModelActions(state, entry, calls, delete) }
+        }
     }
 }
 
@@ -167,12 +184,11 @@ private fun SpeedTests(state: SetupState, calls: ModelCalls) {
             Pill("Test $name", calls.test, filled = installed == 1, enabled = ready)
             Pill("Test it for 15 minutes", calls.longTest, filled = false, enabled = ready)
         }
-        for (report in state.reports) {
-            Divide(Modifier.padding(top = 8.dp))
-            Heading(report.model.name, style = MaterialTheme.typography.headlineSmall)
-            SelectionContainer { Text(report.summary, style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum")) }
+        for (report in state.reports) Block {
+            Heading(report.model.name, style = MaterialTheme.typography.titleLarge)
+            SelectionContainer { Text(report.summary, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = Look.FIGURES)) }
             report.sampleReply?.let {
-                Text("Sample reply. It stops early and isn’t saved.", style = MaterialTheme.typography.labelLarge)
+                Text("Sample reply. It stops early and isn’t saved.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall)
                 SelectionContainer { Quiet(it) }
             }
         }

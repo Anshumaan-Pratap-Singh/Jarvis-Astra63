@@ -1,0 +1,159 @@
+package dev.jarvis.astra63.core.looks
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+class LooksTest {
+    private fun looks() = Looks(luck = Random(5))
+
+    /** What [name] answers to the last of [requests], and how he looks then, in one line. */
+    private fun asked(vararg requests: String, name: String = "Plato", of: String = name): Pair<String?, String> {
+        val looks = looks()
+        return requests.map { looks.command(it, name) }.last() to looks.of(of).toString().replace("\n", "; ")
+    }
+
+    private fun check(request: String, answer: String, look: String, name: String = "Plato") = assertEquals(request, answer to look, asked(request, name = name))
+
+    @Test fun whiteDotsBecomePurpleDots() {
+        for (request in listOf(
+            "Change your white dots into purple dots", "Can you change your dots to purple?", "Turn yourself purple please.", "make yourself purple but keep your face working", "go purple", "Purple dots, please",
+            "Plato, I want you to be purple", "I'd like your dots to be purple", "use purple dots instead of white", "Could you try being purple?",
+        )) check(request, "I’m purple now.", "all: #8c3cd8")
+    }
+
+    @Test fun eachPartHasItsOwnColour() {
+        check("Can you make your hair green and your eyes red?", "My hair is green and my eyes are red now.", "hair: #2fae4e; eyes: #e0202c")
+        check("make your hair and beard purple", "My hair and beard are purple now.", "hair: #8c3cd8; beard: #8c3cd8")
+        check("dye your beard dark blue", "My beard is dark blue now.", "beard: #18387c")
+        check("put on red lipstick", "My lips are red now.", "lips: #e0202c")
+        check("change the background to green", "My background is green now.", "background: #2fae4e")
+        check("Make your crown silver", "My crown is silver now.", "crown: #c8d0dc", "Brahma")
+    }
+
+    @Test fun severalColoursAndPatterns() {
+        check("make your dots red, white and blue", "I’m red, white and blue now.", "all: mixed #e0202c #ffffff #2f6cf0")
+        check("make your dots stripy black and white", "I’m striped black and white now.", "all: stripes #16161c #ffffff")
+        check("make yourself red with yellow spots", "I’m spotted red and yellow now.", "all: spots #e0202c #ffdc32")
+        check("fade from blue to red", "I’m blue and red now.", "all: fading #2f6cf0 #e0202c")
+        check("be the colours of the Indian flag", "I’m in the colours of the Indian flag now.", "all: bars #ff9a2e #ffffff #138808")
+        assertEquals("My colours stand still now.", asked("keep changing colours", "stop changing colours").first)
+    }
+
+    @Test fun clothesInTheirColours() {
+        check("put on a red top hat", "I’m wearing a red top hat now.", "wear: top hat | #e0202c")
+        check("can you wear a purple wizard hat and a red bow tie", "I’m wearing a purple wizard hat and a red bow tie now.", "wear: wizard hat | #8c3cd8; wear: bow tie | #e0202c")
+        check("put on a red and blue hat", "I’m wearing a red and blue hat now.", "wear: hat | mixed #e0202c #2f6cf0")
+        check("give yourself long blonde hair", "I’m wearing a blonde wig now.", "wear: wig | #ecc878")
+        assertEquals("I’ve taken them off." to "wear: hat", asked("wear sunglasses and a hat", "take off your glasses"))
+        assertEquals("I’m not wearing glasses." to "wear: hat", asked("wear a hat", "take off your glasses"))
+        // A second hat replaces the first.
+        assertEquals("wear: crown", asked("wear a hat", "wear a crown").second)
+    }
+
+    @Test fun sizes() {
+        check("make your dots bigger", "My dots are bigger now.", "dots: 1.35")
+        check("make yourself 20% bigger", "I’m bigger now.", "size: 1.20")
+        check("make your nose huge", "My nose is bigger now.", "nose: 1.90")
+        check("turn upside down", "I’m upside down now.", "upside down: yes")
+        assertEquals("That’s as far as I can go.", asked(*Array(9) { "make your dots smaller" }).first)
+    }
+
+    @Test fun costumes() {
+        val (answer, look) = asked("look like a pirate")
+        assertEquals("Now I look like a pirate.", answer)
+        assertTrue(look, "wear: pirate hat" in look && "beard: #402614" in look)
+        // The next costume leaves nothing of it.
+        assertFalse(asked("look like a pirate", "dress up as Santa").second.contains("pirate"))
+        assertEquals("Now I look like Santa.", asked("dress up as santa").first)
+        for ((name, lines) in THEMES) {
+            val read = linesRead(lines)
+            assertEquals("$name: $lines", lines.lines().size, read.size)
+        }
+    }
+
+    @Test fun backAgain() {
+        assertEquals("I look like myself again." to "", asked("turn purple", "wear a hat", "go back to normal"))
+        assertEquals("I’ve changed it back." to "all: #8c3cd8", asked("turn purple", "make your eyes green", "undo that"))
+        // There is nothing to go back from, so it means something else, such as his gestures.
+        assertNull(asked("go back to normal").first)
+    }
+
+    @Test fun neverClaimsWhatHeCannotDo() {
+        assertEquals("" to true, asked("shave off your beard").let { (answer, look) -> look to answer!!.startsWith("My beard is carved") })
+        check("shave off your beard", "My beard is gone.", "without: beard", "Brahma")
+        assertEquals("I’m an eye, so I haven’t got hair." to "", asked("make your hair red", name = "Iris"))
+        assertEquals("I’m an eye, so I can’t wear glasses. A hat or a monocle would fit, though." to "", asked("wear glasses", name = "Iris"))
+        assertEquals("I look like that already.", asked("turn blue", "turn blue").first)
+    }
+
+    @Test fun someoneElse() {
+        assertEquals("Brahma is blue now. Choose Brahma at the top to see it." to "all: #2f6cf0", asked("make Brahma blue", of = "Brahma"))
+        assertEquals("We’re all pink now." to "all: #ff8cc0", asked("all of you turn pink", of = "Iris"))
+        assertEquals("", asked("make Brahma blue").second)
+    }
+
+    @Test fun answersWhatHeLooksLike() {
+        assertEquals("I’m wearing a red hat.", asked("wear a red hat", "What are you wearing?").first)
+        assertEquals("I’m purple all over. My eyes are green.", asked("turn purple", "make your eyes green", "what do you look like?").first)
+    }
+
+    @Test fun picksSomethingHimself() {
+        val (answer, look) = asked("surprise me with a new look")
+        assertTrue(answer, answer!!.startsWith("Now I look like "))
+        assertNotEquals("", look)
+        assertTrue(asked("change your colour").second.startsWith("all: "))
+    }
+
+    @Test fun otherRequestsAreLeftAlone() {
+        val looks = looks()
+        for (request in listOf(
+            "do you like purple?", "I like your purple dots", "your eyes are beautiful", "what is purple", "tell me about red dwarfs", "make me a list", "change your voice", "change your mind", "turn the lights blue", "make a red hat", "look at the time",
+            "look like it's going to rain", "be quiet", "be funny", "turn left", "take a picture", "put it in the calendar", "paint a picture of a red hat", "make the graph blue", "write a poem about your beard", "give me tips for my hair", "what should I wear tomorrow",
+            "how would you look with a beard", "go for a walk", "stop talking", "give Plato a hat and Brahma glasses", "turn off the red light", "show your teeth",
+        )) {
+            assertNull(request, looks.command(request, "Plato"))
+            assertFalse(request, looks.wishes(request, "Plato"))
+        }
+        assertTrue(looks.now.value.values.all { it.plain })
+    }
+
+    @Test fun theLanguageModelHelps() {
+        val looks = looks()
+        for (request in listOf("look like Picasso painted you", "wear a tuxedo", "get some green tattoos on your face", "make your eyes bigger", "grow a beard")) {
+            assertNull(request, looks.command(request, "Plato"))
+            assertTrue(request, looks.wishes(request, "Plato"))
+        }
+        assertEquals("This is my idea of it. My skin is orange and my hair is blue. I’m wearing a black tie.", looks.take("Sure!\nskin: orange\n- hair: **blue**\nwear: black tie\nshoes: brown\n", "look like Picasso painted you", "Plato"))
+        assertEquals("skin: #ff8a1e\nhair: #2f6cf0\nwear: tie | #16161c", looks.of("Plato").toString())
+        // Nothing of this can be drawn, so nothing is claimed.
+        assertNull(looks.take("jacket: black\nshoes: brown", "wear a tuxedo", "Plato"))
+        assertNull(looks.take("nothing", "make your eyes bigger", "Plato"))
+        assertTrue("top hat" in looks.writing("Plato") && "\nhair:" in looks.writing("Plato"))
+        assertFalse("\nhair:" in looks.writing("Iris"))
+        // What the model is shown must work itself.
+        for (name in listOf("Iris", "Plato", "Brahma")) for ((asked, lines) in looks.samples(name)) {
+            assertTrue(asked, looks.wishes(asked, name))
+            assertEquals("$name: $lines", if (lines == "nothing") 0 else lines.lines().size, linesRead(lines).size)
+        }
+    }
+
+    @Test fun staysForNextTime() {
+        val kept = HashMap<String, String>()
+        val first = Looks(kept::get, kept::set)
+        first.command("make yourself a red and gold gradient and wear a crown", "Brahma")
+        val look = first.of("Brahma")
+        assertFalse(look.plain)
+        assertEquals(look, Looks(kept::get, kept::set).of("Brahma"))
+    }
+
+    @Test fun everyGarmentHasItsOwnNames() {
+        val names = GARMENTS.flatMap { it.names.toList() }
+        assertEquals(names.groupBy { it }.filterValues { it.size > 1 }.keys, emptySet<String>())
+        for (garment in GARMENTS) if (garment.name != "bald cap") assertEquals(garment.name, "wear: ${garment.name}", asked("wear ${garment.spoken}").second)
+    }
+}

@@ -30,7 +30,7 @@ internal class Timeline(private val part: Int, private val events: List<Event>, 
         val first = type.high(LARGE) / 2
         var y = top
         val tops = rows.mapIndexed { i, row -> y.also { y += row.height + gaps.getOrElse(i) { 0f } } }
-        sheet.stroke(part, Ink.Line, floatArrayOf(dot + 2, tops.first() + first, dot + 2, tops.last() + first), 5f)
+        sheet.stroke(part, Ink.Line, floatArrayOf(dot + 2, tops.first() + first, dot + 2, tops.last() + first), LINK_LINE)
         rows.forEachIndexed { i, row ->
             val strong = sheet.strength(part, i)
             val ink = events[i].ink ?: Ink.Line
@@ -82,7 +82,7 @@ internal class Comparison(private val part: Int, private val columns: List<Strin
             val row = laid.row.part
             val strong = if (sheet.chosenItem < 0 || rows.none { it.part == sheet.chosenPart } || sheet.chose(row, i)) 1f else 0.4f
             // One strong line under the heads, as thin ones between the rows.
-            sheet.stroke(if (i == 0) part else row, Ink.Line, floatArrayOf(2f, y, sheet.width - 2, y), if (i == 0) 4f else 1.2f, alpha = if (i == 0) 1f else 0.25f)
+            sheet.stroke(if (i == 0) part else row, Ink.Line, floatArrayOf(2f, y, sheet.width - 2, y), if (i == 0) LINK_LINE else GRID_LINE, alpha = if (i == 0) 1f else GRID_ALPHA + 0.06f)
             val names = laid.name.size * type.high(SMALL)
             sheet.lines(row, Ink.Quiet, 0f, y + 12 + names / 2, laid.name, SMALL, align = -1, alpha = strong)
             laid.cells.forEachIndexed { c, lines -> sheet.lines(row, Ink.Line, x(c), y + 12 + names + lines.size * type.high(size) / 2, lines, size, align = -1, alpha = strong) }

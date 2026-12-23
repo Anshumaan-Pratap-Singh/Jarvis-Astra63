@@ -2,6 +2,8 @@ package dev.jarvis.astra63.core.visual
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.cosh
 import kotlin.math.exp
@@ -67,7 +69,8 @@ internal enum class Sculpture(names: String, val title: String, val say: String,
     Tesseract("tesseract|hypercube|4d cube|four dimensional cube|four d cube", "A tesseract", "This is the shadow of a tesseract, a cube in four dimensions. It has 16 corners, 32 edges and 8 cubes, of which the inner one only looks smaller because it is farther away.", ::tesseract),
     Menger("menger sponge|menger's sponge|menger cube|monger sponge|manger sponge|3d fractal|fractal cube|fractal in 3d|three d fractal", "A Menger sponge", "This is a Menger sponge. Take the middle out of every face and out of the centre, and do it again to each small cube. Its surface grows without end while its volume shrinks to nothing.", ::menger),
     SierpinskiPyramid("sierpinski pyramid|sierpinski tetrahedron|sierpinsky pyramid|fractal pyramid|tetrix", "A Sierpiński pyramid", "Four half-size copies of a pyramid make the next one. After every step it has the same surface and half the volume.", ::tetrix),
-    MandelbrotMountain("mandelbrot mountain", "The Mandelbrot mountain", "This is the Mandelbrot set with height. The flat top is the set itself, and the slopes show how soon each point outside it runs away.", ::mountain);
+    Mandelbulb("mandelbulb|mandel bulb|mandle bulb|mandelbrot bulb|mandelbulb fractal", "The Mandelbulb", "This is the Mandelbulb, the Mandelbrot set taken into three dimensions. Each point in space is turned and stretched by the same rule again and again, and the ones that never run away make this shape.", ::bulb),
+    MandelbrotMountain("mandelbrot mountain|mandelbrot landscape|mandelbrot with height", "The Mandelbrot mountain", "This is the Mandelbrot set with height. The flat top is the set itself, and the slopes show how soon each point outside it runs away.", ::mountain);
 
     val names = names.split('|')
     val shell by lazy(make)
@@ -289,11 +292,40 @@ private fun mountain(): Shell {
     return shell(points, null, tones.toFloatArray(), corners.toIntArray(), closed = false)
 }
 
+/** How far the point [p] is, at most, from the Mandelbulb. Zero or less inside it. */
+private fun toBulb(p: Spot3): Double {
+    var x = p.x; var y = p.y; var z = p.z
+    var grown = 1.0; var r = p.size
+    for (step in 0 until 9) {
+        if (r > 2) return 0.5 * ln(r) * r / grown
+        val down = acos((z / max(r, 1e-12)).coerceIn(-1.0, 1.0)) * 8; val round = atan2(y, x) * 8; val far = r.pow(8)
+        grown = r.pow(7) * 8 * grown + 1
+        x = far * sin(down) * cos(round) + p.x; y = far * sin(down) * sin(round) + p.y; z = far * cos(down) + p.z
+        r = sqrt(x * x + y * y + z * z)
+    }
+    return 0.0
+}
+
+/** The Mandelbulb as it is seen from all round: the first point of it on the way in from every side. */
+private fun bulb(): Shell {
+    val round = 220; val down = 120
+    val points = ArrayList<Spot3>(); val tones = ArrayList<Float>(); val corners = ArrayList<Int>()
+    for (i in 0..round) for (j in 0..down) {
+        val a = 2 * PI * i / round; val b = PI * j / down
+        val way = Spot3(sin(b) * cos(a), sin(b) * sin(a), cos(b))
+        var far = 1.3
+        for (step in 0 until 60) { val left = toBulb(way * far); if (left < 0.0025) break; far -= left }
+        points += way * far; tones += ((far - 0.75) / 0.5).coerceIn(0.0, 1.0).toFloat()
+    }
+    for (i in 0 until round) for (j in 0 until down) { val a = i * (down + 1) + j; val b = a + down + 1; corners += listOf(a, b + 1, b, a, a + 1, b + 1) }
+    return shell(points, null, tones.toFloatArray(), corners.toIntArray(), closed = true)
+}
+
 // ---- Requests ----
 
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 private val talk = pattern("""\b(?:how|why|who|whom|when|where|explain|history|timeline|compare|compared|versus|vs|difference|steps|diagram|graph|chart|equation|formula|define|meaning|(?<!show me )what(?! .*looks? like))\b""")
-private val inDepth = pattern("""\b(?:3|three)[- ]?d\b|\bthree[- ]dimension""")
+internal val saidDeep = pattern("""\b(?:3|three)[- ]?d\b|\bthree[- ]dimension""")
 
 /** "Show me a complex 3D shape" leaves the choice to Jarvis. */
 private val anyShape = pattern(
@@ -314,8 +346,9 @@ internal fun namedShape(asked: String): String? {
     val flat = FractalKind.of(asked)
     val solid = Sculpture.of(asked)
     return when {
-        flat == FractalKind.Mandelbrot && inDepth.containsMatchIn(asked) -> Sculpture.MandelbrotMountain.source()
-        flat == FractalKind.Triangle && inDepth.containsMatchIn(asked) -> Sculpture.SierpinskiPyramid.source()
+        solid == Sculpture.MandelbrotMountain -> solid.source()
+        flat == FractalKind.Mandelbrot && saidDeep.containsMatchIn(asked) -> Sculpture.Mandelbulb.source()
+        flat == FractalKind.Triangle && saidDeep.containsMatchIn(asked) -> Sculpture.SierpinskiPyramid.source()
         solid != null && (flat == null || solid.names.any { it in asked.lowercase().replace('ń', 'n') && it.length >= flat.names.filter { name -> name in asked.lowercase().replace('ń', 'n') }.maxOf { name -> name.length } }) -> solid.source()
         flat != null -> flat.source()
         aFractal.matches(asked) -> FractalKind.Mandelbrot.source()

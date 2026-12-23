@@ -1,23 +1,35 @@
 package dev.jarvis.astra63.look
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import dev.jarvis.astra63.ModelState
 import dev.jarvis.astra63.SetupState
+import dev.jarvis.astra63.WorksOn
+import dev.jarvis.astra63.actions.SetupNeed
+import dev.jarvis.astra63.actions.XiaomiStep
 import dev.jarvis.astra63.chat.ChatCalls
 import dev.jarvis.astra63.chat.ChatScreen
 import dev.jarvis.astra63.chat.ChatState
@@ -28,6 +40,7 @@ import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.Qwen3
+import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.settings.AlarmNeeds
 import dev.jarvis.astra63.settings.MemoryCalls
 import dev.jarvis.astra63.settings.MemoryScreen
@@ -36,6 +49,7 @@ import dev.jarvis.astra63.settings.MemoryView
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.SettingsCalls
+import dev.jarvis.astra63.settings.SettingsPart
 import dev.jarvis.astra63.settings.SettingsScreen
 import dev.jarvis.astra63.settings.SettingsState
 import org.junit.Assert.assertEquals
@@ -87,8 +101,61 @@ class UseTest : ScreenTest() {
         checkEverything()
     }
     @Test @Config(qualifiers = "w393dp-h3300dp-320dpi") fun settingsAreEasyToPress() {
-        open { SettingsScreen(SettingsState(hearing = true, moreVoices = true, hasKey = true), AlarmNeeds(), SettingsCalls()) }
+        var part by mutableStateOf<SettingsPart?>(null)
+        val state = SettingsState(hearing = true, moreVoices = true, ownVoices = false, hasKey = true, learning = true, learned = Progress(12, 3_000_000, 0))
+        open { key(part) { SettingsScreen(state, AlarmNeeds(SetupNeed.entries, XiaomiStep.entries), SettingsCalls(), part) } }
         checkEverything()
+        for (each in SettingsPart.entries - SettingsPart.Licences) {
+            part = each
+            Snapshot.sendApplyNotifications()
+            pass()
+            compose.onNodeWithText(each.title).assertIsDisplayed()
+            checkEverything()
+        }
+    }
+
+    /** The page and the row it came from can change places as often as the owner likes, at any moment. */
+    @Test fun aSettingCanTurnAroundHalfway() {
+        open { SettingsScreen(SettingsState(), AlarmNeeds(), SettingsCalls(back = { done += "back" })) }
+        repeat(3) {
+            // Halfway, the page's own title is there too.
+            compose.onNode(hasText("Web search") and hasClickAction()).performClick()
+            pass(90)
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            pass(70)
+        }
+        pass(900)
+        compose.onNodeWithText("Search the web when needed").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(listOf("back"), done)
+    }
+
+    @Test fun choosesWhatDrawsTheCharacters() {
+        open {
+            SettingsScreen(
+                SettingsState(), AlarmNeeds(),
+                SettingsCalls(setDrawsOn = { done += "draw $it" }, setThinksOn = { done += "think $it" }), SettingsPart.Speed,
+            )
+        }
+        compose.onAllNodesWithText("Processor").onFirst().performClick()
+        compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 3_000f) }
+        pass(900)
+        compose.onAllNodesWithText("Processor").onLast().performClick()
+        assertEquals(listOf("draw ${WorksOn.Processor}", "think ${WorksOn.Processor}"), done)
+    }
+
+    @Test fun findsTheFastestSetupAndLessDetail() {
+        var detail by mutableIntStateOf(100)
+        open {
+            SettingsScreen(SettingsState(detail = detail), AlarmNeeds(), SettingsCalls(setDetail = { detail = it }, findFastest = { done += "find" }), SettingsPart.Speed)
+        }
+        compose.onNodeWithContentDescription("Detail of the faces").performSemanticsAction(SemanticsActions.SetProgress) { it(62f) }
+        Snapshot.sendApplyNotifications()
+        pass()
+        assertEquals("In steps of five", 60, detail)
+        compose.onNodeWithText("60% of the dots", substring = true).assertExists()
+        compose.onNodeWithText("Find the fastest setup").performClick()
+        assertEquals(listOf("find"), done)
     }
 
     @Test fun typesAndSends() {
@@ -165,7 +232,7 @@ class UseTest : ScreenTest() {
 
     @Test fun aSliderFollowsTheFinger() {
         var speed = 1f
-        open { SettingsScreen(SettingsState(speed = speed), AlarmNeeds(), SettingsCalls(setSpeed = { speed = it })) }
+        open { SettingsScreen(SettingsState(speed = speed), AlarmNeeds(), SettingsCalls(setSpeed = { speed = it }), SettingsPart.Voice) }
         compose.onNodeWithContentDescription("Speaking speed").performTouchInput { swipeRight() }
         assertEquals(1.6f, speed)
     }

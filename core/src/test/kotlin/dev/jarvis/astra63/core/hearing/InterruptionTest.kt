@@ -25,4 +25,11 @@ class InterruptionTest {
         assertEquals("What's the weather tomorrow?", judge.request("What's the weather tomorrow?"))
         for (words in listOf("Stop.", "okay stop talking please", "Plato, be quiet", "Wait")) assertNull(words, judge.request(words))
     }
+
+    @Test fun knowsTheEndOfItsOwnReplyWhenItHearsIt() {
+        for (echo in listOf("the pressure grows until the ground can't hold it", "And you must never stop near one", "hot rock rises from beep inside the earth")) assertTrue(echo, echoes(echo, reply))
+        for (own in listOf("never stop", "How deep inside the Earth is the hot rock?", "Why does the pressure grow?", "Tell me more about the hot rock", "")) assertFalse(own, echoes(own, reply))
+        assertTrue(echoes("I changed those dots into purple ones", "Done. I’ve changed those dots into purple ones, and I will keep my functionality.", asMyself = true))
+        assertFalse(echoes("My dog is afraid of thunder", "Your dog is afraid of thunder, so stay close to him.", asMyself = true))
+    }
 }

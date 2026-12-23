@@ -16,9 +16,14 @@ const val VOICE_CORES = 3
  */
 fun shareCores(strengths: List<Int>): Cores? {
     if (strengths.size > Long.SIZE_BITS) return null
-    val most = strengths.maxOrNull() ?: return null
-    val strong = strengths.indices.filter { strengths[it] > 0 && strengths[it] * 2L >= most }.sortedByDescending { strengths[it] }
+    val strong = strongCores(strengths)
     if (strong.size <= VOICE_CORES) return null
     val voice = strong.take(VOICE_CORES).fold(0L) { sum, core -> sum or (1L shl core) }
     return Cores(voice, strengths.indices.fold(0L) { sum, core -> sum or (1L shl core) } and voice.inv())
+}
+
+/** The cores that can do at least half of what the strongest can, the strongest first. */
+fun strongCores(strengths: List<Int>): List<Int> {
+    val most = strengths.maxOrNull() ?: return emptyList()
+    return strengths.indices.filter { strengths[it] > 0 && strengths[it] * 2L >= most }.sortedByDescending { strengths[it] }
 }

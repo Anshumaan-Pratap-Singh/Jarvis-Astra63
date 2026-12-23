@@ -24,6 +24,7 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
     private val air = Shader(gl, files, "brahma-air", "position")
     private val faceDots: Int
     private val faceMany: Int
+    private var shown = 0
     private val haloDots: Int
     private val dustDots: Int
     private val airDots: Int
@@ -75,11 +76,10 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         // Dots spread evenly over the mouth and both eyes. The shaders fit them to the lids and lips.
         eyeDots = gl.layout(listOf(gl.floatSource(FloatArray((MOUTH + 2 * EYE) * 3) { i ->
             val dot = i / 3
-            val many = if (dot < MOUTH) MOUTH else EYE
-            val one = if (dot < MOUTH) dot else (dot - MOUTH) % EYE
+            val one = (dot - MOUTH) % EYE
             when (i % 3) {
-                0 -> ((one + 0.5f) / many * 2 - 1) * if (dot < MOUTH) 0.995f else 1.74f
-                1 -> (one * 0.6180339887 % 1.0).toFloat()
+                0 -> if (dot < MOUTH) (scattered(dot, STEP_A) * 2 - 1) * 0.995f else ((one + 0.5f) / EYE * 2 - 1) * 1.74f
+                1 -> if (dot < MOUTH) scattered(dot, STEP_B) else (one * 0.6180339887 % 1.0).toFloat()
                 else -> if (dot < MOUTH) 0f else if (dot < MOUTH + EYE) -1f else 1f
             }
         }, "position" to 3)))
@@ -143,7 +143,8 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         )
         turned.set(figure, head)
         // Small enough that every dot can be seen on its own, as on Plato. Larger ones ran together into a solid face.
-        dials.set("fill", FILL)
+        shown = (faceMany * feel.detail).toInt()
+        dials.set("fill", FILL * wider(feel.detail))
         dials.set("near", 1f)
         dials.set("fine", 0.6f)
         dials.set("veda", 1f, 0.827f, 0.302f)
@@ -171,7 +172,7 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
         gl.draw(Gl.Shape.Points, dustDots, 0, DUST)
         gl.depth(test = true, write = true)
         face.use(dials, eye, whole)
-        gl.draw(Gl.Shape.Points, faceDots, 0, faceMany)
+        gl.draw(Gl.Shape.Points, faceDots, 0, shown)
         gl.depth(test = true, write = false)
         air.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, airDots, 0, AIR)

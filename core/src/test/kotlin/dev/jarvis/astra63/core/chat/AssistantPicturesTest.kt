@@ -6,6 +6,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.Voice
+import dev.jarvis.astra63.core.looks.Looks
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -42,8 +43,8 @@ class AssistantPicturesTest {
     }
     private val quick = Limits(commandMs = 500, lookUpMs = 500, recallMs = 500, loadMs = 500, firstWordMs = 500, betweenWordsMs = 500, replyMs = 2_000, slowMs = 5_000, speechPerCharacterMs = 0)
 
-    private fun ask(brain: Brain, request: String, showing: String? = null, history: List<Exchange> = emptyList(), knowledge: Knowledge? = null, limits: Limits = quick) = runBlocking {
-        Assistant(brain, voice, knowledge = knowledge, today = { "Tuesday" }, limits = limits).answer(7, request, history, true, showing) { progress += it }
+    private fun ask(brain: Brain, request: String, showing: String? = null, history: List<Exchange> = emptyList(), knowledge: Knowledge? = null, limits: Limits = quick, being: String? = null, looks: Looks? = null) = runBlocking {
+        Assistant(brain, voice, knowledge = knowledge, looks = looks, today = { "Tuesday" }, name = { if (looks == null) "Jarvis" else "Plato" }, limits = limits).answer(7, request, history, true, showing, being = being) { progress += it }
     }.also { outcome ->
         assertEquals(listOf(outcome), progress.filterIsInstance<Progress.Finished>().map { it.outcome })
         assertTrue(outcome.text.isNotBlank())
@@ -53,15 +54,17 @@ class AssistantPicturesTest {
 
     private val drawings get() = progress.filterIsInstance<Progress.Drawing>().map { it.picture }
 
+    private val forms get() = progress.filterIsInstance<Progress.Forming>().map { it.form?.name }
+
     @Test fun drawsWhileTheModelWritesAndSpeaksOnlyItsWords() {
         val brain = ScriptedBrain(says(DRAGON))
-        val outcome = ask(brain, "Draw a dragon") as Outcome.Answered
+        val outcome = ask(brain, "Draw a griffin") as Outcome.Answered
         assertEquals("Here is a dragon.", outcome.text)
         assertTrue("circle 0, 0, 2 red" in outcome.picture!!)
         assertTrue(spoken.size > 2)
         assertTrue(progress.indexOfFirst { it is Progress.Drawing } < progress.indexOfFirst { it is Progress.Finished })
         val prompt = brain.prompts.single()
-        assertTrue(prompt.drawing && prompt.message == "Draw a dragon\n(Use shapes.)" && prompt.history.all { it.id == 0L })
+        assertTrue(prompt.drawing && prompt.message == "Draw a griffin\n(Use shapes.)" && prompt.history.all { it.id == 0L })
     }
 
     @Test fun goingAheadDrawsWhatWasAskedFor() {
@@ -88,16 +91,62 @@ class AssistantPicturesTest {
     }
 
     @Test fun turnsIntoWhatIsAskedForAndBack() {
-        val brain = ScriptedBrain(says(DRAGON))
-        val dragon = ask(brain, "Turn into a dragon") as Outcome.Answered
-        assertTrue(brain.prompts.single().message.startsWith("draw a dragon in 3D"))
-        progress.clear(); spoken.clear()
         val none = ScriptedBrain()
-        val cube = ask(none, "Now turn yourself into a cube", showing = dragon.picture) as Outcome.Answered
-        assertTrue("cube" in cube.picture!!)
+        fun turned(request: String, being: String? = null): Pair<String, List<String?>> {
+            progress.clear(); spoken.clear()
+            val said = ask(none, request, being = being, looks = Looks()).text
+            assertTrue("$request: $said", drawings.isEmpty())
+            return said to forms
+        }
+        assertEquals("Here I am as a dragon." to listOf("a dragon"), turned("Turn into a dragon"))
+        assertEquals("Here I am as a blue dragon." to listOf("a blue dragon"), turned("Can you turn into a big blue dragon?"))
+        assertEquals("Here I am as a red dragon." to listOf("a red dragon"), turned("Make it red", being = "a blue dragon"))
+        assertEquals("Here I am as a cube." to listOf("a cube"), turned("Now turn yourself into a cube"))
+        assertEquals("I haven’t got a wolf in me yet, so here’s a fox, the nearest I can do." to listOf("a fox"), turned("become a wolf"))
+        assertEquals("Here’s a cat, made of me." to listOf("a cat"), turned("Draw me a cat"))
+        assertEquals("Here I am as a dragon." to listOf("a dragon"), turned("look like a dragon"))
+        for (back in listOf("Turn back into yourself", "Go back to normal", "Change back")) assertEquals("Here I am again." to listOf(null), turned(back, being = "a dragon"))
+        assertEquals("I’m right here." to emptyList<String>(), turned("Turn back into yourself"))
+        // A costume is no shape, and his face has to be there to be seen in it.
+        assertEquals("Now I look like a pirate." to listOf(null), turned("Turn into a pirate", being = "a dragon"))
+        assertEquals("Like this." to listOf(null), turned("Blink", being = "a dragon"))
+        assertTrue(none.prompts.isEmpty())
+    }
+
+    @Test fun turnsIntoWhatOnlyTheModelKnows() {
+        val brain = ScriptedBrain(says("say A mermaid.\nspace\nball 0, 0, 1, 0.4 orange\nblock 0, 0, 0, 0.5, 0.4, 1.4 green\n"))
+        val outcome = ask(brain, "Turn into a mermaid", looks = Looks())
+        assertEquals(Outcome.Succeeded("Give me a moment to work out what a mermaid looks like. Here I am, as well as I can."), outcome)
+        assertEquals(listOf("a mermaid"), forms)
+        assertTrue(progress.filterIsInstance<Progress.Forming>().single().form!!.cloud(2_000).size in 1_900..2_000)
         progress.clear(); spoken.clear()
-        assertEquals(Outcome.Answered("Here I am again."), ask(none, "Turn back into yourself", showing = cube.picture))
-        assertTrue(none.prompts.isEmpty() && drawings.isEmpty())
+        val lost = ask(ScriptedBrain(says("sorry"), says("sorry"), says("It is a sea creature.")), "Turn into a mermaid", looks = Looks())
+        assertTrue(lost.text, lost.text.endsWith("No, I can’t make that one. Try something else."))
+        assertTrue(forms.isEmpty())
+    }
+
+    @Test fun changesItsLookOnlyWhenItReallyDoes() {
+        val looks = Looks()
+        assertEquals("I’m purple now.", ask(ScriptedBrain(), "Can you change your white dots into purple dots?", looks = looks).text)
+        assertEquals("all: #8c3cd8", looks.of("Plato").toString())
+        progress.clear(); spoken.clear()
+        val brain = ScriptedBrain(says("skin: orange\nhair: blue"))
+        assertEquals("This is my idea of it. My skin is orange and my hair is blue.", ask(brain, "Look like Picasso painted you", looks = looks).text)
+        assertTrue(brain.prompts.single().let { it.aside && "top hat" in it.system && it.history.size == 5 })
+        progress.clear(); spoken.clear()
+        assertTrue(ask(ScriptedBrain(says("nothing")), "Grow a third eye on your face", looks = looks).text.startsWith("I couldn’t work that one out"))
+        progress.clear(); spoken.clear()
+        // A model that only says so is put right.
+        val fresh = Looks()
+        val claimed = ask(ScriptedBrain(says("Sure! I have changed my dots to purple for you.")), "Purple is such a lovely shade, isn't it", looks = fresh).text
+        assertTrue(claimed, claimed.endsWith("I got ahead of myself there, because I still look the same. Tell me what to change, as in “make your dots purple”."))
+        assertTrue(fresh.of("Plato").plain)
+        progress.clear(); spoken.clear()
+        // What he looks like is told to the model only when it matters.
+        val asked = ScriptedBrain(says("It suits me."), says("Four."))
+        ask(asked, "Do you like your new colour?", looks = looks)
+        progress.clear(); spoken.clear()
+        assertTrue("My skin is orange" in asked.prompts[0].message)
     }
 
     @Test fun exactPicturesNeedNoModel() {
@@ -119,40 +168,40 @@ class AssistantPicturesTest {
         progress.clear(); spoken.clear()
         assertFalse("from memory" in ask(ScriptedBrain(says(chart)), "Chart how the Nile at 6650, the Amazon at 6400 and roughly 6300 for the Yangtze compare as bars").text)
         progress.clear(); spoken.clear()
-        assertFalse("from memory" in ask(ScriptedBrain(says("title A dragon\ncircle 0, 0, 2\ncircle 3, 4, 5")), "Draw a dragon").text)
+        assertFalse("from memory" in ask(ScriptedBrain(says("title A dragon\ncircle 0, 0, 2\ncircle 3, 4, 5")), "Draw a griffin").text)
     }
 
     @Test fun triesOnceMoreAndSaysWhatWasWrong() {
-        val brain = ScriptedBrain(says("I would love to draw a dragon for you."), says("title A dragon\ncircle 0, 0, 2"))
-        val outcome = ask(brain, "Draw a dragon") as Outcome.Answered
+        val brain = ScriptedBrain(says("I would love to draw a griffin for you."), says("title A dragon\ncircle 0, 0, 2"))
+        val outcome = ask(brain, "Draw a griffin") as Outcome.Answered
         assertTrue("circle 0, 0, 2" in outcome.picture!!)
         assertEquals(2, brain.prompts.size)
         assertTrue("I would love to draw" in brain.prompts[1].message)
     }
 
     @Test fun aPictureWithoutWordsUsesItsTitle() =
-        assertEquals("Here it is: A dragon.", ask(ScriptedBrain(says("title A dragon\ncircle 0, 0, 2")), "Draw a dragon").text)
+        assertEquals("Here it is: A dragon.", ask(ScriptedBrain(says("title A dragon\ncircle 0, 0, 2")), "Draw a griffin").text)
 
     @Test fun skippedLinesDoNotSpoilThePicture() =
-        assertTrue("circle" in (ask(ScriptedBrain(says("say Hi there.\nwibble wobble 3\ncircle 0, 0, 2")), "Draw a dragon") as Outcome.Answered).picture!!)
+        assertTrue("circle" in (ask(ScriptedBrain(says("say Hi there.\nwibble wobble 3\ncircle 0, 0, 2")), "Draw a griffin") as Outcome.Answered).picture!!)
 
     @Test fun answersInWordsWhenNothingCanBeDrawn() {
         val brain = ScriptedBrain(says("wibble 3"), says("wobble 4"), says("A dragon is a big lizard."))
-        val outcome = ask(brain, "Draw a dragon") as Outcome.Answered
+        val outcome = ask(brain, "Draw a griffin") as Outcome.Answered
         assertNull(outcome.picture)
         assertEquals("I couldn’t draw that, so here it is in words. A dragon is a big lizard.", outcome.text)
-        assertTrue(!brain.prompts[2].drawing && "Draw a dragon" in brain.prompts[2].message)
+        assertTrue(!brain.prompts[2].drawing && "Draw a griffin" in brain.prompts[2].message)
         progress.clear(); spoken.clear()
         val talks = ScriptedBrain(says("say A dragon breathes fire."), says("say Truly it does."))
-        assertEquals("A dragon breathes fire.\n\nI couldn’t draw it, though.", ask(talks, "Draw a dragon").text)
+        assertEquals("A dragon breathes fire.\n\nI couldn’t draw it, though.", ask(talks, "Draw a griffin").text)
     }
 
     @Test fun aChangeKeepsTheRest() {
         val brain = ScriptedBrain(says("say It has a hat now.\ntriangle 0, 3, 1 green \"Hat\""))
-        val outcome = ask(brain, "Add a hat", SHOWING, listOf(Exchange(3, "Draw a dragon", "Here is a dragon."))) as Outcome.Answered
+        val outcome = ask(brain, "Add a hat", SHOWING, listOf(Exchange(3, "Draw a griffin", "Here is a dragon."))) as Outcome.Answered
         assertEquals("It has a hat now.", outcome.text)
         for (part in listOf("\"Head\"", "box 0, -4, 2, 3 red", "\"Hat\"")) assertTrue(part, part in outcome.picture!!)
-        assertEquals("Draw a dragon" to SHOWING, brain.prompts.single().history.last().let { it.request to it.reply })
+        assertEquals("Draw a griffin" to SHOWING, brain.prompts.single().history.last().let { it.request to it.reply })
     }
 
     @Test fun aChangedPictureReadsBackTheSame() {
@@ -177,7 +226,7 @@ class AssistantPicturesTest {
         ask(brain, "Draw that", history = history)
         assertTrue("Hot rock pushes up" in brain.prompts[0].message)
         progress.clear(); spoken.clear()
-        ask(brain, "Draw a dragon", history = history)
+        ask(brain, "Draw a griffin", history = history)
         assertTrue("Hot rock" !in brain.prompts[1].message && brain.prompts[1].history.none { "volcano" in it.request })
     }
 
@@ -193,17 +242,17 @@ class AssistantPicturesTest {
     @Test fun troubleEndsTheRequestOnceAsItDoesForWords() {
         val stops: suspend (suspend (String) -> Unit) -> Unit = { it("say Half.\ncircle 0, 0, 1\n"); throw PartFailure("The model stopped.") }
         val hangs: suspend (suspend (String) -> Unit) -> Unit = { it("say Half.\n"); awaitCancellation() }
-        assertTrue(ask(ScriptedBrain(stops), "Draw a dragon").let { it is Outcome.Failed && it.text == "Half.\n\nThe model stopped." })
+        assertTrue(ask(ScriptedBrain(stops), "Draw a griffin").let { it is Outcome.Failed && it.text == "Half.\n\nThe model stopped." })
         assertEquals(1, drawings.size)
         progress.clear(); spoken.clear()
-        assertTrue(ask(ScriptedBrain(hangs), "Draw a dragon", limits = quick.copy(betweenWordsMs = 60)) is Outcome.TimedOut)
+        assertTrue(ask(ScriptedBrain(hangs), "Draw a griffin", limits = quick.copy(betweenWordsMs = 60)) is Outcome.TimedOut)
     }
 
     @Test fun stoppingGivesOneCancelledOutcome() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val assistant = Assistant(ScriptedBrain({ it("say Half.\ncircle 0, 0, 1\n"); started.complete(Unit); awaitCancellation() }), today = { "Tuesday" })
         launch { started.await(); delay(50); assistant.stop() }
-        val outcome = assistant.answer(1, "Draw a dragon", emptyList(), false) { progress += it }
+        val outcome = assistant.answer(1, "Draw a griffin", emptyList(), false) { progress += it }
         assertTrue(outcome is Outcome.Cancelled && outcome.text.startsWith("Half."))
         assertEquals(1, progress.count { it is Progress.Finished })
     }

@@ -98,7 +98,10 @@ fun hasNumbers(reply: String?) = reply != null && number.findAll(reply).take(3).
 
 private val goOn = pattern(
     """^(?:\W*(?:i(?:['’]m| am)(?: still)? waiting|(?:so )?where(?:['’]s| is)(?: it| that| the (?:image|picture|graph|chart|histogram|diagram|plot|drawing))?|i (?:can['’]?t|cannot|don['’]?t|still can['’]?t) see (?:it|anything|that|(?:a|the|any) (?:image|picture|graph|chart|histogram|diagram|plot|drawing))|""" +
-        """(?:there(?:['’]s| is) )?nothing(?: (?:there|here|happened|appeared|showed up|came up))?|hurry up|yes|yeah|yep|sure|ok(?:ay)?|please|actually|well|no|but|so|then|now|right|come on|jarvis|and|just|properly|instead|again|for me|""" +
+        """(?:there(?:['’]s| is) )?nothing(?:['’]s)?(?: (?:there|here|happened|appeared|showed up|came up|is showing|showing|on (?:the|my) screen))?|""" +
+        """(?:(?:jarvis|iris|plato|brahma),? )?you (?:(?:haven|didn|don|won)['’]?t|have not|did not|have|still haven['’]?t|never|said you (?:would|did|had|were going to)|promised to)(?: (?:actually|even|really|ever|still|not|just))* """ +
+        """(?:show|showed|shown|showing|draw|drew|drawn|display|displayed|do|did|done|make|made|generate|generated|give|gave|given)(?: me| us)?(?: (?:it|this|that|one|anything|nothing|any (?:image|picture)s?|(?:a|the) (?:image|picture|graph|chart|histogram|diagram|plot|drawing)))?(?: yet| at all| though)?|""" +
+        """(?:there(?:['’]s| is) )?(?:still )?no (?:image|picture|graph|chart|histogram|diagram|plot|drawing)(?: (?:there|here|yet|on (?:the|my) screen))?|(?:it|that)(?:['’]s| is) (?:still )?not (?:there|showing|here|working|on (?:the|my) screen)|hurry up|yes|yeah|yep|sure|ok(?:ay)?|please|actually|well|no|but|so|then|now|right|come on|jarvis|and|just|properly|instead|again|for me|""" +
         """you can(?: actually)?(?: (?:draw|make|do|create|generate|show)(?: (?:images?|pictures?|graphs?|charts?|it|them|one|that|this))?)?|""" +
         """(?:please )?go (?:ahead|on|for it)|do (?:it|that|so|one)|try (?:again|it)|(?:$VERB)(?: me)? (?:it|one|that|this|the (?:image|picture|graph|chart|histogram|diagram|plot)))\b\W*)+$""",
 )
@@ -106,7 +109,7 @@ private val wrongPicture = pattern(
     """^(?:no|nope|wrong|jarvis|but|\W)*\b(?:that|this|it)(?:['’]s| is| was)?(?: (?:not|definitely not|still not)|n['’]t| isn['’]t| wasn['’]t) (?:how |what )?(?:(?:the|a|an|right|correct|actual|real) )*""" +
         """(?:graph|plot|curve|chart|picture|drawing|diagram|shape) (?:of|for) (.+?)[.!?]*$""",
 )
-private val aboutPictures = pattern("""\b(?:draw|drawing|images?|pictures?|graphs?|charts?|histograms?|plots?|diagrams?|sketch|generate|visuals?|visuali[sz]e)\b""")
+private val aboutPictures = pattern("""\b(?:draw|drawing|shown?|showing|display(?:ed|ing)?|images?|pictures?|graphs?|charts?|histograms?|plots?|diagrams?|sketch|generate|visuals?|visuali[sz]e)\b""")
 
 /**
  * The request that "yes, generate one now" agrees to: the last picture that the owner asked for, when the latest reply
@@ -118,7 +121,19 @@ private val aboutPictures = pattern("""\b(?:draw|drawing|images?|pictures?|graph
 fun agreedPicture(request: String, chat: List<Pair<String, String>>): String? {
     wrongPicture.find(request.trim())?.takeIf { chat.takeLast(3).any { pictureWish(it.first) == Wish.New } }?.let { return "plot ${it.groupValues[1]}" }
     if (!goOn.containsMatchIn(request.trim()) || !aboutPictures.containsMatchIn(chat.lastOrNull()?.second ?: return null)) return null
-    return chat.takeLast(4).asReversed().map { it.first }.firstOrNull { pictureWish(it) == Wish.New } ?: promisedPicture(chat.last().second)
+    return meant(chat)
+}
+
+/** The picture that [chat] is about, latest first: one that was asked for, one that was promised, or a shape that was spoken of. */
+private fun meant(chat: List<Pair<String, String>>): String? {
+    val latest = chat.takeLast(4).asReversed()
+    return latest.map { it.first }.firstOrNull { pictureWish(it) == Wish.New } ?: latest.firstNotNullOfOrNull { promisedPicture(it.second) } ?: latest.firstNotNullOfOrNull { spokenOf(it.first) }
+}
+
+/** A shape or a fractal with a name of its own in [text], as a request to draw it. */
+private fun spokenOf(text: String): String? {
+    val name = FractalKind.of(text)?.names?.first() ?: Sculpture.of(text)?.names?.first() ?: return null
+    return if (saidDeep.containsMatchIn(text)) "draw the $name in 3D" else "draw the $name"
 }
 
 private val promise = pattern(
@@ -126,11 +141,30 @@ private val promise = pattern(
         """(?:you )?(?:(?:the|a|an|your|that|this|quick|simple) )*(?:(?:graph|plot|chart|drawing|picture|sketch|diagram|visuali[sz]ation|image|curve) (?:of|for|showing) )(.+?)(?:[.!?:](?:\s|$)|,? (?:for you|below|now|showing|with its|which)\b|$)""",
 )
 
+/** "Let me show you the Mandelbrot set now". [noPicture] leaves out "how it works" and "that I care". */
+private val shows = pattern(
+    """(?:\b(?:let me|i(?:['’]ll| will| am going to|['’]m going to))(?: (?:now|just|quickly|gladly|happily|then))* (?:show|display|draw|generate|create|present|render|visuali[sz]e|plot|sketch|bring up|put up)|""" +
+        """\bi(?: am|['’]m)(?: (?:now|just))* (?:showing|displaying|drawing|generating|creating|presenting|rendering|visuali[sz]ing|plotting|sketching)|(?:^|[.!:,]\s+)here(?:['’]s| is| are)) """ +
+        """(?:you )?(.+?)(?:[.!?:](?:\s|$)| (?:for you|below|on (?:the|your) screen|right now|now|here)\b|$)""",
+)
+private val noPicture = pattern("""^(?:how|why|what|when|where|who|that|you|some|more|an? (?:example|way|idea|summary)|the (?:way|steps?|idea|answer|basics|difference))\b""")
+private val thisOne = pattern("""^(?:it|this|that|them|one|(?:the|a|an|your) (?:image|picture|graph|chart|diagram|plot|drawing|visuali[sz]ation)s?)(?: (?:and|to|in|with|as)\b.*)?$""")
+
 /**
  * What a [reply] in words says that it has drawn or is about to draw, as a request. The model can't draw in an ordinary
  * reply, so the app has to keep its word. Null when it promises nothing.
+ *
+ * @param request What the reply answers, after [chat].
  */
-fun promisedPicture(reply: String): String? = promise.find(reply)?.groupValues?.get(1)?.trim(' ', '*', '"', ',')?.takeIf { it.length in 1..120 }?.let { "draw the graph of $it".takeIf { _ -> exactPicture("plot $it") != null } ?: "draw $it" }
+fun promisedPicture(reply: String, request: String = "", chat: List<Pair<String, String>> = emptyList()): String? {
+    promise.find(reply)?.groupValues?.get(1)?.trim(' ', '*', '"', ',')?.takeIf { it.length in 1..120 }?.let { return "draw the graph of $it".takeIf { _ -> exactPicture("plot $it") != null } ?: "draw $it" }
+    val things = shows.findAll(reply).map { it.groupValues[1].trim(' ', '*', '"', ',') }.filter { it.length in 1..120 && !noPicture.containsMatchIn(it) }.toList()
+    // Only what has a form of its own, or an answer to somebody who wants to see something. The rest is a way of speaking.
+    things.firstNotNullOfOrNull { thing -> spokenOf(thing)?.takeIf { thing.split(' ').size <= 9 } }?.let { return it }
+    val wanted = request.isNotEmpty() && (pictureWish(request) == Wish.New || goOn.containsMatchIn(request.trim()))
+    if (!wanted || things.isEmpty()) return null
+    return things.firstOrNull { !thisOne.matches(it) && aboutPictures.containsMatchIn(reply) }?.let { "draw $it" } ?: meant(chat + (request to ""))
+}
 
 // ---- What Jarvis says next to a picture ----
 

@@ -38,11 +38,24 @@ class PronouncedTest {
     }
 
     @Test fun `other words stay`() {
-        for (text in listOf("Plato asked Socrates.", "Brahmaputra", "The Iranian flag", "", "I met Iris in Athens.")) {
+        for (text in listOf("Plato asked Homer.", "Brahmaputra", "The Iranian flag", "", "I met Iris in Athens.")) {
             assertEquals(text, pronounced(text).text)
             assertEquals(text, mixed(text).text)
             assertTrue(mixed(text).parts.isEmpty())
         }
+    }
+
+    @Test fun `technical words are spelled the way the voices say right`() {
+        assertEquals("Stoh-kastic calculus needs a quire of arkitects.", mixed("Stochastic calculus needs a choir of architects.").text)
+        assertEquals("The Mah-chine stays, and so does each church.", mixed("The Mah-chine stays, and so does each church.").text)
+        assertEquals("the phone's own voice knows them", "Stochastic calculus", pronounced("Stochastic calculus").text)
+        assertEquals("what the owner taught goes first", "Sto-kay-stic", mixed("Stochastic", mapOf("stochastic" to "Sto-kay-stic")).text)
+        val text = "Fibonacci’s stochastic hypotheses, SQL and Schrödinger’s cache"
+        val said = mixed(text)
+        assertEquals("every word stays one word, because the screen follows them", text.split(' ').size, said.text.split(' ').size)
+        assertEquals(listOf("it:Fibonacci", "de:Schrödinger"), said.parts.map { "${it.code}:${it.native}" })
+        assertEquals("Fibonacci", said.text.substring(said.parts[0].letters))
+        assertEquals("Schrödinger", said.text.substring(said.parts[1].letters))
     }
 
     @Test fun `every place leads back to the original`() {

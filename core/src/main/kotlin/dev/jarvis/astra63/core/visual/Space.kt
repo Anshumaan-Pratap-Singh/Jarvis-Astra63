@@ -28,10 +28,14 @@ internal class SculptureBody(part: Int, style: Style, val sculpture: Sculpture) 
 
 private const val FIRST_TURN = -0.55
 private const val FIRST_TILT = 0.38
+private const val FULL_SWING = 0.8
 private const val GRID = 32
 
-/** The colours of a surface, from its lowest place to its highest. */
-private val HEIGHTS = listOf(Ink.Blue, Ink.Teal, Ink.Green, Ink.Yellow, Ink.Orange, Ink.Red)
+/** How far everything reaches in [Space.shots], in dp, as on a phone. */
+private const val SHOT = 170.0
+
+/** The colours of a surface, from its lowest place to its highest. Each is lighter than the one before, so that they read as an order. */
+private val HEIGHTS = listOf(Ink.Purple, Ink.Pink, Ink.Orange, Ink.Yellow)
 
 /** A scene that the owner can turn: solid things, paths and surfaces. x goes right, y goes away from the owner and z goes up. */
 internal class Space(
@@ -174,7 +178,7 @@ internal class Space(
     // Drawing
 
     private fun spun(sheet: Sheet) = if (view?.spins == true) 0.35 * sheet.seconds else 0.0
-    private fun turn(sheet: Sheet) = (sheet.values[TURNED] ?: eye[0]?.at(sheet.slots) ?: FIRST_TURN) + spun(sheet)
+    private fun turn(sheet: Sheet) = (sheet.values[TURNED] ?: ((eye[0]?.at(sheet.slots) ?: FIRST_TURN) + (sheet.values[SWING] ?: 0.0) * FULL_SWING)) + spun(sheet)
     private fun tilt(sheet: Sheet) = (sheet.values[TILTED] ?: eye[1]?.at(sheet.slots) ?: FIRST_TILT).coerceIn(-1.45, PI / 2)
 
     override fun draw(sheet: Sheet, top: Float, height: Float) {
@@ -188,10 +192,19 @@ internal class Space(
         val camera = Camera(turn, tilt, world.middle, sheet.width / 2.0, top + height / 2.0, scale, hypot(world.across, world.up))
         val pile = Pile(camera, sheet)
         val labels = Labels(sheet, area)
-        val slots = sheet.slots
-        fun at(x: Double, y: Double, z: Double) = Spot3(x, y, z * world.stretch)
-
+        if (stands && tilt > 0.08) shadow(sheet, world, camera)
         if (framed) axes(sheet, world, camera, pile, labels)
+        fill(sheet, world, camera, pile, labels)
+        pile.draw()
+        labels.draw()
+        sheet.grabs += Grab(area, turn - spun(sheet), tilt, -1.4..PI / 2, null)
+    }
+
+    /** Puts everything on the [pile]. */
+    private fun fill(sheet: Sheet, world: World, camera: Camera, pile: Pile, labels: Labels) {
+        val slots = sheet.slots
+        val scale = camera.scale
+        fun at(x: Double, y: Double, z: Double) = Spot3(x, y, z * world.stretch)
         balls = if (bodies.any { it is SolidBody && it.solid == Solid.Rod }) roundThings(slots, world.stretch) else emptyList()
         for (body in bodies) {
             var all = 0
@@ -213,9 +226,34 @@ internal class Space(
                 }
             }
         }
-        pile.draw()
-        labels.draw()
-        sheet.grabs += Grab(area, turn - spun(sheet), tilt, -1.4..PI / 2, null)
+    }
+
+    /** All that is there, seen from one side and from the opposite one, so that each face can be seen in one of them. */
+    fun shots(): List<Pair<Camera, Pile>> {
+        val world = world(emptyMap())
+        return listOf(0.62 to 0.5, 0.62 + PI to -0.5).map { (turn, tilt) ->
+            val size = max(world.across, world.up)
+            val sheet = Sheet(2 * SHOT.toFloat(), 0f, Lettering(1f) { _, _, _ -> 0f }, setting.at(emptyMap(), 0.0), emptyMap())
+            val camera = Camera(turn, tilt, world.middle, 0.0, 0.0, SHOT / size, 1e5 * size)
+            camera to Pile(camera, sheet, deep = true).also { fill(sheet, world, camera, it, Labels(sheet, Rect(0f, 0f, sheet.width, sheet.width))) }
+        }
+    }
+
+    /** Whether it is made of things that could stand on a table, so that a shadow under them gives them weight. */
+    private val stands = !moves && !framed && bodies.all { it is SculptureBody || it is SolidBody && it.solid in STANDING && !it.style.faint } && bodies.any { it !is SolidBody || it.solid != Solid.Note }
+
+    /** A soft shadow on the ground below, darkest in the middle. */
+    private fun shadow(sheet: Sheet, world: World, camera: Camera) {
+        val low = world.low.z * world.stretch - 0.06 * world.across
+        for (ring in 1..SHADOWS) {
+            val radius = world.across * (0.98 - 0.78 * ring / SHADOWS)
+            val points = FloatArray(2 * 48)
+            for (i in 0 until 48) (2 * PI * i / 48).let { a ->
+                val seen = camera.place(Spot3(world.middle.x + radius * cos(a), world.middle.y + radius * sin(a), low))
+                points[2 * i] = seen.x; points[2 * i + 1] = seen.y
+            }
+            sheet.add(Fill(bodies[0].part, Ink.Black, points, alpha = 0.015f))
+        }
     }
 
     /** The balls that hide what is inside them: where they are, and how large. */
@@ -234,11 +272,11 @@ internal class Space(
         return finer(points, 5).map { point -> if (near.any { (at, radius) -> (point - at).size < radius * 0.98 }) Spot3(Double.NaN, 0.0, 0.0) else point }
     }
 
-    private fun label(style: Style, slots: DoubleArray, at: Seen, radius: Float, labels: Labels, part: Int, inside: Ink? = null, quiet: Boolean = false) {
+    private fun label(style: Style, slots: DoubleArray, at: Seen, radius: Float, labels: Labels, part: Int, inside: Ink? = null, quiet: Boolean = false, coloured: Boolean = true) {
         val text = style.label?.at(slots).orEmpty().trim()
         if (text.isEmpty()) return
         val size = ((style.size?.at(slots)?.toFloat() ?: if (quiet) SMALL else NORMAL).takeIf { it.isFinite() } ?: NORMAL).coerceIn(9f, 40f)
-        labels.add(part, text, style.ink ?: Ink.Line, at, radius, size, inside)
+        labels.add(part, text, (if (coloured) style.ink else null) ?: if (style.ink == Ink.Quiet) Ink.Quiet else Ink.Line, at, radius, size, inside)
     }
 
     private fun solid(body: SolidBody, index: Int, of: List<Double>, make: Builder, camera: Camera, labels: Labels, thin: Double, all: Int, stretch: Double, slots: DoubleArray) {
@@ -248,7 +286,7 @@ internal class Space(
         fun size(i: Int) = abs(of.getOrElse(i) { of.getOrElse(3) { 1.0 } })
         fun px(size: Double) = (size * camera.scale * camera.place(at).grows).toFloat()
         val ink = body.style.ink ?: Ink.Teal
-        fun name(place: Spot3, radius: Float, inside: Boolean = false) = label(body.style, slots, camera.place(place), radius, labels, body.part, if (inside && !body.style.faint) ink else null)
+        fun name(place: Spot3, radius: Float, inside: Boolean = false) = label(body.style, slots, camera.place(place), radius, labels, body.part, if (inside && !body.style.faint) ink else null, coloured = body.solid in LINES)
         val sides = if (all > 60) 10 else if (all > 12) 16 else 30
         when (body.solid) {
             Solid.Ball -> {
@@ -256,7 +294,12 @@ internal class Space(
                 make.ball(at, radius)
                 name(at, px(radius), inside = true)
             }
-            Solid.Block -> { make.block(at, size(3), size(4), size(5), by); name(at + Spot3(0.0, 0.0, size(5) / 2), 4f) }
+            Solid.Block -> {
+                make.block(at, size(3), size(4), size(5), by)
+                // On the block itself where there is room, or else above it.
+                val room = px(min(size(3), size(5))) / 2
+                if (room > 11 && body.style.label != null) name(at, room, inside = true) else name(at + Spot3(0.0, 0.0, size(5) / 2), 4f)
+            }
             Solid.Rod, Solid.Arrow -> {
                 val points = of.chunked(3).filter { it.size == 3 }.map { Spot3(it[0], it[1], it[2] * stretch) }
                 val radius = body.style.size?.at(slots)?.takeIf { it > 0 && it < 5 && body.style.label == null } ?: thin
@@ -396,7 +439,13 @@ internal class Space(
         return said.joinToString(" ")
     }
 
-    private companion object { const val SIDE = 18f }
+    private companion object {
+        const val SIDE = 18f
+        const val SHADOWS = 14
+        val STANDING = setOf(Solid.Ball, Solid.Block, Solid.Cylinder, Solid.Cone, Solid.Pyramid, Solid.Torus, Solid.Rod, Solid.Note)
+        /** Their names stand beside a line of the same colour, and the others beside a thing that needs no second hint. */
+        val LINES = setOf(Solid.Rod, Solid.Arrow, Solid.Ring)
+    }
 }
 
 /**

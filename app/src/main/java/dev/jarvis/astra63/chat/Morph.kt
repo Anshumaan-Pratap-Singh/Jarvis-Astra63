@@ -41,6 +41,7 @@ internal class Morph(private val stage: FaceStage?) {
         var tries = 0
         while (dots.isEmpty() && tries++ < 12) {
             withFrameNanos {}
+            readout.hold(true)
             dots = readout.dots(DOTS)
         }
         away = stage?.become(dots) == true
@@ -48,6 +49,7 @@ internal class Morph(private val stage: FaceStage?) {
             stage?.there(place.first, place.second)
             delay(ASSEMBLED_MS)
         }
+        readout.hold(false)
         shown.animateTo(1f, tween(280, easing = Look.easeOut))
     }
 

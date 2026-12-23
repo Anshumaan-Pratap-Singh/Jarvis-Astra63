@@ -4,6 +4,8 @@ import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,10 +35,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,13 +68,13 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.look.Ask
-import dev.jarvis.astra63.look.Choice
-import dev.jarvis.astra63.look.Divide
 import dev.jarvis.astra63.look.Glyph
 import dev.jarvis.astra63.look.Heading
 import dev.jarvis.astra63.look.JarvisTheme
@@ -87,15 +88,18 @@ import dev.jarvis.astra63.look.Pill
 import dev.jarvis.astra63.look.Quiet
 import dev.jarvis.astra63.look.RoundButton
 import dev.jarvis.astra63.look.RoundLook
+import dev.jarvis.astra63.look.Segments
 import dev.jarvis.astra63.look.Sheet
 import dev.jarvis.astra63.look.SheetRow
+import dev.jarvis.astra63.look.Sky
+import dev.jarvis.astra63.look.Spot
 import dev.jarvis.astra63.look.Title
 import dev.jarvis.astra63.look.TurnedOver
 import dev.jarvis.astra63.look.WritingLine
 import dev.jarvis.astra63.look.gives
+import dev.jarvis.astra63.look.grouped
 import dev.jarvis.astra63.look.kind
 import dev.jarvis.astra63.look.lastOf
-import dev.jarvis.astra63.look.Sky
 import dev.jarvis.astra63.look.title
 import dev.jarvis.astra63.look.underEdge
 
@@ -254,9 +258,7 @@ private fun Top(view: MemoryView, calls: MemoryCalls, modifier: Modifier = Modif
 ) {
     RoundButton(Glyph.Back, "Back", calls.back, size = 48.dp, look = RoundLook.Bare)
     Spacer(Modifier.weight(1f))
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 4.dp, end = 16.dp).selectableGroup(), Arrangement.spacedBy(8.dp)) {
-        for (each in MemoryView.entries) Choice(each.name, each == view, { calls.show(each) })
-    }
+    Segments(MemoryView.entries, view, { it.name }, calls.show, Modifier.padding(start = 8.dp, end = 16.dp), fill = false)
 }
 
 @Composable
@@ -377,7 +379,7 @@ private fun Dot(kind: Kind) {
         Kind.Own -> Color(0xFF2FA394)
         Kind.Reply -> Color(0xFFD9689F)
     }
-    Spacer(Modifier.padding(end = 9.dp).size(12.dp).background(colour, CircleShape).border(1.dp, Look.line.copy(alpha = 0.35f), CircleShape))
+    Spacer(Modifier.padding(end = 8.dp).size(10.dp).background(colour, CircleShape).border(1.dp, Look.line.copy(alpha = 0.35f), CircleShape))
 }
 
 @Composable
@@ -422,7 +424,9 @@ private fun MemoryList(state: MemoryState, calls: MemoryCalls, open: (Note) -> U
                     Quiet(if (state.query.isBlank()) "Nothing yet. Say “note this…” or “remember that…”, or just chat." else "No matches.", Modifier.padding(top = 20.dp))
                 }
             }
-            items(state.found, key = { it.id }) { note -> MemoryRow(note, state.linkedTo(note.id).size) { open(note) } }
+            itemsIndexed(state.found, key = { _, note -> note.id }) { i, note ->
+                MemoryRow(note, state.linkedTo(note.id).size, Spot(i, state.found.size), Modifier.animateItem(tween(200), Look.settle(IntOffset.VisibilityThreshold), tween(120))) { open(note) }
+            }
             item {
                 FlowRow(Modifier.padding(top = 28.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(12.dp)) {
                     Pill("Write a note", write)
@@ -437,19 +441,18 @@ private fun MemoryList(state: MemoryState, calls: MemoryCalls, open: (Note) -> U
 }
 
 @Composable
-private fun MemoryRow(note: Note, links: Int, open: () -> Unit) {
+private fun MemoryRow(note: Note, links: Int, spot: Spot, modifier: Modifier, open: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    Column {
-        Column(
-            Modifier.fillMaxWidth().gives(source, 0.985f).clickable(source, null, onClickLabel = "Open", role = Role.Button, onClick = open)
-                .heightIn(min = 56.dp).padding(vertical = 14.dp),
-        ) {
-            Text(title(note.text, 200), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium))
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Dot(note.kind)
-                Quiet(listOfNotNull(note.kind.words(named()), counted(links, "link", "links")).joinToString(", "), style = MaterialTheme.typography.bodySmall)
-            }
+    Column(
+        modifier.padding(top = if (spot.first) 20.dp else Spot.GAP).fillMaxWidth().gives(source, 0.985f).grouped(spot, source)
+            .clickable(source, null, onClickLabel = "Open", role = Role.Button, onClick = open)
+            .heightIn(min = 68.dp).padding(horizontal = 20.dp, vertical = 14.dp),
+        Arrangement.spacedBy(6.dp),
+    ) {
+        Text(title(note.text, 200), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, lineHeight = 24.sp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Dot(note.kind)
+            Quiet(listOfNotNull(note.kind.words(named()), counted(links, "link", "links")).joinToString(", "), style = MaterialTheme.typography.bodySmall)
         }
-        Divide()
     }
 }

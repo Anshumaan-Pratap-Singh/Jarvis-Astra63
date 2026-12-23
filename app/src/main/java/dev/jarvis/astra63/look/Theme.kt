@@ -2,6 +2,7 @@ package dev.jarvis.astra63.look
 
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -36,6 +37,9 @@ internal class Field(val ground: Color, val line: Color, val quiet: Color, val m
 
     /** The same field inside out, for a sheet that lies on top. */
     fun turned() = Field(line, ground, ground.copy(alpha = 0.76f).compositeOver(line), main, on, !dark)
+
+    /** The field with a little of its line mixed in, for a surface that lies on it: a row, a button, a place to write. */
+    val soft = line.copy(alpha = if (dark) 0.11f else 0.075f).compositeOver(ground)
 }
 
 private val LocalField = staticCompositionLocalOf { Persona.Iris.field }
@@ -52,6 +56,7 @@ internal object Look {
     val quiet: Color @Composable @ReadOnlyComposable get() = LocalField.current.quiet
     val main: Color @Composable @ReadOnlyComposable get() = LocalField.current.main
     val on: Color @Composable @ReadOnlyComposable get() = LocalField.current.on
+    val soft: Color @Composable @ReadOnlyComposable get() = LocalField.current.soft
     val still: Boolean @Composable @ReadOnlyComposable get() = LocalStill.current
 
     /** The space at the sides of every screen. */
@@ -59,6 +64,12 @@ internal object Look {
 
     /** For what comes, goes or answers a touch: quick at first, then gentle. */
     val easeOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
+    /** For what is already on the screen and goes somewhere else on it. It can be sent back halfway without a jolt. */
+    fun <T> settle(threshold: T? = null) = spring(dampingRatio = 0.86f, stiffness = 520f, visibilityThreshold = threshold)
+
+    /** Figures of one width, so that a number that changes stays where it is. */
+    const val FIGURES = "tnum"
 }
 
 // One file for each weight. HyperOS ignores the weight of a variable font and draws everything thin.
@@ -69,25 +80,25 @@ internal val Figtree = FontFamily(
 
 private fun words(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0) = TextStyle(
     fontFamily = Figtree, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.em,
-    lineBreak = if (size >= 21) LineBreak.Heading else LineBreak.Paragraph,
+    lineBreak = if (size >= 20) LineBreak.Heading else LineBreak.Paragraph,
 )
 
 private val Words = Typography(
     displayLarge = words(56, 60, FontWeight.SemiBold, -0.03),
     displayMedium = words(44, 49, FontWeight.SemiBold, -0.03),
-    displaySmall = words(36, 41, FontWeight.SemiBold, -0.025),
-    headlineLarge = words(30, 35, FontWeight.SemiBold, -0.02),
-    headlineMedium = words(26, 32, FontWeight.SemiBold, -0.02),
-    headlineSmall = words(22, 28, FontWeight.SemiBold, -0.015),
-    titleLarge = words(22, 28, FontWeight.Bold, -0.01),
-    titleMedium = words(17, 24, FontWeight.SemiBold),
+    displaySmall = words(35, 40, FontWeight.SemiBold, -0.025),
+    headlineLarge = words(29, 35, FontWeight.SemiBold, -0.02),
+    headlineMedium = words(24, 31, FontWeight.SemiBold, -0.017),
+    headlineSmall = words(21, 29, FontWeight.SemiBold, -0.01),
+    titleLarge = words(20, 26, FontWeight.SemiBold, -0.01),
+    titleMedium = words(17, 23, FontWeight.SemiBold, -0.003),
     titleSmall = words(15, 20, FontWeight.SemiBold),
-    bodyLarge = words(17, 25),
-    bodyMedium = words(17, 24),
-    bodySmall = words(15, 21),
-    labelLarge = words(17, 22, FontWeight.SemiBold),
-    labelMedium = words(15, 20, FontWeight.Medium),
-    labelSmall = words(14, 18, FontWeight.Medium),
+    bodyLarge = words(17, 26),
+    bodyMedium = words(16, 23),
+    bodySmall = words(14, 20, spacing = 0.003),
+    labelLarge = words(16, 22, FontWeight.SemiBold),
+    labelMedium = words(14, 20, FontWeight.Medium, 0.003),
+    labelSmall = words(13, 18, FontWeight.Medium, 0.005),
 )
 
 private val Rounded = Shapes(
@@ -97,7 +108,6 @@ private val Rounded = Shapes(
 
 /** Material's names for the same few colours, so that its own pieces fit in wherever one is used. */
 private fun Field.scheme(): ColorScheme {
-    val soft = line.copy(alpha = 0.10f).compositeOver(ground)
     val faint = line.copy(alpha = 0.28f).compositeOver(ground)
     val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(

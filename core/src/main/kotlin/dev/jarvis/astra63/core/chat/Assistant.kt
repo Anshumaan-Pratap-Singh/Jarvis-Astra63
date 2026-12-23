@@ -16,6 +16,9 @@ import dev.jarvis.astra63.core.language.Translator
 import dev.jarvis.astra63.core.language.languageAskedFor
 import dev.jarvis.astra63.core.language.languageOf
 import dev.jarvis.astra63.core.language.note
+import dev.jarvis.astra63.core.looks.Looks
+import dev.jarvis.astra63.core.looks.asksBack
+import dev.jarvis.astra63.core.looks.colourAsked
 import dev.jarvis.astra63.core.memory.toldToOwner
 import dev.jarvis.astra63.core.notes.noteCommand
 import dev.jarvis.astra63.core.speaking.Move
@@ -24,19 +27,26 @@ import dev.jarvis.astra63.core.speaking.StageDirections
 import dev.jarvis.astra63.core.speaking.faceNote
 import dev.jarvis.astra63.core.speaking.moved
 import dev.jarvis.astra63.core.sums.exactAnswer
+import dev.jarvis.astra63.core.things.Form
+import dev.jarvis.astra63.core.things.Found
+import dev.jarvis.astra63.core.things.formNamed
+import dev.jarvis.astra63.core.things.repainted
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.core.visual.PictureReader
 import dev.jarvis.astra63.core.visual.Wish
 import dev.jarvis.astra63.core.visual.again
 import dev.jarvis.astra63.core.visual.agreedPicture
 import dev.jarvis.astra63.core.visual.asksHimBack
+import dev.jarvis.astra63.core.visual.dots
 import dev.jarvis.astra63.core.visual.drawsTheSame
 import dev.jarvis.astra63.core.visual.exactChange
 import dev.jarvis.astra63.core.visual.exactPicture
 import dev.jarvis.astra63.core.visual.figuresFromMemory
 import dev.jarvis.astra63.core.visual.forPicture
 import dev.jarvis.astra63.core.visual.hasNumbers
+import dev.jarvis.astra63.core.visual.likenessAskedFor
 import dev.jarvis.astra63.core.visual.needsFacts
+import dev.jarvis.astra63.core.visual.pictureOf
 import dev.jarvis.astra63.core.visual.picturePrompt
 import dev.jarvis.astra63.core.visual.pictureReader
 import dev.jarvis.astra63.core.visual.pictureWish
@@ -45,6 +55,7 @@ import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.core.visual.readyPicture
 import dev.jarvis.astra63.core.visual.shapeAskedFor
 import dev.jarvis.astra63.core.visual.settled
+import dev.jarvis.astra63.core.visual.thingAskedFor
 import dev.jarvis.astra63.core.visual.wantsFlat
 import java.util.concurrent.TimeoutException
 import java.time.ZonedDateTime
@@ -100,6 +111,9 @@ sealed interface Progress {
     /** The character on screen does this when the voice reaches character [at] of the reply. */
     data class Moving(val moves: List<Move>, val at: Int) : Progress
 
+    /** The dots of the character on screen become this, or himself again when it is null. */
+    data class Forming(val form: Form?) : Progress
+
     /** The voice has reached this many characters of the reply. Can come before or after [Finished], on any thread. */
     data class Spoken(val characters: Int) : Progress
 
@@ -138,6 +152,7 @@ class Assistant(
     private val knowledge: Knowledge? = null,
     private val notes: Notes? = null,
     private val sayings: Sayings? = null,
+    private val looks: Looks? = null,
     private val today: () -> String,
     /** What Jarvis calls himself now. */
     private val name: () -> String = { "Jarvis" },
@@ -161,6 +176,7 @@ class Assistant(
     /**
      * @param showing The source of the picture in the latest reply, which this request may want to change.
      * @param attached What the owner has given Jarvis to look at.
+     * @param being What the character on screen has turned into, such as "a dragon", or null when he is himself.
      */
     suspend fun answer(
         id: Long,
@@ -169,6 +185,7 @@ class Assistant(
         speak: Boolean,
         showing: String? = null,
         attached: Attached? = null,
+        being: String? = null,
         onProgress: (Progress) -> Unit,
     ): Outcome = supervisorScope {
         val words = Channel<String>(Channel.UNLIMITED)
@@ -183,7 +200,7 @@ class Assistant(
             if (visible.isEmpty()) onProgress(Progress.Slow)
         }
         val speech = if (speak && voice != null) async { voice.speaks(words.receiveAsFlow()) { onProgress(Progress.Spoken(it)) } } else null
-        val page = Page(::show, { visible }, { onProgress(Progress.Drawing(it)) }, { part, of -> onProgress(Progress.Reading(part, of)) }, { moves, at -> onProgress(Progress.Moving(moves, at)) }) { onProgress(Progress.Searching(it)) }
+        val page = Page(::show, { visible }, { onProgress(Progress.Drawing(it)) }, { part, of -> onProgress(Progress.Reading(part, of)) }, { moves, at -> onProgress(Progress.Moving(moves, at)) }, being, { onProgress(Progress.Forming(it)) }) { onProgress(Progress.Searching(it)) }
         val work = async { understand(id, request, history, showing, attached, page) }
         current = listOfNotNull(work, speech)
 
@@ -241,7 +258,7 @@ class Assistant(
     /** Where a reply appears. [text] is what it says so far. */
     private class Page(
         val show: (String) -> Unit, private val visible: () -> CharSequence, val draw: (Picture) -> Unit,
-        val reading: (Int, Int) -> Unit, val move: (List<Move>, Int) -> Unit, val searching: (Boolean) -> Unit,
+        val reading: (Int, Int) -> Unit, val move: (List<Move>, Int) -> Unit, val being: String?, val form: (Form?) -> Unit, val searching: (Boolean) -> Unit,
     ) {
         val text get() = visible().toString()
     }
@@ -267,7 +284,7 @@ class Assistant(
         val meant = synchronized(meanings) { history.map { meanings[it.id] ?: it } }
         val written = StringBuilder()
         val foreign = Foreign(language, said, page)
-        val quiet = Page({ written.append(it) }, { written }, page.draw, page.reading, { moves, _ -> page.move(moves, 0) }, page.searching)
+        val quiet = Page({ written.append(it) }, { written }, page.draw, page.reading, { moves, _ -> page.move(moves, 0) }, page.being, page.form, page.searching)
         val outcome = decide(id, english ?: said, meant, showing, attached, quiet, foreign, history)
         if (english != null) synchronized(meanings) {
             meanings[id] = Exchange(id, english, outcome.text)
@@ -328,7 +345,26 @@ class Assistant(
             return Outcome.Answered(answer)
         }
 
+        val thing = guarded { thingAskedFor(request) }
+        guarded { formed(thing ?: return@guarded null, near = false) }?.let { return become(it, page) }
+        if (page.being != null && guarded { asksHimBack(request) || asksBack(request) } == true) {
+            page.form(null)
+            page.show("Here I am again.")
+            return Outcome.Succeeded(page.text)
+        }
+        page.being?.let { now -> guarded { colourAsked(request)?.let { (dye, word) -> repainted(now, dye, word) } } }?.let { return become(it, page) }
+        looks?.let { kept ->
+            guarded { kept.command(request, name()) }?.let { answer ->
+                // Nobody would see it otherwise.
+                if (page.being != null) page.form(null)
+                page.show(answer)
+                return Outcome.Succeeded(answer)
+            }
+            guarded { likenessAskedFor(request)?.let { formed(it, near = false) } }?.let { return become(it, page) }
+        }
+
         guarded { moved(request, name()) }?.let { (answer, moves) ->
+            if (page.being != null && moves.isNotEmpty()) page.form(null)
             // His mouth can't do both at once.
             if (moves.isNotEmpty()) page.move(moves, if (moves.any { it.gesture.moves }) answer.length else 0)
             page.show(answer)
@@ -348,6 +384,9 @@ class Assistant(
             return Outcome.Answered(answer)
         }
 
+        guarded { formed(thing ?: return@guarded null, near = true) }?.let { return become(it, page) }
+        if (thing == null && attached == null && looks != null && guarded { looks.wishes(request, name()) } == true) dressUp(looks, id, request, page)?.let { return it }
+
         val shape = guarded { shapeAskedFor(request) }
         val pictured = shape ?: guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
         val paper = guarded { (attached as? Attached.Paper)?.partsFor(request)?.takeIf { it.isNotEmpty() }?.let { Extract(attached, it) } }
@@ -362,11 +401,14 @@ class Assistant(
                     else -> exactPicture(pictured) ?: readyPicture(pictured)
                 }
             }
+            // His own dots make a better cat than a drawing without a word in it.
+            if (wish == Wish.New && attached == null && (exact == null || exact.lines().none { '"' in it && !it.startsWith("title") && !it.startsWith("say") })) guarded { pictureOf(pictured)?.takeIf { !wantsFlat(pictured) }?.let { formNamed(it, near = false) } }?.let { return become(it, page, shown = true) }
             exact?.let { drawExactly(it, pictured, page) }?.let { return it }
         }
         try {
             return when {
                 attached is Attached.Photo -> look(id, request, chat, attached, page, foreign)
+                thing != null && shape != null && !wantsFlat(shape) && shape.endsWith(" in 3D") -> imagine(id, shape, thing, page)
                 wish != null -> draw(id, pictured, wish, history, showing, paper, page, foreign)
                 paper != null -> read(id, request, chat, paper, page, foreign)
                 foreign != null -> reply(id, request, chat, page, foreign)
@@ -387,7 +429,7 @@ class Assistant(
         }
         val own = asOwnerSaid(request, foreign)
         val asked = if (couldNotDraw) "$own\n(There is no picture this time, so answer in words.)" else own
-        val message = listOfNotNull(messageText(asked, memories, passages), faceNote(request)).joinToString("\n")
+        val message = listOfNotNull(messageText(asked, memories, passages), faceNote(request), looks?.note(request, name(), page.being)).joinToString("\n")
         val prompt = Prompt(id, systemText(today(), profile, name()), recent(history.saidBy(name())), message)
         within(limits.loadMs) { brain.awaitReady() }
         return Outcome.Answered(sayIn(foreign, prompt, page), passages.map { it.source })
@@ -423,6 +465,58 @@ class Assistant(
         directions.finish()
         if (moved && page.text.drop(before).isBlank()) page.show("Like this.")
         if (page.text.drop(before).isBlank()) throw PartFailure("I couldn’t come up with an answer. Try asking again.")
+    }
+
+    // ---- What he looks like ----
+
+    /** What he can become when the owner says [words]: something that he has a model of, or a solid picture that needs no language model. */
+    private fun formed(words: String, near: Boolean): Found? {
+        formNamed(words, near)?.let { return it }
+        val solid = "draw $words in 3D"
+        if (!near || wantsFlat(solid)) return null
+        val picture = (exactPicture(solid) ?: readyPicture(solid) ?: readyPicture("draw $words"))?.let(::readPicture)?.takeIf { it.turns } ?: return null
+        return Found(Form(words) { checkNotNull(picture.dots(it)) }, null)
+    }
+
+    /** @param shown The owner asked to see it, not for him to be it. */
+    private fun become(found: Found, page: Page, shown: Boolean = false): Outcome {
+        page.form(found.form)
+        val name = found.form.name
+        page.show(if (found.instead != null) "I haven’t got ${found.instead} in me yet, so here’s $name, the nearest I can do." else if (shown) "Here’s $name, made of me." else "Here I am as $name.")
+        return Outcome.Succeeded(page.text)
+    }
+
+    /** He becomes something that the language model has to draw first. */
+    private suspend fun imagine(id: Long, request: String, thing: String, page: Page): Outcome {
+        page.show("Give me a moment to work out what $thing looks like.")
+        var drawn: Picture? = null
+        val words = StringBuilder()
+        val quiet = Page({ words.append(it) }, { words }, { drawn = it }, page.reading, { _, _ -> }, null, {}, page.searching)
+        val picture = (draw(id, request, Wish.New, emptyList(), null, null, quiet) as? Outcome.Answered)?.picture?.let(::readPicture)
+        if (picture == null) {
+            page.show(" No, I can’t make that one. Try something else.")
+            return Outcome.Answered(page.text)
+        }
+        if (picture.turns) {
+            page.form(Form(thing) { checkNotNull(picture.dots(it)) })
+            page.show(" Here I am, as well as I can.")
+            return Outcome.Succeeded(page.text)
+        }
+        page.draw(picture)
+        page.show(" Here it is.")
+        return Outcome.Answered(page.text, picture = picture.source)
+    }
+
+    /** The language model puts a wish for another look into lines that can be drawn. Null when it was about something else after all. */
+    private suspend fun dressUp(looks: Looks, id: Long, request: String, page: Page): Outcome? {
+        val examples = looks.samples(name()).mapIndexed { i, (asked, lines) -> Exchange(-300L - i, asked, lines) }
+        val lines = StringBuilder()
+        within(limits.loadMs) { brain.awaitReady() }
+        write(Prompt(id, looks.writing(name()), examples, request, aside = true)) { lines.append(it) }
+        val answer = looks.take(lines.toString(), request, name()) ?: looks.unable(name())
+        if (page.being != null) page.form(null)
+        page.show(answer)
+        return Outcome.Succeeded(answer)
     }
 
     // ---- What the owner attached ----
@@ -499,9 +593,9 @@ class Assistant(
      */
     private suspend fun keepPromise(id: Long, request: String, said: Outcome, history: List<Exchange>, page: Page): Outcome {
         if (said !is Outcome.Answered) return said
-        val promised = guarded { promisedPicture(said.text) }
+        val promised = guarded { promisedPicture(said.text, request, history.map { it.request to it.reply }) }
         if (promised == null) {
-            val correction = guarded { correction(said.text, request, ZonedDateTime.now()) }?.takeIf { said.sources.isEmpty() } ?: return said
+            val correction = guarded { correction(said.text, request, ZonedDateTime.now()) ?: lookCorrection(said.text)?.takeIf { looks != null && looks.of(name()).plain } }?.takeIf { said.sources.isEmpty() } ?: return said
             page.show("\n\n$correction")
             return Outcome.Answered(page.text)
         }

@@ -10,7 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -52,8 +52,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -111,7 +111,7 @@ internal fun PictureView(
 private fun Motion(scene: Scene, picture: Picture, writing: Boolean) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val runs = scene.runs && scene.onScreen && lifecycle.isAtLeast(Lifecycle.State.STARTED)
-    LaunchedEffect(scene, picture, runs, writing) {
+    LaunchedEffect(scene, picture, runs, writing, scene.held, scene.onScreen) {
         // The language model shares the graphics chip. The margin allows for screens that aren't quite regular.
         // A phone that keeps missing its frames shows half as many instead, because even steps look smoother than uneven ones.
         var fast = !writing
@@ -225,7 +225,7 @@ private fun PlayButton(playing: Boolean, toggle: () -> Unit, modifier: Modifier 
                 scaleX = size.value
                 scaleY = size.value
             }
-            .border(2.dp, ink, CircleShape)
+            .background(ink.copy(alpha = 0.1f), CircleShape)
             .clickable(touches, null, role = Role.Button, onClick = toggle)
             .semantics { contentDescription = if (playing) "Pause" else "Play" },
     ) {

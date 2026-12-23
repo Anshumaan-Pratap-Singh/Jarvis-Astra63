@@ -30,6 +30,9 @@ const val ZOOM = "#zoom"
 /** What [ZOOM] may be. */
 val ZOOMS = 0.6..5.0
 
+/** How far a picture still has to turn to come to rest after it appeared, from 1 to 0. For [Moment.values]. A finger that takes hold of it sooner goes on from there. */
+const val SWING = "#swing"
+
 /** A place or a direction: to the right, away from the owner, and up. */
 internal class Spot3(val x: Double, val y: Double, val z: Double) {
     operator fun plus(o: Spot3) = Spot3(x + o.x, y + o.y, z + o.z)
@@ -83,6 +86,12 @@ internal class Camera(turn: Double, tilt: Double, private val middle: Spot3, val
         return ceil(PI / acos(max(-1.0, 1 - 0.33 / px))).toInt().coerceIn(min(4, most), most)
     }
 
+    /** The place that is seen at [right], [up] and [towards] the owner of the middle, when they look from very far away. */
+    fun back(right: Double, up: Double, towards: Double): Spot3 {
+        val away = up * si - towards * ci
+        return Spot3(right * ct + away * st, -right * st + away * ct, up * ci + towards * si)
+    }
+
     /** A direction as the owner sees it: right, up, and towards them. */
     fun seen(of: Spot3): Spot3 {
         val x = of.x * ct - of.y * st
@@ -115,8 +124,8 @@ private fun glow(towardsLight: Double): Float {
     return (-0.52 + 0.86 * straight + 0.24 * shine * shine * shine * shine).toFloat()
 }
 
-/** Collects solid things and draws the farthest first. */
-internal class Pile(private val camera: Camera, private val sheet: Sheet) {
+/** Collects solid things and draws the farthest first. A [deep] one also remembers how near each corner is, for [each]. */
+internal class Pile(private val camera: Camera, private val sheet: Sheet, private val deep: Boolean = false) {
     private var corners = FloatArray(6 * 512)
     private var light = FloatArray(3 * 512)
     private var from = ByteArray(3 * 512)
@@ -124,9 +133,11 @@ internal class Pile(private val camera: Camera, private val sheet: Sheet) {
     private var mix = FloatArray(3 * 512)
     private var alphas = FloatArray(512)
     private var parts = IntArray(512)
+    private var nears = DoubleArray(if (deep) 3 * 512 else 0)
     private var triangles = 0
 
     private val others = ArrayList<Mark>()
+    private val nearOthers = ArrayList<Double>()
     private var order = LongArray(1024)
     private var count = 0
 
@@ -141,7 +152,22 @@ internal class Pile(private val camera: Camera, private val sheet: Sheet) {
     /** How deep the scene is, for sorting. */
     private val RANGE = 1e6 / camera.scale
 
-    fun mark(near: Double, mark: Mark) { others += mark; put(near, OTHER + others.size - 1) }
+    fun mark(near: Double, mark: Mark) {
+        others += mark
+        if (deep) nearOthers += near
+        put(near, OTHER + others.size - 1)
+    }
+
+    /** Hands over all triangles: the places of the corners and how near each is, then the colour, and how much can be seen through it. */
+    fun each(take: (corners: DoubleArray, colour: Triple<Ink, Ink, Float>, alpha: Float) -> Unit) {
+        val at = DoubleArray(9)
+        for (t in 0 until triangles) {
+            for (i in 0..2) { at[3 * i] = corners[6 * t + 2 * i].toDouble(); at[3 * i + 1] = corners[6 * t + 2 * i + 1].toDouble(); at[3 * i + 2] = nears[3 * t + i] }
+            take(at, Triple(Ink.entries[from[3 * t].toInt()], Ink.entries[to[3 * t].toInt()], mix[3 * t]), alphas[t])
+        }
+    }
+
+    fun eachMark(take: (Mark, near: Double) -> Unit) { for (i in others.indices) take(others[i], nearOthers[i]) }
 
     /** One corner of a surface. */
     class Corner(val at: Seen, val light: Float, val ink: Ink, val next: Ink = ink, val mix: Float = 0f)
@@ -153,6 +179,7 @@ internal class Pile(private val camera: Camera, private val sheet: Sheet) {
             corners[6 * t + 2 * i] = of.at.x; corners[6 * t + 2 * i + 1] = of.at.y
             light[3 * t + i] = of.light; mix[3 * t + i] = of.mix
             from[3 * t + i] = of.ink.ordinal.toByte(); to[3 * t + i] = of.next.ordinal.toByte()
+            if (deep) nears[3 * t + i] = of.at.near
         }
         corner(0, a); corner(1, b); corner(2, c)
         put(near + lift, t)
@@ -164,6 +191,7 @@ internal class Pile(private val camera: Camera, private val sheet: Sheet) {
             val size = t * 2
             corners = corners.copyOf(6 * size); light = light.copyOf(3 * size); mix = mix.copyOf(3 * size)
             from = from.copyOf(3 * size); to = to.copyOf(3 * size); alphas = alphas.copyOf(size); parts = parts.copyOf(size)
+            if (deep) nears = nears.copyOf(3 * size)
         }
         parts[t] = part
         alphas[t] = alpha
@@ -203,6 +231,7 @@ internal class Pile(private val camera: Camera, private val sheet: Sheet) {
         corners[at] = a.x[i]; corners[at + 1] = a.y[i]; corners[at + 2] = b.x[j]; corners[at + 3] = b.y[j]; corners[at + 4] = c.x[k]; corners[at + 5] = c.y[k]
         light[3 * t] = a.light[i]; light[3 * t + 1] = b.light[j]; light[3 * t + 2] = c.light[k]
         for (corner in 3 * t until 3 * t + 3) { from[corner] = ink.ordinal.toByte(); to[corner] = ink.ordinal.toByte(); mix[corner] = 0f }
+        if (deep) { nears[3 * t] = a.near[i]; nears[3 * t + 1] = b.near[j]; nears[3 * t + 2] = c.near[k] }
         put((a.near[i] + b.near[j] + c.near[k]) / 3 + lift, t)
     }
 
@@ -220,6 +249,7 @@ internal class Pile(private val camera: Camera, private val sheet: Sheet) {
                 corners[6 * t + 2 * i] = at.x[from_]; corners[6 * t + 2 * i + 1] = at.y[from_]
                 light[3 * t + i] = at.light[from_]; mix[3 * t + i] = mixed[from_]
                 from[3 * t + i] = inks[from_]; to[3 * t + i] = others[from_]
+                if (deep) nears[3 * t + i] = at.near[from_]
             }
             put(near, t)
         }

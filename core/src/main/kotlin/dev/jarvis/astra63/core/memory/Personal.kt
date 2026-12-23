@@ -4,6 +4,7 @@ import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
 import dev.jarvis.astra63.core.chat.estimateTokens
+import dev.jarvis.astra63.core.hearing.echoes
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.withTimeout
 
@@ -15,10 +16,15 @@ import kotlinx.coroutines.withTimeout
  * away, so it can't make up a memory.
  */
 class Personal(private val brain: Brain, private val memory: LongTermMemory) {
-    /** Returns what is newly remembered, as Jarvis would say it to the owner. Cancel it as soon as the owner wants something. */
-    suspend fun notice(said: String, saidAtMs: Long = System.currentTimeMillis()): List<String> {
+    /**
+     * Returns what is newly remembered, as Jarvis would say it to the owner. Cancel it as soon as the owner wants something.
+     *
+     * @param replies What Jarvis said around that time. The microphone may have heard him instead of the owner.
+     */
+    suspend fun notice(said: String, saidAtMs: Long = System.currentTimeMillis(), replies: List<String> = emptyList()): List<String> {
         if (!mayBePersonal(said)) return emptyList()
-        return memory.keep(brain.personalThingsIn(said), saidAtMs).map(::toldToOwner)
+        val facts = brain.personalThingsIn(said).filterNot { fact -> replies.any { echoes(fact, it, asMyself = true) } }
+        return memory.keep(facts, saidAtMs).map(::toldToOwner)
     }
 }
 
@@ -62,6 +68,16 @@ private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 private val aboutMe = pattern("\\b(?:i|i'm|i've|i'd|im|ive|my|mine|me|we|we're|we've|our|myself)\\b")
 /** "Help me", "wake us": here it is only the one who asks. */
 private val order = pattern("^(?:please |just |now |then |don't |never )*(?!my\\b|our\\b|mine\\b|we\\b|i\\b)[\\p{L}'-]+ (?:me|us)\\b(?!.*\\b(?:i|i'm|i've|my|our|we|we're)\\b)")
+/** "Hide from my screen" is an order as well, though it has a "my" in it. "Keep losing my keys" only lacks its "I". */
+private val told = pattern(
+    "^(?:(?:please|just|now|then|also|maybe|jarvis|iris|plato|brahma|don't|do not|never|always|(?:can|could|would|will) you|you (?:can|could|should|must|need to)) )*(?!(?:keep|stop|start|try) \\S+ing\\b)" +
+        "(?:hide|show|open|close|shut|turn|switch|change|make|stop|start|pause|resume|play|set|call|ring|text|email|message|write|draw|paint|plot|keep|remove|delete|erase|clear|put|take|give|tell|find|look|read|send|" +
+        "search|go|come|help|let|let's|add|move|use|be|get|wake|remind|check|fix|explain|describe|translate|spell|say|speak|sing|sum|summari[sz]e|repeat|correct|improve|save|store|forget|remember|ignore|leave|bring|" +
+        "try|wait|cancel|book|guess|ask|answer|teach|compare|calculate|transform|become|stay|act|pretend|wear|rewrite|proofread|edit|shorten|disappear|appear|vanish|zoom|scroll|dim|brighten|mute|unmute|listen|return)\\b" +
+        "(?!.*\\b(?:i|i'm|i've|we|we're|we've)\\b)",
+)
+
+private fun isOrder(clause: String) = order.containsMatchIn(clause) || told.containsMatchIn(clause)
 
 /** In a question, "I" is usually only the one who asks. These still say something: "Is it bad that my knee is always swollen?" */
 private val saysSo = pattern(
@@ -103,6 +119,8 @@ private val chatter = listOf(
     "i (?:think|thought|believe|guess|feel like|like|love|hate|don't like) (?:that|this|your|the) (?:(?:last|first|second|third|other|new) )?(?:$THINGS_SHOWN|one)\\b",
     "(?:i|we) (?:want|need|would like|'d like)|i'd like",
     "my (?:(?:next|last|first|second|other|real) )?question\\b",
+    // About Jarvis himself: how he looks and sounds, and what he can do.
+    "(?:.*\\b)?(?:(?:those|these|the|your|my|his|her|its|purple|white|all) (?:\\S+ )?dots|(?:your|his|her|its) (?:\\S+ )?(?:face|voice|accent|eyes?|hair|beard|moustache|mustache|mouth|lips|teeth|head|halo|colou?rs?|background|looks?|appearance|shape|functions?|functionality)|my functionality)\\b",
     "my (?:phone|battery|laptop|tablet)(?:'s| is)(?: battery is)? (?:(?:at|on|nearly|almost|about to|only) )*(?:\\d+|dead|flat|dying|die|low|charging|empty|full)\\b",
 ).map { if (it.endsWith("i'd like")) pattern("^(?:$it) (?:you|(?:a|an|another|the|some) (?:$THINGS_SHOWN)|to (?:know|see|hear|ask))\\b") else pattern("^(?:$it)") }
 
@@ -113,7 +131,7 @@ fun mayBePersonal(said: String): Boolean {
     val text = tidy(said)
     if (estimateTokens(text) > MOST_TOKENS || holdsSecret(text) || joking.containsMatchIn(text) || withoutDontSave(text) != null) return false
     return sentences.findAll(statementsIn(text)).flatMap { clausesOf(it.value.trim().trimEnd('.', '!', '?')) }
-        .any { plainWords(it).size > 1 && aboutMe.containsMatchIn(it) && !order.containsMatchIn(it) && !isChatter(it) }
+        .any { plainWords(it).size > 1 && aboutMe.containsMatchIn(it) && !isOrder(it) && !isChatter(it) }
 }
 
 /** Words that change what a sentence claims. A fact that lost one of these would say something else. */
@@ -202,7 +220,7 @@ internal fun personalFacts(answer: String, said: String): List<String> {
         if (leans.containsMatchIn(fact)) {
             val before = facts.lastOrNull()?.takeIf { it.length + fact.length < MOST_LETTERS } ?: return true
             facts[facts.lastIndex] = "$before and ${if (someone.containsMatchIn(fact)) fact.replaceFirstChar { it.lowercase() } else fact}"
-        } else if (aboutMe.containsMatchIn(fact) && !half.containsMatchIn(fact) && !order.containsMatchIn(fact) && !noted.containsMatchIn(fact) && !isChatter(fact)) {
+        } else if (aboutMe.containsMatchIn(fact) && !half.containsMatchIn(fact) && !isOrder(fact) && !noted.containsMatchIn(fact) && !isChatter(fact)) {
             facts += fact
         }
         return true

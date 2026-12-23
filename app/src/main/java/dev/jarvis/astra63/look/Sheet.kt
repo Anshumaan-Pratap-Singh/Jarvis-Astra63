@@ -123,8 +123,8 @@ internal fun BoxScope.Sheet(shown: Boolean, title: String, close: () -> Unit, co
         ) {
             val line = Look.line
             Spacer(
-                Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).size(44.dp, 14.dp)
-                    .drawBehind { rule(line, 5.dp.toPx(), 5.dp.toPx(), alpha = 0.35f) }
+                Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).size(36.dp, 14.dp)
+                    .drawBehind { rule(line, 5.dp.toPx(), 4.dp.toPx(), alpha = 0.35f) }
             )
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -195,14 +195,14 @@ internal fun SheetRow(text: String, onClick: () -> Unit, detail: String? = null,
     Row(
         (if (chosen == null) press.clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
         else press.selectable(chosen, source, null, enabled = enabled, role = Role.RadioButton, onClick = onClick))
-            .heightIn(min = 60.dp).padding(vertical = 9.dp),
+            .heightIn(min = 56.dp).padding(vertical = 9.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(text, style = MaterialTheme.typography.headlineMedium)
-            if (detail != null) Quiet(detail)
+            Text(text, style = MaterialTheme.typography.titleLarge)
+            if (detail != null) Quiet(detail, style = MaterialTheme.typography.bodySmall)
         }
-        if (chosen == true) Drawn(Glyph.Tick, size = 28.dp, weight = 2.4f)
+        if (chosen == true) Drawn(Glyph.Tick, weight = 2.4f)
     }
 }
 

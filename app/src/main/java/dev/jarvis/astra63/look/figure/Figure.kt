@@ -2,6 +2,7 @@ package dev.jarvis.astra63.look.figure
 
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.sin
 
 /** What he does and feels at this moment. Everything in it changes softly. */
@@ -34,6 +35,9 @@ internal class Feel {
 
     /** 1 is all of him, and 0 is nobody because he is a picture now. */
     var whole = 1f
+
+    /** How many of his dots or fibres the owner wants to see, as a share of all. */
+    var detail = 1f
     val gaze = FloatArray(2)
 
     /** Where a finger touches him, in his own units, and how much. */
@@ -57,9 +61,12 @@ internal interface Figure {
     /** [at] is his middle on the stage. [pixel] is how wide a dp is there for each unit away, and [ratio] how many dots of the screen that is. */
     fun draw(eye: Eye, at: Place, pixel: Float, ratio: Float)
 
-    /** Places and colours all over him, to come apart into: x and y as shares of his size, then red, green and blue. */
+    /** Places and colours all over him, to come apart into: x to the right, y down and z to the owner as shares of his size, then red, green and blue. */
     fun dots(many: Int): FloatArray
 }
+
+/** How much wider dots are when only a [share] of them is there, so that he is as bright, and they still stand apart. */
+internal fun wider(share: Float) = share.pow(-0.36f)
 
 /** One part of him that moves by itself towards where it should be. */
 internal class Limb(private val speed: Float, var at: Float = 0f) {

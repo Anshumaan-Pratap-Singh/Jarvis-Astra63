@@ -19,6 +19,8 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
     private val bead = Shader(gl, files, "iris-beads", "end", "a")
     private val dark = Shader(gl, files, "iris-shadow", "position")
     private val fibres: Int
+    private val roots: Int
+    private var many = FIBRES
     private val lens: Int
     private val lensCorners: Int
     private val pins: Int
@@ -43,13 +45,9 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
     init {
         val strip = FloatArray((STEPS + 1) * 4) { if (it % 2 == 0) (if (it % 4 == 0) -1f else 1f) else (it / 4).toFloat() / STEPS }
         val order = IntArray(STEPS * 6) { it / 6 * 2 + intArrayOf(0, 1, 2, 1, 3, 2)[it % 6] }
-        val seeds = FloatArray(FIBRES * 5)
-        for (i in 0 until FIBRES) {
-            seeds[i * 5] = (i * 2.399963 % 6.283185).toFloat()
-            seeds[i * 5 + 1] = (i + 0.5f) / FIBRES
-            for ((k, step) in doubleArrayOf(STEP_A, STEP_B, STEP_C).withIndex()) seeds[i * 5 + 2 + k] = scattered(i, step, 0.137)
-        }
-        fibres = gl.layout(listOf(gl.floatSource(strip, "position" to 2), gl.floatSource(seeds, "a" to 1, "h" to 4, each = true)), gl.buffer(shorts(order), corners = true))
+        val each = gl.floatSource(seeds(FIBRES), "a" to 1, "h" to 4, each = true)
+        roots = each.buffer
+        fibres = gl.layout(listOf(gl.floatSource(strip, "position" to 2), each), gl.buffer(shorts(order), corners = true))
 
         // The part of a ball that shows from the front.
         val points = FloatArray((ROUND + 1) * (DEEP + 1) * 3)
@@ -73,9 +71,23 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
         shadow = gl.layout(listOf(gl.floatSource(floatArrayOf(-3f, -3f, 3f, -3f, -3f, 3f, 3f, 3f), "position" to 2)))
     }
 
+    /** Where [many] fibres grow, from the flattest to the steepest, and what makes each of them a little different. There is always room for all. */
+    private fun seeds(many: Int) = FloatArray(FIBRES * 5).also {
+        for (i in 0 until many) {
+            it[i * 5] = (i * 2.399963 % 6.283185).toFloat()
+            it[i * 5 + 1] = (i + 0.5f) / many
+            for ((k, step) in doubleArrayOf(STEP_A, STEP_B, STEP_C).withIndex()) it[i * 5 + 2 + k] = scattered(i, step, 0.137)
+        }
+    }
+
     override fun move(dt: Float, now: Float, feel: Feel, fresh: Boolean) {
         val act = feel.acting
-        dials.set("fill", 1f)
+        val wanted = (FIBRES * feel.detail).toInt()
+        if (wanted != many) {
+            many = wanted
+            gl.change(roots, floats(seeds(many)))
+        }
+        dials.set("fill", wider(feel.detail))
         dials.set("t", now)
         dials.set("level", feel.level)
         dials.set("w", feel.hear, feel.think, feel.search, feel.speak)
@@ -138,7 +150,7 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
         glass.use(dials, eye, ball.set(all, part.set(0f, 0f, 0f, PI.toFloat() / 2)))
         gl.corners(lens, lensCorners)
         fibre.use(dials, eye, whole)
-        gl.corners(fibres, STEPS * 6, FIBRES)
+        gl.corners(fibres, STEPS * 6, many)
 
         gl.blend(true)
         gl.depth(test = true, write = false)
@@ -148,17 +160,19 @@ internal class IrisFigure(private val gl: Gl, files: Files) : Figure {
         gl.draw(Gl.Shape.Points, beads, 0, PINS)
     }
 
-    override fun dots(many: Int) = FloatArray(many * 5).also { out ->
+    override fun dots(many: Int) = FloatArray(many * Shape.SPOT).also { out ->
         for (i in 0 until many) {
             val a = (i * 2.399963 % 6.283185).toFloat()
             val s = sqrt(scattered(i, STEP_A, 0.137))
             val r = (0.42f + 1.05f * s) / size
             val k = scattered(i, STEP_B, 0.137)
-            out[i * 5] = cos(a) * r
-            out[i * 5 + 1] = sin(a) * r
-            out[i * 5 + 2] = 0.55f + 0.45f * s
-            out[i * 5 + 3] = 0.2f + 0.5f * s + 0.1f * k
-            out[i * 5 + 4] = 0.04f + 0.3f * s * k
+            val to = i * Shape.SPOT
+            out[to] = cos(a) * r
+            out[to + 1] = sin(a) * r
+            out[to + 2] = 0.55f * k * s
+            out[to + 3] = 0.55f + 0.45f * s
+            out[to + 4] = 0.2f + 0.5f * s + 0.1f * k
+            out[to + 5] = 0.04f + 0.3f * s * k
         }
     }
 

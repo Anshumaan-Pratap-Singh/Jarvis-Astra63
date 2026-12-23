@@ -8,6 +8,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.jarvis.astra63.ModelState
 import dev.jarvis.astra63.Operation
@@ -20,11 +24,11 @@ import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.Lfm3
 import dev.jarvis.astra63.core.Note
-import dev.jarvis.astra63.core.learning.LearnedPage
-import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
+import dev.jarvis.astra63.core.learning.LearnedPage
+import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.settings.AlarmNeeds
 import dev.jarvis.astra63.settings.LearnedScreen
@@ -37,6 +41,7 @@ import dev.jarvis.astra63.settings.MemoryView
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.SettingsCalls
+import dev.jarvis.astra63.settings.SettingsPart
 import dev.jarvis.astra63.settings.SettingsScreen
 import dev.jarvis.astra63.settings.SettingsState
 import org.junit.Test
@@ -77,11 +82,45 @@ class OtherScreensTest : LookTest() {
         meaningBytes = 98_000_000, busy = true, message = "Downloading better memory search…",
     )
 
+    private fun part(part: SettingsPart, state: SettingsState = settled, alarms: AlarmNeeds = AlarmNeeds(), name: String = part.name.lowercase(), dark: Boolean = false) =
+        both("settings-$name", alsoDark = dark) { SettingsScreen(state, alarms, SettingsCalls(), part) }
+
     @Test fun settings() = both("settings") { SettingsScreen(settled, AlarmNeeds(), SettingsCalls()) }
     @Test @Config(qualifiers = TALL) fun wholeSettings() = both("settings-tall") { SettingsScreen(settled, AlarmNeeds(), SettingsCalls()) }
     @Test @Config(qualifiers = TALL) fun newSettings() = both("settings-new-tall", alsoDark = false) {
         SettingsScreen(SettingsState(), AlarmNeeds(SetupNeed.entries.take(2), XiaomiStep.entries), SettingsCalls())
     }
+
+    @Test @Config(qualifiers = TALL) fun talkingPart() = part(SettingsPart.Talking, settled.copy(sharpBytes = 139_000_000, meaningBytes = null), dark = true)
+    @Test fun talkingBefore() = part(SettingsPart.Talking, SettingsState(), name = "talking-before")
+    @Test fun voicePart() = part(SettingsPart.Voice, settled.copy(busy = false, message = null), dark = true)
+    @Test fun oneVoicePart() = part(SettingsPart.Voice, settled.copy(ownVoices = false, busy = false, message = null), name = "voice-one")
+    @Test fun voiceBefore() = part(SettingsPart.Voice, SettingsState(), name = "voice-before")
+    @Test fun memoryPart() = part(SettingsPart.Memory)
+    @Test fun wikipediaPart() = part(SettingsPart.Wikipedia)
+    @Test fun webPart() = part(SettingsPart.Web)
+    @Test @Config(qualifiers = TALL) fun learningPart() = part(SettingsPart.Learning, dark = true)
+    @Test @Config(qualifiers = TALL) fun emailPart() = part(SettingsPart.Email, SettingsState())
+    @Test fun emailSignedIn() = part(SettingsPart.Email, name = "email-in")
+    @Test @Config(qualifiers = TALL) fun alarmsPart() = part(SettingsPart.Alarms, SettingsState(), AlarmNeeds(SetupNeed.entries.take(2), XiaomiStep.entries))
+    @Test fun quickPart() = part(SettingsPart.Quick, SettingsState())
+    @Test fun speedPart() = part(SettingsPart.Speed, SettingsState(report = listOf("Characters: 58 pictures a second, 6.2 ms each", "Language model: graphics chip")), dark = true)
+    @Test fun backupPart() = part(SettingsPart.Backup, SettingsState())
+    @Test fun licencesPart() = part(SettingsPart.Licences, SettingsState())
+
+    /** The row grows into its page and back, and can turn round on the way. */
+    @Test fun aPartUnfolds() {
+        shoot("unfold-0") { JarvisTheme { SettingsScreen(settled.copy(busy = false, message = null), AlarmNeeds(), SettingsCalls()) } }
+        compose.onNodeWithText("Web search").performClick()
+        for (i in 1..5) save("unfold-$i", 80)
+        save("unfold-6", 600)
+        compose.onNodeWithText("Search the web when needed").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        for (i in 1..3) save("unfold-back-$i", 80)
+        save("unfold-back-4", 600)
+        compose.onNodeWithText("Offline Wikipedia").assertIsDisplayed()
+    }
+
     @Test fun settingsMessage() {
         var state by mutableStateOf(SettingsState(hearing = true))
         both("settings-before", alsoDark = false) { SettingsScreen(state, AlarmNeeds(), SettingsCalls()) }

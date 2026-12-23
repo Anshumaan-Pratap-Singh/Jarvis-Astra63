@@ -65,9 +65,9 @@ internal fun ProgressLine(done: Float, modifier: Modifier = Modifier) {
     val main = Look.main
     val shown = animateFloatAsState(done.coerceIn(0f, 1f), tween(400, easing = Look.easeOut), label = "progress")
     Spacer(
-        modifier.fillMaxWidth().height(28.dp).progressSemantics(done.coerceIn(0f, 1f)).drawBehind {
-            val y = 8.dp.toPx()
-            val weight = 10.dp.toPx()
+        modifier.fillMaxWidth().height(8.dp).progressSemantics(done.coerceIn(0f, 1f)).drawBehind {
+            val y = size.height / 2
+            val weight = size.height
             rule(line, y, weight, alpha = 0.16f)
             rule(main, y, weight, to = (size.width * shown.value).coerceAtLeast(weight * 1.01f))
         }
@@ -138,10 +138,12 @@ internal fun BeadSlider(
                 val y = size.height / 2
                 val f = ((value - range.start) / length).coerceIn(0f, 1f)
                 val x = inset + (size.width - 2 * inset) * f
-                rule(line, y, 8.dp.toPx(), alpha = 0.18f)
-                rule(main, y, 8.dp.toPx(), to = x)
-                drawCircle(ground, (18 + 4 * grip.value).dp.toPx(), Offset(x, y))
-                drawCircle(line, (13 + 4 * grip.value).dp.toPx(), Offset(x, y))
+                val weight = (6 + 4 * grip.value).dp.toPx()
+                rule(line, y, weight, alpha = 0.18f)
+                rule(main, y, weight, to = x)
+                // A ring of the ground keeps the bead apart from its line.
+                drawCircle(ground, (15 + 3 * grip.value).dp.toPx(), Offset(x, y))
+                drawCircle(line, (11 + 3 * grip.value).dp.toPx(), Offset(x, y))
             }
     )
 }

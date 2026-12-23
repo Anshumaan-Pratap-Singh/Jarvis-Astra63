@@ -6,7 +6,7 @@ private const val HIMSELF = """(?:yourself|(?:all )?(?:of )?your (?:self|face|ey
 private val shapes = listOf(
     """(?:turn|transform|morph|shape ?-?shift|reassemble|assemble|rearrange|re-?form|dissolve)(?: $HIMSELF)? into (.+)""",
     """(?:turn|transform|morph|change|shift|make|arrange|rearrange|re-?form|reassemble|assemble|shape|mould|mold|form) $HIMSELF (?:in)?to (.+)""",
-    """(?:make|form) $HIMSELF (?:look like )?((?:an?|the) .+)""",
+    """(?:make|form) $HIMSELF ((?:an?|the) .+)""",
     """(?:make|form|build|draw|show me) (.+) (?:with|using|out of|from) (?:all )?(?:of )?your (?:dots|fibres|fibers|particles|points|face|eye|body)""",
     """use your (?:dots|fibres|fibers|particles|points|face|eye|body) to (?:make|form|build|draw|show)(?: me)? (.+)""",
     """become ((?:an?|the) .+)""",
@@ -20,14 +20,25 @@ private val noShape = Regex(
 )
 private val flat = Regex("""\b(?:3-?d|2-?d|flat|chart|graph|plot|diagram|histogram|timeline|table|map)\b""", RegexOption.IGNORE_CASE)
 
-/** What to draw when [request] asks a character to turn into something, or null. He does it in three dimensions unless it is something flat. */
-fun shapeAskedFor(request: String): String? {
+/** What [request] asks a character to turn into, such as "a dragon", or null. */
+internal fun thingAskedFor(request: String): String? {
     val asked = request.asked()
     if (asked.length > 120) return null
     val thing = shapes.firstNotNullOfOrNull { it.matchEntire(asked)?.groupValues?.get(1) }?.trim()?.removeSuffix(" again") ?: return null
-    if (thing.isEmpty() || noShape.matches(thing)) return null
-    return if (flat.containsMatchIn(thing)) "draw $thing" else "draw $thing in 3D"
+    return thing.takeIf { it.isNotEmpty() && !noShape.matches(it) }
 }
+
+/** What to draw when [request] asks a character to turn into something, or null. He does it in three dimensions unless it is something flat. */
+fun shapeAskedFor(request: String): String? = thingAskedFor(request)?.let { if (flat.containsMatchIn(it)) "draw $it" else "draw $it in 3D" }
+
+private val likeness = Regex("""^(?:make yourself |try to )?(?:look|be|dress(?: up)?|appear|pose)(?: just)?(?: like| as)? ((?:an?|the) .+)$""", RegexOption.IGNORE_CASE)
+private val pictured = Regex("""^(?:draw|show|make|create|build|render|sketch|give|form|model)(?: (?:me|us))? (?:(?:an? )?(?:3-?d )?(?:picture|drawing|model|image|sketch|sculpture|hologram|illustration|version|shape) of )?(.+)$""", RegexOption.IGNORE_CASE)
+
+/** What he should look like, when [request] says that instead of what to turn into. */
+internal fun likenessAskedFor(request: String): String? = likeness.matchEntire(request.asked())?.groupValues?.get(1)
+
+/** What a picture should show, when [request] names nothing else. */
+internal fun pictureOf(request: String): String? = pictured.matchEntire(request.asked())?.groupValues?.get(1)?.takeIf { !flat.containsMatchIn(it.replace(Regex("""\b3-?d\b""", RegexOption.IGNORE_CASE), "")) }
 
 private val back = Regex(
     """^(?:(?:turn|change|transform|morph|go|come|shift|switch) back(?: (?:in)?to (?:yourself|you|being (?:you|yourself)|your (?:face|eye|normal self|old self|normal shape)|normal|iris|plato|brahma))?|(?:be|become|turn into) (?:yourself|you)(?: again)?|(?:put|pull) yourself (?:back )?together(?: again)?|reassemble(?: yourself| your face)?|""" +

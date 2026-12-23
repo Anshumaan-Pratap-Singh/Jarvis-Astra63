@@ -28,6 +28,14 @@ private val base = mapOf(
     "deleted" to "delete", "turned" to "turn", "switched" to "switch", "opened" to "open", "launched" to "launch", "paused" to "pause", "skipped" to "skip", "muted" to "mute",
 )
 
+private val restyled = pattern(
+    """\bI(?:['’]ve| have|['’]m| am)(?: (?:now|just|also|already|gladly|happily|gone ahead and))* (?:changed|changing|turned|turning|switched|made|dyed|painted|updated|adjusted|transformed|recoloured|given) [^.!?\n]*\bmy (?:\w+ ){0,2}(?:dots|colou?rs?|appearance|look|hair|beard|skin|eyes?|face|fibres|particles|outfit|head)\b""" +
+        """|\bmy (?:\w+ ){0,2}(?:dots|colou?rs?|appearance|look|hair|beard|skin|fibres|particles|outfit) (?:are|is|have|has)(?: all)? (?:now|been|turned|changed)\b|\bI(?:['’]m| am) now (?:wearing|sporting|dressed)\b""",
+)
+
+/** The same for a [reply] that claims a new look, which a model can't give him. */
+internal fun lookCorrection(reply: String): String? = if (restyled.containsMatchIn(reply)) "I got ahead of myself there, because I still look the same. Tell me what to change, as in “make your dots purple”." else null
+
 /** What to add to a model's [reply] to [request] that claims more than words can do, or null when it claims nothing. */
 internal fun correction(reply: String, request: String, now: ZonedDateTime): String? {
     val orders = listOfNotNull(

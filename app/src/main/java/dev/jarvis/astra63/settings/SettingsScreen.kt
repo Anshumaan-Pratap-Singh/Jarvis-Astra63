@@ -13,15 +13,20 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,15 +36,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.actions.ActionSetup
 import dev.jarvis.astra63.actions.SetupNeed
 import dev.jarvis.astra63.actions.XiaomiStep
@@ -51,6 +59,7 @@ import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.look.Ask
+import dev.jarvis.astra63.look.Block
 import dev.jarvis.astra63.look.Glyph
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Part
@@ -60,6 +69,7 @@ import dev.jarvis.astra63.look.RoundButton
 import dev.jarvis.astra63.look.RoundLook
 import dev.jarvis.astra63.look.ScrollingPage
 import dev.jarvis.astra63.look.TurnedOver
+import dev.jarvis.astra63.look.Unfolding
 import dev.jarvis.astra63.look.lastOf
 import java.time.LocalDate
 
@@ -79,7 +89,10 @@ internal class SettingsCalls(
     val setSpeed: (Float) -> Unit = {},
     val setSpeaker: (Speaker) -> Unit = {},
     val setOwnVoices: (Boolean) -> Unit = {},
-    val setChipAlways: (Boolean) -> Unit = {},
+    val setDrawsOn: (WorksOn) -> Unit = {},
+    val setThinksOn: (WorksOn) -> Unit = {},
+    val setDetail: (Int) -> Unit = {},
+    val findFastest: () -> Unit = {},
     val tryVoice: () -> Unit = {},
     val installVoices: () -> Unit = {},
     val removeVoices: () -> Unit = {},
@@ -121,7 +134,7 @@ internal enum class Removal(val title: String, val text: String) {
 
 /** Connects the settings to the phone. */
 @Composable
-internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit, openLearned: () -> Unit, back: () -> Unit) {
+internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit, openLearned: () -> Unit, findFastest: () -> Unit, back: () -> Unit) {
     val state by settings.state.collectAsState()
     LaunchedEffect(Unit) { settings.open() }
     val context = LocalContext.current
@@ -154,7 +167,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
         settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing,
         settings::setSilence, settings::setOverhears,
-        settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::setChipAlways, settings::tryVoice, settings::installVoices, settings::removeVoices,
+        settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::setDrawsOn, settings::setThinksOn, settings::setDetail, findFastest, settings::tryVoice, settings::installVoices, settings::removeVoices,
         settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
         settings::setWebSearch, settings::saveKey, settings::removeKey,
         settings::setLearning, settings::setLearningLimit, settings::learnNow, openLearned, settings::removeLearned,
@@ -180,49 +193,63 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
     SettingsScreen(state, AlarmNeeds(missing, setup.xiaomiSteps), calls)
 }
 
+/** @param opened The part that is open at first. */
 @Composable
-internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: SettingsCalls) {
+internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: SettingsCalls, opened: SettingsPart? = null) {
+    var open by rememberSaveable { mutableStateOf(opened) }
     var removing by remember { mutableStateOf<Removal?>(null) }
     // Something said before the owner came here is old news.
     var read by remember { mutableStateOf(state.message.takeIf { !state.busy }) }
     val message = state.message.takeIf { it != read || state.busy }
+    // The rows are where the owner left them.
+    val scroll = rememberScrollState()
 
-    ScrollingPage(
-        "Settings", calls.back, covered = removing != null,
-        sheets = {
-            Message(message, state.percent(), state.busy) { read = state.message }
-            val shown = lastOf(removing)
-            Ask(removing != null, shown?.title.orEmpty(), shown?.text.orEmpty(), "Remove", { removing = null }) {
-                when (shown) {
-                    Removal.Hearing -> calls.removeHearing()
-                    Removal.SharpHearing -> calls.removeSharpHearing()
-                    Removal.WorldHearing -> calls.removeWorldHearing()
-                    Removal.Voices -> calls.removeVoices()
-                    Removal.Meaning -> calls.removeMeaning()
-                    Removal.Pack -> calls.removePack()
-                    Removal.Key -> calls.removeKey()
-                    Removal.Learned -> calls.removeLearned()
-                    null -> Unit
+    Box(Modifier.fillMaxSize().background(Look.ground)) {
+        Box(if (removing == null) Modifier else Modifier.clearAndSetSemantics {}) {
+            Unfolding(open, canLeave = removing == null, { open = null }) { part ->
+                ScrollingPage(
+                    part?.title ?: "Settings", { if (part == null) calls.back() else open = null },
+                    scroll = if (part == null) scroll else rememberScrollState(), modifier = if (part == null) Modifier else Modifier.unfolds(part),
+                ) {
+                    if (part == null) Overview(state, alarms, { it: SettingsPart -> Modifier.unfolds(it) }) { open = it }
+                    else Opened(part, state, alarms, calls) { removing = it }
+                    // Room to scroll the last things out from under the message.
+                    if (message != null) Spacer(Modifier.height(96.dp))
                 }
             }
-        },
-    ) {
-        Talking(state, calls) { removing = it }
-        VoiceSettings(state, calls) { removing = it }
-        MemorySettings(state, calls) { removing = it }
-        Wikipedia(state, calls) { removing = it }
-        WebSearch(state, calls) { removing = it }
-        LearningSettings(state, calls) { removing = it }
-        MailSettings(state.mail, state.busy, calls.mail)
-        AlarmSettings(alarms, calls)
-        QuickOpening(calls.quick)
-        BackupSettings(state, calls)
-        DrawingSettings(state, calls)
-        if (state.report.isNotEmpty()) SpeedReport(state.report)
-        Licences()
-        // Room to scroll the last things out from under the message.
-        if (message != null) Column(Modifier.padding(bottom = 96.dp)) {}
+        }
+        Message(message, state.percent(), state.busy) { read = state.message }
+        val shown = lastOf(removing)
+        Ask(removing != null, shown?.title.orEmpty(), shown?.text.orEmpty(), if (shown == Removal.Learned) "Delete" else "Remove", { removing = null }) {
+            when (shown) {
+                Removal.Hearing -> calls.removeHearing()
+                Removal.SharpHearing -> calls.removeSharpHearing()
+                Removal.WorldHearing -> calls.removeWorldHearing()
+                Removal.Voices -> calls.removeVoices()
+                Removal.Meaning -> calls.removeMeaning()
+                Removal.Pack -> calls.removePack()
+                Removal.Key -> calls.removeKey()
+                Removal.Learned -> calls.removeLearned()
+                null -> Unit
+            }
+        }
     }
+}
+
+@Composable
+private fun ColumnScope.Opened(part: SettingsPart, state: SettingsState, alarms: AlarmNeeds, calls: SettingsCalls, remove: (Removal) -> Unit) = when (part) {
+    SettingsPart.Talking -> Talking(state, calls, remove)
+    SettingsPart.Voice -> VoiceSettings(state, calls, remove)
+    SettingsPart.Memory -> MemorySettings(state, calls, remove)
+    SettingsPart.Wikipedia -> Wikipedia(state, calls, remove)
+    SettingsPart.Web -> WebSearch(state, calls, remove)
+    SettingsPart.Learning -> LearningSettings(state, calls, remove)
+    SettingsPart.Email -> MailSettings(state.mail, state.busy, calls.mail)
+    SettingsPart.Alarms -> AlarmSettings(alarms, calls)
+    SettingsPart.Quick -> QuickOpening(calls.quick)
+    SettingsPart.Speed -> SpeedSettings(state, calls)
+    SettingsPart.Backup -> BackupSettings(state, calls)
+    SettingsPart.Licences -> Licences()
 }
 
 /** How far the download is that keeps the rest of the page waiting. */
@@ -271,31 +298,25 @@ private fun BoxScope.Message(text: String?, percent: Int?, busy: Boolean, close:
 }
 
 @Composable
-private fun Need(title: String, text: String, button: String, onClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Quiet(text)
-        Pill(button, onClick, Modifier.padding(top = 8.dp, bottom = 8.dp), filled = false)
-    }
+private fun Need(title: String, text: String, button: String, onClick: () -> Unit) = Block {
+    Text(title, style = MaterialTheme.typography.titleMedium)
+    Quiet(text)
+    Pill(button, onClick, filled = false)
 }
 
 /** What the makers of the characters' sources ask for, or are owed. */
 @Composable
 private fun Licences() {
-    Part("Licences") {
-        Quiet("Plato is based on “Plato” by the Fitzwilliam Museum (sketchfab.com/fitzwilliammuseum), under CC BY 4.0. It was refitted, turned into dots and made to move.")
-        Quiet("Brahma’s face starts from the MakeHuman model (CC0). The characters are drawn with three.js (MIT).")
-    }
+    Quiet("Plato is based on “Plato” by the Fitzwilliam Museum (sketchfab.com/fitzwilliammuseum), under CC BY 4.0. It was refitted, turned into dots and made to move.")
+    Quiet("Brahma’s face starts from the MakeHuman model (CC0). The characters are drawn with three.js (MIT).", Modifier.padding(top = 14.dp))
 }
 
 @Composable
 private fun AlarmSettings(alarms: AlarmNeeds, calls: SettingsCalls) {
-    Part("Timers, alarms and reminders") {
-        if (alarms.missing.isEmpty()) Text("Android allows Jarvis to ring.")
-        for (need in alarms.missing) Need(need.title, need.explanation, "Allow") { calls.allow(need) }
-        if (alarms.xiaomi.isNotEmpty()) {
-            Quiet("Xiaomi phones also need these. Jarvis can’t see whether they are on, so check each one.")
-            for (step in alarms.xiaomi) Need(step.title, step.instruction, "Open") { calls.open(step) }
-        }
+    if (alarms.missing.isEmpty()) Quiet("Android allows Jarvis to ring.")
+    for (need in alarms.missing) Need(need.title, need.explanation, "Allow") { calls.allow(need) }
+    if (alarms.xiaomi.isNotEmpty()) Part("On Xiaomi phones") {
+        Quiet("Xiaomi phones also need these. Jarvis can’t see whether they are on, so check each one.")
+        for (step in alarms.xiaomi) Need(step.title, step.instruction, "Open") { calls.open(step) }
     }
 }

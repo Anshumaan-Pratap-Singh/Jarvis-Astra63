@@ -2,6 +2,7 @@ package dev.jarvis.astra63
 
 import dev.jarvis.astra63.core.Cores
 import dev.jarvis.astra63.core.shareCores
+import dev.jarvis.astra63.core.strongCores
 import dev.jarvis.astra63.look.figure.Hand
 import java.io.File
 import java.io.IOException
@@ -27,6 +28,9 @@ internal object Processor {
 
     /** The cores that the character may use now, or 0 for wherever the phone likes. */
     val free get() = cores?.takeIf { shared }?.let { if (voiceWorks) it.others else it.all } ?: 0L
+
+    /** How many threads a language model gets: the fast cores, but no more than four, because then they wait for the memory. */
+    val threads by lazy { strongCores(strengths()).size.coerceIn(2, 4) }
 
     /** For the thread that the voice works on, before it starts its other threads, because they stay where it is. */
     fun takeForVoice() {

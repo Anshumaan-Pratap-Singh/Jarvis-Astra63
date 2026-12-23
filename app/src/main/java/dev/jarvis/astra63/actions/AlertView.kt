@@ -34,7 +34,7 @@ import kotlin.math.min
 internal class AlertView(context: Context) : LinearLayout(context) {
     private val look = Persona.saved(context).field
     private val line = look.line.toArgb()
-    private val kinds = text(17f, 400, look.quiet.toArgb())
+    private val kinds = text(17f, 500, look.quiet.toArgb())
     private val words = text(44f, 600, line)
     private val problem = text(17f, 600, line).apply { visibility = GONE }
     private val bell = BellView(context, line, look.main.toArgb())
@@ -50,7 +50,7 @@ internal class AlertView(context: Context) : LinearLayout(context) {
         val page = LinearLayout(context).apply {
             orientation = VERTICAL
             setPadding(0, dp(32), 0, 0)
-            addView(kinds, at(bottom = 8))
+            addView(kinds, at(bottom = 6))
             addView(words, at())
             addView(problem, at(top = 16))
             addView(bell, LayoutParams(MATCH_PARENT, 0, 1f))
@@ -105,7 +105,7 @@ internal class AlertView(context: Context) : LinearLayout(context) {
         setTextColor(if (filled) look.on.toArgb() else line)
         background = GradientDrawable().apply {
             cornerRadius = dp(42).toFloat()
-            if (filled) setColor(look.main.toArgb()) else setStroke(dp(2), line)
+            setColor((if (filled) look.main else look.soft).toArgb())
         }
         val states = StateListAnimator()
         states.addState(intArrayOf(android.R.attr.state_pressed), sized(0.97f, 90))
@@ -175,14 +175,14 @@ private class BellView(context: Context, line: Int, main: Int) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val middle = height / 2f
         val r = min(120 * min(1f, height / density / 380), width / density * 0.30f) * density
-        ring.strokeWidth = 5 * density
+        ring.strokeWidth = 4 * density
         ring.alpha = 255
         canvas.drawCircle(width / 2f, middle, r, ring)
         if (!still) {
             // Three rings are always on their way out, each fainter as it grows.
             for (i in 0..2) {
                 val out = (drawingTime % RING_MS / RING_MS.toFloat() + i / 3f) % 1f
-                ring.strokeWidth = (5 - 3.5f * out) * density
+                ring.strokeWidth = (4 - 3f * out) * density
                 ring.alpha = ((1 - out) * (1 - out) * 190).toInt()
                 canvas.drawCircle(width / 2f, middle, r * (1 + 0.62f * out), ring)
             }

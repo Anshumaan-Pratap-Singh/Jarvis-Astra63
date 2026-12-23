@@ -128,14 +128,25 @@ class MainActivity : ComponentActivity() {
             val export = rememberLauncherForActivityResult(
                 ActivityResultContracts.CreateDocument("application/json")
             ) { uri -> if (uri != null) setup.export(uri) }
-            LaunchedEffect(extras.chipAlways) { stage.chipAlways(extras.chipAlways) }
-            val working = state.operation != null || talk.busy || extras.busy
+            val draws = talk.tuning?.draws ?: extras.drawsOn
+            LaunchedEffect(draws) { stage.drawsOn(draws) }
+            LaunchedEffect(extras.detail) { stage.detail(extras.detail / 100f) }
+            LaunchedEffect(extras.thinksOn) { chat.reload() }
+            val working = state.operation != null || talk.busy || talk.tries || extras.busy
             DisposableEffect(working) {
                 if (working) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             }
             val open = { next: Screen -> path = path + next }
             val back = { path = path.dropLast(1).ifEmpty { listOf(Screen.Chat) } }
+
+            val findFastest = {
+                chat.findFastest { draws, thinks ->
+                    settings.setDrawsOn(draws)
+                    if (thinks != null) settings.setThinksOn(thinks)
+                }
+                path = listOf(Screen.Chat)
+            }
 
             val become = { next: Persona ->
                 who = next
@@ -156,7 +167,7 @@ class MainActivity : ComponentActivity() {
                                 setup::quickTest, setup::compare, setup::sustainedTest, { export.launch("jarvis-comparison.json") }, back,
                             ),
                         )
-                        Screen.Settings -> SettingsRoute(settings, { open(Screen.Memories) }, { open(Screen.Learned) }, back)
+                        Screen.Settings -> SettingsRoute(settings, { open(Screen.Memories) }, { open(Screen.Learned) }, findFastest, back)
                         Screen.Learned -> LearnedRoute(learned, back)
                         Screen.Memories -> MemoryRoute(memories, back) { dress(it ?: who) }
                     }
