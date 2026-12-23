@@ -29,6 +29,7 @@ import dev.jarvis.astra63.core.visual.PictureReader
 import dev.jarvis.astra63.core.visual.Wish
 import dev.jarvis.astra63.core.visual.again
 import dev.jarvis.astra63.core.visual.agreedPicture
+import dev.jarvis.astra63.core.visual.asksHimBack
 import dev.jarvis.astra63.core.visual.drawsTheSame
 import dev.jarvis.astra63.core.visual.exactChange
 import dev.jarvis.astra63.core.visual.exactPicture
@@ -42,6 +43,7 @@ import dev.jarvis.astra63.core.visual.pictureWish
 import dev.jarvis.astra63.core.visual.promisedPicture
 import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.core.visual.readyPicture
+import dev.jarvis.astra63.core.visual.shapeAskedFor
 import dev.jarvis.astra63.core.visual.settled
 import dev.jarvis.astra63.core.visual.wantsFlat
 import java.util.concurrent.TimeoutException
@@ -333,15 +335,23 @@ class Assistant(
             return Outcome.Answered(answer)
         }
 
+        if (guarded { asksHimBack(request) } == true) {
+            // The picture belongs to the answer before, so this one already brings him back.
+            val answer = if (showing != null) "Here I am again." else "I’m right here."
+            page.show(answer)
+            return Outcome.Answered(answer)
+        }
+
         // Models are poor at sums, and slow. These need neither a model nor the internet.
         guarded { exactAnswer(request) }?.let { answer ->
             page.show(answer)
             return Outcome.Answered(answer)
         }
 
-        val pictured = guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
+        val shape = guarded { shapeAskedFor(request) }
+        val pictured = shape ?: guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
         val paper = guarded { (attached as? Attached.Paper)?.partsFor(request)?.takeIf { it.isNotEmpty() }?.let { Extract(attached, it) } }
-        val wish = if (attached is Attached.Photo) null else guarded { pictureWish(pictured, showing) }
+        val wish = if (attached is Attached.Photo) null else if (shape != null) Wish.New else guarded { pictureWish(pictured, showing) }
         if (wish != null) {
             // What is said exactly needs no model, so it works even before one is chosen.
             val exact = guarded {

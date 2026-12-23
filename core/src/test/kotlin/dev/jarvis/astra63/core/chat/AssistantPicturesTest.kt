@@ -87,6 +87,19 @@ class AssistantPicturesTest {
         assertEquals(2, brain.prompts.size)
     }
 
+    @Test fun turnsIntoWhatIsAskedForAndBack() {
+        val brain = ScriptedBrain(says(DRAGON))
+        val dragon = ask(brain, "Turn into a dragon") as Outcome.Answered
+        assertTrue(brain.prompts.single().message.startsWith("draw a dragon in 3D"))
+        progress.clear(); spoken.clear()
+        val none = ScriptedBrain()
+        val cube = ask(none, "Now turn yourself into a cube", showing = dragon.picture) as Outcome.Answered
+        assertTrue("cube" in cube.picture!!)
+        progress.clear(); spoken.clear()
+        assertEquals(Outcome.Answered("Here I am again."), ask(none, "Turn back into yourself", showing = cube.picture))
+        assertTrue(none.prompts.isEmpty() && drawings.isEmpty())
+    }
+
     @Test fun exactPicturesNeedNoModel() {
         val none = ScriptedBrain()
         val outcome = ask(none, "Plot x squared minus three x") as Outcome.Answered

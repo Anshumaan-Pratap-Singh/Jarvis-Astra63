@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.look.figure
 
+import android.graphics.PixelFormat
 import android.opengl.EGL14.*
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -7,6 +8,8 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.os.Build
 import android.view.Surface
+import android.view.SurfaceControl
+import android.view.SurfaceView
 
 /** A part of the screen, and what draws on it. Belongs to one thread. */
 internal interface Screen : AutoCloseable {
@@ -14,7 +17,9 @@ internal interface Screen : AutoCloseable {
 
     /** Something can be drawn on now. */
     val open: Boolean
-    fun open(on: Surface)
+
+    /** Draws on [on], and on the layer [over] it if there is one. */
+    fun open(on: Surface, over: Over?)
 
     /** Shows what was drawn. False when everything is forgotten, and has to be made again. */
     fun show(): Boolean
@@ -26,13 +31,110 @@ internal interface Screen : AutoCloseable {
         /** Besides the voice there is one fast core left, and then the small ones. */
         private const val THREADS = 4
 
-        /** The language model has the graphics chip for itself. Only where the app's own part for it is missing, the characters are drawn there too. */
-        fun make(): Screen = try {
-            System.loadLibrary("face")
-            HandScreen(HandGl(THREADS))
-        } catch (_: LinkageError) {
-            ChipScreen()
+        /** Something went wrong with both together, so from now on only the processor draws. */
+        @Volatile var plain = false
+
+        /** The processor draws while the language model has the graphics chip, and the chip does while it is free. */
+        fun make(over: Over?): Screen {
+            val hand = try {
+                System.loadLibrary("face")
+                HandScreen(HandGl(THREADS))
+            } catch (_: LinkageError) {
+                return ChipScreen()
+            }
+            if (plain || over == null) return hand
+            return try {
+                BothScreen(hand, ChipScreen())
+            } catch (_: IllegalStateException) {
+                hand
+            }
         }
+    }
+}
+
+/**
+ * A layer of the screen right above that of [below], as large as that. A layer that the processor has drawn on can't
+ * be drawn on by the chip any more, so each of them needs one of its own.
+ */
+internal class Over private constructor(below: SurfaceView, wide: Int, high: Int) : AutoCloseable {
+    private val control = SurfaceControl.Builder().setName("Character").setParent(below.surfaceControl).setBufferSize(wide, high).setFormat(PixelFormat.OPAQUE).setOpaque(true).build()
+    val surface = Surface(control)
+
+    init {
+        SurfaceControl.Transaction().use { it.setLayer(control, 1).setVisibility(control, false).apply() }
+    }
+
+    fun show(shows: Boolean) = SurfaceControl.Transaction().use { it.setVisibility(control, shows).apply() }
+
+    override fun close() {
+        SurfaceControl.Transaction().use { it.reparent(control, null).apply() }
+        surface.release()
+        control.release()
+    }
+
+    companion object {
+        /** Null when the phone can't, which only means that the processor draws everything. */
+        fun on(below: SurfaceView, wide: Int, high: Int): Over? = try {
+            Over(below, wide, high)
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+}
+
+/** Lets the chip and the processor take turns. Nobody sees which of them drew a frame. */
+internal class BothScreen(private val hand: HandScreen, private val chip: ChipScreen) : Screen {
+    override val gl = BothGl(hand.gl, chip.gl)
+    val processor get() = hand.gl
+    private val turns = Turns()
+    private var over: Over? = null
+    private var since = 0
+    override val open get() = hand.open
+
+    override fun open(on: Surface, over: Over?) {
+        leave()
+        // The chip can only make what he needs while it has a place to draw on.
+        check(over != null && over.surface.isValid) { "No layer for the chip" }
+        this.over = over
+        hand.open(on, null)
+        chip.open(over.surface, null)
+        // Nothing is on it yet, so it hides nothing, and the first frame is seen as soon as it is there.
+        over.show(true)
+        since = 0
+    }
+
+    /** Before a frame at [ms]. True when the other one draws from now on. */
+    fun choose(ms: Double, free: Boolean) = turns.choose(ms, free && chip.open).also {
+        if (!it) return@also
+        gl.onChip = turns.onChip
+        since = 0
+    }
+
+    fun took(ms: Double, now: Double) = turns.took(ms, now)
+
+    override fun show(): Boolean {
+        val fine = if (gl.onChip) chip.show() else hand.show()
+        // What was on the other layer is old, so it is only shown, or uncovered, when the new frames have arrived there.
+        if (++since == ARRIVED) over?.show(gl.onChip)
+        return fine
+    }
+
+    override fun leave() {
+        hand.leave()
+        chip.leave()
+        // His last picture would stay in front of whatever comes next.
+        over?.show(false)
+        over = null
+    }
+
+    override fun close() {
+        leave()
+        hand.close()
+        chip.close()
+    }
+
+    private companion object {
+        const val ARRIVED = 3
     }
 }
 
@@ -41,16 +143,11 @@ internal class HandScreen(override val gl: HandGl) : Screen {
     private var window = 0L
     override val open get() = window != 0L
 
-    override fun open(on: Surface) {
+    override fun open(on: Surface, over: Over?) {
         leave()
         window = Hand.window(on)
         check(open) { "No window" }
-        // An even pace: twice as long for each picture on a screen of 120 Hz, but never one and a half times.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) try {
-            on.setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
-        } catch (_: RuntimeException) {
-            // Only a wish.
-        }
+        evenly(on)
     }
 
     override fun show(): Boolean {
@@ -67,6 +164,15 @@ internal class HandScreen(override val gl: HandGl) : Screen {
     override fun close() {
         leave()
         gl.close()
+    }
+}
+
+/** An even pace: twice as long for each picture on a screen of 120 Hz, but never one and a half times. */
+private fun evenly(on: Surface) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) try {
+        on.setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+    } catch (_: RuntimeException) {
+        // Only a wish.
     }
 }
 
@@ -98,10 +204,11 @@ internal class ChipScreen : Screen {
         check(context != EGL_NO_CONTEXT) { "No context: ${eglGetError()}" }
     }
 
-    override fun open(on: Surface) {
+    override fun open(on: Surface, over: Over?) {
         leave()
         surface = eglCreateWindowSurface(display, config, on, intArrayOf(EGL_NONE), 0)
         check(open && eglMakeCurrent(display, surface, surface, context)) { "No surface: ${eglGetError()}" }
+        evenly(on)
     }
 
     override fun show(): Boolean {

@@ -19,12 +19,15 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.compose.ui.graphics.Color
+import dev.jarvis.astra63.Chip
 import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.core.speaking.Feeling
 import dev.jarvis.astra63.core.speaking.Move
+import dev.jarvis.astra63.look.figure.BothScreen
 import dev.jarvis.astra63.look.figure.Hand
-import dev.jarvis.astra63.look.figure.HandGl
+import dev.jarvis.astra63.look.figure.HandScreen
 import dev.jarvis.astra63.look.figure.House
+import dev.jarvis.astra63.look.figure.Over
 import dev.jarvis.astra63.look.figure.Screen
 import dev.jarvis.astra63.look.figure.Theatre
 import dev.jarvis.astra63.look.figure.Wishes
@@ -43,9 +46,9 @@ internal enum class Mood(val pose: String, val look: Feeling = Feeling.Calm) {
 }
 
 /**
- * Iris, Plato and Brahma, drawn by the processor on threads of their own, so that the graphics chip is the language
- * model's alone. They have a layer of the screen to themselves, below everything else, so the rest of the app isn't
- * painted again while they move and never waits for them.
+ * Iris, Plato and Brahma. While the language model works the graphics chip is its alone, and the processor draws them.
+ * The rest of the time the chip does. They have a thread and layers of the screen to themselves, below everything else,
+ * so the rest of the app isn't painted again while they move and never waits for them.
  *
  * Call everything on the main thread.
  */
@@ -148,7 +151,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
 
         override fun surfaceCreated(holder: SurfaceHolder) = Unit
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, wide: Int, high: Int) {
-            stage?.open(holder.surface, wide, high, width / density, height / density)
+            stage?.open(holder.surface, Over.on(this, wide, high), wide, high, width / density, height / density)
         }
 
         // Android takes the surface back as soon as this returns.
@@ -207,8 +210,8 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             }
         }
 
-        fun open(surface: Surface, pixelsWide: Int, pixelsHigh: Int, wide: Float, high: Float) {
-            hand.post { trying { start(Size(surface, pixelsWide, pixelsHigh, wide, high)) } }
+        fun open(surface: Surface, over: Over?, pixelsWide: Int, pixelsHigh: Int, wide: Float, high: Float) {
+            hand.post { trying { start(Size(surface, over, pixelsWide, pixelsHigh, wide, high)) } }
         }
 
         /** Draws the background, so that the place isn't black, and then says that it is [done]. He follows. */
@@ -227,9 +230,10 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         fun leave() {
             val gone = CountDownLatch(1)
             hand.post {
-                size = null
                 shows = false
                 screen?.leave()
+                size?.over?.close()
+                size = null
                 gone.countDown()
             }
             gone.await(2, TimeUnit.SECONDS)
@@ -243,19 +247,28 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         }
 
         private fun start(size: Size) {
+            val old = this.size?.over
             this.size = size
             if (!size.surface.isValid) return
-            val screen = screen ?: Screen.make().also { screen = it }
-            screen.open(size.surface)
+            val screen = screen ?: Screen.make(size.over).also { screen = it }
+            screen.open(size.surface, size.over)
+            if (old !== size.over) old?.close()
             val theatre = theatre ?: Theatre(screen.gl, ::read, wishes, this).also { theatre = it }
             theatre.size(size.pixelsWide, size.pixelsHigh, size.wide, size.high)
             theatre.wake(now())
-            val hand = screen.gl as? HandGl
+            val hand = processor
             if (hand != null && haste == null) haste = Haste(context, Hand.threads(hand.self))
             shows = true
-            Pace.start(size.pixelsWide, size.pixelsHigh, screen.gl.apart)
+            Pace.start(size.pixelsWide, size.pixelsHigh)
             Log.i("Face", "${size.pixelsWide} by ${size.pixelsHigh} points")
             next()
+        }
+
+        /** What draws on the processor, if anything does. */
+        private val processor get() = when (val screen = screen) {
+            is BothScreen -> screen.processor
+            is HandScreen -> screen.gl
+            else -> null
         }
 
         private fun end() {
@@ -282,7 +295,13 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             val ms = nanos / 1e6
             // A fast screen asks two or four times for each frame of his.
             if (ms - drawn >= theatre.gap(ms, cost) - EARLY_MS) trying {
-                (screen?.gl as? HandGl)?.keep(Processor.free)
+                val both = screen as? BothScreen
+                if (both?.choose(ms, Chip.free) == true) {
+                    cost = 0.0
+                    theatre.changed()
+                }
+                val apart = screen?.gl?.apart == true
+                if (apart) processor?.keep(Processor.free)
                 val began = now()
                 val gap = theatre.gap(ms, cost)
                 theatre.frame(ms, cost)
@@ -290,8 +309,8 @@ internal class FaceStage(private val context: Context, private val loudness: () 
                 val took = now() - began
                 present()
                 cost += (took - cost) * 0.1
-                haste?.took(took)
-                Pace.add(took, ms - drawn - gap)
+                if (apart) haste?.took(took) else both?.took(now() - began, ms)
+                Pace.add(took, ms - drawn, gap, apart)
                 drawn = ms
             }
             if (!theatre.rests(ms)) next()
@@ -322,6 +341,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
 
         private fun failed(error: Exception) {
             Log.w("Face", "He can't be drawn", error)
+            if (screen is BothScreen) Screen.plain = true
             end()
             val size = size
             if (++falls <= MOST_FALLS && size != null) hand.postDelayed({ if (size === this.size && theatre == null) trying { start(size) } }, 1_000)
@@ -341,7 +361,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         }.let { ByteBuffer.allocateDirect(it.size).order(ByteOrder.nativeOrder()).put(it).apply { flip() } }
     }
 
-    private class Size(val surface: Surface, val pixelsWide: Int, val pixelsHigh: Int, val wide: Float, val high: Float)
+    private class Size(val surface: Surface, val over: Over?, val pixelsWide: Int, val pixelsHigh: Int, val wide: Float, val high: Float)
 
     private companion object {
         /** Twice as many points as dp are as sharp as the eye can tell here. */
@@ -382,30 +402,40 @@ private class Haste(context: Context, threads: IntArray) {
 
 /** How well he keeps up, in numbers only, for the speed report in settings. */
 internal object Pace {
-    private var size = ""
-    private var frames = 0
-    private var late = 0
-    private var work = 0.0
-    private var longest = 0.0
+    private class Tally(val place: String) {
+        var frames = 0
+        var late = 0
+        var work = 0.0
+        var time = 0.0
+        var longest = 0.0
 
-    @Synchronized fun start(wide: Int, high: Int, apart: Boolean) {
-        size = "$wide by $high points, on the ${if (apart) "processor" else "graphics chip"}"
-        frames = 0
-        late = 0
-        work = 0.0
-        longest = 0.0
+        fun describe() = String.format(
+            Locale.UK, "%.0f pictures a second on the %s, %.1f ms each, %.0f ms at most, %.1f%% late", frames * 1000 / time, place, work / frames, longest, 100.0 * late / frames,
+        )
     }
 
-    /** One frame [took] so many ms to draw and came [after] its time. */
-    @Synchronized fun add(took: Double, after: Double) {
+    private var size = ""
+    private var tallies = emptyList<Tally>()
+
+    @Synchronized fun start(wide: Int, high: Int) {
+        size = "$wide by $high points"
+        tallies = listOf(Tally("graphics chip"), Tally("processor"))
+    }
+
+    /** One frame [took] so many ms to draw, [after] the one before it, which should have been [gap]. The processor drew it when it is [apart] from the chip. */
+    @Synchronized fun add(took: Double, after: Double, gap: Double, apart: Boolean) {
         // He rests between moves, and that is no delay.
         if (after > 1_000) return
-        frames++
-        if (after > 12) late++
-        work += took
-        if (took > longest) longest = took
+        val tally = tallies.getOrNull(if (apart) 1 else 0) ?: return
+        tally.frames++
+        if (after - gap > 12) tally.late++
+        tally.work += took
+        tally.time += after
+        if (took > tally.longest) tally.longest = took
     }
 
-    @Synchronized fun describe(): String? = if (frames < 60) null else
-        String.format(Locale.UK, "Character: %.1f ms a frame, %.0f ms at most, %.1f%% late. %s%s.", work / frames, longest, 100.0 * late / frames, size, if (Processor.shared) ", apart from the voice" else "")
+    @Synchronized fun describe(): String? {
+        val seen = tallies.filter { it.frames >= 60 }.ifEmpty { return null }
+        return "Character: ${seen.joinToString("; ") { it.describe() }}. $size${if (Processor.shared) ", apart from the voice" else ""}."
+    }
 }

@@ -148,8 +148,9 @@ static Dots brahma_dust(const Uniforms& U, Given in) {
   Dots o; vec3 position = in.three(0); F t = u1(t), q = position.y * position.y, ang = position.x * 6.28318f, y = -12.f - q * 17.f, s = smoothstep(-13.f, -22.f, y), rx = mix(7.5f, 21.f, s * s * .35f + s * .65f), rz = mix(7.5f, 10.5f, s), sa = sin(ang), ca = cos(ang);
   vec3 n = normalize(vec3{sa * rz, .35f + s * .6f, ca * rx}), p = {sa * rx, y - .012f * (sa * rx) * (sa * rx) * s, ca * rz};
   F go = fract(position.z + t * .05f); p += n * (sin(t * .8f + position.z * 30.f) * .15f + q * go * 2.6f);
-  p.y -= q * go * 5.f; o.m = seen(U, gathered(U, p, position, 50.f)); vec3 N = faced(U, n); F d = max(N.x * -.5f * 1.0017f + N.y * .5610f + N.z * .6611f, 0.f);
-  o.a = smoothstep(.05f, .35f, N.z) * (1.f - q) * (1.f - .7f * go * q) * smoothstep(1.f, .80f, fract(position.z * 7.3f) * q + q * .3f) * .9f * rises(U, high(U, o.m), .11f);
+  p.y -= q * go * 5.f; F bare = smoothstep(0.f, 1.5f, abs(p.x) - 8.5f - (p.y + 12.f) * .65f); // None of it lies on his beard.
+  o.m = seen(U, gathered(U, p, position, 50.f)); vec3 N = faced(U, n); F d = max(N.x * -.5f * 1.0017f + N.y * .5610f + N.z * .6611f, 0.f);
+  o.a = bare * smoothstep(.05f, .35f, N.z) * (1.f - q) * (1.f - .7f * go * q) * smoothstep(1.f, .80f, fract(position.z * 7.3f) * q + q * .3f) * .9f * rises(U, high(U, o.m), .11f);
   o.c = mix(rgb(.40f, .20f, .10f), rgb(1.f, .74f, .40f), .15f + .85f * d); o.wide = dotSize(U, .24f * u1(near), o.m); return o;
 }
 

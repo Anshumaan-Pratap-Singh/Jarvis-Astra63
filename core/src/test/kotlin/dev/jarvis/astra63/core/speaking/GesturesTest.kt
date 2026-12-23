@@ -30,6 +30,15 @@ class GesturesTest {
         ).filter { it != "Turn right" }) assertNull(text, gesturesAsked(text))
     }
 
+    @Test fun `some feelings take more than one move`() {
+        for ((text, gestures) in listOf(
+            "Look disgusted" to listOf(Stern, Shake), "Can you make an evil face?" to listOf(Stern, Brows, Smile), "act suspicious" to listOf(Stern, Left, Right),
+            "Pull a silly face and then smile" to listOf(Tilt, Wide, Wink, Smile), "look shy" to listOf(Down, Smile),
+        )) assertEquals(text, gestures, asked(text))
+        for (text in listOf("Be funny", "Be wise", "get excited", "Look at how tired I am")) assertNull(text, gesturesAsked(text))
+        assertEquals("an eye has no brows", listOf(Stern, Smile), moved("look evil", "Iris")!!.second.map { it.gesture })
+    }
+
     @Test fun `each says what fits`() {
         assertTrue(moved("open your mouth", "Iris")!!.second.isEmpty())
         assertEquals(1, moved("open your mouth", "Plato")!!.second.size)

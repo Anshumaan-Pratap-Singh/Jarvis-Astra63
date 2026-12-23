@@ -105,9 +105,12 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
      */
     fun gap(ms: Double, cost: Double = 0.0) = when {
         cost > 16 -> max(SLOW, cost * 2)
-        work.calm || wishes.aside || gl.apart && !house.alone && wishes.pose == "speak" || !busy() && ms - moved > QUIET_MS -> SLOW
+        work.calm || wishes.aside || gl.apart && (!house.alone && wishes.pose == "speak" || !busy() && ms - moved > QUIET_MS) -> SLOW
         else -> QUICK
     }
+
+    /** Something else draws him now, so what is known about the pace no longer holds. */
+    fun changed() = work.begin()
 
     /** After a few quiet minutes he holds still, and so he does when the phone shows no animations. */
     fun rests(ms: Double) = swarm.gone || !busy() && (wishes.still || ms - moved > STILL_MS)

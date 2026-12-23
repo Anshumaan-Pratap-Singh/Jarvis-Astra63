@@ -2,8 +2,15 @@ package dev.jarvis.astra63.core.chat
 
 import org.junit.Test
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 
 class NamesTest {
+    @Test fun eachKnowsItsBody() {
+        for ((name, body) in listOf("Iris" to "a living 3D eye", "Plato" to "a 3D stone head", "Brahma" to "a 3D face made of dots")) assertTrue(name, body in systemText("Monday", "", name))
+        assertFalse("without a character there is nothing to see", "3D" in systemText("Monday", ""))
+    }
+
     @Test fun eachGoesByItsOwnName() = assertEquals("You are Plato, ", systemText("Monday", "", "Plato").take(15))
 
     @Test fun leavesOutTheNameOfWhoeverIsAsked() {

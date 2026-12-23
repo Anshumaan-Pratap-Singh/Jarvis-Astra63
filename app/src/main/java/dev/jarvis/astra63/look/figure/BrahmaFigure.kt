@@ -9,8 +9,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Brahma: one living old face under a gold crown, before a halo, in as many dots as Plato. While he thinks, his
- * halo becomes a lotus that turns and breathes. Units are centimetres, and his eyes are near 0.
+ * Brahma: one living old face under a gold crown, before a halo. His dots are smaller than Plato's, and nearly all of them
+ * are where you can see them, because his face is smaller and has more in it. While he thinks, his halo becomes a lotus
+ * that turns and breathes. Units are centimetres, and his eyes are near 0.
  */
 internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figure {
     override val size = 23.6f
@@ -190,12 +191,12 @@ internal class BrahmaFigure(private val gl: Gl, private val files: Files) : Figu
 
     private companion object {
         const val STRIDE = 40
-        const val FILL = 1.15f
+        const val FILL = 0.62f
         const val HALO = 4_500
         const val DUST = 1_200
         const val AIR = 480
 
-        /** The dots of each eye and of the open mouth. Together they are as many as those of the file that stay hidden. */
+        /** The dots of each eye and of the open mouth. */
         const val EYE = 600
         const val MOUTH = 2_228
 

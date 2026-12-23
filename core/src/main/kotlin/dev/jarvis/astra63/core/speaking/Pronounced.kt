@@ -121,7 +121,7 @@ Kolkata|कोलकाता|Kole-kah-tah
 paneer|पनीर|puh-neer
 biryani|बिरयानी|beer-yah-nee
 Nietzsche|de:Nietzsche|Neechuh
-Kierkegaard|da:Kierkegaard|Keer-kuh-gore
+Kierkegaard|da:Kirkegård|Keer-kuh-gore
 Schrodinger|de:Schrödinger|Shrur-ding-er
 Poincare|fr:Poincaré|Pwan-kah-ray
 Galois|fr:Galois|Gal-wah
@@ -129,7 +129,7 @@ Cauchy|fr:Cauchy|Kohshee
 Fourier|fr:Fourier|Foo-ree-ay
 Debussy|fr:Debussy|Deb-yoo-see
 Monet|fr:Monet|Moh-nay
-Hokusai|ja:北斎|Hoh-koo-sigh
+Hokusai|ja:ほくさい|Hoh-koo-sigh
 Kyoto|ja:京都|Kyoh-toh
 Beijing||Bay-jing
 Dostoevsky|Достоевский|Dus-tah-yev-skee
@@ -140,7 +140,7 @@ Descartes|fr:Descartes|
 Sartre|fr:Sartre|
 Camus|fr:Camus|
 Rousseau|fr:Rousseau|Roo-soh
-Foucault|fr:Foucault|Foo-koh
+Foucault|fr:Fouco|Foo-koh
 Van Gogh|nl:Van Gogh|Vun Khokh
 Dvorak|cs:Dvořák|Dvor-zhahk
 Chopin|fr:Chopin|

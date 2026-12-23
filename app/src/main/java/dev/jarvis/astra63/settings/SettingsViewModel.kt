@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.jarvis.astra63.BuildConfig
 import dev.jarvis.astra63.Falls
 import dev.jarvis.astra63.JarvisApp
 import dev.jarvis.astra63.Parts
@@ -125,6 +126,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun report() = listOfNotNull(
+        "Jarvis ${BuildConfig.VERSION_NAME}.",
         parts.voice.lastReply?.let { "Last speech: $it" } ?: "Speech: nothing spoken yet.",
         parts.voice.ownVoiceProblem,
         parts.secondHearingMs()?.let { "Hearing the last sentence again took ${"%.1f".format(Locale.UK, it / 1000f)} s." },

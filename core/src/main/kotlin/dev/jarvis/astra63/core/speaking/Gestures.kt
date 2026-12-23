@@ -57,6 +57,26 @@ private val ORDERS = listOf(
     Gesture.Rest to "relax(?: your face)?|stop (?:smiling|frowning|grinning|staring|laughing|crying|that face|doing that|looking (?:at me|sad|angry|happy))|(?:go )?back to normal|(?:look|be|act) normal|(?:have|make) a (?:normal|straight|neutral) face|close (?:your|the) mouth|wake up|(?:open|you can open) $EYES again",
 ).map { (gesture, words) -> gesture to whole(words) }
 
+/** Without "be", because "be funny" asks for a joke. */
+private const val SHOWN = "(?:look|act|seem|(?:make|pull|do|show me|put on|give me) (?:a|an|your)(?: \\w+)?)"
+
+/** Feelings that take more than one move to show. */
+private val MIXED = listOf(
+    listOf(Gesture.Stern, Gesture.Shake) to "disgusted|grossed out|sick|revolted|disapproving",
+    listOf(Gesture.Sad, Gesture.Shake) to "disappointed|heartbroken|let down",
+    listOf(Gesture.Down, Gesture.Sad) to "ashamed|guilty|lonely|hurt",
+    listOf(Gesture.Down, Gesture.Smile) to "shy|embarrassed|bashful|innocent",
+    listOf(Gesture.Sad, Gesture.Left, Gesture.Right) to "nervous|worried|anxious|afraid|paranoid",
+    listOf(Gesture.Stern, Gesture.Left, Gesture.Right) to "suspicious|sneaky|sly",
+    listOf(Gesture.Shut, Gesture.Down) to "tired|sleepy|bored|exhausted",
+    listOf(Gesture.Shut, Gesture.Smile) to "calm|peaceful|relaxed|content|blissful",
+    listOf(Gesture.Up, Gesture.Tilt) to "thoughtful|wise|pensive|unsure|doubtful|sceptical|skeptical",
+    listOf(Gesture.Wink, Gesture.Smile) to "cheeky|flirty|playful|cute|mischievous",
+    listOf(Gesture.Wide, Gesture.Smile) to "excited|thrilled|proud|smug|loving|grateful",
+    listOf(Gesture.Stern, Gesture.Brows, Gesture.Smile) to "evil|wicked|villainous|sinister|scary|creepy",
+    listOf(Gesture.Tilt, Gesture.Wide, Gesture.Wink) to "silly|funny|goofy|crazy|weird|stupid",
+).map { (gestures, feelings) -> gestures to whole("$SHOWN (?:$feelings)(?: face| expression)?$AT") }
+
 private val KEPT = listOf(
     Gesture.Smile to whole("smiling|grinning"), Gesture.Shut to whole("(?:$EYES )?(?:closed|shut)(?: $EYES)?"), Gesture.Wide to whole("$EYES (?:wide )?open|staring"),
     Gesture.Mouth to whole("your mouth open"), Gesture.Stern to whole("frowning|looking (?:angry|serious|stern)"), Gesture.Sad to whole("looking sad"),
@@ -85,7 +105,11 @@ internal fun gesturesAsked(request: String): List<Move>? {
         words = words.replace(counted, "").replace(ending, "")
         val kept = Regex("^(?:keep|stay) ").find(words)?.let { words.removePrefix(it.value) }
         val gesture = if (kept != null) KEPT.firstOrNull { it.second.matches(kept) }?.first else ORDERS.firstOrNull { it.second.matches(words) }?.first
-        if (gesture == null) return null
+        if (gesture == null) {
+            val mixed = MIXED.firstOrNull { it.second.matches(words) } ?: return null
+            repeat(many) { mixed.first.forEach { moves += Move(it) } }
+            continue
+        }
         repeat(many) { moves += Move(gesture, (keep || kept != null) && gesture.seconds > 1.9f) }
     }
     return moves.takeIf { it.isNotEmpty() && it.size <= 12 }
@@ -121,11 +145,11 @@ internal fun moved(request: String, name: String): Pair<String, List<Move>>? {
     return text to done
 }
 
-private val faceWords = Regex("\\b(?:smil(?:e|ing)|blink|wink|nod|frown|grin|laugh|(?:your|the) (?:eyes?|face|mouth|head|eyebrows?)|(?:facial )?expressions?|look (?:happy|sad|angry|surprised|scared|serious))\\b", RegexOption.IGNORE_CASE)
+private val faceWords = Regex("\\b(?:smil(?:e|ing)|blink|wink|nod|frown|grin|laugh|(?:your|the) (?:eyes?|face|mouth|head|eyebrows?)|(?:facial )?expressions?|(?:look|act|seem) (?:\\w+ly )?(?:happy|sad|angry|surprised|scared|serious|disgusted|confused|bored|tired|proud|shy|evil|cheeky|silly|worried|excited|curious)|emotions?|react(?:ion)?)\\b", RegexOption.IGNORE_CASE)
 
 /** Told to the model only when the owner speaks of his face. A small one would otherwise pull a face in every reply. */
 internal fun faceNote(request: String) =
-    if (faceWords.containsMatchIn(request)) "(You have a face on the screen. It moves when you write one of these in your reply, asterisks included: *blink* *wink* *smile* *frown* *look sad* *look surprised* *nod* *shake head* *look left* *look right*. Use one only if the owner wants it.)" else null
+    if (faceWords.containsMatchIn(request)) "(Your face is on the screen. It moves when you write one of these in your reply, asterisks included: *blink* *wink* *smile* *frown* *look sad* *look surprised* *nod* *shake head* *look left* *look right*. Use one only if the owner wants it.)" else null
 
 /**
  * Takes what a model writes between asterisks about its own face, such as "*smiles*", out of a reply. [show] gets the

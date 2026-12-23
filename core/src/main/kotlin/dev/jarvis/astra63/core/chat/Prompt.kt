@@ -50,6 +50,17 @@ fun recent(history: List<Exchange>, tokens: Int = HISTORY_TOKENS): List<Exchange
     }
 }
 
+/** What a character looks like, and what he can do with it. Without this a model says that it has no face. */
+private fun body(name: String): String {
+    val look = when (name) {
+        "Iris" -> "a living 3D eye made of fine coloured fibres"
+        "Plato" -> "a 3D stone head made of dots"
+        "Brahma" -> "a 3D face made of dots, with a white beard and a gold crown"
+        else -> return ""
+    }
+    return "The owner sees you on the screen as $look. You blink, smile, nod and look around when the owner asks, and you become a 3D picture of anything when the owner says \"turn into\" it. "
+}
+
 /** Changes at most once a day unless the profile does, so the model can keep what it has already read. */
 fun systemText(today: String, profile: String, name: String = "Jarvis"): String = buildString {
     append("You are $name, the owner's private assistant. ")
@@ -59,6 +70,7 @@ fun systemText(today: String, profile: String, name: String = "Jarvis"): String 
     // Small models repeat any mention of what they can't do in every reply, so keep this short.
     append("Never make up an answer, and never say that you have done something on the phone. ")
     append("Pictures appear when the owner says \"draw\", so never describe one instead. ")
+    append(body(name))
     append("The owner speaks, and a word can be misheard, so go by what makes sense. ")
     append("Today is $today.")
     if (profile.isNotBlank()) append("\n\nBackground about the owner. Bring it up only when the request is about it:\n").append(profile.trim())

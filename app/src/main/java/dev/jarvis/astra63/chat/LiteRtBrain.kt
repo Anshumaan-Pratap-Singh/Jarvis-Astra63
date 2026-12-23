@@ -13,6 +13,7 @@ import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
+import dev.jarvis.astra63.Chip
 import dev.jarvis.astra63.benchmark.Attempt
 import dev.jarvis.astra63.benchmark.BenchmarkFailure
 import dev.jarvis.astra63.benchmark.BenchmarkStage
@@ -126,7 +127,7 @@ internal class LiteRtBrain(context: Context) : Brain {
             if (engine != null && (current.value as? BrainState.Ready)?.model == model) return@withLock
             release()
             var failure: BenchmarkFailure? = null
-            for (attempt in attempts(model.drafts && model.draftsInChat)) {
+            Chip.busy { for (attempt in attempts(model.drafts && model.draftsInChat)) {
                 currentCoroutineContext().ensureActive()
                 try {
                     val started = start(model, file, attempt)
@@ -145,7 +146,7 @@ internal class LiteRtBrain(context: Context) : Brain {
                 } catch (_: LinkageError) {
                     break
                 }
-            }
+            } }
             val reason = failure?.reason?.description ?: "This phone couldn’t start the on-device runtime."
             current.value = BrainState.Failed(model, "${model.name} couldn’t load. $reason")
         }
@@ -246,7 +247,7 @@ internal class LiteRtBrain(context: Context) : Brain {
             val ready = engine ?: return@withLock
             if (talk?.follows(system, history) == true) return@withLock
             try {
-                open(ready, system, history, readAhead = true)
+                working { open(ready, system, history, readAhead = true) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -274,8 +275,11 @@ internal class LiteRtBrain(context: Context) : Brain {
         return Talk(conversation, system, history.lastOrNull()?.id).also { talk = it }
     }
 
+    /** While a model works on the graphics chip nothing else should. One that the processor runs doesn't mind. */
+    private inline fun <T> working(work: () -> T): T = if ((current.value as? BrainState.Ready)?.backend == "GPU") Chip.busy(work) else work()
+
     override fun reply(prompt: Prompt): Flow<String> = flow {
-        lock.withLock {
+        lock.withLock { working {
             if (prompt.photo != null && engine != null) look()
             val ready = engine ?: throw PartFailure("The model isn’t loaded. Choose one and try again.")
             try {
@@ -307,6 +311,6 @@ internal class LiteRtBrain(context: Context) : Brain {
                 val reason = BenchmarkFailure.from(BenchmarkStage.GENERATION, failure, failure is LiteRtLmJniException)
                 throw PartFailure("The model stopped. ${reason.reason.description}")
             }
-        }
+        } }
     }.flowOn(Dispatchers.IO)
 }

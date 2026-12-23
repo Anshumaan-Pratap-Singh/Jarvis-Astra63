@@ -5,7 +5,9 @@ uniform float floor_, near; varying vec3 c; varying float a; void main() { float
   float go = fract(position.z + t * .05); p += n * (sin(t * .8 + position.z * 30.) * .15 + q * go * 2.6);
   p.y -= q * go * 5.; p = gathered(p, position, 50.); vec4 m = modelViewMatrix * vec4(p, 1.);
   vec3 N = normalize(normalMatrix * n); float see = N.z, d = max(dot(N, normalize(vec3(-.5, .56, .66))), 0.);
-  a = smoothstep(.05, .35, see) * (1. - q) * (1. - .7 * go * q) * smoothstep(1., .80, fract(position.z * 7.3) * q + q * .3) * .9;
+  // None of it lies on his beard.
+  float bare = smoothstep(0., 1.5, abs(p.x) - 8.5 - (p.y + 12.) * .65);
+  a = bare * smoothstep(.05, .35, see) * (1. - q) * (1. - .7 * go * q) * smoothstep(1., .80, fract(position.z * 7.3) * q + q * .3) * .9;
   c = mix(vec3(.40, .20, .10), vec3(1., .74, .40), .15 + .85 * d); gl_PointSize = dotSize(.24 * near, m);
   gl_Position = projectionMatrix * m; a *= smoothstep(floor_ + .005, floor_ + .11, gl_Position.y / gl_Position.w);
 }
