@@ -47,7 +47,7 @@ close_message() { wait_for 'content-desc="Close this message"' "${1:-30}"; tap '
 wait_free() { wait_for 'text="(Talk|Mute)"' "${1:-120}"; }
 type_message() {
   wait_free 60
-  if ! dump | grep -q 'content-desc="Send"\|content-desc="Stop writing"'; then tap 'Write'; fi
+  if ! dump | grep -q 'text="Send"\|content-desc="Stop writing"'; then tap 'Write'; fi
   wait_for 'content-desc="Message"'
   local words try
   words=$(sed 's/[][\\.*^$+?(){}|]/\\&/g' <<< "$1")
@@ -59,7 +59,7 @@ type_message() {
     ((try < 3)) || return 1
     adb shell input keycombination 113 29; adb shell input keyevent KEYCODE_DEL; sleep 1
   done
-  wait_for 'content-desc="Send"'
+  wait_for 'text="Send"'
   tap 'Send'
 }
 # Sheets slide in, so let them settle before tapping what is on them.

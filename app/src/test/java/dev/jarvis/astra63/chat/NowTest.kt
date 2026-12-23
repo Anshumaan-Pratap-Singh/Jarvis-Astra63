@@ -72,6 +72,35 @@ class NowTest {
         }
     }
 
+    @Test fun whoCalledHimIsHeardWhereverJarvisIs() {
+        val away = ready.copy(visible = false, microphone = false, listening = false, speaks = false)
+        assertFalse(away.mayListen)
+        assertTrue(away.mayBeCalled)
+        assertFalse(away.aloud)
+        val called = away.copy(called = true)
+        assertTrue(called.mayListen)
+        assertFalse("Only one of them has the microphone", called.mayBeCalled)
+        assertTrue("Nobody could read it", called.aloud)
+        assertFalse("On the screen the owner's choice counts", called.copy(visible = true).aloud)
+        assertTrue(called.copy(busy = true, spoken = 3).mayOverhear)
+        assertFalse("An alarm would be taken for the owner", called.copy(ringing = listOf(Alert(1, AlertKind.Alarm, 0))).mayListen)
+        assertFalse(away.copy(busy = true).mayBeCalled)
+        assertFalse("He listens anyway", ready.mayBeCalled)
+        assertFalse(away.copy(chosen = null).mayBeCalled)
+    }
+
+    @Test fun saysHowToCallHim() {
+        val waits = ready.copy(microphone = false, listening = false, awaitsCall = true)
+        assertEquals("Say “Hey Plato”", waits.now(false, Persona.Plato).standing)
+        assertEquals(Mood.Idle, waits.now(false).mood)
+        assertEquals("Ready when you are.", waits.now(false).words)
+        assertEquals(Main.Talk, waits.now(false).main)
+        val called = waits.copy(awaitsCall = false, called = true, listening = true)
+        assertEquals("Listening", called.now(false).standing)
+        assertEquals("One tap ends it", Main.Mute, called.now(false).main)
+        assertEquals("Talk or tap to interrupt", called.copy(request = "Why?", busy = true, listening = false, partial = "Because", spoken = 3).now(false).standing)
+    }
+
     @Test fun mostUrgentFirst() {
         val everything = asked.copy(missed = "You missed this: a timer.", ringing = listOf(Alert(1, AlertKind.Reminder, 0, label = "Take the bins out")))
         assertEquals("Take the bins out", everything.now(false).words)

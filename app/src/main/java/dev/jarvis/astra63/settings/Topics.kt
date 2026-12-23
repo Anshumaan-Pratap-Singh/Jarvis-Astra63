@@ -6,6 +6,7 @@ import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.core.Ears
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.actions.Phone
+import dev.jarvis.astra63.core.hearing.CallModels
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
@@ -27,6 +28,7 @@ internal enum class About(val title: String) { Hearing("How I hear you"), Voice(
 /** Everything that can be set. He says each of them in one sentence. */
 internal enum class Topic(val about: About, val title: String) {
     Ears(About.Hearing, "Hearing"), Wait(About.Hearing, "How long I wait"), Interrupt(About.Hearing, "Interrupting me"),
+    Calls(About.Hearing, "Being called"),
     Twice(About.Hearing, "Sharper hearing"), Languages(About.Hearing, "Languages"),
     Aloud(About.Voice, "Speaking aloud"), Voice(About.Voice, "Voice"), Speed(About.Voice, "Speaking speed"),
     Memory(About.Knowing, "Memory"), Wikipedia(About.Knowing, "Wikipedia"), Web(About.Knowing, "Web search"),
@@ -37,7 +39,7 @@ internal enum class Topic(val about: About, val title: String) {
 
     /** Some of them only make sense once there is something to set. */
     fun shows(state: SettingsState) = when (this) {
-        Wait, Interrupt, Twice, Languages -> state.hearing && state.hearingBytes == null
+        Wait, Interrupt, Calls, Twice, Languages -> state.hearing && state.hearingBytes == null
         else -> true
     }
 }
@@ -49,6 +51,7 @@ internal fun SettingsState.says(topic: Topic, alarms: AlarmNeeds): Said {
         Topic.Ears -> if (coming != null) Said("My hearing is ", coming) else if (hearing) Said("I can ", "hear you") else Said("I ", "can’t hear you", " yet.")
         Topic.Wait -> Said("When you stop talking, I wait ", seconds(silenceMs), " before I answer.")
         Topic.Interrupt -> Said("You ", if (overhears) "can" else "can’t", " interrupt me by talking.")
+        Topic.Calls -> if (coming != null) Said("The ear for my name is ", coming) else Said("I ", if (calls.on) "listen" else "don’t listen", " for my name.")
         Topic.Twice -> if (coming != null) Said("My second pair of ears is ", coming) else Said("I listen to each sentence ", if (sharpHearing) "twice" else "once", if (sharpHearing) ", to get it right." else "")
         Topic.Languages -> if (coming != null) Said("More languages are ", coming) else Said("I understand ", if (worldHearing) "Hindi and many more" else "only English")
         Topic.Aloud -> if (aloud) Said("I say my answers ", "out loud") else Said("I give my answers ", "in writing")
@@ -99,6 +102,7 @@ internal fun SettingsState.downloading(topic: Topic): Pair<Long, Long>? = when (
     Topic.Ears -> hearingBytes?.to(HearingModels.totalBytes)
     Topic.Twice -> sharpBytes?.to(SecondHearingModels.totalBytes)
     Topic.Languages -> worldBytes?.to(WorldHearingModels.totalBytes)
+    Topic.Calls -> callBytes?.to(CallModels.totalBytes)
     Topic.Voice -> voiceBytes?.to(VoiceModels.totalBytes)
     Topic.Memory -> meaningBytes?.to(MeaningModel.bytes)
     Topic.Wikipedia -> packBytes?.let { bytes -> packTotal()?.let { bytes to it } }

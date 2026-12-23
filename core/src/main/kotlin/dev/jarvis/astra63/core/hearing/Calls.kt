@@ -39,6 +39,14 @@ fun ownCall(pieces: List<String>): String? {
     return if (heard.size in 4..10 && letters in 6..16) heard.joinToString(" ") else null
 }
 
+/**
+ * How many seconds before now a call began, from the [times] in seconds of its pieces of words. The listener needs up to half
+ * a second to be sure, and the first piece begins a little before its time.
+ */
+fun callLength(times: FloatArray): Float = 1f + if (times.isEmpty()) MOST_CALL else (times.last() - times.first()).coerceIn(0f, MOST_CALL)
+
+private const val MOST_CALL = 2f
+
 private const val GREETINGS = "hey|hay|hi|he|hei|hej|ay|eh|okay|ok|oh|a|हे|हेय|हाय|अरे|ए"
 
 /** The call as the recognition may have written it down: a greeting, one word, and what a long "Brahma" can leave behind. */
@@ -55,6 +63,14 @@ fun afterCall(heard: String): String? {
     val rest = heard.substring(call.range.last + 1).trimStart(' ', ',', '.', '!', '?', '-', '…')
     return rest.replaceFirstChar(Char::uppercase).takeIf { Transcript.isMeaningful(it) }
 }
+
+private val ENOUGH = Regex(
+    """^\W*(?:(?:no|okay|ok|great|good|alright|perfect),?\s+)?(?:never\s?mind|nothing|forget it|that['’]?s (?:all|it|enough)|that is all|(?:no,? )?(?:thanks|thank you|cheers)(?: a lot| very much| so much)?|stop(?: it| listening)?|go away|(?:good)?bye|good night|no|shush|be quiet)(?:,?\s+(?:thanks|thank you|then|now|mate|iris|plato|brahma|jarvis))*\W*$""",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Whether the owner, who called Jarvis, wants nothing more from him. */
+fun endsCall(heard: String): Boolean = ENOUGH.matches(heard)
 
 private val CALLS = mapOf(
     Callee.Iris to "iris|आइरिस|आयरिस", Callee.Plato to "plato|platto|प्लेटो",
@@ -95,18 +111,9 @@ class SoundGate {
         return before.toList().also { before.clear() }
     }
 
-    private fun decibels(window: FloatArray): Float {
-        var sum = 0.0
-        for (value in window) sum += value * value
-        return (20 * log10(sqrt(sum / window.size) + 1e-6)).toFloat()
-    }
-
     private companion object {
         const val START_DB = -60f
         const val ABOVE_DB = 6f
-
-        /** Below this no phone can tell speech from its own noise. */
-        const val SILENCE_DB = -72f
 
         /** For each window. In a minute it gets used to a noise that is 12 dB louder. */
         const val RISE_DB = 0.0064f
@@ -117,6 +124,75 @@ class SoundGate {
         /** About 1.3 s, longer than a pause in the middle of a call. */
         const val HOLD = 40
     }
+}
+
+private fun decibels(window: FloatArray): Float {
+    var sum = 0.0
+    for (value in window) sum += value * value
+    return (20 * log10(sqrt(sum / window.size) + 1e-6)).toFloat()
+}
+
+/** Below this no phone can tell speech from its own noise. */
+private const val SILENCE_DB = -72f
+
+/** Cuts out the one short thing that somebody says after the microphone has opened, with a little of what is around it. */
+class OneSaying {
+    private val first = ArrayList<Float>()
+    private val before = ArrayDeque<FloatArray>()
+    private val all = ArrayList<FloatArray>()
+    private var room = 0f
+    private var loud = 0
+    private var quiet = 0
+    private var taken = 0
+
+    /** What was said, or null when nobody spoke. */
+    val said: FloatArray?
+        get() = if (all.isEmpty()) null else FloatArray(all.sumOf { it.size }).also { whole ->
+            var at = 0
+            for (part in all) {
+                part.copyInto(whole, at)
+                at += part.size
+            }
+        }
+
+    /** Takes a window of [WINDOW_SAMPLES], and says whether it needs another one. */
+    fun accept(window: FloatArray): Boolean {
+        taken++
+        val level = decibels(window)
+        if (first.size < SETTLES) {
+            first += level
+            // Not the very lowest, because some phones begin with silence that isn't there.
+            room = first.sorted()[first.size / 2]
+        } else room = minOf(room, level + 1)
+        val speaks = level > maxOf(room + 8, SILENCE_DB)
+        loud = if (speaks) loud + 1 else 0
+        if (all.isEmpty()) {
+            before.addLast(window)
+            if (before.size > AROUND) before.removeFirst()
+            if (first.size == SETTLES && loud >= 3) all += before
+            return taken < WAITS
+        }
+        all += window
+        quiet = if (speaks) 0 else quiet + 1
+        return quiet < ENDS && all.size < LONGEST
+    }
+
+    // In windows of 32 ms.
+    private companion object {
+        const val SETTLES = 8
+        const val AROUND = 10
+        const val ENDS = 22
+        const val LONGEST = 125
+        const val WAITS = 220
+    }
+}
+
+/** Whom Jarvis answers when he is called while the phone is locked. */
+enum class WhenLocked {
+    /** Anyone, but nothing that is private. */
+    Careful,
+    Everything,
+    Nothing,
 }
 
 /** When Jarvis may listen for a call, apart from what else is going on. */

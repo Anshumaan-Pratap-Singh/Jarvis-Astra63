@@ -16,6 +16,7 @@ import dev.jarvis.astra63.core.language.languageOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -53,12 +54,19 @@ class SherpaEars(
 
     override suspend fun listen(silenceMs: Int, onEvent: (HearingEvent) -> Unit) = withEngine(worldly = true) { engine ->
         try {
-            hear(engine, silenceMs, effects = true, onEvent)
+            hear(engine, silenceMs, Microphone.open(context), onEvent)
         } catch (failure: PartFailure) {
             // A phone may give only silence one way and not the other, so try once with its effects before giving up.
             if (failure.message != MicrophoneWatch.NOTHING) throw failure
-            hear(engine, silenceMs, effects = false, onEvent)
+            hear(engine, silenceMs, Microphone.open(context, effects = false), onEvent)
         }
+    }
+
+    /** The same for [sound] that has begun already, which ends with this. */
+    internal suspend fun listen(silenceMs: Int, sound: Sound, onEvent: (HearingEvent) -> Unit) = try {
+        withEngine(worldly = true) { engine -> hear(engine, silenceMs, sound, onEvent) }
+    } finally {
+        withContext(NonCancellable) { sound.end() }
     }
 
     /**
@@ -66,20 +74,21 @@ class SherpaEars(
      * only does that while [careful] says so.
      */
     suspend fun overhear(silenceMs: Int, careful: () -> Boolean, onEvent: (HearingEvent) -> Unit) = withEngine(worldly = false) { engine ->
-        hear(engine, silenceMs, effects = true, onEvent, duringSpeech = true) { if (careful()) hearInAnyLanguage(it) else "" }
+        hear(engine, silenceMs, Microphone.open(context, duringSpeech = true), onEvent) { if (careful()) hearInAnyLanguage(it) else "" }
     }
 
     private suspend fun hear(
-        engine: SherpaEngine, silenceMs: Int, effects: Boolean, onEvent: (HearingEvent) -> Unit, duringSpeech: Boolean = false,
-        again: SecondHearing = SecondHearing(::hearAgain),
+        engine: SherpaEngine, silenceMs: Int, sound: Sound, onEvent: (HearingEvent) -> Unit, again: SecondHearing = SecondHearing(::hearAgain),
     ) {
-        Microphone.open(context, effects, duringSpeech).use { microphone ->
+        try {
             val listener = TurnListener(engine, engine, silenceMs, if (secondFiles == null && worldFiles == null) null else again, engine === world, onEvent)
             val samples = ShortArray(WINDOW_SAMPLES)
             while (true) {
-                microphone.read(samples)
+                sound.read(samples)
                 listener.accept(FloatArray(WINDOW_SAMPLES) { samples[it] / 32_768f })
             }
+        } finally {
+            withContext(NonCancellable) { sound.end() }
         }
     }
 

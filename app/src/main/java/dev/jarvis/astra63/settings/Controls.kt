@@ -25,10 +25,15 @@ import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.Chip
 import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.WorksOn
+import dev.jarvis.astra63.actions.XiaomiStep
 import dev.jarvis.astra63.core.Ears
 import dev.jarvis.astra63.core.Memory
+import dev.jarvis.astra63.core.hearing.CallEase
+import dev.jarvis.astra63.core.hearing.CallModels
+import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
+import dev.jarvis.astra63.core.hearing.WhenLocked
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
 import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.memory.MeaningModel
@@ -69,6 +74,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
         Why("While this is on, the microphone also listens while I speak, but only with the app open in front of you.")
         YesOrNo(state.overhears, calls.setOverhears, "You can", "You can’t")
     }
+    Topic.Calls -> Calling(state, alarms, calls)
     Topic.Twice -> Extra(
         if (state.sharpHearing) "I hear each sentence a second time before I answer, and make fewer mistakes." else "A second look at each sentence before I answer makes fewer mistakes. It happens on this phone.",
         state.sharpHearing, state.sharpBytes, SecondHearingModels.totalBytes, "Download sharper hearing", "Remove sharper hearing", state, calls.installSharpHearing, calls.cancel,
@@ -177,6 +183,73 @@ private fun Extra(
 private fun Coming(bytes: Long, total: Long, pause: () -> Unit) {
     ProgressPlate("${bytesName(bytes)} of ${bytesName(total)}", "${if (total > 0) bytes * 100 / total else 0}%", if (total > 0) (bytes.toDouble() / total).toFloat() else 0f)
     Plate("Pause download", pause, Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun Calling(state: SettingsState, alarms: AlarmNeeds, calls: SettingsCalls) {
+    val now = state.calls
+    Why("Say “Hey Plato”, “Hey Iris”, “Hey Brahma” or “Hey Jarvis”, and then what you want. I answer aloud, also while you use another app. Until then I understand nothing else, and nothing is saved or leaves this phone.")
+    if (state.callBytes != null) return Coming(state.callBytes, CallModels.totalBytes, calls.cancel)
+    if (!state.callsHere) return Plate("Listen for my name (${bytesName(CallModels.totalBytes)})", calls.call.install, Modifier.fillMaxWidth(), Stuff.Solid, !state.busy)
+    YesOrNo(now.on, { on -> if (on) calls.call.install() else calls.call.change(now.copy(on = false)) }, "Listen", "Don’t listen", !state.busy)
+    if (!now.on) return
+    Why("Android shows its green dot for as long as the microphone is open.", below = true)
+
+    Part("When", "Always costs more battery, because the phone never sleeps deeply. Its own battery page shows how much I use.")
+    Column(Modifier.selectableGroup(), Arrangement.spacedBy(Look.gap)) {
+        ChoicePlate("Screen on or charging", now.onlyWhenHandy, { calls.call.change(now.copy(onlyWhenHandy = true)) }, "Never in your pocket")
+        ChoicePlate("Always", !now.onlyWhenHandy, { calls.call.change(now.copy(onlyWhenHandy = false)) }, "Also with the screen off")
+    }
+    if (state.callsOpenMs > 60_000) Why("So far the microphone was open for ${lasting(state.callsOpenMs)}, and the processor worked on it for ${lasting(state.callsWorkMs)}.", below = true)
+
+    Part("While the phone is locked")
+    Column(Modifier.selectableGroup(), Arrangement.spacedBy(Look.gap)) {
+        for (choice in WhenLocked.entries) {
+            val (name, about) = when (choice) {
+                WhenLocked.Careful -> "Answer, but keep secrets" to "No memories, notes, calendar or emails"
+                WhenLocked.Everything -> "Answer everything" to "Anyone nearby can ask about you"
+                WhenLocked.Nothing -> "Don’t listen" to "Only when it is unlocked"
+            }
+            ChoicePlate(name, now.whenLocked == choice, { calls.call.change(now.copy(whenLocked = choice)) }, about)
+        }
+    }
+
+    Part("After an answer", "I can listen eight seconds longer, so that you needn’t say my name again.")
+    YesOrNo(now.goesOn, { calls.call.change(now.copy(goesOn = it)) }, "Listen on", "Wait for my name")
+
+    Part("How easily I hear it", "Easily also means that I sometimes come when nobody called.")
+    Choice(CallEase.entries, now.ease, { it.label }, { calls.call.change(now.copy(ease = it)) })
+
+    Part("Your way of saying it", "If I miss a name, tap it and say the call once. Three times is best.")
+    for (pair in Callee.entries.chunked(2)) Plates {
+        for (callee in pair) Plate(callee.call, { calls.call.teach(callee) }, enabled = !state.busy, says = "Teach me how you say “${callee.call}”")
+    }
+    if (now.own.isNotEmpty()) Plate("Forget how I say them", calls.call.forget, Modifier.fillMaxWidth(), enabled = !state.busy)
+
+    if (!alarms.opensAnywhere) {
+        Part("Opening things for you", "“Hey Plato, open Spotify” only works from another app once Android lets me show something over it.")
+        Plate("Allow it in Android", calls.call.openAnywhere, Modifier.fillMaxWidth())
+    }
+    if (XiaomiStep.Battery in alarms.xiaomi) {
+        Part("On Xiaomi phones", "Your phone stops me after a while unless you choose “No restrictions” in my battery settings. After a restart, open me once.")
+        Plate("Open the settings", { calls.open(XiaomiStep.Battery) }, Modifier.fillMaxWidth())
+    }
+}
+
+private val CallEase.label get() = when (this) {
+    CallEase.Strict -> "Strictly"
+    CallEase.Normal -> "Normally"
+    CallEase.Easy -> "Easily"
+}
+
+/** Such as "2 h 5 min". */
+internal fun lasting(ms: Long): String {
+    val minutes = ms / 60_000
+    return when {
+        minutes < 1 -> "${ms / 1000} s"
+        minutes < 60 -> "$minutes min"
+        else -> "${minutes / 60} h ${minutes % 60} min"
+    }
 }
 
 @Composable

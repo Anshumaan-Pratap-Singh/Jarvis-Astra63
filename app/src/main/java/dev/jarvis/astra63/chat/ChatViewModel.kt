@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.chat
 
 import android.app.Application
+import android.app.KeyguardManager
 import android.net.Uri
 import android.os.SystemClock
 import android.os.SystemClock.elapsedRealtime
@@ -22,8 +23,13 @@ import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Progress
+import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.hearing.Interruption
+import dev.jarvis.astra63.core.hearing.WhenLocked
+import dev.jarvis.astra63.core.hearing.afterCall
+import dev.jarvis.astra63.core.hearing.calledIn
 import dev.jarvis.astra63.core.hearing.echoes
+import dev.jarvis.astra63.core.hearing.endsCall
 import dev.jarvis.astra63.core.memory.learnable
 import dev.jarvis.astra63.core.memory.mayBePersonal
 import dev.jarvis.astra63.core.speaking.Move
@@ -31,6 +37,9 @@ import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.core.things.Form
 import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.hearing.Chime
+import dev.jarvis.astra63.hearing.Sound
+import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.look.bytesName
 import dev.jarvis.astra63.look.figure.Over
 import dev.jarvis.astra63.visual.Drawn
@@ -93,6 +102,10 @@ internal data class ChatState(
     val listening: Boolean = false,
     val heard: String = "",
     val visible: Boolean = false,
+    /** The owner called Jarvis by name and is talking with him, also when he isn't on the screen. */
+    val called: Boolean = false,
+    /** Jarvis listens for his name now, and understands nothing else. */
+    val awaitsCall: Boolean = false,
     /** Jarvis listens while it speaks. */
     val overhears: Boolean = true,
     /** The owner began to talk while Jarvis spoke, and hasn't finished yet. */
@@ -107,7 +120,13 @@ internal data class ChatState(
     /** Jarvis tries out this phone, and nothing else may keep it busy. */
     val tries get() = tuning?.running == true
 
-    private val open get() = microphone && canHear && visible && chosen != null && ringing.isEmpty() && !tries
+    private val open get() = (microphone && visible || called) && canHear && chosen != null && ringing.isEmpty() && !tries
+
+    /** Nobody could read the answer to a call when Jarvis isn't on the screen. */
+    val aloud get() = speaks || called && !visible
+
+    /** Nothing keeps Jarvis from listening for his name. */
+    val mayBeCalled get() = !called && !busy && !mayListen && !interrupting && !tries && ringing.isEmpty() && canHear && chosen != null
 
     // Jarvis must never take its own voice or an alarm for the owner.
     val mayListen get() = open && !busy && !interrupting
@@ -120,8 +139,9 @@ internal data class ChatState(
 internal class Shaped(val name: String, val cloud: Cloud)
 
 internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
-    private val parts = (app as JarvisApp).parts
-    private val tending = (app as JarvisApp).tending
+    private val jarvis = app as JarvisApp
+    private val parts = jarvis.parts
+    private val tending = jarvis.tending
     private val settings = parts.settings
     private val current = MutableStateFlow(
         ChatState(speaks = settings.getBoolean(SPEAKS, true), microphone = settings.getBoolean(MICROPHONE, false), overhears = settings.getBoolean(OVERHEARS, true))
@@ -149,15 +169,27 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { alerts.ringing.collect { ringing -> current.update { it.copy(ringing = ringing) } } }
     }
 
-    /** Call whenever the chat comes on screen. Models may have been added, deleted or unloaded since. */
-    fun open() {
+    /** Looks for what is installed, because models may have been added or deleted since. */
+    fun look(visible: Boolean = current.value.visible) {
         val installed = JarvisModels.filter { parts.downloads.getValue(it.id).installed() != null }
         val saved = settings.getString(Parts.MODEL, null)
         val chosen = installed.find { it.id == saved } ?: installed.firstOrNull()
         current.update {
-            it.copy(overhears = settings.getBoolean(OVERHEARS, true), installed = installed, chosen = chosen, canHear = parts.hearing.installed() != null, visible = true)
+            it.copy(overhears = settings.getBoolean(OVERHEARS, true), installed = installed, chosen = chosen, canHear = parts.hearing.installed() != null, visible = visible)
         }
+    }
+
+    /** The owner is about to ask something, so the language model starts. */
+    private fun ready(visible: Boolean = current.value.visible) {
+        resting?.cancel()
+        look(visible)
+        val chosen = current.value.chosen
         if (chosen != null && !current.value.tries) load(chosen)
+    }
+
+    /** Call whenever the chat comes on screen. */
+    fun open() {
+        ready(visible = true)
         if (current.value.canHear && !settings.getBoolean(TOLD_SHARP, false) && parts.secondHearing.installed() == null) {
             settings.edit().putBoolean(TOLD_SHARP, true).apply()
             current.update { it.copy(notice = "Jarvis mishears about half as often with sharper hearing. You can download it in Settings, under Talking to Jarvis.") }
@@ -203,7 +235,29 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // Nothing can be measured without him on the screen. On the way here from the settings he isn't there yet.
         if (current.value.visible) stopTrying()
         current.update { it.copy(visible = false) }
-        if (!current.value.busy) parts.voice.close()
+        if (!current.value.busy && !current.value.called) parts.voice.close()
+        rest()
+    }
+
+    /** The owner closed Jarvis, so the next time begins afresh. */
+    fun close() = current.update { if (it.busy || it.called) it else it.copy(outcome = null, rings = null, notice = null, attached = null, form = null, tuning = null) }
+
+    private var resting: Job? = null
+
+    /**
+     * While Jarvis waits for his name he stays in the phone's memory for days. The large models needn't: they come back when
+     * he is called.
+     */
+    private fun rest() {
+        resting?.cancel()
+        if (!parts.calls.now.value.on) return
+        resting = viewModelScope.launch {
+            do delay(REST_AFTER_MS) while (tending.charging() || tending.sorts || current.value.busy || current.value.called)
+            if (current.value.visible) return@launch
+            parts.brain.unload()
+            parts.closeEars()
+            parts.voice.close()
+        }
     }
 
     /** Switches model in the middle of a conversation. The new model reads the same recent exchanges. */
@@ -307,7 +361,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 for ((index, entry) in entries.withIndex()) {
                     if (entry.id <= seen) continue
                     // Orders to the phone, forgotten messages and pictures say nothing lasting about him.
-                    if (may[index] && entry.usable && entry.model != null && entry.picture == null && mayBePersonal(said[index])) {
+                    if (may[index] && entry.usable && entry.model != null && entry.picture == null && entry.id !in fromStrangers && mayBePersonal(said[index])) {
                         read = true
                         newest = entry.id
                         val began = SystemClock.elapsedRealtime()
@@ -352,7 +406,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val later = ArrayList<Pair<Int, List<Move>>>()
 
     private fun move(moves: List<Move>, at: Int) {
-        if (at == 0 || !current.value.speaks) moving.tryEmit(moves) else synchronized(later) { later += at to moves }
+        if (at == 0 || !current.value.aloud) moving.tryEmit(moves) else synchronized(later) { later += at to moves }
     }
 
     private fun due(spoken: Int) {
@@ -378,13 +432,84 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun exchanges() = parts.history.entries.value.filter { it.usable }.map { Exchange(it.id, it.request, it.reply) }
 
+    /** What was said since the owner called, until the ears take it. */
+    private var begun: Sound? = null
+
+    /** When the owner called, and how often he went on since then without calling again. */
+    private var calledAt = 0L
+    private var wentOn = 0
+
+    /** What was said to Jarvis while the phone was locked. It may not have been the owner, so nothing is learned from it. */
+    private val fromStrangers = HashSet<Long>()
+
+    private val locked get() = current.value.called && parts.calls.now.value.whenLocked != WhenLocked.Everything && jarvis.getSystemService(KeyguardManager::class.java).isDeviceLocked
+
+    /** Jarvis was called by name. [sound] begins with the call, and belongs to the ears from now on. Only for the main thread. */
+    fun called(callee: Callee, sound: Sound) {
+        ready()
+        begun = sound
+        calledAt = System.currentTimeMillis()
+        wentOn = 0
+        current.update { it.copy(called = true, awaitsCall = false, notice = null) }
+        meet(callee)
+        viewModelScope.launch { prepareVoice() }
+        viewModelScope.launch {
+            // Something else came first, such as an alarm.
+            delay(UNHEARD_MS)
+            if (begun === sound) hangUp()
+        }
+    }
+
+    /** The one whom the owner called comes on. */
+    private fun meet(callee: Callee) {
+        val next = Persona.entries.find { it.name == callee.name } ?: return
+        if (next != jarvis.persona.value) jarvis.become(next)
+    }
+
+    /** Jarvis waits for his name again. */
+    fun hangUp() {
+        begun?.let { sound -> viewModelScope.launch { sound.end() } }
+        begun = null
+        if (!current.value.called) return
+        current.update { it.copy(called = false, heard = "") }
+        if (!current.value.visible) rest()
+    }
+
+    fun awaitsCall(on: Boolean) = current.update { it.copy(awaitsCall = on) }
+
+    /**
+     * Takes what the owner said.
+     *
+     * @param opens It begins with the call, in whatever way that was written down.
+     */
+    private suspend fun take(heard: String, opens: Boolean) {
+        val callee = calledIn(heard)
+        if (callee != null) meet(callee)
+        if (!current.value.called) return send(heard)
+        val request = if (opens || callee != null) afterCall(heard) else heard
+        when {
+            // Only his name, so now he listens to what the owner wants.
+            request == null -> {
+                wentOn = 0
+                current.update { it.copy(heard = "") }
+                Chime.Yes.play()
+            }
+            !opens && endsCall(request) || !opens && callee == null && ++wentOn > MOST_TURNS && !current.value.visible -> hangUp()
+            else -> {
+                if (callee != null) wentOn = 0
+                if (!current.value.visible) viewModelScope.launch { Chime.Got.play() }
+                send(request)
+            }
+        }
+    }
+
     fun send(text: String) {
         val request = text.trim()
         if (request.isEmpty() || current.value.busy || current.value.tries) return
         noticing?.cancel()
         current.update {
             it.copy(
-                request = request, partial = "", picture = null, slow = false, searching = false, busy = true, spoken = if (it.speaks) 0 else null,
+                request = request, partial = "", picture = null, slow = false, searching = false, busy = true, spoken = if (it.aloud) 0 else null,
                 notice = null, outcome = null, rings = null, tuning = null,
             )
         }
@@ -399,8 +524,12 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // The next request may be about something else.
                 (attached as? Attached.Paper)?.let { paper -> current.update { it.copy(attached = paper.copy(fresh = false)) } }
                 val showing = parts.history.entries.value.lastOrNull()?.picture
+                val stranger = locked
+                if (stranger) fromStrangers += id
+                val assistant = if (stranger) parts.stranger else parts.assistant
+                val before = exchanges().let { all -> if (stranger) all.filter { it.id >= calledAt } else all }
                 // Away from the thread that moves the screen, because reading a request and making a picture both take a while.
-                val outcome = withContext(Dispatchers.Default) { parts.assistant.answer(id, request, exchanges(), current.value.speaks, showing, attached, current.value.form?.name) { progress ->
+                val outcome = withContext(Dispatchers.Default) { assistant.answer(id, request, before, current.value.aloud, showing.takeUnless { stranger }, attached.takeUnless { stranger }, current.value.form?.name) { progress ->
                     when (progress) {
                         Progress.Slow -> current.update { it.copy(slow = true) }
                         is Progress.Searching -> current.update { it.copy(searching = progress.now) }
@@ -435,6 +564,8 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // The model has not read what an action or a picture added, so let it catch up in the background.
                 if (outcome !is Outcome.Answered || outcome.picture != null) viewModelScope.launch { readAhead() }
                 noticeSoon()
+                // A question of his own wants an answer.
+                if (current.value.called && !parts.calls.now.value.goesOn && outcome !is Outcome.NeedsClarification && !outcome.text.trimEnd().endsWith('?')) hangUp()
             } finally {
                 due(Int.MAX_VALUE)
                 current.update { it.copy(request = null, partial = "", picture = null, slow = false, searching = false, reading = null, busy = false, spoken = null) }
@@ -494,26 +625,57 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun listen() {
-        val ears = parts.ears() ?: return
+        val sound = begun
+        begun = null
+        val ears = parts.ears() ?: return sound?.end() ?: Unit
         val began = SystemClock.elapsedRealtime()
-        val lastSaid = if (current.value.speaks) current.value.entries.lastOrNull()?.reply.orEmpty() else ""
-        try {
-            ears.listen(settings.getInt(SILENCE, DEFAULT_SILENCE_MS)) { event ->
-                when (event) {
-                    is HearingEvent.Level -> {
-                        microphoneLevel = event.value
-                        if (!current.value.listening) current.update { it.copy(listening = true) }
-                    }
-                    HearingEvent.SpeechStarted -> Unit
-                    is HearingEvent.Partial -> current.update { it.copy(heard = event.text) }
-                    // The last words of his reply can still be in the room when the microphone opens for the owner.
-                    is HearingEvent.Heard -> if (SystemClock.elapsedRealtime() - began > ECHO_MS || !echoes(event.text, lastSaid)) viewModelScope.launch { send(event.text) } else current.update { it.copy(heard = "") }
+        val lastSaid = if (sound == null && current.value.aloud) current.value.entries.lastOrNull()?.reply.orEmpty() else ""
+        var opens = sound != null
+        // Whether someone is speaking now, or null until the ears are open.
+        val speaks = MutableStateFlow<Boolean?>(null)
+        val patience = if (!current.value.called) null else viewModelScope.launch {
+            speaks.collectLatest {
+                if (it == false) {
+                    delay(PATIENCE_MS)
+                    hangUp()
                 }
             }
+        }
+        val hears: (HearingEvent) -> Unit = { event ->
+            when (event) {
+                is HearingEvent.Level -> {
+                    microphoneLevel = event.value
+                    speaks.compareAndSet(null, false)
+                    if (!current.value.listening) current.update { it.copy(listening = true) }
+                }
+                HearingEvent.SpeechStarted -> speaks.value = true
+                is HearingEvent.Partial -> {
+                    current.update { it.copy(heard = event.text) }
+                    if (event.text.isEmpty()) {
+                        speaks.value = false
+                        // Nothing but the call, and not even that could be written down.
+                        if (opens) viewModelScope.launch { take("", opens = true) }
+                        opens = false
+                    }
+                }
+                is HearingEvent.Heard -> {
+                    speaks.value = false
+                    val first = opens
+                    opens = false
+                    // The last words of his reply can still be in the room when the microphone opens for the owner.
+                    if (SystemClock.elapsedRealtime() - began > ECHO_MS || !echoes(event.text, lastSaid)) viewModelScope.launch { take(event.text, first) } else current.update { it.copy(heard = "") }
+                }
+            }
+        }
+        try {
+            val silence = settings.getInt(SILENCE, DEFAULT_SILENCE_MS)
+            if (sound != null) ears.listen(silence, sound, hears) else ears.listen(silence, hears)
         } catch (failure: PartFailure) {
+            if (current.value.called) hangUp()
             // Leave the owner's choice saved, so Jarvis listens again next time.
             current.update { it.copy(microphone = false, notice = failure.message) }
         } finally {
+            patience?.cancel()
             microphoneLevel = 0f
             current.update { it.copy(listening = false, heard = "") }
         }
@@ -535,16 +697,16 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     } else if (current.value.busy && judge.cuts(event.text)) {
                         cut = true
                         current.update { it.copy(interrupting = true, listening = true) }
-                        parts.assistant.stop()
+                        silence()
                     }
                     is HearingEvent.Heard -> if (cut || current.value.busy && judge.cuts(event.text)) {
                         cut = false
                         val request = judge.request(event.text)
-                        parts.assistant.stop()
+                        silence()
                         viewModelScope.launch {
                             current.first { !it.busy }
                             current.update { it.copy(interrupting = false, heard = "") }
-                            if (request != null) send(request)
+                            if (request != null) take(request, opens = false)
                         }
                     }
                 }
@@ -562,6 +724,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setMicrophone(on: Boolean) {
         settings.edit().putBoolean(MICROPHONE, on).apply()
+        if (!on) hangUp()
         current.update { it.copy(microphone = on, notice = null) }
     }
 
@@ -611,7 +774,12 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun stop() {
         stopTrying()
+        silence()
+    }
+
+    private fun silence() {
         parts.assistant.stop()
+        parts.stranger.stop()
     }
 
     /** The owner has read what the search for the fastest setup found. */
@@ -674,6 +842,14 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         /** The newest message in which Jarvis has looked for personal things. */
         private const val NOTICED = "noticed_up_to"
         private const val QUIET_MS = 15_000L
+
+        /** So long after a call or an answer Jarvis waits for more. */
+        private const val PATIENCE_MS = 8_000L
+
+        /** So often somebody can go on without calling him again. Otherwise a television could keep him talking all night. */
+        private const val MOST_TURNS = 6
+        private const val UNHEARD_MS = 5_000L
+        private const val REST_AFTER_MS = 10 * 60_000L
         private const val SPEAKS = "speak_replies"
     }
 }

@@ -44,8 +44,10 @@ import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.chat.Brain
+import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.things.Cloud
+import dev.jarvis.astra63.hearing.CallChoices
 import dev.jarvis.astra63.settings.AlarmNeeds
 import dev.jarvis.astra63.settings.MemoryCalls
 import dev.jarvis.astra63.settings.MemoryScreen
@@ -115,8 +117,9 @@ class UseTest : ScreenTest() {
     }
     @Test @Config(qualifiers = "w393dp-h3300dp-320dpi") fun settingsAreEasyToPress() {
         var topic by mutableStateOf<Topic?>(null)
-        val state = SettingsState(hearing = true, moreVoices = true, ownVoices = false, hasKey = true, learning = true, learned = Progress(12, 3_000_000, 0))
-        val alarms = AlarmNeeds(SetupNeed.entries, XiaomiStep.entries)
+        val state = SettingsState(hearing = true, moreVoices = true, ownVoices = false, hasKey = true, learning = true, learned = Progress(12, 3_000_000, 0),
+            callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Brahma to listOf("▁HE Y ▁BRO M ▁HA"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000)
+        val alarms = AlarmNeeds(SetupNeed.entries, XiaomiStep.entries, opensAnywhere = false)
         open { key(topic) { SettingsScreen(state, alarms, SettingsCalls(), topic) } }
         checkEverything()
         for (each in Topic.entries) {

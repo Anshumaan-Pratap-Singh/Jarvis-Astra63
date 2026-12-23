@@ -86,7 +86,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
         ringing.isNotEmpty() -> Main.StopAlert
         busy || tries -> Main.Stop
         chosen == null && visible -> Main.Begin
-        microphone && canHear -> Main.Mute
+        (microphone || called) && canHear -> Main.Mute
         else -> Main.Talk
     }
     val loading = (brain as? BrainState.Loading)?.model?.name
@@ -95,13 +95,14 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
     val rest = when {
         loading != null -> Mood.Loading
         listening -> Mood.Listening
-        canHear && !microphone -> Mood.Muted
+        canHear && !microphone && !called && !awaitsCall -> Mood.Muted
         else -> Mood.Idle
     }
     val sound = when {
         !canHear || chosen == null -> null
         listening -> "Listening"
         mayListen -> "Getting ready to listen…"
+        awaitsCall -> "Say “Hey ${who.name}”"
         !microphone -> "Microphone off"
         else -> null
     }
@@ -111,7 +112,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
         else -> "Loading $loading…"
     }
     val whileReplying = when {
-        !microphone || !canHear -> null
+        !microphone && !called || !canHear -> null
         overhears && (spoken ?: 0) > 0 -> "Talk or tap to interrupt"
         speaks && (spoken ?: 0) > 0 -> "Tap me to interrupt"
         else -> "Not listening while I think"
@@ -170,7 +171,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
             caption = if (listening && loading == null) "Listening" else "",
             greets = true,
             more = listOfNotNull(notice, cpu).joinToString("\n\n").ifEmpty { null },
-            status = if (loading != null) status else sound?.takeIf { it.endsWith("…") },
+            status = if (loading != null) status else sound?.takeIf { awaitsCall || it.endsWith("…") },
         )
     }
 }

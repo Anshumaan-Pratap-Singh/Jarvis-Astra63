@@ -105,12 +105,55 @@ class CallsTest {
     }
 
     @Test
+    fun oneSayingIsCutOut() {
+        for (loudness in listOf(0.0005f, 0.003f, 0.02f)) {
+            val random = Random(4)
+            val one = OneSaying()
+            repeat(70) { assertTrue(one.accept(room(loudness, random))) }
+            assertNull(one.said)
+            repeat(12) { assertTrue(one.accept(voice(0.2f))) }
+            // A pause between two words doesn't end it.
+            repeat(8) { assertTrue(one.accept(room(loudness, random))) }
+            repeat(12) { assertTrue(one.accept(voice(0.2f))) }
+            var more = 0
+            while (one.accept(room(loudness, random))) more++
+            assertTrue("$more", more in 15..25)
+            assertTrue("${one.said?.size}", one.said!!.size / WINDOW_SAMPLES in 50..70)
+        }
+    }
+
+    @Test
+    fun nobodySaysAnything() {
+        val random = Random(5)
+        val one = OneSaying()
+        var taken = 1
+        while (one.accept(room(0.004f, random))) taken++
+        assertEquals(220, taken)
+        assertNull(one.said)
+    }
+
+    @Test
     fun itGetsUsedToAFan() {
         val random = Random(3)
         val gate = SoundGate()
         repeat(300) { gate.accept(room(0.002f, random)) }
         repeat(4_000) { gate.accept(room(0.008f, random)) }
         assertFalse(gate.open)
+    }
+
+    @Test
+    fun theOwnerCanEndIt() {
+        for (words in listOf("Thanks.", "No, thank you", "Never mind", "That’s all.", "Okay, thanks Plato", "Stop", "Good night, Iris.", "No")) assertTrue(words, endsCall(words))
+        for (words in listOf("Stop the timer", "No, the other one", "Thanks, and what about tomorrow?", "What is nothing?", "Good night stories please", "")) assertFalse(words, endsCall(words))
+    }
+
+    @Test
+    fun theSoundOfACallIsTakenFromItsBeginning() {
+        assertEquals(1.4f, callLength(floatArrayOf(0.32f, 0.4f, 0.72f)), 1e-4f)
+        // The times can start again in the middle of a long sound, so an odd one takes more rather than less.
+        assertEquals(1f, callLength(floatArrayOf(0.9f, 0.1f)), 1e-4f)
+        assertEquals(3f, callLength(floatArrayOf(0f, 90f)), 1e-4f)
+        assertEquals(3f, callLength(floatArrayOf()), 1e-4f)
     }
 
     @Test

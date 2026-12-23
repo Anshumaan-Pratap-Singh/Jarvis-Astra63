@@ -1,6 +1,6 @@
-"""Feeds the emulator's microphone: quiet room noise, then a recording a few times once a marker file appears.
+"""Feeds the emulator's microphone: quiet room noise, and a recording a few times whenever a marker file appears.
 
-speak.py PROTO_FOLDER RECORDING.wav MARKER
+speak.py PROTO_FOLDER RECORDING.wav MARKER [TIMES]
 """
 import random
 import struct
@@ -14,6 +14,7 @@ from pathlib import Path
 import grpc
 
 proto, recording, marker = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+times = int(sys.argv[4]) if len(sys.argv) > 4 else 3
 stubs = tempfile.mkdtemp()
 subprocess.run(
     [sys.executable, "-m", "grpc_tools.protoc", f"-I{proto}", f"--python_out={stubs}", f"--grpc_python_out={stubs}",
@@ -38,16 +39,16 @@ def noise():
 
 
 def room():
-    while not marker.exists():
-        yield noise()
-    for _ in range(3):
-        print("Speaking.", flush=True)
-        for start in range(0, len(speech), step * 2):
-            yield speech[start:start + step * 2]
-        for _ in range(12 * 50):
-            yield noise()
     while True:
-        yield noise()
+        while not marker.exists():
+            yield noise()
+        marker.unlink()
+        for _ in range(times):
+            print("Speaking.", flush=True)
+            for start in range(0, len(speech), step * 2):
+                yield speech[start:start + step * 2]
+            for _ in range(12 * 50):
+                yield noise()
 
 
 def in_real_time(parts):

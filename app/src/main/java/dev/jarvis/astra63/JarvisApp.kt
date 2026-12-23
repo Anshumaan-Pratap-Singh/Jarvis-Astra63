@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import dev.jarvis.astra63.actions.JarvisAlerts
 import dev.jarvis.astra63.chat.BrainState
+import dev.jarvis.astra63.chat.ChatViewModel
 import dev.jarvis.astra63.chat.HistoryFile
 import dev.jarvis.astra63.chat.LiteRtBrain
 import dev.jarvis.astra63.core.JarvisModels
@@ -16,9 +17,11 @@ import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.backup.Snapshots
 import dev.jarvis.astra63.core.chat.Assistant
+import dev.jarvis.astra63.core.chat.WhileLocked
 import dev.jarvis.astra63.core.diary.DiaryAnswers
 import dev.jarvis.astra63.core.diary.InTurn
 import dev.jarvis.astra63.core.diary.OwnKnowledge
+import dev.jarvis.astra63.core.hearing.CallModels
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
@@ -37,6 +40,7 @@ import dev.jarvis.astra63.core.speaking.Sayings
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.diary.PhoneDiary
+import dev.jarvis.astra63.hearing.CallSettings
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.knowledge.Learning
@@ -47,6 +51,7 @@ import dev.jarvis.astra63.memory.NoteFiles
 import dev.jarvis.astra63.memory.Tending
 import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.memory.openNotes
+import dev.jarvis.astra63.opening.JarvisWidget
 import dev.jarvis.astra63.opening.offerShortcuts
 import dev.jarvis.astra63.settings.Backup
 import dev.jarvis.astra63.settings.LockedSharing
@@ -62,6 +67,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -76,6 +83,22 @@ class JarvisApp : Application(), ViewModelStoreOwner {
     internal val setup by lazy { ViewModelProvider(this, AndroidViewModelFactory.getInstance(this))[SetupViewModel::class.java] }
     internal val settings by lazy { ViewModelProvider(this, AndroidViewModelFactory.getInstance(this))[SettingsViewModel::class.java] }
     internal val downloads by lazy { Downloads(this) }
+
+    /** Whoever calls Jarvis by name goes on with the same conversation, whether or not it is on the screen. */
+    internal val chat by lazy { ViewModelProvider(this, AndroidViewModelFactory.getInstance(this))[ChatViewModel::class.java] }
+
+    private val shown by lazy { MutableStateFlow(Persona.saved(parts.settings)) }
+
+    /** Who is on. */
+    internal val persona: StateFlow<Persona> get() = shown
+
+    /** [next] takes over. Only for the main thread. */
+    internal fun become(next: Persona) {
+        shown.value = next
+        next.save(parts.settings)
+        JarvisWidget.refresh(this)
+        chat.renamed()
+    }
 
     internal val tending by lazy { Tending(this) }
 
@@ -147,6 +170,8 @@ internal class Parts(private val app: Application) {
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))
     val secondHearing = SecondHearingModels(File(app.noBackupFilesDir, "hearing"))
     val worldHearing = WorldHearingModels(File(app.noBackupFilesDir, "hearing"))
+    val callModels = CallModels(File(app.noBackupFilesDir, "hearing"))
+    val calls = CallSettings(settings)
     private var ears: SherpaEars? = null
 
     /** Frees the 295 MB of the British voice, which the four newer voices replaced in 0.4.2. */
@@ -226,10 +251,23 @@ internal class Parts(private val app: Application) {
         knowledge = OwnKnowledge(ownMail, ownDiary, knowledge),
         notes = notes,
         sayings = sayings,
-        today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
+        today = ::today,
         name = { Persona.saved(settings).name },
         looks = looks,
     )
+
+    /** Answers whoever calls while the phone is locked. He knows nothing about the owner, so he can't give anything away. */
+    val stranger = Assistant(
+        brain = brain,
+        voice = voice,
+        actions = WhileLocked(JarvisAlerts.actions(app)),
+        knowledge = knowledge,
+        today = ::today,
+        name = { Persona.saved(settings).name },
+        looks = looks,
+    )
+
+    private fun today() = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK))
 
     companion object {
         /** The id of the language model that the owner chose. */

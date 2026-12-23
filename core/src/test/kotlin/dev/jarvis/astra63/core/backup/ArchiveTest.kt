@@ -36,7 +36,8 @@ class ArchiveTest {
     @Test fun bringsBackWordsAndFiles() {
         for (password in listOf("", "correct horse")) {
             val file = packed(password)
-            assertEquals(password.isEmpty(), "Sam" in String(file, Charsets.ISO_8859_1) || "b.pdf" in String(file, Charsets.ISO_8859_1))
+            // Nothing shorter, because three letters turn up by chance in every seventh locked photo.
+            assertEquals(password.isEmpty(), "files/b.pdf" in String(file, Charsets.ISO_8859_1))
             val (told, found) = read(file, password)
             assertEquals(listOf(words), told)
             assertEquals(listOf("a-1.jpg", "b.pdf"), found.keys.toList())

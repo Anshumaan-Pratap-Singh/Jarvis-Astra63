@@ -1,6 +1,8 @@
 package dev.jarvis.astra63.settings
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -41,13 +43,17 @@ import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.actions.ActionSetup
 import dev.jarvis.astra63.actions.SetupNeed
 import dev.jarvis.astra63.actions.XiaomiStep
+import dev.jarvis.astra63.actions.opens
 import dev.jarvis.astra63.chat.ChatState
 import dev.jarvis.astra63.chat.key
 import dev.jarvis.astra63.chat.now
+import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.sharing.Sharing
 import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.hearing.CallChoices
+import dev.jarvis.astra63.hearing.CallService
 import dev.jarvis.astra63.look.Ask
 import dev.jarvis.astra63.look.Heading
 import dev.jarvis.astra63.look.Living
@@ -78,6 +84,7 @@ internal class SettingsCalls(
     val removeSharpHearing: () -> Unit = {},
     val installWorldHearing: () -> Unit = {},
     val removeWorldHearing: () -> Unit = {},
+    val call: CallCalls = CallCalls(),
     val setSilence: (Int) -> Unit = {},
     val setOverhears: (Boolean) -> Unit = {},
     val setAloud: (Boolean) -> Unit = {},
@@ -116,8 +123,17 @@ internal class SettingsCalls(
     val open: (XiaomiStep) -> Unit = {},
 )
 
-/** What Android still has to allow before alarms can be relied on. */
-internal class AlarmNeeds(val missing: List<SetupNeed> = emptyList(), val xiaomi: List<XiaomiStep> = emptyList())
+/** What the owner can do about being called. [install] also switches it on. */
+internal class CallCalls(
+    val install: () -> Unit = {}, val change: (CallChoices) -> Unit = {}, val teach: (Callee) -> Unit = {}, val forget: () -> Unit = {}, val openAnywhere: () -> Unit = {},
+)
+
+/**
+ * What Android still has to allow before alarms can be relied on.
+ *
+ * @property opensAnywhere Whether Jarvis may open something while another app is on the screen.
+ */
+internal class AlarmNeeds(val missing: List<SetupNeed> = emptyList(), val xiaomi: List<XiaomiStep> = emptyList(), val opensAnywhere: Boolean = true)
 
 /** Things in the settings that take a while to get back once they are gone. */
 internal enum class Removal(val title: String, val text: String, val button: String = "Remove") {
@@ -142,14 +158,28 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
     val context = LocalContext.current
     val setup = remember { ActionSetup(context.applicationContext) }
     var missing by remember { mutableStateOf(setup.missing()) }
+    var opensAnywhere by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     // The owner comes back from Android's settings, so look again each time.
     LifecycleResumeEffect(Unit) {
         missing = setup.missing()
+        opensAnywhere = Settings.canDrawOverlays(context)
         onPauseOrDispose {}
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) setup.open(SetupNeed.Notifications)
         missing = setup.missing()
+    }
+    // What to do with the microphone once the owner allows it.
+    var forEars by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val askEars = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) forEars?.invoke() else settings.tell("I can’t listen without the microphone. You can allow it in the phone’s settings, under Apps, Jarvis, Permissions.")
+        forEars = null
+    }
+    val withEars = { then: () -> Unit ->
+        if (CallService.allowed(context)) then() else {
+            forEars = then
+            askEars.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
     // Kept in memory only while the owner chooses a file. If Android closes the app meanwhile, nothing is saved at all.
     var password by remember { mutableStateOf<String?>(null) }
@@ -169,6 +199,10 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
         settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing,
+        CallCalls(
+            install = { withEars(settings::installCalls) }, settings::setCalls, teach = { callee -> withEars { settings.teach(callee) } }, settings::forgetTaught,
+            openAnywhere = { context.opens(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))) },
+        ),
         settings::setSilence, settings::setOverhears, setAloud, clearChat,
         settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::setDrawsOn, settings::setThinksOn, settings::setDetail, findFastest, settings::tryVoice, settings::installVoices, settings::removeVoices,
         settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
@@ -196,7 +230,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
         },
         open = { setup.open(it) },
     )
-    SettingsScreen(state.copy(aloud = talk.speaks, exchanges = talk.entries.size), AlarmNeeds(missing, setup.xiaomiSteps), calls)
+    SettingsScreen(state.copy(aloud = talk.speaks, exchanges = talk.entries.size), AlarmNeeds(missing, setup.xiaomiSteps, opensAnywhere), calls)
 }
 
 /**

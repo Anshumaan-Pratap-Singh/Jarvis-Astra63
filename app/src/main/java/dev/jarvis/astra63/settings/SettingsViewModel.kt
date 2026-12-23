@@ -16,9 +16,12 @@ import dev.jarvis.astra63.core.DownloadFailure
 import dev.jarvis.astra63.core.DownloadProgress
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.backup.Snapshot
+import dev.jarvis.astra63.core.hearing.CallModels
+import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
+import dev.jarvis.astra63.core.hearing.ownCall
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Ending
 import dev.jarvis.astra63.core.learning.Progress
@@ -27,9 +30,13 @@ import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.sharing.Guest
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
+import dev.jarvis.astra63.hearing.CallChoices
+import dev.jarvis.astra63.hearing.CallService
+import dev.jarvis.astra63.hearing.listenOnce
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.look.Pace
+import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.speaking.OwnTalker
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -60,6 +67,12 @@ internal data class SettingsState(
     /** Jarvis hears Hindi and other languages too. */
     val worldHearing: Boolean = false,
     val worldBytes: Long? = null,
+    /** How Jarvis can be called by name, whether the listener for that is here, and how long it took so far. */
+    val calls: CallChoices = CallChoices(),
+    val callsHere: Boolean = false,
+    val callBytes: Long? = null,
+    val callsOpenMs: Long = 0,
+    val callsWorkMs: Long = 0,
     val meaning: Boolean = false,
     val meaningBytes: Long? = null,
     val silenceMs: Int = ChatViewModel.DEFAULT_SILENCE_MS,
@@ -118,6 +131,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             speaker = Speaker.named(saved.getString(Parts.SPEAKER, null)),
             silenceMs = saved.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS),
             overhears = saved.getBoolean(ChatViewModel.OVERHEARS, true),
+            calls = parts.calls.now.value,
         )
     )
     val state = current.asStateFlow()
@@ -125,6 +139,11 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** How the app last closed by accident, if it ever did. */
     private var falls: String? = null
+
+    init {
+        // Listening can be switched off outside the app as well.
+        viewModelScope.launch { parts.calls.now.collect { calls -> current.update { it.copy(calls = calls) } } }
+    }
 
     fun open() {
         viewModelScope.launch { refresh() }
@@ -137,12 +156,14 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val worldHearing = parts.worldHearing.installed() != null
         val meaning = parts.meaningDownload.installed() != null
         val moreVoices = parts.voices.installed() != null
+        val callsHere = parts.callModels.installed() != null
+        val (callsOpenMs, callsWorkMs) = parts.calls.effort
         falls = withContext(Dispatchers.IO) { Falls.describe(getApplication()) }
         val learned = learning.library.progress()
         val snapshots = withContext(Dispatchers.IO) { parts.snapshots.all() }
         val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.guests) }
         current.update {
-            it.copy(snapshots = snapshots, sharing = sharing.copy(newKey = it.sharing.newKey), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
+            it.copy(callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, sharing = sharing.copy(newKey = it.sharing.newKey), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
         }
     }
 
@@ -276,6 +297,44 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.worldHearing.delete()
         "Jarvis only hears English now. You can still type in other languages."
     }
+
+    /** Downloads the listener for the characters' names if it isn't here yet, and begins to listen. */
+    fun installCalls() = if (parts.callModels.installed() != null) setCalls(parts.calls.now.value.copy(on = true)) else download("Learning my name…", CALLS, "The listener for its name") {
+        current.update { it.copy(callBytes = parts.callModels.downloadedBytes()) }
+        parts.callModels.download { progress ->
+            if (progress is DownloadProgress.Transferring) {
+                current.update { it.copy(callBytes = progress.bytes) }
+                wanted.report("The listener for its name", progress.bytes, CallModels.totalBytes)
+            }
+        }
+        setCalls(parts.calls.now.value.copy(on = true))
+        "You can call me now. Say “Hey ${Persona.saved(saved).name}”, and then what you want."
+    }
+
+    fun setCalls(calls: CallChoices) {
+        if (calls.on && !parts.calls.now.value.on) parts.calls.forgetEffort()
+        parts.calls.change(calls)
+        if (calls.on) CallService.start(getApplication())
+    }
+
+    /** Listens once to how the owner says a call, and knows it from then on. */
+    fun teach(callee: Callee) = work("Say “${callee.call}” now…") {
+        val files = parts.callModels.installed() ?: return@work null
+        parts.calls.teaches.value = true
+        try {
+            val said = ownCall(listenOnce(getApplication(), files)) ?: throw PartFailure("I didn’t catch that. Say only “${callee.call}”, a little louder.")
+            val calls = parts.calls.now.value
+            val ways = (listOf(said) + calls.own[callee].orEmpty()).distinct().take(MOST_WAYS)
+            setCalls(calls.copy(own = calls.own + (callee to ways)))
+            if (ways.size < ENOUGH_WAYS) "Got it. Say it once or twice more, because nobody says it the same way each time." else "Got it. I know how you say “${callee.call}” now."
+        } finally {
+            parts.calls.teaches.value = false
+        }
+    }
+
+    fun tell(message: String) = current.update { it.copy(message = message) }
+
+    fun forgetTaught() = setCalls(parts.calls.now.value.copy(own = emptyMap()))
 
     fun installMeaning() = download("Downloading better memory search…", MEANING, "Better memory search") {
         current.update { it.copy(meaningBytes = parts.meaningDownload.downloadedBytes()) }
@@ -516,6 +575,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 SHARP -> installSharpHearing()
                 WORLD -> installWorldHearing()
                 MEANING -> installMeaning()
+                CALLS -> installCalls()
                 VOICES -> installVoices()
                 PACK -> withContext(Dispatchers.IO) { packs.unfinished() }?.let(::install) ?: wanted.forget(listOf(PACK))
             }
@@ -544,7 +604,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 message = "The connection failed. Check it, then try again."
             } finally {
                 val shown = message
-                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, sharpBytes = null, worldBytes = null, meaningBytes = null, voiceBytes = null, message = shown) }
+                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, sharpBytes = null, worldBytes = null, callBytes = null, meaningBytes = null, voiceBytes = null, message = shown) }
                 viewModelScope.launch { refresh() }
             }
         }
@@ -553,13 +613,18 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val FEW_PAGES = 20
 
+        /** So many ways to say one call are kept. After [ENOUGH_WAYS], more hardly help. */
+        const val MOST_WAYS = 6
+        const val ENOUGH_WAYS = 3
+
         /** What the owner can want, as it is saved. */
         const val HEARING = "hearing"
         const val SHARP = "sharp"
         const val WORLD = "world"
         const val MEANING = "meaning"
+        const val CALLS = "calls"
         const val VOICES = "voices"
         const val PACK = "pack"
-        val NAMES = listOf(HEARING, SHARP, WORLD, MEANING, VOICES, PACK)
+        val NAMES = listOf(HEARING, SHARP, WORLD, MEANING, CALLS, VOICES, PACK)
     }
 }

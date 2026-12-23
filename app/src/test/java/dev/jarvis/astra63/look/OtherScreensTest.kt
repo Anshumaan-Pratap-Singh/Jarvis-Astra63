@@ -39,6 +39,7 @@ import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.backup.Earlier
 import dev.jarvis.astra63.core.backup.Snapshot as Kept
+import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.learning.LearnedPage
 import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.notes.Template
@@ -47,6 +48,7 @@ import dev.jarvis.astra63.core.sharing.Sharing
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.visual.exactPicture
 import dev.jarvis.astra63.core.visual.readPicture
+import dev.jarvis.astra63.hearing.CallChoices
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.settings.AlarmNeeds
 import dev.jarvis.astra63.settings.Backup
@@ -119,6 +121,11 @@ class OtherScreensTest : LookTest() {
     @Test fun ears() = topic(Topic.Ears, fresh, dark = true)
     @Test fun silence() = topic(Topic.Wait, quiet, dark = true)
     @Test fun twice() = topic(Topic.Twice, settled.copy(sharpBytes = 139_000_000, meaningBytes = null, message = "Downloading sharper hearing…"))
+    @Test fun callsBefore() = topic(Topic.Calls, quiet, name = "calls-before", dark = true)
+    @Test @Config(qualifiers = TALL) fun calls() = topic(
+        Topic.Calls, quiet.copy(callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Brahma to listOf("▁HE Y ▁BRO M ▁HA"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000),
+        AlarmNeeds(xiaomi = XiaomiStep.entries, opensAnywhere = false), dark = true,
+    )
     @Test fun voices() = topic(Topic.Voice, quiet, dark = true)
     @Test fun oneVoice() = topic(Topic.Voice, quiet.copy(ownVoices = false), name = "voice-one")
     @Test fun noVoices() = topic(Topic.Voice, fresh, name = "voice-before")

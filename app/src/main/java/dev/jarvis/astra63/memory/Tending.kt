@@ -32,6 +32,9 @@ internal class Tending(private val app: JarvisApp) {
     private var watching: Job? = null
     private var sorting: Job? = null
 
+    /** The language model is sorting memories just now. */
+    val sorts get() = sorting?.isActive == true
+
     /** Jarvis came on screen. */
     fun appear() {
         schedule()

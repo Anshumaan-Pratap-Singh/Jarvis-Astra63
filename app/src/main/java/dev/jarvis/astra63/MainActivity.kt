@@ -30,12 +30,12 @@ import androidx.lifecycle.lifecycleScope
 import dev.jarvis.astra63.actions.AlarmsRoute
 import dev.jarvis.astra63.actions.detail
 import dev.jarvis.astra63.chat.ChatRoute
-import dev.jarvis.astra63.chat.ChatViewModel
 import dev.jarvis.astra63.chat.MenuCalls
 import dev.jarvis.astra63.chat.MenuScreen
 import dev.jarvis.astra63.chat.PicturesScreen
 import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.visual.readPicture
+import dev.jarvis.astra63.hearing.CallService
 import dev.jarvis.astra63.look.CharacterCalls
 import dev.jarvis.astra63.look.CharactersScreen
 import dev.jarvis.astra63.look.FaceStage
@@ -50,7 +50,6 @@ import dev.jarvis.astra63.look.calm
 import dev.jarvis.astra63.look.figure.light
 import dev.jarvis.astra63.look.his
 import dev.jarvis.astra63.look.room
-import dev.jarvis.astra63.opening.JarvisWidget
 import dev.jarvis.astra63.opening.Opening
 import dev.jarvis.astra63.settings.LearnedRoute
 import dev.jarvis.astra63.settings.LearnedViewModel
@@ -69,7 +68,7 @@ private enum class Screen { Chat, Menu, Models, Settings, Memories, Learned, Pic
 
 class MainActivity : ComponentActivity() {
     private val setup by lazy { (application as JarvisApp).setup }
-    private val chat by viewModels<ChatViewModel>()
+    private val chat by lazy { (application as JarvisApp).chat }
     private val settings by lazy { (application as JarvisApp).settings }
     private val memories by viewModels<MemoryViewModel>()
     private val learned by viewModels<LearnedViewModel>()
@@ -116,7 +115,7 @@ class MainActivity : ComponentActivity() {
         FrameCount.watch(window) { chat.state.value.busy }
         lifecycleScope.launch { chat.moves.collect(stage::perform) }
         setContent {
-            var who by remember { mutableStateOf(Persona.saved(saved)) }
+            val who by (application as JarvisApp).persona.collectAsState()
             val looks by asked.collectAsState()
             val his = looks.his(who)
             val room = remember(who, his) { who.room(his) }
@@ -135,6 +134,8 @@ class MainActivity : ComponentActivity() {
             // Counts how often the owner wanted to see what was said before.
             var earlier by rememberSaveable { mutableIntStateOf(0) }
             LaunchedEffect(home) { if (home > 0) path = listOf(Screen.Chat) }
+            // Whoever was called comes on, whatever the owner was looking at.
+            LaunchedEffect(talk.called) { if (talk.called) path = listOf(Screen.Chat) }
             LifecycleStartEffect(screen) {
                 if (screen == Screen.Chat) chat.open()
                 onStopOrDispose { chat.leave() }
@@ -163,12 +164,7 @@ class MainActivity : ComponentActivity() {
             }
             val talkTo = { path = listOf(Screen.Chat) }
 
-            val become = { next: Persona ->
-                who = next
-                next.save(saved)
-                JarvisWidget.refresh(applicationContext)
-                chat.renamed()
-            }
+            val become = (application as JarvisApp)::become
 
             JarvisTheme(who, his = his) {
                 World(stage, here, watches = screen != Screen.Chat) {
@@ -241,6 +237,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         lifecycleScope.launch { (application as JarvisApp).downloads.carryOn() }
+        // Android only lets him begin to listen for his name while he can be seen.
+        CallService.start(this)
     }
 
     override fun onStop() {
@@ -249,7 +247,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) setup.leave()
+        if (isFinishing) {
+            setup.leave()
+            chat.close()
+        }
         super.onDestroy()
         stage.close()
     }
