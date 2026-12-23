@@ -187,6 +187,7 @@ internal class Space(
         fun at(x: Double, y: Double, z: Double) = Spot3(x, y, z * world.stretch)
 
         if (framed) axes(sheet, world, camera, pile, labels)
+        balls = if (bodies.any { it is SolidBody && it.solid == Solid.Rod }) roundThings(slots, world.stretch) else emptyList()
         for (body in bodies) {
             var all = 0
             everyTurn(body.loops, slots) { all++ }
@@ -209,6 +210,22 @@ internal class Space(
         pile.draw()
         labels.draw()
         sheet.grabs += Grab(area, turn - spun(sheet), tilt, -1.4..PI / 2, null)
+    }
+
+    /** The balls that hide what is inside them: where they are, and how large. */
+    private var balls: List<Pair<Spot3, Double>> = emptyList()
+
+    private fun roundThings(slots: DoubleArray, stretch: Double) = buildList {
+        for (body in bodies) if (body is SolidBody && body.solid == Solid.Ball && body.of.size > 3 && !body.style.faint) everyTurn(body.loops, slots) {
+            if (size < 60 && body.style.isShown(slots)) body.of.map { it.at(slots) }.let { add(Spot3(it[0], it[1], it[2] * stretch) to abs(it[3])) }
+        }
+    }
+
+    /** A ball is drawn flat, so a stick from its middle would show through it. This takes away what is inside. */
+    private fun outside(points: List<Spot3>): List<Spot3> {
+        val near = balls.filter { (at, radius) -> points.any { (it - at).size < radius } }
+        if (near.isEmpty()) return points
+        return finer(points, 5).map { point -> if (near.any { (at, radius) -> (point - at).size < radius * 0.98 }) Spot3(Double.NaN, 0.0, 0.0) else point }
     }
 
     private fun label(style: Style, slots: DoubleArray, at: Seen, radius: Float, labels: Labels, part: Int, inside: Ink? = null, quiet: Boolean = false) {
@@ -238,7 +255,7 @@ internal class Space(
                 val points = of.chunked(3).filter { it.size == 3 }.map { Spot3(it[0], it[1], it[2] * stretch) }
                 val radius = body.style.size?.at(slots)?.takeIf { it > 0 && it < 5 && body.style.label == null } ?: thin
                 if (body.solid == Solid.Rod) {
-                    if (body.style.dashed) make.tube(finer(points, 40), radius, 8, dashed = true) else make.tube(finer(points, 10), radius, if (all > 60) 6 else 9)
+                    if (body.style.dashed) make.tube(finer(points, 40), radius, 8, dashed = true) else make.tube(outside(finer(points, 10)), radius, if (all > 60) 6 else 9)
                     name(points[points.size / 2].let { if (points.size == 2) (points[0] + points[1]) * 0.5 else it }, 5f)
                 } else {
                     val last = points.last(); val before = points[points.size - 2]

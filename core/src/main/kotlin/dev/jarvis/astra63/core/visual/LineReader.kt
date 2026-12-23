@@ -380,6 +380,8 @@ internal class LineReader(private val line: String, private val known: Set<Strin
             val word = next.text.lowercase()
             val named = r.peek(1).sign("=", ":")
             if (plainName(next.text) in known && !named) return false
+            // if(a, b, c) is a number, and if a is a condition.
+            if (word == "if" && r.peek(1).sign("(")) { r.at++; val chooses = r.isTuple(); r.at--; if (chooses) return false }
             fun value(): Boolean { r.at++; while (r.peek().sign("=", ":") || r.peek().word("of", "by", "at", "to")) r.at++; return !r.done }
             when (word) {
                 "dashed", "dotted", "dash", "dashes" -> { dashed = true; r.at++ }
@@ -599,7 +601,7 @@ internal class LineReader(private val line: String, private val known: Set<Strin
         val r = FormulaReader(tokens, known)
         var turn: Node? = null; var tilt: Node? = null; var zoom: Node? = null
         var spins = false
-        fun angle(): Node { while (r.peek().sign("=", ":") || r.peek().word("by", "of", "at")) r.at++; return when (val by = r.read()) { is Constant -> if (abs(by.value) > 7) Constant(Math.toRadians(by.value)) else by; else -> by } }
+        fun angle(): Node { while (r.peek().sign("=", ":") || r.peek().word("by", "of", "at")) r.at++; return when (val by = r.read()) { is Constant -> if (abs(by.value) > 3.2) Constant(Math.toRadians(by.value)) else by; else -> by } }
         while (!r.done) {
             val next = r.peek()
             r.at++

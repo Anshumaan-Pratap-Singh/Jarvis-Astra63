@@ -1,7 +1,7 @@
 package dev.jarvis.astra63.core.visual
 
 /** Events down one line, further apart when more time lies between them. */
-internal class Timeline(private val part: Int, private val events: List<Event>, private val texts: List<Wording>) : Block() {
+internal class Timeline(private val part: Int, private val events: List<Event>, private val texts: List<Wording>, private val start: () -> DoubleArray) : Block() {
     private val dot = 7f
     private val left = 32f
 
@@ -22,7 +22,7 @@ internal class Timeline(private val part: Int, private val events: List<Event>, 
         spans.map { 18f + 34f * Math.sqrt((it - shortest) / longest).toFloat() }
     }
 
-    override fun height(width: Float, type: Lettering) = rows(DoubleArray(0), width, type).sumOf { it.height.toDouble() }.toFloat() + gaps.sum()
+    override fun height(width: Float, type: Lettering) = rows(start(), width, type).sumOf { it.height.toDouble() }.toFloat() + gaps.sum()
 
     override fun draw(sheet: Sheet, top: Float, height: Float) {
         val type = sheet.type
@@ -50,7 +50,7 @@ internal class Timeline(private val part: Int, private val events: List<Event>, 
 }
 
 /** Things side by side, with what is compared above each pair, so that long words have room. */
-internal class Comparison(private val part: Int, private val columns: List<String>, private val rows: List<Row>) : Block() {
+internal class Comparison(private val part: Int, private val columns: List<String>, private val rows: List<Row>, private val start: () -> DoubleArray) : Block() {
     class Row(val part: Int, val name: Wording, val cells: List<Wording>)
 
     private class Laid(val row: Row, val name: List<String>, val cells: List<List<String>>, val height: Float)
@@ -68,7 +68,7 @@ internal class Comparison(private val part: Int, private val columns: List<Strin
     }
 
     override fun height(width: Float, type: Lettering) =
-        head(width, type).maxOf { it.size } * type.high(head) + 12 + laid(DoubleArray(0), width, type).sumOf { it.height.toDouble() }.toFloat()
+        head(width, type).maxOf { it.size } * type.high(head) + 12 + laid(start(), width, type).sumOf { it.height.toDouble() }.toFloat()
 
     override fun draw(sheet: Sheet, top: Float, height: Float) {
         val type = sheet.type

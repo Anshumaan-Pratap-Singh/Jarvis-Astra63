@@ -165,7 +165,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
                 is ChartItem -> if (item.chart == Chart.Points) { things += points(line.part, item); if (planeAt < 0) planeAt = at } else chart(line.part, item).let { block -> order += at to { block } }
                 is StepsItem -> steps(line.part, item).let { block -> order += at to { block } }
                 is LinkItem -> { bind(item.label); bind(item.from.text); bind(item.to.text); links += line to item }
-                is TimelineItem -> Timeline(line.part, item.events, item.events.map { bind(it.text)!! }).let { block -> order += at to { block } }
+                is TimelineItem -> Timeline(line.part, item.events, item.events.map { bind(it.text)!! }, ::start).let { block -> order += at to { block } }
                 is CompareItem -> compare = line to item
                 is RowItem -> { if (compare == null) throw Puzzled("row needs a compare line above it, such as compare \"\" \"Tea\" \"Coffee\""); item.cells.forEach { bind(it) }; rows += line to item }
                 is ReadoutItem -> {
@@ -346,7 +346,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
         // The first head may name the column of names, or be left out.
         val columns = if (item.columns.size >= most && item.columns.size > 1) item.columns.drop(1) else item.columns
         if (columns.isEmpty()) return null
-        return Comparison(line.part, columns, rows.map { (row, cells) -> Comparison.Row(row.part, bind(cells.cells[0])!!, cells.cells.drop(1).map { bind(it)!! }) })
+        return Comparison(line.part, columns, rows.map { (row, cells) -> Comparison.Row(row.part, bind(cells.cells[0])!!, cells.cells.drop(1).map { bind(it)!! }) }, ::start)
     }
 
     // Values

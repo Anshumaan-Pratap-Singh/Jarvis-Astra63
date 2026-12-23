@@ -56,11 +56,23 @@ private val word = Regex("""[\p{L}\d]+(?:'\p{L}*)?""")
 internal fun stems(text: String): Set<String> =
     word.findAll(text.lowercase().replace('’', '\'')).map { it.value }.filter { it !in small && it.removeSuffix("'s") !in small }.map(::stem).toSet()
 
-/** A picture from the library, when the request names it and asks for nothing else, such as "show me the solar system". */
+private val named: Map<Set<String>, Example> by lazy {
+    buildMap { for (example in Examples + Library) for (name in example.names + example.request) stems(name).let { if (it.isNotEmpty()) putIfAbsent(it, example) } }
+}
+
+/** The same without words such as "detailed", for the names that no two pictures share. */
+private val loosely: Map<Set<String>, Example> by lazy {
+    named.entries.groupBy { it.key.bare() }.mapNotNull { (words, all) -> all.map { it.value }.distinct().singleOrNull()?.let { words to it } }.toMap()
+}
+
+/**
+ * A picture from the library, when the request names it and asks for nothing else, such as "show me the solar system"
+ * or "a detailed 3D picture of an animal cell".
+ */
 internal fun readyPicture(request: String): String? {
     val asked = stems(request)
     if (asked.isEmpty()) return null
-    return Examples.firstOrNull { example -> stems(example.request) == asked || example.names.any { stems(it) == asked } }?.source?.let { fitted(it, request) }
+    return (named[asked] ?: loosely[asked.bare()])?.source?.let { fitted(it, request) }
 }
 
 /** The most useful examples for this request, best last, because a small model copies what it read last. */
@@ -69,7 +81,7 @@ internal fun examplesFor(request: String, count: Int = 3): List<Example> {
     val all = word.findAll(request.lowercase()).map { stem(it.value) }.toSet()
     // Rare words say more about what a picture is of than common ones.
     val asked = Form.entries.associateWith { form -> all.count { it in form.words } }
-    val ranked = Examples.map { example ->
+    val ranked = (Examples + Library.filter { it.source.length < LONGEST_EXAMPLE }).map { example ->
         val named = example.asked.count { it in words } * 2.0
         val near = example.words.filter { it in words && it !in example.asked }.sumOf { 2.0 / howCommon.getValue(it) }
         // Shorter ones win when nothing else tells them apart.
@@ -81,10 +93,13 @@ internal fun examplesFor(request: String, count: Int = 3): List<Example> {
     return (best + (other ?: ranked[2].first)).take(count).reversed()
 }
 
+/** A longer one would leave no room for the others. */
+private const val LONGEST_EXAMPLE = 800
+
 /** Good all-round examples, for a request that is like nothing in the library. */
 private val general = setOf("Draw a park with trees, a person and a dog", "Draw a castle", "Explain how an email gets to someone with a diagram")
 
-private val howCommon by lazy { Examples.flatMap { it.words }.groupingBy { it }.eachCount() }
+private val howCommon by lazy { (Examples + Library).flatMap { it.words }.groupingBy { it }.eachCount() }
 
 internal fun Example.asExchange() = Exchange(0, request, source)
 
@@ -541,7 +556,7 @@ internal val Examples: List<Example> = listOf(
         """,
     ),
     Example(
-        "Show me the forces on a flying plane", listOf("forces on a plane", "plane flies", "how a plane flies", "planes fly"),
+        "Show me the forces on a flying plane", listOf("forces on a plane", "how a plane flies"),
         "arrow push pull lift weight thrust drag gravity physics lever balance book table", listOf(Form.Shape),
         """
         say In level flight, lift balances weight, and thrust balances drag.
