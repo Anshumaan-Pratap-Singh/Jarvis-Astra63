@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.JarvisApp
+import dev.jarvis.astra63.Parts
 import dev.jarvis.astra63.actions.JarvisAlerts
 import dev.jarvis.astra63.core.HearingEvent
 import dev.jarvis.astra63.core.JarvisModels
@@ -32,8 +33,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import dev.jarvis.astra63.core.speaking.allFourSpeak
-import dev.jarvis.astra63.look.Persona
+import dev.jarvis.astra63.core.speaking.VoiceModels
+import dev.jarvis.astra63.look.bytesName
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -116,6 +117,10 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             settings.edit().putBoolean(TOLD_SHARP, true).apply()
             current.update { it.copy(notice = "Jarvis mishears about half as often with sharper hearing. You can download it in Settings, under Talking to Jarvis.") }
         }
+        if (current.value.speaks && current.value.notice == null && !settings.getBoolean(TOLD_VOICES, false) && settings.getBoolean(Parts.OWN_VOICES, true) && parts.voices.installed() == null) {
+            settings.edit().putBoolean(TOLD_VOICES, true).apply()
+            current.update { it.copy(notice = "Iris, Plato and Brahma use your phone’s own voices now. For their real ones, download ${bytesName(VoiceModels.totalBytes)} in Settings, under Jarvis’s voice.") }
+        }
         viewModelScope.launch {
             try {
                 parts.startMeaning()
@@ -129,12 +134,21 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             current.update { it.copy(missed = missed) }
         }
         viewModelScope.launch {
-            try {
-                parts.voice.prepare()
-            } catch (failure: PartFailure) {
-                if (current.value.speaks) current.update { it.copy(notice = failure.message) }
-            }
+            prepareVoice()
         }
+    }
+
+    private suspend fun prepareVoice() = try {
+        parts.voice.prepare()
+        val problem = parts.voice.ownVoiceProblem
+        // Said once, not each time the app opens.
+        if (current.value.speaks && problem != null && settings.getString(TOLD_PROBLEM, null) != problem) {
+            settings.edit().putString(TOLD_PROBLEM, problem).apply()
+            current.update { it.copy(notice = problem) }
+        }
+        Unit
+    } catch (failure: PartFailure) {
+        if (current.value.speaks) current.update { it.copy(notice = failure.message) } else Unit
     }
 
     /** Call when the app leaves the screen. The microphone closes, but a reply in progress still finishes. */
@@ -206,8 +220,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Someone else is on, who has another name, so the model reads the conversation again. */
+    /** Someone else is on, with another name and another voice, so the model reads the conversation again. */
     fun renamed() {
+        viewModelScope.launch { prepareVoice() }
         if (!current.value.busy) viewModelScope.launch { readAhead() }
     }
 
@@ -230,8 +245,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val id = maxOf(System.currentTimeMillis(), (parts.history.entries.value.lastOrNull()?.id ?: 0) + 1)
                 val forgotten = parts.history.timesForgotten
                 val model = current.value.chosen?.name
-                // Brahma's four mouths speak together when he is asked to, and in a hymn.
-                parts.voice.together = { Persona.saved(settings) == Persona.Brahma && allFourSpeak(request, saying) }
                 val attached = current.value.attached
                 // The next request may be about something else.
                 (attached as? Attached.Paper)?.let { paper -> current.update { it.copy(attached = paper.copy(fresh = false)) } }
@@ -242,7 +255,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         is Progress.Searching -> current.update { it.copy(searching = progress.now) }
                         is Progress.Reading -> current.update { it.copy(reading = progress.part to progress.of, slow = false) }
                         is Progress.Partial -> {
-                            saying = progress.text
                             current.update { it.copy(partial = progress.text, slow = false, searching = false, reading = null) }
                         }
                         is Progress.Drawing -> current.update { it.copy(picture = progress.picture, slow = false) }
@@ -254,7 +266,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             }
                         }
                         is Progress.Finished -> {
-                            if (progress.outcome !is Outcome.Cancelled) saying = progress.outcome.text
                             add(id, request, progress.outcome, model, parts.history.timesForgotten > forgotten, lastAlert)
                         }
                         Progress.VoiceFailed -> current.update {
@@ -267,7 +278,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 if (outcome !is Outcome.Answered || outcome.picture != null) viewModelScope.launch { readAhead() }
                 noticeSoon()
             } finally {
-                saying = ""
                 current.update { it.copy(request = null, partial = "", picture = null, slow = false, searching = false, reading = null, busy = false, spoken = null) }
             }
         }
@@ -310,9 +320,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun loudness() = maxOf(parts.voice.level.value, microphoneLevel)
 
     @Volatile private var microphoneLevel = 0f
-
-    /** The reply so far. The voice reads it from its own thread. */
-    @Volatile private var saying = ""
 
     /** The mouth for this moment and the look on the face, as [dev.jarvis.astra63.core.speaking.Mouth.now] gives them, or null. */
     fun mouth(): FloatArray? = parts.voice.mouth.now()
@@ -422,6 +429,8 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         const val SILENCE = "silence_ms"
         private const val TOLD_SHARP = "told_sharp_hearing"
+        private const val TOLD_PROBLEM = "told_voice_problem"
+        private const val TOLD_VOICES = "told_own_voices"
         const val DEFAULT_SILENCE_MS = 700
         private const val MICROPHONE = "microphone"
 

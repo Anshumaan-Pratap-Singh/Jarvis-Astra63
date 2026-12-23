@@ -16,6 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
@@ -24,6 +26,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -70,7 +73,7 @@ class MainActivity : ComponentActivity() {
     private val memories by viewModels<MemoryViewModel>()
     private val learned by viewModels<LearnedViewModel>()
 
-    /** He is drawn by a page of his own, which stays while the owner visits other screens. */
+    /** He keeps everything that he is made of while the owner visits other screens. */
     private val stage by lazy { FaceStage(this, chat::loudness, chat::mouth) }
 
     /** What the owner wanted when he opened Jarvis, until the main screen has done it. */
@@ -190,15 +193,17 @@ private fun Pages(path: List<Screen>, canLeave: Boolean, back: () -> Unit, conte
             throw cancelled
         }
     }
+    // The character lies on a layer of the screen of his own, which can move but not fade. So the main screen only moves,
+    // and the others come and go in front of it.
     rememberTransition(seek, "screens").AnimatedContent(
         Modifier.fillMaxSize().background(Look.ground),
         transitionSpec = {
             val way = if (targetState.depth > initialState.depth) 1 else -1
             ContentTransform(
-                slideInHorizontally(tween(280, easing = Look.easeOut)) { way * it / if (way > 0) 4 else 8 } + fadeIn(tween(200)),
-                slideOutHorizontally(tween(280, easing = Look.easeOut)) { -way * it / if (way > 0) 8 else 4 } + fadeOut(tween(140)),
+                slideInHorizontally(tween(280, easing = Look.easeOut)) { way * it / if (way > 0) 4 else 8 } + if (targetState == Screen.Chat) EnterTransition.None else fadeIn(tween(200)),
+                slideOutHorizontally(tween(280, easing = Look.easeOut)) { -way * it / if (way > 0) 8 else 4 } + if (initialState == Screen.Chat) ExitTransition.None else fadeOut(tween(140)),
                 targetContentZIndex = targetState.depth.toFloat(), sizeTransform = null,
             )
         },
-    ) { shown -> content(shown) }
+    ) { shown -> if (shown == Screen.Chat) content(shown) else Box(Modifier.fillMaxSize().background(Look.ground)) { content(shown) } }
 }

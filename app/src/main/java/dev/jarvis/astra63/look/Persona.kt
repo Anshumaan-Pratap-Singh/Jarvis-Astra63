@@ -26,7 +26,7 @@ internal enum class Persona(val near: Color, val far: Color, val glow: Color, va
         Field(Color(0xFF2A46BE), Color(0xFFFFFFFF), Color(0xFFD6DEFF), Color(0xFFFFA36F), Color(0xFF141A4A), dark = true),
     ),
 
-    /** Four faces for the four Vedas, in dots. */
+    /** An old face under a gold crown, before a halo, in dots. */
     Brahma(
         Color(0xFF5A1F2C), Color(0xFF12050C), Color(0xFFFFB02E), Manner.Brahma,
         Field(Color(0xFF3A1420), Color(0xFFFFF3E2), Color(0xFFE3C4B0), Color(0xFFFFC861), Color(0xFF3A0D14), dark = true),

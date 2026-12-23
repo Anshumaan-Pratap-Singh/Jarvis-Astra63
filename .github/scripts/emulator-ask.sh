@@ -14,6 +14,7 @@ adb install -r "$apk"
 adb logcat -b all -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
 wait_for 'text="Hello, I’m Iris\."' 60
+sleep 8; adb logcat -d -s Face; peek iris
 tap 'Choose a model'
 wait_for 'text="LFM3 1.7B"' 60
 tap 'LFM3 1.7B'

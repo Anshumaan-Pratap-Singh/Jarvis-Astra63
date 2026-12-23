@@ -24,4 +24,19 @@ class NamesTest {
             "Plato, Aristotle and Socrates", "Compare Socrates, Aristotle and Plato", "Plato", "Iris, who lives in Leeds, is my aunt",
         )) assertEquals(said, withoutName(said))
     }
+
+    @Test fun sayWhoTheyAre() {
+        for (said in listOf("Who are you?", "what's your name", "Hey, what is your name?", "Hi who are you then", "What should I call you?", "Who am I talking to?")) {
+            assertEquals(said, "I’m Plato, your private assistant. I live on this phone.", whoAnswers(said, "Plato"))
+        }
+        assertEquals("No, I’m Brahma, your private assistant. I live on this phone.", whoAnswers("Are you Iris?", "Brahma"))
+        assertEquals("Yes, I’m Brahma, your private assistant. I live on this phone.", whoAnswers("You're Brahma, right?", "Brahma"))
+        for (said in listOf("Who was Plato?", "Who are you calling?", "What is your name for this shape?", "Are you ready?", "Who are the Beatles?")) assertEquals(said, null, whoAnswers(said, "Plato"))
+    }
+
+    @Test fun oneNeverGoesOnAsAnother() {
+        val before = listOf(Exchange(1, "Who are you?", "I'm Iris, your assistant. I am Iris."), Exchange(2, "Who taught Aristotle?", "Plato did. I’m glad to help."))
+        assertEquals(listOf("I'm Plato, your assistant. I am Plato.", "Plato did. I’m glad to help."), before.saidBy("Plato").map { it.reply })
+        assertEquals("Iris’s sister", "I am Iris’s sister", listOf(Exchange(1, "", "I am Iris’s sister")).saidBy("Plato").single().reply)
+    }
 }

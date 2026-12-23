@@ -37,7 +37,7 @@ internal class PhoneTalker private constructor(
                 val status = withTimeoutOrNull(START_LIMIT_MS) { started.await() }
                 if (status != TextToSpeech.SUCCESS) throw PartFailure(NO_ENGINE)
                 val voices = tts.voices.orEmpty().associateBy(::describe)
-                val description = chooseVoice(voices.keys) ?: throw PartFailure(NO_VOICE)
+                val description = chooseVoice(voices.keys, manner.speaker) ?: throw PartFailure(NO_VOICE)
                 val voice = voices.getValue(description)
                 val engine = AndroidSpeech(tts, File(context.cacheDir, "speech/piece.wav"))
                 if (tts.setVoice(voice) != TextToSpeech.SUCCESS || !engine.listening) throw PartFailure(NO_ENGINE)

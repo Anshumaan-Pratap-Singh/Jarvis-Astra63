@@ -88,7 +88,7 @@ internal fun Talking(state: SettingsState, calls: SettingsCalls, remove: (Remova
 internal fun VoiceSettings(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) = Part("Jarvis’s voice") {
     if (state.moreVoices) {
         SwitchRow("A voice for each character", state.ownVoices, calls.setOwnVoices)
-        if (state.ownVoices) Quiet("Iris is a calm woman, Plato a warm old teacher, and Brahma is deep and slow. When all four of his heads speak, you hear four voices.")
+        if (state.ownVoices) Quiet("Iris is a calm woman, Plato a warm old teacher, and Brahma is deep and slow.")
         else FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
             for (speaker in Speaker.entries) Choice(speaker.name, speaker == state.speaker, { calls.setSpeaker(speaker) })
         }

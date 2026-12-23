@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 23 December 2026 at 02:05.
+What is done and what is left. Updated on 23 December 2026 at 02:40.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -10,7 +10,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | --- | --- |
 | Chat, models, voices, timers, memory, offline Wikipedia | Working, sent up to 0.4.5 |
 | Graphs and pictures | Working. Zoom, asymptotes and more ready-made pictures are left |
-| New look: Iris, Plato and Brahma | In the app. The first test build was very laggy on the owner's phone. A lighter one is built |
+| New look: Iris, Plato and Brahma | In the app. Previews 2 and 3 were very laggy on the owner's phone. They are now drawn without a web page, which waits for the phone |
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
 
 ## New look: Iris, Plato and Brahma
@@ -21,10 +21,10 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 
 - [x] Iris: an eye of thousands of amber fibres round a glass lens
 - [x] Plato: 49,000 dots on his ancient portrait, with a jaw, lips, brows and eyelids that move
-- [x] Brahma: four realistic bearded faces in dots, with gold crowns and a sun halo. Heads only, without a body, arms or lotus
+- [x] Brahma: a realistic bearded face in dots, with a gold crown and a sun halo. Head only, without a body, arms or lotus. He had four heads until the owner asked for one, with as many dots as Plato (23 December 2026)
 - [x] Brahma's face, brows, moustache, beard, forehead marks and crown fitted to the owner's picture
 - [x] Resting, listening, thinking, searching and speaking for all three, and chanting for Brahma
-- [x] Brahma's four mouths follow the Hindu texts: only the face towards you talks, each recites its own Veda while he thinks, and all four chant in unison
+- [x] Brahma recites the opening of the Rigveda to himself while he thinks
 - [x] Plato and Brahma mouth each word: EE stretches the lips, OO rounds them, M, B and P close them, F and V tuck the lower lip, and the tongue lifts for L
 - [x] Teeth made one by one, with rounded edges
 
@@ -41,7 +41,11 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 - [ ] Colours of the settings, chats and pictures follow the chosen character (built)
 - [ ] Smooth on the owner's phone, and still when nothing happens. The owner wants the lag gone, not reduced
   - Preview 2 was "way laggier", even idle, and crashed (owner's phone, 23 December 2026). Its limiter timed the graphics chip and slowed the character to 2 to 5 frames a second whenever the chip took over 4 ms to answer. The new memory reader also went through the whole old chat with the model.
-  - Preview 3 keeps 60 frames a second, or 30 while the model thinks, and gives a slow phone fewer dots instead (tried in a browser that imitates a 120 Hz phone, not on the phone yet)
+  - Preview 3 keeps 60 frames a second, or 30 while the model thinks, and gives a slow phone fewer dots instead (tried in a browser that imitates a 120 Hz phone). On the owner's phone it was "still INCREDIBLY LAGGY", and the characters disappeared after a while
+  - Preview 4 has no web page any more. The app draws the characters itself, on a thread and a layer of their own (looked at on a computer without a graphics chip, not on the phone yet)
+- [ ] The characters stay on the screen (built). In preview 3 Android had probably ended the web page when memory ran short, and it was only started again three times
+- [ ] Each one has a voice that fits, also without the voice download (built). Without the download all three used the same British man up to preview 3
+- [ ] Plato and Brahma never say that they are Iris (built). The model read Iris's replies from earlier in the chat and went on as Iris
 - [ ] No crash when a character starts to speak. Android refused a text pattern in preview 2 that Java accepts. CI found it after the app was sent, so from now on the pattern check runs before a build goes out (built)
 
 ## 0.4.6: agreed, not finished
@@ -166,3 +170,4 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 | [51126118545](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51126118545) | 0.4.3 | Built, opened, spoke and switched voices. **Crashed on the first question on the owner's phone**, which the emulator had not reached |
 | [51131843156](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51131843156) | 0.4.4 | Built, drew three graphs, answered, spoke, switched voices, chatted with two models, rang a timer and stopped. Then a reply reached the time limit on the slow emulator, and the finger test touched beside the graph. Both are faults of the tests, now fixed |
 | [51207976510](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51207976510) | 0.4.6 preview 1 | Drew three pictures, then no answer to a question within 7 minutes. No sign of a crash. Drawing the characters without a graphics chip probably left the model too little of the processor |
+| [51224319905](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51224319905) | 0.4.6 preview 3 | Built and downloaded a model. Then the emulator was so busy drawing Iris that only "Plot x squared minu" had been typed when the test sent it, so no picture came. No sign of a crash. The test now waits for the words |

@@ -1,0 +1,340 @@
+package dev.jarvis.astra63.look
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.Process
+import android.util.Log
+import android.view.Choreographer
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import androidx.compose.ui.graphics.Color
+import dev.jarvis.astra63.core.speaking.Feeling
+import dev.jarvis.astra63.look.figure.AndroidGl
+import dev.jarvis.astra63.look.figure.House
+import dev.jarvis.astra63.look.figure.Screen
+import dev.jarvis.astra63.look.figure.Theatre
+import dev.jarvis.astra63.look.figure.Wishes
+import dev.jarvis.astra63.look.figure.Work
+import java.io.FileNotFoundException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
+
+/** What Jarvis is doing, as his face shows it: what the whole figure does, and how he looks at it while he is silent. */
+internal enum class Mood(val pose: String, val look: Feeling = Feeling.Calm) {
+    Idle("idle"), Muted("idle"), Acting("idle", Feeling.Happy), Error("idle", Feeling.Sad), Ringing("idle", Feeling.Surprised),
+    Listening("hear"), Loading("think"), Thinking("think"), Searching("search", Feeling.Curious), Speaking("speak"),
+}
+
+/**
+ * Iris, Plato and Brahma, drawn straight by the graphics chip on a thread of their own. They have a layer of the screen
+ * to themselves, below everything else, so the rest of the app isn't painted again while they move and never waits for them.
+ *
+ * Call everything on the main thread.
+ */
+internal class FaceStage(private val context: Context, private val loudness: () -> Float, private val mouth: () -> FloatArray?) {
+    var tapped: () -> Unit = {}
+    private val main = Handler(Looper.getMainLooper())
+    private val wishes = Wishes()
+
+    // Up to 0.4.6-preview3 a web page drew them, which says nothing about what the phone can draw now.
+    private val shares = context.getSharedPreferences("figures", Context.MODE_PRIVATE)
+    private val density = context.resources.displayMetrics.density
+    private var sharp = Work.SHARP
+    private var picture: Picture? = null
+    private var stage: Stage? = null
+    private var holds = false
+
+    fun show(who: Persona) = ask {
+        wishes.sky = floatArrayOf(who.near.red, who.near.green, who.near.blue, who.far.red, who.far.green, who.far.blue, who.glow.red, who.glow.green, who.glow.blue)
+        wishes.who = who.name
+    }
+
+    fun pose(pose: String) = ask { wishes.pose = pose }
+    fun still(still: Boolean) = ask { wishes.still = still }
+
+    /** Something lies over most of him, so he needn't hurry. */
+    fun aside(aside: Boolean) = ask { wishes.aside = aside }
+
+    /** With his eyes half shut he shows that he can't hear anything. */
+    fun mood(mood: Mood) = ask { wishes.mood = if (mood == Mood.Muted) Feeling.entries.size else mood.look.ordinal }
+
+    /** Where there is room for him, in dp: his middle, how far he may reach from it, and where he fades out. */
+    fun area(middle: Float, reach: Float, floor: Float) = ask { wishes.area = floatArrayOf(middle, reach, floor) }
+
+    /** Where the upper left corner of the picture is that he turns into, in dp. */
+    fun there(x: Float, y: Float) {
+        wishes.there = floatArrayOf(x, y)
+    }
+
+    /** Comes apart into the [dots] of a picture, as [dev.jarvis.astra63.visual.Scene.dots] gives them. False when there is nobody to do it. */
+    fun become(dots: ByteArray): Boolean {
+        val stage = stage?.takeIf { it.shows && dots.isNotEmpty() && !wishes.still } ?: return false
+        stage.act { it.become(dots) }
+        return true
+    }
+
+    /** Puts himself together again. */
+    fun comeBack() {
+        stage?.act { it.comeBack() }
+    }
+
+    private inline fun ask(change: () -> Unit) {
+        change()
+        stage?.act {}
+    }
+
+    /** The view to put on the screen. The owner's way to another screen and back ends its old place. */
+    fun view(): View {
+        if (stage == null) stage = Stage().also { if (holds) it.hold(true) }
+        val picture = picture ?: Picture().also { picture = it }
+        (picture.parent as? FrameLayout)?.removeView(picture)
+        return FrameLayout(context).apply { addView(picture, MATCH_PARENT, MATCH_PARENT) }
+    }
+
+    fun resume() = hold(false)
+    fun pause() = hold(true)
+
+    private fun hold(holds: Boolean) {
+        this.holds = holds
+        stage?.hold(holds)
+    }
+
+    fun close() {
+        stage?.close()
+        stage = null
+        picture = null
+    }
+
+    /** His layer of the screen, and the fingers on it. */
+    private inner class Picture : SurfaceView(context), SurfaceHolder.Callback2 {
+        init {
+            holder.setFormat(PixelFormat.OPAQUE)
+            holder.addCallback(this)
+            // The words and buttons around him say everything that he shows.
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            isFocusable = false
+        }
+
+        override fun onSizeChanged(wide: Int, high: Int, oldWide: Int, oldHigh: Int) {
+            super.onSizeChanged(wide, high, oldWide, oldHigh)
+            fit()
+        }
+
+        /** Draws fewer points than the screen has. The part of the phone that puts the layers together stretches them for nothing. */
+        fun fit() {
+            val part = (sharp / density).coerceAtMost(1f)
+            if (width > 0 && height > 0) holder.setFixedSize((width * part).roundToInt(), (height * part).roundToInt())
+        }
+
+        override fun surfaceCreated(holder: SurfaceHolder) = Unit
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, wide: Int, high: Int) {
+            stage?.open(holder.surface, wide, high, width / density, height / density)
+        }
+
+        // Android takes the surface back as soon as this returns.
+        override fun surfaceDestroyed(holder: SurfaceHolder) {
+            stage?.leave()
+        }
+
+        override fun surfaceRedrawNeeded(holder: SurfaceHolder) = Unit
+        override fun surfaceRedrawNeededAsync(holder: SurfaceHolder, done: Runnable) {
+            stage?.curtain(done) ?: done.run()
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val x = event.x / density
+            val y = event.y / density
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> stage?.act { it.down(x, y) }
+                MotionEvent.ACTION_MOVE -> stage?.act { it.drag(x, y) }
+                MotionEvent.ACTION_UP -> stage?.act { it.up(tap = true) }
+                MotionEvent.ACTION_CANCEL -> stage?.act { it.up(tap = false) }
+            }
+            return true
+        }
+    }
+
+    /** The thread that draws. Only the first few functions may be called from another one. */
+    private inner class Stage : House, Choreographer.FrameCallback {
+        private val thread = HandlerThread("Face", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
+        private val hand = Handler(thread.looper)
+
+        @Volatile var shows = false
+            private set
+        private var screen: Screen? = null
+        private var theatre: Theatre? = null
+        private var held = false
+        private var due = false
+        private var falls = 0
+        private var size: Size? = null
+
+        fun act(work: (Theatre) -> Unit) {
+            hand.post {
+                val theatre = theatre ?: return@post
+                theatre.wake(now())
+                work(theatre)
+                next()
+            }
+        }
+
+        fun hold(hold: Boolean) {
+            hand.post {
+                held = hold
+                theatre?.wake(now())
+                next()
+            }
+        }
+
+        fun open(surface: Surface, pixelsWide: Int, pixelsHigh: Int, wide: Float, high: Float) {
+            hand.post { trying { start(Size(surface, pixelsWide, pixelsHigh, wide, high)) } }
+        }
+
+        /** Draws the background, so that the place isn't black, and then says that it is [done]. He follows. */
+        fun curtain(done: Runnable) {
+            val posted = hand.post {
+                trying {
+                    if (screen?.open == true) theatre?.curtain()
+                    present()
+                }
+                done.run()
+                next()
+            }
+            if (!posted) done.run()
+        }
+
+        fun leave() {
+            val gone = CountDownLatch(1)
+            hand.post {
+                size = null
+                shows = false
+                screen?.leave()
+                gone.countDown()
+            }
+            gone.await(2, TimeUnit.SECONDS)
+        }
+
+        fun close() {
+            hand.post {
+                end()
+                thread.quitSafely()
+            }
+        }
+
+        private fun start(size: Size) {
+            this.size = size
+            if (!size.surface.isValid) return
+            val screen = screen ?: Screen().also { screen = it }
+            screen.open(size.surface)
+            val theatre = theatre ?: Theatre(AndroidGl(), ::read, wishes, this).also { theatre = it }
+            theatre.size(size.pixelsWide, size.pixelsHigh, size.wide, size.high)
+            theatre.wake(now())
+            shows = true
+            Log.i("Face", "${size.pixelsWide} by ${size.pixelsHigh} points")
+            next()
+        }
+
+        private fun end() {
+            Choreographer.getInstance().removeFrameCallback(this)
+            due = false
+            shows = false
+            theatre = null
+            screen?.close()
+            screen = null
+        }
+
+        private fun next() {
+            if (due || held || !shows) return
+            due = true
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+
+        override fun doFrame(nanos: Long) {
+            due = false
+            val theatre = theatre
+            if (held || !shows || theatre == null) return
+            val ms = nanos / 1e6
+            // A fast screen asks two or four times for each frame of his.
+            if (ms - drawn >= theatre.gap(ms, cost) - EARLY_MS) trying {
+                val began = now()
+                theatre.frame(ms, cost)
+                drawn = ms
+                present()
+                cost += (now() - began - cost) * 0.1
+            }
+            if (!theatre.rests(ms)) next()
+        }
+
+        private var drawn = 0.0
+
+        /** About how long a frame takes, in ms. */
+        private var cost = 0.0
+
+        private fun present() {
+            val screen = screen ?: return
+            if (!screen.open || screen.show()) return
+            // The chip has forgotten everything, which happens when the phone is short of memory. It is all made again.
+            val size = size
+            end()
+            if (size != null && ++falls <= MOST_FALLS) start(size)
+        }
+
+        /** Without him everything else still works, so a phone that can't draw him only shows the background. */
+        private inline fun trying(work: () -> Unit) = try {
+            work()
+        } catch (error: IllegalStateException) {
+            failed(error)
+        } catch (error: IllegalArgumentException) {
+            failed(error)
+        }
+
+        private fun failed(error: Exception) {
+            Log.w("Face", "He can't be drawn", error)
+            end()
+            val size = size
+            if (++falls <= MOST_FALLS && size != null) hand.postDelayed({ if (size === this.size && theatre == null) trying { start(size) } }, 1_000)
+        }
+
+        override val loudness get() = this@FaceStage.loudness()
+        override val mouth get() = this@FaceStage.mouth()
+        override fun known(who: String) = shares.getFloat(who, 0f)
+        override fun learn(who: String, share: Float) = shares.edit().putFloat(who, share).apply()
+        override fun sharpen(ratio: Float) {
+            main.post {
+                sharp = ratio
+                picture?.fit()
+            }
+        }
+
+        override fun tapped() {
+            main.post { this@FaceStage.tapped() }
+        }
+
+        private fun read(name: String): ByteBuffer = try {
+            context.assets.open("figures/$name").use { it.readBytes() }
+        } catch (error: FileNotFoundException) {
+            throw IllegalStateException(error)
+        }.let { ByteBuffer.allocateDirect(it.size).order(ByteOrder.nativeOrder()).put(it).apply { flip() } }
+    }
+
+    private class Size(val surface: Surface, val pixelsWide: Int, val pixelsHigh: Int, val wide: Float, val high: Float)
+
+    private companion object {
+        /** Screens keep time only roughly. */
+        const val EARLY_MS = 3
+        const val MOST_FALLS = 5
+        fun now() = System.nanoTime() / 1e6
+    }
+}

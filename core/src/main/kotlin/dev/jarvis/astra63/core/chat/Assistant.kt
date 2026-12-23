@@ -136,7 +136,7 @@ class Assistant(
     override fun close() = background.cancel()
 
     /** Lets the model read the conversation before the next request arrives. */
-    suspend fun prepare(history: List<Exchange>) = brain.prepare(systemText(today(), profile(), name()), recent(history))
+    suspend fun prepare(history: List<Exchange>) = brain.prepare(systemText(today(), profile(), name()), recent(history.saidBy(name())))
 
     /**
      * @param showing The source of the picture in the latest reply, which this request may want to change.
@@ -254,6 +254,11 @@ class Assistant(
         }
         actions?.let { phone -> within(limits.commandMs) { phone.handle(request) }?.let { return it } }
 
+        guarded { whoAnswers(said, name()) }?.let { answer ->
+            page.show(answer)
+            return Outcome.Answered(answer)
+        }
+
         // Models are poor at sums, and slow. These need neither a model nor the internet.
         guarded { exactAnswer(request) }?.let { answer ->
             page.show(answer)
@@ -296,7 +301,7 @@ class Assistant(
             Triple(profile.await(), memories.await(), passages.await())
         }
         val asked = if (couldNotDraw) "$request\n(There is no picture this time, so answer in words.)" else request
-        val prompt = Prompt(id, systemText(today(), profile, name()), recent(history), messageText(asked, memories, passages))
+        val prompt = Prompt(id, systemText(today(), profile, name()), recent(history.saidBy(name())), messageText(asked, memories, passages))
         within(limits.loadMs) { brain.awaitReady() }
         say(prompt, page)
         return Outcome.Answered(page.text, passages.map { it.source })
@@ -320,7 +325,7 @@ class Assistant(
 
     private suspend fun look(id: Long, request: String, history: List<Exchange>, photo: Attached.Photo, page: Page): Outcome {
         within(limits.loadMs) { brain.awaitReady() }
-        say(Prompt(id, systemText(today(), profile(), name()), recent(history, SHORT_HISTORY), request, photo = photo.bytes), page)
+        say(Prompt(id, systemText(today(), profile(), name()), recent(history.saidBy(name()), SHORT_HISTORY), request, photo = photo.bytes), page)
         return Outcome.Answered(page.text, listOf(Source(photo.name, "your photo")))
     }
 
@@ -331,7 +336,7 @@ class Assistant(
         val (readings, all) = if (wantsAll(request)) paper.readings() else emptyList<Piece>() to 0
         if (readings.size < 2) {
             val parts = readings.ifEmpty { extract.parts }
-            say(Prompt(id, system, recent(history, SHORT_HISTORY), paperMessage(paper.name, parts, request)), page)
+            say(Prompt(id, system, recent(history.saidBy(name()), SHORT_HISTORY), paperMessage(paper.name, parts, request)), page)
             return Outcome.Answered(page.text, listOf(paper.source(parts)))
         }
         // More than a model can take in at once, so it makes notes on one part after another and answers from those.

@@ -1,6 +1,8 @@
 # Shared helpers. Expects $out to name the screenshot folder.
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/ui.xml 2>/dev/null || true; }
 shot() { adb exec-out screencap -p > "$out/$1.png"; }
+# The character is drawn on a layer that the list of views knows nothing about, so look at the picture itself.
+peek() { adb exec-out screencap | python3 "$(dirname "$0")/peek.py" "$@"; }
 wait_for() {
   local deadline=$((SECONDS + ${2:-30}))
   while ((SECONDS < deadline)); do
@@ -38,6 +40,8 @@ type_message() {
   wait_for 'content-desc="Message"'
   tap 'Message'
   adb shell input text "${1// /%s}"
+  # A busy emulator is still typing when the command returns.
+  wait_for "text=\"$1\"" 60
   wait_for 'content-desc="Send"'
   tap 'Send'
 }

@@ -45,6 +45,14 @@ class PhoneVoiceTest {
         )
     }
 
+    @Test fun eachCharacterSoundsLikeSomeoneElse() {
+        val all = listOf("gba", "gbb", "gbc", "gbd", "gbg", "rjs").map { voice("en-gb-x-$it-local") } + voice("en-GB-language")
+        assertEquals("en-gb-x-gba-local", chooseVoice(all, Manner.Iris.speaker)?.name)
+        assertEquals("en-gb-x-rjs-local", chooseVoice(all, Manner.Plato.speaker)?.name)
+        assertEquals("en-gb-x-gbd-local", chooseVoice(all, Manner.Brahma.speaker)?.name)
+        assertEquals("nobody is better than a man for Iris", "en-GB-language", chooseVoice(listOf(voice("en-gb-x-rjs-local"), voice("en-GB-language")), Speaker.Iris)?.name)
+    }
+
     @Test fun recognisesLongCodesAndStatedGender() {
         assertTrue(PhoneVoice("x", "eng", "GBR", 300, needsNetwork = false, installed = true).british)
         assertTrue(voice("en_GB_male_1").male)

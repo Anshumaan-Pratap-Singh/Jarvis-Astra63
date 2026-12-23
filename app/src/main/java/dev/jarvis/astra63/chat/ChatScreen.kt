@@ -51,7 +51,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,11 +86,10 @@ import dev.jarvis.astra63.look.Divide
 import dev.jarvis.astra63.look.Drawn
 import dev.jarvis.astra63.look.Face
 import dev.jarvis.astra63.look.FaceStage
-import dev.jarvis.astra63.look.Pace
 import dev.jarvis.astra63.look.Glyph
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Mood
-import dev.jarvis.astra63.core.speaking.allFourSpeak
+import dev.jarvis.astra63.core.speaking.isHymn
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.look.Pill
 import dev.jarvis.astra63.look.Quiet
@@ -271,14 +269,13 @@ internal fun ChatScreen(
         // About right from the first moment, so that he doesn't start in the wrong place.
         with(density) { PageState(list).also { it.index = earlier.size; it.top = 52.dp.roundToPx(); it.controls = 124.dp.roundToPx() } }
     }
-    val pose = if (now.mood == Mood.Speaking && who == Persona.Brahma && allFourSpeak(subject.orEmpty(), now.words)) "chant" else now.mood.pose
+    val pose = if (now.mood == Mood.Speaking && who == Persona.Brahma && isHymn(subject.orEmpty(), now.words)) "chant" else now.mood.pose
 
-    val beside by rememberUpdatedState(shown != null)
     Box(Modifier.fillMaxSize()) {
         Sky(who, Modifier.matchParentSize())
         // A screen reader must not wander behind an open sheet.
         Box(if (over == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics {}) {
-            Face(stage, who, pose, now.mood, { if (over != null || list.isScrollInProgress) Pace.Hold else if (beside) Pace.Aside else Pace.Full }, Modifier.fillMaxSize())
+            Face(stage, who, pose, now.mood, over != null || shown != null, Modifier.fillMaxSize())
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 val top: @Composable (Modifier) -> Unit = { modifier ->
                     Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {

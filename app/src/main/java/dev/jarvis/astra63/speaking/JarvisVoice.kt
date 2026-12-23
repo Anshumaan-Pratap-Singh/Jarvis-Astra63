@@ -10,14 +10,11 @@ import android.util.Log
 import dev.jarvis.astra63.BuildConfig
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Voice
-import dev.jarvis.astra63.core.speaking.Choir
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Mouth
 import dev.jarvis.astra63.core.speaking.Narrator
-import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.SpeechReport
-import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -28,7 +25,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -61,20 +57,15 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
 
     @Volatile private var talker: Talker? = null
 
-    /** Whether all four of Brahma's mouths speak now. Asked for every piece, because a reply can turn into a hymn. */
-    @Volatile var together: () -> Boolean = { false }
-
     /** How the last reply was spoken, for the speed report in settings. It never says what was spoken. */
     @Volatile var lastReply: String? = null
         private set
 
     /**
-     * Why the downloaded voices can't be used, for the owner to read, or null. Jarvis uses the phone's voice until this
-     * is cleared or a new version is installed.
+     * Why the downloaded voices can't be used just now, for the owner to read, or null. Jarvis tries them again the next
+     * time it starts, because a phone that was busy once isn't too slow for good.
      */
-    var ownVoiceProblem: String?
-        get() = settings.getString(PROBLEM, null)
-        set(value) = settings.edit().putString(PROBLEM, value).apply()
+    @Volatile var ownVoiceProblem: String? = null
 
     /** Ends the reply in progress with a reason. */
     @Volatile private var interrupt: ((String) -> Unit)? = null
@@ -136,24 +127,11 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
         interrupt = { reason -> lost.complete(PartFailure(reason)) }
         val watch = launch { throw lost.await() }
         try {
-            note(engine, Narrator(Together(engine), { rate -> PhoneSpeaker(rate, SPEECH) }, mouth = mouth).speak(text, onSpoken) { loudness.value = it })
+            note(engine, Narrator(engine, { rate -> PhoneSpeaker(rate, SPEECH) }, mouth = mouth).speak(text, onSpoken) { loudness.value = it })
         } finally {
             watch.cancel()
             interrupt = null
             audio.abandonAudioFocusRequest(focus)
-        }
-    }
-
-    /** Turns one voice into four while [together] says so. */
-    private inner class Together(private val engine: SpeechEngine) : SpeechEngine {
-        override fun make(text: String): Flow<Utterance> = flow {
-            var choir: Choir? = null
-            val many = together()
-            engine.make(text).collect { made ->
-                if (!many || made !is Utterance.Sound) return@collect emit(made)
-                val four = choir ?: Choir(made.samplesPerSecond).also { choir = it }
-                emit(Utterance.Sound(four.sing(made.samples), made.samplesPerSecond))
-            }
         }
     }
 
@@ -172,9 +150,9 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
     private suspend fun connect(): Talker = withContext(Dispatchers.IO) {
         val choice = choice()
         val files = choice.files.takeIf { choice.manner.speaker.id != null && ownVoiceProblem == null }
-        // The phone's voice keeps the character's pitch and pace.
-        val manner = if (files == null) choice.manner.copy(speaker = Speaker.Jarvis) else choice.manner
-        talker?.let { if (it.use(manner, choice.speed)) return@withContext it }
+        // The phone's voice keeps the character's pitch and pace, and is a man or a woman as the character is.
+        val manner = choice.manner
+        talker?.let { if (it is OwnTalker == (files != null) && it.use(manner, choice.speed)) return@withContext it }
         close()
         val own = files?.let { startOwnVoice(it, manner, choice.speed) }
         (own ?: PhoneTalker.start(appContext, manner, choice.speed)).also { talker = it }
@@ -206,7 +184,6 @@ internal class JarvisVoice(context: Context, private val settings: SharedPrefere
             .build()
 
     private companion object {
-        const val PROBLEM = "voice_problem_${BuildConfig.VERSION_CODE}"
         const val STEPS = "voice_steps_${BuildConfig.VERSION_CODE}"
         const val MOST_GAP_MS = 1_500
         const val TONE_MS = 400

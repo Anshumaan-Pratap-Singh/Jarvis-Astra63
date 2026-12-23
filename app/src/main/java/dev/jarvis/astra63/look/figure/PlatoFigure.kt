@@ -1,0 +1,276 @@
+package dev.jarvis.astra63.look.figure
+
+import dev.jarvis.astra63.look.figure.Input.Kind
+import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Plato: fifty thousand dots on his ancient portrait. The dots of the jaw, lips, lids and brows move, so he talks.
+ * The head is 750 high, x to his left, y up, z towards you, and the bridge of the nose is near 0, 0.
+ */
+internal class PlatoFigure(private val gl: Gl, private val files: Files) : Figure {
+    override val size = 4.15f
+    private val dials = Dials()
+    private val stone = Shader(gl, files, "plato-stone", "position", "nor", "tone", "id")
+    private val inner = Shader(gl, files, "plato-inner", "position", "q")
+    private val eyes = Shader(gl, files, "plato-eyes", "position", "e")
+    private val air = Shader(gl, files, "plato-air", "id")
+    private val solid = Shader(gl, files, "plato-solids", "position")
+    private val stoneDots: Int
+    private val stoneMany: Int
+    private val innerDots: Int
+    private val eyeDots: Int
+    private val airDots: Int
+    private val solidDots: Int
+    private val solidEnds: IntArray
+
+    private val head = Place()
+    private val whole = Place()
+    private val part = Place()
+    private val solids = List(5) { Place() }
+    private val tints = Tints(0xffd9c0, 0x58f2d4, 0xc9a2ff, 0xffe066, 0xffa36f)
+    private val blink = Blink(2.4f, 1.9f, 3.4f, 5.4f)
+    private var ring = 0f
+    private var made = 0f
+    private var share = 1f
+
+    private val jaw = Limb(42f)
+    private val wide = Limb(42f)
+    private val pout = Limb(42f)
+    private val press = Limb(42f)
+    private val bite = Limb(42f)
+    private val tongue = Limb(42f)
+    private val smile = Limb(5f)
+    private val brow = Limb(5f)
+    private val frown = Limb(5f)
+    private val lid = Limb(5f)
+    private val yaw = Limb(5f)
+    private val pitch = Limb(5f)
+    private val roll = Limb(5f)
+    private val gazeX = Limb(10f)
+    private val gazeY = Limb(10f)
+
+    init {
+        val bytes = files("plato.dots")
+        stoneMany = bytes.remaining() / STRIDE
+        stoneDots = gl.layout(
+            listOf(
+                Source(
+                    gl.buffer(bytes), STRIDE,
+                    listOf(
+                        Input("position", 3, Kind.Short, 0), Input("nor", 3, Kind.Byte, 8, true),
+                        Input("tone", 1, Kind.UByte, 11, true), Input("id", 3, Kind.UShort, 12, true),
+                    ),
+                )
+            )
+        )
+        innerDots = gl.layout(listOf(gl.floatSource(mouth(), "position" to 3, "q" to 2)))
+        eyeDots = gl.layout(listOf(gl.floatSource(lights(), "position" to 3, "e" to 2)))
+        val steps = doubleArrayOf(STEP_A, STEP_B, STEP_C)
+        airDots = gl.layout(listOf(gl.floatSource(FloatArray(DUST * 3) { scattered(it, steps[it % 3]) }, "id" to 3)))
+        val lines = SOLIDS.map(::edges)
+        solidEnds = lines.runningFold(0) { sum, one -> sum + one.size / 3 }.toIntArray()
+        solidDots = gl.layout(listOf(gl.floatSource(lines.reduce { a, b -> a + b }, "position" to 3)))
+    }
+
+    /** A row of teeth and a tongue. They show only between the lips, so the shader cuts them to the gap. */
+    private fun mouth(): FloatArray {
+        val sizes = floatArrayOf(0f, 12.4f, 22f, 33f, 43f, 52f)
+        val tall = floatArrayOf(15.5f, 13.4f, 15f, 12.5f, 11.5f)
+        val out = FloatArray(INNER * 5)
+        for (i in 0 until INNER) {
+            val a = scattered(i, STEP_A) * 2 - 1
+            val b = scattered(i, STEP_B)
+            if (i < INNER / 2) {
+                val x = abs(a) * 50
+                val k = (0..4).first { x < sizes[it + 1] }
+                val u = abs(x - (sizes[k] + sizes[k + 1]) / 2) / (sizes[k + 1] - sizes[k]) * 2
+                out[i * 5] = -2 + a * 50
+                out[i * 5 + 1] = 8 - b * tall[k] * (1 - 0.20f * u * u * u)
+                out[i * 5 + 2] = 206 - a * a * 34
+                out[i * 5 + 4] = (1 - 0.75f * u * u * u * u * u) * (1 - 0.55f * abs(a)) * (0.62f + 0.38f * b)
+            } else {
+                out[i * 5] = -2 + a * 34 * sqrt(1 - 0.55f * b * b)
+                out[i * 5 + 2] = 170 + b * 38
+                out[i * 5 + 3] = 1f
+                out[i * 5 + 4] = b
+            }
+        }
+        return out
+    }
+
+    /** His gaze: a ring of light in each eye, just before the stone. */
+    private fun lights() = FloatArray(240 * 5).also { out ->
+        for (n in 0 until 240) {
+            val left = n < 120
+            val i = n % 120
+            val a = (i * 2.399963 % 6.283185).toFloat()
+            val r = if (i < 78) 9.2f + scattered(i, 0.7548) * 3.2f else if (i < 100) 4.8f else sqrt(scattered(i, 0.57)) * 2.6f
+            out[n * 5] = (if (left) -72 else 76) + cos(a) * r
+            out[n * 5 + 1] = (if (left) 86 else 90) + sin(a) * r
+            out[n * 5 + 2] = if (left) 200.2f else 191.9f
+            out[n * 5 + 3] = if (left) 0f else 1f
+            out[n * 5 + 4] = if (i < 78) 1f else if (i < 100) 0.35f else 1.2f
+        }
+    }
+
+    override fun move(dt: Float, now: Float, feel: Feel, fresh: Boolean) {
+        if (fresh) made = 0f
+        made = min(1f, made + dt * 0.55f)
+        share = 0.22f + 0.78f * feel.share
+        dials.set("fill", min(1.6f, 1 / sqrt(share)))
+        dials.set("gather", made * feel.whole)
+        dials.set("t", now)
+        dials.set("level", feel.level)
+        dials.set("w", feel.hear, feel.think, feel.search, feel.speak)
+        val shut = blink.go(dt, now)
+        val say = feel.mouth
+        val held = feel.poke[2]
+        val (idle, hear, think, search, speak) = feel.does
+        dials.set("jaw", jaw.go(speak * say[0] * 0.92f + hear * 0.03f, dt))
+        dials.set("wide", wide.go(speak * say[1], dt))
+        dials.set("pout", pout.go(speak * say[2] + think * 0.18f, dt))
+        dials.set("press", press.go(speak * say[3], dt))
+        dials.set("bite", bite.go(speak * say[4], dt))
+        dials.set("tongue", tongue.go(speak * say[5], dt))
+        dials.set("smile", smile.go(idle * 0.10f + hear * 0.42f + speak * 0.06f - think * 0.25f + feel.happy * 0.75f - feel.sad * 0.6f - feel.grave * 0.2f + feel.curious * 0.15f, dt))
+        dials.set(
+            "brow",
+            brow.go(
+                hear * (0.85f + 0.2f * sin(now * 1.1f)) + speak * 0.12f + search * 0.5f - think * 0.15f + feel.wow * 1.1f + feel.curious * 0.6f +
+                    feel.sad * 0.45f + feel.stress * 0.55f - feel.grave * 0.3f, dt,
+            ),
+        )
+        dials.set("frown", frown.go(think + search * 0.3f + feel.grave * 0.8f + feel.sad * 0.45f - feel.happy * 0.2f, dt))
+        val rest = lid.go(think * 0.52f + idle * 0.05f - hear * 0.05f + feel.asleep * 0.55f + feel.sad * 0.22f + feel.happy * 0.14f - feel.wow * 0.12f, dt)
+        dials.set("lid", max(0f, rest + shut * (1 - rest)))
+        dials.set(
+            "gaze",
+            gazeX.go(held * feel.gaze[0] + (1 - held) * (think * 0.7f + search * sin(now * 1.25f + 0.8f) + idle * sin(now * 0.7f) * 0.35f), dt),
+            gazeY.go(held * feel.gaze[1] + (1 - held) * think * 0.9f, dt),
+        )
+        yaw.go(
+            sin(now * 0.43f) * 0.16f * idle + hear * 0.14f - think * 0.30f + search * sin(now * 1.25f) * 0.50f + speak * sin(now * 0.9f) * 0.17f +
+                held * feel.gaze[0] * 0.42f, dt,
+        )
+        pitch.go(
+            -sin(now * 0.6f) * 0.025f + hear * 0.07f + think * 0.12f + speak * (sin(now * 2.3f) * 0.045f + feel.level * 0.055f) -
+                held * feel.gaze[1] * 0.28f + feel.stress * 0.06f + feel.sad * 0.10f + feel.asleep * 0.10f - feel.wow * 0.05f, dt,
+        )
+        roll.go(hear * -0.13f + think * 0.08f + speak * sin(now * 1.1f) * 0.035f - feel.curious * 0.13f + feel.sad * 0.06f, dt)
+        head.set(0f, sin(now * 0.8f) * 0.05f, 0f, pitch.at + feel.turn[1], yaw.at + feel.turn[0], roll.at, 0.01f)
+        dials.set("poke", feel.poke[0] * 100, feel.poke[1] * 100, held * 0.9f)
+        dials.set("beam", if (search > 0.03f) 430 - now * 330 % 1050 else 9999f)
+        tints.mix(feel.does, dials.of("tint", 3))
+        dials.set("amount", 1 - idle)
+
+        ring += dt * (0.12f + think * 0.8f + search * 0.4f)
+        solids.forEachIndexed { i, place ->
+            val a = ring + i * 1.25664f
+            val r = 400 + 40 * think
+            place.set(
+                sin(a) * r, 190 + sin(a * 2 + i) * (40 + 90 * think) - 60 * think, cos(a) * r * 0.92f,
+                now * 0.5f + i, now * 0.7f + i * 2, 0f, 34 + think * 26 + search * 10,
+            )
+        }
+    }
+
+    override fun draw(eye: Eye, at: Place, pixel: Float, ratio: Float) {
+        dials.set("pixel", pixel)
+        dials.set("ratio", ratio)
+        whole.set(at, head)
+        gl.blend(true)
+        // Every dot is a little transparent at its edge, and nothing here hides anything else.
+        gl.depth(test = false, write = false)
+        orbit(eye, behind = true)
+        stone.use(dials, eye, whole)
+        gl.draw(Gl.Shape.Points, stoneDots, 0, (stoneMany * share).toInt())
+        inner.use(dials, eye, whole)
+        gl.draw(Gl.Shape.Points, innerDots, 0, INNER)
+        eyes.use(dials, eye, whole)
+        gl.draw(Gl.Shape.Points, eyeDots, 0, 240)
+        air.use(dials, eye, whole)
+        gl.draw(Gl.Shape.Points, airDots, 0, (DUST * share).toInt())
+        orbit(eye, behind = false)
+    }
+
+    private fun orbit(eye: Eye, behind: Boolean) = solids.forEachIndexed { i, place ->
+        if (place.m[14] < 0 == behind) {
+            solid.use(dials, eye, part.set(whole, place))
+            gl.draw(Gl.Shape.Points, solidDots, solidEnds[i], solidEnds[i + 1] - solidEnds[i])
+        }
+    }
+
+    override fun dots(many: Int): FloatArray {
+        val bytes = files("plato.dots").order(ByteOrder.LITTLE_ENDIAN)
+        return front(many, stoneMany, whole = head, size) { i, spot ->
+            for (k in 0..2) spot.at[k] = bytes.getShort(i * STRIDE + k * 2) / 50f
+            for (k in 0..2) spot.way[k] = bytes.get(i * STRIDE + 8 + k) / 127f
+            val b = 0.55f + 0.5f * ((bytes.get(i * STRIDE + 11).toInt() and 255) / 255f)
+            spot.colour[0] = b * 0.8f
+            spot.colour[1] = b * 0.88f
+            spot.colour[2] = b
+        }
+    }
+
+    private companion object {
+        const val STRIDE = 20
+        const val INNER = 3000
+        const val DUST = 1500
+        const val GOLD = 1.618034f
+
+        /** The corners of the five solids that carry his name. */
+        val SOLIDS: List<List<FloatArray>> = run {
+            val signs = listOf(-1f, 1f)
+            val cube = signs.flatMap { x -> signs.flatMap { y -> signs.map { z -> floatArrayOf(x, y, z) } } }
+            fun turns(a: Float, b: Float) = signs.flatMap { s -> signs.flatMap { t -> listOf(floatArrayOf(0f, s * a, t * b), floatArrayOf(s * a, t * b, 0f), floatArrayOf(t * b, 0f, s * a)) } }
+            listOf(
+                cube.filter { it[0] * it[1] * it[2] > 0 }, cube, (0..2).flatMap { k -> signs.map { s -> FloatArray(3).also { it[k] = s } } },
+                cube + turns(1 / GOLD, GOLD), turns(1f, GOLD),
+            )
+        }
+
+        /** Sixteen dots on each edge. The edges are the shortest ways between two corners. */
+        fun edges(corners: List<FloatArray>): FloatArray {
+            val size = sqrt(corners[0].fold(0f) { sum, x -> sum + x * x })
+            fun far(a: FloatArray, b: FloatArray) = (0..2).fold(0f) { sum, k -> sum + (a[k] - b[k]) * (a[k] - b[k]) }
+            val pairs = corners.flatMapIndexed { i, a -> corners.drop(i + 1).map { a to it } }
+            val least = pairs.minOf { (a, b) -> far(a, b) }
+            return pairs.filter { (a, b) -> far(a, b) < least * 1.01f }.flatMap { (a, b) ->
+                (0..15).flatMap { j -> (0..2).map { k -> (a[k] + (b[k] - a[k]) * j / 15f) / size } }
+            }.toFloatArray()
+        }
+    }
+}
+
+/** One dot of a figure: where it is, where its surface faces, and its colour. */
+internal class Spot {
+    val at = FloatArray(3)
+    val way = FloatArray(3)
+    val colour = FloatArray(3)
+}
+
+/** Picks up to [many] of [all] dots that face us, as [Figure.dots] wants them. [whole] is how the figure stands now. */
+internal fun front(many: Int, all: Int, whole: Place, size: Float, read: (Int, Spot) -> Unit): FloatArray {
+    val out = FloatArray(many * 5)
+    val spot = Spot()
+    val m = whole.m
+    var n = 0
+    var tries = 0
+    while (n < many && tries < many * 6) {
+        read((scattered(tries++, STEP_A, 0.1) * all).toInt().coerceAtMost(all - 1), spot)
+        val (x, y, z) = spot.way
+        if (m[2] * x + m[6] * y + m[10] * z <= 0) continue
+        val at = spot.at
+        out[n * 5] = (m[0] * at[0] + m[4] * at[1] + m[8] * at[2] + m[12]) / size
+        out[n * 5 + 1] = -(m[1] * at[0] + m[5] * at[1] + m[9] * at[2] + m[13]) / size
+        spot.colour.copyInto(out, n * 5 + 2)
+        n++
+    }
+    return out.copyOf(n * 5)
+}

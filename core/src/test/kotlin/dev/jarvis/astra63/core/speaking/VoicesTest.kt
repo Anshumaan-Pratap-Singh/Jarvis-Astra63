@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.cos
 import kotlin.math.sin
@@ -50,25 +49,9 @@ class VoicesTest {
         assertTrue(low.has(400.0) < 0.05)
     }
 
-    @Test fun `four voices are heard, in the same time and in any pieces`() {
-        val one = tone(400.0)
-        val whole = Choir(rate).sing(one)
-        assertEquals(one.size, whole.size)
-        assertTrue("himself", whole.has(400.0) > 0.3)
-        // Each reader starts again now and then, which spreads the other voices a little around their own pitch.
-        fun near(hertz: Int) = (hertz - 20..hertz + 20 step 1).maxOf { whole.has(it.toDouble()) }
-        assertTrue("an octave below", near(200) > 0.15)
-        assertTrue("slightly lower", near(375) > 0.1)
-        assertTrue("slightly higher", near(425) > 0.1)
-        val choir = Choir(rate)
-        val pieces = one.toList().chunked(777).flatMap { choir.sing(it.toShortArray()).toList() }
-        assertEquals(whole.toList(), pieces)
-        assertTrue(whole.none { abs(it.toInt()) > 32_001 })
-    }
-
-    @Test fun `all four speak only when asked or in a hymn`() {
-        for (request in listOf("Answer with all four heads", "speak together", "Chant something for me", "use all your voices")) assertTrue(request, allFourSpeak(request, "Yes."))
-        assertTrue(allFourSpeak("What does the Rigveda open with?", "It opens with agnim īḷe purohitaṃ."))
-        for (request in listOf("What is the capital of France?", "How do atoms stick together?", "Why does a coin have two faces?")) assertTrue(request, !allFourSpeak(request, "Paris."))
+    @Test fun `only a hymn is recited`() {
+        for (request in listOf("Chant something for me", "Sing a hymn", "Recite the Vedas")) assertTrue(request, isHymn(request, "Yes."))
+        assertTrue(isHymn("What does the Rigveda open with?", "It opens with agnim īḷe purohitaṃ."))
+        for (request in listOf("What is the capital of France?", "How do atoms stick together?")) assertTrue(request, !isHymn(request, "Paris."))
     }
 }
