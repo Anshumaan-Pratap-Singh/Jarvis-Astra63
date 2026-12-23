@@ -93,7 +93,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
     val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val downloads = ComputerModels.associate { it.id to ModelDownload(File(folder, "models"), it.file) }
     private val history = HistoryFile(File(folder, "chat/history.json"))
-    val brain = LiteRtBrain(context.cacheDir, ::contextOf, LONGEST_REPLY)
+    val brain = LiteRtBrain(context.cacheDir, ::contextOf, LONGEST_REPLY) { settings.edit().putString("$NONSENSE ${it.id}", version).apply() }
     private val memory = openMemory(context) { forgotten -> history.forget(forgotten) }
     private val notes = openNotes(context, { memory.search("", 1_000) }, memory::places)
     private val personal = Personal(brain, memory)
@@ -128,10 +128,14 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
     /** What the owner wants [model] to work on. Each model has its own, because only some of them fit on a graphics card. */
     fun worksOn(model: LocalModel) = WorksOn.named(settings.getString("$THINKS_ON ${model.id}", null))
 
+    /** The graphics card got [model] wrong. A new version of Jarvis tries again, and so does choosing the card by hand. */
+    fun wroteNonsense(model: LocalModel) = settings.getString("$NONSENSE ${model.id}", null) == version
+
     fun workOn(model: LocalModel, place: WorksOn) {
         if (place == worksOn(model)) return
         assistant.stop()
         settings.edit().putString("$THINKS_ON ${model.id}", place.name).apply()
+        if (place == WorksOn.Chip) settings.edit().putString("$NONSENSE ${model.id}", null).apply()
         current.update { it.copy(notice = null) }
         load(model)
     }
@@ -146,7 +150,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
         val file = downloads.getValue(model.id).installed() ?: return
         loading?.cancel()
         loading = scope.launch {
-            brain.load(model, file, placeFor(model, worksOn(model)))
+            brain.load(model, file, placeFor(model, worksOn(model), wroteNonsense(model)))
             reading.join()
             readAhead()
         }
@@ -381,6 +385,8 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
     companion object {
         const val MODEL = "chat_model"
         const val THINKS_ON = "model_on"
+        const val NONSENSE = "nonsense"
+        private val version = System.getProperty("jpackage.app-version") ?: "here"
         private const val NOTICED = "noticed_up_to"
         private const val QUIET_MS = 15_000L
         private const val FORM_DOTS = 48_000
@@ -393,7 +399,8 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
          * Gemma 4 26B takes about 15 GB of a graphics card, which few have. The processor uses the PC's own memory instead, and
          * only a few parts of that model work on each word. The others try the graphics card first.
          */
-        fun placeFor(model: LocalModel, wanted: WorksOn) = if (wanted == WorksOn.Automatic && model == Gemma26B) WorksOn.Processor else wanted
+        fun placeFor(model: LocalModel, wanted: WorksOn, wroteNonsense: Boolean = false) =
+            if (wanted == WorksOn.Automatic && (model == Gemma26B || wroteNonsense)) WorksOn.Processor else wanted
 
         /** Several parts were written for a phone, and say so when something goes wrong. */
         fun String.onPc() = replace("your phone", "your PC").replace("This phone", "This PC").replace("this phone", "this PC").replace("Tap its name below and choose", "Under Models, choose").replace("Tap Try again", "Choose it again under Models")
