@@ -49,6 +49,9 @@ class LinkedNotes(
     private var lastSaid: String? = null
     private var lastSaved: String? = null
 
+    // Working out the terms of every note again for each request would be slow on a phone.
+    private val termsRead = HashMap<String, List<String>>()
+
     private sealed class Question(val askedAt: Long) {
         class Words(askedAt: Long) : Question(askedAt)
         class Links(val note: String, val others: List<String>, askedAt: Long) : Question(askedAt)
@@ -89,6 +92,23 @@ class LinkedNotes(
         lastSaid = null
     }
 
+    override suspend fun recall(request: String, memories: List<Memory>): List<Note> = use { sql ->
+        val notes = notes(sql)
+        if (notes.isEmpty()) return@use emptyList()
+        val about = Related(notes) { termsRead.getOrPut(it) { subjectTerms(it) } }.answering(request, RECALLED)
+        val found = memories.map { it.id } + about.map { it.id }
+        val near = LinkedHashSet<String>()
+        val links = links(sql)
+        for (id in found) for ((first, second) in links) {
+            if (first == id) near += second else if (second == id) near += first
+        }
+        near -= found.toSet()
+        // Reading every fact is only worth it when a link leads to one.
+        val byId = notes.associateBy { it.id }
+        val all = if (near.all { it in byId }) byId else everything(sql).associateBy { it.id }
+        (about + near.mapNotNull(all::get)).take(RECALLED)
+    }
+
     override suspend fun map(): NoteMap = use { sql ->
         val everything = everything(sql)
         val ids = everything.mapTo(HashSet()) { it.id }
@@ -102,6 +122,7 @@ class LinkedNotes(
         val words = checked(text)
         if (note(sql, id) == null) throw PartFailure("That note no longer exists.")
         sql.run("UPDATE notes SET text = ?, updated = ? WHERE id = ?", words, clock.millis(), id)
+        termsRead.clear()
         sql.run("VACUUM")
     }
 
@@ -157,6 +178,7 @@ class LinkedNotes(
         lock.withLock {
             database?.close()
             database = null
+            termsRead.clear()
         }
     }
 
@@ -246,6 +268,7 @@ class LinkedNotes(
             }
         }
         if (lastSaved in ids) lastSaved = null
+        termsRead.clear()
         sql.run("VACUUM")
     }
 
@@ -255,6 +278,7 @@ class LinkedNotes(
             sql.run("DELETE FROM notes")
         }
         lastSaved = null
+        termsRead.clear()
         sql.run("VACUUM")
     }
 
@@ -419,6 +443,7 @@ class LinkedNotes(
     private companion object {
         const val MAX_LENGTH = 2_000
         const val OFFERED = 3
+        const val RECALLED = 4
         const val SPOKEN = 4
         const val SHORT = 60
         const val LONG = 160

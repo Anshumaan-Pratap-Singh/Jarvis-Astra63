@@ -111,7 +111,7 @@ data class NoteMap(
 
 /**
  * Notes that the owner links to each other and to what Jarvis remembers. A note is saved only when the owner says so,
- * and linked only when the owner agrees. Notes never reach the language model.
+ * and linked only when the owner agrees. The language model reads a note only when a request is about it, and never writes one.
  */
 interface Notes {
     /**
@@ -123,6 +123,12 @@ interface Notes {
 
     /** Another part handled a request, so an open question here no longer counts. */
     suspend fun movedOn()
+
+    /**
+     * What this request needs besides [memories], which [MemoryStore.recall] found for it: notes about the same thing, and
+     * then whatever the owner linked to those or to [memories]. At most 4, best first. Empty when nothing is relevant.
+     */
+    suspend fun recall(request: String, memories: List<Memory>): List<Note>
 
     /** Everything Jarvis keeps, oldest first, with the links between them. */
     suspend fun map(): NoteMap

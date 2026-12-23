@@ -5,6 +5,7 @@ import dev.jarvis.astra63.core.Knowledge
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.MemoryStore
 import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.Notes
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
@@ -58,11 +59,12 @@ private open class FakeMemory : MemoryStore {
     override suspend fun exportJson() = "[]"
 }
 
-private class FakeNotes(val handle: suspend (String) -> Outcome?) : Notes {
+private class FakeNotes(val kept: suspend () -> List<Note> = { emptyList() }, val handle: suspend (String) -> Outcome?) : Notes {
     var movedOn = 0
     val before = CopyOnWriteArrayList<Pair<String?, String?>>()
     override suspend fun command(ownerText: String, lastRequest: String?, lastReply: String?) = handle(ownerText).also { before += lastRequest to lastReply }
     override suspend fun movedOn() { movedOn++ }
+    override suspend fun recall(request: String, memories: List<Memory>) = kept()
     override suspend fun map() = NoteMap()
     override suspend fun add(text: String) = Unit
     override suspend fun edit(id: String, text: String) = Unit
@@ -123,6 +125,22 @@ class AssistantTest {
         assertTrue(hello.prompts.isEmpty() && memory.learned.isEmpty())
         progress.clear()
         assertEquals("Acted.", ask(jarvis).text)
+    }
+
+    @Test fun notesReachTheModelBesideMemoriesAndMayFail() {
+        val brain = FakeBrain { it("Yes.") }
+        val long = Note("long", "word ".repeat(380).trim(), 0, 0)
+        val kept = listOf(Note("1", "Sam likes tea", 0, 0, fact = true), Note("2", "Tea should steep\nfor four minutes", 0, 0), long, long.copy(id = "3"), long.copy(id = "4"), Note("5", "Green tea is cooler", 0, 0, byJarvis = true))
+        ask(assistant(brain, memory = FakeMemory(), notes = FakeNotes({ kept }) { null }))
+        val message = brain.prompts.last().message
+        assertEquals("A fact already recalled is not repeated", 1, message.split("likes tea").size - 1)
+        assertTrue(message, "- Tea should steep for four minutes\n" in message)
+        assertTrue(message, "- Green tea is cooler (a reply of yours that the owner kept)" in message)
+        assertTrue("${message.length}", estimateTokens(message) < 520)
+        progress.clear()
+        val failing = FakeNotes({ throw IllegalStateException() }) { null }
+        assertEquals("Yes.", ask(assistant(brain, memory = FakeMemory(), notes = failing)).text)
+        assertTrue("Notes the owner kept" !in brain.prompts.last().message)
     }
 
     @Test fun notesHearWhenMemoryAnswered() {

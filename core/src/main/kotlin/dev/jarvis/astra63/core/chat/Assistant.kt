@@ -4,6 +4,7 @@ import dev.jarvis.astra63.core.Actions
 import dev.jarvis.astra63.core.Knowledge
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.MemoryStore
+import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.Notes
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
@@ -379,15 +380,16 @@ class Assistant(
     }
 
     private suspend fun reply(id: Long, request: String, history: List<Exchange>, page: Page, foreign: Foreign? = null, couldNotDraw: Boolean = false): Outcome {
-        val (profile, memories, passages) = coroutineScope {
+        val (profile, remembered, passages) = coroutineScope {
             val profile = async { profile() }
-            val memories = async { recall(request) }
+            val remembered = async { recall(request).let { it to linked(request, it) } }
             val passages = async { lookUp(request, page) }
-            Triple(profile.await(), memories.await(), passages.await())
+            Triple(profile.await(), remembered.await(), passages.await())
         }
+        val (memories, kept) = remembered
         val own = asOwnerSaid(request, foreign)
         val asked = if (couldNotDraw) "$own\n(There is no picture this time, so answer in words.)" else own
-        val message = listOfNotNull(messageText(asked, memories, passages), faceNote(request)).joinToString("\n")
+        val message = listOfNotNull(messageText(asked, memories, passages, kept), faceNote(request)).joinToString("\n")
         val prompt = Prompt(id, systemText(today(), profile, name()), recent(history.saidBy(name())), message)
         within(limits.loadMs) { brain.awaitReady() }
         return Outcome.Answered(sayIn(foreign, prompt, page), passages.map { it.source })
@@ -614,6 +616,10 @@ class Assistant(
 
     private suspend fun recall(request: String): List<Memory> =
         memory?.let { ignoringFailure { within(limits.recallMs) { it.recall(request) } } }.orEmpty()
+
+    /** The owner's notes that belong to [request] or to the [memories] found for it. */
+    private suspend fun linked(request: String, memories: List<Memory>): List<Note> =
+        notes?.let { ignoringFailure { within(limits.recallMs) { it.recall(request, memories) } } }.orEmpty()
 
     private suspend fun <T> ignoringFailure(block: suspend () -> T): T? = try {
         block()

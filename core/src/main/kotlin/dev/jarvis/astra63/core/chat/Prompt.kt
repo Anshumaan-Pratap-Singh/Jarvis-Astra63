@@ -1,9 +1,11 @@
 package dev.jarvis.astra63.core.chat
 
 import dev.jarvis.astra63.core.Memory
+import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.knowledge.asReference
 import dev.jarvis.astra63.core.memory.toldToOwner
+import dev.jarvis.astra63.core.notes.brief
 import kotlinx.coroutines.flow.Flow
 
 /** One finished request and reply. Every model reads the same exchanges, so switching keeps the thread. */
@@ -76,13 +78,31 @@ fun systemText(today: String, profile: String, name: String = "Jarvis"): String 
     if (profile.isNotBlank()) append("\n\nBackground about the owner. Bring it up only when the request is about it:\n").append(profile.trim())
 }
 
+/** What [Memory] and [Note] may take up together, so that notes never crowd out the reply. */
+private const val REMEMBERED_TOKENS = 400
+private const val NOTE_LETTERS = 450
+
+/** The notes that still fit beside [memories], shortened. One that doesn't fit makes way for a shorter one. */
+internal fun fitting(memories: List<Memory>, notes: List<Note>): List<Note> {
+    var left = REMEMBERED_TOKENS - memories.sumOf { estimateTokens(it.text) }
+    return notes.filter { note -> memories.none { it.id == note.id } }.map { it.copy(text = brief(it.text.oneLine(), NOTE_LETTERS)) }
+        .filter { note -> (estimateTokens(note.text) <= left).also { if (it) left -= estimateTokens(note.text) } }
+}
+
 /** Adds only what this request needs. Reference text is fenced because it comes from outside. */
-fun messageText(request: String, memories: List<Memory>, passages: List<Passage>): String {
-    if (memories.isEmpty() && passages.isEmpty()) return request
+fun messageText(request: String, memories: List<Memory>, passages: List<Passage>, notes: List<Note> = emptyList()): String {
+    val (facts, written) = fitting(memories, notes).partition { it.fact }
+    val known = memories.map { it.text } + facts.map { it.text }
+    if (known.isEmpty() && written.isEmpty() && passages.isEmpty()) return request
     return buildString {
-        if (memories.isNotEmpty()) {
+        if (known.isNotEmpty()) {
             appendLine("Facts about the owner, worded as you would say them to the owner. Use them only if they help:")
-            for (memory in memories) appendLine("- ${toldToOwner(memory.text.oneLine())}")
+            for (fact in known) appendLine("- ${toldToOwner(fact.oneLine())}")
+            appendLine()
+        }
+        if (written.isNotEmpty()) {
+            appendLine("Notes the owner kept. Use them only if they help, and say that it comes from their notes:")
+            for (note in written) appendLine("- ${note.text}${if (note.byJarvis) " (a reply of yours that the owner kept)" else ""}")
             appendLine()
         }
         if (passages.isNotEmpty()) {

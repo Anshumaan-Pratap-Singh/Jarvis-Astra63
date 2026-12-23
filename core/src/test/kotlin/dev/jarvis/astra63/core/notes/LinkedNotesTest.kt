@@ -58,6 +58,30 @@ class LinkedNotesTest {
         assertEquals(0, notes.restore(old, links))
     }
 
+    @Test fun recallsNotesAboutARequestAndFollowsTheirLinks() = runBlocking {
+        facts = listOf(Memory("priya", "My sister Priya is allergic to nuts", 1, 1), Memory("home", "I live in Leeds", 2, 2))
+        val saved = listOf(
+            Note("cake", "Birthday cake idea: lemon drizzle with almonds", 3, 3), Note("shop", "The bakery on Mill Lane opens at eight", 4, 4),
+            Note("far", "Mill Lane is closed to cars in June", 5, 5), Note("day", "Had a good day at the lake", 6, 6),
+        )
+        notes.restore(saved, listOf("cake" to "priya", "cake" to "shop", "shop" to "far"))
+        suspend fun recalled(request: String, vararg ids: String) = notes.recall(request, facts.filter { it.id in ids }).map { it.id }
+
+        assertEquals("One step along the links, facts included", listOf("cake", "priya", "shop"), recalled("What was my birthday cake idea?").let { listOf(it.first()) + it.drop(1).sorted() })
+        assertEquals("From a memory to the note linked to it", listOf("cake"), recalled("What is Priya allergic to?", "priya"))
+        assertEquals("What was recalled already is left out", listOf("cake", "shop"), recalled("What was my birthday cake idea?", "priya"))
+        assertEquals(emptyList<String>(), recalled("How was your day?"))
+        assertEquals(emptyList<String>(), recalled("What is the capital of Peru?"))
+        assertEquals(emptyList<String>(), recalled("Where do I live?", "home"))
+
+        facts = emptyList()
+        assertEquals("A forgotten fact stays forgotten", listOf("cake", "shop"), recalled("What was my birthday cake idea?"))
+        notes.edit("cake", "Buy candles")
+        assertEquals(emptyList<String>(), recalled("What was my birthday cake idea?"))
+        notes.deleteAll()
+        assertEquals(emptyList<String>(), recalled("candles"))
+    }
+
     @Test fun relatedNotesAreNotLinks() {
         for (text in listOf("A continuous function has no jumps", "Buy oat milk", "A continuous function on a closed interval is bounded")) runBlocking { notes.add(text) }
         val map = runBlocking { notes.map() }
