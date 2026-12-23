@@ -71,6 +71,8 @@ internal data class SettingsState(
     val speaker: Speaker = Speaker.Jarvis,
     /** Each character speaks with a voice of its own, instead of [speaker]. */
     val ownVoices: Boolean = true,
+    /** The graphics chip draws the characters also while the language model works on it. */
+    val chipAlways: Boolean = false,
     /** The four extra voices are downloaded. */
     val moreVoices: Boolean = false,
     val voiceBytes: Long? = null,
@@ -101,6 +103,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             webSearch = web.enabled, hasKey = web.hasKey, learning = learning.on, learningLimit = learning.limit,
             speed = saved.getFloat(Parts.SPEED, Parts.DEFAULT_SPEED),
             ownVoices = saved.getBoolean(Parts.OWN_VOICES, true),
+            chipAlways = saved.getBoolean(Parts.CHIP_ALWAYS, false),
             speaker = Speaker.named(saved.getString(Parts.SPEAKER, null)),
             silenceMs = saved.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS),
             overhears = saved.getBoolean(ChatViewModel.OVERHEARS, true),
@@ -272,6 +275,11 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             if (trying) job?.cancelAndJoin()
             tryVoice()
         }
+    }
+
+    fun setChipAlways(always: Boolean) {
+        saved.edit().putBoolean(Parts.CHIP_ALWAYS, always).apply()
+        current.update { it.copy(chipAlways = always) }
     }
 
     fun installVoices() = download("Downloading the characters’ voices…", VOICES, "The characters’ voices") {

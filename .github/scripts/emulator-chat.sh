@@ -44,9 +44,9 @@ tap 'Talk to Jarvis'
 wait_free 120
 open_menu
 tap 'Settings'
-wait_for 'text="Download speech recognition \(171.MB\)"'
+wait_for 'text="Download speech recognition \([0-9.]*.[GM]B\)"'
 shot 4b-settings
-tap 'Download speech recognition \(171.MB\)'
+tap 'Download speech recognition \([0-9.]*.[GM]B\)'
 wait_for 'text="Remove speech recognition"' 300
 close_message
 scroll_to 'Download better memory search \(164.MB\)'

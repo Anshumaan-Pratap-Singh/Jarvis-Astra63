@@ -21,6 +21,9 @@ internal class Wishes {
     /** Something else needs the phone more. */
     @Volatile var aside = false
 
+    /** The owner wants the graphics chip to draw him all the time, also while the language model works on it. */
+    @Volatile var chipAlways = false
+
     /** In dp: the middle of his room from the top, how far he may reach, and where he fades out. */
     @Volatile var area: FloatArray? = null
 
@@ -141,7 +144,8 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         gl.draw(Gl.Shape.Strip, field, 0, 4)
     }
 
-    private fun enter() {
+    /** Lets the character in whom the app wants to see now. Call it before each frame. */
+    fun enter() {
         val name = wishes.who
         if (name == who) return
         on = cast.getOrPut(name) {
@@ -167,7 +171,6 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         val dt = min(0.07, (ms - last) / 1000).coerceAtLeast(0.001).toFloat()
         last = ms
         val still = wishes.still
-        enter()
         fun ease(speed: Float) = if (still) 1f else 1 - exp(-dt * speed)
         if (!still) now += dt
         POSES.forEachIndexed { i, pose -> feel.does[i] += ((if (pose == wishes.pose) 1 else 0) - feel.does[i]) * ease(4.2f) }

@@ -203,6 +203,20 @@ internal fun LearningSettings(state: SettingsState, calls: SettingsCalls, remove
     Quiet("Text from the Wikimedia sites is by their contributors, CC BY-SA 4.0. GOV.UK text is under the Open Government Licence v3.0. Health summaries are from MedlinePlus.gov.", style = MaterialTheme.typography.bodySmall)
 }
 
+/** Which part of the phone draws the characters while the language model works. The owner's phone shows which is smoother. */
+@Composable
+internal fun DrawingSettings(state: SettingsState, calls: SettingsCalls) = Part("Drawing the characters") {
+    Text("While Jarvis thinks, draw with", style = MaterialTheme.typography.titleMedium)
+    FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        Choice("Processor", !state.chipAlways, { calls.setChipAlways(false) })
+        Choice("Graphics chip", state.chipAlways, { calls.setChipAlways(true) })
+    }
+    Quiet(
+        if (state.chipAlways) "The characters share the graphics chip with the language model. If they stutter while Jarvis thinks, choose the processor."
+        else "The language model has the graphics chip to itself. When it isn’t working, the chip draws the characters."
+    )
+}
+
 /** For the owner to read out or photograph when something is slow. */
 @Composable
 internal fun SpeedReport(lines: List<String>) = Part("Speed report") {

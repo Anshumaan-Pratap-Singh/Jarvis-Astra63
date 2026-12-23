@@ -1,12 +1,16 @@
 // Draws the characters on the processor. The graphics chip belongs to the language model, which keeps it busy for so
 // long at a time that nothing else on it can move evenly.
 //
-// It does what the class Gl asks of the chip: every draw call first works out where all dots are, then fills bands of
-// the picture from top to bottom. Both steps are shared out over a few threads.
+// It does what the class Gl asks of the chip, but not at once. The draw calls of a picture are only written down. When it
+// is shown, a few threads first work out where all dots are, and then each of them takes one band of the picture after
+// another, and draws everything in it from the background to the front. A band is so small that it stays in the memory
+// next to the processor core, which matters most while the language model keeps the phone's main memory busy.
 #include <jni.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <memory>
@@ -23,6 +27,8 @@
 #include <unistd.h>
 
 namespace {
+
+double now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 /** The thread that calls this stays on the processor cores in [cores], one bit for each. The phone may refuse. */
 bool stay(uint64_t cores) {
@@ -45,121 +51,177 @@ class Team {
     { std::lock_guard<std::mutex> hold(lock); done = true; round++; }
     wake.notify_all(); for (auto& hand : hands) hand.join();
   }
-  template <class Work> void share(int parts, bool alone, const Work& work) {
-    if (alone || parts < 2 || hands.empty()) { for (int i = 0; i < parts; i++) work(i); return; }
-    { std::lock_guard<std::mutex> hold(lock); job = [&work](int i) { work(i); }; many = parts; next = 0; busy = (int)hands.size(); round++; }
+  template <class Work> void share(int parts, const Work& work) {
+    if (parts < 2 || hands.empty()) { for (int i = 0; i < parts; i++) work(i); return; }
+    { std::lock_guard<std::mutex> hold(lock); what = &work; job = [](const void* what, int i) { (*(const Work*)what)(i); }; many = parts; next = 0; busy = (int)hands.size(); round++; }
     wake.notify_all(); for (int i; (i = next++) < parts;) work(i);
+    if (soon([this] { return busy == 0; })) return;
     std::unique_lock<std::mutex> hold(lock); rest.wait(hold, [this] { return busy == 0; });
   }
 
  private:
+  /** The next step of a picture follows at once, and a thread that has gone to sleep needs longer to wake up than that takes. */
+  template <class Ready> static bool soon(const Ready& ready) {
+    for (const double until = now() + .08; now() < until;) for (int i = 0; i < 16; i++) {
+      if (ready()) return true;
+#ifdef __aarch64__
+      __asm__ volatile("yield");
+#endif
+    }
+    return false;
+  }
   void serve() {
 #ifdef __ANDROID__
     setpriority(PRIO_PROCESS, 0, -4);
 #endif
-    unsigned seen_ = 0; uint64_t mine = 0; std::unique_lock<std::mutex> hold(lock); numbers.push_back(gettid()); rest.notify_one();
+    unsigned seen_ = 0; uint64_t mine = 0; { std::lock_guard<std::mutex> hold(lock); numbers.push_back(gettid()); } rest.notify_one();
     while (true) {
-      wake.wait(hold, [&] { return round != seen_; }); seen_ = round; if (done) return;
-      hold.unlock(); if (uint64_t now = cores; now != mine) stay(mine = now);
-      for (int i; (i = next++) < many;) job(i); hold.lock();
-      if (--busy == 0) rest.notify_one();
+      soon([&] { return round != seen_; });
+      { std::unique_lock<std::mutex> hold(lock); wake.wait(hold, [&] { return round != seen_; }); seen_ = round; if (done) return; }
+      if (uint64_t now = cores; now != mine) stay(mine = now);
+      for (int i; (i = next++) < many;) job(what, i);
+      { std::lock_guard<std::mutex> hold(lock); if (--busy == 0) rest.notify_one(); }
     }
   }
-  std::vector<std::thread> hands; std::mutex lock; std::condition_variable wake, rest; std::function<void(int)> job;
-  std::vector<int> numbers; std::atomic<int> next{0}; int many = 0, busy = 0; unsigned round = 0; bool done = false;
+  std::vector<std::thread> hands; std::mutex lock; std::condition_variable wake, rest; void (*job)(const void*, int) = nullptr; const void* what = nullptr;
+  std::vector<int> numbers; std::atomic<int> next{0}, busy{0}; int many = 0; std::atomic<unsigned> round{0}; bool done = false;
 };
 
-enum Kind { Sky, Shadow, Lens, Fibres, Rods, Points };
-typedef Dots (*Shade)(const Uniforms&, Given);
-/** How a dot fades: from [edge] of its width outwards. Dots that cover less than [least] are left out. */
-struct Made { const char* name; Kind kind; Shade shade; float edge, least; };
-const Made MADE[] = {
-  {"sky", Sky, nullptr, 0, 0}, {"iris-shadow", Shadow, nullptr, 0, 0}, {"iris-lens", Lens, nullptr, 0, 0},
-  {"iris-fibres", Fibres, nullptr, 0, 0}, {"iris-rods", Rods, nullptr, 0, 0},
-  {"brahma-dots", Points, brahma_dots, .40f, .04f}, {"brahma-eyes", Points, brahma_eyes, .36f, .015f}, {"brahma-mouth", Points, brahma_mouth, .36f, .015f},
-  {"brahma-air", Points, brahma_air, .36f, .015f}, {"brahma-dust", Points, brahma_dust, .36f, .015f}, {"brahma-halo", Points, brahma_halo, .36f, .015f},
-  {"plato-stone", Points, plato_stone, .36f, .015f}, {"plato-inner", Points, plato_inner, .36f, .015f}, {"plato-eyes", Points, plato_eyes, .36f, .015f},
-  {"plato-air", Points, plato_air, .36f, .015f}, {"plato-solids", Points, plato_solids, .36f, .015f}, {"iris-beads", Points, iris_beads, .46f, 0}, {"swarm", Points, swarm, .30f, 0},
-};
-
-struct Program { const Made* made; Uniforms uniforms; };
 struct Input { int many, kind, offset, normal; };
 struct Source { int buffer, stride, each; std::vector<Input> inputs; };
 struct Bytes { std::vector<uint8_t> data; int version = 0; };
 
-/** The numbers of a layout one kind after another, so that eight dots are read at once. */
+const int LANES = 8, BAND = 32, BLOCK = 4096;
+
+/** The numbers of a layout one kind after another, so that eight dots are read at once, and what each eight of them have. */
 struct Layout {
-  std::vector<Source> sources; int corners = 0; std::vector<int> versions; std::vector<std::vector<float>> rows; std::vector<const float*> at; bool sorted = false;
+  std::vector<Source> sources; int corners = 0, many = 0; std::vector<int> versions; std::vector<std::vector<float>> rows; std::vector<const float*> at; std::vector<uint8_t> has;
+  /** The light on each dot, and in which picture each block of them was last lit. */
+  std::vector<float> lit[3]; std::vector<uint32_t> colour; std::vector<unsigned> when;
 };
 
-/** One dot on the screen. */
-struct Spot { float x, y, z, r, a; uint32_t colour; };
-/** One straight piece of a hair. */
-struct Piece { float x0, y0, z0, x1, y1, z1, half; uint32_t c0, c1; };
+/** One dot on the screen. One that is less than two pixels wide has a negative [r], the pixel at its upper left in [x] and [y], and in [cover] how much it covers of that one and the three next to it. */
+struct Spot { float x, y, z, r; uint32_t colour; union { float a; uint32_t cover; }; };
+/**
+ * One straight piece of a hair, from [x0], [y0] on. A [steep] one goes over the rows [from] one [to] another, and another one over
+ * these columns and the rows from [low] to [high]. In both, [back] is how far it moves sideways from one row to the next, and [reach]
+ * how wide it is there to both sides. [once] and [rise] are for each step of the way that it mostly goes: its share, and how much farther away it gets.
+ */
+struct Piece { float x0, y0, z0, back, reach, once, rise; uint32_t c0, c1; int from, to, low, high; bool steep; };
+/** The dots or pieces of one part of a draw call, sorted by the band that they reach into. Within a band they stay in their order. */
+template <class Thing> struct Sorted { std::vector<Thing> all; std::vector<int> starts; };
 
-const int LANES = 8, SIDE = 16, BAND = 24, BLOCK = 4096;
+typedef float F4 __attribute__((ext_vector_type(4)));
+typedef int32_t I4 __attribute__((ext_vector_type(4)));
+typedef uint32_t Bits4 __attribute__((ext_vector_type(4)));
+const F COUNT = {0, 1, 2, 3, 4, 5, 6, 7};
+const F4 COUNT4 = {0, 1, 2, 3};
 
-INL uint32_t packed(float r, float g, float b) {
-  auto byte = [](float v) { return (uint32_t)(std::fmin(std::fmax(v, 0.f), 1.f) * 255.f + .5f); }; return byte(r) | byte(g) << 8 | byte(b) << 16 | 0xff000000u;
-}
-INL Bits packed(vec3 c) {
-  auto byte = [](F v) { return __builtin_convertvector(clamp(v, 0.f, 1.f) * 255.f + .5f, Bits); }; return byte(c.x) | byte(c.y) << 8 | byte(c.z) << 16 | 0xff000000u;
-}
-/** [cover] goes from 0 to 256.f */
-INL Bits blend(Bits under, Bits over, Bits cover) {
-  Bits rest = 256u - cover, rb = ((under & 0xff00ffu) * rest + (over & 0xff00ffu) * cover) >> 8 & 0xff00ffu, g = ((under & 0xff00u) >> 8) * rest + ((over & 0xff00u) >> 8) * cover;
+/** [cover] goes from 0 to 256. */
+template <class V> INL V blend(V under, V over, V cover) {
+  V rest = 256u - cover, rb = ((under & 0xff00ffu) * rest + (over & 0xff00ffu) * cover) >> 8 & 0xff00ffu, g = ((under & 0xff00u) >> 8) * rest + ((over & 0xff00u) >> 8) * cover;
   return rb | (g & 0xff00u) | 0xff000000u;
 }
-const F COUNT = {0, 1, 2, 3, 4, 5, 6, 7};
+/** How much a dot covers of a point, from 0 to 1. [q] is the square of how far that is from its middle, with its edge at 1, and [soft] says how it fades. Off by less than .003 from smoothstep on the distance itself, and it needs no root. */
+template <class V> INL V covers(V q, float soft) {
+  V k = (1.f - (.31514096f + q * (.88570308f - .20138407f * q))) * soft; k = __builtin_elementwise_min(__builtin_elementwise_max(k, (V)0.f), (V)1.f); return k * k * (3.f - 2.f * k);
+}
+
+/** One band of the picture while it is drawn, with some room around it, so that small dots needn't be cut at its edges. */
+struct Canvas {
+  static const int SIDE = 16, OVER = 4; int line = 0, top = 0, end = 0, wide = 0; std::vector<uint32_t> colours; std::vector<float> far;
+  void fit(int wide_) { if (wide == wide_) return; wide = wide_; line = (wide + 2 * SIDE + LANES - 1) / LANES * LANES; colours.assign((size_t)line * (BAND + 2 * OVER), 0xff000000u); far.assign(colours.size(), 1.f); }
+  size_t at(int y) const { return (size_t)(y - top + OVER) * line + SIDE; }
+
+};
+
+/** What a draw call asked for, until the picture is shown. */
+struct Layer; class Face;
+enum Kind { Sky, Shadow, Lens, Fibres, Rods, Points };
+typedef int (*Cast)(const Uniforms&, Given, const uint8_t* has, int from, int to, const Layer&, int wide, int high, Spot* out);
+template <Dots shade(const Uniforms&, Given)> int cast(const Uniforms& U, Given in, const uint8_t* has, int from, int to, const Layer& layer, int wide, int high, Spot* out);
+/** How a dot fades: from [edge] of its width outwards. Dots that cover less than [least] are left out. */
+struct Made { const char* name; Kind kind; Cast cast; float edge, least; bool gathers = true; };
+const Made MADE[] = {
+  {"sky", Sky, nullptr, 0, 0}, {"iris-shadow", Shadow, nullptr, 0, 0}, {"iris-lens", Lens, nullptr, 0, 0},
+  {"iris-fibres", Fibres, nullptr, 0, 0}, {"iris-rods", Rods, nullptr, 0, 0},
+  {"brahma-dots", Points, cast<brahma_dots>, .40f, .04f}, {"brahma-eyes", Points, cast<brahma_eyes>, .36f, .015f}, {"brahma-mouth", Points, cast<brahma_mouth>, .36f, .015f},
+  {"brahma-air", Points, cast<brahma_air>, .36f, .015f}, {"brahma-dust", Points, cast<brahma_dust>, .36f, .015f}, {"brahma-halo", Points, cast<brahma_halo>, .36f, .015f},
+  {"plato-stone", Points, cast<plato_stone>, .36f, .015f}, {"plato-inner", Points, cast<plato_inner>, .36f, .015f}, {"plato-eyes", Points, cast<plato_eyes>, .36f, .015f},
+  {"plato-air", Points, cast<plato_air>, .36f, .015f}, {"plato-solids", Points, cast<plato_solids>, .36f, .015f}, {"iris-beads", Points, cast<iris_beads>, .46f, 0, false}, {"swarm", Points, cast<swarm>, .30f, 0, false},
+};
+struct Program { const Made* made; Uniforms uniforms; };
+struct Layer {
+  const Made* made; Uniforms uniforms; int layout, first, count; bool tests, writes; int parts = 0;
+  std::vector<Sorted<Spot>> spots; std::vector<Sorted<Piece>> pieces; std::function<void(Canvas&)> paint;
+};
+
+/** Works out some dots, eight at a time, and keeps those that can be seen. */
+template <Dots shade(const Uniforms&, Given)> int cast(const Uniforms& U, Given in, const uint8_t* has, int from, int to, const Layer& layer, int wide, int high, Spot* out) {
+  const float shows = layer.made->gathers ? smoothstep(0.f, .3f, u1(gather))[0] : 1.f, least = std::fmax(layer.made->least, .004f), soft = 1.f / (1.f - 2.f * layer.made->edge); int n = 0; 
+  for (int i = from; i < to; i += LANES) {
+    in.at = i; in.has = has ? has[i / LANES] : 0; const Dots d = shade(U, in); I shown = d.a >= least; if (i + LANES > to) shown &= __builtin_convertvector(COUNT, I) < to - i;
+    if (!any(shown)) continue;
+    const F w = pick(d.flat, (F)1.f, -d.m.z), once = 1.f / w, r = d.wide * .5f, x = (pick(d.flat, d.m.x, d.m.x * U.lens[0] * once) * .5f + .5f) * (float)wide, y = (.5f - pick(d.flat, d.m.y, d.m.y * U.lens[5] * once) * .5f) * (float)high;
+    shown &= x + r > (F)0.f & x - r < (F)(float)wide & y + r > (F)0.f & y - r < (F)(float)high & w > (F)0.f; if (!any(shown)) continue;
+    const F z = pick(d.flat, (F)0.f, (d.m.z * U.lens[10] + U.lens[14]) * once), a = min(d.a, 1.f) * shows; const Bits colour = d.done ? d.packed : packed(d.c); const I small = r < 1.f; Bits cover = 0; F px = x, py = y;
+    if (any(small)) {
+      px = floor(x - .5f); py = floor(y - .5f); const F each = 1.f / r, x0 = (x - .5f - px) * each, x1 = each - x0, y0 = (y - .5f - py) * each, y1 = each - y0, full = a * 255.f;
+      auto byte = [&](F dx, F dy) { return __builtin_convertvector(covers(dx * dx + dy * dy, soft) * full + .5f, Bits); };
+      cover = byte(x0, y0) | byte(x1, y0) << 8 | byte(x0, y1) << 16 | byte(x1, y1) << 24;
+    }
+    for (int k = 0; k < LANES; k++) if (shown[k]) { Spot& s = out[n++]; s.z = z[k]; s.colour = colour[k]; if (small[k]) { s.x = px[k]; s.y = py[k]; s.r = -1.f; s.cover = cover[k]; } else { s.x = x[k]; s.y = y[k]; s.r = r[k]; s.a = a[k]; } }
+  }
+  return n;
+}
 
 class Face {
  public:
   Face(int threads) : team(threads - 1) { programs.reserve(64); }
   std::vector<Program> programs; std::vector<Bytes> buffers{1}; std::vector<Layout> layouts{1};
-  int now = 0, wide = 0, high_ = 0; bool blends = false, tests = false, writes = false;
+  int now = 0, wide = 0, high = 0; bool tests = false, writes = false; Team team;
 
-  void begin(int w, int h) {
-    if (w != wide || h != high_) { wide = w; high_ = h; line = w + SIDE; colours.assign((size_t)line * (h + 1), 0xff000000u); far.assign((size_t)line * (h + 1), 1.f); sky.clear(); }
-    clean = false;
+  void begin(int w, int h) { if (w != wide || h != high) { wide = w; high = h; sky.clear(); } many = 0; ready = false; }
+
+  void ask(int layout, int first, int count) {
+    if ((int)layers.size() <= many) layers.emplace_back(); Layer& layer = layers[many++]; const Program& program = programs[now];
+    layer.made = program.made; layer.uniforms = program.uniforms; layer.layout = layout; layer.first = first; layer.count = count; layer.tests = tests; layer.writes = writes;
+    const float* n = program.uniforms.normal; layer.uniforms.even = 1.f / std::fmax(std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]), 1e-20f);
   }
 
-  void draw(int layout, int first, int count, int shape) {
-    const Program& program = programs[now];
-    switch (program.made->kind) {
-      case Sky: return backdrop(program.uniforms);
-      case Shadow: return shadow(program.uniforms);
-      case Rods: return rods(program.uniforms, layouts[layout], count);
-      case Points: return points(program, layouts[layout], first, count);
-      default: return;
-    }
+  /** Draws everything that was asked for into [to], whose rows are [stride] colours apart. */
+  void show(uint32_t* to, int stride, int w, int h) {
+    if (!ready) work(); ready = true; const int rows = std::min(h, high), columns = std::min(w, wide); bool deep = false; for (int i = 0; i < many; i++) deep |= layers[i].tests;
+    team.share(bands(), [&](int band) {
+      const int top = band * BAND, end = std::min(rows, top + BAND); thread_local Canvas canvas; canvas.fit(wide); canvas.top = top; canvas.end = std::min(high, top + BAND); if (deep) std::fill(canvas.far.begin(), canvas.far.end(), 1.f);
+      for (int i = 0; i < many; i++) {
+        const Layer& layer = layers[i]; if (layer.paint) { layer.paint(canvas); continue; }
+        for (int part = 0; part < layer.parts; part++) if (layer.made->kind == Points) stamps(canvas, layer, layer.spots[part], band); else strokes(canvas, layer, layer.pieces[part], band);
+      }
+      for (int y = top; y < end; y++) memcpy(to + (size_t)y * stride, &canvas.colours[canvas.at(y)], columns * 4);
+    });
   }
-
-  void corners(int layout, int count, int copies) {
-    const Program& program = programs[now]; Layout& from = layouts[layout];
-    switch (program.made->kind) {
-      case Lens: return lens(program.uniforms);
-      case Fibres: return fibres(program.uniforms, from, copies);
-      default: return;
-    }
-  }
-
-  /** Copies the picture to [to], whose rows are [stride] colours apart. */
-  void copy(uint32_t* to, int stride, int w, int h) {
-    int rows = h < high_ ? h : high_, columns = w < wide ? w : wide;
-    team.share((rows + 63) / 64, false, [&](int part) { for (int y = part * 64; y < rows && y < part * 64 + 64; y++) memcpy(to + (size_t)y * stride, &colours[(size_t)y * line], columns * 4); });
-  }
-
-  Team team;
 
  private:
-  int line = 0; bool clean = false; std::vector<uint32_t> colours, sky; std::vector<float> far; float skyNow[18] = {};
-  std::vector<Spot> spots; std::vector<int> counts; std::vector<Piece> pieces; std::vector<std::vector<int>> bins;
+  std::vector<Layer> layers; int many = 0; bool ready = false; unsigned round = 0;
+  std::vector<uint32_t> sky; float skyNow[11] = {}; int bands() const { return (high + BAND - 1) / BAND; }
 
-  int bands() const { return (high_ + BAND - 1) / BAND; }
-  /** The distances are only cleared when somebody wants them. */
-  void depths() {
-    if (clean || !(tests || writes)) return;
-    clean = true; team.share(bands(), false, [&](int band) { size_t from = (size_t)band * BAND * line, to = std::min((size_t)(band + 1) * BAND, (size_t)high_) * line; std::fill(far.begin() + from, far.begin() + to, 1.f); });
+  /** The first of the two steps: where everything is. */
+  void work() {
+    round++; struct Job { Layer* layer; int part; }; std::vector<Job> jobs;
+    for (int i = 0; i < many; i++) {
+      Layer& layer = layers[i]; layer.paint = nullptr; layer.parts = 0;
+      switch (layer.made->kind) {
+        case Sky: backdrop(layer); break;
+        case Shadow: shadow(layer); break;
+        case Lens: lens(layer); break;
+        case Points: read(layouts[layer.layout], layer.made); layer.count = std::min(layer.count, layouts[layer.layout].many - layer.first); layer.parts = (std::max(layer.count, 0) + BLOCK - 1) / BLOCK; if ((int)layer.spots.size() < layer.parts) layer.spots.resize(layer.parts); break;
+        case Fibres: read(layouts[layer.layout], layer.made); layer.parts = (layer.count + HAIRS - 1) / HAIRS; if ((int)layer.pieces.size() < layer.parts) layer.pieces.resize(layer.parts); break;
+        case Rods: read(layouts[layer.layout], layer.made); layer.parts = 1; if (layer.pieces.empty()) layer.pieces.resize(1); break;
+      }
+      for (int part = 0; part < layer.parts; part++) jobs.push_back({&layer, part});
+    }
+    team.share((int)jobs.size(), [&](int i) { Layer& layer = *jobs[i].layer; int part = jobs[i].part; if (layer.made->kind == Points) points(layer, part); else if (layer.made->kind == Fibres) fibres(layer, part); else rods(layer); });
   }
 
   // ---- What the numbers in the buffers mean ----
@@ -177,111 +239,126 @@ class Face {
   void read(Layout& layout, const Made* made) {
     bool same = layout.versions.size() == layout.sources.size(); for (size_t i = 0; same && i < layout.sources.size(); i++) same = layout.versions[i] == buffers[layout.sources[i].buffer].version;
     if (same) return;
-    layout.versions.clear(); layout.rows.clear(); layout.at.clear(); std::vector<int> order;
-    // Dots of the same sort that face the same way are read together, because most of the work then falls away for all eight.
-    // Only within blocks, so that those that come later still lie over the ones before them.
-    int kindAt = !strcmp(made->name, "brahma-dots") ? 3 : -1, wayAt = kindAt > 0 ? 7 : !strcmp(made->name, "plato-stone") ? 3 : -1;
+    struct Row { const Bytes* bytes; const Source* source; Input in; int k, many; }; std::vector<Row> plan; layout.versions.clear(); layout.many = 0;
     for (const Source& source : layout.sources) {
-      const Bytes& bytes = buffers[source.buffer]; layout.versions.push_back(bytes.version); int many = (int)(bytes.data.size() / source.stride);
-      for (const Input& in : source.inputs) for (int k = 0; k < in.many; k++) {
-        std::vector<float> row(many + LANES, 0.f); for (int i = 0; i < many; i++) row[i] = number(&bytes.data[(size_t)i * source.stride + in.offset], in, k); layout.rows.push_back(std::move(row));
-      }
-      if (wayAt > 0 && order.empty()) {
-        order.resize(many); std::vector<int> key(many); auto& rows = layout.rows;
-        for (int i = 0; i < many; i++) { float turn = std::atan2(rows[wayAt][i], rows[wayAt + 2][i]) * 5.1f + 16.f; key[i] = (int)turn + (kindAt > 0 ? (int)rows[kindAt][i] * 64 : 0); order[i] = i; }
-        for (int from = 0; from < many; from += BLOCK) std::stable_sort(order.begin() + from, order.begin() + std::min(many, from + BLOCK), [&](int a, int b) { return key[a] < key[b]; });
-        for (auto& row : rows) { std::vector<float> old = row; for (int i = 0; i < many; i++) row[i] = old[order[i]]; }
-      }
+      const Bytes& bytes = buffers[source.buffer]; layout.versions.push_back(bytes.version); int many = (int)(bytes.data.size() / source.stride); if (source.each || layout.many == 0) layout.many = many;
+      for (const Input& in : source.inputs) for (int k = 0; k < in.many; k++) plan.push_back({&bytes, &source, in, k, many});
     }
-    for (auto& row : layout.rows) layout.at.push_back(row.data());
+    auto& rows = layout.rows; rows.assign(plan.size(), {});
+    team.share((int)plan.size(), [&](int r) { const Row& p = plan[r]; std::vector<float> row(p.many + LANES, 0.f); for (int i = 0; i < p.many; i++) row[i] = number(&p.bytes->data[(size_t)i * p.source->stride + p.in.offset], p.in, p.k); rows[r] = std::move(row); });
+    const bool brahma = !strcmp(made->name, "brahma-dots"), plato = !strcmp(made->name, "plato-stone"); layout.has.clear();
+    if (brahma || plato) {
+      const int many = layout.many = brahma ? settled_brahma(rows, layout.many, [this](int parts, const auto& work) { team.share(parts, work); }) : settled_plato(rows, layout.many), blocks = (many + BLOCK - 1) / BLOCK; std::vector<int> order(many), key(many); layout.has.assign(many / LANES + 1, 0); std::vector<uint8_t> each(many);
+      // Dots that have the same and face the same way are read together, because most of the work then falls away for all
+      // eight. Only within blocks, so that those that come later still lie over the ones before them.
+      const int kind = brahma ? (int)B_part : -1, way = brahma ? (int)B_nor : (int)P_nor;
+      team.share(blocks, [&](int block) {
+        const int from = block * BLOCK, to = std::min(many, from + BLOCK);
+        for (int i = from; i < to; i++) { each[i] = (uint8_t)(brahma ? has_brahma(rows, i) : has_plato(rows, i)); key[i] = (int)(std::atan2(rows[way][i], rows[way + 2][i]) * 5.1f + 16.f) + (each[i] + (kind >= 0 ? (int)rows[kind][i] * 16 : 0)) * 64; order[i] = i; }
+        std::stable_sort(order.begin() + from, order.begin() + to, [&](int a, int b) { return key[a] < key[b]; }); for (int i = from; i < to; i++) layout.has[i / LANES] |= each[order[i]];
+      });
+      team.share((int)rows.size(), [&](int r) { std::vector<float> row(many + LANES, 0.f); for (int i = 0; i < many; i++) row[i] = rows[r][order[i]]; rows[r] = std::move(row); });
+      if (brahma) { for (auto& lit : layout.lit) lit.assign(many + LANES, 0.f); layout.colour.assign(many + LANES, 0); layout.when.assign(blocks, 0); }
+    }
+    layout.at.clear(); for (auto& row : rows) layout.at.push_back(row.data());
+  }
+
+  /** Puts [things] in the order of the bands from [first] to [last] of each. One that reaches into two is in both. */
+  template <class Thing, class Reach> void sorted(Sorted<Thing>& to, const Thing* things, int n, const Reach& reach) {
+    const int all = bands(); to.starts.assign(all + 1, 0); int* starts = to.starts.data(); thread_local std::vector<std::pair<int16_t, int16_t>> spans; if ((int)spans.size() < n) spans.resize(n);
+    for (int i = 0; i < n; i++) { float low, high_; reach(things[i], low, high_); int a = 0, b = -1; if (high_ >= 0.f && low < (float)high && low <= high_) { a = (int)std::fmax(low, 0.f) / BAND; b = (int)std::fmin(high_, high - 1.f) / BAND; } spans[i] = {(int16_t)a, (int16_t)b}; for (; a <= b; a++) starts[a + 1]++; }
+    for (int b = 0; b < all; b++) starts[b + 1] += starts[b];
+    if ((int)to.all.size() < starts[all]) to.all.resize(starts[all] + 256);
+    thread_local std::vector<int> next; next.assign(starts, starts + all); for (int i = 0; i < n; i++) for (int b = spans[i].first; b <= spans[i].second; b++) to.all[next[b]++] = things[i];
   }
 
   // ---- Dots ----
 
-  void points(const Program& program, Layout& layout, int first, int count) {
-    read(layout, program.made); if (count <= 0) return; depths();
-    const Uniforms& U = program.uniforms; const int CHUNK = 512, chunks = (count + CHUNK - 1) / CHUNK; bool alone = count < 1500;
-    if ((int)spots.size() < chunks * CHUNK) spots.resize(chunks * CHUNK); counts.assign(chunks, 0);
-    float shows = program.made->shade == swarm || program.made->shade == iris_beads ? 1.f : smoothstep(0.f, .3f, u1(gather))[0], least = program.made->least;
-    team.share(chunks, alone, [&](int chunk) {
-      Spot* out = &spots[(size_t)chunk * CHUNK]; int n = 0, end = std::min(count, (chunk + 1) * CHUNK);
-      for (int i = chunk * CHUNK; i < end; i += LANES) {
-        Dots d = program.made->shade(U, {layout.at.data(), first + i}); I shown = d.a >= max((F)least, (F).004f);
-        if (i + LANES > end) shown &= __builtin_convertvector(COUNT, I) < end - i;
-        if (!any(shown)) continue;
-        F w = pick(d.flat, (F)1.f, -d.m.z), x = pick(d.flat, d.m.x, d.m.x * U.lens[0] / w), y = pick(d.flat, d.m.y, d.m.y * U.lens[5] / w), z = pick(d.flat, (F)0.f, (d.m.z * U.lens[10] + U.lens[14]) / w), r = d.wide * .5f;
-        x = (x * .5f + .5f) * (float)wide; y = (.5f - y * .5f) * (float)high_; shown &= x + r > (F)0.f & x - r < (F)(float)wide & y + r > (F)0.f & y - r < (F)(float)high_ & w > (F)0.f;
-        if (!any(shown)) continue;
-        Bits colour = packed(d.c); F a = min(d.a, 1.f) * shows;
-        for (int k = 0; k < LANES; k++) if (shown[k]) out[n++] = {x[k], y[k], z[k], r[k], a[k], colour[k]};
-      }
-      counts[chunk] = n;
-    });
-    sorted(chunks, CHUNK); float edge = program.made->edge;
-    team.share(bands(), alone, [&](int band) { int top = band * BAND, end = std::min(high_, top + BAND); for (int i : bins[band]) stamp(spots[i], edge, top, end); });
-  }
-
-  /** Which dots reach into which band. They stay in their order. */
-  void sorted(int chunks, int size) {
-    int all = bands(); if ((int)bins.size() < all) bins.resize(all); for (auto& bin : bins) bin.clear();
-    for (int chunk = 0; chunk < chunks; chunk++) for (int i = chunk * size; i < chunk * size + counts[chunk]; i++) {
-      const Spot& s = spots[i]; int from = std::max(0, (int)((s.y - s.r) / BAND)), to = std::min(all - 1, (int)((s.y + s.r) / BAND)); for (int b = from; b <= to; b++) bins[b].push_back(i);
+  void points(Layer& layer, int part) {
+    Layout& layout = layouts[layer.layout]; const int from = layer.first + part * BLOCK, to = std::min(layer.first + layer.count, from + BLOCK); thread_local std::vector<Spot> found; if ((int)found.size() < BLOCK + LANES) found.resize(BLOCK + LANES);
+    Given in{layout.at.data(), 0}; Kept kept; in.kept = &kept;
+    if (!layout.when.empty()) {
+      // A quarter of the blocks are lit anew each time, and all of them after a break.
+      unsigned& when = layout.when[part]; kept.fresh = when == 0 || round - when >= 4 || (round + part) % 4 == 0 || layer.uniforms.u[U_gather][0] < 1.f; if (kept.fresh) when = round; for (int k = 0; k < 3; k++) kept.lit[k] = layout.lit[k].data(); kept.colour = layout.colour.data();
     }
+    const int n = layer.made->cast(layer.uniforms, in, layout.has.empty() ? nullptr : layout.has.data(), from, to, layer, wide, high, found.data());
+    sorted(layer.spots[part], found.data(), n, [](const Spot& s, float& low, float& high) { if (s.r < 0.f) { low = s.y; high = s.y + 1.f; } else { low = std::ceil(s.y - s.r - .5f); high = std::floor(s.y + s.r - .5f); } });
   }
 
-  void stamp(const Spot& s, float edge, int top, int end) {
-    int y0 = std::max(top, (int)std::ceil(s.y - s.r - .5f)), y1 = std::min(end - 1, (int)std::floor(s.y + s.r - .5f)), x0 = std::max(0, (int)std::ceil(s.x - s.r - .5f)), x1 = std::min(wide - 1, (int)std::floor(s.x + s.r - .5f));
-    float full = s.a * 256.f, soft = 1.f / (s.r * (1.f - 2.f * edge)), r2 = s.r * s.r;
-    for (int y = y0; y <= y1; y++) {
-      float dy = y + .5f - s.y; uint32_t* row = &colours[(size_t)y * line]; float* deep = &far[(size_t)y * line];
-      for (int x = x0; x <= x1; x += LANES) {
-        F dx = COUNT + (x + .5f - s.x), d2 = dx * dx + dy * dy; I in = d2 <= r2 & __builtin_convertvector(COUNT, I) <= x1 - x;
-        if (tests) { F was = load(deep + x); in &= was >= s.z; if (writes) store(deep + x, pick(in, (F)s.z, was)); }
-        if (!any(in)) continue;
-        F k = clamp((s.r - sqrt(d2)) * soft, 0.f, 1.f); k = k * k * (3.f - 2.f * k) * full; Bits cover = __builtin_convertvector(k + .5f, Bits) & (Bits)in, under; memcpy(&under, row + x, 32);
-        under = blend(under, (Bits)s.colour, cover); memcpy(row + x, &under, 32);
+  void stamps(Canvas& to, const Layer& layer, const Sorted<Spot>& from, int band) {
+    const Spot *s = &from.all[from.starts[band]], *end = &from.all[from.starts[band + 1]]; const float soft = 1.f / (1.f - 2.f * layer.made->edge);
+    if (layer.tests && layer.writes) stamps<true, true>(to, s, end, soft); else if (layer.tests) stamps<true, false>(to, s, end, soft); else stamps<false, false>(to, s, end, soft);
+  }
+  template <bool TESTS, bool WRITES> static void stamps(Canvas& to, const Spot* s, const Spot* end, float soft) {
+    const size_t line = to.line; uint32_t* colours = to.colours.data(); float* far = to.far.data();
+    for (; s < end; s++) {
+      if (s->r < 0.f) {
+        // Two pixels of one row, and the two below them.
+        const size_t at = to.at((int)s->y) + (int)s->x; uint32_t *up = colours + at, *down = up + line; typedef uint8_t B4 __attribute__((ext_vector_type(4))); B4 four; memcpy(&four, &s->cover, 4); Bits4 cover = __builtin_convertvector(four, Bits4); cover += cover >> 7;
+        if (TESTS) {
+          float *high = far + at, *low = high + line; F4 was; memcpy(&was, high, 8); memcpy((char*)&was + 8, low, 8); const I4 in = was >= s->z & (I4)(cover != 0u); cover &= (Bits4)in;
+          if (WRITES) { const F4 is = (F4)(((I4)(F4)s->z & in) | ((I4)was & ~in)); memcpy(high, &is, 8); memcpy(low, (const char*)&is + 8, 8); }
+        }
+        Bits4 under; memcpy(&under, up, 8); memcpy((char*)&under + 8, down, 8); under = blend(under, (Bits4)s->colour, cover); memcpy(up, &under, 8); memcpy(down, (const char*)&under + 8, 8);
+        continue;
+      }
+      const int y0 = std::max(to.top, (int)std::ceil(s->y - s->r - .5f)), y1 = std::min(to.end - 1, (int)std::floor(s->y + s->r - .5f)), x0 = std::max(0, (int)std::ceil(s->x - s->r - .5f)), x1 = std::min(to.wide - 1, (int)std::floor(s->x + s->r - .5f));
+      const float each = 1.f / s->r, full = s->a * 256.f;
+      if (x1 - x0 < 4) {
+        const F4 dx = (COUNT4 + (x0 + .5f - s->x)) * each, dx2 = dx * dx;
+        for (int y = y0; y <= y1; y++) {
+          const float dy = (y + .5f - s->y) * each; const F4 q = dx2 + dy * dy; I4 in = q <= 1.f; const size_t at = to.at(y) + x0;
+          if (TESTS) { F4 was; memcpy(&was, far + at, 16); in &= was >= s->z; if (WRITES) { was = (F4)(((I4)(F4)s->z & in) | ((I4)was & ~in)); memcpy(far + at, &was, 16); } }
+          const Bits4 cover = __builtin_convertvector(covers(q, soft) * full + .5f, Bits4) & (Bits4)in; Bits4 under; memcpy(&under, colours + at, 16); under = blend(under, (Bits4)s->colour, cover); memcpy(colours + at, &under, 16);
+        }
+      } else for (int y = y0; y <= y1; y++) {
+        const float dy = (y + .5f - s->y) * each;
+        for (int x = x0; x <= x1; x += LANES) {
+          const F dx = (COUNT + (x + .5f - s->x)) * each, q = dx * dx + dy * dy; I in = q <= 1.f & __builtin_convertvector(COUNT, I) <= x1 - x; const size_t at = to.at(y) + x;
+          if (TESTS) { const F was = load(far + at); in &= was >= s->z; if (WRITES) store(far + at, pick(in, (F)s->z, was)); }
+          const Bits cover = __builtin_convertvector(covers(q, soft) * full + .5f, Bits) & (Bits)in; Bits under; memcpy(&under, colours + at, 32); under = blend(under, (Bits)s->colour, cover); memcpy(colours + at, &under, 32);
+        }
       }
     }
   }
 
   // ---- Backgrounds ----
 
-  void backdrop(const Uniforms& U) {
-    float want[18]; int n = 0; for (int d : {U_near, U_far, U_glow}) for (int k = 0; k < 3; k++) want[n++] = U.u[d][k]; want[n++] = U.u[U_room][0]; want[n++] = U.u[U_room][1];
-    bool same = sky.size() == colours.size(); for (int i = 0; i < n; i++) same = same && std::fabs(want[i] - skyNow[i]) < .0006f;
-    if (!same) { sky.resize(colours.size()); memcpy(skyNow, want, n * 4); }
-    vec3 near = u3(near), far_ = u3(far), glow = u3(glow); float roomX = want[9], roomY = want[10], wx = roomX * .5f, wy = roomY, ww = wx * wx + wy * wy;
-    team.share(bands(), false, [&](int band) {
-      for (int y = band * BAND; y < std::min(high_, (band + 1) * BAND); y++) {
+  void backdrop(Layer& layer) {
+    const Uniforms& U = layer.uniforms; float want[11]; int n = 0; for (int d : {U_near, U_far, U_glow}) for (int k = 0; k < 3; k++) want[n++] = U.u[d][k]; want[n++] = U.u[U_room][0]; want[n++] = U.u[U_room][1];
+    const int line = (wide + LANES - 1) / LANES * LANES; bool same = sky.size() == (size_t)line * high; for (int i = 0; i < n; i++) same = same && std::fabs(want[i] - skyNow[i]) < .0006f;
+    if (!same) { sky.resize((size_t)line * high); memcpy(skyNow, want, sizeof want); }
+    layer.paint = [this, same, line, &U](Canvas& to) {
+      const vec3 near = u3(near), far_ = u3(far), glow = u3(glow); const float roomX = U.u[U_room][0], roomY = U.u[U_room][1], wx = roomX * .5f, wy = roomY, ww = wx * wx + wy * wy;
+      for (int y = to.top; y < to.end; y++) {
         uint32_t* row = &sky[(size_t)y * line];
         if (!same) for (int x = 0; x < wide; x += LANES) {
-          F ax = (COUNT + (x + .5f)) / (float)wide, ay = (y + .5f) / high_; F along = clamp(((ax - .25f) * roomX * wx + ay * roomY * wy) / ww, 0.f, 1.f); vec3 c = mix(near, far_, along);
+          F ax = (COUNT + (x + .5f)) / (float)wide, ay = (y + .5f) / high; F along = clamp(((ax - .25f) * roomX * wx + ay * roomY * wy) / ww, 0.f, 1.f); vec3 c = mix(near, far_, along);
           F upper = length(vec2{(ax - .34f) / .9f, (ay - .22f) / .6f}), lower = length(vec2{(ax - .5f) / .4f, (ay - .97f) / .19f}); c = mix(c, near, 1.f - min(upper / .75f, 1.f)); c = mix(c, glow, .34f * (1.f - min(lower, 1.f)));
           // A little noise, because the eye sees steps in soft light.
           Bits seed = __builtin_convertvector(COUNT, Bits) + (uint32_t)(x + y * 7919); seed = (seed * 2654435761u) ^ (seed >> 13); seed = seed * 1597334677u; F noise = (__builtin_convertvector(seed >> 8, F) / 16777216.f - .5f) / 255.f;
           Bits colour = packed(c + noise); memcpy(row + x, &colour, 32);
         }
-        memcpy(&colours[(size_t)y * line], row, wide * 4);
+        memcpy(&to.colours[to.at(y)], row, wide * 4);
       }
-    });
+    };
   }
 
   /** Where the look through a point of the screen meets the plane that he stands in, which gives a shadow its shape. */
-  void shadow(const Uniforms& U) {
-    const float* m = U.view; const float ex = 1.f / U.lens[0], ey = 1.f / U.lens[5];
-    float a[9] = {m[0], m[1], m[2], m[4], m[5], m[6], m[12], m[13], m[14]}, b[9]; // Columns: across, up, middle.
+  void shadow(Layer& layer) {
+    layer.paint = [](Canvas&) {}; const Uniforms& U = layer.uniforms; const float* m = U.view; const float ex = 1.f / U.lens[0], ey = 1.f / U.lens[5];
+    const float a[9] = {m[0], m[1], m[2], m[4], m[5], m[6], m[12], m[13], m[14]}; std::array<float, 9> b; // Columns: across, up, middle.
     float c0 = a[4] * a[8] - a[7] * a[5], c1 = a[7] * a[2] - a[1] * a[8], c2 = a[1] * a[5] - a[4] * a[2], det = a[0] * c0 + a[3] * c1 + a[6] * c2; if (std::fabs(det) < 1e-12f) return;
     b[0] = c0 / det; b[1] = c1 / det; b[2] = c2 / det; b[3] = (a[6] * a[5] - a[3] * a[8]) / det; b[4] = (a[0] * a[8] - a[6] * a[2]) / det; b[5] = (a[3] * a[2] - a[0] * a[5]) / det;
     b[6] = (a[3] * a[7] - a[6] * a[4]) / det; b[7] = (a[6] * a[1] - a[0] * a[7]) / det; b[8] = (a[0] * a[4] - a[3] * a[1]) / det;
     float reach = 3.f, size = std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]) * reach * 1.05f / -m[14], mx = m[12] / -m[14], my = m[13] / -m[14];
-    int x0 = std::max(0, (int)(((mx - size) * U.lens[0] * .5f + .5f) * wide)), x1 = std::min(wide, (int)(((mx + size) * U.lens[0] * .5f + .5f) * wide) + 1), y0 = std::max(0, (int)((.5f - (my + size) * U.lens[5] * .5f) * high_)), y1 = std::min(high_, (int)((.5f - (my - size) * U.lens[5] * .5f) * high_) + 1);
-    F open = u1(open); const int APART = 16, many = (x1 - x0 + APART - 1) / APART + 1; if (x1 <= x0) return;
-    const Bits colour = packed(rgb(.12f, .07f, .10f));
+    int x0 = std::max(0, (int)(((mx - size) * U.lens[0] * .5f + .5f) * wide)), x1 = std::min(wide, (int)(((mx + size) * U.lens[0] * .5f + .5f) * wide) + 1), y0 = std::max(0, (int)((.5f - (my + size) * U.lens[5] * .5f) * high)), y1 = std::min(high, (int)((.5f - (my - size) * U.lens[5] * .5f) * high) + 1);
+    if (x1 <= x0) return;
     // It is so soft that it is only worked out for every sixteenth point of a row. Nothing has been drawn before it that could hide it.
-    team.share(bands(), false, [&](int band) {
-      std::vector<float> covers(many + LANES);
-      for (int y = std::max(y0, band * BAND); y < std::min(y1, (band + 1) * BAND); y++) {
-        uint32_t* row = &colours[(size_t)y * line]; float up = 1.f - (y + .5f) / high_ * 2.f, ry = up * ey;
+    layer.paint = [=, this, &U](Canvas& to) {
+      const F open = u1(open); const int APART = 16, many = (x1 - x0 + APART - 1) / APART + 1; const Bits colour = packed(rgb(.12f, .07f, .10f)); const float* m = U.view; thread_local std::vector<float> covers; if ((int)covers.size() < many + LANES) covers.resize(many + LANES);
+      for (int y = std::max(y0, to.top); y < std::min(y1, to.end); y++) {
+        uint32_t* row = &to.colours[to.at(y)]; float up = 1.f - (y + .5f) / high * 2.f, ry = up * ey;
         for (int i = 0; i < many; i += LANES) {
           F rx = (((COUNT + (float)i) * (float)APART + (x0 + .5f)) / (float)wide * 2.f - 1.f) * ex, k = b[2] * rx + b[5] * ry - b[8], px = (b[0] * rx + b[3] * ry - b[6]) / k, py = (b[1] * rx + b[4] * ry - b[7]) / k, z = m[2] * px + m[6] * py + m[14], r = length(vec2{px, py});
           store(&covers[i], pick(z < (F)0.f, .46f * (1.f - smoothstep(.55f, open + 1.5f, r)) * smoothstep(0.f, open * .8f, r + .15f) * 256.f, (F)0.f));
@@ -291,24 +368,25 @@ class Face {
           Bits cover = __builtin_convertvector(from + each * (COUNT + (float)(x - x0 - i * APART)) + .5f, Bits) & (Bits)(__builtin_convertvector(COUNT, I) < x1 - x), under; memcpy(&under, row + x, 32); under = blend(under, colour, cover); memcpy(row + x, &under, 32);
         }
       }
-    });
+    };
   }
 
   // ---- Iris ----
 
   /** The lens is a part of a flattened ball, so the look through each point is followed to where it meets the ball. */
-  void lens(const Uniforms& U) {
-    depths(); const float *m = U.view, *n = U.normal; float i[9], det;
+  void lens(Layer& layer) {
+    layer.paint = [](Canvas&) {}; const Uniforms& U = layer.uniforms; const float* m = U.view; std::array<float, 9> i; float det;
     { const float a = m[0], b = m[1], c = m[2], d = m[4], e = m[5], f = m[6], g = m[8], h = m[9], k = m[10]; det = a * (e * k - f * h) - d * (b * k - c * h) + g * (b * f - c * e); if (std::fabs(det) < 1e-15f) return;
       i[0] = (e * k - f * h) / det; i[1] = (c * h - b * k) / det; i[2] = (b * f - c * e) / det; i[3] = (f * g - d * k) / det; i[4] = (a * k - c * g) / det; i[5] = (c * d - a * f) / det; i[6] = (d * h - e * g) / det; i[7] = (b * g - a * h) / det; i[8] = (a * e - b * d) / det; }
     vec3 o = {(F)-(i[0] * m[12] + i[3] * m[13] + i[6] * m[14]), (F)-(i[1] * m[12] + i[4] * m[13] + i[7] * m[14]), (F)-(i[2] * m[12] + i[5] * m[13] + i[8] * m[14])};
     float size = 0; for (int c = 0; c < 3; c++) size = std::fmax(size, std::sqrt(m[c * 4] * m[c * 4] + m[c * 4 + 1] * m[c * 4 + 1] + m[c * 4 + 2] * m[c * 4 + 2])); size = size * 1.1f / -m[14]; float mx = m[12] / -m[14], my = m[13] / -m[14];
-    int x0 = std::max(0, (int)(((mx - size) * U.lens[0] * .5f + .5f) * wide)), x1 = std::min(wide, (int)(((mx + size) * U.lens[0] * .5f + .5f) * wide) + 1), y0 = std::max(0, (int)((.5f - (my + size) * U.lens[5] * .5f) * high_)), y1 = std::min(high_, (int)((.5f - (my - size) * U.lens[5] * .5f) * high_) + 1);
-    vec3 tint = u3(tint); F amount = u1(amount), level = u1(level), t = u1(t); vec4 w = u4(w);
-    auto pane = [](vec2 q, float cx, float cy, float sx, float sy) { return 1.f - smoothstep(-.03f, .035f, max(abs(q.x - cx) - sx, abs(q.y - cy) - sy)); };
-    team.share(bands(), false, [&](int band) {
-      for (int y = std::max(y0, band * BAND); y < std::min(y1, (band + 1) * BAND); y++) {
-        uint32_t* row = &colours[(size_t)y * line]; float* deep = &far[(size_t)y * line]; float ry = (1.f - (y + .5f) / high_ * 2.f) / U.lens[5];
+    int x0 = std::max(0, (int)(((mx - size) * U.lens[0] * .5f + .5f) * wide)), x1 = std::min(wide, (int)(((mx + size) * U.lens[0] * .5f + .5f) * wide) + 1), y0 = std::max(0, (int)((.5f - (my + size) * U.lens[5] * .5f) * high)), y1 = std::min(high, (int)((.5f - (my - size) * U.lens[5] * .5f) * high) + 1);
+    if (x1 <= x0) return;
+    layer.paint = [=, this, &U](Canvas& to) {
+      const float* n = U.normal; vec3 tint = u3(tint); F amount = u1(amount), level = u1(level), t = u1(t); vec4 w = u4(w);
+      auto pane = [](vec2 q, float cx, float cy, float sx, float sy) { return 1.f - smoothstep(-.03f, .035f, max(abs(q.x - cx) - sx, abs(q.y - cy) - sy)); };
+      for (int y = std::max(y0, to.top); y < std::min(y1, to.end); y++) {
+        uint32_t* row = &to.colours[to.at(y)]; float* deep = &to.far[to.at(y)]; float ry = (1.f - (y + .5f) / high * 2.f) / U.lens[5];
         for (int x = x0; x < x1; x += LANES) {
           F rx = ((COUNT + (x + .5f)) / (float)wide * 2.f - 1.f) / U.lens[0]; vec3 d = {i[0] * rx + i[3] * ry - i[6], i[1] * rx + i[4] * ry - i[7], i[2] * rx + i[5] * ry - i[8]};
           F A = dot(d, d), B = dot(o, d), C = dot(o, o) - 1.f, q = B * B - A * C; I in = q > (F)0.f & __builtin_convertvector(COUNT, I) < x1 - x; if (!any(in)) continue;
@@ -321,79 +399,88 @@ class Face {
           F depth = (z * U.lens[10] + U.lens[14]) / -z, was = load(deep + x); in &= was >= depth; store(deep + x, pick(in, depth, was)); Bits under, colour = packed(c); memcpy(&under, row + x, 32); under = (colour & (Bits)in) | (under & ~(Bits)in); memcpy(row + x, &under, 32);
         }
       }
-    });
+    };
   }
 
-  void fibres(const Uniforms& U, Layout& layout, int copies) {
-    read(layout, programs[now].made); depths(); const int STEPS = 6, size = 128, chunks = (copies + size - 1) / size; if ((int)pieces.size() < copies * STEPS + LANES * STEPS) pieces.resize(copies * STEPS + LANES * STEPS);
-    // The first two numbers belong to the corners of one fibre, the other five to each fibre.
-    vec3 light = normalize(rgb(-.55f, .75f, .62f)), tint = u3(tint); F amount = u1(amount), fill = u1(fill), pixel = u1(pixel);
-    team.share(chunks, false, [&](int chunk) {
-      for (int i = chunk * size; i < std::min(copies, (chunk + 1) * size); i += LANES) {
-        Given in{layout.at.data(), i}; F a = in(2); vec4 h = {in(3), in(4), in(5), in(6)}; F lit[STEPS + 2]; vec3 p[STEPS + 2]; for (int k = 0; k <= STEPS + 1; k++) p[k] = seen(U, shape(U, (F)std::min(1.05f, k / 6.f), a, h, lit[k]));
-        F X[STEPS + 1], Y[STEPS + 1], Z[STEPS + 1], W[STEPS + 1]; Bits C[STEPS + 1];
-        for (int k = 0; k <= STEPS; k++) {
-          float s = k / 6.f; vec3 m = p[k], T = normalize(p[k + 1] - m + rgb(0.f, 0.f, .00001f)), V = normalize(m * -1.f), H = normalize(light + V); F thick = max((.0105f + .007f * h.z) * (1.05f - s * .85f) * fill, pixel * -m.z);
-          F tl = dot(T, light), th = dot(T, H), body = sqrt(1.f - tl * tl), shine = pow(sqrt(1.f - th * th), 46.f); F w = -m.z;
-          X[k] = (m.x * U.lens[0] / w * .5f + .5f) * (float)wide; Y[k] = (.5f - m.y * U.lens[5] / w * .5f) * (float)high_; Z[k] = (m.z * U.lens[10] + U.lens[14]) / w; W[k] = thick * .5f / w * U.lens[5] * .5f * (float)high_;
-          vec3 c = mix(rgb(.17f, .055f, .02f), rgb(.80f, .40f, .045f), smoothstep(.0f, .42f, s)); c = mix(c, rgb(1.f, .80f, .40f), smoothstep(.45f, 1.f, s)); c = mix(c, rgb(.10f, .47f, .47f), step(.93f, h.w) * .8f); c = mix(c, rgb(.88f, .28f, .17f), step(.93f, h.y) * .65f);
-          c *= .74f + .5f * h.z; c = mix(c, tint * (F)(.45f + .75f * s), smoothstep(.22f, .85f, s) * amount * .66f); c *= .36f + .78f * body; c *= mix(.34f, 1.f, smoothstep(0.f, .34f, s)); c += rgb(1.f, .93f, .78f) * (shine * .50f * smoothstep(.12f, .5f, s)); c += mix(rgb(1.f, .75f, .35f), tint, amount) * (lit[k] * .55f);
-          C[k] = packed(c);
-        }
-        for (int j = 0; j < LANES && i + j < copies; j++) for (int k = 0; k < STEPS; k++) pieces[(size_t)(i + j) * STEPS + k] = {X[k][j], Y[k][j], Z[k][j], X[k + 1][j], Y[k + 1][j], Z[k + 1][j], (W[k][j] + W[k + 1][j]) * .5f, C[k][j], C[k + 1][j]};
+  static const int STEPS = 6, HAIRS = 256;
+  /** The first two numbers of a layout belong to the corners of one fibre, the other five to each fibre. Those that come last are nearest to the eye, so they are drawn first and hide the others. */
+  void fibres(Layer& layer, int part) {
+    const Uniforms& U = layer.uniforms; const Layout& layout = layouts[layer.layout]; const int from = std::max(layer.count - (part + 1) * HAIRS, 0), to = layer.count - part * HAIRS; thread_local std::vector<Piece> found; if (found.empty()) found.resize((HAIRS + LANES) * STEPS); int n = 0;
+    const vec3 light = normalize(rgb(-.55f, .75f, .62f)), tint = u3(tint), warm = mix(rgb(1.f, .75f, .35f), tint, u1(amount)) * .55f; const F amount = u1(amount), fill = u1(fill), pixel = u1(pixel);
+    vec3 plain[STEPS + 1]; F tinted[STEPS + 1], shaded[STEPS + 1], shines[STEPS + 1];
+    for (int k = 0; k <= STEPS; k++) { const F s = k / 6.f; plain[k] = mix(mix(rgb(.17f, .055f, .02f), rgb(.80f, .40f, .045f), smoothstep(.0f, .42f, s)), rgb(1.f, .80f, .40f), smoothstep(.45f, 1.f, s)); tinted[k] = smoothstep(.22f, .85f, s) * amount * .66f; shaded[k] = mix(.34f, 1.f, smoothstep(0.f, .34f, s)); shines[k] = .50f * smoothstep(.12f, .5f, s); }
+    for (int i = to - LANES; i > from - LANES; i -= LANES) {
+      // The last eight may begin before the first fibre of this part.
+      const int at = std::max(i, 0), skip = std::max(from - at, 0), end = std::min(LANES, i + LANES - at); const Given in{layout.at.data(), at}; const vec4 h = {in(3), in(4), in(5), in(6)}; const Fibre fibre(U, in(2), h);
+      F X[STEPS + 1], Y[STEPS + 1], Z[STEPS + 1], W[STEPS + 1], glow; Bits C[STEPS + 1]; vec3 m = seen(U, fibre.at(0.f, glow));
+      for (int k = 0; k <= STEPS; k++) {
+        const float s = k / 6.f; F after; const vec3 next = seen(U, fibre.at(std::min(1.05f, (k + 1) / 6.f), after)), T = normalize(next - m + rgb(0.f, 0.f, .00001f)), V = normalize(m * -1.f), H = normalize(light + V); const F w = -m.z, once = 1.f / w, thick = max((.0105f + .007f * h.z) * (1.05f - s * .85f) * fill, pixel * w);
+        const F tl = dot(T, light), th = dot(T, H), body = sqrt(1.f - tl * tl), s1 = max(1.f - th * th, 0.f), s2 = s1 * s1, s4 = s2 * s2, s16 = s4 * s4 * s4 * s4, shine = s16 * s4 * s2 * s1; // To the power of 23, and its root to that of 46.
+        X[k] = (m.x * U.lens[0] * once * .5f + .5f) * (float)wide; Y[k] = (.5f - m.y * U.lens[5] * once * .5f) * (float)high; Z[k] = (m.z * U.lens[10] + U.lens[14]) * once; W[k] = thick * .5f * once * U.lens[5] * .5f * (float)high;
+        vec3 c = mix(plain[k], rgb(.10f, .47f, .47f), step(.93f, h.w) * .8f); c = mix(c, rgb(.88f, .28f, .17f), step(.93f, h.y) * .65f);
+        c *= .74f + .5f * h.z; c = mix(c, tint * (F)(.45f + .75f * s), tinted[k]); c *= (.36f + .78f * body) * shaded[k]; c += rgb(1.f, .93f, .78f) * (shine * shines[k]); c += warm * glow; C[k] = packed(c); m = next; glow = after;
       }
-    });
-    strokes(copies * STEPS, 256);
-  }
-
-  void rods(const Uniforms& U, Layout& layout, int count) {
-    read(layout, programs[now].made); depths(); vec3 c = rodded(U); uint32_t colour = packed(c)[0]; if ((int)pieces.size() < count) pieces.resize(count); int n = 0; float line_ = 1.f;
-    for (int i = 0; i < count; i += LANES) {
-      Given in{layout.at.data(), i}; vec3 m = seen(U, rod(U, in(0), in(1))); F w = -m.z, x = (m.x * U.lens[0] / w * .5f + .5f) * (float)wide, y = (.5f - m.y * U.lens[5] / w * .5f) * (float)high_, z = (m.z * U.lens[10] + U.lens[14]) / w;
-      for (int k = 0; k + 1 < LANES && i + k + 1 < count; k += 2) pieces[n++] = {x[k], y[k], z[k], x[k + 1], y[k + 1], z[k + 1], line_ * .5f, colour, colour};
+      Straight all[STEPS]; for (int k = 0; k < STEPS; k++) all[k] = Straight(X[k], Y[k], Z[k], X[k + 1], Y[k + 1], Z[k + 1], (W[k] + W[k + 1]) * .5f);
+      for (int j = end - 1; j >= skip; j--) for (int k = 0; k < STEPS; k++) n += all[k].piece(j, C[k][j], C[k + 1][j], found[n]);
     }
-    strokes(n, 218);
+    sorted(layer.pieces[part], found.data(), n, reaches);
   }
 
-  /** Straight pieces, each as wide as twice its [half], filled across the way that they mostly go. */
-  void strokes(int many, uint32_t cover) {
-    int all = bands(); if ((int)bins.size() < all) bins.resize(all); for (auto& bin : bins) bin.clear();
-    for (int i = 0; i < many; i++) { const Piece& p = pieces[i]; float lo = std::fmin(p.y0, p.y1) - p.half * 1.5f - 1, hi = std::fmax(p.y0, p.y1) + p.half * 1.5f + 1; if (hi < 0 || lo >= high_ || !(lo < hi)) continue; for (int b = std::max(0, (int)(lo / BAND)); b <= std::min(all - 1, (int)(hi / BAND)); b++) bins[b].push_back(i); }
-    team.share(all, many < 1000, [&](int band) {
-      const int top = band * BAND, end = std::min(high_, top + BAND);
-      // The colour and the distance change only along a piece, so they are worked out once for each step, eight steps at a
-      // time. [low] and [high] are the edges of the band across the way of the piece, and [along] and [across] move one
-      // pixel in each direction.
-      auto put = [&](float a0, float a1, float b0, float slope, float half, int from, int to, int low, int high, ptrdiff_t along, ptrdiff_t across, const Piece& p) {
-        const float once = 1.f / (a1 - a0), rise = p.z1 - p.z0;
-        for (int s = from; s <= to; s += LANES) {
-          const F t = COUNT + (s + .5f - a0), k = t * once, b = b0 + t * slope, z = p.z0 + rise * k;
-          const I first = __builtin_convertvector(__builtin_elementwise_ceil(b - half - .5f), I), last = __builtin_convertvector(__builtin_elementwise_ceil(b + half - .5f), I);
-          const Bits f = __builtin_convertvector(__builtin_convertvector(k * 256.f, I), Bits), g = 256u - f;
-          const Bits c = (((p.c0 & 0xff00ff) * g + (p.c1 & 0xff00ff) * f) >> 8 & 0xff00ff) | ((((p.c0 & 0xff00) >> 8) * g + ((p.c1 & 0xff00) >> 8) * f) & 0xff00) | 0xff000000u;
-          for (int j = 0, many_ = std::min(LANES, to - s + 1); j < many_; j++) {
-            int n0 = std::max(low, first[j]), n1 = std::min(high, last[j]); const float d = z[j]; const uint32_t mine = c[j]; ptrdiff_t at = (s + j) * along + n0 * across;
-            for (; n0 < n1; n0++, at += across) {
-              if (far[at] < d) continue;
-              if (writes) far[at] = d;
-              if (cover >= 256) { colours[at] = mine; continue; }
-              uint32_t u = colours[at], r = 256 - cover; colours[at] = (((u & 0xff00ff) * r + (mine & 0xff00ff) * cover) >> 8 & 0xff00ff) | ((((u & 0xff00) >> 8) * r + ((mine & 0xff00) >> 8) * cover) & 0xff00) | 0xff000000u;
-            }
-          }
-        }
-      };
-      for (int i : bins[band]) {
-        const Piece& p = pieces[i]; float dx = p.x1 - p.x0, dy = p.y1 - p.y0, long_ = std::sqrt(dx * dx + dy * dy); if (long_ < 1e-3f) continue;
-        if (std::fabs(dx) >= std::fabs(dy)) {
-          float slope = dy / dx, half = p.half * long_ / std::fabs(dx), lo = std::fmin(p.x0, p.x1), hi = std::fmax(p.x0, p.x1);
-          if (std::fabs(slope) > .01f) { float a = (top - half - 1 - p.y0) / slope + p.x0, b = (end + half + 1 - p.y0) / slope + p.x0; lo = std::fmax(lo, std::fmin(a, b)); hi = std::fmin(hi, std::fmax(a, b)); }
-          put(p.x0, p.x1, p.y0, slope, half, std::max(0, (int)std::ceil(lo - .5f)), std::min(wide - 1, (int)std::ceil(hi - .5f) - 1), top, end, 1, line, p);
-        } else {
-          float slope = dx / dy, half = p.half * long_ / std::fabs(dy), lo = std::fmin(p.y0, p.y1), hi = std::fmax(p.y0, p.y1);
-          put(p.y0, p.y1, p.x0, slope, half, std::max(top, (int)std::ceil(lo - .5f)), std::min(end - 1, (int)std::ceil(hi - .5f) - 1), 0, wide, line, 1, p);
+  void rods(Layer& layer) {
+    // The ends of each are next to each other in the layout.
+    const Uniforms& U = layer.uniforms; const Layout& layout = layouts[layer.layout]; const uint32_t colour = packed(rodded(U))[0]; std::vector<Piece> found(layer.count + LANES); int n = 0;
+    for (int i = 0; i < layer.count; i += LANES) {
+      Given in{layout.at.data(), i}; const vec3 m = seen(U, rod(U, in(0), in(1))); const F w = -m.z, x = (m.x * U.lens[0] / w * .5f + .5f) * (float)wide, y = (.5f - m.y * U.lens[5] / w * .5f) * (float)high, z = (m.z * U.lens[10] + U.lens[14]) / w;
+      auto next = [](F v) { return __builtin_shufflevector(v, v, 1, 0, 3, 2, 5, 4, 7, 6); }; const Straight all(x, y, z, next(x), next(y), next(z), .5f); for (int k = 0; k + 1 < LANES && i + k + 1 < layer.count; k += 2) n += all.piece(k, colour, colour, found[n]);
+    }
+    sorted(layer.pieces[0], found.data(), n, reaches);
+  }
+
+  static void reaches(const Piece& p, float& low, float& high) { low = p.steep ? p.from : p.low; high = (p.steep ? p.to : p.high) - 1; }
+  /** Eight straight pieces at once, each twice as wide as its [half] across the way that it mostly goes. */
+  struct Straight {
+    F x0, y0, z0, back, reach, once, rise, from, to, low, high; I steep, fine;
+    Straight() = default;
+    Straight(F x0, F y0, F z0, F x1, F y1, F z1, F half) : x0(x0), y0(y0), z0(z0) {
+      auto up = [](F v) { return __builtin_elementwise_ceil(clamp(v, -30000.f, 30000.f) - .5f); }; const F dx = x1 - x0, dy = y1 - y0, long_ = sqrt(dx * dx + dy * dy); steep = abs(dy) > abs(dx); fine = long_ >= 1e-3f;
+      const F most = pick(steep, dy, dx); once = 1.f / most; rise = (z1 - z0) * once; const F wide = half * long_ * abs(once), some = pick(abs(dy) < 1e-4f * abs(dx), 1e-4f * abs(dx), dy); // One that is level has no sideways step.
+      back = pick(steep, dx * once, dx / some); reach = pick(steep, wide, wide * abs(back)); from = pick(steep, up(min(y0, y1)), up(min(x0, x1))); to = pick(steep, up(max(y0, y1)), up(max(x0, x1))); low = up(min(y0, y1) - wide); high = up(max(y0, y1) + wide);
+    }
+    /** Writes number [k] of them to [p], and returns 1, or 0 when there is nothing to see of it. */
+    int piece(int k, uint32_t c0, uint32_t c1, Piece& p) const {
+      if (!fine[k] || !(from[k] < to[k])) return 0;
+      p = {x0[k], y0[k], z0[k], back[k], reach[k], once[k], rise[k], c0, c1, (int)from[k], (int)to[k], (int)low[k], (int)high[k], steep[k] != 0}; return 1;
+    }
+  };
+
+  void strokes(Canvas& to, const Layer& layer, const Sorted<Piece>& from, int band) {
+    const Piece *p = &from.all[from.starts[band]], *end = &from.all[from.starts[band + 1]]; if (layer.writes) for (; p < end; p++) stroke<true>(to, *p, 256); else for (; p < end; p++) stroke<false>(to, *p, 218);
+  }
+  /** A straight piece is filled row by row. Four of five lie behind others that were drawn before, so its colour is only worked out where it can be seen. */
+  template <bool WHOLE> static void stroke(Canvas& to, const Piece& p, uint32_t cover) {
+    const int left = -LANES, right = to.wide + LANES; const float reach = p.reach, back = p.back, rise = p.rise, x0 = p.x0, y0 = p.y0 - .5f; auto up = [](float v) { return (int)std::ceil(v - .5f); };
+    if (p.steep) {
+      // Each row has one colour and one distance, and is only a few pixels wide.
+      for (int y = std::max(to.top, p.from), end = std::min(to.end, p.to); y < end; y++) {
+        const float down = y - y0, x = x0 + down * back, z = p.z0 + down * rise; const int n0 = std::max(left, up(x - reach)), n1 = std::min(right, up(x + reach)); const size_t at = to.at(y);
+        for (int n = n0; n < n1; n += 4) {
+          float* deep = &to.far[at + n]; F4 was; memcpy(&was, deep, 16); const I4 in = was >= z & __builtin_convertvector(COUNT4, I4) < n1 - n; if (__builtin_reduce_or(in) == 0) continue;
+          const uint32_t f = (uint32_t)(int)(down * p.once * 256.f), g = 256 - f, c = (((p.c0 & 0xff00ff) * g + (p.c1 & 0xff00ff) * f) >> 8 & 0xff00ff) | ((((p.c0 & 0xff00) >> 8) * g + ((p.c1 & 0xff00) >> 8) * f) & 0xff00) | 0xff000000u;
+          uint32_t* row = &to.colours[at + n]; Bits4 under; memcpy(&under, row, 16); const Bits4 over = WHOLE ? (Bits4)c : blend(under, (Bits4)c, (Bits4)cover);
+          under = (over & (Bits4)in) | (under & ~(Bits4)in); memcpy(row, &under, 16); if (WHOLE) { was = (F4)(((I4)(F4)z & in) | ((I4)was & ~in)); memcpy(deep, &was, 16); }
         }
       }
-    });
+    } else {
+      const int lo = std::max(left, p.from), hi = std::min(right, p.to);
+      for (int y = std::max(to.top, p.low), end = std::min(to.end, p.high); y < end; y++) {
+        const float x = x0 + (y - y0) * back; const int n0 = std::max(lo, up(x - reach)), n1 = std::min(hi, up(x + reach)); const size_t at = to.at(y);
+        for (int n = n0; n < n1; n += LANES) {
+          const F along = COUNT + (n + .5f - x0), z = p.z0 + along * rise; float* deep = &to.far[at + n]; const F was = load(deep); const I in = was >= z & __builtin_convertvector(COUNT, I) < n1 - n; if (!any(in)) continue;
+          const Bits f = __builtin_convertvector(__builtin_convertvector(along * p.once * 256.f, I), Bits), g = 256u - f, c = (((p.c0 & 0xff00ff) * g + (p.c1 & 0xff00ff) * f) >> 8 & 0xff00ff) | ((((p.c0 & 0xff00) >> 8) * g + ((p.c1 & 0xff00) >> 8) * f) & 0xff00) | 0xff000000u;
+          uint32_t* row = &to.colours[at + n]; Bits under; memcpy(&under, row, 32); const Bits over = WHOLE ? c : blend(under, c, (Bits)cover); under = (over & (Bits)in) | (under & ~(Bits)in); memcpy(row, &under, 32); if (WHOLE) store(deep, pick(in, z, was));
+        }
+      }
+    }
   }
 };
 
@@ -430,18 +517,20 @@ CALL(jint, layout)(JNIEnv* env, jclass, jlong self, jintArray plan, jint corners
 }
 CALL(void, state)(JNIEnv*, jclass, jlong self, jboolean tests, jboolean writes) { SELF->tests = tests; SELF->writes = writes; }
 CALL(void, begin)(JNIEnv*, jclass, jlong self, jint wide, jint high) { SELF->begin(wide, high); }
-CALL(void, draw)(JNIEnv*, jclass, jlong self, jint shape, jint layout, jint first, jint count) { SELF->draw(layout, first, count, shape); }
-CALL(void, corners)(JNIEnv*, jclass, jlong self, jint layout, jint count, jint copies) { SELF->corners(layout, count, copies); }
+CALL(void, draw)(JNIEnv*, jclass, jlong self, jint shape, jint layout, jint first, jint count) { SELF->ask(layout, first, count); }
+CALL(void, corners)(JNIEnv*, jclass, jlong self, jint layout, jint count, jint copies) { SELF->ask(layout, 0, copies); }
 /** Keeps the thread that calls it, and the threads that it starts from now on, on some cores. */
 CALL(jboolean, stay)(JNIEnv*, jclass, jlong cores) { return stay((uint64_t)cores); }
 CALL(void, keep)(JNIEnv*, jclass, jlong self, jlong cores) { SELF->team.cores = (uint64_t)cores; }
 CALL(jintArray, threads)(JNIEnv* env, jclass, jlong self) { std::vector<int> all = SELF->team.names(); all.push_back(gettid()); jintArray made = env->NewIntArray((jsize)all.size()); if (made) env->SetIntArrayRegion(made, 0, (jsize)all.size(), all.data()); return made; }
-CALL(void, pixels)(JNIEnv* env, jclass, jlong self, jobject to) { SELF->copy((uint32_t*)env->GetDirectBufferAddress(to), SELF->wide, SELF->wide, SELF->high_); }
+/** Draws the picture into [to] instead of a window, and says how many ms it took. */
+CALL(jfloat, pixels)(JNIEnv* env, jclass, jlong self, jobject to) { const double began = now(); SELF->show((uint32_t*)env->GetDirectBufferAddress(to), SELF->wide, SELF->wide, SELF->high); return (jfloat)(now() - began); }
 #ifdef __ANDROID__
 CALL(jlong, window)(JNIEnv* env, jclass, jobject surface) { return (jlong)ANativeWindow_fromSurface(env, surface); }
 CALL(void, leave)(JNIEnv*, jclass, jlong window) { ANativeWindow_release((ANativeWindow*)window); }
-CALL(jboolean, show)(JNIEnv*, jclass, jlong self, jlong window) {
-  auto* on = (ANativeWindow*)window; ANativeWindow_Buffer to; if (ANativeWindow_setBuffersGeometry(on, SELF->wide, SELF->high_, WINDOW_FORMAT_RGBX_8888) || ANativeWindow_lock(on, &to, nullptr)) return false;
-  SELF->copy((uint32_t*)to.bits, to.stride, to.width, to.height); return ANativeWindow_unlockAndPost(on) == 0;
+/** Draws the picture into the window. Says how many ms that took, without the wait for the window, or -1 when there is none any more. */
+CALL(jfloat, show)(JNIEnv*, jclass, jlong self, jlong window) {
+  auto* on = (ANativeWindow*)window; ANativeWindow_Buffer to; if (ANativeWindow_setBuffersGeometry(on, SELF->wide, SELF->high, WINDOW_FORMAT_RGBX_8888) || ANativeWindow_lock(on, &to, nullptr)) return -1;
+  const double began = now(); SELF->show((uint32_t*)to.bits, to.stride, to.width, to.height); const double took = now() - began; return ANativeWindow_unlockAndPost(on) ? -1 : (jfloat)took;
 }
 #endif

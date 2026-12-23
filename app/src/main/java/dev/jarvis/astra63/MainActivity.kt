@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
             val export = rememberLauncherForActivityResult(
                 ActivityResultContracts.CreateDocument("application/json")
             ) { uri -> if (uri != null) setup.export(uri) }
+            LaunchedEffect(extras.chipAlways) { stage.chipAlways(extras.chipAlways) }
             val working = state.operation != null || talk.busy || extras.busy
             DisposableEffect(working) {
                 if (working) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

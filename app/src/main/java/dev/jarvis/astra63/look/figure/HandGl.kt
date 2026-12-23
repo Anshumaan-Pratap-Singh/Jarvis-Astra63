@@ -26,15 +26,19 @@ internal object Hand {
 
     /** The numbers of all threads that draw, with the one that calls it. */
     @JvmStatic external fun threads(self: Long): IntArray
-    @JvmStatic external fun pixels(self: Long, to: ByteBuffer)
+
+    /** Draws the picture into [to] instead of a window. Returns how many ms it took. */
+    @JvmStatic external fun pixels(self: Long, to: ByteBuffer): Float
     @JvmStatic external fun window(surface: Any): Long
     @JvmStatic external fun leave(window: Long)
-    @JvmStatic external fun show(self: Long, window: Long): Boolean
+
+    /** Draws everything that was asked for since [begin] into the window. Returns how many ms that took without the wait for the window, or -1 when it is gone. */
+    @JvmStatic external fun show(self: Long, window: Long): Float
 }
 
 /**
  * Draws on the processor instead of the graphics chip, which the language model keeps busy. It knows each shader by its
- * name, because they are written there once more. Belongs to one thread.
+ * name, because they are written there once more. What it is asked for is only drawn when it is shown. Belongs to one thread.
  */
 internal class HandGl(threads: Int) : Gl, AutoCloseable {
     override val apart get() = true

@@ -6,7 +6,10 @@ import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
+import android.opengl.GLES30.glFinish
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.view.Surface
 import android.view.SurfaceControl
 import android.view.SurfaceView
@@ -23,6 +26,9 @@ internal interface Screen : AutoCloseable {
 
     /** Shows what was drawn. False when everything is forgotten, and has to be made again. */
     fun show(): Boolean
+
+    /** How many ms of drawing the last [show] did itself, without waiting for the screen. */
+    val worked get() = 0.0
 
     /** Lets go of the place on the screen, and keeps everything that was made. */
     fun leave()
@@ -84,7 +90,7 @@ internal class Over private constructor(below: SurfaceView, wide: Int, high: Int
 
 /** Lets the chip and the processor take turns. Nobody sees which of them drew a frame. */
 internal class BothScreen(private val hand: HandScreen, private val chip: ChipScreen) : Screen {
-    override val gl = BothGl(hand.gl, chip.gl)
+    override val gl = BothGl(hand.gl, chip.gl, chip::later)
     val processor get() = hand.gl
     private val turns = Turns()
     private var over: Over? = null
@@ -103,8 +109,8 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
         since = 0
     }
 
-    /** Before a frame at [ms]. True when the other one draws from now on. */
-    fun choose(ms: Double, free: Boolean) = turns.choose(ms, free && chip.open).also {
+    /** Before a frame at [ms]. True when the other one draws from now on. With [always] the chip keeps him however slow it is. */
+    fun choose(ms: Double, free: Boolean, always: Boolean) = turns.choose(ms, free && chip.open && gl.ready(), always).also {
         if (!it) return@also
         gl.onChip = turns.onChip
         since = 0
@@ -118,6 +124,8 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
         if (++since == ARRIVED) over?.show(gl.onChip)
         return fine
     }
+
+    override val worked get() = if (gl.onChip) 0.0 else hand.worked
 
     override fun leave() {
         hand.leave()
@@ -142,6 +150,8 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
 internal class HandScreen(override val gl: HandGl) : Screen {
     private var window = 0L
     override val open get() = window != 0L
+    override var worked = 0.0
+        private set
 
     override fun open(on: Surface, over: Over?) {
         leave()
@@ -152,7 +162,9 @@ internal class HandScreen(override val gl: HandGl) : Screen {
 
     override fun show(): Boolean {
         // The place on the screen went away a moment before the app was told. A new one will come.
-        if (!Hand.show(gl.self, window)) leave()
+        val took = Hand.show(gl.self, window)
+        worked = took.coerceAtLeast(0f).toDouble()
+        if (took < 0) leave()
         return true
     }
 
@@ -183,6 +195,7 @@ internal class ChipScreen : Screen {
     private val config: EGLConfig
     private val context: EGLContext
     private var surface: EGLSurface = EGL_NO_SURFACE
+    private val workshop: Workshop?
 
     override val open get() = surface != EGL_NO_SURFACE
 
@@ -192,7 +205,7 @@ internal class ChipScreen : Screen {
         val found = arrayOfNulls<EGLConfig>(64)
         val many = IntArray(1)
         val wish = intArrayOf(
-            EGL_RENDERABLE_TYPE, ES3, EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_DEPTH_SIZE, 24, EGL_NONE,
+            EGL_RENDERABLE_TYPE, ES3, EGL_SURFACE_TYPE, EGL_WINDOW_BIT or EGL_PBUFFER_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_DEPTH_SIZE, 24, EGL_NONE,
         )
         check(eglChooseConfig(display, wish, 0, found, 0, found.size, many, 0) && many[0] > 0) { "No picture format" }
         // The deepest colours come first in the list, and nobody would see them here.
@@ -202,7 +215,11 @@ internal class ChipScreen : Screen {
         val first = if ("EGL_IMG_context_priority" in eglQueryString(display, EGL_EXTENSIONS).orEmpty()) intArrayOf(PRIORITY, PRIORITY_HIGH) else IntArray(0)
         context = eglCreateContext(display, config, EGL_NO_CONTEXT, intArrayOf(EGL_CONTEXT_CLIENT_VERSION, 3) + first + EGL_NONE, 0)
         check(context != EGL_NO_CONTEXT) { "No context: ${eglGetError()}" }
+        workshop = Workshop.beside(display, config, context)
     }
+
+    /** Makes something for the chip without holding up the thread that draws, if the phone can do that. */
+    fun later(work: () -> Unit) = workshop?.make(work) ?: work()
 
     override fun open(on: Surface, over: Over?) {
         leave()
@@ -228,8 +245,55 @@ internal class ChipScreen : Screen {
 
     override fun close() {
         leave()
+        workshop?.close()
         eglDestroyContext(display, context)
         eglReleaseThread()
+    }
+
+    /**
+     * A thread that shares what it makes with the thread that draws. Reading all shaders takes the chip's driver so long
+     * that he would stand still meanwhile, right when the app opens or another character comes.
+     */
+    private class Workshop(private val display: EGLDisplay, private val context: EGLContext, private val surface: EGLSurface) : AutoCloseable {
+        private val thread = HandlerThread("Face workshop", LESS_FAVOURED).apply { start() }
+        private val hand = Handler(thread.looper)
+
+        init {
+            hand.post { eglMakeCurrent(display, surface, surface, context) }
+        }
+
+        fun make(work: () -> Unit) {
+            hand.post {
+                work()
+                // The other thread may only use it when it is finished.
+                glFinish()
+            }
+        }
+
+        override fun close() {
+            hand.removeCallbacksAndMessages(null)
+            hand.post {
+                eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)
+                eglDestroySurface(display, surface)
+                eglDestroyContext(display, context)
+                eglReleaseThread()
+            }
+            thread.quitSafely()
+        }
+
+        companion object {
+            private const val LESS_FAVOURED = 5
+
+            /** Null when the phone can't, which only means that he waits for the shaders. */
+            fun beside(display: EGLDisplay, config: EGLConfig, context: EGLContext): Workshop? {
+                val mine = eglCreateContext(display, config, context, intArrayOf(EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE), 0)
+                if (mine == EGL_NO_CONTEXT) return null
+                val nothing = eglCreatePbufferSurface(display, config, intArrayOf(EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE), 0)
+                if (nothing != EGL_NO_SURFACE) return Workshop(display, mine, nothing)
+                eglDestroyContext(display, mine)
+                return null
+            }
+        }
     }
 
     private companion object {

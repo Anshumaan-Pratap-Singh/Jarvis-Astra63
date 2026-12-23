@@ -191,6 +191,9 @@ internal class Parts(private val app: Application) {
         /** Whether each character has a voice of its own. */
         const val OWN_VOICES = "voice_by_character"
 
+        /** Whether the graphics chip draws the characters also while the language model works on it. */
+        const val CHIP_ALWAYS = "chip_draws_always"
+
         /** The owner found the phone's own speed too slow. */
         const val DEFAULT_SPEED = 1f
         const val SAYINGS = "sayings"

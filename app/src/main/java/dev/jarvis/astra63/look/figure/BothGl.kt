@@ -1,19 +1,55 @@
 package dev.jarvis.astra63.look.figure
 
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Draws with [hand] or with [chip], whichever is chosen. Everything is made for both, so that the next frame can always
  * come from the other one. Every number that it gives out stands for a pair, and starts at 1.
+ *
+ * The chip takes long to read a shader, so [later] does that on another thread. Until everything is there, [hand] draws.
  */
-internal class BothGl(private val hand: Gl, private val chip: Gl) : Gl {
+internal class BothGl(private val hand: Gl, private val chip: Gl, private val later: (() -> Unit) -> Unit = { it() }) : Gl {
+    private class Pair(val hand: Int) {
+        @Volatile var chip = 0
+        fun on(onChip: Boolean) = if (onChip) chip else hand
+    }
+
     private class Pairs {
-        private val all = ArrayList<IntArray>()
-        fun add(hand: Int, chip: Int): Int {
-            all += intArrayOf(hand, chip)
-            return all.size
+        private val all = ArrayList<Pair>()
+        val size get() = all.size
+        fun add(hand: Int) = Pair(hand).also { all += it }
+        fun of(number: Int, onChip: Boolean) = if (number == 0) 0 else all[number - 1].on(onChip)
+        fun at(number: Int) = if (number == 0) null else all[number - 1]
+    }
+
+    /** What the other thread still has to do, and what went wrong there. */
+    private val waiting = AtomicInteger()
+    @Volatile private var fault: IllegalStateException? = null
+
+    /** What only the thread that draws can do for the chip, once the rest is there. */
+    private val last = ArrayList<() -> Unit>()
+
+    private fun aside(work: () -> Unit) {
+        waiting.incrementAndGet()
+        later {
+            try {
+                if (fault == null) work()
+            } catch (error: IllegalStateException) {
+                fault = error
+            } finally {
+                waiting.decrementAndGet()
+            }
         }
-        fun of(number: Int, onChip: Boolean) = if (number == 0) 0 else all[number - 1][if (onChip) 1 else 0]
+    }
+
+    /** The chip has everything that it needs to draw. Throws [IllegalStateException] when it can't read the shaders. */
+    fun ready(): Boolean {
+        if (waiting.get() > 0) return false
+        fault?.let { throw it }
+        for (work in last) work()
+        last.clear()
+        return true
     }
 
     private val programs = Pairs()
@@ -25,13 +61,17 @@ internal class BothGl(private val hand: Gl, private val chip: Gl) : Gl {
     private val now get() = if (onChip) chip else hand
     override val apart get() = !onChip
 
-    override fun program(name: String, vertex: String, fragment: String, inputs: List<String>) =
-        programs.add(hand.program(name, vertex, fragment, inputs), chip.program(name, vertex, fragment, inputs))
+    override fun program(name: String, vertex: String, fragment: String, inputs: List<String>): Int {
+        val pair = programs.add(hand.program(name, vertex, fragment, inputs))
+        aside { pair.chip = chip.program(name, vertex, fragment, inputs) }
+        return programs.size
+    }
 
     override fun place(program: Int, name: String): Int {
-        val mine = hand.place(programs.of(program, false), name)
-        val its = chip.place(programs.of(program, true), name)
-        return if (mine < 0 && its < 0) -1 else places.add(mine, its)
+        val pair = places.add(hand.place(programs.of(program, false), name))
+        val owner = programs.at(program)
+        aside { pair.chip = chip.place(owner?.chip ?: 0, name) }
+        return places.size
     }
 
     override fun use(program: Int) = now.use(programs.of(program, onChip))
@@ -42,16 +82,22 @@ internal class BothGl(private val hand: Gl, private val chip: Gl) : Gl {
         if (there >= 0) now.set(there, values)
     }
 
-    override fun buffer(bytes: ByteBuffer, corners: Boolean) = buffers.add(hand.buffer(bytes, corners), chip.buffer(bytes, corners))
+    override fun buffer(bytes: ByteBuffer, corners: Boolean): Int {
+        val pair = buffers.add(hand.buffer(bytes, corners))
+        aside { pair.chip = chip.buffer(bytes, corners) }
+        return buffers.size
+    }
 
     override fun change(buffer: Int, bytes: ByteBuffer) {
         hand.change(buffers.of(buffer, false), bytes)
-        chip.change(buffers.of(buffer, true), bytes)
+        last += { chip.change(buffers.of(buffer, true), bytes) }
     }
 
     override fun layout(sources: List<Source>, corners: Int): Int {
         fun theirs(onChip: Boolean) = sources.map { Source(buffers.of(it.buffer, onChip), it.stride, it.inputs, it.each) }
-        return layouts.add(hand.layout(theirs(false), buffers.of(corners, false)), chip.layout(theirs(true), buffers.of(corners, true)))
+        val pair = layouts.add(hand.layout(theirs(false), buffers.of(corners, false)))
+        last += { pair.chip = chip.layout(theirs(true), buffers.of(corners, true)) }
+        return layouts.size
     }
 
     override fun draw(shape: Gl.Shape, layout: Int, first: Int, count: Int) = now.draw(shape, layouts.of(layout, onChip), first, count)
@@ -74,9 +120,9 @@ internal class Turns {
     private var refused = 0.0
     private var patience = FIRST_PATIENCE_MS
 
-    /** Before a frame at [ms]. True when the other one draws from now on. */
-    fun choose(ms: Double, free: Boolean): Boolean {
-        val chip = free && ms >= refused
+    /** Before a frame at [ms]. True when the other one draws from now on. With [always] the chip keeps him however slow it is. */
+    fun choose(ms: Double, free: Boolean, always: Boolean = false): Boolean {
+        val chip = free && (always || ms >= refused)
         if (chip == onChip) return false
         onChip = chip
         seen = 0

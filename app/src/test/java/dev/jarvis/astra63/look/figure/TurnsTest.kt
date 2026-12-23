@@ -3,6 +3,7 @@ package dev.jarvis.astra63.look.figure
 import java.nio.ByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,6 +37,46 @@ class TurnsTest {
         assertTrue(turns.onChip)
     }
 
+    @Test fun `the owner can leave him to a slow chip`() {
+        val turns = Turns()
+        assertTrue(turns.choose(0.0, free = true, always = true))
+        repeat(20) { turns.took(60.0, 1_000.0) }
+        assertFalse(turns.choose(1_016.0, free = true, always = true))
+        assertTrue(turns.onChip)
+        assertTrue("without his wish it is too slow", turns.choose(1_032.0, free = true))
+    }
+
+    @Test fun `he moves on while the chip gets ready`() {
+        val work = ArrayDeque<() -> Unit>()
+        val hand = Fake(0)
+        val chip = Fake(100)
+        val both = BothGl(hand, chip) { work += it }
+        val program = both.program("a", "", "", emptyList())
+        val buffer = both.buffer(ByteBuffer.allocate(4))
+        val layout = both.layout(listOf(Source(buffer, 4, emptyList())))
+        both.change(buffer, ByteBuffer.allocate(4))
+        both.use(program)
+        both.draw(Gl.Shape.Points, layout, 0, 1)
+        assertEquals("the processor has it all", listOf("layout [1] 0", "change 1", "use 0", "draw 2"), hand.asked)
+        while (work.isNotEmpty()) {
+            assertFalse(both.ready())
+            work.removeFirst()()
+        }
+        assertEquals(emptyList<String>(), chip.asked)
+        assertTrue(both.ready())
+        assertTrue("only once", both.ready())
+        assertEquals(listOf("layout [101] 0", "change 101"), chip.asked)
+    }
+
+    @Test fun `what the chip can't read is told where he is drawn`() {
+        val chip = object : Gl by Fake(100) {
+            override fun program(name: String, vertex: String, fragment: String, inputs: List<String>): Int = throw IllegalStateException("No")
+        }
+        val both = BothGl(Fake(0), chip)
+        both.program("a", "", "", emptyList())
+        assertThrows(IllegalStateException::class.java) { both.ready() }
+    }
+
     /** Writes down what it is asked, and counts from [first]. */
     private class Fake(private val first: Int, private val misses: String = "") : Gl {
         val asked = ArrayList<String>()
@@ -64,6 +105,7 @@ class TurnsTest {
         val buffer = both.buffer(ByteBuffer.allocate(4))
         val layout = both.layout(listOf(Source(buffer, 4, emptyList())))
         assertTrue("0 stands for none", listOf(program, jaw, buffer, layout).all { it > 0 })
+        assertTrue(both.ready())
         for (onChip in listOf(false, true)) {
             both.onChip = onChip
             assertEquals(!onChip, both.apart)
@@ -72,6 +114,7 @@ class TurnsTest {
             both.draw(Gl.Shape.Points, layout, 0, 1)
         }
         both.change(buffer, ByteBuffer.allocate(4))
+        assertTrue(both.ready())
         assertEquals(listOf("layout [2] 0", "use 0", "set 1", "draw 3", "change 2"), hand.asked)
         assertEquals(listOf("layout [101] 0", "use 100", "draw 102", "change 101"), chip.asked)
     }

@@ -79,6 +79,7 @@ internal class SettingsCalls(
     val setSpeed: (Float) -> Unit = {},
     val setSpeaker: (Speaker) -> Unit = {},
     val setOwnVoices: (Boolean) -> Unit = {},
+    val setChipAlways: (Boolean) -> Unit = {},
     val tryVoice: () -> Unit = {},
     val installVoices: () -> Unit = {},
     val removeVoices: () -> Unit = {},
@@ -153,7 +154,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, openMemories: () -> Unit
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
         settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing,
         settings::setSilence, settings::setOverhears,
-        settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::tryVoice, settings::installVoices, settings::removeVoices,
+        settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::setChipAlways, settings::tryVoice, settings::installVoices, settings::removeVoices,
         settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
         settings::setWebSearch, settings::saveKey, settings::removeKey,
         settings::setLearning, settings::setLearningLimit, settings::learnNow, openLearned, settings::removeLearned,
@@ -216,6 +217,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
         AlarmSettings(alarms, calls)
         QuickOpening(calls.quick)
         BackupSettings(state, calls)
+        DrawingSettings(state, calls)
         if (state.report.isNotEmpty()) SpeedReport(state.report)
         Licences()
         // Room to scroll the last things out from under the message.

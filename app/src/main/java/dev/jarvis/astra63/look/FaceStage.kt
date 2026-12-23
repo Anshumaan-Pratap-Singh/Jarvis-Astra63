@@ -73,6 +73,9 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     /** Something lies over most of him, so he needn't hurry. */
     fun aside(aside: Boolean) = ask { wishes.aside = aside }
 
+    /** Whether the graphics chip draws him also while the language model works on it, or the processor does. */
+    fun chipAlways(always: Boolean) = ask { wishes.chipAlways = always }
+
     /** With his eyes half shut he shows that he can't hear anything. */
     fun mood(mood: Mood) = ask { wishes.mood = if (mood == Mood.Muted) Feeling.entries.size else mood.look.ordinal }
 
@@ -296,7 +299,9 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             // A fast screen asks two or four times for each frame of his.
             if (ms - drawn >= theatre.gap(ms, cost) - EARLY_MS) trying {
                 val both = screen as? BothScreen
-                if (both?.choose(ms, Chip.free) == true) {
+                val free = Chip.free
+                theatre.enter()
+                if (both?.choose(ms, free || wishes.chipAlways, wishes.chipAlways) == true) {
                     cost = 0.0
                     theatre.changed()
                 }
@@ -306,11 +311,12 @@ internal class FaceStage(private val context: Context, private val loudness: () 
                 val gap = theatre.gap(ms, cost)
                 theatre.frame(ms, cost)
                 // Without the wait for the screen, which says nothing about him.
-                val took = now() - began
+                var took = now() - began
                 present()
+                took += screen?.worked ?: 0.0
                 cost += (took - cost) * 0.1
                 if (apart) haste?.took(took) else both?.took(now() - began, ms)
-                Pace.add(took, ms - drawn, gap, apart)
+                Pace.add(took, ms - drawn, gap, if (apart) Pace.Drawer.Processor else if (free) Pace.Drawer.Chip else Pace.Drawer.SharedChip)
                 drawn = ms
             }
             if (!theatre.rests(ms)) next()
@@ -402,6 +408,8 @@ private class Haste(context: Context, threads: IntArray) {
 
 /** How well he keeps up, in numbers only, for the speed report in settings. */
 internal object Pace {
+    enum class Drawer(val title: String) { Chip("graphics chip"), SharedChip("graphics chip while the language model works"), Processor("processor") }
+
     private class Tally(val place: String) {
         var frames = 0
         var late = 0
@@ -419,14 +427,14 @@ internal object Pace {
 
     @Synchronized fun start(wide: Int, high: Int) {
         size = "$wide by $high points"
-        tallies = listOf(Tally("graphics chip"), Tally("processor"))
+        tallies = Drawer.entries.map { Tally(it.title) }
     }
 
-    /** One frame [took] so many ms to draw, [after] the one before it, which should have been [gap]. The processor drew it when it is [apart] from the chip. */
-    @Synchronized fun add(took: Double, after: Double, gap: Double, apart: Boolean) {
+    /** One frame of [drawer] [took] so many ms to draw, [after] the one before it, which should have been [gap]. */
+    @Synchronized fun add(took: Double, after: Double, gap: Double, drawer: Drawer) {
         // He rests between moves, and that is no delay.
         if (after > 1_000) return
-        val tally = tallies.getOrNull(if (apart) 1 else 0) ?: return
+        val tally = tallies.getOrNull(drawer.ordinal) ?: return
         tally.frames++
         if (after - gap > 12) tally.late++
         tally.work += took
