@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.look
 
+import android.net.Uri
 import android.content.res.Configuration
 import android.widget.ImageView
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +28,9 @@ import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.Lfm3
 import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.Topic as MemoryTopic
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.learning.LearnedPage
@@ -42,6 +45,7 @@ import dev.jarvis.astra63.settings.MemoryScreen
 import dev.jarvis.astra63.settings.MemorySheet
 import dev.jarvis.astra63.settings.MemoryState
 import dev.jarvis.astra63.settings.MemoryView
+import dev.jarvis.astra63.settings.NewPicture
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.NewKey
@@ -210,6 +214,25 @@ class OtherScreensTest : LookTest() {
     @Test fun noMemories() = dark("memory-none") { MemoryScreen(MemoryState(NoteMap()), MemoryCalls()) }
     @Test fun memoryList() = both("memory-list") { MemoryScreen(list, MemoryCalls()) }
     @Test fun memoryListOpen() = both("memory-list-open") { MemoryScreen(list, MemoryCalls(), opened = "3") }
+
+    /** With what Jarvis sorts by himself, a tag and a file. */
+    private val sorted = kept.copy(
+        notes = kept.notes + Note("6", "Supply falls when a price ceiling lies below the market price. #revision", 0, 0) +
+            Note("7", "Inflation is a rise in what things cost. ".repeat(120), 0, 0, title = "Economics lecture 3", file = NoteFile.PDF),
+        links = kept.links + listOf("6" to "7"), made = setOf("6" to "7"),
+        topics = listOf(
+            MemoryTopic("t", "Maya’s birthday", "Your sister Maya lives in Leeds. You have ideas for the Royal Armouries and supper by the canal.", listOf("2", "3")),
+            MemoryTopic("u", "Prices and inflation", "", listOf("6", "7")),
+        ),
+    )
+    private val full = MemoryState(sorted, found = sorted.notes.asReversed())
+    @Test fun memorySorted() = both("memory-sorted") { MemoryScreen(full.copy(view = MemoryView.List), MemoryCalls()) }
+    @Test fun memoryFile() = dark("memory-file") { MemoryScreen(full, MemoryCalls(), opened = "7") }
+    @Test fun memoryTopics() = dark("memory-topics") { MemoryScreen(full, MemoryCalls(), sheet = MemorySheet.Topics()) }
+    @Test fun memoryTopic() = dark("memory-topic") { MemoryScreen(full, MemoryCalls(), sheet = MemorySheet.Topics("t")) }
+    @Test fun memoryUndo() = dark("memory-undo") { MemoryScreen(full, MemoryCalls(), sheet = MemorySheet.Linking("7")) }
+    @Test fun memoryPicture() = dark("memory-picture") { MemoryScreen(full.copy(picture = NewPicture(Uri.EMPTY, "Notes", "Board: supply and demand. A graph with two crossing lines.")), MemoryCalls()) }
+    @Test @Config(qualifiers = SMALL) fun smallSorted() = dark("memory-file-small-large-text", textScale = 2f) { MemoryScreen(full, MemoryCalls(), opened = "7") }
     @Test fun memoryLinks() = dark("memory-links") { MemoryScreen(brain, MemoryCalls(), opened = "3", sheet = MemorySheet.Linking("3")) }
     @Test fun memoryChanging() = dark("memory-change") { MemoryScreen(brain, MemoryCalls(), opened = "4", sheet = MemorySheet.Changing(kept.notes[4])) }
     @Test @Config(qualifiers = SMALL) fun smallMemory() = dark("memory-small-large-text", textScale = 2f) { MemoryScreen(brain, MemoryCalls(), opened = "4") }

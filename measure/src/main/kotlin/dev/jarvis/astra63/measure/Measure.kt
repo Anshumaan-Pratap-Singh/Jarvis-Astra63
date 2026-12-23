@@ -105,7 +105,7 @@ private class Result(val request: Request, val outcome: Outcome, val turns: List
     }
 }
 
-/** Usage: MODEL_ID held-out|fresh|practice|remember FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES] */
+/** Usage: MODEL_ID held-out|fresh|practice|remember|sort FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES] */
 fun main(args: Array<String>) = runBlocking {
     val (id, set, models, results) = args
     val most = (args.getOrNull(4)?.toLong() ?: 100) * 60_000_000_000
@@ -113,8 +113,8 @@ fun main(args: Array<String>) = runBlocking {
     val model = JarvisModels.single { it.id == id }
     val file = ModelDownload(File(models), model.file).fetch { }
     val out = File(results).apply { mkdirs() }
-    val report = File(out, "$id-${File(set).name}.md")
-    val log = File(out, "$id-${File(set).name}.log").printWriter()
+    val report = File(out, "$id-$set.md")
+    val log = File(out, "$id-$set.log").printWriter()
     fun seconds() = (System.nanoTime() - began) / 1_000_000_000
     println("Downloaded and checked ${model.name} in ${seconds()} s")
 
@@ -125,13 +125,8 @@ fun main(args: Array<String>) = runBlocking {
         engine.initialize()
         println("Loaded after ${seconds()} s")
         val brain = ComputerBrain(engine)
-        if (set.endsWith(".json")) {
-            log.close()
-            asked(brain, File(set), File(out, "$id-asked.json"))
-            return@runBlocking
-        }
-        if (set == "remember") {
-            val summary = remembering(brain, model.name)
+        if (set == "remember" || set == "sort") {
+            val summary = if (set == "sort") sorting(brain, model.name) else remembering(brain, model.name)
             File(out, "$id-$set-summary.md").writeText(summary)
             log.close()
             println(summary)

@@ -90,7 +90,8 @@ private val nameExamples = listOf(
     "- The boiler was serviced in May 2026\n- The upstairs tap drips\n- Our plumber is called Reg" to "Plumbing at home",
 ).asExamples()
 
-private suspend fun Brain.nameOf(notes: String): String {
+/** A title for a group of [notes], one to a line. */
+suspend fun Brain.nameOf(notes: String): String {
     val name = line(NAME, nameExamples, notes, 60).trim('.', ':', '!', '"', '”', ' ')
     return name.split(' ').take(6).joinToString(" ").take(48).ifEmpty { "Related notes" }
 }
@@ -99,7 +100,8 @@ private const val SUMMARY = "You write a short overview of a person's own notes 
     "using only what is in them. Say \"you\" to the person. Add nothing of your own."
 private val summaryExamples = listOf(group to "Your brother Owen plays the drums and wants new cymbals. His concert is on Friday 4 June 2027.").asExamples()
 
-private suspend fun Brain.summaryOf(notes: String): String {
+/** What these [notes] hold, without any sentence that has a number of its own. */
+suspend fun Brain.summaryOf(notes: String): String {
     val summary = line(SUMMARY, summaryExamples, notes, 420)
     // A number that isn't in the notes was made up, and so would be the rest of its sentence.
     val known = numbers.findAll(notes).map { it.value }.toSet()
