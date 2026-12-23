@@ -10,6 +10,7 @@ import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.knowledge.asReference
 import dev.jarvis.astra63.core.memory.toldToOwner
+import dev.jarvis.astra63.core.sums.exactAnswer
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.core.visual.PictureReader
 import dev.jarvis.astra63.core.visual.Wish
@@ -220,6 +221,12 @@ class Assistant(
             }
         }
         actions?.let { phone -> within(limits.commandMs) { phone.handle(request) }?.let { return it } }
+
+        // Models are poor at sums, and slow. These need neither a model nor the internet.
+        guarded { exactAnswer(request) }?.let { answer ->
+            page.show(answer)
+            return Outcome.Answered(answer)
+        }
 
         val asked = guarded { agreedPicture(request, history.map { it.request to it.reply }) } ?: request
         val wish = guarded { pictureWish(asked, showing) }

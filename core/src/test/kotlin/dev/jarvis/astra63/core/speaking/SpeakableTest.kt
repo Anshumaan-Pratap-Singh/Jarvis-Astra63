@@ -6,6 +6,13 @@ import org.junit.Test
 class SpeakableTest {
     private fun says(expected: String, text: String) = assertEquals(expected, speakable(text))
 
+    @Test fun sumsAreReadOut() {
+        assertEquals("12 times 13 equals 156.", speakable("12 × 13 = 156."))
+        assertEquals("the square root of 2 is about 1.414214.", speakable("√2 is about 1.414214."))
+        assertEquals("minus 40 °C is minus 40 °F.", speakable("−40 °C is −40 °F."))
+        assertEquals("100 minus 37 equals 63.", speakable("100 − 37 = 63."))
+    }
+
     @Test fun plainTextIsUnchanged() {
         for (text in listOf(
             "Dr. Patel said it's 3.5 km away.",

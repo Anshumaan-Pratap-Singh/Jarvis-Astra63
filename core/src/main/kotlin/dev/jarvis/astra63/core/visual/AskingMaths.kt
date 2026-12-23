@@ -140,7 +140,7 @@ internal sealed interface Maths {
         private const val SMALL_FROM = "0123456789−n"
         private const val SMALL = "⁰¹²³⁴⁵⁶⁷⁸⁹⁻ⁿ"
         private fun small(power: String) = if (power.all { it in SMALL_FROM }) power.map { SMALL[SMALL_FROM.indexOf(it)] }.joinToString("") else null
-        private val constants = mapOf("pi" to Math.PI, "e" to Math.E)
+        internal val constants = mapOf("pi" to Math.PI, "e" to Math.E)
         private val symbols = mapOf("pi" to "π")
         private val spoken = mapOf(
             "sin" to "sine", "cos" to "cosine", "sqrt" to "the square root of", "cbrt" to "the cube root of", "abs" to "the size of", "tan" to "tan",
