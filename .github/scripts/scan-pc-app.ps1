@@ -7,9 +7,10 @@ if (-not $defender) { throw 'There is no Defender on this machine' }
 Set-Service WinDefend -StartupType Automatic -ErrorAction SilentlyContinue
 Start-Service WinDefend -ErrorAction SilentlyContinue
 & $defender.FullName -SignatureUpdate | Select-Object -Last 2
-# GitHub tells Defender to leave whole drives alone, which is no use here.
-$left = (Get-MpPreference).ExclusionPath
-if ($left) { Remove-MpPreference -ExclusionPath $left }
+# GitHub's machines tell Defender to leave whole drives and packed files alone, which is no use here.
+(Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+Set-MpPreference -DisableArchiveScanning $false -PUAProtection Enabled
+Get-MpPreference | Select-Object ExclusionPath, DisableArchiveScanning, PUAProtection | Format-List
 Get-MpComputerStatus | Select-Object AMRunningMode, AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List
 
 # With -DisableRemediation it removes nothing. 0 is clean, 2 is a threat.
@@ -20,7 +21,9 @@ function Find-Threat($path) {
 
 $known = "$env:RUNNER_TEMP/eicar.txt"
 [IO.File]::WriteAllText($known, 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE' + '!$H+H*')
-if ((Find-Threat $known) -ne 2) { throw 'Defender misses the test file, so it says nothing about Jarvis' }
+$until = (Get-Date).AddMinutes(2) # Defender takes a moment to follow new settings.
+while (($found = Find-Threat $known) -ne 2 -and (Get-Date) -lt $until) { Start-Sleep 10 }
+if ($found -ne 2) { throw 'Defender misses the test file, so it says nothing about Jarvis' }
 
 $installer = (Resolve-Path 'desktop/build/compose/binaries/main/exe/*.exe').Path
 Get-FileHash $installer | Format-List
