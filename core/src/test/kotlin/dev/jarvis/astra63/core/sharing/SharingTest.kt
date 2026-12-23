@@ -81,7 +81,7 @@ class SharingTest {
         override fun write(state: String) { this@SharingTest.state = state }
     }
     private val server = Server()
-    private val sharing = Sharing(notes, store, server::open)
+    private val sharing = Sharing(notes, store, open = server::open)
 
     private fun failure(block: suspend () -> Unit): String = try {
         runBlocking { block() }
@@ -192,7 +192,7 @@ class SharingTest {
         val unreadable = Sharing(notes, object : SharingStore {
             override fun read(): String? = null
             override fun write(state: String) { written = true }
-        }, server::open)
+        }, open = server::open)
         assertEquals(emptyList<Any>(), unreadable.sync())
         failure { unreadable.allow("Claude", true) }
         unreadable.stop()

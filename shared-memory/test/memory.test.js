@@ -255,8 +255,8 @@ test("locks a database from an older release, and asks the phone for everything 
   const { added } = await (await call({ items: [item("tea", "Tea steeps for four minutes")], links: [], keys: [keys[0]], taken: [] })).json();
   assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
   assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
-  const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((row) => row.name);
-  assert.deepEqual(tables.sort(), ["boxes", "keys", "pages"]);
+  const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).rows.map((row) => row.name);
+  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "pages"]);
 });
 
 test("starts afresh for a phone with another key", async () => {
@@ -275,4 +275,127 @@ test("finds what is meant in other words", { skip: !(await meaning()) && "The mo
   }
   await use(claude, "remember", { text: "I keep my passport in the desk" });
   assert.equal((await search("Where are my travel documents?"))[0].text, "I keep my passport in the desk", "An addition is found by meaning at once");
+});
+
+// ---- The owner's PC, which has a key of its own ----
+
+const pc = newKey();
+const withPc = { keys: [...keys, { hash: hash(pc), name: "PC", mayAdd: false, device: true }], gone: [], made: [] };
+const connect = (things, more = {}) => update(things, { ...withPc, fresh: { hash: hash(pc), key: pc }, ...more });
+const ask = async (body) => {
+  const reply = await send("/owner", pc, body);
+  assert.equal(reply.status, 200, await reply.clone().text());
+  return reply.json();
+};
+const mirror = (things = [], since = null) => ask({ since, have: things.map((thing) => [thing.id, stamped(thing).hash]) });
+const put = (thing, before) => ({ put: stamped(thing), base: before && stamped(before).hash });
+const ids = (things) => things.map((thing) => thing.id).sort();
+
+test("the PC gets what the phone has, and only what is new to it", async () => {
+  await connect([cake, priya], { links: [["cake", "priya"]], made: [["cake", "priya"]], topics: [party] });
+  const first = await mirror();
+  assert.deepEqual(first.items.map(({ id, text }) => [id, text]).sort(), [["cake", cake.text], ["priya", priya.text]]);
+  assert.deepEqual([first.links, first.made, first.topics, first.more], [[["cake", "priya"]], [["cake", "priya"]], [party], false]);
+  assert.deepEqual(await mirror([cake, priya], first.stamp), { stamp: first.stamp });
+  await update([cake, priya], { ...withPc, links: [["cake", "priya"]], made: [["cake", "priya"]], topics: [party] });
+  assert.deepEqual(await mirror([cake, priya], first.stamp), { stamp: first.stamp }, "The same again isn't news");
+  const later = { ...cake, text: "Birthday cake idea: chocolate" };
+  await update([later, priya], withPc);
+  assert.deepEqual((await mirror([cake, priya], first.stamp)).items.map((one) => one.text), [later.text]);
+});
+
+test("what the PC did waits for the phone, and nothing is overwritten meanwhile", async () => {
+  await connect([cake, priya, lake]);
+  const changed = { ...cake, text: "Birthday cake idea: chocolate", updated: cake.updated + 5 };
+  const tea = item("tea", "Tea steeps for four minutes");
+  await ask({ changes: [put(changed, cake), put(tea), { drop: "lake", base: stamped(lake).hash }, { link: ["tea", "cake"] }] });
+  assert.match((await search("birthday cake"))[0].text, /chocolate/, "AIs see it at once");
+  assert.deepEqual((await search("tea minutes"))[0].linkedTo.map((one) => one.id), ["cake"]);
+  assert.deepEqual((await search("lake café")).filter((one) => one.id === "lake"), []);
+
+  // The phone tells what it has before it has heard of any of this, as an older version always would.
+  const reply = await update([cake, priya, lake], withPc);
+  assert.deepEqual(reply.missing, []);
+  assert.deepEqual(reply.changes.map(({ at, ...change }) => change.put?.id ?? change.drop ?? change.link), ["cake", "tea", "lake", ["tea", "cake"]]);
+  assert.equal(reply.changes[0].base, stamped(cake).hash);
+  assert.match((await search("birthday cake"))[0].text, /chocolate/);
+  const busy = await mirror([changed, priya, tea]);
+  assert.deepEqual([busy.items, busy.gone, busy.lost, busy.open.sort(), busy.links], [[], [], [], ["cake", "lake", "tea"], [["cake", "tea"]]]);
+
+  const settled = reply.changes.map((change) => change.at);
+  assert.deepEqual((await update([changed, priya, tea], { ...withPc, gone: ["lake"], links: [["cake", "tea"]], settled })).changes, undefined);
+  const after = await mirror([changed, priya, tea]);
+  assert.deepEqual([after.items, after.gone, after.lost, after.open], [[], [], [], []]);
+});
+
+test("forgotten and lost are not the same", async () => {
+  await connect([cake, priya, lake]);
+  await update([lake], { ...withPc, gone: ["priya"] });
+  const { gone, lost } = await mirror([cake, priya, lake]);
+  assert.deepEqual([gone, lost], [["priya"], ["cake"]]);
+});
+
+test("the PC leaves alone what is still on its way from the phone", async () => {
+  await connect([cake, priya]);
+  await owner({ all: [["cake", "new"], ["priya", stamped(priya).hash]], links: [], topics: [], taken: [], ...withPc });
+  const { gone, lost, open, items } = await mirror([cake, priya]);
+  assert.deepEqual([gone, lost, open, items], [[], [], ["cake"], []]);
+});
+
+test("an answer about an older text doesn't undo a change from the PC", async () => {
+  await connect([cake]);
+  const mine = { ...cake, text: "Birthday cake idea: carrot", updated: cake.updated + 9 };
+  const asked = { ...cake, text: "Birthday cake idea: plum", updated: cake.updated + 3 };
+  assert.deepEqual((await owner({ all: [["cake", stamped(asked).hash]], links: [], topics: [], taken: [], ...withPc })).missing, ["cake"]);
+  await ask({ changes: [put(mine, cake)] });
+  await owner({ give: [stamped(asked)] });
+  assert.match((await search("birthday cake"))[0].text, /carrot/);
+  assert.equal((await owner({ news: true })).changes.length, 1);
+});
+
+test("the PC can't do what is the phone's alone, and is shut out at once", async () => {
+  await connect([cake]);
+  for (const body of [{ wipe: true }, { news: true }, { items: [], links: [], keys: [], taken: [] }, { all: [], links: [], keys: [], topics: [], taken: [] }, { give: [stamped(cake)] },
+    { changes: [{ put: cake }] }, { changes: [{}] }, { changes: [{ drop: "a", link: ["a", "b"] }] }, { have: [["a"]] }, null]) {
+    assert.equal((await send("/owner", pc, body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await send("/mcp", pc, { jsonrpc: "2.0", id: 1, method: "ping" })).status, 401);
+  assert.equal((await send("/owner", claude, { have: [] })).status, 401);
+  assert.equal((await search("cake")).length, 1);
+  await update([cake]);
+  assert.equal((await send("/owner", pc, { have: [] })).status, 401);
+});
+
+test("a lot goes to and fro in parts, in order", async () => {
+  const many = Array.from({ length: 30 }, (_, at) => item(`n${at}`, `${at} ${"Clouds drift over quiet hills. ".repeat(4_000)}`));
+  await connect([]);
+  await ask({ changes: many.slice(0, 11).map((one) => put(one)) });
+  await ask({ changes: many.slice(11).filter((_, at) => at < 11).map((one) => put(one)) });
+  const got = [];
+  for (let settled = []; ;) {
+    const { changes } = await owner({ all: [], links: [], topics: [], taken: [], settled, ...withPc });
+    if (!changes) break;
+    got.push(...changes.map((change) => change.put.id));
+    settled = changes.map((change) => change.at);
+  }
+  assert.deepEqual(got, many.slice(0, 22).map((one) => one.id));
+
+  await connect([]);
+  for (let from = 0; from < 30; from += 10) await owner({ all: many.slice(0, from + 10).map((one) => [one.id, stamped(one).hash]), links: [], topics: [], taken: [], ...withPc }).then(() => owner({ give: many.slice(from, from + 10).map(stamped) }));
+  const had = [];
+  while (true) {
+    const reply = await mirror(had);
+    had.push(...reply.items.map((one) => many.find((other) => other.id === one.id)));
+    if (!reply.more) break;
+  }
+  assert.deepEqual(ids(had), ids(many));
+});
+
+test("nothing from the PC can be read in the database", async () => {
+  await connect([cake]);
+  await ask({ changes: [put(item("z", "Walrus parade on Tuesday"))] });
+  await owner({ all: [["cake", stamped(cake).hash]], links: [], topics: [], taken: [], ...withPc, gone: ["forgotten-id"] });
+  await database.execute("PRAGMA wal_checkpoint(TRUNCATE)");
+  const stored = readdirSync(folder).map((name) => readFileSync(join(folder, name)).toString("latin1")).join("\n");
+  for (const word of ["Walrus", "parade", "forgotten-id", pc]) assert.ok(!stored.includes(word), word);
 });

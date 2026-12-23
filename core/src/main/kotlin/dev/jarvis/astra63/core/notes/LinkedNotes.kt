@@ -11,9 +11,12 @@ import dev.jarvis.astra63.core.Topic
 import dev.jarvis.astra63.core.memory.Asking
 import dev.jarvis.astra63.core.memory.Choice
 import dev.jarvis.astra63.core.memory.Embedder
+import dev.jarvis.astra63.core.memory.GONE
+import dev.jarvis.astra63.core.memory.Placed
 import dev.jarvis.astra63.core.memory.Sql
 import dev.jarvis.astra63.core.memory.choiceFrom
 import dev.jarvis.astra63.core.memory.closeness
+import dev.jarvis.astra63.core.memory.gone
 import dev.jarvis.astra63.core.memory.json
 import dev.jarvis.astra63.core.memory.mayBeOwn
 import dev.jarvis.astra63.core.memory.noteHoldsSecret
@@ -300,10 +303,19 @@ class LinkedNotes(
         val words = checked(text, old.file)
         sql.transaction {
             sql.run("UPDATE notes SET text = ?, updated = ? WHERE id = ?", words, clock.millis(), id)
-            sql.run("DELETE FROM places WHERE note = ?", id)
-            // With other words it may belong with something that it didn't before.
-            sql.run("DELETE FROM apart WHERE owner = 0 AND (first = ? OR second = ?)", id, id)
+            reworded(sql, id)
         }
+        tidied(sql)
+    }
+
+    private fun reworded(sql: Sql, id: String) {
+        sql.run("DELETE FROM places WHERE note = ?", id)
+        // With other words it may belong with something that it didn't before.
+        sql.run("DELETE FROM apart WHERE owner = 0 AND (first = ? OR second = ?)", id, id)
+    }
+
+    /** Leaves no copy of words that are no longer here. */
+    private suspend fun tidied(sql: Sql) {
         topics(sql)
         termsRead.clear()
         partsRead.clear()
@@ -342,8 +354,7 @@ class LinkedNotes(
                 if (words.isEmpty() || problem(words, old.file) != null) continue
                 val same = note(sql, old.id)?.id ?: byText[words]
                 if (same == null) {
-                    sql.run("INSERT INTO notes(id, text, by_jarvis, source, created, updated, title, file) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
-                        old.id, words, if (old.byJarvis) 1 else 0, old.from, old.createdAtMs, old.updatedAtMs, old.title, old.file?.name)
+                    insert(sql, old.copy(text = words))
                     byText[words] = old.id
                     added++
                 }
@@ -358,6 +369,70 @@ class LinkedNotes(
         added
     }
 
+    // ---- For the owner's other device ----
+
+    /** Like [linked], but never without the memories, which would then look forgotten. */
+    internal suspend fun whole(): NoteMap = use { sql -> linked(sql).also { if (!factsRead) throw PartFailure("Jarvis couldn’t use its memory just now.") } }
+
+    /** Which notes were deleted here, by id. */
+    internal suspend fun gone(): Set<String> = use { it.gone() }
+
+    /** Which links the owner took away. */
+    internal suspend fun parted(): Set<Pair<String, String>> = use { sql -> sql.read("SELECT first, second FROM apart WHERE owner = 1") { it.text(0) to it.text(1) }.toHashSet() }
+
+    /** Remembers that these are not wanted here. */
+    internal suspend fun turnDown(ids: List<String>) = use { sql -> ids.forEach { sql.run("INSERT OR IGNORE INTO gone VALUES(?)", it) } }
+
+    /**
+     * Puts each of these in the place of the one beside it, or adds it when that is null. Nothing happens to one that has
+     * changed here meanwhile.
+     *
+     * @param asIs The other device has decided already, so the same words may be here twice.
+     */
+    internal suspend fun place(notes: List<Pair<Note, Note?>>, asIs: Boolean): List<Placed> = use { sql ->
+        val placed = sql.transaction {
+            notes.map { (note, instead) ->
+                if (note(sql, note.id) != instead) return@map Placed.Changed
+                if (note.text.isBlank() || note.file == null && noteHoldsSecret(note.text)) return@map Placed.Refused
+                if (!asIs) sql.read("SELECT id FROM notes WHERE text = ? AND id <> ?", note.text, note.id) { it.text(0) }.firstOrNull()?.let { return@map Placed.Same(it) }
+                if (instead == null) insert(sql, note)
+                else {
+                    sql.run("UPDATE notes SET text = ?, by_jarvis = ?, source = ?, updated = ?, title = ?, file = ? WHERE id = ?", note.text, if (note.byJarvis) 1 else 0, note.from, note.updatedAtMs, note.title, note.file?.name, note.id)
+                    reworded(sql, note.id)
+                }
+                Placed.Kept
+            }
+        }
+        if (notes.any { it.second != null }) tidied(sql)
+        placed
+    }
+
+    /** Deletes these, except what has changed meanwhile. */
+    internal suspend fun drop(notes: List<Note>) = use { sql -> notes.filter { note(sql, it.id) == it }.map { it.id }.let { if (it.isNotEmpty()) erase(sql, it) } }
+
+    /** Takes over how things are linked on the other device. */
+    internal suspend fun relink(add: Collection<Pair<String, String>>, made: Set<Pair<String, String>>, remove: Collection<Pair<String, String>>) {
+        if (add.isEmpty() && remove.isEmpty()) return
+        use { sql ->
+            val ids = everything(sql).mapTo(HashSet()) { it.id }
+            sql.transaction {
+                for ((first, second) in remove) sql.run("DELETE FROM links WHERE first = ? AND second = ?", first, second)
+                for (link in add) if (link.first in ids && link.second in ids) join(sql, link.first, link.second, byJarvis = link in made)
+            }
+        }
+    }
+
+    /** Takes over the topics that the other device found. */
+    internal suspend fun group(topics: List<Topic>) = use { sql ->
+        val everything = everything(sql)
+        val texts = everything.associate { it.id to it.text.hashCode() }
+        val fine = topics.filter { topic -> topic.members.isNotEmpty() && topic.members.all { it in texts } }
+        if (factsRead && topics(sql, everything) != fine) sql.transaction {
+            sql.run("DELETE FROM topics")
+            for (topic in fine) sql.run("INSERT INTO topics VALUES(?, ?, ?, ?)", topic.id, topic.name, topic.summary, topic.members.joinToString(",") { "$it:${texts[it]}" })
+        }
+    }
+
     /** Goes up with every change, so that others can tell cheaply whether there is anything new to pass on. */
     suspend fun changes(): Long = use { sql -> sql.read("SELECT total_changes()") { it.long(0) }.single() }
 
@@ -367,7 +442,7 @@ class LinkedNotes(
             database?.close()
             database = null
             termsRead.clear()
-        partsRead.clear()
+            partsRead.clear()
         }
     }
 
@@ -423,6 +498,7 @@ class LinkedNotes(
                 sql.run("CREATE TABLE topics(id TEXT PRIMARY KEY, name TEXT NOT NULL, summary TEXT NOT NULL, members TEXT NOT NULL)")
                 sql.run("PRAGMA user_version=$NOTES_SCHEMA")
             }
+            sql.run(GONE)
             ready = true
             return sql.also { database = it }
         } finally {
@@ -460,9 +536,15 @@ class LinkedNotes(
     private fun insert(sql: Sql, text: String, byJarvis: Boolean, title: String? = null, file: NoteFile? = null): Note {
         val now = clock.millis()
         val note = Note(UUID.randomUUID().toString(), text, now, now, byJarvis = byJarvis, title = title, file = file)
-        sql.run("INSERT INTO notes(id, text, by_jarvis, created, updated, title, file) VALUES(?, ?, ?, ?, ?, ?, ?)", note.id, text, if (byJarvis) 1 else 0, now, now, title, file?.name)
+        insert(sql, note)
         lastSaved = note.id
         return note
+    }
+
+    private fun insert(sql: Sql, note: Note) {
+        sql.run("INSERT INTO notes(id, text, by_jarvis, source, created, updated, title, file) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+            note.id, note.text, if (note.byJarvis) 1 else 0, note.from, note.createdAtMs, note.updatedAtMs, note.title, note.file?.name)
+        sql.run("DELETE FROM gone WHERE id = ?", note.id)
     }
 
     private fun join(sql: Sql, one: String, other: String, byJarvis: Boolean = false) {
@@ -486,17 +568,16 @@ class LinkedNotes(
                 sql.run("DELETE FROM sorted WHERE id = ?", id)
                 sql.run("DELETE FROM places WHERE note = ?", id)
                 sql.run("DELETE FROM notes WHERE id = ?", id)
+                sql.run("INSERT OR IGNORE INTO gone VALUES(?)", id)
             }
         }
-        topics(sql)
         if (lastSaved in ids) lastSaved = null
-        termsRead.clear()
-        partsRead.clear()
-        sql.run("VACUUM")
+        tidied(sql)
     }
 
     private fun eraseAll(sql: Sql) {
         sql.transaction {
+            sql.run("INSERT OR IGNORE INTO gone SELECT id FROM notes")
             for (table in listOf("links", "apart", "sorted", "places", "topics", "notes")) sql.run("DELETE FROM $table")
         }
         lastSaved = null

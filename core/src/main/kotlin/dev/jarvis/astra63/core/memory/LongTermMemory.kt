@@ -199,11 +199,7 @@ class LongTermMemory(
                     val same = if (slot == null) emptyList() else sql.read("$SELECT WHERE slot = ?", slot, row = ::memory)
                     if (same.any { it.updatedAtMs >= old.updatedAtMs }) continue
                     for (outdated in same) remove(sql, outdated.id)
-                    sql.run(
-                        "INSERT INTO memories(id, text, slot, rank, created, updated) VALUES(?, ?, ?, ?, ?, ?)",
-                        old.id, plain, slot, fact?.rank ?: Rank.OTHER, old.createdAtMs, old.updatedAtMs,
-                    )
-                    index(sql, sql.read("SELECT last_insert_rowid()") { it.long(0) }.single(), plain, fact?.people ?: namesIn(plain))
+                    insert(sql, old.copy(text = plain), slot, fact)
                     added++
                 }
             }
@@ -212,6 +208,61 @@ class LongTermMemory(
         }
         catchUp()
         return added
+    }
+
+    // ---- For the owner's other device ----
+
+    /** What was forgotten here, by id. */
+    internal suspend fun gone(): Set<String> = use { it.gone() }
+
+    /** Remembers that these are not wanted here. */
+    internal suspend fun turnDown(ids: List<String>) = use { sql -> ids.forEach { sql.run("INSERT OR IGNORE INTO gone VALUES(?)", it) } }
+
+    /**
+     * Puts each of these in the place of the one beside it, or adds it when that is null. Nothing happens to one that has
+     * changed here meanwhile.
+     *
+     * @param asIs The other device has decided already, so its word counts even where this one knows something newer.
+     */
+    internal suspend fun place(memories: List<Pair<Memory, Memory?>>, asIs: Boolean): List<Placed> {
+        val placed = use { sql ->
+            var removed = false
+            val placed = sql.transaction {
+                memories.map { (memory, instead) ->
+                    if (byId(sql, memory.id) != instead) return@map Placed.Changed
+                    if (memory.text.isBlank() || holdsSecret(memory.text)) return@map Placed.Refused
+                    val fact = facts(sql).told(memory.text).singleOrNull()
+                    val slot = fact?.slots?.firstOrNull()
+                    if (!asIs) {
+                        sql.read("SELECT id FROM memories WHERE text = ? COLLATE NOCASE AND id <> ?", memory.text, memory.id) { it.text(0) }.firstOrNull()?.let { return@map Placed.Same(it) }
+                        val rivals = if (slot == null) emptyList() else sql.read("$SELECT WHERE slot = ? AND id <> ?", slot, memory.id, row = ::memory)
+                        if (rivals.any { it.updatedAtMs >= memory.updatedAtMs }) return@map Placed.Refused
+                        for (rival in rivals) remove(sql, rival.id)
+                        removed = removed || rivals.isNotEmpty()
+                    }
+                    if (instead != null) remove(sql, memory.id)
+                    removed = removed || instead != null
+                    insert(sql, memory, slot, fact)
+                    Placed.Kept
+                }
+            }
+            if (removed) scrub(sql)
+            placed
+        }
+        catchUp()
+        return placed
+    }
+
+    /** Forgets these, except what has changed meanwhile. */
+    internal suspend fun drop(memories: List<Memory>) = use { sql -> memories.filter { byId(sql, it.id) == it }.map { it.id }.let { if (it.isNotEmpty()) erase(sql, it) } }
+
+    private fun insert(sql: Sql, memory: Memory, slot: String?, fact: Fact?) {
+        sql.run(
+            "INSERT INTO memories(id, text, slot, rank, created, updated) VALUES(?, ?, ?, ?, ?, ?)",
+            memory.id, memory.text, slot, fact?.rank ?: Rank.OTHER, memory.createdAtMs, memory.updatedAtMs,
+        )
+        index(sql, sql.read("SELECT last_insert_rowid()") { it.long(0) }.single(), memory.text, fact?.people ?: namesIn(memory.text))
+        sql.run("DELETE FROM gone WHERE id = ?", memory.id)
     }
 
     /**
@@ -345,6 +396,7 @@ class LongTermMemory(
     private fun remove(sql: Sql, id: String) {
         sql.run("DELETE FROM memory_index WHERE rowid IN (SELECT row FROM memories WHERE id = ?)", id)
         sql.run("DELETE FROM memories WHERE id = ?", id)
+        sql.run("INSERT OR IGNORE INTO gone VALUES(?)", id)
     }
 
     private fun erase(sql: Sql, ids: List<String>) {
@@ -358,6 +410,7 @@ class LongTermMemory(
 
     private fun eraseAll(sql: Sql) {
         sql.transaction {
+            sql.run("INSERT OR IGNORE INTO gone SELECT id FROM memories")
             sql.run("DELETE FROM memory_index")
             sql.run("DELETE FROM memories")
         }

@@ -16,19 +16,25 @@ const CLOSE = 0.62;
 const PLACING_MS = 8_000;
 const LONGEST = 2_000;
 
+/** How much text one reply to the owner's PC holds. Vercel turns away anything over 4.5 MB. */
+const MOST_AT_ONCE = 1_000_000;
+const MOST_CHANGES = 20_000;
+
 /** A mistake in what was sent, in words that the sender may see. */
 export class Refused extends Error {}
 
 // Only ids, times of use and the names of the guests can be read here. Everything else is locked, see vault.js.
-// `added` is 1 for what another AI added and the phone hasn't taken yet.
+// `added` is 1 for what another AI added and the phone hasn't taken yet, and 2 for what the PC changed.
+// `changes` holds what the PC did, in order, until the phone has dealt with it.
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS boxes(id TEXT PRIMARY KEY, mark TEXT, added INTEGER NOT NULL, item BLOB NOT NULL, finding BLOB NOT NULL, places BLOB, model TEXT)`,
   "CREATE TABLE IF NOT EXISTS pages(name TEXT PRIMARY KEY, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS keys(hash TEXT PRIMARY KEY, name TEXT NOT NULL, may_add INTEGER NOT NULL, used INTEGER)",
+  "CREATE TABLE IF NOT EXISTS changes(at INTEGER PRIMARY KEY AUTOINCREMENT, box BLOB NOT NULL)",
 ];
 
-/** Added to `keys` since the first release: what its vault key goes behind, and that key once it is there. */
-const LATER = ["lock BLOB", "vault BLOB"];
+/** Added to `keys` since the first release: what its vault key goes behind, that key once it is there, and whether it is the owner's PC. */
+const LATER = ["lock BLOB", "vault BLOB", "device INTEGER NOT NULL DEFAULT 0"];
 
 /** Until version 3 everything was readable, in these tables. */
 const READABLE = ["items", "words", "links", "places", "members", "topics"];
@@ -56,11 +62,18 @@ export class SharedMemory {
   }
 
   /** Whose key this is, or null. `memories` is null until the phone has been here since the key was first used. */
-  async forGuest(key, hash) {
-    const [guest] = await this.read("UPDATE keys SET used = ? WHERE hash = ? RETURNING name, may_add, lock, vault", Date.now(), hash);
+  async forGuest(key, hash, device = false) {
+    const [guest] = await this.read("UPDATE keys SET used = ? WHERE hash = ? AND device = ? RETURNING name, may_add, lock, vault", Date.now(), hash, device ? 1 : 0);
     if (!guest) return null;
     if (!guest.lock) await this.read("UPDATE keys SET lock = unhex(?) WHERE hash = ?", hex(lockOf(key)), hash);
     return { name: guest.name, mayAdd: guest.may_add === 1, memories: guest.vault ? new Memories(this, Vault.ofGuest(key, guest.vault)) : null };
+  }
+
+  /** The memories, for the owner's PC, or null. It has a key of its own, which the phone gave it. */
+  async forDevice(key, hash) {
+    const device = await this.forGuest(key, hash, true);
+    if (device && !device.memories) throw new Refused("Open Jarvis on the phone first.");
+    return device?.memories ?? null;
   }
 
   /** Puts the key to the memories behind the lock of every guest that has shown one. */
@@ -129,7 +142,7 @@ class Memories {
       await this.shared.whole(async (sql) => {
         const added = await sql("SELECT id, text, source, created, updated FROM items WHERE source IS NOT NULL");
         const links = (await sql("SELECT first, second FROM links")).map(({ first, second }) => [first, second]);
-        await this.insert(sql, added.map((item) => ({ ...item, kind: "note" })), true);
+        await this.insert(sql, added.map((item) => ({ ...item, kind: "note" })), 1);
         if (added.length) await this.write(sql, "waiting", links.filter((link) => link.some((id) => added.some((item) => item.id === id))));
         for (const table of old) await sql(`DROP TABLE ${table}`);
       });
@@ -141,7 +154,7 @@ class Memories {
         this.vault.open(page.name, page.box);
       } catch {
         await this.shared.whole(async (sql) => {
-          for (const table of ["boxes", "pages"]) await sql(`DELETE FROM ${table}`);
+          for (const table of ["boxes", "pages", "changes"]) await sql(`DELETE FROM ${table}`);
           await sql("UPDATE keys SET vault = NULL");
         });
       }
@@ -162,31 +175,42 @@ class Memories {
    * forgotten at once. The reply names what the phone must send with [take], because it is new or has changed.
    *
    * @param fresh A key that the phone has just made, so that its owner can be let in before it is first used.
+   * @param gone What was forgotten on the phone, so that the PC can tell it from what the phone lost.
+   * @param made The links that Jarvis made by himself.
+   * @param settled The changes from the PC that the phone has dealt with.
    */
-  async compare({ all, links, keys, topics, taken, fresh }) {
+  async compare({ all, links, keys, topics, taken, fresh, gone: forgotten, made, settled = [] }) {
     let missing;
     await this.shared.whole(async (sql) => {
+      if (settled.length) await sql("DELETE FROM changes WHERE at IN (SELECT value FROM json_each(?))", JSON.stringify(settled));
+      const changes = await this.changes(sql);
+      const open = new Set(changes.map(changed).filter(Boolean));
       const here = new Map((await sql("SELECT id, mark, added FROM boxes")).map((box) => [box.id, box]));
       const sent = new Set(all.map(([id]) => id));
       // An addition only goes once the phone says that it has dealt with it.
-      const gone = [...here.values()].filter((box) => !sent.has(box.id) && (!box.added || taken.includes(box.id))).map((box) => box.id);
+      const gone = [...here.values()].filter((box) => !sent.has(box.id) && !open.has(box.id) && (box.added !== 1 || taken.includes(box.id))).map((box) => box.id);
       const waiting = new Set([...here.values()].filter((box) => box.added && !sent.has(box.id) && !gone.includes(box.id)).map((box) => box.id));
       // An old text must not stay behind while the new one is on its way.
-      missing = all.filter(([id, hash]) => here.get(id)?.mark !== this.vault.mark(hash) || here.get(id).added).map(([id]) => id);
+      // What the PC changed stays as it is there, until the phone has seen it.
+      missing = all.filter(([id, hash]) => !open.has(id) && (here.get(id)?.mark !== this.vault.mark(hash) || here.get(id).added)).map(([id]) => id);
       await this.remove(sql, [...gone, ...missing.filter((id) => here.has(id))]);
 
       const isHere = (id) => sent.has(id) || waiting.has(id);
       // A link to an addition stays for as long as the addition waits.
       const kept = [...(await this.page(sql, "waiting", [])), ...(await this.page(sql, "links", []))].filter((link) => link.some((id) => waiting.has(id)));
       const joined = new Set([...links, ...kept].filter(([one, other]) => one !== other && isHere(one) && isHere(other)).map(pair));
-      await this.write(sql, "links", [...joined].sort().map((link) => JSON.parse(link)));
+      const written = [await this.write(sql, "links", rejoined(joined, changes))];
       await sql("DELETE FROM pages WHERE name = 'waiting'");
-      if (topics) await this.write(sql, "topics", topics);
+      if (topics) written.push(await this.write(sql, "topics", topics));
+      if (made) written.push(await this.write(sql, "made", made));
+      if (forgotten) written.push(await this.write(sql, "gone", forgotten));
+      await this.write(sql, "awaited", missing);
+      if (written.includes(true) || settled.length || gone.length || missing.length) await this.stamp(sql);
 
       await sql("DELETE FROM keys WHERE hash NOT IN (SELECT value FROM json_each(?))", JSON.stringify(keys.map((key) => key.hash)));
       for (const key of keys) {
-        await sql(`INSERT INTO keys(hash, name, may_add) VALUES(?, ?, ?) ON CONFLICT(hash) DO UPDATE SET name = excluded.name, may_add = excluded.may_add
-          WHERE name <> excluded.name OR may_add <> excluded.may_add`, key.hash, key.name, key.mayAdd ? 1 : 0);
+        await sql(`INSERT INTO keys(hash, name, may_add, device) VALUES(?, ?, ?, ?) ON CONFLICT(hash) DO UPDATE SET name = excluded.name, may_add = excluded.may_add, device = excluded.device
+          WHERE name <> excluded.name OR may_add <> excluded.may_add OR device <> excluded.device`, key.hash, key.name, key.mayAdd ? 1 : 0, key.device ? 1 : 0);
       }
       if (fresh) await sql("UPDATE keys SET vault = unhex(?), lock = unhex(?) WHERE hash = ?", hex(this.vault.behind(lockOf(fresh.key))), hex(lockOf(fresh.key)), fresh.hash);
     });
@@ -196,11 +220,89 @@ class Memories {
   /** The words of what [compare] asked for, in as many goes as the phone needs. */
   async take(items) {
     await this.shared.whole(async (sql) => {
-      await this.remove(sql, items.map((item) => item.id));
-      await this.insert(sql, items, false);
+      // The PC may have changed one of them since the phone was asked for it.
+      const open = new Set((await this.changes(sql)).map(changed));
+      const fine = items.filter((item) => !open.has(item.id));
+      await this.remove(sql, fine.map((item) => item.id));
+      await this.insert(sql, fine, 0);
+      await this.stamp(sql);
     });
     return {};
   }
+
+  // ---- For the owner's PC ----
+
+  /**
+   * What the owner did on the PC. The phone decides what becomes of it, so it waits here in order. AIs see it at once.
+   *
+   * Each is one of `{ put, base }`, `{ drop, base }`, `{ link, made }` and `{ unlink }`. `base` is the hash of what the PC
+   * had before, so that the phone can tell whether it was changed there too.
+   */
+  async change(changes) {
+    await this.shared.whole(async (sql) => {
+      await this.known(sql);
+      if ((await sql("SELECT count(*) AS n FROM changes"))[0].n + changes.length > MOST_CHANGES) throw new Refused("Too much is waiting for the owner's phone.");
+      await sql("INSERT INTO changes(box) SELECT unhex(value) FROM json_each(?)", JSON.stringify(changes.map((change) => hex(this.vault.close("change", change)))));
+      const last = new Map(changes.filter(changed).map((change) => [changed(change), change]));
+      await this.remove(sql, [...last.keys()]);
+      await this.insert(sql, [...last.values()].filter((change) => change.put).map(({ put: { hash, ...item } }) => item), 2);
+      if (changes.some((change) => change.link || change.unlink)) await this.write(sql, "links", rejoined(new Set((await this.page(sql, "links", [])).map(pair)), changes));
+      await this.stamp(sql);
+    });
+    return {};
+  }
+
+  /**
+   * What the PC should have, as the phone last told it. `have` holds an id and a hash for each item that the PC knows from here.
+   *
+   * `gone` was forgotten on the phone. `lost` is here no more without having been forgotten, so the PC should send it again.
+   * `open` is still being settled, so the PC leaves it alone.
+   */
+  async mirror({ since, have }) {
+    // Nearly always nothing is new, and then this is all it costs.
+    const stamp = await this.page(this.read, "stamp", null);
+    if (stamp && stamp === since) return { stamp };
+    return this.shared.whole(async (sql) => {
+      await this.known(sql);
+      const stamp = await this.page(sql, "stamp", null);
+      const here = new Map((await sql("SELECT id, mark, added FROM boxes")).map((box) => [box.id, box]));
+      const open = new Set((await this.changes(sql)).map(changed).filter(Boolean));
+      for (const id of await this.page(sql, "awaited", [])) if (here.get(id)?.added !== 0) open.add(id);
+      const forgotten = new Set(await this.page(sql, "gone", []));
+      const known = new Map(have);
+      const news = [...here.values()].filter((box) => box.added === 0 && !open.has(box.id) && (!known.has(box.id) || this.vault.mark(known.get(box.id)) !== box.mark));
+      const items = [];
+      let size = 0;
+      for (let from = 0; from < news.length && size < MOST_AT_ONCE; from += 50) {
+        for (const { id, item } of await sql("SELECT id, item FROM boxes WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(news.slice(from, from + 50).map((box) => box.id)))) {
+          const opened = { id, ...this.vault.open(`item ${id}`, item) };
+          if (size && size + weight(opened) > 3 * MOST_AT_ONCE) continue;
+          items.push(opened);
+          size += weight(opened);
+        }
+      }
+      const away = [...known.keys()].filter((id) => !here.has(id) && !open.has(id));
+      return {
+        stamp, more: items.length < news.length, items, gone: away.filter((id) => forgotten.has(id)), lost: away.filter((id) => !forgotten.has(id)), open: [...open],
+        links: await this.page(sql, "links", []), made: await this.page(sql, "made", []), topics: await this.page(sql, "topics", []),
+      };
+    });
+  }
+
+  async known(sql) {
+    if ((await sql("SELECT 1 FROM pages WHERE name = 'links'")).length === 0) throw new Refused("The phone hasn't sent anything yet.");
+  }
+
+  async changes(sql) {
+    return (await sql("SELECT at, box FROM changes ORDER BY at")).map(({ at, box }) => ({ at, ...this.vault.open("change", box) }));
+  }
+
+  /** Another one after every change, so that the PC can ask often whether there is anything new. */
+  stamp(sql) {
+    return this.write(sql, "stamp", crypto.randomUUID());
+  }
+
+  // ---- For both ----
 
   /** Works out where new texts lie in meaning, for a while. The phone calls this until nothing is left. */
   async placeAll(ms = PLACING_MS) {
@@ -233,16 +335,26 @@ class Memories {
     const added = (await this.shared.read("SELECT id, item FROM boxes WHERE added = 1")).map(({ id, item }) => ({ id, ...this.vault.open(`item ${id}`, item) }))
       .sort((one, other) => one.created - other.created || (one.id < other.id ? -1 : 1)).slice(0, 100);
     const links = added.length ? await this.links() : [];
+    const changes = await this.waitingChanges();
     return {
+      ...(changes.length && { changes }),
       added: added.map(({ id, text, source, created }) => ({ id, text, source, created, links: neighbours(links, id) })),
       keys: await this.shared.read("SELECT hash, used FROM keys"),
     };
   }
 
+  /** The oldest of what the PC did, as much as fits. The rest comes once these are settled. */
+  async waitingChanges() {
+    const changes = await this.changes(this.read);
+    let size = 0;
+    const end = changes.findIndex((change) => (size += weight(change.put)) > MOST_AT_ONCE);
+    return end === -1 ? changes : changes.slice(0, Math.max(end, 1));
+  }
+
   /** Leaves nothing behind, keys included. */
   async wipe() {
     await this.shared.whole(async (sql) => {
-      for (const table of ["boxes", "pages", "keys"]) await sql(`DELETE FROM ${table}`);
+      for (const table of ["boxes", "pages", "keys", "changes"]) await sql(`DELETE FROM ${table}`);
     });
   }
 
@@ -304,17 +416,17 @@ class Memories {
     if (holdsSecret(text)) throw new Refused("Passwords, PINs and card numbers are never kept here.");
     const done = await this.shared.whole(async (sql) => {
       const here = await sql("SELECT id, added, finding FROM boxes");
-      if (here.filter((box) => box.added).length >= MOST_WAITING) throw new Refused("Too many additions are waiting for the owner's phone. Ask the owner to open Jarvis.");
+      if (here.filter((box) => box.added === 1).length >= MOST_WAITING) throw new Refused("Too many additions are waiting for the owner's phone. Ask the owner to open Jarvis.");
       const same = here.find((box) => this.vault.open(`finding ${box.id}`, box.finding).same === this.vault.mark(text.toLowerCase()));
       if (same) return { id: same.id, known: true };
       const missing = others.find((other) => !here.some((box) => box.id === other));
       if (missing) throw new Refused(`There is no memory with the id ${missing}.`);
       const id = crypto.randomUUID();
       const now = Date.now();
-      await this.insert(sql, [{ id, kind: "note", text, source, created: now, updated: now }], true);
+      await this.insert(sql, [{ id, kind: "note", text, source, created: now, updated: now }], 1);
       if (others.length) {
         const joined = new Set([...(await this.page(sql, "links", [])), ...others.map((other) => [id, other])].map(pair));
-        await this.write(sql, "links", [...joined].map((link) => JSON.parse(link)));
+        await this.write(sql, "links", [...joined].sort().map((link) => JSON.parse(link)));
       }
       return { id, known: false };
     });
@@ -337,7 +449,9 @@ class Memories {
 
   /** Leaves an unchanged page alone, which keeps far below the free plan's writes. */
   async write(sql, name, thing) {
-    if (JSON.stringify(await this.page(sql, name, null)) !== JSON.stringify(thing)) await sql("INSERT OR REPLACE INTO pages VALUES(?, unhex(?))", name, hex(this.vault.close(name, thing)));
+    if (JSON.stringify(await this.page(sql, name, null)) === JSON.stringify(thing)) return false;
+    await sql("INSERT OR REPLACE INTO pages VALUES(?, unhex(?))", name, hex(this.vault.close(name, thing)));
+    return true;
   }
 
   links() {
@@ -348,7 +462,7 @@ class Memories {
     if (items.length === 0) return;
     const rows = items.map(({ id, hash, ...item }) => {
       const finding = { words: wordsOf([item.title ?? "", item.text].join(" ")), updated: item.updated, same: this.vault.mark(item.text.toLowerCase()) };
-      return [id, hash === undefined ? null : this.vault.mark(hash), added ? 1 : 0, hex(this.vault.close(`item ${id}`, item)), hex(this.vault.close(`finding ${id}`, finding))];
+      return [id, hash === undefined ? null : this.vault.mark(hash), added, hex(this.vault.close(`item ${id}`, item)), hex(this.vault.close(`finding ${id}`, finding))];
     });
     await sql("INSERT INTO boxes(id, mark, added, item, finding) SELECT value->>0, value->>1, value->>2, unhex(value->>3), unhex(value->>4) FROM json_each(?)", JSON.stringify(rows));
   }
@@ -395,6 +509,21 @@ const coded = (place) => Buffer.from(place.buffer, place.byteOffset, place.lengt
 const uncoded = (text) => new Int8Array(Buffer.from(text, "base64"));
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 const pair = (link) => JSON.stringify([...link].sort());
+/** About how many bytes an item takes in a reply. */
+const weight = (item) => (item?.text.length ?? 0) * 3 + 400;
+
+/** Which item a change is about, if it is about one. */
+const changed = (change) => change.put?.id ?? change.drop;
+
+/** [joined] after what the PC did to links, as sorted pairs. */
+function rejoined(joined, changes) {
+  for (const { link, unlink } of changes) {
+    if (link) joined.add(pair(link));
+    if (unlink) joined.delete(pair(unlink));
+  }
+  return [...joined].sort().map((link) => JSON.parse(link));
+}
+
 const neighbours = (links, id) => links.filter((link) => link.includes(id)).map(([one, other]) => (one === id ? other : one));
 
 /** Rows as ordinary objects, by the names of their columns. */

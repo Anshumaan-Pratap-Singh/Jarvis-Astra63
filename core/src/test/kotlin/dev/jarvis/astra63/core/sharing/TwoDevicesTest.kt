@@ -1,0 +1,342 @@
+package dev.jarvis.astra63.core.sharing
+
+import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.Topic
+import dev.jarvis.astra63.core.memory.JdbcSql
+import dev.jarvis.astra63.core.memory.LongTermMemory
+import dev.jarvis.astra63.core.notes.LinkedNotes
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.Proxy
+import java.net.URI
+import java.net.URL
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.concurrent.TimeUnit
+import kotlin.random.Random
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+
+/** The phone and the PC against the real server in `shared-memory/`, which needs Node and `npm ci` there. Every memory here is made up. */
+class TwoDevicesTest {
+    private val folder = File.createTempFile("devices", "").also { it.delete(); it.mkdirs() }
+    private lateinit var server: Process
+    private var port = 0
+    private var now = 1_766_000_000_000L
+    private val clock = object : Clock() {
+        override fun getZone() = ZoneOffset.UTC
+        override fun withZone(zone: java.time.ZoneId?) = this
+        override fun instant(): Instant = Instant.ofEpochMilli(++now)
+    }
+
+    /** Requests fail before they are sent, or after the server has done them. */
+    private var cutBefore = 0
+    private var cutAfter = 0
+
+    private fun open(url: URL): HttpURLConnection {
+        val real = URI("$url".replace("https://example.com", "http://127.0.0.1:$port")).toURL().openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        if (cutBefore == 0 && cutAfter == 0) return real
+        return object : HttpURLConnection(url) {
+            override fun connect() = Unit
+            override fun disconnect() = real.disconnect()
+            override fun usingProxy() = false
+            override fun setRequestProperty(key: String, value: String) = real.setRequestProperty(key, value)
+            override fun getOutputStream(): ByteArrayOutputStream = object : ByteArrayOutputStream() {
+                override fun close() {
+                    if (cutBefore > 0 && --cutBefore == 0) throw IOException("No network")
+                    real.requestMethod = "POST"
+                    real.doOutput = true
+                    real.outputStream.use { it.write(toByteArray()) }
+                }
+            }
+            override fun getResponseCode() = real.responseCode.also { if (cutAfter > 0 && --cutAfter == 0) throw IOException("No network") }
+            override fun getInputStream() = ByteArrayInputStream(real.inputStream.readBytes())
+        }
+    }
+
+    private inner class Device(val name: String) {
+        val forgotten = mutableListOf<String?>()
+        var files = 0
+        lateinit var memory: LongTermMemory
+        lateinit var notes: LinkedNotes
+        var state: String? = null
+        val store = object : SharingStore {
+            override fun read() = state
+            override fun write(state: String) { this@Device.state = state }
+        }
+        lateinit var phone: Sharing
+        lateinit var pc: OnPc
+
+        init { start() }
+
+        /** Opens it with empty databases, as after everything on it was lost. What it knows about the server stays. */
+        fun start() {
+            files++
+            memory = LongTermMemory({ JdbcSql(File(folder, "$name$files.memory")) }, clock, onForgotten = { words -> if (words == null) forgotten += null else forgotten += words })
+            notes = LinkedNotes({ JdbcSql(File(folder, "$name$files.notes")) }, { memory.search("", 100_000) }, clock)
+            phone = Sharing(notes, store, memory, ::open)
+            pc = OnPc(memory, notes, store, ::open)
+        }
+
+        suspend fun remember(text: String) = memory.command("Remember that $text")
+        suspend fun facts() = memory.search("", 1_000).map { it.text }.sorted()
+        suspend fun texts() = notes.map().notes.filterNot { it.fact }.map { it.text }.sorted()
+        suspend fun all() = notes.map().let { map ->
+            val words = map.notes.associate { it.id to it.text }
+            Triple(map.notes.map { it.copy() }.sortedBy(Note::id), map.links.map { setOf(it.first, it.second) }.toSet(), map.topics.map { topic -> topic.name to topic.members.map(words::get) })
+        }
+        suspend fun id(text: String) = notes.map().notes.single { it.text == text }.id
+        suspend fun forget(text: String) = memory.delete(memory.search("", 1_000).single { it.text == text }.id)
+    }
+
+    private lateinit var phone: Device
+    private lateinit var pc: Device
+
+    @Before fun start() {
+        val place = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "shared-memory") }.first { it.isDirectory }
+        assumeTrue("Run npm ci in shared-memory first", File(place, "node_modules").isDirectory)
+        server = ProcessBuilder("node", "test/serve.js", "$folder/server.db").directory(place).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        port = server.inputStream.bufferedReader().readLine().toInt()
+        phone = Device("phone")
+        pc = Device("pc")
+    }
+
+    @After fun stop() = runBlocking {
+        if (::server.isInitialized) server.destroy().also { server.waitFor(5, TimeUnit.SECONDS) }
+        for (device in listOfNotNull(if (::phone.isInitialized) phone else null, if (::pc.isInitialized) pc else null)) {
+            device.memory.close()
+            device.notes.close()
+        }
+        folder.deleteRecursively()
+        Unit
+    }
+
+    private suspend fun connect() {
+        phone.phone.start("https://example.com")
+        phone.phone.letPcIn { address, key -> pc.pc.join(address, key) }
+        meet()
+    }
+
+    private suspend fun meet() {
+        for (time in 1..3) {
+            pc.pc.sync()
+            phone.phone.sync()
+        }
+        pc.pc.sync()
+        assertEquals(phone.all(), pc.all())
+    }
+
+    private suspend fun both(facts: List<String>? = null, notes: List<String>? = null) = listOf(phone, pc).forEach { device ->
+        facts?.let { assertEquals(device.name, it.sorted(), device.facts()) }
+        notes?.let { assertEquals(device.name, it.sorted(), device.texts()) }
+    }
+
+    @Test fun firstMeetingBringsBothTogether() = runBlocking {
+        phone.remember("I like tea")
+        phone.remember("my sister is called Priya")
+        val cake = phone.notes.add("Cake with lemon")
+        phone.notes.link(cake, phone.id("I like tea"))
+        pc.remember("I like tea")
+        pc.remember("I work at a museum")
+        val plan = pc.notes.add("Plan for the museum", "Plan")
+        pc.notes.add("Cake with lemon")
+        pc.notes.link(plan, pc.id("I like tea"))
+        connect()
+        both(phone.facts().also { assertEquals(3, it.size) }, listOf("Cake with lemon", "Plan for the museum"))
+        val links = pc.all().second
+        assertEquals("The PC's link leads to the phone's copy of the same memory", setOf(setOf(cake, phone.id("I like tea")), setOf(plan, phone.id("I like tea"))), links)
+        assertEquals("Plan", phone.notes.map().notes.single { it.id == plan }.title)
+        assertFalse("The key is only on the PC", Regex("\"key\":\"([^\"]+)").find(pc.state!!)!!.groupValues[1] in phone.state!!)
+    }
+
+    @Test fun whatIsDoneOnOneReachesTheOther() = runBlocking {
+        phone.remember("I like tea")
+        connect()
+        val note = pc.notes.add("Buy milk")
+        pc.remember("I like jazz")
+        pc.notes.link(note, pc.id("I like tea"))
+        meet()
+        both(listOf("I like jazz", "I like tea"), listOf("Buy milk"))
+        assertEquals(1, phone.all().second.size)
+        phone.notes.edit(note, "Buy oat milk")
+        meet()
+        both(notes = listOf("Buy oat milk"))
+        pc.notes.unlink(note, pc.id("I like tea"))
+        pc.memory.edit(pc.id("I like jazz"), "I like slow jazz")
+        meet()
+        both(listOf("I like slow jazz", "I like tea"))
+        assertTrue(phone.all().second.isEmpty())
+        phone.notes.link(note, phone.id("I like tea"))
+        meet()
+        assertEquals("Linked again after it was taken away on the PC", 1, pc.all().second.size)
+        pc.forget("I like tea")
+        phone.notes.delete(note)
+        meet()
+        both(listOf("I like slow jazz"), emptyList())
+        assertEquals("The chat on the phone drops it too", listOf<String?>("I like tea"), phone.forgotten)
+        assertFalse("Nothing is new now", pc.pc.sync())
+    }
+
+    @Test fun offlineChangesToTheSameThingLoseNothing() = runBlocking {
+        for (text in listOf("One", "Two", "Three", "Four")) phone.notes.add(text)
+        phone.remember("I like tea")
+        phone.remember("I like jazz")
+        connect()
+        // Neither hears of the other until both are done.
+        pc.notes.edit(pc.id("One"), "One, from the PC")
+        phone.notes.edit(phone.id("One"), "One, from the phone")
+        phone.notes.edit(phone.id("Two"), "Two, from the phone")
+        pc.notes.edit(pc.id("Two"), "Two, from the PC")
+        phone.notes.delete(phone.id("Three"))
+        pc.notes.edit(pc.id("Three"), "Three, rewritten on the PC")
+        pc.notes.delete(pc.id("Four"))
+        phone.notes.edit(phone.id("Four"), "Four, rewritten on the phone")
+        phone.memory.edit(phone.id("I like tea"), "I like green tea")
+        pc.forget("I like tea")
+        pc.memory.edit(pc.id("I like jazz"), "I like slow jazz")
+        phone.forget("I like jazz")
+        meet()
+        both(emptyList(), listOf("One, from the PC", "One, from the phone", "Two, from the PC", "Two, from the phone", "Three, rewritten on the PC", "Four, rewritten on the phone"))
+        meet()
+        assertEquals("And nothing is kept twice", 6, pc.texts().size)
+    }
+
+    @Test fun aLostMemoryIsFilledAgainFromTheOther() = runBlocking {
+        phone.remember("I like tea")
+        val note = phone.notes.add("Buy milk")
+        phone.notes.link(note, phone.id("I like tea"))
+        connect()
+        val before = phone.all()
+        phone.start()
+        phone.phone.sync()
+        meet()
+        assertEquals(before, phone.all())
+        pc.start()
+        meet()
+        assertEquals(before, pc.all())
+        pc.state = null
+        phone.phone.letPcIn { address, key -> pc.pc.join(address, key) }
+        meet()
+        assertEquals(before, pc.all())
+        assertTrue(phone.forgotten.isEmpty() && pc.forgotten.isEmpty())
+    }
+
+    @Test fun deletingEverythingReachesTheOtherButNotWhatIsNew() = runBlocking {
+        phone.remember("I like tea")
+        phone.notes.add("Buy milk")
+        connect()
+        pc.notes.add("Written while the phone was away")
+        phone.memory.deleteAll()
+        phone.notes.deleteAll()
+        meet()
+        both(emptyList(), listOf("Written while the phone was away"))
+        assertEquals("Forgotten things don't come back when the PC is connected anew", Unit, phone.phone.letPcIn { address, key -> pc.pc.join(address, key) })
+        meet()
+        both(emptyList(), listOf("Written while the phone was away"))
+    }
+
+    @Test fun whatWasForgottenWhileApartStaysForgotten() = runBlocking {
+        phone.remember("I like tea")
+        phone.remember("I like jazz")
+        connect()
+        phone.phone.shutPcOut()
+        assertEquals("Your phone no longer shares its memory with this PC.", failure { pc.pc.sync() })
+        assertFalse(pc.pc.isOn)
+        assertEquals(listOf("I like jazz", "I like tea"), pc.facts())
+        assertFalse(pc.pc.sync())
+        phone.forget("I like tea")
+        pc.remember("I like rain")
+        pc.state = null
+        phone.phone.letPcIn { address, key -> pc.pc.join(address, key) }
+        meet()
+        both(listOf("I like jazz", "I like rain"))
+        phone.phone.stop()
+        failure { pc.pc.sync() }
+        assertEquals("Stopping leaves both as they are", phone.facts(), pc.facts())
+    }
+
+    @Test fun somethingNewerAboutTheSameTakesItsPlaceOnBoth() = runBlocking {
+        phone.remember("my name is Robin")
+        connect()
+        pc.remember("my name is Alex")
+        meet()
+        both(listOf("My name is Alex").let { phone.facts() })
+        assertEquals(1, phone.facts().size)
+        assertTrue("Alex" in phone.facts().single())
+    }
+
+    @Test fun topicsAndOtherAisReachThePc() = runBlocking {
+        val cake = phone.notes.add("Cake with lemon")
+        val party = phone.notes.add("Party on Friday")
+        phone.notes.link(cake, party)
+        phone.notes.group(listOf(Topic("t", "Party", "A party with cake.", listOf(cake, party))))
+        connect()
+        assertEquals(listOf("Party" to listOf<String?>("Cake with lemon", "Party on Friday")), pc.all().third)
+        phone.notes.restore(listOf(Note("x", "Balloons", 5, 5, from = "Claude"), Note("y", "Written by him", 6, 6, byJarvis = true)), listOf("x" to cake), setOf("x" to cake))
+        meet()
+        assertEquals("Claude", pc.notes.map().notes.single { it.id == "x" }.from)
+        assertTrue(pc.notes.map().notes.single { it.id == "y" }.byJarvis)
+        assertEquals(1, pc.notes.map().made.size)
+    }
+
+    /** Whatever happens in whatever order, and wherever the connection breaks, both end up the same and no note is lost. */
+    @Test fun anyOrderEndsTheSame() = runBlocking {
+        connect()
+        val random = Random(7)
+        var count = 0
+        val wanted = HashSet<String>()
+        for (step in 1..260) {
+            val device = if (random.nextBoolean()) phone else pc
+            val map = device.notes.map()
+            val some = map.notes.randomOrNull(random)
+            when (random.nextInt(15)) {
+                0, 1, 2 -> "Note ${++count}".let { device.notes.add(it); wanted += it }
+                3 -> device.remember("box ${++count} is blue")
+                4, 5 -> if (some != null) {
+                    val text = if (some.fact) "Box ${++count} is red" else "Note ${++count}"
+                    if (some.fact) device.memory.edit(some.id, text) else { device.notes.edit(some.id, text); wanted -= some.text; wanted += text }
+                }
+                6 -> if (some != null && random.nextInt(3) == 0) { if (some.fact) device.memory.delete(some.id) else { device.notes.delete(some.id); wanted -= some.text } }
+                7 -> map.notes.randomOrNull(random)?.let { other -> if (some != null && some.id != other.id) device.notes.link(some.id, other.id) }
+                8 -> map.links.randomOrNull(random)?.let { device.notes.unlink(it.first, it.second) }
+                9, 10 -> if (some != null && !some.fact && random.nextBoolean()) {
+                    // The same one on both, before either has heard of the other.
+                    for (one in listOf(phone, pc)) if (one.notes.map().notes.any { it.id == some.id && it.text == some.text }) "Note ${++count}".let { one.notes.edit(some.id, it); wanted -= some.text; wanted += it }
+                }
+                else -> {
+                    when (random.nextInt(4)) { 0 -> cutBefore = 1 + random.nextInt(3); 1 -> cutAfter = 1 + random.nextInt(3) }
+                    try {
+                        if (device === phone) phone.phone.sync() else pc.pc.sync()
+                    } catch (_: PartFailure) {
+                    }
+                    cutBefore = 0
+                    cutAfter = 0
+                }
+            }
+        }
+        meet()
+        val lost = wanted - phone.texts().toSet()
+        assertEquals("Lost", emptySet<String>(), lost)
+        assertEquals("Twice", phone.texts().toSet().size, phone.texts().size)
+    }
+
+    private suspend fun failure(work: suspend () -> Unit): String = try {
+        work()
+        fail("This should have failed")
+        ""
+    } catch (failure: PartFailure) {
+        failure.message.orEmpty()
+    }
+}

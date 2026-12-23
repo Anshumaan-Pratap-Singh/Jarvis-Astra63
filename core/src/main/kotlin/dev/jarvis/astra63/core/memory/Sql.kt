@@ -32,6 +32,28 @@ internal fun <T> Sql.transaction(work: () -> T): T {
     }
 }
 
+/**
+ * The ids of what was deleted here, written together with the deletion. The owner's other device has to be able to tell what
+ * was forgotten from what was lost. An older version of the app can still open a file with this table in it.
+ */
+internal const val GONE = "CREATE TABLE IF NOT EXISTS gone(id TEXT PRIMARY KEY) WITHOUT ROWID"
+
+internal fun Sql.gone(): Set<String> = read("SELECT id FROM gone") { it.text(0) }.toHashSet()
+
+/** What became of something that the owner's other device sent. */
+internal sealed interface Placed {
+    data object Kept : Placed
+
+    /** It was changed here meanwhile, so nothing was done. */
+    data object Changed : Placed
+
+    /** The same words are here as [id]. */
+    data class Same(val id: String) : Placed
+
+    /** It can't be kept, or something newer took its place. */
+    data object Refused : Placed
+}
+
 /** Bump with a migration in [prepareSchema]. Exports carry it too, so a desktop app can read them. */
 const val MEMORY_SCHEMA = 1
 
@@ -72,5 +94,6 @@ internal fun Sql.prepareSchema(): Boolean {
         run("CREATE VIRTUAL TABLE index_terms USING fts5vocab(memory_index, col)")
         run("PRAGMA user_version=$MEMORY_SCHEMA")
     }
+    run(GONE)
     return true
 }
