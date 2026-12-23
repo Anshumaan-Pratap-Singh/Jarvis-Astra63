@@ -43,7 +43,7 @@ internal suspend fun talking(brain: ComputerBrain, model: String): String {
         for ((index, request) in requests.withIndex()) {
             brain.turns.clear()
             said += assistant.answer(index + 1L, request, history, speak = false) { }.text
-            wrote += brain.turns.lastOrNull()?.reply.orEmpty().trim()
+            wrote += brain.turns.lastOrNull()?.reply?.toString().orEmpty().trim()
             history += Exchange(index + 1L, request, said.last())
         }
     }
