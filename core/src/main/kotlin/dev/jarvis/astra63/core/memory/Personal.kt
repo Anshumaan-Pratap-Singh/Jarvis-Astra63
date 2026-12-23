@@ -4,6 +4,7 @@ import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
 import dev.jarvis.astra63.core.chat.estimateTokens
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -20,13 +21,15 @@ class Personal(private val brain: Brain, private val memory: LongTermMemory) {
         val answer = StringBuilder()
         withTimeout(TIME_MS) {
             brain.awaitReady()
-            brain.reply(Prompt(0, SYSTEM, examples, said.trim(), aside = true)).collect(answer::append)
+            // A model that rambles is stopped, because nobody sees that it is still writing.
+            brain.reply(Prompt(0, SYSTEM, examples, said.trim(), aside = true)).takeWhile { answer.count { it == '\n' } <= MOST_FACTS && answer.length < MOST_FACTS * MOST_LETTERS }.collect(answer::append)
         }
         return memory.keep(personalFacts(answer.toString(), said)).map(::toldToOwner)
     }
 
     private companion object {
-        const val TIME_MS = 60_000L
+        /** Without a graphics chip, reading alone can take a minute. */
+        const val TIME_MS = 240_000L
     }
 }
 

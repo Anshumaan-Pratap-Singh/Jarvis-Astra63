@@ -5,7 +5,9 @@ import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
 import java.io.File
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +51,18 @@ class PersonalTest {
         none("Tom said I live in a dream world", "I live in a dream world")
         none("I'm tired today", "I am tired today")
         none("If I lived in Leeds I'd be happier", "I live in Leeds")
+    }
+
+    @Test fun stopsAModelThatNeverStops() = runBlocking {
+        val file = File.createTempFile("personal", ".test").also { it.delete() }
+        var written = 0
+        val endless = object : Brain {
+            override suspend fun awaitReady() = Unit
+            override suspend fun prepare(system: String, history: List<Exchange>) = Unit
+            override fun reply(prompt: Prompt): Flow<String> = generateSequence { "I get nervous before exams\n" }.asFlow().onEach { written++ }
+        }
+        assertEquals(listOf("You get nervous before exams."), Personal(endless, LongTermMemory({ JdbcSql(file) })).notice("I get nervous before exams"))
+        assertTrue("$written lines", written < 10)
     }
 
     @Test fun savesEachThingOnceAndLetsNewerOnesReplaceIt() = runBlocking {

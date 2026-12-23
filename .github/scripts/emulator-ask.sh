@@ -53,7 +53,8 @@ wait_free 180
 shot a4-answer
 no_crash "$package"
 type_message 'Honestly I get really nervous before exams'
-wait_for 'text="[^"]*I’ll remember this: You [^"]*nervous' 600
+wait_for 'text="[^"]*I’ll remember this: You [^"]*nervous' 900
+adb logcat -d -s Memory
 shot a5-noticed
 no_crash "$package"
 echo "Emulator questions test passed."

@@ -2,6 +2,8 @@ package dev.jarvis.astra63.chat
 
 import android.app.Application
 import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.JarvisApp
@@ -203,6 +205,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private var noticing: Job? = null
 
+    /** The message that couldn't be read in time. */
+    private var tooSlow = 0L
+
     /**
      * Once the chat has been quiet for a moment, the model reads what the owner said since last time and remembers what is
      * personal. A new request stops that at once, and what is left waits for the next quiet moment.
@@ -222,18 +227,26 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             val seen = settings.getLong(NOTICED, 0)
             val found = mutableListOf<String>()
             var read = false
+            var newest = 0L
             try {
                 for ((index, entry) in entries.withIndex()) {
                     if (entry.id <= seen) continue
                     // Orders to the phone, forgotten messages and pictures say nothing lasting about him.
                     if (may[index] && entry.usable && entry.model != null && entry.picture == null && mayBePersonal(said[index])) {
                         read = true
-                        found += parts.personal.notice(said[index])
+                        newest = entry.id
+                        val began = SystemClock.elapsedRealtime()
+                        val kept = parts.personal.notice(said[index])
+                        Log.i("Memory", "Read one message in ${SystemClock.elapsedRealtime() - began} ms and kept ${kept.size}")
+                        found += kept
                     }
                     settings.edit().putLong(NOTICED, entry.id).apply()
                 }
             } catch (_: TimeoutCancellationException) {
-                // Too slow just now. The rest is read another time.
+                // Too slow just now, so it is read another time. After that it is left out, or nothing newer would ever be read.
+                Log.w("Memory", "Reading a message took too long")
+                if (tooSlow == newest) settings.edit().putLong(NOTICED, newest).apply()
+                tooSlow = newest
             } catch (_: PartFailure) {
                 // The same.
             }
