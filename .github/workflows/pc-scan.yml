@@ -9,32 +9,30 @@ permissions:
 jobs:
   scan:
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - name: Fetch the installer that was built and unpack the app
+      - name: Open the finished app on an imitated Sandy Bridge processor
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh run download 51443853161 -n jarvis-pc -D desktop/build
-          $exe = (Resolve-Path desktop/build/compose/binaries/main/exe/*.exe).Path
-          Get-FileHash $exe | Format-List
-          Start-Process $exe '/qn' -Wait
-          New-Item -ItemType Directory -Force desktop/build/compose/binaries/main/app | Out-Null
-          Copy-Item -Recurse "$env:LOCALAPPDATA/Jarvis" desktop/build/compose/binaries/main/app/Jarvis
-          foreach ($name in 'face', 'face_old') {
-            $dll = "desktop/build/compose/binaries/main/app/Jarvis/app/resources/$name.dll"
-            "$name.dll"
-            & objdump -d --no-show-raw-insn $dll | Select-String '^\s*[0-9a-f]+:\s+(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } |
-              Where-Object { $_ -match '^(vfn?m|vpbroadcast|vpermq|vpermd|vperm2i|vextracti|vinserti|vcvtph|vcvtps2ph|mulx|shlx|shrx|sarx|rorx|andn|bextr|blsr|blsi|tzcnt|lzcnt|movbe|rdrand|rdseed|vgather|vpsllv|vpsrlv)' } |
-              Group-Object | ForEach-Object { "  $($_.Name): $($_.Count)" }
-            $where = ''
-            & objdump -d --no-show-raw-insn $dll | ForEach-Object { if ($_ -match '^[0-9a-f]+ <(.*)>:') { $where = $Matches[1] } elseif ($name -eq 'face_old' -and $_ -match ':\s+(vfn?m|vpbroad|vperm|vextracti|vinserti|vcvtph|mulx|shlx|sarx|andn|lzcnt|vgather|bextr|blsr)') { "    $where $_" } } | Select-Object -First 70
+          gh run download 51443853161 -n jarvis-pc -D out
+          Start-Process (Resolve-Path out/compose/binaries/main/exe/*.exe).Path '/qn' -Wait
+          foreach ($u in 'https://downloadmirror.intel.com/859732/sde-external-9.58.0-2025-06-16-win.tar.xz', 'https://downloadmirror.intel.com/813591/sde-external-9.33.0-2024-01-07-win.tar.xz') {
+            curl.exe -sSfL -m 180 -o sde.tar.xz $u; "$u : $LASTEXITCODE"
+            if ($LASTEXITCODE -eq 0) { break }
           }
-      - name: Scan
-        if: always()
-        shell: pwsh
-        run: .github/scripts/scan-pc-app.ps1
+          & 'C:\Program Files\7-Zip\7z.exe' x sde.tar.xz -y | Select-Object -Last 1
+          & 'C:\Program Files\7-Zip\7z.exe' x sde.tar -y | Select-Object -Last 1
+          $sde = (Get-ChildItem sde-external-*/sde.exe).FullName
+          $log = "$env:LOCALAPPDATA/Jarvis Data/problems.txt"
+          $p = Start-Process $sde "-snb -- `"$env:LOCALAPPDATA\Jarvis\Jarvis.exe`"" -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt
+          $until = (Get-Date).AddMinutes(9)
+          while ((Get-Date) -lt $until -and -not $p.HasExited) {
+            Start-Sleep 5
+            if ((Test-Path $log) -and (Select-String 'Everything runs' $log -Quiet)) { break }
+          }
+          "Over by itself: $($p.HasExited) $($p.ExitCode)"
+          Get-Content $log, o.txt, e.txt, sde*.txt -ErrorAction SilentlyContinue | Select-Object -First 80
+          Get-Process Jarvis -ErrorAction SilentlyContinue | Format-Table Name, Id, CPU
