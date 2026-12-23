@@ -199,12 +199,12 @@ class PictureTouchTest : PictureTest() {
         assertTrue("${orbit.frames.distinct().size} frames", orbit.frames.distinct().size in 50..63)
         assertEquals("nothing is composed again", composed, orbit.measured)
 
-        compose.onNodeWithContentDescription("Pause").performClick()
+        compose.onNodeWithText("Pause").performClick()
         watch(300)
         orbit.frames.clear()
         watch(500)
         assertTrue(orbit.frames.distinct().size <= 1)
-        compose.onNodeWithContentDescription("Play").performClick()
+        compose.onNodeWithText("Play").performClick()
         watch(500)
         assertTrue(orbit.frames.distinct().size > 20)
 
@@ -231,7 +231,7 @@ class PictureTouchTest : PictureTest() {
         orbit.frames.clear()
         watch(300)
         assertTrue(orbit.frames.distinct().size <= 1)
-        compose.onNodeWithContentDescription("Play").performClick()
+        compose.onNodeWithText("Play").performClick()
         watch(500)
         assertTrue(orbit.frames.distinct().size > 10)
         assertTrue("it goes on from the moment it showed", orbit.frames.min() >= 0.5)
