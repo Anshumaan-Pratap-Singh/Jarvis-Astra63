@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.settings
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -42,6 +43,7 @@ import dev.jarvis.astra63.actions.ActionSetup
 import dev.jarvis.astra63.actions.SetupNeed
 import dev.jarvis.astra63.actions.XiaomiStep
 import dev.jarvis.astra63.chat.ChatState
+import dev.jarvis.astra63.chat.cameraFile
 import dev.jarvis.astra63.chat.key
 import dev.jarvis.astra63.chat.now
 import dev.jarvis.astra63.core.knowledge.PackOffer
@@ -169,7 +171,16 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
     val google = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { settings.signedIn(it.data) }
     val mail = remember { mailCalls(context, settings) { google.launch(IntentSenderRequest.Builder(it.intentSender).build()) } }
     val sharing = remember { sharingCalls(context, settings) }
-    val pc = remember { pcCalls(context, settings) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) settings.pairPc() }
+    val pc = remember {
+        pcCalls(settings) {
+            try {
+                camera.launch(cameraFile(context))
+            } catch (_: ActivityNotFoundException) {
+                settings.tell("This phone has no camera app that I can use. Paste the code instead.")
+            }
+        }
+    }
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
         settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing,

@@ -30,11 +30,10 @@
 | [pdfbox-android](https://github.com/TomRoush/PdfBox-Android) 2.0.27.0, which reads PDF files | [Apache-2.0](https://github.com/TomRoush/PdfBox-Android/blob/master/LICENSE.txt) |
 | [Bouncy Castle](https://www.bouncycastle.org/), which pdfbox-android uses | [Bouncy Castle licence](https://www.bouncycastle.org/licence.html), an MIT licence |
 | [iroh](https://github.com/n0-computer/iroh) 2.0.0, the way between the phone and a PC | [MIT](https://github.com/n0-computer/iroh/blob/main/LICENSE-MIT) or [Apache-2.0](https://github.com/n0-computer/iroh/blob/main/LICENSE-APACHE) |
-| Google code scanner, which reads the PC's code on the phone | [ML Kit terms](https://developers.google.com/ml-kit/terms) |
-| JNA | [Apache-2.0](https://github.com/java-native-access/jna/blob/master/LICENSE) |
+| ZXing 3.5.3 and JNA | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | PC app only: Compose Multiplatform and Skiko | [Apache-2.0](https://github.com/JetBrains/compose-multiplatform/blob/master/LICENSE.txt) |
 | PC app only: OpenJDK 25, inside the installer | [GPL-2.0 with the Classpath Exception](https://openjdk.org/legal/gplv2+ce.html) |
-| PC app only: Apache PDFBox 2.0.35 and ZXing 3.5.3 | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| PC app only: Apache PDFBox 2.0.35 | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | PC app only: Microsoft's DirectX shader compiler, dxcompiler.dll and dxil.dll | [Its licences](https://github.com/microsoft/DirectXShaderCompiler/blob/main/LICENSE.TXT) |
 | [Mona Sans](https://github.com/github/mona-sans) typeface by GitHub, cut to five weights | [OFL-1.1](app/src/main/assets/licences/Mona-Sans-OFL.txt), included in the app |
 | Wikipedia text packaged by [Kiwix](https://kiwix.org), an optional download | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Jarvis shows the article title, link and pack date with each answer |
