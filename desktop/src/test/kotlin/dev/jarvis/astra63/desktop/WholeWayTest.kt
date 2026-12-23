@@ -37,7 +37,7 @@ class WholeWayTest {
         val folder = Files.createTempDirectory("jarvis").toFile()
         file.copyTo(File(folder, "models/${model.file.sha256}-${file.name}"))
         // Nothing here to try out the graphics card with.
-        File(folder, "settings.json").writeText("""{"model_on":"Processor"}""")
+        File(folder, "settings.json").writeText("""{"model_on ${model.id}":"Processor"}""")
         val scope = CoroutineScope(Dispatchers.Default)
         val jarvis = Jarvis(folder, scope)
         val phones = Phones(jarvis, scope, alone = true, port = 0)
@@ -58,7 +58,7 @@ class WholeWayTest {
                 side.pair(phones.state.first { it.code != null }.code!!)
                 assertEquals("My phone", phones.state.value.phones.single().name)
                 scope.launch { side.keep() }
-                jarvis.brain.state.first { it is BrainState.Ready || it is BrainState.Failed }.let { assertTrue("$it", it is BrainState.Ready) }
+                jarvis.brain.state.first { it is BrainState.Ready || it is BrainState.Failed }.let { assertTrue("$it", it is BrainState.Ready && it.backend == "CPU") }
                 val here = side.state.first { it is Pc.Here && it.model != null }
                 println(here)
                 val began = System.nanoTime()

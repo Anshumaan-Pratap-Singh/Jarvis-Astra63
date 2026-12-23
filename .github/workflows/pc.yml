@@ -42,10 +42,11 @@ jobs:
         run: ./gradlew --no-daemon :desktop:packageExe
       - name: Ask a real language model, over the link too
         if: ${{ !cancelled() }}
+        timeout-minutes: 8
         env:
           JARVIS_MODEL: ${{ runner.temp }}\LFM3-1.7B_int4_gpu_ekv2048.litertlm
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/LFM3-1.7B_int4_gpu_ekv2048.litertlm" "https://huggingface.co/litert-community/LFM3-1.7B-LiteRT/resolve/b14a9e8a2b47554364a7b510fb7783590c83805e/LFM3-1.7B_int4_gpu_ekv2048.litertlm"
+          curl -fsSL --max-time 240 -o "$RUNNER_TEMP/LFM3-1.7B_int4_gpu_ekv2048.litertlm" "https://huggingface.co/litert-community/LFM3-1.7B-LiteRT/resolve/b14a9e8a2b47554364a7b510fb7783590c83805e/LFM3-1.7B_int4_gpu_ekv2048.litertlm"
           echo "b78c1171786072fe6a820df196392b7823822ab6206bb8df4113051642ecf7a0 *$RUNNER_TEMP/LFM3-1.7B_int4_gpu_ekv2048.litertlm" | sha256sum -c
           ./gradlew --no-daemon :desktop:test --tests '*WholeWayTest*' -i | grep -vE "^(INFO|ERROR|W0|I0)" | tail -60
       - name: Open the finished app
