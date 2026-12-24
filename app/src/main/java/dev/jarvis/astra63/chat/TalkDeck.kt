@@ -14,6 +14,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -268,8 +270,12 @@ private fun Writing(state: ChatState, calls: ChatCalls, draft: String, setDraft:
         setDraft("")
         close()
     }
-    LaunchedEffect(draft) { calls.writes(draft) }
-    DisposableEffect(Unit) { onDispose { calls.writes("") } }
+    LaunchedEffect(draft) { calls.writes(draft, false) }
+    DisposableEffect(Unit) { onDispose { calls.writes("", false) } }
+    // The finger stays on the button for a tenth of a second, which the answer can have.
+    val touch = remember { MutableInteractionSource() }
+    val now by rememberUpdatedState(draft)
+    LaunchedEffect(touch) { touch.interactions.collect { if (it is PressInteraction.Press) calls.writes(now, true) } }
     val stage = LocalStage.current
     LaunchedEffect(stage) { stage?.noTalk() }
     val glass = rememberGlass()
@@ -283,7 +289,7 @@ private fun Writing(state: ChatState, calls: ChatCalls, draft: String, setDraft:
             Word("Photo", calls.attachPhoto, says = "Choose a photo")
             Word("File", calls.attachFile, says = "Choose a file. PDF, text or Markdown")
             if (draft.isBlank()) Word("Close", close, share = 1.1f, says = "Stop writing")
-            else Plate("Send", ::send, share = 1.1f, stuff = Stuff.Live, enabled = ready)
+            else Plate("Send", ::send, share = 1.1f, stuff = Stuff.Live, enabled = ready, touch = touch)
         }
     }
 }

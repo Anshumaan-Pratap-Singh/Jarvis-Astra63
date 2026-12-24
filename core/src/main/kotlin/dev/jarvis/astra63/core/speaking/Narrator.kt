@@ -83,6 +83,8 @@ class Narrator(
     private val mouth: Mouth? = null,
     /** The first sound goes to the loudspeaker: that of an [Opening], and later that of the reply itself, with null. */
     private val onSound: (Opening?) -> Unit = {},
+    /** There is enough of the reply to say something, and the engine begins with it. */
+    private val onEnough: () -> Unit = {},
 ) {
     /**
      * Returns when the last word has been heard. Cancelling stops the sound at once.
@@ -239,6 +241,7 @@ class Narrator(
             var parts = 0
             mouth?.begin(start, piece.raw)
             making = true
+            if (pieces == 0) onEnough()
             val made = engine.make(text).catch { throw it as? PartFailure ?: PartFailure(VOICE_STOPPED) }.produceIn(this)
             try {
                 while (true) {

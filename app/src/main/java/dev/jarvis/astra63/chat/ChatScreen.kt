@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
 internal class ChatCalls(
     val send: (String) -> Unit = {},
     /** What the owner has written so far, and hasn't sent. */
-    val writes: (String) -> Unit = {},
+    val writes: (text: String, sends: Boolean) -> Unit = { _, _ -> },
     val stop: () -> Unit = {},
     val talk: () -> Unit = {},
     val mute: () -> Unit = {},

@@ -15,14 +15,17 @@ class WaitedTest {
         now += 40
         waited.written()
         assertNull(waited.describe())
-        now += 60
+        now += 20
+        waited.enough()
+        now += 40
         waited.said()
         now += 900
         waited.written()
+        waited.enough()
         waited.said()
         assertEquals(702L, waited.totalMs)
         assertEquals(
-            "From your last word to my first took 0.70 s: 0.51 s to be sure that you had finished, 0.09 s to hear it again, 0.04 s until I knew my first words and 0.06 s to say them. I had begun while you paused.",
+            "From your last word to my first took 0.70 s: 0.51 s to be sure that you had finished, 0.09 s to hear it again, 0.04 s until I knew my first words, 0.02 s until there were enough of them and 0.04 s to say them. I had begun while you paused.",
             waited.describe(),
         )
     }
@@ -33,7 +36,7 @@ class WaitedTest {
         waited.said()
         now += 10
         waited.written()
-        assertEquals("From your last word to my first took 0.73 s: 0.70 s to be sure that you had finished, 0.00 s to hear it again, 0.03 s until I knew my first words and 0.00 s to say them.", waited.describe())
+        assertEquals("From your last word to my first took 0.73 s: 0.70 s to be sure that you had finished, 0.00 s to hear it again, 0.03 s until I knew my first words, 0.00 s until there were enough of them and 0.00 s to say them.", waited.describe())
     }
 
     @Test fun `a word before the answer is a number of its own`() {
@@ -48,7 +51,22 @@ class WaitedTest {
         waited.said()
         assertEquals("the answer is what counts", 2_000L, waited.totalMs)
         assertEquals(
-            "From your last word to my first took 2.00 s: 0.50 s to be sure that you had finished, 0.10 s to hear it again, 1.00 s until I knew my first words and 0.40 s to say them. The word before that came after 0.62 s.",
+            "From your last word to my first took 2.00 s: 0.50 s to be sure that you had finished, 0.10 s to hear it again, 1.00 s until I knew my first words, 0.00 s until there were enough of them and 0.40 s to say them. The word before that came after 0.62 s.",
+            waited.describe(),
+        )
+    }
+
+    @Test fun `nothing had to be heard of a request in writing`() {
+        val waited = Waited.written(begun = true) { now }
+        now += 700
+        waited.written()
+        now += 500
+        waited.enough()
+        now += 300
+        waited.said()
+        assertEquals(1_500L, waited.totalMs)
+        assertEquals(
+            "From your tap on Send to my first word took 1.50 s: 0.70 s until I knew my first words, 0.50 s until there were enough of them and 0.30 s to say them. I had begun while you wrote.",
             waited.describe(),
         )
     }

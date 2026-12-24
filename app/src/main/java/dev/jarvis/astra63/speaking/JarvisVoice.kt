@@ -53,10 +53,12 @@ internal class VoiceChoice(val speed: Float, val files: VoiceFiles?, val manner:
  * Reads replies aloud with the voice that the owner chose, or with the phone's offline voice if that one can't be used.
  *
  * @param prepared Where the downloaded voices keep what they find out about this phone, and a quicker copy of themselves.
- * @param begins Called when the first sound of a reply can be heard.
+ * @param onSound Called when the first sound of a reply can be heard, and before that when that of an opening can.
+ * @param onEnough Called when there is enough of a reply to begin with the first sound.
  */
 internal class JarvisVoice(
-    context: Context, prepared: File, private val sayings: () -> Map<String, String>, private val onSound: (Opening?) -> Unit = {}, private val choice: suspend (who: String?) -> VoiceChoice,
+    context: Context, prepared: File, private val sayings: () -> Map<String, String>, private val onSound: (Opening?) -> Unit = {},
+    private val onEnough: () -> Unit = {}, private val choice: suspend (who: String?) -> VoiceChoice,
 ) : Voice, AutoCloseable {
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
@@ -227,7 +229,7 @@ internal class JarvisVoice(
         interrupt = { reason -> lost.complete(PartFailure(reason)) }
         val watch = launch { throw lost.await() }
         try {
-            note(engine, Narrator(before ?: engine, { rate -> PhoneSpeaker(rate, SPEECH) }, mouth = mouth, onSound = onSound).speak(text, onSpoken, words) { loudness.value = it })
+            note(engine, Narrator(before ?: engine, { rate -> PhoneSpeaker(rate, SPEECH) }, mouth = mouth, onSound = onSound, onEnough = onEnough).speak(text, onSpoken, words) { loudness.value = it })
         } finally {
             watch.cancel()
             interrupt = null

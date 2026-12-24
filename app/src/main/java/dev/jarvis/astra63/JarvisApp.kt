@@ -177,7 +177,7 @@ internal class Parts(private val app: Application) {
 
     /** The words that Jarvis misheard and the owner put right. */
     private val corrections = Corrections(settings.getString(CORRECTIONS, null).orEmpty()) { settings.edit().putString(CORRECTIONS, it).apply() }
-    val voice: JarvisVoice = JarvisVoice(app, prepared, { sayings.all() }, { opening -> waited?.run { if (opening == null) said() else opened(opening) } }) { who ->
+    val voice: JarvisVoice = JarvisVoice(app, prepared, { sayings.all() }, { opening -> waited?.run { if (opening == null) said() else opened(opening) } }, { waited?.enough() }) { who ->
         VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), manner(who))
     }
 

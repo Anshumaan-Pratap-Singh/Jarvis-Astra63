@@ -11,11 +11,16 @@ import java.util.Locale
  *
  * @property quietMs The silence after which it was certain that the owner had finished.
  * @property hearingMs What the second hearing needed after that.
- * @property begun The answer was begun during that silence.
+ * @property begun The answer was begun during that silence, or while the owner still wrote.
+ * @property typed The request was written, so nothing had to be heard.
  */
-class Waited(private val quietMs: Int, private val hearingMs: Int, private val begun: Boolean, private val now: () -> Long = ::clock) {
+class Waited private constructor(private val quietMs: Int, private val hearingMs: Int, private val begun: Boolean, private val typed: Boolean, private val now: () -> Long) {
+    constructor(quietMs: Int, hearingMs: Int, begun: Boolean, now: () -> Long = ::clock) : this(quietMs, hearingMs, begun, typed = false, now)
+
+
     private val heard = now()
     private var writtenMs = 0L
+    private var enoughMs = 0L
     private var saidMs = 0L
     private var openedMs = 0L
     private var opening: Opening? = null
@@ -23,6 +28,11 @@ class Waited(private val quietMs: Int, private val hearingMs: Int, private val b
     /** The first words are on the screen. Only the first call counts. */
     @Synchronized fun written() {
         if (writtenMs == 0L) writtenMs = (now() - heard).coerceAtLeast(1)
+    }
+
+    /** There are enough words to say something, and the voice begins with them. Only the first call counts. */
+    @Synchronized fun enough() {
+        if (enoughMs == 0L) enoughMs = (now() - heard).coerceAtLeast(1)
     }
 
     /** The first sound comes out of the loudspeaker. */
@@ -70,15 +80,20 @@ class Waited(private val quietMs: Int, private val hearingMs: Int, private val b
         val total = totalMs ?: return null
         // What isn't written before it is said has come from the phone itself, and needed no model.
         val written = writtenMs.coerceAtMost(saidMs)
-        return "From your last word to my first took ${seconds(total)} s: ${seconds(quietMs.toLong())} s to be sure that you had finished, " +
-            "${seconds(hearingMs.toLong())} s to hear it again, ${seconds(written)} s until I knew my first words and ${seconds(saidMs - written)} s to say them." +
-            (if (begun) " I had begun while you paused." else "") +
+        val enough = enoughMs.coerceIn(written, saidMs)
+        return (if (typed) "From your tap on Send to my first word took ${seconds(total)} s: " else "From your last word to my first took ${seconds(total)} s: " +
+            "${seconds(quietMs.toLong())} s to be sure that you had finished, ${seconds(hearingMs.toLong())} s to hear it again, ") +
+            "${seconds(written)} s until I knew my first words, ${seconds(enough - written)} s until there were enough of them and ${seconds(saidMs - enough)} s to say them." +
+            (if (begun) " I had begun while you ${if (typed) "wrote" else "paused"}." else "") +
             if (openedMs > 0) " The word before that came after ${seconds(quietMs + hearingMs + openedMs)} s." else ""
     }
 
     private fun seconds(ms: Long) = String.format(Locale.UK, "%.2f", ms / 1000f)
 
     companion object {
+        /** For a request that the owner has just sent in writing. */
+        fun written(begun: Boolean, now: () -> Long = ::clock) = Waited(0, 0, begun, typed = true, now)
+
         private val SPACES = Regex("\\s+")
 
         /** So much later the microphone may still notice it, also over Bluetooth. */

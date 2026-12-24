@@ -44,6 +44,6 @@ done
 open_menu
 open_page 'Settings'
 open_part 'I’m drawn by [^"]*'
-for part in 'Last speech: ' 'Language model: ' 'Character: '; do scroll_to "$part[^\"]*"; dump | grep -oE "text=\"$part[^\"]*\""; done
+for part in 'Last speech: ' 'From your tap on Send ' 'Language model: ' 'Character: '; do scroll_to "$part[^\"]*"; dump | grep -oE "text=\"$part[^\"]*\""; done
 adb logcat -d -s JarvisVoice Page
 no_crash "$package"

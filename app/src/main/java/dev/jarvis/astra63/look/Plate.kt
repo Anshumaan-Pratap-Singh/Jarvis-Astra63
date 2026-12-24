@@ -159,9 +159,8 @@ internal class PlatesScope(private val row: RowScope?) {
     @Composable
     fun Plate(
         name: String, onClick: () -> Unit, share: Float = 1f, stuff: Stuff = Stuff.Soft, enabled: Boolean = true, says: String? = null, tall: Dp = Low,
-        more: (@Composable RowScope.() -> Unit)? = null,
+        touch: MutableInteractionSource = remember { MutableInteractionSource() }, more: (@Composable RowScope.() -> Unit)? = null,
     ) {
-        val touch = remember { MutableInteractionSource() }
         Plate(name, onClick, wide(touch, share), stuff, enabled, says, tall, touch, more = more)
     }
 

@@ -34,6 +34,7 @@ import dev.jarvis.astra63.core.hearing.echoes
 import dev.jarvis.astra63.core.hearing.endsCall
 import dev.jarvis.astra63.core.hearing.goesOn
 import dev.jarvis.astra63.core.hearing.goneOn
+import dev.jarvis.astra63.core.hearing.soundsUnfinished
 import dev.jarvis.astra63.core.hearing.withCall
 import dev.jarvis.astra63.core.link.Pc
 import dev.jarvis.astra63.core.memory.learnable
@@ -586,17 +587,22 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private var writing: Job? = null
 
-    /** The owner writes [text]. When they stop for a moment Jarvis begins to think about it, as in a pause of somebody who speaks. */
-    fun writes(text: String) {
+    /**
+     * The owner writes [text]. When they stop for a moment Jarvis begins to think about it, as in a pause of somebody who speaks.
+     *
+     * @param sends The finger is on the button that sends it, so he begins at once.
+     */
+    fun writes(text: String, sends: Boolean) {
         val before = writing
         writing = null
         before?.cancel()
         // What was begun is for the request that was just sent.
         if (current.value.busy) return
-        if (before != null) parts.assistant.expectNothing()
+        // What he has begun with is still right when nothing was written since.
+        if (before != null && !sends) parts.assistant.expectNothing()
         if (text.trim().none(Char::isWhitespace)) return
         writing = viewModelScope.launch {
-            delay(if (text.trimEnd().last() in ".?!") WRITTEN_MS else WRITING_MS)
+            if (!sends) delay(if (text.trimEnd().last() in ".?!") WRITTEN_MS else if (soundsUnfinished(text)) WRITING_MS else MAY_BE_ALL_MS)
             expect(text, opens = false)
         }
     }
@@ -626,6 +632,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
         val words = if (opens && current.value.aloud && settings.getBoolean(OPENS, true)) openingFor(request, opening) else null
         words?.let { opening = it }
+        if (!said && current.value.aloud) parts.waited = Waited.written(begun = parts.assistant.expected(request) != null)
         parts.voice.openWith(words)
         viewModelScope.launch {
             try {
@@ -1023,8 +1030,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         /** For so long after a request the owner may still go on with it. */
         private const val GO_ON_MS = 4_000L
 
-        /** So long nothing is written after the end of a sentence, or in the middle of one, before Jarvis begins with the answer. */
+        /** So long nothing is written after the end of a sentence, after what may be all of it, or in the middle of one, before Jarvis begins with the answer. */
         private const val WRITTEN_MS = 250L
+        private const val MAY_BE_ALL_MS = 600L
         private const val WRITING_MS = 900L
 
         /** So often somebody can go on without calling him again. Otherwise a television could keep him talking all night. */
