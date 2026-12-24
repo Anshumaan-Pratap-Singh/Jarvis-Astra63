@@ -1,5 +1,5 @@
-# Shared helpers. Expects $out to name the screenshot folder.
-mkdir -p "$out"
+# Shared helpers. Expects $out to name the screenshot folder, if there are to be any.
+[[ -z ${out:-} ]] || mkdir -p "$out"
 # What is on the screen now, or nothing when it never rests. The old answer has to go first, or it would be read again.
 dump() {
   local try screen
