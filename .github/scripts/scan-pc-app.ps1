@@ -5,7 +5,16 @@ $defender = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/
     Select-Object -First 1
 if (-not $defender) { throw 'There is no Defender on this machine' }
 Set-Service WinDefend -StartupType Automatic -ErrorAction SilentlyContinue
-Start-Service WinDefend -ErrorAction SilentlyContinue
+# Its service is off on some of GitHub's machines, and takes a while to answer after it starts.
+$until = (Get-Date).AddMinutes(3)
+while ($true) {
+    Start-Service WinDefend -ErrorAction SilentlyContinue -ErrorVariable refused
+    try { $null = Get-MpPreference -ErrorAction Stop; break } catch {
+        "Defender doesn't answer yet: $_ $refused (service: $((Get-Service WinDefend -ErrorAction SilentlyContinue).Status))"
+        if ((Get-Date) -gt $until) { throw }
+        Start-Sleep 10
+    }
+}
 & $defender.FullName -SignatureUpdate | Select-Object -Last 2
 # GitHub's machines tell Defender to leave whole drives and packed files alone, which is no use here.
 (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
