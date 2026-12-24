@@ -235,7 +235,7 @@ On a computer a film of 27 seconds with a story took 2 minutes 20. On the emulat
 - [ ] It plays where the picture is. "Save" puts it among the phone's films, "Share" hands it to another app
 - [ ] How long a film takes. The speed report says it: "The last film took …"
 
-**In preview 21**
+**In preview 21**, sent on 24 December 2026
 
 - [ ] A film or an image goes on while the owner uses another app or the screen is off. A notification says how far it is and can stop it, and another one says when it is ready. So does any other answer that takes long
 - [ ] The names of the characters can be read by a screen reader again. Letters that were still invisible had kept them from it
