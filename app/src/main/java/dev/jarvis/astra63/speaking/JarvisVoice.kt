@@ -164,20 +164,30 @@ internal class JarvisVoice(
 
     /** Lets a voice do the [work] for a film: that of [who], or the one that speaks just now. */
     private suspend fun <T> filming(who: String?, work: suspend (SpeechEngine) -> T?): T? = withContext(Dispatchers.Default) {
+        val choice = choice(who)
+        val files = choice.files?.takeIf { choice.manner.speaker.id != null }
         try {
-            val choice = choice(who)
-            val now = connect(null)
-            val files = choice.files?.takeIf { choice.manner.speaker.id != null }
-            when {
-                files != null && now is OwnTalker -> work(now.beside(choice.manner, choice.speed))
+            if (files != null) {
+                val now = orNull { connect(null) as? OwnTalker }
+                // It may be closed in the middle of this, when the reply that it is speaking fails.
+                now?.let { orNull { work(it.beside(choice.manner, choice.speed)) } }?.let { return@withContext it }
                 // Nobody waits for each word of a film, so a voice that is too slow for talking still does.
-                files != null && late -> OwnTalker.start(files.quick(quick), choice.manner, choice.speed, OwnTalker.BEST_STEPS, sayings, patient = true).use { work(it) }
-                else -> PhoneTalker.start(appContext, choice.manner, choice.speed, sayings, scratch = "film.wav").use { work(it) }
+                if (now != null || late) {
+                    return@withContext OwnTalker.start(files.quick(quick), choice.manner, choice.speed, OwnTalker.BEST_STEPS, sayings, patient = true).use { work(it) }
+                }
             }
+            PhoneTalker.start(appContext, choice.manner, choice.speed, sayings, scratch = "film.wav").use { work(it) }
         } catch (error: PartFailure) {
             Log.w("JarvisVoice", "The film can’t be spoken", error)
             null
         }
+    }
+
+    private suspend fun <T> orNull(work: suspend () -> T?): T? = try {
+        work()
+    } catch (error: PartFailure) {
+        Log.w("JarvisVoice", "Not with this voice", error)
+        null
     }
 
     /** Stays silent when a call or another app holds the sound, or when Android cannot play it. */

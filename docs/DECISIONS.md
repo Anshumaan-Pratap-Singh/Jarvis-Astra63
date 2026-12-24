@@ -102,6 +102,8 @@ The owner asked on 23 December 2026 for "a complete overhaul of UI", with nothin
 
 **Wind.** Fine shining lines stream from side to side and part round the character, as water does round a stone, and round the drop to talk. They come nearer when he listens, run faster while he thinks and swell with his voice. They are drawn with the character, by the graphics chip (`figures/air.glsl`) or by the processor (`stream` in `cpp/face.cpp`), so both have to be changed together.
 
+A graphics chip can draw nothing at all and not say so. On the emulator the stage once stayed black that way, or for another reason that wasn't found. So the second picture that the chip draws, each time it takes over, is looked at before anybody sees it. When three rows of it have a single colour, the processor goes on drawing, and the chip is tried again a minute later, then after four.
+
 **Glass.** Everything that can be pressed is a drop or a sheet of glass, and nothing else is. What is chosen is a drop in the main colour, and only what is on right now glows in the hot one. What a character says never lies on glass. `look/Glass.kt` works out the light once for each palette, and after that a piece of glass is only a picture that is drawn.
 
 **Six colours for each character** (`look/Palette.kt`): ink, main, second, hot, ground and deep. A background that the owner asks for gives a new palette, on which words stay readable. The typeface is Mona Sans in five weights.
@@ -154,6 +156,10 @@ On 22 December 2026 the owner reported that the voice was slow, choppy and silen
 The same was tried with the model that checks what was heard, whose weights are fractions and would have to be rounded first. It took 15 to 33% less time, but got 38 instead of 31 of 536 words wrong across a room, so it stays as it is.
 
 **A voice that was too slow once gets another chance**, from preview 25 on. The voices are timed when they start. A phone that was busy just then kept its own voice until Jarvis was closed. Now the characters' voices are tried again after 1, 5 and 20 minutes, while the phone's voice goes on.
+
+A film doesn't need a voice that keeps up, because nobody waits for each word of it. So a character speaks in a film with his own voice even while the phone is too busy for it in a chat.
+
+**The phones' own version is tested on a real ARM processor.** The emulator translates ARM code, and since the ONNX Runtime was added, its translator crashes when that version starts. Android 14 in a container on GitHub's ARM machine runs the code as a phone does: previews 23 and 24 start there, and the test also downloads a model and the voices, asks questions, draws, and times the first sound (`arm-start.sh`, `arm-speed.sh`). It has no graphics chip and no microphone, and its processor isn't a phone's, so its numbers only compare one build with another.
 
 ## Features before the redesign (v0.3.0)
 

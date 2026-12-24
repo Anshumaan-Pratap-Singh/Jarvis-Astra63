@@ -250,7 +250,10 @@ private val WORD = Regex("\\p{L}+")
 
 /** [text] with the words that the downloaded voices say wrong spelled the way they say right. It has as many words as before. */
 internal fun respelled(text: String): String = WORD.replace(text) { found ->
-    val word = found.value.lowercase()
-    val spelling = TERMS[word] ?: word.removeSuffix("s").takeIf { it != word && !it.endsWith('s') }?.let(TERMS::get)?.let { it + "s" }
+    val spelling = spellingOf(found.value) ?: spellingOf(found.value.lowercase())
     if (spelling == null) found.value else if (found.value[0].isUpperCase()) spelling.replaceFirstChar(Char::uppercase) else spelling
 }
+
+/** How to spell [word] in the singular or plural, if it has to be spelled in another way. */
+private fun spellingOf(word: String) =
+    TERMS[word] ?: word.removeSuffix("s").takeIf { it != word && !it.endsWith('s') }?.let(TERMS::get)?.let { it + "s" }
