@@ -75,5 +75,5 @@ internal fun isTalk(request: String, history: List<Exchange>, now: ZonedDateTime
         understand(request, now) == null && !asksToUndo(request) && diaryAsked(request, now) == null && mailAsked(request, now) == null &&
         Debate.askedFor(request, last) == null && filmWish(request, null, last) == null && imageWish(request, null, last) == null &&
         thingAskedFor(request) == null && likenessAskedFor(request) == null && !asksHimBack(request) && moved(request) == null &&
-        exactAnswer(request) == null && pictureWish(request) == null && agreedPicture(request, history.map { it.request to it.reply }) == null
+        exactAnswer(request, last) == null && pictureWish(request) == null && agreedPicture(request, history.map { it.request to it.reply }) == null
 }

@@ -329,6 +329,7 @@ private val STEPS: List<(String) -> String> = listOf(
     step("""(?<=[\p{L}\d)%]) ?[=≠≤≥≈<>±+−×÷] ?(?=[\p{L}\d($√−±-])""") { found -> between(found.value, COMPARED.getValue(found.value.trim()).removePrefix("is ")) },
     step("""[≤≥≈<>±+] ?(?=[\d$√])""") { found -> words(COMPARED.getValue(found.value.trim()).removePrefix("is ")) + if (found.value.endsWith(' ')) ' ' else GLUE },
     step("""√ ?""") { words("the square root of") + GLUE },
+    step("""∛ ?""") { words("the cube root of") + GLUE },
     step("∞") { "infinity" },
     step("""\bH2O\b""") { words("H two O") },
     step("""\bC\+\+""") { words("C plus plus") },

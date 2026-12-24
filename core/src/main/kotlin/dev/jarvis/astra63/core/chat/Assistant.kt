@@ -116,6 +116,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -242,7 +243,7 @@ class Assistant(
      */
     fun expect(id: Long, said: String, history: List<Exchange>, speak: Boolean) {
         synchronized(this) {
-            if (!brain.tries || ahead?.fits(said, name()) == true) return
+            if (ahead?.fits(said, name()) == true) return
             ahead?.drop()
             ahead = Ahead(id, said, name()).also { it.work = background.launch { begin(it, history, speak) } }
         }
@@ -260,6 +261,12 @@ class Assistant(
     private suspend fun begin(ahead: Ahead, history: List<Exchange>, speak: Boolean) {
         try {
             val request = guarded { withoutName(ahead.asked) } ?: ahead.asked
+            // This is known already, so only the voice has something to do.
+            guarded { whoAnswers(ahead.asked, name()) ?: exactAnswer(request, history.lastOrNull()?.reply) }?.let { answer ->
+                if (speak) voice?.rehearse(flowOf(answer))
+                return
+            }
+            if (!brain.tries) return
             if (guarded { isTalk(request, history) && whoAnswers(ahead.asked, name()) == null && looks?.wishes(request, name()) != true } != true) return
             val found = find(request, wide = false) { knowledge?.let { it.known(request) } ?: if (knowledge == null) emptyList() else null } ?: return
             ahead.found.complete(found)
@@ -551,7 +558,7 @@ class Assistant(
         }
 
         // Models are poor at sums, and slow. These need neither a model nor the internet.
-        guarded { exactAnswer(request) }?.let { answer ->
+        guarded { exactAnswer(request, history.lastOrNull()?.reply) }?.let { answer ->
             page.show(answer)
             return Outcome.Answered(answer)
         }

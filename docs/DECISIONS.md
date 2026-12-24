@@ -50,6 +50,14 @@ Not measured on a phone. Tried and dropped, on 12 memories that help and 24 that
 
 **Tried and dropped for Iris.** Of her 27,000 pieces of fibres tried in a picture, 12,000 are hidden ones that are tried again to see whether they show now. Trying them half as often saves a tenth of the drawing, but twice as many points are wrong (2,200 instead of 1,050 of 1.5 million).
 
+## Sums need no model, however they are asked (v0.4.6, preview 27)
+
+Jarvis has worked out sums exactly and at once since 0.4.6, but only when they were asked in a few ways. The owner said "do 5 plus 4", and that went to the language model, which is slow and wrote "plus" twice. Of 78 ways to ask for a sum or a conversion that people use aloud, 33 were understood before and 75 are now (`SaidSums`). New are orders ("take 5 from 9", "multiply 6 by 7", "double 48"), questions with their verb at the end ("what does 5 plus 4 equal"), money and other things that are counted ("20% off £45.50", "3 pounds 50 times 4"), shares, averages, tips and splitting a bill, and going on with the last result ("times that by 2").
+
+- Pounds and dollars, or minutes and hours, in one sum still go to the model. So does everything that isn't a sum from its first word to its last, such as "add 5 to my list".
+- "Half 7" stays a time.
+- The voice makes the answer while the owner pauses, as it does for the model's answers. It also does that for "what's your name".
+
 ## A word at once (v0.4.6, preview 27)
 
 The owner wants to wait 0.05 s at most. The answer can't be there so soon on a phone: the model has to read and write first, and then the voice has to speak. So Jarvis says a word or two while he thinks, as people do. **That is not the answer, and it never counts as one.** The speed report gives the wait for the answer as before, and the word before it as a number of its own.

@@ -7,6 +7,7 @@ import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.Voice
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -122,7 +123,25 @@ class AheadTest {
         val careful = Model(tries = false)
         val jarvis = assistant(careful)
         jarvis.expect(7, question, emptyList(), speak = false)
-        assertNull(jarvis.expected(question))
+        delay(100)
+        assertTrue(careful.asked.isEmpty())
+        jarvis.answer(7, question, emptyList(), false) {}
+        assertFalse(careful.asked.single().tentative)
+    }
+
+    @Test fun `what needs no model is only tried by the voice`() = soon {
+        val sum = listOf(Exchange(1, "do 5 plus 4", "5 + 4 = 9."))
+        for ((request, answer) in listOf("Iris, do 12 times 12" to "12 × 12 = 144.", "times that by 2" to "9 × 2 = 18.", "what's your name" to null)) {
+            val voice = Speaker()
+            val jarvis = assistant(Model(tries = false), voice)
+            jarvis.expect(7, request, sum, speak = true)
+            val tried = voice.tried.await()
+            if (answer != null) assertEquals(answer, tried)
+            assertEquals("", voice.said.toString())
+            assertEquals(tried, jarvis.answer(7, request, sum, true) {}.text)
+            assertEquals(tried, voice.said.toString())
+        }
+        assertTrue(model.asked.isEmpty())
     }
 
     @Test fun `only talk is begun`() {
