@@ -224,6 +224,13 @@ class PieceCutterTest {
         assertEquals("the sentence may still end soon", false, cut.rests)
     }
 
+    @Test fun `the last words of a sentence aren't left alone`() {
+        val cutter = PieceCutter().apply { add("I start speaking after the first few words, and carry on while the rest is ") }
+        assertEquals("I start speaking after the first few words,", cutter.take(checkNotNull(cutter.best(100))).text)
+        cutter.add("written.")
+        assertEquals("and carry on while the rest is written.", checkNotNull(cutter.finish()).text)
+    }
+
     @Test fun `a piece that another cutter took is taken again`() {
         val text = "Hello there! How can I help? Try this:\n```\nx\n```\nGood luck."
         val other = PieceCutter(joins = true).apply { add(text) }

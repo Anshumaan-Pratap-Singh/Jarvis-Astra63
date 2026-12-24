@@ -11,6 +11,9 @@ private const val LONGEST_WAIT = 240
 /** Nobody says the last few letters of a sentence on their own. */
 private const val LEAST_LEFT = 16
 
+/** While nobody knows whether the sentence ends right after that, such a place is worth so many letters less. */
+private const val MAY_END = 20
+
 /** A sentence that is said with the next one, and how long the two may be together. */
 private const val SHORT_SENTENCE = 25
 private const val LONGEST_JOINED = 120
@@ -66,7 +69,7 @@ class Piece(val text: String, val raw: String, val from: Int, val pauseMs: Int)
  * Where a reply can be broken, from the worst place to the best: between two words, before a joining word, after a comma,
  * or after a sentence. A piece may be [worth] so many letters shorter to end there, because every piece begins anew.
  */
-enum class Break(internal val worth: Int) { Word(-25), Phrase(0), Clause(25), Sentence(1_000) }
+enum class Break(internal val worth: Int) { Word(-25), Phrase(0), Clause(40), Sentence(1_000) }
 
 /**
  * A piece that could be said next.
@@ -159,6 +162,7 @@ class PieceCutter(private val joins: Boolean = false) {
         }
         val long = pending.length - start > LONGEST_WAIT
         var best: Cut? = null
+        var worth = 0
         var words = 0
         for (i in start + 1 until (sentence?.minus(LEAST_LEFT) ?: pending.length)) {
             if (!pending[i].isWhitespace() || pending[i - 1].isWhitespace()) continue
@@ -166,7 +170,10 @@ class PieceCutter(private val joins: Boolean = false) {
             if (best != null && letters > min(room, LONGEST_WAIT)) break
             if (++words < FEWEST_WORDS || insideLink(start, i)) continue
             val at = breakAt(start, i) ?: continue
-            if (best == null || letters + at.worth >= best.letters + best.at.worth) best = Cut(i, letters, at, sentence != null || long || at == Break.Clause && letters >= LONG_CLAUSE)
+            val its = letters + at.worth - if (sentence == null && at < Break.Clause && pending.length - i < LEAST_LEFT) MAY_END else 0
+            if (best != null && its < worth) continue
+            best = Cut(i, letters, at, sentence != null || long || at == Break.Clause && letters >= LONG_CLAUSE)
+            worth = its
         }
         if (sentence != null) return best?.takeIf { it.letters <= room || it.at > Break.Word } ?: Cut(sentence, sentence - start, Break.Sentence, rests = true)
         if (best != null || !long) return best

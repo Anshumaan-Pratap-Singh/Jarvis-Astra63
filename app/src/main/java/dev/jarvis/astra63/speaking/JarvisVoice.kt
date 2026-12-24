@@ -101,7 +101,7 @@ internal class JarvisVoice(
 
     private val opening = AtomicReference<String?>()
 
-    /** The next reply begins with these [words], one of the [dev.jarvis.astra63.core.speaking.OPENINGS], unless it can begin at once itself. */
+    /** The next reply begins with these [words], one of the [dev.jarvis.astra63.core.speaking.OPENINGS], unless it is about to begin itself. */
     fun openWith(words: String?) = opening.set(words)
 
     /**

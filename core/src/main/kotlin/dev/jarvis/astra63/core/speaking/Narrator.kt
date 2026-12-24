@@ -28,11 +28,8 @@ interface SpeechEngine {
     /** Seconds of speech that it makes in a second when nothing else runs, or 0 when that isn't known. */
     val pace: Float get() = 0f
 
-    /** The first pieces of the next reply, when it made them already. */
+    /** The first pieces of the next reply, when it made them already or is just making them. */
     val ready: List<Piece> get() = emptyList()
-
-    /** Whether the first of them can be heard at once. */
-    val begins: Boolean get() = false
 
     /** Makes the sound of [text], handing it over while the rest is still being made. Cancelling stops the work. */
     fun make(text: String): Flow<Utterance>
@@ -92,7 +89,7 @@ class Narrator(
      * Throws [PartFailure] when the voice stops working, or when nothing in the text can be said.
      *
      * @param onSpoken How many characters of the reply have been spoken, counting the current word.
-     * @param opening Is heard before the reply, unless that can begin at once.
+     * @param opening Is heard before the reply, unless that is about to begin.
      * @param onLevel Loudness from 0 to 1 while Jarvis speaks, then a final 0.
      */
     suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit = {}, opening: Opening? = null, onLevel: (Float) -> Unit = {}): SpeechReport =
@@ -146,7 +143,8 @@ class Narrator(
                         delay(FOLLOW_MS)
                     }
                 }
-                if (opening != null && !engine.begins) open(opening)
+                // It would only hold up a reply that is about to begin.
+                if (opening != null && engine.ready.isEmpty()) open(opening)
                 while (true) say((if (held.isEmpty()) next() else second()) ?: break)
                 // Before a debate nobody has written anything, and that is no fault.
                 if (pieces == 0 && firstText > 0) throw PartFailure("There was nothing to say aloud.")

@@ -144,10 +144,10 @@ class NarratorTest {
         assertTrue(speaker.closed)
     }
 
-    @Test fun nothingIsSaidFirstWhenTheReplyCanBeginAtOnce() = runBlocking {
+    @Test fun nothingIsSaidFirstWhenTheReplyIsAboutToBegin() = runBlocking {
         val sounds = ArrayList<String?>()
         val ready = object : SpeechEngine by FakeEngine() {
-            override val begins = true
+            override val ready = listOf(PieceCutter().run { add("It is ten past four."); checkNotNull(finish()) })
         }
         Narrator(ready, { speaker }, onSound = { sounds += it?.words }).speak(flowOf("It is ten past four."), opening = opening)
         assertEquals(listOf<String?>(null), sounds)

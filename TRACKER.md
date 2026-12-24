@@ -307,6 +307,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] After a spoken question Jarvis says a word at once, such as "Let's see", and the answer follows when it is ready. A switch in the settings turns it off. The wait for the answer is still measured by itself
 - [ ] The characters are heard in a debate. It was only written before, because the voice took the empty part before the first turn for a fault
 - [ ] A film tries the characters' own voices again after any failure, not only when they were too slow, and before the phone's own voice
+- [ ] The last two or three words of a sentence are said by themselves half as often, 12 instead of 22 in 100 answers in a simulation
 - [ ] "Rest for 30s" is thirty seconds, and "the 30s" are still the thirties
 
 ## Sent, waiting for the owner's verdict

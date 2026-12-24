@@ -28,5 +28,10 @@ shot d2-after
 for name in Plato Brahma Iris; do
   grep -qE "text=\"([^\"]*[^A-Za-z])?$name: " "$out/debate.xml" || { echo "$name said nothing." >&2; grep -oE 'text="[^"]+"' "$out/debate.xml" >&2; exit 1; }
 done
+# Each turn is also heard.
+adb logcat -d -s JarvisVoice:W TestVoice:I > "$out/debate-voice.txt"
+if grep -A3 'The voice stopped' "$out/debate-voice.txt"; then echo "The debate wasn't spoken." >&2; exit 1; fi
+said=$(grep -c ' say ' "$out/debate-voice.txt" || true)
+((said >= 5)) || { echo "Only $said pieces of the debate were spoken." >&2; exit 1; }
 no_crash "$package"
-echo "Emulator debate test passed."
+echo "Emulator debate test passed, with $said spoken pieces."
