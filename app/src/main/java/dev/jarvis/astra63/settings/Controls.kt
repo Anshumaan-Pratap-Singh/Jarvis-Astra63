@@ -127,13 +127,13 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
         Why(
             when (state.drawsOn) {
                 WorksOn.Automatic -> "The graphics chip draws me while it is free. While I think on it, the processor does."
-                WorksOn.Chip -> "Always the graphics chip. If I stutter while I think, let me think on the processor, or choose Automatic."
+                WorksOn.Chip -> "Always the graphics chip, also while I think on it. That can make my answers much slower. Automatic keeps the chip for thinking."
                 WorksOn.Processor -> "Always the processor. I have the graphics chip to think on, all for myself."
             },
         )
         Choice(listOf(WorksOn.Automatic, WorksOn.Chip, WorksOn.Processor), state.drawsOn, { it.label }, calls.setDrawsOn)
         Plate("Find the fastest setup", calls.findFastest, Modifier.fillMaxWidth(), enabled = !state.busy)
-        Why("I try both for a few seconds each and keep what runs best here. It takes a minute or two.", below = true)
+        Why("I try each way for a few seconds and keep the one I answer quickest with, as long as I still move evenly. It takes two or three minutes.", below = true)
         for (line in state.report) Quiet(line, Modifier.asWords(), MaterialTheme.typography.bodySmall)
     }
     Topic.Thinking -> {

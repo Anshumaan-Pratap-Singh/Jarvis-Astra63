@@ -27,6 +27,9 @@ internal class Wishes {
     @Volatile var still = false
     @Volatile var mood = 0
 
+    /** The language model needs what he would use for moving at the full pace. */
+    @Volatile var eases = false
+
     /** Something else needs the phone more. */
     @Volatile var aside = false
 
@@ -181,12 +184,19 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
      */
     fun gap(ms: Double, cost: Double = 0.0) = when {
         cost > 16 -> max(SLOW, cost * 2)
-        work.calm || wishes.aside || gl.apart && (!house.alone && wishes.pose == "speak" || !busy() && ms - moved > QUIET_MS) -> SLOW
+        work.calm || wishes.aside || wishes.eases || gl.apart && (!house.alone && wishes.pose == "speak" || !busy() && ms - moved > QUIET_MS) -> SLOW
         else -> QUICK
     }
 
     /** Something else draws him now, so what is known about the pace no longer holds. */
     fun changed() = work.begin()
+
+    /** Moves half as often from now on, or no longer. What was seen of the pace until now was another one. */
+    fun ease(eases: Boolean) {
+        if (eases == wishes.eases) return
+        wishes.eases = eases
+        steady = false
+    }
 
     /** After a few quiet minutes he holds still, and so he does when the phone shows no animations. */
     fun rests(ms: Double) = swarm.gone || !busy() && (wishes.still || wishes.rests || ms - moved > STILL_MS)

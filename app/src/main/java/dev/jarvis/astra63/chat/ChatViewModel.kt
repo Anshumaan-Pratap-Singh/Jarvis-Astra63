@@ -194,6 +194,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { parts.removeOldVoice() }
+        if (parts.gaveBackChip) current.update { it.copy(notice = "The graphics chip is now only for my thinking while I think, because sharing it with drawing me can slow my answers down. You can change that in Settings, under “I’m drawn by”.") }
         viewModelScope.launch { parts.history.entries.collect { entries -> current.update { it.copy(entries = entries) } } }
         viewModelScope.launch { parts.brain.state.collect { brain -> current.update { it.copy(brain = brain) } } }
         viewModelScope.launch {
@@ -374,7 +375,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (current.value.tries) return
         parts.assistant.stop()
         noticing?.cancel()
-        current.update { it.copy(tuning = Tuning(Parts.drawsOn(settings), steps = if (it.chosen == null) 2 else 3), notice = null, outcome = null) }
+        current.update { it.copy(tuning = Tuning(Parts.drawsOn(settings), steps = if (it.chosen == null) 2 else 4), notice = null, outcome = null) }
         trying = viewModelScope.launch {
             try {
                 current.first { it.visible && !it.busy }

@@ -27,6 +27,7 @@ import dev.jarvis.astra63.benchmark.speculation
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.Sparing
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.NonsenseGuard
@@ -119,7 +120,12 @@ private class Clock {
         if (pieces++ == 0) first = last
     }
 
-    fun describe() = if (pieces < 8) null else String.format(Locale.UK, "first word after %.1f s, then %.0f pieces of words a second", (first - began) / 1e9, (pieces - 1) * 1e9 / (last - first).coerceAtLeast(1))
+    val written get() = pieces
+    val rate get() = (pieces - 1) * 1e9 / (last - first).coerceAtLeast(1)
+
+    /** @param read How many pieces of words the model had to read first. */
+    fun describe(read: Int) = if (pieces < 8) null
+    else String.format(Locale.UK, "first word after %.1f s, for which it read %d pieces of words, then %.1f of them a second", (first - began) / 1e9, read.coerceAtLeast(0), rate)
 }
 
 /**
@@ -128,11 +134,12 @@ private class Clock {
  * @param cache Where the runtime may keep compiled files.
  * @param context How many tokens a model may have before it at once.
  * @param longest How many tokens a reply in words may have.
+ * @param sparing Finds out how much the character slows it down. Null where nobody draws beside it.
  * @param nonsense Told when a model writes nonsense on the graphics chip, which then goes on on the processor. Null to never look.
  */
 internal class LiteRtBrain(
     private val cache: File, private val context: (LocalModel) -> Int = { CONTEXT_TOKENS }, private val longest: Int = REPLY_TOKENS,
-    private val nonsense: ((LocalModel) -> Unit)? = null,
+    val sparing: Sparing? = null, private val nonsense: ((LocalModel) -> Unit)? = null,
 ) : Brain {
     /** A live conversation. [lastId] is the newest exchange the model has read. */
     private class Talk(val conversation: Conversation, val system: String, var lastId: Long?) {
@@ -631,6 +638,10 @@ internal class LiteRtBrain(
                 val picture = if (prompt.drawing) PictureEnd() else null
                 // One word says too little about whether it makes sense.
                 val sense = if (retreat != null && !prompt.brief) NonsenseGuard() else null
+                // What takes turns must be a whole reply in words, or the two couldn't be compared.
+                val spares = sparing?.takeIf { !beside && (current.value as? BrainState.Ready)?.backend == "GPU" }
+                (current.value as? BrainState.Ready)?.let { spares?.begin(it.model.id) }
+                val known = open.conversation.getTokenCount()
                 val clock = Clock()
                 open.write(prompt.contents(), most)
                     .takeWhile { part ->
@@ -651,7 +662,10 @@ internal class LiteRtBrain(
                         throw PartFailure("The rest came out as nonsense, so I’ve moved to the processor. Please ask me again.")
                     }
                 }
-                clock.describe()?.let { lastReply = "$it on the ${if ((current.value as? BrainState.Ready)?.backend == "GPU") "graphics chip" else "processor"}." }
+                spares?.wrote(clock.written, clock.rate)
+                // One that was stopped may still be at work, and must not be asked now.
+                val read = if (guard.finished) 0 else open.conversation.getTokenCount() - known - clock.written
+                if (!beside) clock.describe(read)?.let { lastReply = "$it on the ${if ((current.value as? BrainState.Ready)?.backend == "GPU") "graphics chip" else "processor"}." }
                 if (beside && (!prompt.brief || guard.finished)) {
                     // Nothing can follow it, because it was asked for with examples instead of the chat.
                     endAside()
