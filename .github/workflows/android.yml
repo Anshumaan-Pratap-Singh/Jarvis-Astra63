@@ -13,9 +13,9 @@ on:
         type: boolean
         default: true
       part:
-        description: Which of the three emulators
+        description: Which of the three emulators, or only the ARM machine
         type: choice
-        options: [all, screens, talk, images]
+        options: [all, screens, talk, images, arm]
         default: all
       measure:
         description: Also ask the four real models to draw, which takes about an hour
@@ -152,7 +152,7 @@ jobs:
           retention-days: 3
 
   emulator:
-    if: inputs.emulator && github.ref != 'refs/heads/main'
+    if: inputs.emulator && inputs.part != 'arm' && github.ref != 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -348,7 +348,7 @@ jobs:
   # The APK that phones get, on the kind of processor they have.
   arm:
     needs: build
-    if: inputs.emulator && (inputs.part == 'all' || inputs.part == 'screens')
+    if: inputs.emulator && contains(fromJSON('["all", "screens", "arm"]'), inputs.part)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 75
     steps:

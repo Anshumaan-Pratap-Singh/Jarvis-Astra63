@@ -20,8 +20,10 @@ to_chat
 adb logcat -c
 for question in 'What is the capital of France?' 'Why is the sky blue?' 'Tell me three facts about tea'; do
   type_message "$question"
+  asked=$(adb shell date +%T.%N | cut -c1-12)
   sleep 25
   wait_free 180
+  adb shell dumpsys audio | python3 "$(dirname "$0")/first-sound.py" "$asked"
 done
 open_menu
 open_page 'Settings'

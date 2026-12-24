@@ -27,8 +27,8 @@ number=$(adb shell content query --uri content://com.android.calendar/calendars 
 begins=$(($(adb shell date +%s | tr -d '\r') / 86400 * 86400 + 86400 + 15 * 3600))
 adb shell "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$number --bind title:s:Dentist --bind eventLocation:s:Harley --bind dtstart:l:${begins}000 --bind dtend:l:$((begins + 3600))000 --bind eventTimezone:s:UTC"
 type_message 'What is on my calendar tomorrow?'
-wait_for 'text="Allow"' 60
-tap 'Allow'
+wait_for 'text="(Allow|ALLOW)"' 60
+tap '(Allow|ALLOW)'
 # In the hours after midnight "tomorrow" is the day that has just begun, and he adds what comes next.
 wait_for 'text="(You have one thing tomorrow: Dentist at|[^"]*The next thing is Dentist, tomorrow at) [^"]*Harley' 60
 wait_free 120

@@ -273,7 +273,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] Less waiting. Jarvis begins to think while the owner pauses, and a turn ends after 0.3 s for a whole question and 0.5 s otherwise (0.5 and 0.7 before). With Gemma 4 E2B on a computer's processor the first word came 0.9 s after the turn instead of 1.8, and the first sentence 1.8 instead of 2.8. **The goal of 0.05 s isn't reached.** The speed report in the settings now shows how long the owner really waited
 - [ ] Models open sooner after the first time, and keep what they have read
 - [ ] "Look back" and the quick second brain (see above)
-- On an emulator, 24 December 2026, with the code of preview 23. Passed: asking questions and drawing pictures, a killed download, the loudspeaker, switching voices, pictures and their changes, films of a graph and of Plato, and the typed conversation with two real models. Failed: the spoken question, because the emulator's microphone stops after half an hour in which nothing listens. Being called and the debate failed after it, because the conversation was left open. A film of Brahma got no voice, because the emulator was too slow for the downloaded one. The debug version died once at its start, inside the emulator's translator for ARM code, which no phone has. The tests now start the microphone again and close the conversation first
+- On an emulator, 24 December 2026, with the code of preview 23. Passed: asking questions and drawing pictures, a killed download, the loudspeaker, switching voices, pictures and their changes, films of a graph and of Plato, and the typed conversation with two real models. Failed: the spoken question, because the emulator's microphone stops after half an hour in which nothing listens. Being called and the debate failed after it, because the conversation was left open. A film of Brahma got no voice, because the emulator was too slow for the downloaded one. The phones' version died at its start, inside the emulator's translator for ARM code, and has done so in every run since. On a real ARM processor (GitHub's, with Android 14 in a container) previews 23 and 24 started and ran, so the fault is the translator's. That machine now tests the phones' own version in each run. The tests now start the microphone again and close the conversation first
 
 **In preview 24**, sent on 24 December 2026
 
@@ -286,6 +286,8 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] The voices come back by themselves when the phone was too busy for them once. Before, it used its own voice until Jarvis was closed
 - [ ] "No, I said Euston": Jarvis answers the right question, and hears the word right from then on
 - [ ] "Undo that" for alarms, timers, reminders, volume, mute, torch, memories and notes
+- [ ] A film keeps the character's own voice when the phone is too busy for it in a chat. A film of Brahma stayed without a voice twice on the emulator
+- [ ] No black stage: when the graphics chip draws nothing, the processor goes on. The character was missing in one of about ten starts on the emulator, and the cause isn't proven
 
 ## Sent, waiting for the owner's verdict
 
