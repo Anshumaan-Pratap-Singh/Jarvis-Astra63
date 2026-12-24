@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,11 +87,13 @@ internal class PhoneCinema(private val store: ImageStore, private val isNew: (St
             }
         }
         FilmStage(projector.running, { projector.share }, projector::toggle, modifier) {
-            AndroidView(::TextureView, Modifier.matchParentSize()) { view ->
-                // Until it runs, the image below is seen through it.
-                view.isOpaque = false
-                view.keepScreenOn = projector.running
-                if (view.surfaceTextureListener == null) view.surfaceTextureListener = projector
+            // Another film gets a view of its own. The old one would go on drawing for a projector that is put away.
+            key(projector) {
+                AndroidView({ TextureView(it).apply { surfaceTextureListener = projector } }, Modifier.matchParentSize()) { view ->
+                    // Until it runs, the image below is seen through it.
+                    view.isOpaque = false
+                    view.keepScreenOn = projector.running
+                }
             }
         }
     }

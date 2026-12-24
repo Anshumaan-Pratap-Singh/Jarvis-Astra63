@@ -75,6 +75,9 @@ internal class OwnTalker private constructor(
     private val worker = CoroutineScope(SupervisorJob() + thread.asCoroutineDispatcher())
     private var model: OfflineTts? = null
 
+    /** How many samples a second have. The model can't be asked from another thread, because it may be gone by then. */
+    @Volatile private var rate = 0
+
     /** Words from other languages that were said before, so that a name that comes again costs nothing. */
     private val words = object : LinkedHashMap<String, ShortArray>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<String, ShortArray>) = size > MOST_WORDS
@@ -85,7 +88,7 @@ internal class OwnTalker private constructor(
 
     override fun opening(words: String): Opening? {
         val sound = openings[openingKey(words, now)] ?: return null
-        return Opening(words, Utterance.Sound(sound, checkNotNull(model).sampleRate()))
+        return Opening(words, Utterance.Sound(sound, rate))
     }
 
     private fun openingKey(words: String, who: Somebody) = "opening $words ${who.manner} ${who.speed}"
@@ -146,12 +149,12 @@ internal class OwnTalker private constructor(
 
     private fun say(text: String, who: Somebody): Utterance.Sound {
         val language = who.tongue.of(text)
-        return Utterance.Sound(asHeard(if (language == null) english(text, who) else read(text, language.code, who), who.manner), checkNotNull(model).sampleRate())
+        return Utterance.Sound(asHeard(if (language == null) english(text, who) else read(text, language.code, who), who.manner), rate)
     }
 
     private fun asHeard(sound: ShortArray, manner: Manner): ShortArray {
         val low = pitched(sound, manner.pitch)
-        return if (manner.hall) inHall(low, checkNotNull(model).sampleRate()) else low
+        return if (manner.hall) inHall(low, rate) else low
     }
 
     /**
@@ -162,7 +165,7 @@ internal class OwnTalker private constructor(
         val mixed = mixed(text, own())
         val sentence = read(mixed.text, ENGLISH, who, measured = true)
         val others = mixed.parts.map { it.letters to kept(it, who) }
-        return spliced(sentence, checkNotNull(model).sampleRate(), mixed.text, others) ?: sentence
+        return spliced(sentence, rate, mixed.text, others) ?: sentence
     }
 
     private fun kept(part: Regional, who: Somebody) = words.getOrPut(key(part, who)) { word(part.native, part.code, who) }
@@ -201,7 +204,7 @@ internal class OwnTalker private constructor(
     /** A word alone is said too fast to be made out, and a short one even more so. */
     private fun word(native: String, code: String, who: Somebody): ShortArray {
         val word = read(native, code, who, WORD_PACE)
-        return if (word.size < checkNotNull(model).sampleRate() * SHORT_WORD) read(native, code, who, SHORT_WORD_PACE) else word
+        return if (word.size < rate * SHORT_WORD) read(native, code, who, SHORT_WORD_PACE) else word
     }
 
     /** Reads [text] in one language. When it is [measured], it shows how fast this phone is while everything else goes on. */
@@ -242,7 +245,7 @@ internal class OwnTalker private constructor(
                     numThreads = VOICE_CORES,
                 ),
             ),
-        )
+        ).also { rate = it.sampleRate() }
         pace = before?.pace ?: 0f
         if (pace == 0f) {
             warmUp()

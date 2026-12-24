@@ -108,6 +108,8 @@ internal class PhoneFilmer(
             throw PartFailure(FAILED, failure)
         } catch (failure: LinkageError) {
             throw PartFailure(FAILED, failure)
+        } catch (failure: OutOfMemoryError) {
+            throw PartFailure("There isn’t enough free memory for the film. Close other apps and try again.", failure)
         }
     }
 
