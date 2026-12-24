@@ -128,8 +128,12 @@ private class Result(val request: Request, val outcome: Outcome, val turns: List
     }
 }
 
-/** Usage: MODEL_ID held-out|fresh|practice|remember|sort|unknown|talk|debate|imagine|film FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES] */
+/**
+ * Usage: MODEL_ID held-out|fresh|practice|remember|sort|unknown|talk|debate|imagine|film FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES]
+ * or: voices FOLDER
+ */
 fun main(args: Array<String>) = runBlocking {
+    if (args[0] == "voices") return@runBlocking fetchVoices(File(args[1]))
     val (id, set, models, results) = args
     val most = (args.getOrNull(4)?.toLong() ?: 100) * 60_000_000_000
     val began = System.nanoTime()

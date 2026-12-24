@@ -546,6 +546,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         wanted.forget(listOf(VOICES))
         parts.voice.close()
         parts.voices.delete()
+        parts.voice.forget()
         saved.edit().remove(Parts.SPEAKER).apply()
         current.update { it.copy(voice = null, speaker = Speaker.Jarvis) }
         "Jarvis now uses your phone’s own voice."

@@ -23,6 +23,7 @@ import dev.jarvis.astra63.core.speaking.recite
 import dev.jarvis.astra63.core.speaking.speakable
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -49,15 +50,17 @@ internal class VoiceChoice(val speed: Float, val files: VoiceFiles?, val manner:
 /**
  * Reads replies aloud with the voice that the owner chose, or with the phone's offline voice if that one can't be used.
  *
- * @param before Where the downloaded voices keep what they find out about this phone.
+ * @param prepared Where the downloaded voices keep what they find out about this phone, and a quicker copy of themselves.
  * @param begins Called when the first sound of a reply can be heard.
  */
 internal class JarvisVoice(
-    context: Context, private val before: File, private val sayings: () -> Map<String, String>, private val begins: () -> Unit = {}, private val choice: suspend (who: String?) -> VoiceChoice,
+    context: Context, prepared: File, private val sayings: () -> Map<String, String>, private val begins: () -> Unit = {}, private val choice: suspend (who: String?) -> VoiceChoice,
 ) : Voice, AutoCloseable {
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
     private val turn = Mutex()
+    private val before = File(prepared, "voice")
+    private val quick = File(prepared, "voice-quick.onnx")
 
     /** Only one engine is started at a time. */
     private val door = Mutex()
@@ -83,10 +86,13 @@ internal class JarvisVoice(
         private set
 
     /**
-     * Why the downloaded voices can't be used just now, for the owner to read, or null. Jarvis tries them again the next
-     * time it starts, because a phone that was busy once isn't too slow for good.
+     * Why the downloaded voices can't be used just now, for the owner to read, or null. When they were too slow, Jarvis
+     * tries them again a few times, because a phone that was busy once isn't too slow for good.
      */
     @Volatile var ownVoiceProblem: String? = null
+
+    /** How often they were tried again. */
+    private val retries = AtomicInteger()
 
     /** Ends the reply in progress with a reason. */
     @Volatile private var interrupt: ((String) -> Unit)? = null
@@ -231,20 +237,55 @@ internal class JarvisVoice(
 
     private suspend fun startOwnVoice(files: VoiceFiles, manner: Manner, speed: Float): Talker? {
         val began = System.nanoTime()
-        val error = try {
-            return OwnTalker.start(files, manner, speed, OwnTalker.BEST_STEPS, sayings, SaidBefore(before, "${BuildConfig.VERSION_CODE} ${files.vectorEstimator.length()}")).also { loadMs = (System.nanoTime() - began) / 1_000_000 }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            error
+        var error: Exception? = null
+        // The quicker copy first. If that can't be used, the files as they were downloaded still can.
+        for (its in setOf(files.quick(quick), files)) {
+            try {
+                val known = SaidBefore(before, "${BuildConfig.VERSION_CODE} ${its.vectorEstimator.length()}")
+                return OwnTalker.start(its, manner, speed, OwnTalker.BEST_STEPS, sayings, known).also { loadMs = (System.nanoTime() - began) / 1_000_000 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (problem: Exception) {
+                error = problem
+                if (problem is TooSlow) break
+            }
         }
         Log.w("JarvisVoice", "The downloaded voices didn't start", error)
         ownVoiceProblem = if (error is TooSlow) {
+            RETRY_MS.getOrNull(retries.getAndIncrement())?.let { wait ->
+                studio.launch {
+                    delay(wait)
+                    retry()
+                }
+            }
             "The downloaded voices run at only ${"%.1f".format(Locale.UK, error.pace)} times the speed of speech here, so they would stutter."
         } else {
             "The downloaded voices couldn’t start on this phone."
         }
         return null
+    }
+
+    /** Removes the quicker copy, once the voices themselves are gone. */
+    fun forget() {
+        quick.delete()
+    }
+
+    /** Tries the downloaded voices once more. The phone's own voice goes on until they have started. */
+    private suspend fun retry() {
+        val choice = choice(null)
+        val files = choice.files?.takeIf { choice.manner.speaker.id != null && ownVoiceProblem != null } ?: return
+        val own = startOwnVoice(files, choice.manner, choice.speed) ?: return
+        turn.withLock {
+            door.withLock {
+                ownVoiceProblem = null
+                if (talker is OwnTalker) {
+                    own.close()
+                } else {
+                    close()
+                    talker = own
+                }
+            }
+        }
     }
 
     private fun audioFocus(onLost: () -> Unit) =
@@ -259,6 +300,9 @@ internal class JarvisVoice(
         const val TONE_MS = 400
         const val TONE_VOLUME = 70
         const val BLUETOOTH_DELAY_MS = 300L
+
+        /** How long Jarvis waits before the voices that were too slow are tried again. */
+        val RETRY_MS = listOf(60_000L, 300_000L, 1_200_000L)
 
         const val SOUND_IN_USE = "Another app is using the sound. The reply is on your screen."
 

@@ -166,7 +166,7 @@ internal class Parts(private val app: Application) {
 
     /** How the owner wants words to be said. */
     val sayings = Sayings(settings.getString(SAYINGS, null).orEmpty(), { settings.edit().putString(SAYINGS, it).apply() }) { voice.scripts }
-    val voice: JarvisVoice = JarvisVoice(app, File(prepared, "voice"), { sayings.all() }, { waited?.said() }) { who ->
+    val voice: JarvisVoice = JarvisVoice(app, prepared, { sayings.all() }, { waited?.said() }) { who ->
         VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), manner(who))
     }
 

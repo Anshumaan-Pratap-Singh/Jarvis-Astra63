@@ -5,6 +5,7 @@ import dev.jarvis.astra63.core.FileSet
 import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.ModelFile
 import java.io.File
+import java.io.IOException
 
 /**
  * The voices that the owner can choose from. He picked four of the downloaded ones by ear and asked for the names.
@@ -50,7 +51,19 @@ data class Manner(val speaker: Speaker, val pitch: Float = 1f, val pace: Float =
 data class VoiceFiles(
     val vectorEstimator: File, val textEncoder: File, val vocoder: File, val durationPredictor: File,
     val voices: File, val characters: File, val settings: File,
-)
+) {
+    /**
+     * The same voices, but the largest file comes from [made], which does the same work faster. It is written the first
+     * time, which takes about a second. Without room for it, they stay as they are.
+     */
+    fun quick(made: File): VoiceFiles = try {
+        made.absoluteFile.parentFile?.mkdirs()
+        QuickVoice.write(vectorEstimator, made)
+        copy(vectorEstimator = made)
+    } catch (_: IOException) {
+        this
+    }
+}
 
 /** Supertonic 3 (OpenRAIL-M), made smaller by the sherpa-onnx project. The files are identical to those in its release. */
 private fun voice(name: String, bytes: Long, sha256: String) = ModelFile(

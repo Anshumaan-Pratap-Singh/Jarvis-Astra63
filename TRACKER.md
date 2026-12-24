@@ -263,7 +263,7 @@ On a computer all 39 example pictures were filmed and looked at, and the three c
 - [ ] Neither needs the download for images
 - [ ] No stutter over a name, and Brahma's name right every time. The owner, about the example film: "Do you see how Brahma stuttered? Ensure that none of the models ever stutter again. And pronounce their names correctly. Because sometimes it is a hit and miss when Brahma pronounces his name." The stutter in that film came from the tool that made it, not from the app. The app had a fault of its own: 53 of 186 names were put into the sentence at a wrong place. With the new ear for it, a large speech recogniser hears "brumhaa" in every test sentence, in all three voices, and 146 names and foreign words were checked and corrected (docs/DECISIONS.md)
 
-**For preview 23**, asked for by the owner on 24 December 2026
+**In preview 23**, asked for by the owner and sent on 24 December 2026
 
 The owner set the finish line at 04:42: "I would say satisfactory level for wrong words is 0.3 out of 100. And in terms of time taken, 0.05 seconds at most." The numbers below come from a computer, with recordings of other people. None comes from the owner's phone or voice.
 
@@ -275,10 +275,17 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] "Look back" and the quick second brain (see above)
 - On an emulator, 24 December 2026, with the code of preview 23. Passed: asking questions and drawing pictures, a killed download, the loudspeaker, switching voices, pictures and their changes, films of a graph and of Plato, and the typed conversation with two real models. Failed: the spoken question, because the emulator's microphone stops after half an hour in which nothing listens. Being called and the debate failed after it, because the conversation was left open. A film of Brahma got no voice, because the emulator was too slow for the downloaded one. The debug version died once at its start, inside the emulator's translator for ARM code, which no phone has. The tests now start the microphone again and close the conversation first
 
-**For preview 24**, 24 December 2026
+**In preview 24**, sent on 24 December 2026
 
 - [ ] Figures, units, signs, money, times, dates and years said as people say them. "Same with pronunciation of words. Make it absolutely seamless." In 110 sentences the three voices got about half right before, and 94 to 99 in 100 after. "5 km" was "five timer", and "x ≥ 2" was "x two". 72 whole answers were made again and heard by a recogniser: no stutter, and nothing garbled
 - [ ] Names from the owner's memories and notes written the way the owner writes them. 131 of 200 sentences with a name came out right in tests with synthetic voices, and 72 without it. No other sentence changed
+
+**For preview 25**, 24 December 2026
+
+- [ ] The characters' voices need less than half the time, with the same sound. On a computer, 1.5 s of speech took 0.30 s instead of 0.75. The phone is not measured yet. It shortens the wait for the first words and leaves more room before a pause
+- [ ] The voices come back by themselves when the phone was too busy for them once. Before, it used its own voice until Jarvis was closed
+- [ ] "No, I said Euston": Jarvis answers the right question, and hears the word right from then on
+- [ ] "Undo that" for alarms, timers, reminders, volume, mute, torch, memories and notes
 
 ## Sent, waiting for the owner's verdict
 

@@ -26,6 +26,10 @@ on:
         type: choice
         options: ['no', lfm3-1.7b, all]
         default: 'no'
+      speed:
+        description: Also time the characters' voices on an ARM processor, which takes about 5 minutes
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -315,3 +319,24 @@ jobs:
           ./gradlew --no-daemon -q :measure:installDist
           JAVA_HOME="$JAVA_HOME_25_X64" measure/build/install/measure/bin/measure ${{ matrix.model }} remember "$RUNNER_TEMP/models" measured 2> native.log || { tail -50 native.log; exit 1; }
           cat measured/*-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+  # A phone's processor is an ARM too. This one is faster, but it does the sums in the same way.
+  speed:
+    if: inputs.speed
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Time the characters' voices
+        run: |
+          ./gradlew --no-daemon -q --configure-on-demand :measure:installDist
+          measure/build/install/measure/bin/measure voices "$RUNNER_TEMP/voices"
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install -q 'sherpa-onnx==2.0.4' 'onnxruntime==1.32.0' 'numpy<3'
+          "$RUNNER_TEMP/python/bin/python" .github/scripts/voice-speed.py "$RUNNER_TEMP/voices" | tee -a "$GITHUB_STEP_SUMMARY"
