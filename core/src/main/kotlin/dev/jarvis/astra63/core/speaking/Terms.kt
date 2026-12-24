@@ -177,6 +177,7 @@ ecg|ee-see-jee
 echinococcus|ekinococcus
 echolalia|ekko-laylia
 eczema|eksima
+edith|e-dith
 eigenvalue|eyeghen-value
 eigenvalues|eyeghen-values
 eliza|ilyza
@@ -186,6 +187,7 @@ ensemble|on-somble
 entrepreneur|ontra-pre-ner
 epinephrine|eppy-neffrin
 ergodic|urgoddic
+ernie|urnie
 eschatological|eska-tological
 eucharist|yewkarist
 euchre|yewker
@@ -209,6 +211,7 @@ freud|froyd
 fulfill|full-fill
 fungi|fun-jigh
 genre|zhon-ra
+geoffrey|jeffrey
 glockenspiel|glokkenshpeel
 gloucester|gloster
 gluons|glue-ons
@@ -233,6 +236,7 @@ homozygous|homo-zygus
 honolulu|honna-loo-loo
 html|H-tee-em-ell
 http|aitch-tee-tee-pee
+hughes|yewz
 hyperbole|hyperbolly
 ibrahim|ihbro-heam
 immunochemical|immuno-kemical
@@ -257,6 +261,7 @@ karachi|kahrahchee
 karate|ker-ah-tee
 kinda|kihnda
 kinetochore|kineeto-kore
+klaus|clouse
 klein|clighn
 knuth|kanooth
 kosovo|koss-o-vo
@@ -335,10 +340,12 @@ petite|pateet
 phd|pee-aitch-dee
 phlegm|flem
 phloem|flo-em
+phoenix|fee-nix
 phosphoric|fosforric
 phylogenetic|fylo-genetic
 pinocchio|pinokio
 pinochle|peenuckle
+pint|pi-nt
 pizzicato|pitsikahto
 plymouth|plimmuth
 pneumonia|noo-mohn-ya
@@ -382,6 +389,7 @@ sophocles|soffa-kleez
 spinor|spin-or
 spinors|spinners
 sql|sequel
+sri|shree
 statutory|statch-u-tory
 stochastic|stoh-kastic
 stochastically|stoh-kastically

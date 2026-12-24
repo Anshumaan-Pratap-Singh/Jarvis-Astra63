@@ -325,7 +325,11 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] The speed report says where each part of the wait goes, also for typed questions
 - [ ] Sums and dates are understood the way the microphone writes them: 292 of 300 spoken ones answered rightly on a computer
 - [ ] In films the characters speak in whole sentences again, not in pieces of a few words. A reply that is being spoken no longer waits until all the words of a film are made
-- [ ] 92 more words said right, such as USA, HTTP, UFO, Europe, Barbados, Cairo, Kosovo, uranium, Cambridge, headaches and tomato, so 191 in all
+- [ ] 100 more words said right, such as USA, HTTP, UFO, Europe, Barbados, Cairo, Kosovo, uranium, Cambridge, headaches, pint and tomato, so 199 in all
+- [ ] A film that takes the place of another has a view of its own, and too little memory for a film is said instead of ending the app
+
+- On the ARM machine, 24 December 2026: asking questions and a debate passed. Questions sent at once had their first sound after 2.27, 2.46 and 2.83 s, and with a few seconds before "Send" after 0.06, 0.01 and 0.01 s. Of one wait of 2.82 s, 1.27 s went until the first words were known, 0.74 s until there were enough of them and 0.82 s to say them
+- On the emulator, asking questions passed. The app ended once while it made the film of a graph, with preview 27, and no cause was printed. Six films in two later tests came out without a fault
 
 ## Sent, waiting for the owner's verdict
 
