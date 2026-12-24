@@ -280,7 +280,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] Figures, units, signs, money, times, dates and years said as people say them. "Same with pronunciation of words. Make it absolutely seamless." In 110 sentences the three voices got about half right before, and 94 to 99 in 100 after. "5 km" was "five timer", and "x ≥ 2" was "x two". 72 whole answers were made again and heard by a recogniser: no stutter, and nothing garbled
 - [ ] Names from the owner's memories and notes written the way the owner writes them. 131 of 200 sentences with a name came out right in tests with synthetic voices, and 72 without it. No other sentence changed
 
-**For preview 25**, 24 December 2026
+**In preview 25**, sent on 24 December 2026
 
 - [ ] "I asked Jarvis to do 5 plus 4 and then it said it in a completely different language." Found and repeated on a computer: Qwen3 1.7B says "plus" twice, and Jarvis took the sentence for French. It stays English now, and so do all 85,307 pieces of English that were tried
 - [ ] The characters' voices need less than half the time, with the same sound. On an ARM server, 1.5 s of speech took 0.31 s instead of 0.81. The phone is not measured yet. It shortens the wait for the first words and leaves more room before a pause
@@ -291,9 +291,13 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] A film keeps the character's own voice when the phone is too busy for it in a chat. A film of Brahma stayed without a voice twice on the emulator
 - [ ] No black stage: when the graphics chip draws nothing, the processor goes on. The character was missing in one of about ten starts on the emulator, and the cause isn't proven
 
+- On an emulator and on GitHub's ARM machine, with the phones' own version, 24 December 2026: asking questions and drawing pictures passed on both, and starting, the model picker and the voices on the ARM machine. Its first sound came 1.6, 5.3 and 6.4 s after three typed questions, with the voices at 3.6 times the speed of speech and no pause
+
 **For preview 26**
 
 - [ ] The first sound comes sooner and an answer has fewer pauses, because each piece of speech is as long as there is time for. In a simulation of 14 answers: 1.51 s instead of 2.36 on average, and 0.01 s of silence in an answer instead of 0.13. The phone is not measured yet
+- [ ] The language model has the graphics chip to itself while it works, the processor needs 34 to 41% less work to draw a character, and memories are judged with less work before an answer. Measured on a computer only. The speed report says what the drawing costs on the phone
+- [ ] 29 more words and names said right, such as Leicester, Zurich, Ottawa, karate, suite and indictment
 
 ## Sent, waiting for the owner's verdict
 

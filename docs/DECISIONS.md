@@ -48,8 +48,8 @@ Not measured on a phone. Tried and dropped, on 12 memories that help and 24 that
 
 `Terms` spells a word the way the voices need it, so "stochastic" gets its k. For preview 25, Plato said the 16,000 most common English words on a computer, and a recogniser of sounds compared each one with a dictionary. About 670 were too far off and may be wrong. The recogniser makes mistakes too, so the list says where to look, and no more.
 
-- **A spelling only goes in when it was better in all three voices**, in three sentences each. 50 of the first 68 words and abbreviations passed, such as "cuisine", "Sioux", "Gloucester" and "HIV". "Curriculum", "finale" and others that no new spelling helped in every voice stay as they are.
-- **Names that are said in two ways are left alone**, such as "Jaime".
+- **A spelling only goes in when it was better in all three voices**, in three sentences each. 50 of the first 68 words and abbreviations passed, such as "cuisine", "Sioux", "Gloucester" and "HIV". "Curriculum", "finale" and others that no new spelling helped in every voice stay as they are. For preview 26 29 more passed out of the next 60.
+- **Names that are said in two ways are left alone**, such as "Jaime". So are words that a voice says as the British do, even when the dictionary, which is American, disagrees.
 - **An abbreviation that is a word too counts only in capitals.** "He led with a red LED" needs both. So an entry in capitals in `Terms` is looked up as it is written, before the lowercase one.
 
 ## English is never taken for another language (v0.4.6, preview 25)

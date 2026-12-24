@@ -187,10 +187,10 @@ wait_for 'text="(The microphone is off|Ready when you are)\."'
 
 # The chat is empty, so the name can only come from memory, after a restart.
 type_message 'What is my cat called?'
-# "Your", because the cat is not Jarvis's.
-if ! wait_for 'text="([^"]*Your cat[^"]*Biscuit|That took too long)' 420 || dump | grep -q 'That took too long'; then
+# "Your", because the cat is not Jarvis's. An answer that starts with the name is right too.
+if ! wait_for 'text="([^"]*Your cat[^"]*Biscuit|Biscuit|That took too long)' 420 || dump | grep -q 'That took too long'; then
   type_message 'What is my cat called?'
-  wait_for 'text="[^"]*Your cat[^"]*Biscuit' 420
+  wait_for 'text="([^"]*Your cat[^"]*Biscuit|Biscuit)' 420
 fi
 wait_free 120
 shot 9b-remembered

@@ -18,6 +18,7 @@ adenine|adda-neen
 adenosine|adennoseen
 adhd|ay-dee-aych-dee
 aeschylus|eskulus
+albeit|awl-bee-it
 albuquerque|al-ba-ker-kee
 aldehyde|aldi-hide
 aldehydes|aldi-hides
@@ -29,6 +30,7 @@ americium|ammerissium
 anachronism|anakronism
 anaemia|anneemia
 anarchic|anarkic
+andre|ondray
 anime|annie-may
 anion|an-eye-on
 anionic|an-eye-onic
@@ -50,7 +52,10 @@ avon|ayvon
 axioms|ackseeoms
 backache|back-ake
 baryons|barry-ons
+basel|bah-zul
 bellyache|bellyake
+beyonce|bih-yornssay
+beyoncé|bih-yornssay
 bmw|bee-emm-double-you
 brachial|bray-kial
 brachistochrone|brakistokrone
@@ -62,6 +67,7 @@ bronchiole|bronky-ole
 bronchitis|bron-kytis
 bronchus|bronkuss
 buchanan|bew-cannan
+buenos|bwaynos
 cache|kash
 cached|cashed
 caches|cashes
@@ -69,6 +75,7 @@ caching|kashing
 caecum|see-cum
 caesium|seezium
 calcutta|calcut-ta
+carlisle|kahr-lighl
 catechism|cattakism
 cation|cat-eye-on
 cations|cat-eye-ons
@@ -101,6 +108,7 @@ cinchona|sinkona
 cliche|kleeshay
 comb|cohm
 concerto|konchairto
+continuum|kun-tinyoo-am
 cosecant|co-see-cant
 covalent|co-vaylent
 cpu|see-pee-you
@@ -171,15 +179,20 @@ html|H-tee-em-ell
 hyperbole|hyperbolly
 immunochemical|immuno-kemical
 inchoate|in-koh-ate
+indicted|in-digh-tihd
+indictment|ihndightmunt
 irs|I-R-S
 ischaemia|iskeemia
 ischaemic|iss-keemic
+isle|eyel
 isomers|eyesomers
 isomorphism|eyesomorfism
 istanbul|istahnbool
+javier|hovea-ehr
 jorge|horr-hay
 jose|hozay
 juan|hwahn
+karate|ker-ah-tee
 kinetochore|kineeto-kore
 knuth|kanooth
 kuchen|kooken
@@ -187,21 +200,28 @@ kurtosis|kurtoasis
 laissez|laysay
 lanthanum|lantha-num
 LED|ell-ee-dee
+leicester|lehsster
+levi|lee-veye
 liberia|lie-beeria
 lichens|lykens
 ligase|lye-gaze
+lingerie|lahn-zher-ay
 litotes|ly-tohteez
 lse|ell-ess-ee
 lutetium|lewteeshium
 magnesium|mag-neezium
 malachite|malla-kite
+manuel|mon-wehl
 marijuana|marra-wahna
 matriarch|may-tree-ark
 matrices|maytriseez
 meiosis|my-osis
+menus|men-yewz
 module|mod-jool
+mould|mold
 nebulae|nebbulee
 nemesis|nemmesis
+nepal|nuhpawl
 nhs|N-aitch-ess
 nietzschean|neechian
 niobium|nye-obium
@@ -212,6 +232,7 @@ ochre|oaker
 oesophagus|ee-soffagus
 oeuvre|erv-ra
 onomatopoeia|onnomatta-peea
+ottawa|ah-ta-wah
 pachyderm|pakky-derm
 pancreas|pangkrias
 papua|papyooa
@@ -222,6 +243,7 @@ parochial|pa-rokial
 parochialism|parokialism
 patio|pat-io
 patriarch|pay-tree-ark
+petite|pateet
 phd|pee-aitch-dee
 phlegm|flem
 phloem|flo-em
@@ -230,6 +252,7 @@ phylogenetic|fylo-genetic
 pinocchio|pinokio
 pinochle|peenuckle
 pizzicato|pitsikahto
+pneumonia|noo-mohn-ya
 polynomial|pollynomial
 praseodymium|prayzio-dimmium
 priori|pry-or-eye
@@ -265,6 +288,7 @@ stochastically|stoh-kastically
 stoic|stow-ic
 stomachache|stummuck-ake
 subpoena|suppeena
+suite|sweet
 supremum|soo-preemum
 symbiotic|symby-ottic
 synchronise|sinkronize
@@ -278,6 +302,8 @@ thermodynamic|thermo-dynamic
 thermodynamics|thurmo-dynamics
 thymine|thigh-meen
 toothache|tooth-ake
+torres|tor-rez
+toyota|toa-yoa-ta
 trachea|trakeea
 tracheae|tra-keey
 trichotomy|trykottomy
@@ -290,10 +316,14 @@ vacuole|vac-you-ole
 vacuoles|vac-you-oles
 vip|vee-eye-pee
 wolverine|wool-vur-een
+womb|woom
+worcester|woosster
+woven|woa-vun
 xenophanes|zenoffaneez
 yacht|yot
 yachts|yots
 zimbabwe|zimbahb-way
+zurich|zoo-rihk
 """.trim().lines().associate { line -> line.substringBefore('|') to line.substringAfter('|') }
 
 private val WORD = Regex("\\p{L}+")

@@ -1,21 +1,21 @@
-# Jarvis Test 0.4.6, preview 25
+# Jarvis Test 0.4.6, preview 26
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
 
-- **Sums are spoken in English again.** Asked for "5 plus 4", Jarvis could write the answer in English and say it in French, because "plus" is a French word too. English answers now stay English.
-- **The three voices start sooner.** They need less than half the time for the same speech and sound the same. For this Jarvis writes a second copy of the voices once, which takes 79 MB. It goes when you remove the voices.
-- **They come back by themselves.** When the phone was too busy for them once, Jarvis kept the phone's own voice until you closed it. Now it tries them again after 1, 5 and 20 minutes. In films the characters always keep their own voices.
-- **"No, I said Euston."** Jarvis answers the question you meant, and hears that word right from then on.
-- **"Undo that"** takes back the last alarm, timer, reminder, volume, torch, memory or note.
-- **50 more words and abbreviations are said right**, such as cuisine, Sioux, Gloucester, PhD and HIV.
-- If the graphics chip ever draws nothing, the processor draws the character instead, so the screen doesn't stay black.
+- **Jarvis starts speaking sooner and pauses less.** He now says as much of a sentence as his voice can make in time, up to a comma where he can, instead of waiting for whole sentences.
+- **Thinking comes first.** While the language model works, it has the graphics chip to itself and the processor draws the character. If you had picked the graphics chip for both, Jarvis goes back to Automatic once and says so in the chat. You can switch it back.
+- **Drawing the character takes the processor 34 to 41% less work**, with the same picture.
+- **Jarvis finds out what the drawing costs on your phone.** The first eight long answers with each model alternate between 60 and 30 pictures a second. He stays at 30 while thinking only if the model gets at least 8% faster.
+- **Answers that use your memories begin sooner**, because each memory is judged with less work.
+- **"Find the fastest setup" looks for quick answers first**, and then for a smooth character.
+- **29 more words and names are said right**, such as Leicester, Zurich, Ottawa, karate, suite and indictment.
 
 ## Tested
 
-On an ARM computer, 1.5 seconds of speech took 0.31 seconds instead of 0.81, and there was no pause while the language model wrote. The new spellings were better in all three voices, judged by a recogniser of sounds in three sentences each. The voices and sentences in these tests are synthetic, and none of this has been measured on a phone yet, so your phone and your ears decide. This is a development build, so expect faults.
+All tests on the computer passed. None of this has been measured on a phone yet. This is a development build, so expect faults.
 
-After a question by voice, the speed report in the settings shows how long you waited. A picture of it helps to make the next one faster.
+After a question by voice, the speed report in the settings shows how long you waited, what Jarvis did in that time, and what the drawing costs. A picture of it helps to make the next one faster.
 
 Images are made by SD-Turbo. Powered by Stability AI.
