@@ -302,7 +302,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - On an emulator and on GitHub's ARM machine, with the phones' own version, 24 December 2026: asking questions and drawing pictures passed on both, and starting, the model picker and the voices on the ARM machine. There the first sound came 0.07, 0.00 and 0.03 s after "Send" (1.6, 5.3 and 6.4 s with preview 25), because the script leaves the question standing for a few seconds and the answer was begun by then. The wait without such a pause wasn't measured. The voice made 10.9 seconds of speech in a second (3.6 before), the model wrote 12.3 pieces a second (7.3), without a pause. One run each
 
-**For preview 27**
+**In preview 27**, sent on 24 December 2026
 
 - [ ] After a spoken question Jarvis says a word at once, such as "Let's see", and the answer follows when it is ready. A switch in the settings turns it off. The wait for the answer is still measured by itself
 - [ ] "Do 5 plus 4" is worked out exactly, without the language model, and so are sums asked in many other ways, with money, tips, shares and splitting a bill, and "times that by 2" after a sum. 75 of 78 ways of asking, 33 before
@@ -313,6 +313,8 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] "Rest for 30s" is thirty seconds, and "the 30s" are still the thirties
 - [ ] 20 more words said right, such as naive, facade, courier, camouflage and repertoire
 - [ ] Powers are read: 2¹⁰ is "two to the power of ten". The sign was skipped before
+
+- On GitHub's ARM machine, with the phones' own version, 24 December 2026: starting, the model picker, the voices, and asking questions passed, with "Do 5 plus 4" and "What time is it in Tokyo?" among them
 
 ## Sent, waiting for the owner's verdict
 
