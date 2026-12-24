@@ -2,8 +2,9 @@ package dev.jarvis.astra63.core.speaking
 
 /**
  * English words that the downloaded voices read by their letters and get wrong, and a spelling that they say right. Most
- * have a ch that is said as a k, or come from Greek, Latin or French. Each spelling was spoken in a sentence by Iris, Plato
- * and Brahma and compared with the sounds in a dictionary, and is only here when it was better in every voice.
+ * have a ch that is said as a k, or come from Greek, Latin or French. Others are places, first names and abbreviations,
+ * and one that is in capitals here only counts in capitals. Each spelling was spoken in sentences by Iris, Plato and
+ * Brahma and compared with the sounds in a dictionary, and is only here when it was better in every voice.
  *
  * The phone's own voice knows these words, so it reads them as they are.
  */
@@ -15,15 +16,20 @@ achy|akey
 adagio|a-dahjio
 adenine|adda-neen
 adenosine|adennoseen
+adhd|ay-dee-aych-dee
 aeschylus|eskulus
+albuquerque|al-ba-ker-kee
 aldehyde|aldi-hide
 aldehydes|aldi-hides
+algae|al-jee
 allele|alleel
+almond|ah-mund
 alveoli|al-vee-oh-lie
 americium|ammerissium
 anachronism|anakronism
 anaemia|anneemia
 anarchic|anarkic
+anime|annie-may
 anion|an-eye-on
 anionic|an-eye-onic
 aphelion|affeelion
@@ -36,13 +42,16 @@ architect|arkitect
 arcsine|arc-sine
 aristophanes|arristoffaneez
 aristotelian|arrista-teelian
+arkansas|ahrkan-sah
 ascii|asky
 asymptotic|assim-tottic
 automorphism|auto-morfism
+avon|ayvon
 axioms|ackseeoms
 backache|back-ake
 baryons|barry-ons
 bellyache|bellyake
+bmw|bee-emm-double-you
 brachial|bray-kial
 brachistochrone|brakistokrone
 bradycardia|braddikardia
@@ -52,15 +61,18 @@ bronchi|bronk-eye
 bronchiole|bronky-ole
 bronchitis|bron-kytis
 bronchus|bronkuss
+buchanan|bew-cannan
 cache|kash
 cached|cashed
 caches|cashes
 caching|kashing
 caecum|see-cum
 caesium|seezium
+calcutta|calcut-ta
 catechism|cattakism
 cation|cat-eye-on
 cations|cat-eye-ons
+ceo|C-E-O
 cesium|see-zium
 chameleon|kameeleon
 chameleons|kameeleons
@@ -87,9 +99,12 @@ chrysanthemum|kris-anthemum
 chyme|kime
 cinchona|sinkona
 cliche|kleeshay
+comb|cohm
 concerto|konchairto
 cosecant|co-see-cant
 covalent|co-vaylent
+cpu|see-pee-you
+cuisine|kwizeen
 cytochrome|sighto-krome
 cytokinesis|syto-kineesis
 cytosis|sigh-tosis
@@ -104,9 +119,12 @@ dichotomy|dye-kottomy
 dichromate|dye-kromate
 diogenes|die-odge-aneez
 diplodocus|dip-lodda-cus
+diy|D-eye-why
+dna|D-en-ay
 drachma|drackma
 draughts|drahfts
 dysprosium|dis-prozium
+ecg|ee-see-jee
 echinococcus|ekinococcus
 echolalia|ekko-laylia
 eczema|eksima
@@ -114,6 +132,7 @@ eigenvalue|eyeghen-value
 eigenvalues|eyeghen-values
 endocytosis|endo-sytosis
 endomorphism|endo-morfism
+ensemble|on-somble
 entrepreneur|ontra-pre-ner
 epinephrine|eppy-neffrin
 ergodic|urgoddic
@@ -128,42 +147,62 @@ euripides|yoorippideez
 exocytosis|exo-sytosis
 exponential|expo-nenshal
 façade|fa-sahd
+finite|fine-ite
+freud|froyd
+fungi|fun-jigh
+genre|zhon-ra
 glockenspiel|glokkenshpeel
+gloucester|gloster
 gluons|glue-ons
+gpu|jee-pee-you
 guanine|gwah-neen
 hadrons|had-rons
 haemoglobin|heemoglobin
 haemorrhage|hemma-ridge
 heartache|heart-ake
 hemorrhage|hemma-ridge
+hercules|herkya-leez
 herodotus|he-roddo-tus
 heuristic|hyoo-ristic
 hierarchically|higher-arkically
+hiv|aitch-eye-vee
 homozygous|homo-zygus
+html|H-tee-em-ell
 hyperbole|hyperbolly
 immunochemical|immuno-kemical
 inchoate|in-koh-ate
+irs|I-R-S
 ischaemia|iskeemia
 ischaemic|iss-keemic
 isomers|eyesomers
 isomorphism|eyesomorfism
+istanbul|istahnbool
+jorge|horr-hay
+jose|hozay
+juan|hwahn
 kinetochore|kineeto-kore
 knuth|kanooth
 kuchen|kooken
 kurtosis|kurtoasis
 laissez|laysay
 lanthanum|lantha-num
+LED|ell-ee-dee
+liberia|lie-beeria
 lichens|lykens
 ligase|lye-gaze
 litotes|ly-tohteez
+lse|ell-ess-ee
 lutetium|lewteeshium
 magnesium|mag-neezium
 malachite|malla-kite
+marijuana|marra-wahna
 matriarch|may-tree-ark
 matrices|maytriseez
 meiosis|my-osis
+module|mod-jool
 nebulae|nebbulee
 nemesis|nemmesis
+nhs|N-aitch-ess
 nietzschean|neechian
 niobium|nye-obium
 norepinephrine|nor-eppy-neffrin
@@ -175,12 +214,15 @@ oeuvre|erv-ra
 onomatopoeia|onnomatta-peea
 pachyderm|pakky-derm
 pancreas|pangkrias
+papua|papyooa
 paradigms|parradimes
 parenchyma|pa-renkima
 parenchymatous|parren-kymatous
 parochial|pa-rokial
 parochialism|parokialism
+patio|pat-io
 patriarch|pay-tree-ark
+phd|pee-aitch-dee
 phlegm|flem
 phloem|flo-em
 phosphoric|fosforric
@@ -199,6 +241,7 @@ quasars|kwayzars
 quine|kwyne
 quinoa|keen-wah
 racemic|ra-seemic
+reich|rike
 rendezvous|ronday-voo
 rheumatic|roo-mattic
 ribonucleic|rybo-nucleic
@@ -206,14 +249,17 @@ schadenfreude|shardenfroyder
 scherzo|skairtso
 schizophrenia|skitsofreenia
 scholes|skoles
+sean|shawn
 segues|seg-ways
 simile|simma-lee
+sioux|soo
 socrates|sockrateez
 solute|sollyoot
 sophocles|soffa-kleez
 spinor|spin-or
 spinors|spinners
 sql|sequel
+statutory|statch-u-tory
 stochastic|stoh-kastic
 stochastically|stoh-kastically
 stoic|stow-ic
@@ -239,19 +285,26 @@ triglyceride|try-glissa-ride
 triglycerides|try-glissa-rides
 trochaic|trokayic
 trochee|troakey
+tucson|too-sahn
 vacuole|vac-you-ole
 vacuoles|vac-you-oles
+vip|vee-eye-pee
+wolverine|wool-vur-een
 xenophanes|zenoffaneez
 yacht|yot
 yachts|yots
+zimbabwe|zimbahb-way
 """.trim().lines().associate { line -> line.substringBefore('|') to line.substringAfter('|') }
 
 private val WORD = Regex("\\p{L}+")
 
+/** Not an abbreviation such as PhD, whose spelling is written as it was tested. */
+private val CAPITALISED = Regex("\\p{Lu}\\P{Lu}*")
+
 /** [text] with the words that the downloaded voices say wrong spelled the way they say right. It has as many words as before. */
 internal fun respelled(text: String): String = WORD.replace(text) { found ->
     val spelling = spellingOf(found.value) ?: spellingOf(found.value.lowercase())
-    if (spelling == null) found.value else if (found.value[0].isUpperCase()) spelling.replaceFirstChar(Char::uppercase) else spelling
+    if (spelling == null) found.value else if (CAPITALISED.matches(found.value)) spelling.replaceFirstChar(Char::uppercase) else spelling
 }
 
 /** How to spell [word] in the singular or plural, if it has to be spelled in another way. */

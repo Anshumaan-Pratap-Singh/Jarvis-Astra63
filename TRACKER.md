@@ -286,6 +286,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] The voices come back by themselves when the phone was too busy for them once. Before, it used its own voice until Jarvis was closed
 - [ ] "No, I said Euston": Jarvis answers the right question, and hears the word right from then on
 - [ ] "Undo that" for alarms, timers, reminders, volume, mute, torch, memories and notes
+- [ ] 50 more words and abbreviations said right, such as cuisine, Sioux, Gloucester, PhD and HIV. Plato said the 16,000 most common English words on a computer, and about 670 may be wrong. The rest of them are being gone through
 - [ ] A film keeps the character's own voice when the phone is too busy for it in a chat. A film of Brahma stayed without a voice twice on the emulator
 - [ ] No black stage: when the graphics chip draws nothing, the processor goes on. The character was missing in one of about ten starts on the emulator, and the cause isn't proven
 

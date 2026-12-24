@@ -14,6 +14,14 @@ The owner asked on 23 December 2026 for Jarvis to learn from trusted sites witho
 
 **Storage.** One SQLite file with full-text search, outside the backup, 5 GB unless the owner chooses another limit. When it is full, pages about new questions replace the ones furthest from the owner's topics. Pages are read again after 30 days. A page that the owner deletes stays away.
 
+## Words the voices get wrong (v0.4.6, preview 25)
+
+`Terms` spells a word the way the voices need it, so "stochastic" gets its k. For preview 25, Plato said the 16,000 most common English words on a computer, and a recogniser of sounds compared each one with a dictionary. About 670 were too far off and may be wrong. The recogniser makes mistakes too, so the list says where to look, and no more.
+
+- **A spelling only goes in when it was better in all three voices**, in three sentences each. 50 of the first 68 words and abbreviations passed, such as "cuisine", "Sioux", "Gloucester" and "HIV". "Curriculum", "finale" and others that no new spelling helped in every voice stay as they are.
+- **Names that are said in two ways are left alone**, such as "Jaime".
+- **An abbreviation that is a word too counts only in capitals.** "He led with a red LED" needs both. So an entry in capitals in `Terms` is looked up as it is written, before the lowercase one.
+
 ## Figures and signs in words (v0.4.6, preview 24)
 
 The owner wants to hear words "absolutely seamless" (24 December 2026). In 72 whole answers by the three characters nothing stuttered, but "6°C" and "67 W" came out garbled.

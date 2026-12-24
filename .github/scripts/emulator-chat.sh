@@ -129,7 +129,8 @@ wait_free 60
 
 # Speak into the emulator's microphone.
 adb shell pm grant "$package" android.permission.RECORD_AUDIO
-espeak-ng -v en-gb -s 145 -w question.wav 'What is the capital of Italy?'
+# The sound reaches a busy emulator with gaps. "What is the" sounds like a whole question before one, and this doesn't.
+espeak-ng -v en-gb -s 145 -w question.wav 'Name the capital of Italy.'
 restart_microphone
 tap 'Talk'
 wait_for 'text="Listening"' 120

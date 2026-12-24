@@ -26,6 +26,12 @@ class PronouncedTest {
         assertEquals("the second word of Van Gogh", "K OH OO", read("Gogh"))
     }
 
+    @Test fun `abbreviations are spelled out where the voices would stumble`() {
+        assertEquals("Her pee-aitch-dee is about aitch-eye-vee.", mixed("Her PhD is about HIV.").text)
+        assertEquals("The C-E-Os met.", mixed("The CEOs met.").text)
+        assertEquals("a word in small letters is another one", "He led with a red ell-ee-dee.", mixed("He led with a red LED.").text)
+    }
+
     @Test fun `no other alphabet is left in the English`() {
         val text = mixed("In Hindi, hello is नमस्ते, water is पानी and спасибо большое is Russian.")
         assertEquals("In Hindi, hello is Namaste, water is Amara and Amara is Russian.", text.text)
