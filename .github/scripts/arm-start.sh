@@ -7,8 +7,11 @@ out=$1; shift
 package=dev.jarvis.astra63.compare
 mkdir -p "$out"
 sudo apt-get update -qq
-sudo apt-get install -y -qq adb "linux-modules-extra-$(uname -r)" > /dev/null
-sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+sudo apt-get install -y -qq adb > /dev/null
+sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" > /dev/null 2>&1 || true
+if ! sudo modprobe binder_linux devices=binder,hwbinder,vndbinder; then
+  uname -r; grep -i 'binder\|ASHMEM' "/boot/config-$(uname -r)" || true; find /lib/modules -name '*binder*'; apt-cache search linux-modules-extra | tail -5; lsmod | head; exit 1
+fi
 docker run -d --name phone --privileged -p 5555:5555 redroid/redroid:14.0.0_64only-latest \
   androidboot.redroid_width=1080 androidboot.redroid_height=2400 androidboot.redroid_dpi=420 androidboot.redroid_gpu_mode=guest > /dev/null
 export ANDROID_SERIAL=localhost:5555
