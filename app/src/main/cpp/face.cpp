@@ -393,17 +393,31 @@ class Face {
 
   /** So many lines are worked out by one thread at a time. */
   static const int LINES = 8;
-  void lines(Layer& layer, int part) { const float ratio = (float)wide / layer.uniforms.u[U_room][0]; for (int k = part * LINES; k < std::min(layer.count, (part + 1) * LINES); k++) air(layer.uniforms, k, ratio, layer.lines[k]); }
+  void lines(Layer& layer, int part) {
+    const float ratio = (float)wide / layer.uniforms.u[U_room][0];
+    for (int k = part * LINES; k < std::min(layer.count, (part + 1) * LINES); k++) { air(layer.uniforms, k, ratio, layer.lines[k]); rows(layer.lines[k]); }
+  }
+  float apart() const { return wide * .5f * 1.08f * 2.f / (Line::POINTS - 1); }
+  /** Finds out which rows a line touches. That is done once here, because asking it of every piece again in every band took longer than drawing them. */
+  void rows(Line& line) const {
+    line.top = high; line.end = 0;
+    for (int i = 0; i + 1 < Line::POINTS; i++) {
+      line.first[i] = line.last[i] = 0; if (line.a[i] < .012f && line.a[i + 1] < .012f) continue;
+      const float y0 = line.y[i], y1 = line.y[i + 1], rise = (y1 - y0) / apart(), over = (line.half[i] + .5f) * std::sqrt(1.f + rise * rise), low = std::fmin(y0, y1) - over, high_ = std::fmax(y0, y1) + over;
+      if (!(high_ > 0.f && low < (float)high)) continue;
+      line.first[i] = (int)std::ceil(std::fmax(low, 0.f) - .5f); line.last[i] = (int)std::floor(std::fmin(high_, (float)high) - .5f) + 1; if (line.first[i] >= line.last[i]) continue;
+      line.top = std::min(line.top, line.first[i]); line.end = std::max(line.end, line.last[i]);
+    }
+  }
 
   /** All lines go from left to right and have their points above the same places, so between two of them each is straight, and its colour goes over from one to the next. */
   void stream(Canvas& to, const Layer& layer) {
-    const float half = wide * .5f, step = half * 1.08f * 2.f / (Line::POINTS - 1), left = half + layer.uniforms.u[U_body][0] * ((float)wide / layer.uniforms.u[U_room][0]) - half * 1.08f;
+    const float half = wide * .5f, step = apart(), left = half + layer.uniforms.u[U_body][0] * ((float)wide / layer.uniforms.u[U_room][0]) - half * 1.08f;
     for (int k = 0; k < layer.count; k++) {
-      const Line& line = layer.lines[k];
+      const Line& line = layer.lines[k]; if (line.top >= to.end || line.end <= to.top) continue;
       for (int i = 0; i + 1 < Line::POINTS; i++) {
-        if (line.a[i] < .012f && line.a[i + 1] < .012f) continue;
-        const float y0 = line.y[i], rise = (line.y[i + 1] - y0) / step, once = 1.f / std::sqrt(1.f + rise * rise), reach = line.half[i] + .5f, over = reach / once, low = std::fmin(y0, line.y[i + 1]) - over, high_ = std::fmax(y0, line.y[i + 1]) + over;
-        const int from = std::max(to.top, (int)std::ceil(low - .5f)), end = std::min(to.end, (int)std::floor(high_ - .5f) + 1); if (from >= end) continue;
+        const int from = std::max(to.top, line.first[i]), end = std::min(to.end, line.last[i]); if (from >= end) continue;
+        const float y0 = line.y[i], rise = (line.y[i + 1] - y0) / step, once = 1.f / std::sqrt(1.f + rise * rise), reach = line.half[i] + .5f;
         // The end is worked out just like the start of the next one, or a column between them would be drawn twice or not at all.
         const float x0 = left + i * step; const int n0 = std::max(0, (int)std::ceil(x0 - .5f)), n1 = std::min(wide, (int)std::ceil(left + (i + 1) * step - .5f)); const float full = line.a[i] * 256.f, fuller = (line.a[i + 1] - line.a[i]) * 256.f / step;
         const Bits c0 = (Bits)line.colour[i], c1 = (Bits)line.colour[i + 1];

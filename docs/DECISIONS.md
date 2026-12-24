@@ -26,6 +26,10 @@ The owner said on 24 December 2026 that thinking takes "very long", and that the
 
 **The speed report** now says how much the model had to read before its first word, how long looking things up and judging them took, and what `Sparing` found.
 
+### The lines of air were asked for in every strip
+
+The processor draws a picture in 58 strips of 32 rows. For every strip it went through all 12,288 pieces of the lines of air again, 700,000 checks a picture, although a line touches only a few strips. Each piece's rows are now worked out once. On a computer, one thread, 822 by 1830 points, thinking: Iris 11.95 to 7.92 ms a picture, Plato 8.87 to 5.21, Brahma 10.39 to 6.42. In 45 pictures compared, at most 2 of 1.5 million points differed, by 1 of 255. Not measured on a phone. That is work the language model gets back when the processor draws; when the graphics chip draws it changes nothing.
+
 ## Words the voices get wrong (v0.4.6, preview 25)
 
 `Terms` spells a word the way the voices need it, so "stochastic" gets its k. For preview 25, Plato said the 16,000 most common English words on a computer, and a recogniser of sounds compared each one with a dictionary. About 670 were too far off and may be wrong. The recogniser makes mistakes too, so the list says where to look, and no more.

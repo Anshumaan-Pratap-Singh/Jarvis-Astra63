@@ -423,8 +423,8 @@ static Dots swarm(const Uniforms& U, Given in) {
 
 // ---- The air ----
 
-/** One line of the air at each of its points: how far down it is and half its width, both in pixels, and its colour and how much covers from there to the next. */
-struct Line { static const int POINTS = 97, ROOM = 104; float y[ROOM], half[ROOM], a[ROOM]; uint32_t colour[ROOM]; };
+/** One line of the air at each of its points: how far down it is and half its width, both in pixels, and its colour and how much covers from there to the next. [first] and [last] are the rows that the piece after each point touches, and [top] and [end] those of the whole line. */
+struct Line { static const int POINTS = 97, ROOM = 104; float y[ROOM], half[ROOM], a[ROOM]; uint32_t colour[ROOM]; int first[ROOM], last[ROOM], top, end; };
 const F COUNTED = {0, 1, 2, 3, 4, 5, 6, 7};
 INL float lucky(float n) { const float v = std::sin(n * 12.9898f) * 43758.5453f; return v - std::floor(v); }
 /** Works out line [k]. [ratio] is how many pixels there are for a dp. */
