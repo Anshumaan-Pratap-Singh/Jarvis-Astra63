@@ -325,7 +325,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] The speed report says where each part of the wait goes, also for typed questions
 - [ ] Sums and dates are understood the way the microphone writes them: 292 of 300 spoken ones answered rightly on a computer
 - [ ] In films the characters speak in whole sentences again, not in pieces of a few words. A reply that is being spoken no longer waits until all the words of a film are made
-- [ ] 70 more words said right, such as USA, HTTP, UFO, Europe, Barbados, Cairo, Kosovo, uranium, receipts and tomato, so 169 in all
+- [ ] 76 more words said right, such as USA, HTTP, UFO, Europe, Barbados, Cairo, Kosovo, uranium, receipts and tomato, so 175 in all
 
 ## Sent, waiting for the owner's verdict
 

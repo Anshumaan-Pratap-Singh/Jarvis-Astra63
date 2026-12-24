@@ -133,9 +133,12 @@ chyme|kime
 cinchona|sinkona
 cliche|kleeshay
 comb|cohm
+companions|kum-pan-yanz
 concerto|konchairto
 continuum|kun-tinyoo-am
+convenience|kun-veen-yunss
 copenhagen|koh-pan-hay-gan
+corps|core
 cosecant|co-see-cant
 courier|cur-ee-er
 covalent|co-vaylent
@@ -278,6 +281,7 @@ menus|men-yewz
 messiah|mess-eye-a
 midlands|mid-landz
 module|mod-jool
+montreal|mun-tree-all
 monumental|monyuhmentul
 mould|mold
 mutants|myoo-tunts
@@ -291,6 +295,7 @@ nepal|nuhpawl
 newark|new-erk
 ngos|en-gee-ohs
 nhs|N-aitch-ess
+nicaragua|nick-uh-rah-gwa
 nietzschean|neechian
 niobium|nye-obium
 norepinephrine|nor-eppy-neffrin
@@ -300,6 +305,7 @@ ochre|oaker
 oesophagus|ee-soffagus
 oeuvre|erv-ra
 onomatopoeia|onnomatta-peea
+opinion|uh-pin-yun
 orion|oa-ryun
 ottawa|ah-ta-wah
 pachyderm|pakky-derm
