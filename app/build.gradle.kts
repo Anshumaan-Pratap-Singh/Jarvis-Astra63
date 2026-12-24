@@ -39,7 +39,8 @@ android {
     // iroh brings its libraries for computers along, which take 30 MB and are no use here.
     // sherpa-onnx and ONNX Runtime both have the same file for old Intel tablets, which the app isn't made for.
     packaging {
-        resources { excludes += listOf("**/*.dll", "**/*.dylib", "linux-*/**") }
+        // The last are 8 MB of tables for signatures that no PDF file has.
+        resources { excludes += listOf("**/*.dll", "**/*.dylib", "linux-*/**", "org/bouncycastle/pqc/**") }
         jniLibs { excludes += "lib/x86/**" }
     }
 

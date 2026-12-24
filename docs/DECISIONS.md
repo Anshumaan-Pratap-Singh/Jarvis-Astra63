@@ -14,6 +14,14 @@ The owner asked on 23 December 2026 for Jarvis to learn from trusted sites witho
 
 **Storage.** One SQLite file with full-text search, outside the backup, 5 GB unless the owner chooses another limit. When it is full, pages about new questions replace the ones furthest from the owner's topics. Pages are read again after 30 days. A page that the owner deletes stays away.
 
+## Figures and signs in words (v0.4.6, preview 24)
+
+The owner wants to hear words "absolutely seamless" (24 December 2026). In 72 whole answers by the three characters nothing stuttered, but "6°C" and "67 W" came out garbled.
+
+**Why.** The downloaded voices guess how figures, units and signs are read, and leave out what they don't know. In 110 sentences "5 km" became "five timer", "£3m" thirty pounds, "9:05" nine five, "-5" five, "30 ± 2" thirty-two and "x ≥ 2" x two. A recogniser heard about half of them right.
+
+**What is done.** `figuresRead` writes them out the way people in Britain say them, before a voice gets them: units with "a sixty watt bulb" and "sixty watts of heat" told apart, money, times, dates, years, ranges and scores, fractions, sums, kings and wars, versions, telephone numbers and a few short forms. Where the voices still read a letter wrong, such as y as "ee", the letter is spelled as it sounds. The same sentences then came out right in 96, 94 and 99 of 100 cases for Iris, Plato and Brahma. The rules were written with these sentences in view. Of 64 others, nearly all were right too. All of this is what a recogniser heard on a computer, not a person. The words on the screen and the lips follow the written word that each part belongs to. The phone's own voice reads figures well, so it gets them as they are.
+
 ## Names in the middle of a sentence (v0.4.6, preview 22)
 
 The owner heard Brahma stutter over his own name, and otherwise get it right only now and then.
@@ -183,6 +191,8 @@ These are read sentences. On 300 requests that real people spoke to an assistant
 - The speed report shows how long the owner waits between the last word and the first sound, because that is what counts.
 
 **Names are written down in many ways.** Every recogniser turns "Hey Brahma" into something it knows better, such as "Hey Bramer" or "Hey drama". `Calls` knows what they write and puts the call right. On 360 calls by synthetic voices, while the app is open, that brought "Hey Brahma" from about 4 in 10 to 9 in 10 in a quiet room and 7 in 10 in noise.
+
+**Names are written the way the owner writes them** (`KnownNames`), since preview 24. Kavya and Kavia sound the same, so no recogniser can get that right. The owner's memories and notes know, so a name that sounds like one of theirs becomes that one: the same consonants, "d" and "t" being nearly the same, and vowels that are close. In 200 sentences with 50 names from twelve countries, spoken by four of Supertonic's voices, Parakeet wrote 72 names right, and 131 with this. None of 740 other sentences changed. Of names that the owner doesn't know, 0.7 in 100 become one that they do, nearly always another spelling of the same one, such as Jon and John. What everybody can write (600 first names, places, companies) only gets another spelling and never another sound, or else Dan would become Dean. The names stay in memory only while the app runs. Behind the lock screen they aren't used, because a changed spelling would tell a stranger whom the owner knows.
 
 **Maths words have a glossary.** No recogniser wrote "arcsine" or "arctan" correctly for synthetic voices, and "sine" and "sign" sound the same. `Glossary` puts such words right only where the words around them leave no doubt.
 

@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 24 December 2026 at 06:52.
+What is done and what is left. Updated on 24 December 2026 at 07:38.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -273,7 +273,12 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] Less waiting. Jarvis begins to think while the owner pauses, and a turn ends after 0.3 s for a whole question and 0.5 s otherwise (0.5 and 0.7 before). With Gemma 4 E2B on a computer's processor the first word came 0.9 s after the turn instead of 1.8, and the first sentence 1.8 instead of 2.8. **The goal of 0.05 s isn't reached.** The speed report in the settings now shows how long the owner really waited
 - [ ] Models open sooner after the first time, and keep what they have read
 - [ ] "Look back" and the quick second brain (see above)
-- On an emulator, 24 December 2026: with the code of preview 23, asking questions and drawing pictures passed at 06:50. The conversation with two real models was still running when it was sent. An earlier run of that conversation failed at 03:31, when the emulator lost its microphone and died, which was the test machine's fault
+- On an emulator, 24 December 2026, with the code of preview 23. Passed: asking questions and drawing pictures, a killed download, the loudspeaker, switching voices, pictures and their changes, films of a graph and of Plato, and the typed conversation with two real models. Failed: the spoken question, because the emulator's microphone stops after half an hour in which nothing listens. Being called and the debate failed after it, because the conversation was left open. A film of Brahma got no voice, because the emulator was too slow for the downloaded one. The debug version died once at its start, inside the emulator's translator for ARM code, which no phone has. The tests now start the microphone again and close the conversation first
+
+**For preview 24**, 24 December 2026
+
+- [ ] Figures, units, signs, money, times, dates and years said as people say them. "Same with pronunciation of words. Make it absolutely seamless." In 110 sentences the three voices got about half right before, and 94 to 99 in 100 after. "5 km" was "five timer", and "x ≥ 2" was "x two". 72 whole answers were made again and heard by a recogniser: no stutter, and nothing garbled
+- [ ] Names from the owner's memories and notes written the way the owner writes them. 131 of 200 sentences with a name came out right in tests with synthetic voices, and 72 without it. No other sentence changed
 
 ## Sent, waiting for the owner's verdict
 
