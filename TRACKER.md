@@ -330,7 +330,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - On the ARM machine, 24 December 2026: asking questions and a debate passed. Questions sent at once had their first sound after 2.27, 2.46 and 2.83 s, and with a few seconds before "Send" after 0.06, 0.01 and 0.01 s. Of one wait of 2.82 s, 1.27 s went until the first words were known, 0.74 s until there were enough of them and 0.82 s to say them
 - On the emulator, asking questions passed. The app ended once while it made the film of a graph, with preview 27, and no cause was printed. Six films in two later tests came out without a fault
-- Preview 28 itself passed asking questions on the ARM machine. The owner's goals of 0.3 wrong words in 100 and 0.05 s of waiting aren't reached everywhere: docs/DECISIONS.md has 0.7 near the phone to 5.8 with somebody else talking, and a question sent at once waits 2.3 to 2.8 s there. What helps next is the speed report of the owner's phone
+- Preview 28 itself passed asking questions and a debate on the ARM machine, and asking questions on the emulator. Questions sent at once had their first sound after 1.98, 3.40 and 3.04 s, and with a few seconds before "Send" after 0.05 and 0.03 s. The owner's goals of 0.3 wrong words in 100 and 0.05 s of waiting aren't reached everywhere: docs/DECISIONS.md has 0.7 near the phone to 5.8 with somebody else talking, and a question sent at once waits 2.0 to 3.4 s on the ARM machine. What helps next is the speed report of the owner's phone
 
 **After preview 28, not in a build yet**
 
