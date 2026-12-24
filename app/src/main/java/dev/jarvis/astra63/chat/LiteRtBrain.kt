@@ -82,7 +82,10 @@ private const val BRIEF_TOKENS = 2
 private const val PHOTO_TOKENS = 300
 
 /** Says whether a chip brings back a conversation after another one. Another runtime has to show it again, so its version is in the name. */
-private const val KEEPS = "keeps-the-chat-0.21.0"
+private const val KEEPS = "keeps-the-chat-0.21.0-2"
+
+/** After [CAT] when copies of a conversation leave it as it was. */
+private const val APART = ", and copies are apart"
 private const val CAT = "Biscuit"
 private const val DOG = "Rex"
 
@@ -186,6 +189,9 @@ internal class LiteRtBrain(
 
     /** Whether the chat may stay open beside something else, and the file that says so for the next time. */
     private var keeps = false
+
+    /** Whether the chat is as it was after something was said in a copy of it. LFM3 remembers a little of it in the chat too. */
+    private var apart = false
     private var proof: File? = null
     private var drafting = false
 
@@ -270,7 +276,10 @@ internal class LiteRtBrain(
     private fun take(model: LocalModel, file: File, attempt: Attempt) {
         engine = start(model, file, attempt)
         drafting = attempt.drafting
-        proof = File(runtimeCache(cache, model), "${attempt.backend}/$KEEPS").also { keeps = it.isFile && it.readText() == CAT }
+        proof = File(runtimeCache(cache, model), "${attempt.backend}/$KEEPS")
+        val proven = proof?.takeIf { it.isFile }?.readText().orEmpty()
+        keeps = proven.startsWith(CAT)
+        apart = proven == CAT + APART
         openEyes = if (model.sees) ({ start(model, file, attempt, eyes = true) }) else null
         retreat = if (nonsense == null || attempt.backend != "GPU") null else ({
             Log.w("Brain", "${model.name} writes nonsense on the graphics chip")
@@ -332,9 +341,10 @@ internal class LiteRtBrain(
                     val twice = dog().said("Please say the name of my dog.")
                     endAside()
                     keeps = CAT in cat.said("What is my cat called?") && DOG in once && DOG in twice && DOG in dog().said("What is my dog called?")
+                    apart = keeps && copiesAreApart(ready)
                 }
-                Log.i("Brain", if (keeps) "The chat can stay open" else "The chat can’t stay open")
-                file.writeText(if (keeps) CAT else "no")
+                Log.i("Brain", if (keeps) "The chat can stay open" + if (apart) APART else "" else "The chat can’t stay open")
+                file.writeText(if (keeps) CAT + if (apart) APART else "" else "no")
             } catch (stopped: CancellationException) {
                 keeps = false
                 throw stopped
@@ -348,6 +358,18 @@ internal class LiteRtBrain(
             }
             true
         }
+    }
+
+    /** With always the likeliest words, only something left over from the copy can change an answer. */
+    private suspend fun copiesAreApart(engine: Engine): Boolean {
+        fun chat() = open(engine, "Answer in one short sentence.", listOf(Exchange(-1, "My cat is called $CAT.", "What a lovely name!")), readAhead = true, sure = true)
+        val question = "Why is the sky blue at noon, but red in the evening?"
+        val alone = chat().said(question)
+        val chat = chat()
+        trial = Talk(chat.conversation.clone(), chat.system, null)
+        trial?.said("Tell me about the river where $DOG ran.")
+        endTrial()
+        return chat.said(question) == alone
     }
 
     private suspend fun Talk.said(words: String) = buildString { write(Contents.of(words), PROOF_TOKENS).collect { append(it) } }
@@ -382,6 +404,7 @@ internal class LiteRtBrain(
         retreat = null
         sees = false
         keeps = false
+        apart = false
         proof = null
         closeQuietly(old)
     }
@@ -432,6 +455,18 @@ internal class LiteRtBrain(
         val old = trial
         trial = null
         end(old)
+    }
+
+    /** Nobody wants the tentative reply, so the chat goes on as if it had never begun. */
+    private fun drop(engine: Engine, prompt: Prompt) {
+        endTrial()
+        if (apart) return
+        // Something of the reply is left in the chat. Mostly the owner is still speaking, so there is time to read it again.
+        try {
+            open(engine, prompt.system, prompt.history, readAhead = true)
+        } catch (_: Exception) {
+            endTalk() // The next reply opens its own conversation and reports any real fault.
+        }
     }
 
     private fun end(old: Talk?) {
@@ -636,7 +671,7 @@ internal class LiteRtBrain(
                 // Half a reply leaves the model out of step with the history, so start afresh next time.
                 val expected = failure is CancellationException || failure is PartFailure || failure !is Exception
                 if (beside) endAside()
-                if (prompt.tentative) endTrial()
+                if (prompt.tentative) drop(ready, prompt)
                 if (!beside && !prompt.tentative || !expected) endTalk()
                 if (expected) throw failure
                 if (keeps && !shown) {

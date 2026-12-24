@@ -165,11 +165,24 @@ On 22 December 2026 the owner asked for every feature first and the redesign lat
 | Noise | 1.3 | 1.5 |
 | Arm's length | 2.6 | 1.1 |
 | Across a room | 4.9 | 4.3 |
-| Somebody else talking | 32.5 | 6.0 |
+| Somebody else talking | 32.5 | 5.8 |
 
 Near and in noise nothing was gained. One wrong word is 0.1 to 0.2 here, so those two differences may be chance.
 
 Before counting, five sentences were corrected where the reader said something else than the text. What is left nearby is mostly rare place names. The filter took 36% of the time that somebody speaks, on one thread, and hearing the turn again 0.9 s for five and a half seconds of speech. None of this has run on the owner's phone yet.
+
+These are read sentences. On 300 requests that real people spoke to an assistant (SLURP), Parakeet with the checker got 10.3 words in 100 wrong with a headset and 13.3 across a room, and Parakeet alone 11.3 and 15.4. Part of that is the test's own text, which isn't always what was said. The better of the two hearings would have given 8.6 and 11.0. Letting Gemma 4 E2B choose between them gained next to nothing and took 1.2 s each time, so it isn't done.
+
+**Words got lost in three places, and each was closed** when the owner said that Jarvis sometimes doesn't pick them up (24 December 2026).
+- *The detector of speech got the sound as quiet as it came.* Of 120 recordings at a hundredth of full loudness, 8 weren't heard at all and 29 began too late. Made louder first, it is 1 and 12. What is kept from before the detector noticed anything grew from 0.4 to 0.7 s, which covers 98% of the late ones.
+- *A short word that the quick recogniser missed was dropped.* Now the second hearing gets it, and its words count if it is sure.
+- *Nobody listened between the end of a turn and the first word of the answer.* Now the microphone stays open. Whoever goes on there stops the answer, and both halves are asked as one.
+
+**Jarvis begins to think while the owner pauses.** After a quarter of a second without speech he writes an answer to what he heard so far, in a copy of the chat, and shows nothing. If the turn ends with the same words, the answer is there already. If the owner goes on, it is thrown away. A turn ends after 0.3 s when it is a whole question and after 0.5 s otherwise, and before it was 0.5 and 0.7. With Gemma 4 E2B on a computer the first word came 0.7 to 1.3 s after the turn instead of 1.8.
+- A copy isn't always apart from its original. With LFM3 1.7B the thrown-away beginning changed five answers of five, although the likeliest word was always taken. With Gemma 4 E2B and Qwen3 1.7B it changed none. So `LiteRtBrain` finds out once for each model and chip, and where a copy leaves something behind, the chat is read again while the owner goes on speaking.
+- The speed report shows how long the owner waits between the last word and the first sound, because that is what counts.
+
+**Names are written down in many ways.** Every recogniser turns "Hey Brahma" into something it knows better, such as "Hey Bramer" or "Hey drama". `Calls` knows what they write and puts the call right. On 360 calls by synthetic voices, while the app is open, that brought "Hey Brahma" from about 4 in 10 to 9 in 10 in a quiet room and 7 in 10 in noise.
 
 **Maths words have a glossary.** No recogniser wrote "arcsine" or "arctan" correctly for synthetic voices, and "sine" and "sign" sound the same. `Glossary` puts such words right only where the words around them leave no doubt.
 
