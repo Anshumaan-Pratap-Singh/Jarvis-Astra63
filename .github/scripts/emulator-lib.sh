@@ -116,7 +116,7 @@ wait_run() {
   echo "No film ever ran." >&2; shot failure; peek failure 0 || true; adb shell dumpsys audio | grep -E 'state:.*MediaPlayer|MediaPlayer.*state:' | tail -5 >&2 || true; no_crash "$package"; return 1
 }
 
-# The emulator stops taking sound when nothing has listened for about half an hour. Then its microphone begins again.
+# The emulator stops taking sound when nothing has listened for a while. Then its microphone begins again, for apps that listen from then on.
 restart_microphone() {
   local tools=${ANDROID_HOME:?} python=${RUNNER_TEMP:?}/python/bin/python recorder
   pkill -f microphone.py || true
@@ -139,6 +139,8 @@ play() {
     if [ ! -e "$MICROPHONE/$(basename "$1")" ]; then return 0; fi
     echo "The microphone has stopped, so it begins again."
     restart_microphone
+    # Whoever listened before still hears the old one.
+    if dump | grep -q 'text="Mute"'; then end_talk; tap 'Talk'; wait_for 'text="Listening"' 60; fi
   done
   echo "The microphone has stopped for good." >&2; cat microphone.log >&2; return 1
 }

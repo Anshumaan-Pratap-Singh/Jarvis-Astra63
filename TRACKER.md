@@ -282,7 +282,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 **For preview 25**, 24 December 2026
 
-- [ ] The characters' voices need less than half the time, with the same sound. On a computer, 1.5 s of speech took 0.30 s instead of 0.75. The phone is not measured yet. It shortens the wait for the first words and leaves more room before a pause
+- [ ] The characters' voices need less than half the time, with the same sound. On an ARM server, 1.5 s of speech took 0.31 s instead of 0.81. The phone is not measured yet. It shortens the wait for the first words and leaves more room before a pause
 - [ ] The voices come back by themselves when the phone was too busy for them once. Before, it used its own voice until Jarvis was closed
 - [ ] "No, I said Euston": Jarvis answers the right question, and hears the word right from then on
 - [ ] "Undo that" for alarms, timers, reminders, volume, mute, torch, memories and notes

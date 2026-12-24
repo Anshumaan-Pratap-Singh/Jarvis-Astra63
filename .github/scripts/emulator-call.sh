@@ -29,6 +29,7 @@ end_talk
 open_menu
 open_page 'Settings'
 open_part 'I don’t listen for my name\.'
+restart_microphone
 tap 'Listen for my name \(6.MB\)'
 # What Jarvis says about it lies on top of the choices below.
 close_message 120
