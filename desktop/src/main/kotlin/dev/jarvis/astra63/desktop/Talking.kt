@@ -199,7 +199,8 @@ internal class Talking(folder: File, private val context: Context, private val s
                         microphoneLevel = event.value
                         if (!current.value.listening) current.update { it.copy(listening = true) }
                     }
-                    HearingEvent.SpeechStarted -> Unit
+                    // Here he begins to think only once the owner has finished.
+                    HearingEvent.SpeechStarted, is HearingEvent.Likely, HearingEvent.GoesOn -> Unit
                     is HearingEvent.Partial -> current.update { it.copy(heard = event.text) }
                     is HearingEvent.Heard -> {
                         current.update { it.copy(heard = "") }
