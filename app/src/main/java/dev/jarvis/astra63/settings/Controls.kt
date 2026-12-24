@@ -109,6 +109,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
             if (state.images) "Say “Make me an image of a lighthouse in a storm”, then “make it night” or “animate it”. Or ask for a film: “Make a short film about a lonely robot”. It happens on this phone, and nobody else sees it." else "Ask for an image or a film of anything and I’ll make it, on this phone and without a connection. While I use it, it takes another ${bytesName(PhonePainter.PACKED_BYTES)} of storage.",
             state.images, state.imageBytes, ImageModels.totalBytes, "Download image making", "Remove image making", state, calls.installImages, calls.cancel,
         ) { remove(Removal.Images) }
+        Why("Graphs, diagrams, 3D pictures and the three of us I can film without that: “Make a video of the graph”, “Make a video of Plato saying good night”.", below = true)
         Why("Powered by Stability AI", below = true)
     }
     Topic.Detail -> FillSlider(
