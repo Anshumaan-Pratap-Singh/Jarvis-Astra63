@@ -59,7 +59,7 @@ interface SharingStore {
 class Sharing(
     private val notes: LinkedNotes,
     private val store: SharingStore,
-    memory: LongTermMemory? = null,
+    private val memory: LongTermMemory? = null,
     open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
 ) {
     /**
@@ -181,7 +181,7 @@ class Sharing(
         // The second round tells the server what the first one took. More rounds are only needed after a flood.
         for (round in 1..MOST_ROUNDS) {
             val state = sharing()
-            val now = Everything(notes.whole(), state, if (state.pc == null) emptySet() else forgotten())
+            val now = everything(state)
             val reply = read(told(now, state, fresh))
             write(state.copy(handled = emptyList(), settled = null, sent = if (old) null else now.state, guests = state.guests.map { guest -> guest.copy(usedAtMs = reply.keys.firstOrNull { it.hash == guest.id }?.used ?: guest.usedAtMs) }))
             if (reply.added.isEmpty() && (reply.changes.isEmpty() || fromPc == null)) break
@@ -196,6 +196,20 @@ class Sharing(
             if (reply.added.isEmpty() && settled.isEmpty()) break
         }
         return added
+    }
+
+    private class Known(val changes: Pair<Long, Long>, val guests: List<String>, val pc: String?, val everything: Everything)
+
+    private var known: Known? = null
+
+    /** Reads everything only when something has changed, because this is asked every few seconds. */
+    private suspend fun everything(state: State): Everything {
+        suspend fun read() = Everything(notes.whole(), state, if (state.pc == null) emptySet() else forgotten())
+        val memory = memory ?: return read()
+        val changes = memory.changes() to notes.changes()
+        val guests = state.guests.map { "${it.id} ${it.mayAdd} ${it.name}" }
+        known?.let { if (it.changes == changes && it.guests == guests && it.pc == state.pc) return it.everything }
+        return read().also { known = Known(changes, guests, state.pc, it) }
     }
 
     /** What the server should have. */

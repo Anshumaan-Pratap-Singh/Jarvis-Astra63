@@ -476,7 +476,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
 
     /** What belongs to [query] by its words or by what they mean, by id. */
     suspend fun near(query: String): Set<String> =
-        trying { (memory.search(query, limit = 200) + memory.recall(query)).mapTo(HashSet()) { it.id } + notes.recall(query, emptyList()).map { it.id } }.orEmpty()
+        trying { (memory.search(query, limit = 200) + memory.recall(query)).mapTo(HashSet()) { it.id } + notes.search(query).map { it.id } }.orEmpty()
 
     fun forget(one: Memory) {
         scope.launch {

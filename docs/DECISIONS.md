@@ -191,6 +191,17 @@ On 22 December 2026 the owner asked for every feature first and the redesign lat
 - That two notes contradict each other is only a guess from their words: nearly the same subject with another number, day or "not". The page asks, and he decides.
 - Other AIs can ask for memories from a certain time, with `from` and `until` in `recent_memories`.
 
+**Quick with thousands of notes.** On 24 December 2026 the owner asked for the second brain to be optimised as far as it goes. It was measured with 4,000 made-up notes, 60 files and 1,000 memories, on a computer. What took longest was worked out again and again, so it is kept now, in memory only:
+
+- The words of each note, until that note changes. They are read in the background when Jarvis opens, so the first question needn't wait. A deleted note's words go with it.
+- Which two notes lie nearest to each. Only what is new or changed is compared again.
+- What the server should have. It is put together again only after a change, and before it was done every 20 seconds.
+- The rules for phrases first look for a word that they need, which is many times quicker than trying each pattern. A test compares both ways.
+
+SQLite still writes the whole file again after an edit or a deletion. It costs some 20 ms there, and it is what keeps deleted words from staying in the file. The server opens every memory for each search, about 0.3 s with 5,000, because it promises to keep nothing open.
+
+**A note may answer a question that doesn't say whose it is.** "What time does the gig start?" could be about the world, so a note had to be very close (0.80) to be read for it. Now one that is a little less close (0.75) counts too when it stands far ahead of all others, by three times the usual spread, and by more among many notes. Eighty made-up notes and the real model's places for them are in the tests (`searching.tsv`). Of 20 questions written after the rule had been found, but before it was first tried on them, 14 found their note, where 5 did before, and none of 20 questions about the world brought one. Whoever types into the search in Memories is looking for a note, so there the nearest are always shown when they are near at all, and one or two wrong letters are forgiven.
+
 **One memory for all three characters.** Since 23 December 2026 the language model also reads notes, but only those a request is about, and then whatever the owner linked to them or to the memories found for it, one step along the links. Memories and notes share the 400 tokens that memories had before, memories first, so the longest prompt is no longer than it was. The model still never writes a note.
 
 **A wide question gets more memories.** "Everything I said about…" may bring 40 memories and notes, up to 1,500 tokens. If they don't fit in one prompt, the model reads them in parts and then answers from what it noted. An ordinary question keeps the 400 tokens, because each token costs time on the phone.

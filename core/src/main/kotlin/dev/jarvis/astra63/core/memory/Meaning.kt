@@ -75,6 +75,40 @@ internal fun pack(vector: FloatArray): ByteArray {
     return ByteArray(vector.size) { (vector[it] / largest * 127).roundToInt().toByte() }
 }
 
+/** A place with its length worked out once, for comparing it with many others. */
+internal class Place(val numbers: ByteArray) {
+    private val length = length(0)
+    private val rest = length(HEAD)
+
+    private fun length(from: Int): Double {
+        var squares = 0L
+        for (i in from until numbers.size) squares += numbers[i] * numbers[i]
+        return sqrt(squares.toDouble())
+    }
+
+    /** The same as [dev.jarvis.astra63.core.memory.closeness]. */
+    fun closeness(other: Place): Double = closeness(other, -1.0)
+
+    /** Like the other one, but it stops early, with -1, when the first numbers show already that it can't be [least] or more. */
+    fun closeness(other: Place, least: Double): Double {
+        val mine = numbers
+        val theirs = other.numbers
+        val lengths = length * other.length
+        if (mine.size != theirs.size || lengths == 0.0) return -1.0
+        val head = minOf(HEAD, mine.size)
+        var product = 0
+        for (i in 0 until head) product += mine[i] * theirs[i]
+        if (product + rest * other.rest < least * lengths - ROUNDING) return -1.0
+        for (i in head until mine.size) product += mine[i] * theirs[i]
+        return product / lengths
+    }
+
+    private companion object {
+        const val HEAD = 64
+        const val ROUNDING = 0.001
+    }
+}
+
 /** How close two meanings are, from -1 to 1. */
 internal fun closeness(first: ByteArray, second: ByteArray): Double {
     if (first.size != second.size) return -1.0

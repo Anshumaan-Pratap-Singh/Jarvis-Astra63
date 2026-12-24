@@ -166,15 +166,19 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
     private suspend fun find() {
         val query = current.value.query
         // By their words, and by what they mean.
-        val near = if (query.isBlank()) emptySet() else (memory.search(query, limit = 200) + memory.recall(query)).mapTo(HashSet()) { it.id } + notes.recall(query, emptyList()).map { it.id }
-        val words = query.trim().split(Regex("\\s+"))
-        fun Note.says(what: String) = text.contains(what, ignoreCase = true) || title?.contains(what, ignoreCase = true) == true
-        current.update { now ->
-            now.copy(found = now.notes.asReversed().filter { note ->
-                (now.tag == null || now.tag in tagsOf(note)) && (note.id in near || words.all(note::says))
+        val near = if (query.isBlank()) emptySet() else (memory.search(query, limit = 200) + memory.recall(query)).mapTo(HashSet()) { it.id } + notes.search(query).map { it.id }
+        val now = current.value
+        // Reading thousands of notes would hold up the typing.
+        val found = withContext(Dispatchers.Default) {
+            val words = query.trim().split(Regex("\\s+"))
+            fun Note.says(what: String) = text.contains(what, ignoreCase = true) || title?.contains(what, ignoreCase = true) == true
+            now.notes.asReversed().filter { note ->
+                (now.tag == null || now.tag in tagsOf(note)) && (query.isBlank() || note.id in near || words.all(note::says))
                 // What holds the very words comes before what only means the same, and the newest first within each.
-            }.let { found -> if (query.isBlank()) found else found.sortedBy { note -> if (note.says(query.trim())) 0 else if (words.all(note::says)) 1 else 2 } })
+            }.let { found -> if (query.isBlank()) found else found.sortedBy { note -> if (note.says(query.trim())) 0 else if (words.all(note::says)) 1 else 2 } }
         }
+        // Whoever changed any of these meanwhile looks again.
+        current.update { if (it.query == query && it.tag == now.tag && it.map === now.map) it.copy(found = found) else it }
     }
 
     /** Shows only the notes with [tag], or all of them again when it was chosen already. */

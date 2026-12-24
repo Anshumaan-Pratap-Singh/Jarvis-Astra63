@@ -509,13 +509,13 @@ private fun AddPicture(picture: NewPicture, calls: MemoryCalls) {
 
 /** The owner's own #tags. Choosing one leaves only its notes. */
 @Composable
-private fun Tags(state: MemoryState, choose: (String) -> Unit) = Row(
+private fun Tags(tags: List<String>, chosen: String?, choose: (String) -> Unit) = Row(
     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Look.edge), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically,
 ) {
-    for (tag in state.tags) {
+    for (tag in tags) {
         val touch = remember { MutableInteractionSource() }
-        Box(Modifier.selectable(tag == state.tag, touch, null, role = Role.Checkbox) { choose(tag) }.heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.CenterStart) {
-            Label("#$tag", stuff = if (tag == state.tag) Stuff.Solid else Stuff.Soft, touch = touch)
+        Box(Modifier.selectable(tag == chosen, touch, null, role = Role.Checkbox) { choose(tag) }.heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.CenterStart) {
+            Label("#$tag", stuff = if (tag == chosen) Stuff.Solid else Stuff.Soft, touch = touch)
         }
     }
 }
@@ -556,13 +556,15 @@ private const val SHOWN = 30
 private fun MemoryList(state: MemoryState, calls: MemoryCalls, only: Kind?, choose: (Kind?) -> Unit, topics: () -> Unit, back: () -> Unit, openId: String?, open: (Note) -> Unit, deleteAll: () -> Unit) {
     val list = rememberLazyListState()
     val found = if (only == null) state.found else state.found.filter { it.kind == only }
+    // Finding them reads every note, which must not happen with every letter that is typed.
+    val tags = remember(state.map) { state.tags }
     LazyColumn(Modifier.fillMaxSize().edges({ list.canScrollBackward }, { list.canScrollForward }), list, PaddingValues(bottom = 32.dp)) {
         item {
             Column(Modifier.padding(horizontal = Look.rim)) {
                 WritingPlate(state.query, calls.search, "Search your memories and notes", singleLine = true)
             }
             Counts(state, only, topics, back, choose)
-            if (state.tags.isNotEmpty()) Tags(state, calls.filter)
+            if (tags.isNotEmpty()) Tags(tags, state.tag, calls.filter)
             state.message?.let { News(it, Modifier.padding(horizontal = Look.edge).padding(top = 8.dp)) }
             if (state.map != null && found.isEmpty()) {
                 Quiet(if (state.query.isBlank()) "Nothing yet. Say “note this…” or “remember that…”, or just chat." else "No matches.", Modifier.padding(horizontal = Look.edge).padding(top = 16.dp))

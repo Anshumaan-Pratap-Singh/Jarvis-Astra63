@@ -40,6 +40,9 @@ class LongTermMemory(
     private val meaningLock = Mutex()
     private var database: Sql? = null
 
+    // SQLite counts the changes from nothing each time that a file is opened.
+    private var opened = 0L
+
     private val asking = Asking()
 
     // What the last few turns were about. Never written to storage.
@@ -103,13 +106,13 @@ class LongTermMemory(
             facts.flatMap { facts(sql, day).told(it) }.mapNotNull { fact ->
                 val text = fact.text ?: return@mapNotNull null
                 val words = terms(text).toSet()
-                if (words.isEmpty() || holdsSecret(text) || sql.read("SELECT text FROM memories") { terms(it.text(0)) }.any { it.containsAll(words) }) return@mapNotNull null
+                if (words.isEmpty() || holdsSecret(text) || known(sql).any { (_, known) -> known.containsAll(words) }) return@mapNotNull null
                 // Something shorter about the same thing says less, so the fuller one takes its place.
-                val lesser = sql.read(SELECT, row = ::memory).filter { old -> terms(old.text).let { it.size > 1 && words.containsAll(it) } }
+                val lesser = known(sql).filter { (_, known) -> known.size > 1 && words.containsAll(known) }.map { it.first }
                 save(sql, fact).saved?.let { new ->
-                    val gone = lesser.filter { old -> old.id != new.id && byId(sql, old.id) != null }
+                    val gone = lesser.filter { old -> old != new.id && byId(sql, old) != null }
                     if (gone.isNotEmpty()) {
-                        sql.transaction { for (old in gone) remove(sql, old.id) }
+                        sql.transaction { for (old in gone) remove(sql, old) }
                         scrub(sql)
                     }
                     new.text
@@ -119,6 +122,10 @@ class LongTermMemory(
         catchUp()
         return kept
     }
+
+    /** The words of every memory by its id, as the index has them. Working them out again would take many times longer. */
+    private fun known(sql: Sql): List<Pair<String, Set<String>>> =
+        sql.read("SELECT id, words FROM memories JOIN memory_index ON memory_index.rowid = memories.row") { it.text(0) to it.text(1).split(' ').toSet() }
 
     override suspend fun command(ownerText: String): Outcome? = use { sql ->
         question?.let { asked ->
@@ -299,13 +306,14 @@ class LongTermMemory(
     }
 
     /** Goes up with every change, so that others can tell cheaply whether there is anything new to pass on. */
-    suspend fun changes(): Long = use { sql -> sql.read("SELECT total_changes()") { it.long(0) }.single() }
+    suspend fun changes(): Long = use { sql -> (opened shl 40) + sql.read("SELECT total_changes()") { it.long(0) }.single() }
 
     /** Lets go of the database. The next call opens it again. */
     suspend fun close() = withContext(io) {
         lock.withLock {
             database?.close()
             database = null
+            opened++
         }
     }
 

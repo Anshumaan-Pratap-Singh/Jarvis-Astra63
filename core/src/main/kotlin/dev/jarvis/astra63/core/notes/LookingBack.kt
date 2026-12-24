@@ -41,9 +41,10 @@ data class LookBack(
 
 /**
  * @param seen When the owner last said that something is fine as it is, by [seenKey].
+ * @param people Whether to look for everyone who is named.
  * @param turn Each number gives another [LookBack.spark]. The same day and turn always give the same one.
  */
-fun NoteMap.lookBack(now: ZonedDateTime, seen: Map<String, Long> = emptyMap(), turn: Int = 0): LookBack {
+fun NoteMap.lookBack(now: ZonedDateTime, seen: Map<String, Long> = emptyMap(), turn: Int = 0, people: Boolean = true): LookBack {
     val today = now.toLocalDate()
     val byId = notes.associateBy { it.id }
     val near = HashMap<String, LinkedHashSet<String>>()
@@ -63,13 +64,13 @@ fun NoteMap.lookBack(now: ZonedDateTime, seen: Map<String, Long> = emptyMap(), t
         spark = spark(near, today, turn),
         questions = newest.filter { it.isOpenQuestion() }.map { asked -> asked to near[asked.id].orEmpty().mapNotNull(byId::get).filterNot { it.isOpenQuestion() }.take(EACH) },
         decisions = newest.filter { it.isDecision() && !it.isReviewed() && it.day() <= today.minusDays(REVIEW_DAYS) && !quiet(it.id, REVIEW_DAYS) },
-        disagreeing = (links + related).map { (one, other) -> if (one < other) one to other else other to one }.distinct()
+        disagreeing = (links + related).asSequence().map { (one, other) -> if (one < other) one to other else other to one }.distinct()
             .mapNotNull { (one, other) -> byId[one]?.let { first -> byId[other]?.let { first to it } } }
             .filter { (one, other) -> disagree(one, other) && !quiet(seenKey(one, other), ALWAYS) }
-            .map { (one, other) -> if (one.updatedAtMs <= other.updatedAtMs) one to other else other to one }.take(FEW),
+            .map { (one, other) -> if (one.updatedAtMs <= other.updatedAtMs) one to other else other to one }.take(FEW).toList(),
         ageing = notes.filter { it.fact && it.mayChange() && dayOf(it.updatedAtMs, now.zone) <= today.minusDays(AGES_DAYS) && !quiet(it.id, AGES_DAYS) }.sortedBy { it.updatedAtMs }.take(FEW),
         alone = newest.filter { !it.fact && it.id !in linked && it.day() <= today.minusDays(7) }.take(FEW),
-        people = people(),
+        people = if (people) people() else emptyList(),
         months = newest.groupBy { YearMonth.from(it.day()) }.toList(),
     )
 }
@@ -154,19 +155,20 @@ internal fun disagree(one: Note, other: Note): Boolean {
     if (one.file != null || other.file != null || one.text.length > SHORT || other.text.length > SHORT || one.isOpenQuestion() || other.isOpenQuestion()) return false
     val first = one.text.lowercase()
     val second = other.text.lowercase()
+    fun differ(pattern: Regex): Boolean {
+        val a = pattern.findAll(first).map { it.value }.toSet()
+        val b = pattern.findAll(second).map { it.value }.toSet()
+        return a.isNotEmpty() && b.isNotEmpty() && a.none { it in b }
+    }
+    // Most pairs have no such difference, and that shows sooner than whether they are about the same thing.
+    if (!differ(numbers) && !differ(times) && nots.containsMatchIn(first) == nots.containsMatchIn(second)) return false
     fun subject(text: String) = terms(nots.replace(times.replace(numbers.replace(text, " "), " "), " ")).toSet()
     val mine = subject(first)
     val theirs = subject(second)
     val shared = mine.count { it in theirs }
     if (shared < 2 || shared < SAME * maxOf(mine.size, theirs.size)) return false
     // "Owen likes coffee" and "Priya doesn't" are both true: what only one of them names must not have a counterpart.
-    if (shared < mine.size && shared < theirs.size) return false
-    fun differ(pattern: Regex): Boolean {
-        val a = pattern.findAll(first).map { it.value }.toSet()
-        val b = pattern.findAll(second).map { it.value }.toSet()
-        return a.isNotEmpty() && b.isNotEmpty() && a.none { it in b }
-    }
-    return differ(numbers) || differ(times) || nots.containsMatchIn(first) != nots.containsMatchIn(second)
+    return shared == mine.size || shared == theirs.size
 }
 
 private const val SHORT = 300
@@ -195,9 +197,17 @@ private fun NoteMap.people(): List<Pair<String, List<Note>>> {
     }
     val names = (sure + often.filterValues { it > 1 }.keys).distinctBy { it.lowercase() }
     // "Priya" is in "Priya Shah" already.
-    return names.filterNot { name -> names.any { it.length > name.length && it.startsWith("$name ", ignoreCase = true) } }
-        .map { name -> name to naming(name, readable) }.filter { it.second.isNotEmpty() }.sortedByDescending { it.second.size }.take(MOST_PEOPLE)
+    val full = names.filter { ' ' in it }
+    val single = names.filterNot { name -> full.any { it.length > name.length && it.startsWith("$name ", ignoreCase = true) } }
+    // One look at each note for all names at once, so that only a few notes are left to check for each.
+    val wanted = single.mapTo(HashSet()) { firstWord(it) }
+    val having = HashMap<String, LinkedHashSet<Note>>()
+    for (note in readable) for (text in listOfNotNull(note.text, note.title)) for (word in anyWord.findAll(text)) if (word.value in wanted) having.getOrPut(word.value, ::LinkedHashSet) += note
+    return single.map { name -> name to naming(name, having[firstWord(name)].orEmpty().toList()) }.filter { it.second.isNotEmpty() }.sortedByDescending { it.second.size }.take(MOST_PEOPLE)
 }
+
+private val anyWord = Regex("[\\p{L}\\p{N}]+")
+private fun firstWord(name: String) = anyWord.find(name)?.value.orEmpty()
 
 /** The [notes] in which [name] stands as a word of its own, oldest first. */
 internal fun naming(name: String, notes: List<Note>): List<Note> {
