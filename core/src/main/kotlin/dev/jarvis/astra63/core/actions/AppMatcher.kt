@@ -58,7 +58,7 @@ private fun soundOf(word: String) = word.replace("x", "ks").replace("ck", "k").r
     .replace("c", "k").replace("q", "k").replace("z", "s").replace("ie", "y").replace("ee", "i").replace("i", "y")
     .replace(Regex("(.)\\1+"), "$1")
 
-private fun editDistance(a: String, b: String): Int {
+internal fun editDistance(a: String, b: String): Int {
     var previous = IntArray(b.length + 1) { it }
     for (i in 1..a.length) {
         val current = IntArray(b.length + 1)

@@ -499,7 +499,8 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         val feel = actor.feel
         val level = if (actor === front) house.loudness else 0f
         val talks = actor === front && (wishes.pose == "speak" || wishes.pose == "chant")
-        val said = if (talks) house.mouth else null
+        // He may also say a word while he still thinks.
+        val said = if (actor === front) house.mouth else null
         for (i in 0..5) {
             // Before the sounds are known, the jaw at least follows the loudness.
             val to = if (said != null) said[i] * (if (i > 0) 1f else 0.55f + 0.45f * min(1f, level * 2.4f)) else if (talks && i == 0) min(0.7f, level * 0.9f) else 0f

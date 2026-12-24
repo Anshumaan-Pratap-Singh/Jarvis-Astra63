@@ -63,6 +63,7 @@ import dev.jarvis.astra63.settings.Topic
 import dev.jarvis.astra63.settings.says
 import kotlinx.coroutines.flow.map
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -275,6 +276,13 @@ class UseTest : ScreenTest() {
         chat(ChatState(visible = true))
         compose.onNodeWithText("Choose a model").performClick()
         assertEquals(listOf("models"), done)
+    }
+
+    @Test fun theWordBeforeAnAnswerCanBeSwitchedOff() {
+        var opens = true
+        open { SettingsScreen(SettingsState(hearing = true, moreVoices = true), AlarmNeeds(), SettingsCalls(setOpens = { opens = it }), Topic.Opening) }
+        compose.onNodeWithText("Stay silent").performClick()
+        assertFalse(opens)
     }
 
     @Test fun aSliderFollowsTheFinger() {

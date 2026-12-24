@@ -125,6 +125,38 @@ class NarratorTest {
         assertTrue("only sound that is heard counts for the pace, not ${report.pace}", report.pace in 1.5f..3.2f)
     }
 
+    private val opening = Opening("Let's see.", Utterance.Sound(ShortArray(RATE / 10) + ShortArray(RATE / 2) { 9_000 } + ShortArray(RATE / 10), RATE))
+
+    @Test fun aWordIsHeardAtOnceWhileTheReplyIsStillBeingMade() = runBlocking {
+        val sounds = ArrayList<Pair<String?, Long>>()
+        val spoken = ArrayList<Int>()
+        val began = System.nanoTime()
+        val engine = SlowEngine(startMs = 300, workMs = 4, letterMs = 14)
+        val report = Narrator(engine, { speaker }, marginMs = 40, onSound = { sounds += it?.words to (System.nanoTime() - began) / 1_000_000 })
+            .speak(flow { delay(900); emit(reply) }, spoken::add, opening)
+        assertEquals(listOf(opening.words, null), sounds.map { it.first })
+        assertTrue("the first word came after ${sounds[0].second} ms", sounds[0].second < 250)
+        assertTrue("the reply came after ${sounds[1].second} ms", sounds[1].second > 1_200)
+        assertEquals("the wait after the opening is no gap in the reply", 0, report.gaps)
+        assertTrue("the opening isn't part of the text: $spoken", spoken == spoken.sorted() && spoken.last() == reply.length)
+        assertEquals("both of them are heard", 9_000, speaker.sound.max().toInt())
+        assertTrue(speaker.sound.count { it.toInt() == 8_000 } > RATE * 14 / 1000 * 150)
+        assertTrue(speaker.closed)
+    }
+
+    @Test fun nothingIsSaidFirstWhenTheReplyCanBeginAtOnce() = runBlocking {
+        val sounds = ArrayList<String?>()
+        val ready = object : SpeechEngine by FakeEngine() {
+            override val begins = true
+        }
+        Narrator(ready, { speaker }, onSound = { sounds += it?.words }).speak(flowOf("It is ten past four."), opening = opening)
+        assertEquals(listOf<String?>(null), sounds)
+    }
+
+    @Test fun anOpeningAloneIsNoReply() {
+        assertThrows(PartFailure::class.java) { runBlocking { narrator(FakeEngine()).speak(flowOf(" "), opening = opening) } }
+    }
+
     @Test fun aSingleSentenceStartsAsSoonAsItIsMade() = runBlocking {
         val began = System.nanoTime()
         narrator(SlowEngine(startMs = 50, workMs = 2, letterMs = 5)).speak(flowOf("It is ten past four."))
@@ -180,7 +212,15 @@ class NarratorTest {
         fails(FakeEngine { awaitCancellation() })
         fails(object : SpeechEngine { override fun make(text: String) = emptyFlow<Utterance>() })
         fails(FakeEngine(), flowOf("👍"))
-        fails(FakeEngine(), emptyFlow())
+    }
+
+    @Test fun aReplyThatNobodyWroteIsNoFailure() = runBlocking {
+        assertEquals(0, narrator(FakeEngine()).speak(emptyFlow()).pieces)
+        assertTrue(speaker.sound.isEmpty())
+        // In a debate this is all that is said before the first of them has his turn.
+        assertEquals(0, narrator(FakeEngine()).speak(emptyFlow(), opening = opening).pieces)
+        assertEquals("all of it is heard", speaker.sound.size.toLong(), speaker.heard())
+        assertTrue(speaker.sound.isNotEmpty() && speaker.closed)
     }
 
     @Test fun anErrorInTheReplyItselfIsPassedOn() {

@@ -50,6 +50,19 @@ Not measured on a phone. Tried and dropped, on 12 memories that help and 24 that
 
 **Tried and dropped for Iris.** Of her 27,000 pieces of fibres tried in a picture, 12,000 are hidden ones that are tried again to see whether they show now. Trying them half as often saves a tenth of the drawing, but twice as many points are wrong (2,200 instead of 1,050 of 1.5 million).
 
+## A word at once (v0.4.6, preview 27)
+
+The owner wants to wait 0.05 s at most. The answer can't be there so soon on a phone: the model has to read and write first, and then the voice has to speak. So Jarvis says a word or two while he thinks, as people do. **That is not the answer, and it never counts as one.** The speed report gives the wait for the answer as before, and the word before it as a number of its own.
+
+- **Only after a spoken question or request**, and only with the characters' own voices, which have the sound ready. The phone's own voice would have to make it first.
+- **It suits any answer.** "Let's see." for a question, "Right," for something to do, "I see." for something that the owner tells, never the same twice in a row. Greetings, thanks, "who are you", anything short, other languages and anything sad get none.
+- **Nothing is said first when the answer can begin at once**, because its first words were made while the owner paused.
+- **The words were checked by a recogniser of sounds.** 20 were made in all three voices. "Hm", "Mm" and "Sure" came out as something else, so they are left out.
+- **The owner may still go on.** The microphone stays open until the answer begins, so it can hear the word itself. What sounds like it and begins while it plays is not taken for the owner, and is cut from the front of what they say.
+- It can be switched off under "While I think" in the settings.
+
+**A debate was silent.** Before the first of them has his turn, the narrator gets a part without any words. It took that for a fault, so the whole debate was only written. A part that nobody wrote anything for is no fault now.
+
 ## Words the voices get wrong (v0.4.6, preview 25)
 
 `Terms` spells a word the way the voices need it, so "stochastic" gets its k. For preview 25, Plato said the 16,000 most common English words on a computer, and a recogniser of sounds compared each one with a dictionary. About 670 were too far off and may be wrong. The recogniser makes mistakes too, so the list says where to look, and no more.
@@ -228,6 +241,7 @@ On 22 December 2026 the owner asked for every feature first and the redesign lat
 **The second hearing got a checker and a filter, both optional.** On 24 December 2026 the owner said that Jarvis still wrote words he never said, and asked for next to no mistakes. On recordings with somebody else talking, a third of the words were wrong, because every recogniser writes down whoever speaks.
 - **Only the owner's voice:** VoxLock (79 MB, Apache-2.0) takes everything out of the sound that isn't in one voice. It learns that voice once from four seconds of reading aloud. The recording isn't kept, only what the model needs, in `noBackupFilesDir`. Used on everything it costs words in noise, and from across a room it takes the owner out as well. So `CarefulHearing` only goes by the filtered sound when what was taken out is mostly speech, and enough was left.
 - **A second model checks the first:** Cohere Transcribe 2 Nano (643 MB, Apache-2.0) is built differently from Parakeet and makes other mistakes. Whichever is surer is right. A turn in which nothing had to be filtered out and Parakeet is sure needs no check. The larger 8-bit files of the same model (955 MB) made slightly fewer mistakes and took twice as long.
+- **Choosing word by word was tried and dropped.** In 1,218 recordings of requests to an assistant, the surer turn had 9.17 wrong words in 100. The best way to choose at each of the 749 places where the two models disagree, trained on how sure both were of either word, had 8.9. That isn't worth reading each turn twice more.
 - Parakeet moved from sherpa-onnx to ONNX Runtime itself, because sherpa-onnx's Android interface doesn't say how sure the model is. It adds 14 MB to the app.
 - **Wrong words in 100**, on 40 sentences by British men (OpenSLR 83) in five situations. The new way is the app's own code on a computer with two threads. The old one is the same Parakeet through sherpa-onnx:
 

@@ -34,7 +34,7 @@ internal enum class Topic(val about: About, val title: String) {
     Calls(About.Hearing, "Being called"),
     Twice(About.Hearing, "Sharper hearing"), Checked(About.Hearing, "Checking what I heard"), Owner(About.Hearing, "Only your voice"),
     Languages(About.Hearing, "Languages"),
-    Aloud(About.Voice, "Speaking aloud"), Voice(About.Voice, "Voice"), Speed(About.Voice, "Speaking speed"),
+    Aloud(About.Voice, "Speaking aloud"), Opening(About.Voice, "While I think"), Voice(About.Voice, "Voice"), Speed(About.Voice, "Speaking speed"),
     Memory(About.Knowing, "Memory"), Wikipedia(About.Knowing, "Wikipedia"), Web(About.Knowing, "Web search"),
     Learning(About.Knowing, "Learning at night"), Email(About.Knowing, "Gmail"), Sharing(About.Knowing, "Other AIs"),
     Images(About.Making, "Making images"),
@@ -46,6 +46,7 @@ internal enum class Topic(val about: About, val title: String) {
     /** Some of them only make sense once there is something to set. */
     fun shows(state: SettingsState) = when (this) {
         Wait, Interrupt, Calls, Twice, Languages -> state.hearing && state.hearingBytes == null
+        Opening -> state.hearing && state.hearingBytes == null && state.aloud && state.moreVoices
         Checked, Owner -> state.hearing && state.sharpHearing && state.sharpBytes == null
         else -> true
     }
@@ -64,6 +65,7 @@ internal fun SettingsState.says(topic: Topic, alarms: AlarmNeeds): Said {
         Topic.Owner -> if (coming != null) Said("The filter for your voice is ", coming) else Said("I listen to ", if (filters && knowsVoice) "only you" else "everyone I hear")
         Topic.Languages -> if (coming != null) Said("More languages are ", coming) else Said("I understand ", if (worldHearing) "Hindi and many more" else "only English")
         Topic.Aloud -> if (aloud) Said("I say my answers ", "out loud") else Said("I give my answers ", "in writing")
+        Topic.Opening -> Said("While I think, I ", if (opens) "say a word first" else "stay silent")
         Topic.Voice -> when {
             coming != null -> Said("My voice is ", coming)
             !moreVoices -> Said("I speak with ", "the phone’s voice")

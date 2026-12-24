@@ -13,6 +13,7 @@ import dev.jarvis.astra63.core.films.Said
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Mouth
 import dev.jarvis.astra63.core.speaking.Narrator
+import dev.jarvis.astra63.core.speaking.Opening
 import dev.jarvis.astra63.core.speaking.Recital
 import dev.jarvis.astra63.core.speaking.Rehearsal
 import dev.jarvis.astra63.core.speaking.SaidBefore
@@ -55,7 +56,7 @@ internal class VoiceChoice(val speed: Float, val files: VoiceFiles?, val manner:
  * @param begins Called when the first sound of a reply can be heard.
  */
 internal class JarvisVoice(
-    context: Context, prepared: File, private val sayings: () -> Map<String, String>, private val begins: () -> Unit = {}, private val choice: suspend (who: String?) -> VoiceChoice,
+    context: Context, prepared: File, private val sayings: () -> Map<String, String>, private val onSound: (Opening?) -> Unit = {}, private val choice: suspend (who: String?) -> VoiceChoice,
 ) : Voice, AutoCloseable {
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
@@ -97,6 +98,11 @@ internal class JarvisVoice(
 
     /** Ends the reply in progress with a reason. */
     @Volatile private var interrupt: ((String) -> Unit)? = null
+
+    private val opening = AtomicReference<String?>()
+
+    /** The next reply begins with these [words], one of the [dev.jarvis.astra63.core.speaking.OPENINGS], unless it can begin at once itself. */
+    fun openWith(words: String?) = opening.set(words)
 
     /**
      * Starts the speech engine ahead of the first reply, because that can take a few seconds.
@@ -217,10 +223,11 @@ internal class JarvisVoice(
         val focus = audioFocus { lost.complete(PartFailure(SOUND_IN_USE)) }
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw PartFailure(SOUND_IN_USE)
         if (before == null) engine.begin()
+        val words = opening.getAndSet(null)?.let(engine::opening)
         interrupt = { reason -> lost.complete(PartFailure(reason)) }
         val watch = launch { throw lost.await() }
         try {
-            note(engine, Narrator(before ?: engine, { rate -> PhoneSpeaker(rate, SPEECH).also { begins() } }, mouth = mouth).speak(text, onSpoken) { loudness.value = it })
+            note(engine, Narrator(before ?: engine, { rate -> PhoneSpeaker(rate, SPEECH) }, mouth = mouth, onSound = onSound).speak(text, onSpoken, words) { loudness.value = it })
         } finally {
             watch.cancel()
             interrupt = null

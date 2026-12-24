@@ -94,6 +94,10 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
         state.worldHearing, state.worldBytes, WorldHearingModels.totalBytes, "Download more languages", "Remove the other languages", state, calls.installWorldHearing, calls.cancel,
     ) { remove(Removal.WorldHearing) }
     Topic.Aloud -> YesOrNo(state.aloud, calls.setAloud, "Out loud", "In writing")
+    Topic.Opening -> {
+        Why("When you ask me something aloud, I say something like “Let’s see” at once, and the answer follows when it’s ready.")
+        YesOrNo(state.opens, calls.setOpens, "Say a word", "Stay silent")
+    }
     Topic.Voice -> Voices(state, calls, remove)
     Topic.Speed -> {
         FillSlider("Speed", "${number(state.speed)} times", state.speed, 0.8f..1.6f, 0.05f, says = "Speaking speed") { calls.setSpeed((it * 20).roundToInt() / 20f) }

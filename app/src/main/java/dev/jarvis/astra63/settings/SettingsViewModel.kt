@@ -97,6 +97,7 @@ internal data class SettingsState(
     val meaningBytes: Long? = null,
     val silenceMs: Int = ChatViewModel.DEFAULT_SILENCE_MS,
     val overhears: Boolean = true,
+    val opens: Boolean = true,
     val speed: Float = Parts.DEFAULT_SPEED,
     /** Describes the voice in use once it has been heard. */
     val voice: String? = null,
@@ -153,6 +154,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             speaker = Speaker.named(saved.getString(Parts.SPEAKER, null)),
             silenceMs = saved.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS),
             overhears = saved.getBoolean(ChatViewModel.OVERHEARS, true),
+            opens = saved.getBoolean(ChatViewModel.OPENS, true),
             calls = parts.calls.now.value,
         )
     )
@@ -586,6 +588,11 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setOverhears(on: Boolean) {
         saved.edit().putBoolean(ChatViewModel.OVERHEARS, on).apply()
         current.update { it.copy(overhears = on) }
+    }
+
+    fun setOpens(on: Boolean) {
+        saved.edit().putBoolean(ChatViewModel.OPENS, on).apply()
+        current.update { it.copy(opens = on) }
     }
 
     fun setSilence(ms: Int) {

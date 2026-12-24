@@ -50,6 +50,14 @@ sealed interface HearingEvent {
         var quietMs = 0
         var lateMs = 0
     }
+
+    /** The same with what [change] makes of the words. */
+    fun with(change: (String) -> String): HearingEvent = when (this) {
+        is Partial -> Partial(change(text))
+        is Likely -> Likely(change(text))
+        is Heard -> Heard(change(text)).also { it.quietMs = quietMs; it.lateMs = lateMs }
+        else -> this
+    }
 }
 
 /** The microphone, speech detection and speech recognition. Everything runs on the phone. */

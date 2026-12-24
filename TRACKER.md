@@ -300,6 +300,13 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] The answer to a typed question is begun when typing stops, 0.25 s after the end of a sentence and 0.9 s after any other letter, and thrown away when typing goes on
 - [ ] 29 more words and names said right, such as Leicester, Zurich, Ottawa, karate, suite and indictment
 
+**For preview 27**
+
+- [ ] After a spoken question Jarvis says a word at once, such as "Let's see", and the answer follows when it is ready. A switch in the settings turns it off. The wait for the answer is still measured by itself
+- [ ] The characters are heard in a debate. It was only written before, because the voice took the empty part before the first turn for a fault
+- [ ] A film tries the characters' own voices again after any failure, not only when they were too slow, and before the phone's own voice
+- [ ] "Rest for 30s" is thirty seconds, and "the 30s" are still the thirties
+
 ## Sent, waiting for the owner's verdict
 
 **0.4.5**

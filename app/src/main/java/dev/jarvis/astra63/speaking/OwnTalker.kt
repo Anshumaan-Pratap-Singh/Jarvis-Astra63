@@ -12,6 +12,8 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.VOICE_CORES
 import dev.jarvis.astra63.core.language.Tongue
 import dev.jarvis.astra63.core.speaking.Manner
+import dev.jarvis.astra63.core.speaking.OPENINGS
+import dev.jarvis.astra63.core.speaking.Opening
 import dev.jarvis.astra63.core.speaking.Regional
 import dev.jarvis.astra63.core.speaking.SaidBefore
 import dev.jarvis.astra63.core.speaking.SpeechEngine
@@ -22,6 +24,7 @@ import dev.jarvis.astra63.core.speaking.mixed
 import dev.jarvis.astra63.core.speaking.pitched
 import dev.jarvis.astra63.core.speaking.rested
 import dev.jarvis.astra63.core.speaking.spliced
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -76,6 +79,16 @@ internal class OwnTalker private constructor(
     private val words = object : LinkedHashMap<String, ShortArray>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<String, ShortArray>) = size > MOST_WORDS
     }
+
+    /** What can be said at once, by the words and by who says them. */
+    private val openings = ConcurrentHashMap<String, ShortArray>()
+
+    override fun opening(words: String): Opening? {
+        val sound = openings[openingKey(words, now)] ?: return null
+        return Opening(words, Utterance.Sound(sound, checkNotNull(model).sampleRate()))
+    }
+
+    private fun openingKey(words: String, who: Somebody) = "opening $words ${who.manner} ${who.speed}"
 
     /** Smoothness only changes between replies, because it can be heard. */
     override fun begin() {
@@ -132,11 +145,13 @@ internal class OwnTalker private constructor(
     }
 
     private fun say(text: String, who: Somebody): Utterance.Sound {
-        val manner = who.manner
         val language = who.tongue.of(text)
-        val low = pitched(if (language == null) english(text, who) else read(text, language.code, who), manner.pitch)
-        val rate = checkNotNull(model).sampleRate()
-        return Utterance.Sound(if (manner.hall) inHall(low, rate) else low, rate)
+        return Utterance.Sound(asHeard(if (language == null) english(text, who) else read(text, language.code, who), who.manner), checkNotNull(model).sampleRate())
+    }
+
+    private fun asHeard(sound: ShortArray, manner: Manner): ShortArray {
+        val low = pitched(sound, manner.pitch)
+        return if (manner.hall) inHall(low, checkNotNull(model).sampleRate()) else low
     }
 
     /**
@@ -164,6 +179,22 @@ internal class OwnTalker private constructor(
         } catch (error: Exception) {
             // Then it is said when it is needed, and what is wrong shows there.
             Log.w("JarvisVoice", "No names ahead of time", error)
+        }
+        practise(who, OPENINGS)
+    }
+
+    /** The same for what he may say while he thinks. A reply that comes in between only waits for one of them. */
+    private fun practise(who: Somebody, openings: List<String>) {
+        val words = openings.firstOrNull() ?: return
+        if (before == null || who !== now) return
+        worker.launch {
+            try {
+                val key = openingKey(words, who)
+                this@OwnTalker.openings.getOrPut(key) { before.sound(key) ?: asHeard(read(words, ENGLISH, who, OPENING_PACE), who.manner).also { before.keep(key, it) } }
+                practise(who, openings.drop(1))
+            } catch (error: Exception) {
+                Log.w("JarvisVoice", "Nothing to say while he thinks", error)
+            }
         }
     }
 
@@ -264,6 +295,7 @@ internal class OwnTalker private constructor(
         private const val WORD_PACE = 0.8f
         private const val SHORT_WORD = 0.45f
         private const val SHORT_WORD_PACE = 0.7f
+        private const val OPENING_PACE = 0.92f
         private const val MOST_WORDS = 150
 
         /** The longest rest at a comma. The voices sometimes wait twice as long. */

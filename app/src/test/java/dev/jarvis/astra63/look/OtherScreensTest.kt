@@ -141,6 +141,7 @@ class OtherScreensTest : LookTest() {
     @Test fun voices() = topic(Topic.Voice, quiet, dark = true)
     @Test fun oneVoice() = topic(Topic.Voice, quiet.copy(ownVoices = false), name = "voice-one")
     @Test fun noVoices() = topic(Topic.Voice, fresh, name = "voice-before")
+    @Test fun opening() = topic(Topic.Opening, quiet)
     @Test fun speed() = topic(Topic.Speed, quiet)
     @Test fun memory() = topic(Topic.Memory)
     @Test fun wikipedia() = topic(Topic.Wikipedia, quiet)

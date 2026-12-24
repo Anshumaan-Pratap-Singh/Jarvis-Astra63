@@ -26,6 +26,7 @@ class Rehearsal(private val engine: SpeechEngine, private val scope: CoroutineSc
     private val made = ConcurrentHashMap<String, Deferred<List<Utterance>>>()
     private val pieces = CopyOnWriteArrayList<Piece>()
     override val ready: List<Piece> get() = pieces
+    override val begins get() = pieces.firstOrNull()?.let { made[it.asSaid()]?.isCompleted } == true
 
     /** Follows [text] while it is written, and returns when enough of it can be said. */
     suspend fun learn(text: Flow<String>) = coroutineScope {

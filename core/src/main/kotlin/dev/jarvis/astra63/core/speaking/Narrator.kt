@@ -31,6 +31,9 @@ interface SpeechEngine {
     /** The first pieces of the next reply, when it made them already. */
     val ready: List<Piece> get() = emptyList()
 
+    /** Whether the first of them can be heard at once. */
+    val begins: Boolean get() = false
+
     /** Makes the sound of [text], handing it over while the rest is still being made. Cancelling stops the work. */
     fun make(text: String): Flow<Utterance>
 }
@@ -81,25 +84,30 @@ class Narrator(
     private val marginMs: Long = 150,
     /** Follows every sound, for a face that speaks along. */
     private val mouth: Mouth? = null,
+    /** The first sound goes to the loudspeaker: that of an [Opening], and later that of the reply itself, with null. */
+    private val onSound: (Opening?) -> Unit = {},
 ) {
     /**
      * Returns when the last word has been heard. Cancelling stops the sound at once.
-     * Throws [PartFailure] when the voice stops working, or when there was nothing to say.
+     * Throws [PartFailure] when the voice stops working, or when nothing in the text can be said.
      *
      * @param onSpoken How many characters of the reply have been spoken, counting the current word.
+     * @param opening Is heard before the reply, unless that can begin at once.
      * @param onLevel Loudness from 0 to 1 while Jarvis speaks, then a final 0.
      */
-    suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit = {}, onLevel: (Float) -> Unit = {}): SpeechReport =
+    suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit = {}, opening: Opening? = null, onLevel: (Float) -> Unit = {}): SpeechReport =
         // One thread at a time, so that the parts below can share a reply without locks.
-        withContext(Dispatchers.Default.limitedParallelism(1)) { Reply(onSpoken, onLevel).speak(text) }
+        withContext(Dispatchers.Default.limitedParallelism(1)) { Reply(onSpoken, onLevel).speak(text, opening) }
 
     private inner class Reply(private val onSpoken: (Int) -> Unit, private val onLevel: (Float) -> Unit) {
         private val cutter = PieceCutter(joins = true)
         private var ended = false
         private val news = Channel<Unit>(Channel.CONFLATED)
 
-        /** Null while the first sound waits in [held]. */
         private var output: Loudspeaker? = null
+
+        /** Whether the reply itself has begun. Until then its first sound waits in [held]. */
+        private var begun = false
         private val held = ArrayList<ShortArray>()
         private var holdsSince = 0L
         private var rate = 1
@@ -121,7 +129,7 @@ class Narrator(
         private var allMade = false
         private var firstText = 0L
 
-        suspend fun speak(text: Flow<String>): SpeechReport = try {
+        suspend fun speak(text: Flow<String>, opening: Opening?): SpeechReport = try {
             coroutineScope {
                 launch {
                     text.collect {
@@ -138,8 +146,10 @@ class Narrator(
                         delay(FOLLOW_MS)
                     }
                 }
+                if (opening != null && !engine.begins) open(opening)
                 while (true) say((if (held.isEmpty()) next() else second()) ?: break)
-                if (queued == 0L) throw PartFailure("There was nothing to say aloud.")
+                // Before a debate nobody has written anything, and that is no fault.
+                if (pieces == 0 && firstText > 0) throw PartFailure("There was nothing to say aloud.")
                 start()
                 allMade = true
                 finishPlaying()
@@ -193,9 +203,28 @@ class Narrator(
         }
 
         private fun start() {
-            if (held.isEmpty()) return
-            output = speaker(rate).also { speaker -> held.forEach(speaker::play) }
+            if (begun || held.isEmpty()) return
+            val speaker = output ?: speaker(rate).also { output = it }
+            held.forEach(speaker::play)
             held.clear()
+            begun = true
+            onSound(null)
+        }
+
+        /** Says a word or two before anything of the reply is there. */
+        private suspend fun open(opening: Opening) {
+            val perSecond = opening.sound.samplesPerSecond
+            val sound = Trimmer().add(opening.sound.samples)
+            output = speaker(perSecond)
+            begun = true
+            queue(sound, perSecond)
+            queue(ShortArray(perSecond * OPENING_REST_MS / 1000), perSecond)
+            begun = false
+            onSound(opening)
+            if (mouth == null) return
+            val words = opening.words.split(' ')
+            mouth.begin(0, opening.words)
+            mouth.add(0, words, withContext(Dispatchers.Default) { align(words, sound, perSecond) }, past = 0)
         }
 
         private fun since(then: Long) = (System.nanoTime() - then) / 1_000_000
@@ -258,7 +287,7 @@ class Narrator(
             if (samples.isEmpty()) return
             if (queued > 0 && samplesPerSecond != rate) throw PartFailure(VOICE_STOPPED)
             rate = samplesPerSecond
-            output?.play(samples) ?: held.add(samples)
+            if (begun) checkNotNull(output).play(samples) else held += samples
             val step = (rate * LEVEL_STEP_MS / 1000).coerceAtLeast(1)
             for (from in samples.indices step step) {
                 val to = min(from + step, samples.size)
@@ -279,13 +308,13 @@ class Narrator(
             val heard = if (leftMs() > 0) output.sounding() else output.heard()
             mouth?.heard(heard, rate)
             while (passed < marks.size && marks[passed].place() <= heard) spoken = maxOf(spoken, marks[passed++].end)
-            val quiet = !allMade && leftMs() <= 0
+            val quiet = begun && !allMade && leftMs() <= 0
             if (quiet) {
                 if (!silent) gaps++
                 if (making) voiceGapMs += FOLLOW_MS else textGapMs += FOLLOW_MS
             }
             silent = quiet
-            onSpoken(spoken)
+            if (begun) onSpoken(spoken)
             onLevel(loudness.getOrElse((heard / (rate * LEVEL_STEP_MS / 1000).coerceAtLeast(1)).toInt()) { 0f })
         }
 
@@ -323,6 +352,7 @@ class Narrator(
 
         /** The first sound never waits longer than this for the second. */
         const val LONGEST_HOLD_MS = 3_000L
+        const val OPENING_REST_MS = 120
 
         val SPACES = Regex("\\s+")
         const val VOICE_STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
