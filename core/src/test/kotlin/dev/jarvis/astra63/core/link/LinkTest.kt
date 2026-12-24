@@ -115,6 +115,27 @@ class LinkTest {
         assertTrue(own.asked.isEmpty())
     }
 
+    @Test fun `the computer takes the key to the memory from one phone only`() = runBlocking {
+        val given = CopyOnWriteArrayList<String>()
+        val memory = object : MemoryDesk {
+            override fun keyId(phone: String) = if (given.isEmpty()) "" else "kept".takeIf { given[0] == phone }
+            override suspend fun join(phone: String, address: String, key: String) { given += listOf(phone, address, key) }
+        }
+        val side = ComputerSide("Study PC", Talker("PC"), { Thinker("Gemma", true, true) }, book, desk, memory = memory)
+        val first = paired(Net(side))
+        assertEquals("", (first.state.value as Pc.Here).memory)
+        first.giveMemory("https://example.com", "secret")
+        assertEquals(listOf("https://example.com", "secret"), given.drop(1))
+        first.look()
+        withTimeout(5_000) { first.state.first { (it as? Pc.Here)?.memory == "kept" } }
+        val other = paired(Net(side, "another"))
+        assertEquals("Two memories are never mixed", null, (other.state.value as Pc.Here).memory)
+        assertThrows(PartFailure::class.java) { runBlocking { other.giveMemory("https://example.com", "mine") } }
+        val older = paired(Net(computer(Talker("PC"))))
+        assertEquals("An older PC says nothing about it", null, (older.state.value as Pc.Here).memory)
+        assertEquals(3, given.size)
+    }
+
     @Test fun `without the computer the phone answers by itself`() = runBlocking {
         val net = Net(computer(Talker("PC"))).apply { plugged = false }
         val phone = phone(net, Slip(PairedComputer("home", "Study PC")))

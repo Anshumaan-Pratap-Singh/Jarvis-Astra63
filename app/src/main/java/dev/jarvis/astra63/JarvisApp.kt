@@ -143,7 +143,7 @@ internal class Parts(private val app: Application) {
     val brain = LiteRtBrain(app.cacheDir)
 
     /** The owner's PC, if there is one. */
-    val pc = YourPc(app)
+    val pc = YourPc(app) { sharing }
 
     /** The language model of the PC while it is there, and otherwise the one that is loaded here. */
     private val mind = pc.side.brain(brain)
@@ -183,7 +183,7 @@ internal class Parts(private val app: Application) {
     val organiser = Organiser(mind, memory, notes)
 
     /** Off until the owner switches it on, and does nothing until then. */
-    val sharing = Sharing(notes, LockedSharing(app))
+    val sharing = Sharing(notes, LockedSharing(app), memory)
     val backup = Backup(history, memory, notes, noteFiles, templates)
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
     private var meaning: GemmaEmbedder? = null
@@ -330,6 +330,6 @@ internal class Parts(private val app: Application) {
         private const val LOOK = "look_"
 
         /** The newest facts that notes can be linked to, and that the brain and the web show. */
-        private const val MOST_FACTS = 1_000
+        private const val MOST_FACTS = 100_000
     }
 }

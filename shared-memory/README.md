@@ -3,6 +3,7 @@
 Lets other AIs search what Jarvis remembers and add to it, over the Model Context Protocol. It runs as two functions on Vercel's free plan, with a Turso database from Vercel's marketplace. Nothing here is online until the owner says so.
 
 - The phone sends a fingerprint of every memory and note to `/owner`, then the words of those that are missing, and takes over what others added. Whatever is forgotten on the phone goes from here at the next sync.
+- The owner's PC uses `/owner` too, with a key that the phone made for it. It can send what the owner did there and ask for what the phone has, and nothing else. Its changes wait here until the phone has dealt with them, and until then the phone's own list can't undo them.
 - An AI connects to `/mcp` with a key of its own, sent as `Authorization: Bearer …`. It can search by words and by meaning, read a memory or a whole topic, list the newest and, if allowed, add. The tools tell it to do so only when the owner asks. It can't change or delete anything.
 - Search by meaning uses EmbeddingGemma 2 (text only, 4 bits, 174 MB), inside the function, which stays just under Vercel's 250 MB. `npm install` downloads it and checks its SHA-256. Without it, search goes by words only.
 - PDFs and pictures stay on the phone. Only their text comes here.
@@ -17,3 +18,5 @@ Vercel sets `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` when the database is add
 npm install
 npm test
 ```
+
+`test/serve.js` runs it on this computer for `TwoDevicesTest` in `core/`.

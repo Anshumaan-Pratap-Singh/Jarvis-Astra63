@@ -432,9 +432,11 @@ class LongTermMemoryTest {
         store.learn("Zephyrine lives in Leeds")
         assertEquals(listOf(kept), texts())
 
-        assertNothingLeft(doomed.map { it.id } + traces)
+        // Only their ids stay, which say nothing, so that the owner's other device can be told.
+        assertEquals(doomed.map { it.id }.toSet(), store.gone())
+        assertNothingLeft(traces)
         reopen()
-        assertNothingLeft(doomed.map { it.id } + traces)
+        assertNothingLeft(traces)
         JdbcSql(file).use { sql ->
             for (table in listOf("memories", "vectors", "memory_index")) {
                 assertEquals(table, 1L, sql.read("SELECT count(*) FROM $table") { it.long(0) }.single())

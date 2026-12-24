@@ -134,7 +134,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
         )
         Choice(listOf(WorksOn.Chip, WorksOn.Processor), if (state.thinksOn == WorksOn.Processor) WorksOn.Processor else WorksOn.Chip, { it.label }, calls.setThinksOn)
     }
-    Topic.Pc -> YourPc(state.pc, state.busy, calls.pc) { remove(Removal.Pc) }
+    Topic.Pc -> YourPc(state.pc, state.sharing.address != null, state.busy, calls.pc) { remove(Removal.Pc) }
     Topic.Ringing -> Ringing(alarms, calls)
     Topic.Quick -> QuickOpening(calls.quick)
     Topic.Chat -> {

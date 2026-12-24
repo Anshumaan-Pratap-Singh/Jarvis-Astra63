@@ -20,12 +20,20 @@ interface PhoneBook {
     fun add(phone: PairedPhone)
 }
 
+/** How the computer comes to share one memory with a phone, through the owner's own server. */
+interface MemoryDesk {
+    /** Which key the computer has from [phone]: empty when it has none, and null when it shares the memory of another phone. */
+    fun keyId(phone: String): String?
+
+    suspend fun join(phone: String, address: String, key: String)
+}
+
 /** What the computer's language model is right now. */
 data class Thinker(val model: String?, val ready: Boolean, val sees: Boolean)
 
 /**
- * The computer's side. It answers questions with its language model, and that is everything it can do: nothing here
- * opens, reads or changes anything on the computer, whoever asks.
+ * The computer's side. It answers questions with its language model and takes the key to the shared memory, and that is
+ * everything it can do: nothing here opens, reads or changes anything else on the computer, whoever asks.
  *
  * @param place Where this computer is now, so that the phone finds it again after its address has changed.
  * @param working Told how many questions from a phone are being answered.
@@ -33,6 +41,7 @@ data class Thinker(val model: String?, val ready: Boolean, val sees: Boolean)
 class ComputerSide(
     private val name: String, private val brain: Brain, private val thinker: () -> Thinker, private val phones: PhoneBook, private val desk: PairingDesk,
     private val now: () -> Long = System::currentTimeMillis, private val place: () -> String? = { null }, private val working: (Int) -> Unit = {},
+    private val memory: MemoryDesk? = null,
 ) {
     private val gson = Gson()
     private var busy = 0
@@ -47,13 +56,19 @@ class ComputerSide(
                 asked.get("v")?.asString != "$LINK_VERSION" -> parcels.refuse("Jarvis on your phone and on your PC are different versions. Update both.")
                 asked.text("ask") == "pair" -> pair(from, asked, parcels)
                 !known -> parcels.refuse("Your PC doesn’t know this phone any more. Connect it again.", stranger = true)
-                asked.text("ask") == "status" -> parcels.send(thinker().let { mapOf("fine" to true, "name" to name, "model" to it.model, "ready" to it.ready, "sees" to it.sees, "place" to place()) })
+                asked.text("ask") == "status" -> parcels.send(thinker().let { mapOf("fine" to true, "name" to name, "model" to it.model, "ready" to it.ready, "sees" to it.sees, "place" to place(), "memory" to memory?.keyId(from)) })
                 asked.text("ask") == "prepare" -> {
                     val prompt = asked.prompt(null)
                     brain.prepare(prompt.system, prompt.history)
                     parcels.send(mapOf("fine" to true))
                 }
                 asked.text("ask") == "reply" -> reply(asked, parcels)
+                asked.text("ask") == "memory" && memory?.keyId(from) != null -> try {
+                    memory.join(from, asked.text("address").orEmpty(), asked.text("key").orEmpty())
+                    parcels.send(mapOf("fine" to true))
+                } catch (failure: PartFailure) {
+                    parcels.refuse(failure.message.orEmpty())
+                }
                 else -> parcels.refuse("Your PC doesn’t know how to do that.")
             }
             parcels.finish()

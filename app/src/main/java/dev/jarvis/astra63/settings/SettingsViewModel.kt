@@ -258,7 +258,11 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun forgetPc() = work("Forgetting your PC…") {
-        withContext(Dispatchers.IO) { parts.pc.side.forget() }
+        withContext(Dispatchers.IO) {
+            parts.pc.side.forget()
+            // Without a connection the server hears of it later.
+            parts.sharing.shutPcOut()
+        }
         "Jarvis only thinks on this phone now. To take this phone off the PC’s list too, do it there."
     }
 

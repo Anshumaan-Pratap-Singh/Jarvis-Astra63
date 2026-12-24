@@ -125,7 +125,7 @@ internal fun Screen(jarvis: Jarvis, phones: Phones, stage: Stage?, choose: () ->
                         when (now) {
                             Place.Chat -> Chat(jarvis, state, choose) { place = Place.Models }
                             Place.Models -> Models(jarvis, state)
-                            Place.Phone -> PhonePlace(phones, linked, copy, hasModel = state.installed.isNotEmpty())
+                            Place.Phone -> PhonePlace(jarvis, phones, linked, copy, hasModel = state.installed.isNotEmpty())
                             Place.Memories -> Memories(jarvis, state)
                         }
                     }
@@ -354,7 +354,7 @@ private fun aboutOnPc(model: LocalModel) = when (model) {
 }
 
 @Composable
-private fun PhonePlace(phones: Phones, state: PhonesState, copy: (String) -> Unit, hasModel: Boolean) = Reading(
+private fun PhonePlace(jarvis: Jarvis, phones: Phones, state: PhonesState, copy: (String) -> Unit, hasModel: Boolean) = Reading(
     "Your phone", "While Jarvis is open here, your phone thinks with this PC’s language model, from anywhere. When it can’t reach the PC, it uses its own.", Living.Earlier,
 ) {
     val code = lastOf(state.code)
@@ -375,6 +375,8 @@ private fun PhonePlace(phones: Phones, state: PhonesState, copy: (String) -> Uni
     )
     state.problem?.let { ReadingPlate { Text(it, color = Look.line, style = MaterialTheme.typography.bodyMedium) } }
     if (!hasModel) ReadingPlate { Text("This PC has no language model yet, so your phone keeps using its own until you download one under Models.", color = Look.line, style = MaterialTheme.typography.bodyMedium) }
+    val one by jarvis.oneMemory.state.collectAsState()
+    if (state.phones.isNotEmpty()) ReadingPlate { Text(one.says(), color = Look.line, style = MaterialTheme.typography.bodyMedium) }
     var asks by remember { mutableStateOf<PairedPhone?>(null) }
     for (phone in state.phones) ReadingPlate {
         Heading(phone.name, style = MaterialTheme.typography.titleLarge)
@@ -385,7 +387,7 @@ private fun PhonePlace(phones: Phones, state: PhonesState, copy: (String) -> Uni
         } else Plate("Remove this phone", { asks = phone }, Modifier.fillMaxWidth())
     }
     Quiet(
-        "Your phone can only ask questions here. It can’t open, see or change anything on this PC. What is sent is encrypted from the phone to the PC, and helper servers only see that the two are talking.",
+        "Your phone can only ask questions here and share what I remember. It can’t open, see or change anything else on this PC. What is sent is encrypted from the phone to the PC, and helper servers only see that the two are talking.",
         Modifier.padding(horizontal = Look.inset, vertical = 8.dp),
     )
 }
@@ -393,13 +395,27 @@ private fun PhonePlace(phones: Phones, state: PhonesState, copy: (String) -> Uni
 @Composable
 private fun Memories(jarvis: Jarvis, state: PcState) {
     LaunchedEffect(jarvis) { jarvis.showMemories() }
-    val all = state.memories
-    Reading("Memories", if (all.isNullOrEmpty()) "Tell me something about yourself, or say “remember”, and I’ll keep it on this PC." else "What I remember about you. It stays on this PC and is separate from your phone’s.", Living.Memories) {
-        for (one in all.orEmpty().sortedByDescending { it.updatedAtMs }) ReadingPlate {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SelectionContainer(Modifier.weight(1f)) { Text(one.text, color = Look.line, style = MaterialTheme.typography.bodyLarge) }
-                Word("Forget", { jarvis.forget(one) }, tall = 44.dp)
-            }
+    val one by jarvis.oneMemory.state.collectAsState()
+    val nothing = state.memories.isNullOrEmpty() && state.notes.isEmpty()
+    // Deleting reaches the phone too, so it takes a second click.
+    var asks by remember { mutableStateOf<String?>(null) }
+
+    @Composable
+    fun row(id: String, title: String?, text: String, word: String, go: () -> Unit) = ReadingPlate {
+        if (title != null) Heading(title, style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SelectionContainer(Modifier.weight(1f)) { Text(text, color = Look.line, style = MaterialTheme.typography.bodyLarge) }
+            if (asks != id) Word(word, { asks = id }, tall = 44.dp)
+        }
+        if (asks == id) Plates {
+            Plate("Keep it", { asks = null })
+            Plate(if (one.on) "$word it here and on your phone" else "$word it", { asks = null; go() }, stuff = Stuff.Solid)
         }
     }
+    Reading("Memories", if (nothing) "Tell me something about yourself, or say “remember” or “note this”, and I’ll keep it." else "What I remember about you, and your notes. ${one.says()}", Living.Memories) {
+        for (fact in state.memories.orEmpty().sortedByDescending { it.updatedAtMs }) row(fact.id, null, fact.text, "Forget") { jarvis.forget(fact) }
+        for (note in state.notes.sortedByDescending { it.updatedAtMs }) row(note.id, note.title ?: "Note", if (note.text.length > LONGEST_SHOWN) note.text.take(LONGEST_SHOWN) + "…" else note.text, "Delete") { jarvis.delete(note) }
+    }
 }
+
+private const val LONGEST_SHOWN = 1_200

@@ -39,6 +39,11 @@ class ScreenTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
             val jarvis = Jarvis(folder, scope).apply { meet(who) }
             val phones = Phones(jarvis, scope, alone = true, port = 0)
+            if (place == Place.Memories) for (said in listOf("Remember that my sister Priya is allergic to nuts", "Note this: Birthday cake idea, lemon drizzle with almonds")) {
+                jarvis.send(said)
+                val until = System.nanoTime() + 10_000_000_000
+                while (jarvis.state.value.busy && System.nanoTime() < until) Thread.sleep(20)
+            }
             if (place == Place.Phone) {
                 phones.invite()
                 val until = System.nanoTime() + 10_000_000_000

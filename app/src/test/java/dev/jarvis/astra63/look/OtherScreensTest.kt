@@ -145,7 +145,7 @@ class OtherScreensTest : LookTest() {
     @Test fun drawing() = topic(Topic.Drawing, quiet.copy(report = listOf("Characters: 58 pictures a second, 6.2 ms each", "Language model: graphics chip")), dark = true)
     @Test fun thinking() = topic(Topic.Thinking, quiet)
     @Test fun noPc() = topic(Topic.Pc, quiet, name = "pc-none")
-    @Test fun pcThere() = topic(Topic.Pc, quiet.copy(pc = Pc.Here("STUDY-PC", "Gemma 4 E4B", true)), name = "pc-here", dark = true)
+    @Test fun pcThere() = topic(Topic.Pc, quiet.copy(sharing = shared, pc = Pc.Here("STUDY-PC", "Gemma 4 E4B", true, "key")), name = "pc-here", dark = true)
     @Test fun pcAway() = topic(Topic.Pc, quiet.copy(pc = Pc.Away("STUDY-PC")), name = "pc-away")
     @Test fun backup() = topic(Topic.Backup, fresh)
     @Test fun snapshots() = topic(Topic.Backup, fresh.copy(snapshots = listOf(Kept(1_797_900_000_000, 41, 128), Kept(1_795_300_000_000, 1, 96))), name = "backup-snapshots")

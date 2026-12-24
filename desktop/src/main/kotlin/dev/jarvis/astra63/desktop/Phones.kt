@@ -58,7 +58,7 @@ internal class Phones(private val jarvis: Jarvis, private val scope: CoroutineSc
         null
     } ?: "Your PC"
 
-    private val side = ComputerSide(name, jarvis.brain, ::thinker, book, desk, place = { device.placeNow() }, working = { many -> current.update { it.copy(working = many) } })
+    private val side = ComputerSide(name, jarvis.brain, ::thinker, book, desk, place = { device.placeNow() }, working = { many -> current.update { it.copy(working = many) } }, memory = jarvis.oneMemory)
 
     private fun thinker() = (jarvis.brain.state.value as? BrainState.Ready).let { Thinker(it?.model?.name, it != null, it?.model?.sees == true) }
 
@@ -112,7 +112,10 @@ internal class Phones(private val jarvis: Jarvis, private val scope: CoroutineSc
     }
 
     /** From its next question on this phone gets nothing any more. */
-    fun remove(phone: PairedPhone) = change { phones -> phones - phone }
+    fun remove(phone: PairedPhone) {
+        change { phones -> phones - phone }
+        scope.launch { jarvis.oneMemory.left(phone.id) }
+    }
 
     private fun change(how: (List<PairedPhone>) -> List<PairedPhone>) = synchronized(this) {
         current.update { it.copy(phones = how(it.phones)) }

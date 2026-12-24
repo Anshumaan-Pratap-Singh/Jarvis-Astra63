@@ -151,7 +151,7 @@ internal enum class Removal(val title: String, val text: String, val button: Str
     Meaning("Remove better memory search?", "Jarvis keeps your memories and still searches them by their words."),
     Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),
     Learned("Delete everything it learned?", "Every page that Jarvis saved by itself will be gone, and the topics it wanted to read about.", "Delete"),
-    Sharing("Stop sharing your memory?", "The copy on the server is deleted, and every key stops working. Everything stays on this phone.", "Stop sharing"),
+    Sharing("Stop sharing your memory?", "The copy on the server is deleted, and every key stops working. Everything stays on this phone, and your PC keeps what it has.", "Stop sharing"),
     Pc("Forget your PC?", "Jarvis will only think on this phone. To use the PC again, you’ll need a new code from it.", "Forget"),
     Chat("Clear this chat?", "This deletes the whole conversation from your phone. You can’t undo it.", "Clear chat"),
     Snapshots("Delete the snapshots?", "What you deleted or changed in the last year can’t be brought back after this. Everything that is here now stays.", "Delete"),

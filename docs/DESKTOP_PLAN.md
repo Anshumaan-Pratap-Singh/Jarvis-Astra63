@@ -43,5 +43,5 @@ Gemma 4 E4B stays the one that is chosen by itself when several are there.
 2. Listening and speaking on the PC.
 3. Wikipedia and web search on the PC.
 4. A build for the Mac, tried on one.
-5. Whether the phone and the PC should share memories. They are separate now.
+5. Decided on 23 December 2026: the phone and the PC share one memory, see "One memory for phone and PC" in [DECISIONS.md](DECISIONS.md).
 6. Sending a file to keep on the PC, if the owner wants that.

@@ -11,8 +11,10 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.link.ComputerNote
 import dev.jarvis.astra63.core.link.LinkBroken
 import dev.jarvis.astra63.core.link.PairedComputer
+import dev.jarvis.astra63.core.link.Pc
 import dev.jarvis.astra63.core.link.PhoneSide
 import dev.jarvis.astra63.core.link.Reach
+import dev.jarvis.astra63.core.sharing.Sharing
 import dev.jarvis.astra63.link.Device
 import dev.jarvis.astra63.link.newDeviceKey
 import dev.jarvis.astra63.settings.LockedText
@@ -22,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -29,7 +32,7 @@ import kotlinx.coroutines.withContext
  * The owner's PC, whose language model Jarvis thinks with while it is there. The way to it is only open while the owner can
  * see Jarvis, and until the owner has a PC, this phone isn't on that network at all.
  */
-internal class YourPc(private val context: Context) {
+internal class YourPc(private val context: Context, private val sharing: () -> Sharing) {
     private val saved = context.getSharedPreferences("pc", Context.MODE_PRIVATE)
     private val computer = LockedComputer(LockedText(saved, "computer", "pc_computer"))
     private val key = LockedText(saved, "key", "pc_key")
@@ -78,12 +81,30 @@ internal class YourPc(private val context: Context) {
         keeping = scope.launch(Dispatchers.IO) {
             val networks = context.getSystemService(ConnectivityManager::class.java)
             networks.registerDefaultNetworkCallback(network)
+            val sharing = launch { side.state.collectLatest { share(it) } }
             try {
                 side.keep()
             } finally {
+                sharing.cancel()
                 networks.unregisterNetworkCallback(network)
                 withContext(NonCancellable) { synchronized(this@YourPc) { device.also { device = null } }?.close() }
             }
+        }
+    }
+
+    /** While the owner shares the memory with other AIs, the PC gets a key of its own, and then both have one memory. */
+    private suspend fun share(pc: Pc) {
+        val has = (pc as? Pc.Here)?.memory ?: return
+        while (true) {
+            val sharing = sharing()
+            if (sharing.isOn && (has.isEmpty() || sharing.pcKeyId != has)) try {
+                sharing.letPcIn(side::giveMemory)
+                side.look()
+                sharing.sync()
+            } catch (_: PartFailure) {
+                // The server or the PC can't be reached. The next time may do.
+            }
+            delay(SHARE_AGAIN_MS)
         }
     }
 
@@ -98,6 +119,7 @@ internal class YourPc(private val context: Context) {
 
     private companion object {
         const val STAYS_MS = 90_000L
+        const val SHARE_AGAIN_MS = 30_000L
     }
 }
 

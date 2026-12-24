@@ -12,6 +12,7 @@ import dev.jarvis.astra63.core.GemmaE4B
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.ModelDownload
+import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Assistant
@@ -33,6 +34,8 @@ import dev.jarvis.astra63.memory.openNotes
 import dev.jarvis.astra63.visual.Drawn
 import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -73,6 +76,7 @@ internal data class PcState(
     val outcome: Outcome? = null,
     val notice: String? = null,
     val memories: List<Memory>? = null,
+    val notes: List<Note> = emptyList(),
     /** The two who argue and the one who sums up, until the next request, and who of them has the word. */
     val company: List<String> = emptyList(),
     val speaker: String? = null,
@@ -88,14 +92,17 @@ internal class Shaped(val name: String, val cloud: Cloud)
  * Jarvis on a PC. He only ever opens what the owner hands him and what is in his own [folder]. There is nothing in here
  * that could open, read or change anything else on the PC, and there should never be.
  */
-internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
+internal class Jarvis(val folder: File, private val scope: CoroutineScope, open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }) {
     val context = Context(folder)
     val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val downloads = ComputerModels.associate { it.id to ModelDownload(File(folder, "models"), it.file) }
     private val history = HistoryFile(File(folder, "chat/history.json"))
     val brain = LiteRtBrain(context.cacheDir, ::contextOf, LONGEST_REPLY) { settings.edit().putString("$NONSENSE ${it.id}", version).apply() }
     private val memory = openMemory(context) { forgotten -> history.forget(forgotten) }
-    private val notes = openNotes(context, { memory.search("", 1_000) }, memory::places)
+    private val notes = openNotes(context, { memory.search("", MOST_FACTS) }, memory::places)
+
+    /** What he remembers, shared with the owner's phone once that has given this PC a key. */
+    val oneMemory = OneMemory(File(folder, "one-memory"), memory, notes, scope, open) { if (current.value.memories != null) showMemories() }
     private val personal = Personal(brain, memory)
     val looks = Looks({ settings.getString("look_$it", null) }, { name, look -> settings.edit().putString("look_$name", look).apply() })
     private val assistant = Assistant(
@@ -360,8 +367,9 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
 
     fun showMemories() {
         scope.launch {
-            val all = trying { memory.search("", 1_000) } ?: return@launch
-            current.update { it.copy(memories = all) }
+            val all = trying { memory.search("", MOST_FACTS) } ?: return@launch
+            val written = trying { notes.map().notes.filterNot { it.fact } } ?: return@launch
+            current.update { it.copy(memories = all, notes = written) }
         }
     }
 
@@ -370,6 +378,13 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
             trying { memory.delete(one.id) }
             showMemories()
             readAhead()
+        }
+    }
+
+    fun delete(note: Note) {
+        scope.launch {
+            trying { notes.delete(note.id) }
+            showMemories()
         }
     }
 
@@ -384,6 +399,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope) {
 
     companion object {
         const val MODEL = "chat_model"
+        private const val MOST_FACTS = 100_000
         const val THINKS_ON = "model_on"
         const val NONSENSE = "nonsense"
         private val version = System.getProperty("jpackage.app-version") ?: "here"

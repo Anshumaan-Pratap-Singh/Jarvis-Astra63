@@ -36,8 +36,11 @@ sealed interface Pc {
     /** Looking for it, or it is off. */
     data class Away(val name: String) : Pc
 
-    /** It is there. [model] is the one that it has loaded, or null while it has none ready. */
-    data class Here(val name: String, val model: String?, val sees: Boolean) : Pc
+    /**
+     * It is there. [model] is the one that it has loaded, or null while it has none ready. [memory] is which key to the shared
+     * memory it has, empty when it has none, and null when it can't share this phone's memory.
+     */
+    data class Here(val name: String, val model: String?, val sees: Boolean, val memory: String? = null) : Pc
 
     /** The owner removed this phone there. */
     data class Stranger(val name: String) : Pc
@@ -99,6 +102,18 @@ class PhoneSide(private val name: String, private val reach: Reach, private val 
         soon.trySend(Unit)
     }
 
+    /** Gives the computer its own key to the owner's server. The way there is encrypted from one end to the other. */
+    suspend fun giveMemory(address: String, key: String) {
+        val way = open?.way?.takeIf { current.value is Pc.Here } ?: throw PartFailure(NOT_THERE)
+        try {
+            ask(way, mapOf("v" to "$LINK_VERSION", "ask" to "memory", "address" to address, "key" to key))
+        } catch (gone: LinkBroken) {
+            throw PartFailure(NOT_THERE, gone)
+        } catch (refused: Refused) {
+            throw PartFailure(refused.message.orEmpty(), refused)
+        }
+    }
+
     /** Keeps looking for the computer until it is cancelled, then lets go of it. */
     suspend fun keep() {
         var tries = 0
@@ -124,7 +139,7 @@ class PhoneSide(private val name: String, private val reach: Reach, private val 
                 note.write(now)
                 open = Open(now, way)
             }
-            current.value = Pc.Here(now.name, answer.text("model").takeIf { answer.yes("ready") }, answer.yes("sees"))
+            current.value = Pc.Here(now.name, answer.text("model").takeIf { answer.yes("ready") }, answer.yes("sees"), answer.text("memory"))
             true
         } catch (refused: Refused) {
             shut()
@@ -272,6 +287,7 @@ class PhoneSide(private val name: String, private val reach: Reach, private val 
 
     private companion object {
         const val NOT_FOUND = "I can’t reach your PC. Check that Jarvis is open there and that both are online, then show a new code."
+        const val NOT_THERE = "Your PC isn’t there just now."
         const val PAIRING_MS = 30_000L
         const val REACHING_MS = 10_000L
         const val ANSWER_MS = 6_000L
