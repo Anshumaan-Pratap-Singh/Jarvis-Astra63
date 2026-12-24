@@ -88,16 +88,55 @@ internal class Said(val phone: Phone, val word: Int, val from: Int, val to: Int)
 /** When every sound of [words] is said in [samples], which hold all of them and nothing else. Empty when that can't be told. */
 internal fun align(words: List<String>, samples: ShortArray, rate: Int, sounding: Map<Phone, Sounding> = SOUNDING): List<Said> {
     val frames = listened(samples, rate)
-    val phones = ArrayList<Phone>(); val owner = ArrayList<Int>(); val pauses = ArrayList<Boolean>()
-    words.forEachIndexed { index, word ->
-        for (phone in soundsOf(word)) { phones += phone; owner += index; pauses += false }
-        if (index < words.lastIndex) { phones += Phone.Rest; owner += index; pauses += word.last() in ",.;:!?…)—–।。、，！？؟،" }
+    val like = Phone.entries.map(sounding::getValue)
+    val misfits = Array(frames.size) { t ->
+        FloatArray(like.size) { phone ->
+            var cost = 0f
+            for (i in 0 until BANDS) ((frames[t][i] - like[phone].mean[i]) / like[phone].spread[i]).let { cost += min(it * it, 9f) }
+            cost * 0.5f
+        }
     }
+    return lined(words, words.map(::soundsOf), { _, _ -> misfits }, frames.count { it[0] < -35 && it[1] < -35 }, rate * FRAME_MS / 1000, false)
+}
+
+/** The A at the end of a name is any of these. The letters don't tell which one a voice picks, and it differs from voice to voice. */
+private val ANY_A = listOf(Phone.UH, Phone.AA, Phone.AE)
+
+/**
+ * The same for an English sentence, much more exactly, with the [sounds] of every word. There may be silence before and
+ * after it, which belongs to the word before the first one and to the one after the last. [ends] says of each word with a name
+ * in it which of its sounds is the last one of the name.
+ */
+internal fun alignEnglish(words: List<String>, sounds: List<List<Phone>>, samples: ShortArray, rate: Int, ends: Map<Int, Int> = emptyMap()): List<Said> {
+    val bands = bandsOf(samples, rate)
+    val misfits = misfits(bands)
+    val loose = Array(misfits.size) { t ->
+        misfits[t].copyOf().also { all ->
+            val least = ANY_A.minOf { all[it.ordinal] }
+            for (a in ANY_A) all[a.ordinal] = least
+        }
+    }
+    return lined(words, sounds, { word, sound -> if (ends[word] == sound) loose else misfits }, bands.count { it.max() < -33 }, rate * FRAME_MS / 1000, true)
+}
+
+/**
+ * Lays the [sounds] of [words] over the moments of a recording, so that they fit best. [misfits] says for each sound of each
+ * word how badly every [Phone] fits each moment, [quiet] is the number of silent ones, and a moment is [step] samples long.
+ */
+private fun lined(words: List<String>, sounds: List<List<Phone>>, misfits: (word: Int, sound: Int) -> Array<FloatArray>, quiet: Int, step: Int, silentEdges: Boolean): List<Said> {
+    val phones = ArrayList<Phone>(); val owner = ArrayList<Int>(); val place = ArrayList<Int>(); val pauses = ArrayList<Float>()
+    // What it costs to rest, and to not rest, at a place.
+    fun rest(word: Int, resting: Float, going: Float) { phones += Phone.Rest; owner += word; place += -1; pauses += resting; pauses += going }
+    if (silentEdges) rest(-1, 0f, 0f)
+    words.forEachIndexed { index, word ->
+        sounds[index].forEachIndexed { sound, phone -> phones += phone; owner += index; place += sound; pauses += 0f; pauses += 0f }
+        if (index < words.lastIndex) { if (word.last() in ",.;:!?…)—–।。、，！？؟،") rest(index, 0f, 3f) else rest(index, 4f, 0f) }
+    }
+    if (silentEdges) rest(words.size, 0f, 0f)
     val count = phones.size
-    val total = frames.size
+    val total = misfits(0, 0).size
     val usual = phones.sumOf { it.ms }.toDouble()
     if (count == 0 || usual == 0.0 || total < count) return emptyList()
-    val quiet = frames.count { it[0] < -35 && it[1] < -35 }
     val pace = ((total - quiet).coerceAtLeast(total / 2) * FRAME_MS / usual).coerceIn(0.4, 2.5)
 
     // cost[n][t]: the least cost of saying the first n sounds in the first t frames.
@@ -109,12 +148,8 @@ internal fun align(words: List<String>, samples: ShortArray, rate: Int, sounding
     val wander = max(120, total / 5)
     for (n in 0 until count) {
         val phone = phones[n]
-        val like = sounding.getValue(phone)
-        for (t in 0 until total) {
-            var cost = 0f
-            for (i in 0 until BANDS) ((frames[t][i] - like.mean[i]) / like.spread[i]).let { cost += min(it * it, 9f) }
-            sum[t + 1] = sum[t] + cost * 0.5f
-        }
+        val fits = misfits(owner[n], place[n])
+        for (t in 0 until total) sum[t + 1] = sum[t] + fits[t][phone.ordinal]
         val rest = phone == Phone.Rest
         val ideal = (phone.ms * pace / FRAME_MS).toFloat()
         expected += phone.ms / usual * total
@@ -126,15 +161,13 @@ internal fun align(words: List<String>, samples: ShortArray, rate: Int, sounding
         for (t in low..max(low, high)) for (d in least..min(most, t)) {
             val before = last[t - d]
             if (before >= far) continue
-            val odd = if (rest) (if (d == 0) (if (pauses[n]) 3f else 0f) else if (pauses[n]) 0f else 4f)
-            else ((d - ideal) / (0.42f * ideal + 1.5f)).let { it * it * 0.9f }
+            val odd = if (rest) pauses[if (d == 0) 2 * n + 1 else 2 * n] else ((d - ideal) / (0.42f * ideal + 1.5f)).let { it * it * 0.9f }
             val cost = before + sum[t] - sum[t - d] + odd
             if (cost < now[t]) { now[t] = cost; length[n][t] = d.toShort() }
         }
         last = now
     }
     if (last[total] >= far) return emptyList()
-    val step = rate * FRAME_MS / 1000
     var end = total
     return List(count) { it }.asReversed().map { n ->
         val from = end - length[n][end]

@@ -12,6 +12,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.VOICE_CORES
 import dev.jarvis.astra63.core.language.Tongue
 import dev.jarvis.astra63.core.speaking.Manner
+import dev.jarvis.astra63.core.speaking.Regional
 import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
@@ -88,7 +89,11 @@ internal class OwnTalker private constructor(
 
     override fun use(manner: Manner, speed: Float): Boolean {
         if (manner.speaker.id == null || thread.isShutdown) return false
-        if (manner != now.manner || speed != now.speed) now = Somebody(manner, speed, now.tongue)
+        if (manner != now.manner || speed != now.speed) {
+            val next = Somebody(manner, speed, now.tongue)
+            now = next
+            worker.launch { practise(next) }
+        }
         return true
     }
 
@@ -136,8 +141,21 @@ internal class OwnTalker private constructor(
     private fun english(text: String, who: Somebody): ShortArray {
         val mixed = mixed(text, own())
         val sentence = read(mixed.text, ENGLISH, who, measured = true)
-        val others = mixed.parts.map { part -> part.letters to words.getOrPut("${part.code} ${part.native} ${who.manner} ${who.speed}") { word(part.native, part.code, who) } }
+        val others = mixed.parts.map { it.letters to kept(it, who) }
         return spliced(sentence, checkNotNull(model).sampleRate(), mixed.text, others) ?: sentence
+    }
+
+    private fun kept(part: Regional, who: Somebody) =
+        words.getOrPut("${part.code} ${part.native} ${who.manner} ${who.speed}") { word(part.native, part.code, who) }
+
+    /** Says the characters' own names ahead of time where they come from another language, or the first "I'm Brahma" would take longer. */
+    private fun practise(who: Somebody) {
+        try {
+            for (part in mixed(NAMES, own()).parts) kept(part, who)
+        } catch (error: Exception) {
+            // Then it is said when it is needed, and what is wrong shows there.
+            Log.w("JarvisVoice", "No names ahead of time", error)
+        }
     }
 
     /** A word alone is said too fast to be made out, and a short one even more so. */
@@ -189,6 +207,7 @@ internal class OwnTalker private constructor(
         say("Hello.", now)
         say("This is about as long as most of the pieces are that a reply is cut into.", now)
         begin()
+        practise(now)
     }
 
     override fun close() {
@@ -214,6 +233,7 @@ internal class OwnTalker private constructor(
         private const val SLOWEST = 0.7f
 
         private const val ENGLISH = "en"
+        private const val NAMES = "Iris, Plato, Brahma"
 
         /** How much slower a word is said that stands alone, also one shorter than so many seconds, and how many are kept. */
         private const val WORD_PACE = 0.8f

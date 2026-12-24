@@ -25,7 +25,7 @@ private fun phones(names: String): List<Phone> = if (names.isEmpty()) emptyList(
 private val RULES = listOf(
     "tion" to "CH UH N", "sion" to "CH UH N", "cious" to "CH UH S", "tious" to "CH UH S", "eigh" to "EH EE", "ough" to "OH", "augh" to "OH", "igh" to "AA EE", "tch" to "CH",
     "sch" to "S K", "th" to "TH", "sh" to "CH", "ch" to "CH", "j" to "CH", "ph" to "F", "wh" to "W", "^wr" to "R", "^kn" to "N", "^ps" to "S", "qu" to "K W",
-    "ng" to "N", "ck" to "K", "dg(?=e)" to "CH", "g(?=[eiy])" to "CH", "gh" to "", "mb$" to "M", "c(?=[eiy])" to "S",
+    "ng" to "N", "ck" to "K", "dg(?=e)" to "CH", "g(?=[eiy])" to "CH", "gh" to "", "mb$" to "M", "ah(?![aeiouy])" to "AA", "c(?=[eiy])" to "S",
     "ee" to "EE", "ea" to "EE", "ie(?=.)" to "EE", "oo" to "OO", "ew" to "OO", "ue$" to "OO", "ui" to "OO", "ou" to "AA OO", "ow$" to "OH OO", "ow" to "AA OO", "oi" to "OH EE", "oy" to "OH EE",
     "ai" to "EH EE", "ay" to "EH EE", "ei" to "EH EE", "ey(?=.)" to "EH EE", "ey$" to "EE", "au" to "OH", "aw" to "OH", "al(?=[kl])" to "OH", "oa" to "OH OO", "ie$" to "AA EE", "eu" to "OO",
     "a(?=tion|[^aeiouwxyr]e(s|d)?$)" to "EH EE", "i(?=[^aeiouwxy]e(s|d)?$)" to "AA EE", "o(?=[^aeiouwxy]e(s|d)?$)" to "OH OO", "u(?=[^aeiouwxy]e(s|d)?$)" to "OO", "e(?=[^aeiouwxy]e(s|d)?$)" to "EE",
@@ -35,7 +35,7 @@ private val RULES = listOf(
 ).map { (letters, sounds) -> Regex(letters) to phones(sounds) }
 
 private val WHOLE = mapOf(
-    "the" to "TH UH", "a" to "UH", "i" to "AA EE", "me" to "M EE", "he" to "H EE", "she" to "CH EE", "we" to "W EE", "be" to "P EE", "you" to "OO", "your" to "OH R", "to" to "T OO", "two" to "T OO",
+    "the" to "TH UH", "a" to "UH", "i" to "AA EE", "im" to "AA EE M", "me" to "M EE", "he" to "H EE", "she" to "CH EE", "we" to "W EE", "be" to "P EE", "you" to "OO", "your" to "OH R", "to" to "T OO", "two" to "T OO",
     "do" to "T OO", "who" to "H OO", "of" to "UH F", "so" to "S OH OO", "no" to "N OH OO", "go" to "K OH OO", "by" to "P AA EE", "my" to "M AA EE", "why" to "W AA EE", "try" to "T R AA EE",
     "they" to "TH EH EE", "are" to "AA R", "one" to "W UH N", "once" to "W UH N S", "is" to "IH S", "his" to "H IH S", "was" to "W AA S", "what" to "W AA T", "have" to "H AE F", "over" to "OH OO F UH",
     "only" to "OH OO N L EE", "eye" to "AA EE", "eyes" to "AA EE S", "said" to "S EH T", "does" to "T UH S", "some" to "S UH M", "come" to "K UH M", "comes" to "K UH M S", "love" to "L UH F",

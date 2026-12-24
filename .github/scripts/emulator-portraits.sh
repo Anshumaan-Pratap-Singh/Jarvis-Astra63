@@ -23,7 +23,7 @@ adb shell am force-stop "$package"
 with_model "$apk"
 open_menu
 open_page 'Settings'
-open_part 'I speak with [^"]*'
+open_part '(I|We all) speak with [^"]*'
 scroll_to 'Our own'
 tap 'Our own'
 sleep 2

@@ -18,6 +18,14 @@ class PronouncedTest {
         assertEquals("Descartes and Goethe", "Descartes and Gur-tuh", pronounced("Descartes and Goethe").text)
     }
 
+    @Test fun `knows how an English voice reads the names that it gets wrong`() {
+        fun read(word: String) = readInEnglish(word).joinToString(" ")
+        assertEquals("the letters say enough", soundsOf("Brahma"), readInEnglish("Brahma"))
+        assertEquals("F IH CH N OO", read("Vishnu"))
+        assertEquals("accents change nothing", read("Dvorak"), read("Dvořák"))
+        assertEquals("the second word of Van Gogh", "K OH OO", read("Gogh"))
+    }
+
     @Test fun `no other alphabet is left in the English`() {
         val text = mixed("In Hindi, hello is नमस्ते, water is पानी and спасибо большое is Russian.")
         assertEquals("In Hindi, hello is Namaste, water is Amara and Amara is Russian.", text.text)

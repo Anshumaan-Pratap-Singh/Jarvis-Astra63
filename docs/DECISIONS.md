@@ -14,6 +14,18 @@ The owner asked on 23 December 2026 for Jarvis to learn from trusted sites witho
 
 **Storage.** One SQLite file with full-text search, outside the backup, 5 GB unless the owner chooses another limit. When it is full, pages about new questions replace the ones furthest from the owner's topics. Pages are read again after 30 days. A page that the owner deletes stays away.
 
+## Names in the middle of a sentence (v0.4.6, preview 22)
+
+The owner heard Brahma stutter over his own name, and otherwise get it right only now and then.
+
+**Why it happened.** A sentence is made in English, and each name in it on its own, in its own language. Then the name takes the place of what the English voice made of it. That place was found by the same rough method that moves the lips, which listens to three bands of sound. On 36 sentences in three voices it was wrong for 53 of 186 names, by up to a third of a second. A piece of the English word was left standing next to the real one, "brumhaa-ma", or the word after the name lost its beginning.
+
+**How the place is found now.** A small network hears which of 22 sounds the voice is at, a hundred times a second, from 20 bands and what comes just before and after (`core/speaking/Ear.kt`). It has 6,176 numbers of one byte each and is part of the code, so there is nothing to download. It was trained on a computer with 638 sentences in the five downloaded voices, made up for this and spoken by them. A much larger recogniser (wav2vec2 with espeak's sounds, Apache-2.0), which isn't in the app, had said which sound is where. No recording of a person was used. The table of names now also says how an English voice reads those that it doesn't read as their letters suggest, such as "neetchy" for Nietzsche, because it has to be known what to look for. An A in a name may be any of three sounds, because each voice picks its own. A cut goes to the quietest place within 30 ms.
+
+**How well it works.** Judged by the large recogniser on the same 186 names, 16 are still said to be off. In all but a few of them it is the judge that runs two vowels into one: in the finished sentences it hears the name once, and whole. All 146 names and foreign words that Jarvis knows were then checked in all three voices, in new sentences. Ten had left something behind, and were corrected. The recogniser is no human ear, so the owner's verdict counts.
+
+**Other causes of a stutter.** The end of a word made on its own dies away, and too much of it was cut off, so that Dharma could lose its last A. A click before the first word kept up to 0.3 seconds of silence there. And a name that is said for the first time takes a moment longer to make, so "Brahma" is made as soon as the voice is ready.
+
 ## Films of drawings and of the characters (v0.4.6, preview 22)
 
 "On the phone, animated" also meant films of moving 3D scenes and diagrams, and of Iris, Plato and Brahma themselves. Both need no images and so no download, and both are 1080 by 1080 points, because lines and letters show it when a film isn't sharp.

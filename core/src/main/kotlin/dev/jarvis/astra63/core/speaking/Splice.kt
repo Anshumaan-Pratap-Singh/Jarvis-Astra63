@@ -1,14 +1,15 @@
 package dev.jarvis.astra63.core.speaking
 
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
 
 private val SPACE = Regex("\\S+")
 
-/** How far from where a word seems to begin or end the best place to cut is looked for, on its far side and on its near side. */
-private const val FAR_MS = 60
-private const val NEAR_MS = 30
+/** How long before and after the place where a word begins or ends the best place to cut is looked for. */
+private const val EARLIER_MS = 30
+private const val LATER_MS = 10
 private const val STEP_MS = 5
 private const val FADE_MS = 10
 private const val LONG_FADE_MS = 25
@@ -26,18 +27,30 @@ private const val SHORTEST = 0.8f
 fun spliced(english: ShortArray, rate: Int, text: String, others: List<Pair<IntRange, ShortArray>>): ShortArray? {
     if (others.isEmpty()) return english
     val words = SPACE.findAll(text).toList()
-    val said = align(words.map { it.value }, english, rate).filter { it.phone != Phone.Rest }.groupBy { it.word }
+    val parts = others.sortedBy { it.first.first }
+    // How many sounds of each word come before a part, and how many belong to it.
+    val before = IntArray(words.size)
+    val inside = IntArray(words.size)
+    val sounds = words.mapIndexed { i, word ->
+        val part = parts.firstOrNull { it.first.first <= word.range.last && it.first.last >= word.range.first }?.first ?: return@mapIndexed soundsOf(word.value)
+        val from = (part.first - word.range.first).coerceAtLeast(0)
+        val to = (part.last + 1 - word.range.first).coerceAtMost(word.value.length)
+        val own = readInEnglish(word.value.substring(from, to))
+        val first = soundsOf(word.value.substring(0, from))
+        before[i] = first.size
+        inside[i] = own.size
+        first + own + soundsOf(word.value.substring(to))
+    }
+    val said = alignEnglish(words.map { it.value }, sounds, english, rate, inside.indices.filter { inside[it] > 0 }.associateWith { before[it] + inside[it] - 1 }).filter { it.phone != Phone.Rest }.groupBy { it.word }
     var out = ShortArray(0)
     var done = 0
-    for ((letters, other) in others.sortedBy { it.first.first }) {
+    for ((letters, other) in parts) {
         val first = words.indexOfFirst { letters.first in it.range }
         val last = words.indexOfFirst { letters.last in it.range }
-        val begins = said[first] ?: return null
-        val ends = said[last] ?: return null
-        val before = soundsOf(words[first].value.substring(0, letters.first - words[first].range.first)).size
-        val upTo = soundsOf(words[last].value.substring(0, letters.last + 1 - words[last].range.first)).size
-        val from = quietest(english, rate, begins.getOrNull(before)?.from ?: return null, FAR_MS, NEAR_MS).coerceAtLeast(done)
-        val to = quietest(english, rate, ends[min(upTo, ends.size).coerceAtLeast(1) - 1].to, NEAR_MS, FAR_MS).coerceAtLeast(from)
+        val begin = said[first]?.getOrNull(before[first]) ?: return null
+        val end = said[last]?.getOrNull(before[last] + inside[last] - 1) ?: return null
+        val from = quietest(english, rate, begin.from).coerceAtLeast(done)
+        val to = quietest(english, rate, end.to).coerceAtLeast(from)
         val word = fitted(other, english, rate, from, to)
         out = joined(out, english.copyOfRange(done, from), rate)
         out = joined(out, word, rate)
@@ -73,19 +86,20 @@ private fun bodyOf(word: ShortArray, rate: Int, restBefore: Boolean, restAfter: 
     val step = rate * STEP_MS / 1000
     val loud = strength(word, rate, 0, word.size)
     val steps = (0 until word.size / step).map { strength(word, rate, it * step, (it + 1) * step) }
-    val first = if (restBefore) 0 else steps.indexOfFirst { it > loud * 0.10f }.coerceAtLeast(0)
-    val last = if (restAfter) steps.size else steps.indexOfLast { it > loud * 0.2f } + 1
+    val first = if (restBefore) 0 else steps.indexOfFirst { it > loud * 0.1f }.coerceAtLeast(0)
+    val last = if (restAfter) steps.size else steps.indexOfLast { it > loud * 0.1f } + 1
     return if (last - first < 10) word else word.copyOfRange(first * step, if (last == steps.size) word.size else last * step)
 }
 
-/** The quietest place near [at], from [before] ms earlier to [after] ms later. Nobody hears a cut there. */
-private fun quietest(samples: ShortArray, rate: Int, at: Int, before: Int, after: Int): Int {
+/** The quietest place near [at], where nobody hears a cut. Of two that are alike the nearer one is better. */
+private fun quietest(samples: ShortArray, rate: Int, at: Int): Int {
     val step = rate * STEP_MS / 1000
     // The first and the last word have nothing beyond them that could stay.
     if (at <= step * 4) return 0
     if (at >= samples.size - step * 4) return samples.size
-    return (-before / STEP_MS..after / STEP_MS).map { at + it * step }.filter { it in step..samples.size - step }
-        .minByOrNull { strength(samples, rate, it - step, it + step) } ?: at
+    val usual = strength(samples, rate, 0, samples.size)
+    return (-EARLIER_MS / STEP_MS..LATER_MS / STEP_MS).filter { at + it * step in step..samples.size - step }
+        .minByOrNull { strength(samples, rate, at + (it - 1) * step, at + (it + 1) * step) + usual * 0.02f * abs(it) }?.let { at + it * step } ?: at
 }
 
 /** The loudness of the louder half from [from] until [to]. */
