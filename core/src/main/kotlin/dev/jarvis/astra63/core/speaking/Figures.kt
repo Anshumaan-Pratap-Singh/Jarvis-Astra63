@@ -226,6 +226,18 @@ private val GREEK_NAMES = "alpha beta gamma delta epsilon zeta eta theta iota ka
 /** A letter in a sum. The voices read most of them better as capitals, and some only in words. */
 private fun letter(name: String) = mapOf("a" to "ay", "e" to "ee", "x" to "ex", "y" to "why")[name] ?: name.uppercase()
 
+private const val RAISED = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+
+/** "to the power of ten", for 2¹⁰ and for 2^10. */
+private fun power(raised: String): String? {
+    val plain = raised.trim('^', '(', ')', '{', '}').map { if (it in RAISED) '0' + RAISED.indexOf(it) else if (it == 'ⁿ') 'n' else it }.joinToString("")
+    if (plain == "2") return "${GLUE}squared"
+    if (plain == "3") return "${GLUE}cubed"
+    val digits = plain.trimStart('-', '−', '⁻')
+    if (digits.length > 6) return null
+    return GLUE + words("to the power of", if (digits == plain) "" else "minus", if (digits.first().isDigit()) amount(digits) else digits.uppercase())
+}
+
 /** What stands on both sides of a sign keeps its distance. */
 private fun between(all: String, said: String) = "${if (all.startsWith(' ')) ' ' else GLUE}${words(said)}${if (all.endsWith(' ')) ' ' else GLUE}"
 
@@ -318,6 +330,7 @@ private val STEPS: List<(String) -> String> = listOf(
     step("""\bd([a-z])/d([a-z])\b""") { found -> words("dee", letter(found.groupValues[1]), "by dee", letter(found.groupValues[2])) },
     step("""\b([fgh])\(([a-z])\)""") { found -> words(found.groupValues[1].uppercase(), "of", found.groupValues[2].uppercase()) },
     step("""\b(sin|cos|tan|log|ln|exp)\(([^()\s]{1,8})\)""") { found -> words(FUNCTIONS.getValue(found.groupValues[1]), "of", found.groupValues[2]) },
+    step("""(?<=[\p{L}\d)])(?:⁻?[$RAISED]+|ⁿ|\^(?:[-−]?(?:\d+|[a-z]\b)|\([-−]?(?:\d+|[a-z])\)|\{[-−]?(?:\d+|[a-z])\}))""") { found -> power(found.value) },
     step("""(?<=\S)([²³])""") { found -> "$GLUE${if (found.value == "²") "squared" else "cubed"}" },
     // "E = mc²" is said letter by letter.
     step("""(?<== ?)([a-z]{2})(?=[$GLUE ](?:squared|cubed)|[.,;)]|$)""") { found -> words(found.value.toList().joinToString(" ") { letter("$it") }) },

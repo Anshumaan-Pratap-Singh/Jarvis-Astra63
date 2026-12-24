@@ -78,6 +78,8 @@ class FiguresTest {
         "So a + b > a, and a² = 4." to "So ay plus b is more than ay, and ay squared equals four.",
         "Write f(x), sin(x) and dy/dx." to "Write F of X, sine of x and dee why by dee ex.",
         "The area is πr²." to "The area is pi R squared.",
+        "So 3⁴ = 81, 2¹⁰ = 1,024 and 10⁻³ is 0.001." to "So three to the power of four equals eighty-one, two to the power of ten equals one thousand and twenty-four and ten to the power of minus three is zero point zero zero one.",
+        "So 2^10 = 1024, x^2 = 4 and x^n is more." to "So two to the power of ten equals one thousand and twenty-four, x squared equals four and x to the power of N is more.",
         "Ortega y Gasset, x and y, 5 + a cake" to "Ortega y Gasset, x and why, five plus a cake",
         "It is 2x faster." to "It is two times faster.",
         "It was -5." to "It was minus five.",

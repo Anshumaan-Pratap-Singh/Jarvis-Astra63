@@ -23,6 +23,8 @@ albuquerque|al-ba-ker-kee
 aldehyde|aldi-hide
 aldehydes|aldi-hides
 algae|al-jee
+alias|aylee-as
+aliases|aylee-asses
 allele|alleel
 almond|ah-mund
 alveoli|al-vee-oh-lie
@@ -47,6 +49,8 @@ aristotelian|arrista-teelian
 arkansas|ahrkan-sah
 ascii|asky
 asymptotic|assim-tottic
+atheism|aitheeizm
+atheist|aitheeast
 automorphism|auto-morfism
 avon|ayvon
 axioms|ackseeoms
@@ -75,6 +79,7 @@ caching|kashing
 caecum|see-cum
 caesium|seezium
 calcutta|calcut-ta
+camouflage|kamaflahzh
 carlisle|kahr-lighl
 catechism|cattakism
 cation|cat-eye-on
@@ -89,6 +94,7 @@ chelate|kee-late
 chelation|keelation
 chemotherapy|keemo-therapy
 chiasm|kye-azm
+chile|chilee
 chimerical|kimerical
 chiral|kigh-ral
 chirality|kyrality
@@ -109,7 +115,9 @@ cliche|kleeshay
 comb|cohm
 concerto|konchairto
 continuum|kun-tinyoo-am
+copenhagen|koh-pan-hay-gan
 cosecant|co-see-cant
+courier|cur-ee-er
 covalent|co-vaylent
 cpu|see-pee-you
 cuisine|kwizeen
@@ -131,6 +139,8 @@ diy|D-eye-why
 dna|D-en-ay
 drachma|drackma
 draughts|drahfts
+drawer|drawr
+drawers|drawrz
 dysprosium|dis-prozium
 ecg|ee-see-jee
 echinococcus|ekinococcus
@@ -154,7 +164,11 @@ eunuch|yew-nuck
 euripides|yoorippideez
 exocytosis|exo-sytosis
 exponential|expo-nenshal
-façade|fa-sahd
+facade|fuh-sahd
+fascism|fash-ism
+fascist|fashihsst
+fascists|fash-ists
+façade|fuh-sahd
 finite|fine-ite
 freud|froyd
 fungi|fun-jigh
@@ -173,6 +187,7 @@ hercules|herkya-leez
 herodotus|he-roddo-tus
 heuristic|hyoo-ristic
 hierarchically|higher-arkically
+hindus|hin-dooz
 hiv|aitch-eye-vee
 homozygous|homo-zygus
 html|H-tee-em-ell
@@ -219,9 +234,12 @@ meiosis|my-osis
 menus|men-yewz
 module|mod-jool
 mould|mold
+naive|neye-eav
+naïve|neye-eav
 nebulae|nebbulee
 nemesis|nemmesis
 nepal|nuhpawl
+newark|new-erk
 nhs|N-aitch-ess
 nietzschean|neechian
 niobium|nye-obium
@@ -266,6 +284,7 @@ quinoa|keen-wah
 racemic|ra-seemic
 reich|rike
 rendezvous|ronday-voo
+repertoire|reper-twahr
 rheumatic|roo-mattic
 ribonucleic|rybo-nucleic
 schadenfreude|shardenfroyder
@@ -311,7 +330,9 @@ triglyceride|try-glissa-ride
 triglycerides|try-glissa-rides
 trochaic|trokayic
 trochee|troakey
+trough|troff
 tucson|too-sahn
+unesco|yoo-nehsscoa
 vacuole|vac-you-ole
 vacuoles|vac-you-oles
 vip|vee-eye-pee

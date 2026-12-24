@@ -311,6 +311,8 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] A film tries the characters' own voices again after any failure, not only when they were too slow, and before the phone's own voice
 - [ ] The last two or three words of a sentence are said by themselves half as often, 12 instead of 22 in 100 answers in a simulation
 - [ ] "Rest for 30s" is thirty seconds, and "the 30s" are still the thirties
+- [ ] 20 more words said right, such as naive, facade, courier, camouflage and repertoire
+- [ ] Powers are read: 2¹⁰ is "two to the power of ten". The sign was skipped before
 
 ## Sent, waiting for the owner's verdict
 
