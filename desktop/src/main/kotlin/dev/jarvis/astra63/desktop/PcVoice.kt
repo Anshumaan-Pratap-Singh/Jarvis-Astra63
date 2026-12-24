@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -69,9 +70,12 @@ internal class PcVoice(prepared: File, private val sayings: () -> Map<String, St
         turn.withLock {
             val talker = connect(who)
             talker.begin()
+            var written = false
             try {
-                Narrator(talker, ::PcSpeaker, mouth = mouth).speak(text, onSpoken) { loudness.value = it }
+                Narrator(talker, ::PcSpeaker, mouth = mouth).speak(text.onEach { if (it.isNotBlank()) written = true }, onSpoken) { loudness.value = it }
             } catch (failure: PartFailure) {
+                // Before a debate comes a part without a word, and the others still have something to say.
+                if (!written) return@withLock
                 // These failures never contain what was said.
                 Log.w("Voice", "He stopped speaking", failure)
                 close()

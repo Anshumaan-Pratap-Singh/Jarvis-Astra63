@@ -1,8 +1,9 @@
-# Jarvis for PC 0.5.12
+# Jarvis for PC 0.5.13
 
 Jarvis for a Windows PC, 10 or later. He thinks with a language model on the PC, and lets your phone think with it too when you connect the two.
 
-- **His voice is made more than twice as fast**, and he starts to speak sooner. That leaves more of the processor for thinking. The first time, Jarvis writes a second copy of the voices (79 MB), tries both on your PC and keeps the faster one.
+- **Debates are spoken.** Ask "Let Plato and Brahma argue about tea or coffee". Before, you could only read them.
+- **His voice is made more than twice as fast**, since 0.5.12, and he starts to speak sooner. That leaves more of the processor for thinking. The first time, Jarvis writes a second copy of the voices (79 MB), tries both on your PC and keeps the faster one.
 - **English stays English.** A sum with two "plus" in it was read aloud in French.
 - **He learns your names.** Say or type "No, I said Euston" and he writes it that way from then on. He also writes the names from your own notes the way you do.
 - **Teach him how a word sounds:** "You said Saoirse wrong", and pick the right one by ear. "Undo that" takes back a memory or a note.
@@ -28,4 +29,4 @@ Everything happens on your PC, and no sound is kept. The microphone is off at ev
 
 The faster voices were timed on a Linux computer, and also work on an imitation of a processor from 2012. The faster memory, search and Look back were tested with made-up notes. The names were checked by a speech recogniser, not by a person, so say so if one still sounds wrong. GitHub's Windows machine made the three voices, understood what they said, and installed, opened, removed and scanned this file with Microsoft Defender before it was published. Not tested there: a real loudspeaker, microphone or human voice, a real graphics card, and a real phone with a real PC.
 
-[What Jarvis is made of](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/blob/pc-v0.5.12/THIRD_PARTY.md)
+[What Jarvis is made of](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/blob/pc-v0.5.13/THIRD_PARTY.md)
