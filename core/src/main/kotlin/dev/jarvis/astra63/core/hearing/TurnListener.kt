@@ -60,8 +60,8 @@ class TurnListener(
     /** Whether [recogniser] knows more languages than English. */
     private val anyLanguage: Boolean = false,
     private val aside: ExecutorService? = null,
-    /** How the owner writes the names that they use. */
-    private val names: (() -> KnownNames)? = null,
+    /** Writes names and words as the owner does. */
+    private val names: ((String) -> String)? = null,
     private val onEvent: (HearingEvent) -> Unit,
 ) {
     private val turns = TurnDetector(silenceMs)
@@ -239,7 +239,7 @@ class TurnListener(
         return careful.endsWith('?') && words(careful) >= FEWEST_ASKED && hasEnough(careful, shown) && !soundsUnfinished(careful.trimEnd('?'))
     }
 
-    private fun tidy(raw: String, anyLanguage: Boolean = this.anyLanguage) = Transcript.tidy(raw, anyLanguage).let { names?.invoke()?.fix(it) ?: it }
+    private fun tidy(raw: String, anyLanguage: Boolean = this.anyLanguage) = Transcript.tidy(raw, anyLanguage).let { names?.invoke(it) ?: it }
 
     private fun words(text: String) = text.split(' ').count { word -> word.any(Char::isLetterOrDigit) }
 

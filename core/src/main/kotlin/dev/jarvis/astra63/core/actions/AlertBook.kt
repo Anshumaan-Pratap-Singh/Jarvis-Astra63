@@ -88,6 +88,12 @@ class AlertBook(private val files: AlertFiles, private val scheduler: AlertSched
         return add(Alert(0, kind, due, localTime = time.toLocalDateTime(), label = label))
     }
 
+    /** Sets alerts again that were cancelled by mistake. Returns those that still have their time to come. */
+    @Synchronized fun putBack(gone: List<Alert>): List<Alert> {
+        val now = clock.now()
+        return gone.filter { it.dueOn(now) > now.wallMs }.map { add(it.copy(dueMs = it.dueOn(now))) }
+    }
+
     private fun add(draft: Alert): Alert {
         val before = contents
         if (before.alerts.size >= LIMIT) throw PartFailure("You already have $LIMIT timers, alarms and reminders. Cancel one first.")

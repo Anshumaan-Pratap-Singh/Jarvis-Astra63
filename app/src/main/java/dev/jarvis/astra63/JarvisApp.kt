@@ -26,6 +26,7 @@ import dev.jarvis.astra63.core.diary.InTurn
 import dev.jarvis.astra63.core.diary.OwnKnowledge
 import dev.jarvis.astra63.core.hearing.CallModels
 import dev.jarvis.astra63.core.hearing.CheckingModels
+import dev.jarvis.astra63.core.hearing.Corrections
 import dev.jarvis.astra63.core.hearing.FilterModels
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.OwnNames
@@ -166,6 +167,9 @@ internal class Parts(private val app: Application) {
 
     /** How the owner wants words to be said. */
     val sayings = Sayings(settings.getString(SAYINGS, null).orEmpty(), { settings.edit().putString(SAYINGS, it).apply() }) { voice.scripts }
+
+    /** The words that Jarvis misheard and the owner put right. */
+    private val corrections = Corrections(settings.getString(CORRECTIONS, null).orEmpty()) { settings.edit().putString(CORRECTIONS, it).apply() }
     val voice: JarvisVoice = JarvisVoice(app, prepared, { sayings.all() }, { waited?.said() }) { who ->
         VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), manner(who))
     }
@@ -218,7 +222,7 @@ internal class Parts(private val app: Application) {
     val calls = CallSettings(settings)
 
     /** So that Jarvis writes the people that the owner talks about the way the owner does. */
-    private val names = OwnNames({ memory.changes() to notes.changes() }, { app.getSystemService(KeyguardManager::class.java).isDeviceLocked }) {
+    private val names = OwnNames({ memory.changes() to notes.changes() }, { app.getSystemService(KeyguardManager::class.java).isDeviceLocked }, corrections) {
         // What others wrote is full of names that the owner never says.
         notes.map().notes.asSequence().filter { it.file == null && !it.byJarvis }.flatMap { listOfNotNull(it.title, it.text) }
     }
@@ -323,6 +327,7 @@ internal class Parts(private val app: Application) {
         knowledge = OwnKnowledge(ownMail, ownDiary, knowledge),
         notes = notes,
         sayings = sayings,
+        corrections = corrections,
         today = ::today,
         name = { Persona.saved(settings).name },
         looks = looks,
@@ -373,6 +378,7 @@ internal class Parts(private val app: Application) {
         /** The owner found the phone's own speed too slow. */
         const val DEFAULT_SPEED = 1f
         const val SAYINGS = "sayings"
+        const val CORRECTIONS = "corrections"
 
         /** Before the name of a character, whose look is saved under it. */
         private const val LOOK = "look_"

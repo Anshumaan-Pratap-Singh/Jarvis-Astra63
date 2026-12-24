@@ -13,6 +13,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.Voice
+import dev.jarvis.astra63.core.hearing.Corrections
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -97,8 +98,8 @@ class AssistantTest {
 
     private fun assistant(
         brain: Brain = hello, voice: Voice? = null, memory: MemoryStore? = null, actions: Actions? = null,
-        knowledge: Knowledge? = null, notes: Notes? = null,
-    ) = Assistant(brain, voice, memory, actions, knowledge, notes, today = { "Tuesday" }, limits = quick)
+        knowledge: Knowledge? = null, notes: Notes? = null, corrections: Corrections? = null,
+    ) = Assistant(brain, voice, memory, actions, knowledge, notes, corrections = corrections, today = { "Tuesday" }, limits = quick)
 
     private fun ask(assistant: Assistant, speak: Boolean = false, request: String = "Hi", history: List<Exchange> = emptyList()) =
         runBlocking { assistant.answer(7, request, history, speak) { progress += it } }.also { outcome ->
@@ -113,6 +114,27 @@ class AssistantTest {
         assertEquals(listOf("Par", "Paris."), progress.filterIsInstance<Progress.Partial>().map { it.text })
         assertEquals("Paris.", voice.spoken.joinToString(""))
         assertEquals(0, voice.tones)
+    }
+
+    @Test fun answersWhatTheOwnerReallySaid() {
+        val corrections = Corrections()
+        val heard = listOf(Exchange(1, "How far is Houston?", "It is in Texas."))
+        val voice = FakeVoice()
+        assertEquals("Got it, Euston. Hello.", ask(assistant(voice = voice, corrections = corrections), speak = true, request = "No, I said Euston.", history = heard).text)
+        assertEquals("Got it, Euston. Hello.", voice.spoken.joinToString(""))
+        assertTrue(hello.prompts.last().message.endsWith("How far is Euston?"))
+        assertEquals("Is Euston big?", corrections.fix("Is Houston big?"))
+
+        progress.clear()
+        val done = Outcome.Succeeded("Timer set for 10 minutes.")
+        val timer = assistant(
+            actions = object : Actions { override suspend fun handle(ownerText: String) = done.takeIf { ownerText == "Set a timer for the pasta" } }, corrections = corrections,
+        )
+        assertEquals("Got it, pasta. Timer set for 10 minutes.", ask(timer, request = "I said pasta", history = listOf(Exchange(1, "Set a timer for the paster", "I can’t."))).text)
+
+        progress.clear()
+        val again = ask(assistant(corrections = corrections), request = "I said Austin", history = listOf(Exchange(1, "How far is Austin?", "Far.")))
+        assertTrue(again is Outcome.Succeeded && again.text.startsWith("I hear “Austin” again."))
     }
 
     @Test fun commandsNeverReachTheModel() {

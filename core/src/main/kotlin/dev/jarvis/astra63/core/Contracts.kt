@@ -197,6 +197,9 @@ interface Notes {
 interface Actions {
     /** Returns null when the request is not a command, so the language model can answer it. */
     suspend fun handle(ownerText: String): Outcome?
+
+    /** Something else was done since, so "undo that" no longer means what was done here. */
+    suspend fun movedOn() {}
 }
 
 /** A short passage for the language model to answer from. Its text is untrusted. */

@@ -22,6 +22,7 @@ import dev.jarvis.astra63.core.films.filmWish
 import dev.jarvis.astra63.core.films.scriptPrompt
 import dev.jarvis.astra63.core.films.speechIn
 import dev.jarvis.astra63.core.films.speechPrompt
+import dev.jarvis.astra63.core.hearing.Corrections
 import dev.jarvis.astra63.core.images.DECENT
 import dev.jarvis.astra63.core.images.ImageWish
 import dev.jarvis.astra63.core.images.Painter
@@ -202,6 +203,7 @@ class Assistant(
     private val knowledge: Knowledge? = null,
     private val notes: Notes? = null,
     private val sayings: Sayings? = null,
+    private val corrections: Corrections? = null,
     private val looks: Looks? = null,
     private val painter: Painter? = null,
     private val filmer: Filmer? = null,
@@ -425,6 +427,18 @@ class Assistant(
 
     /** Every skill reads English. A request in another language is put into English for them, and what they say back again. */
     private suspend fun understand(id: Long, said: String, history: List<Exchange>, showing: String?, attached: Attached?, page: Page): Outcome {
+        guarded { corrections?.corrected(said, history.lastOrNull()?.request) }?.let { right ->
+            // What was begun is an answer to the correction itself.
+            expectNothing()
+            if (right.said.isNotEmpty()) page.show(if (right.request == null) right.said else "${right.said} ")
+            val request = right.request ?: return Outcome.Succeeded(right.said)
+            val outcome = translated(id, request, history, showing, attached, page)
+            return if (right.said.isEmpty() || outcome.text.startsWith(right.said)) outcome else outcome.with("${right.said} ${outcome.text}")
+        }
+        return translated(id, said, history, showing, attached, page)
+    }
+
+    private suspend fun translated(id: Long, said: String, history: List<Exchange>, showing: String?, attached: Attached?, page: Page): Outcome {
         val language = guarded { languageOf(said) } ?: return decide(id, said, history, showing, attached, page)
         val english = if (said.length > LONGEST_ORDER) null else ignoringFailure { translator.toEnglish(said) }?.takeIf { languageOf(it) == null }
         val meant = synchronized(meanings) { history.map { meanings[it.id] ?: it } }
@@ -439,26 +453,29 @@ class Assistant(
         if (foreign.answered) return outcome
         val text = ignoringFailure { translator.into(language, outcome.text) } ?: outcome.text
         page.show(text)
-        return when (outcome) {
-            is Outcome.Answered -> outcome.copy(text = text)
-            is Outcome.Succeeded -> outcome.copy(text = text)
-            is Outcome.Failed -> outcome.copy(text = text)
-            is Outcome.NeedsClarification -> outcome.copy(text = text)
-            is Outcome.Cancelled -> outcome.copy(text = text)
-            is Outcome.TimedOut -> outcome.copy(text = text)
-        }
+        return outcome.with(text)
+    }
+
+    private fun Outcome.with(text: String) = when (this) {
+        is Outcome.Answered -> copy(text = text)
+        is Outcome.Succeeded -> copy(text = text)
+        is Outcome.Failed -> copy(text = text)
+        is Outcome.NeedsClarification -> copy(text = text)
+        is Outcome.Cancelled -> copy(text = text)
+        is Outcome.TimedOut -> copy(text = text)
     }
 
     /** @param chat The conversation as it was said, where [history] is in English. */
     private suspend fun decide(
         id: Long, said: String, history: List<Exchange>, showing: String?, attached: Attached?, page: Page, foreign: Foreign? = null, chat: List<Exchange> = history,
     ): Outcome {
-        val asked = guarded { withoutName(said) } ?: said
+        val asked = guarded { undoing(said, history.lastOrNull()?.request) } ?: guarded { withoutName(said) } ?: said
         val request = guarded { agreedOrder(asked, history.lastOrNull()?.reply, ZonedDateTime.now()) } ?: asked
         memory?.let { store ->
             try {
                 within(limits.commandMs) { store.command(request) }?.let {
                     ignoringFailure { within(limits.commandMs) { notes?.movedOn() } }
+                    ignoringFailure { actions?.movedOn() }
                     return it
                 }
             } catch (failure: PartFailure) {
@@ -471,7 +488,10 @@ class Assistant(
             fun asked() = guarded { noteCommand(request, loose = true) } != null
             try {
                 val last = history.lastOrNull()
-                within(limits.commandMs) { kept.command(request, last?.request, last?.reply) }?.let { return it }
+                within(limits.commandMs) { kept.command(request, last?.request, last?.reply) }?.let {
+                    ignoringFailure { actions?.movedOn() }
+                    return it
+                }
             } catch (failure: PartFailure) {
                 if (asked()) throw failure
             } catch (failure: TimeoutException) {

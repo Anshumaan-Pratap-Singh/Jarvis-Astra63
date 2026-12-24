@@ -1,9 +1,14 @@
 package dev.jarvis.astra63.core.chat
 
 import dev.jarvis.astra63.core.actions.Spoken
+import dev.jarvis.astra63.core.actions.asksToUndo
 import dev.jarvis.astra63.core.actions.isYes
 import dev.jarvis.astra63.core.actions.plain
 import dev.jarvis.astra63.core.actions.understand
+import dev.jarvis.astra63.core.memory.MemoryCommand
+import dev.jarvis.astra63.core.memory.memoryCommand
+import dev.jarvis.astra63.core.notes.NoteCommand
+import dev.jarvis.astra63.core.notes.noteCommand
 import java.time.ZonedDateTime
 
 // A model can only write. When it writes that it has set an alarm or will search the web, nothing has happened, so the app
@@ -72,4 +77,11 @@ internal fun agreedOrder(request: String, lastReply: String?, now: ZonedDateTime
     val order = asked.find(lastReply ?: return null)?.groupValues?.get(1)?.trim() ?: return null
     quoted.matchEntire(order)?.let { return "Search the web for ${it.groupValues[1]}" }
     return order.asOwner().takeIf { understand(it, now) != null }
+}
+
+/** What "undo that" means after [before] was asked, when that kept something in the memory or the notes, or null. */
+internal fun undoing(request: String, before: String?): String? {
+    if (before == null || !asksToUndo(request)) return null
+    if (memoryCommand(before).let { it is MemoryCommand.Remember || it == MemoryCommand.RememberLast }) return "forget that"
+    return "delete my last note".takeIf { noteCommand(before, loose = true).let { it is NoteCommand.Save || it == NoteCommand.SaveLast || it == NoteCommand.SaveReply } }
 }

@@ -77,7 +77,7 @@ class KnownNames(names: Collection<String>) {
  * Roughly how a name sounds: its consonants, and which vowels come before, between and after them. English spelling is too
  * loose for more, and the consonants are what a recogniser gets right.
  */
-private class Sound(val letters: String, private val consonants: String, private val vowels: List<Set<Char>>) {
+internal class Sound(val letters: String, private val consonants: String, private val vowels: List<Set<Char>>) {
     /** The consonants without the difference between a "t" and a "d", which is easily misheard. */
     val rough = consonants.map { ROUGH[it] ?: it }.joinToString("")
 

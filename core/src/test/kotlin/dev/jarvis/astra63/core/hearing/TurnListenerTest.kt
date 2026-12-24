@@ -176,7 +176,7 @@ class TurnListenerTest {
     fun writesNamesLikeTheOwnerFromTheFirstWord() {
         val recogniser = FakeRecogniser(listOf("text Kavia"), listOf("Text Kavia."))
         val known = KnownNames(listOf("Kavya"))
-        val listener = TurnListener(detector, recogniser, 700, { "Text Cavya." }, aside = AtOnce(), names = { known }) { events += it }
+        val listener = TurnListener(detector, recogniser, 700, { "Text Cavya." }, aside = AtOnce(), names = { known.fix(it) }) { events += it }
         listener.hear(0f, 30)
         listener.hear(1f, 20)
         listener.hear(0f, 30)

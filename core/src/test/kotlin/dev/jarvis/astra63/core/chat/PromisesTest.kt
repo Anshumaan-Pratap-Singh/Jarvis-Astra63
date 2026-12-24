@@ -61,4 +61,13 @@ class PromisesTest {
             "Lincoln changed into a black coat.", "I have turned to the second question.", "I am now ready to help.", "The face of Lincoln is on the penny.", "I have looked into it.", "He now looks like his father.", "I've changed the topic to maths.", "I have changed to French.",
         )) assertNull(reply, lookCorrection(reply))
     }
+
+    @Test fun undoesWhatWasKept() {
+        assertEquals("forget that", undoing("Undo that.", "Remember that my sister is called Kavya"))
+        assertEquals("delete my last note", undoing("No, take that back", "Note this: buy milk"))
+        assertNull(undoing("Undo that", "Set an alarm for seven"))
+        assertNull(undoing("Forget it", "Remember that my sister is called Kavya"))
+        assertNull(undoing("Undo that", null))
+        for (said in listOf("How do I undo a commit?", "Undo the third dot", "I take that back seat", "Put it back on the table", "Take it back to the shop")) assertNull(undoing(said, "Remember that I like tea"))
+    }
 }

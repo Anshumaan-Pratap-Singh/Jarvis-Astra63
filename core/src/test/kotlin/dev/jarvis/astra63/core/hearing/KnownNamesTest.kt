@@ -54,14 +54,14 @@ class KnownNamesTest {
             sequenceOf(if (change == 1) "I know Kavya." else "I know Mira.")
         }
         val listening = own.forNow()
-        assertEquals("Call Kavia", listening().fix("Call Kavia"))
+        assertEquals("Call Kavia", listening("Call Kavia"))
         repeat(2) { own.refresh() }
         assertEquals(1, reads)
-        assertEquals("Call Kavya", listening().fix("Call Kavia"))
+        assertEquals("Call Kavya", listening("Call Kavia"))
         locked = true
-        assertEquals("Call Kavia", own.forNow()().fix("Call Kavia"))
+        assertEquals("Call Kavia", own.forNow()("Call Kavia"))
         change = 2
         own.refresh()
-        assertEquals("Call Kavia and Mira", listening().fix("Call Kavia and Meera"))
+        assertEquals("Call Kavia and Mira", listening("Call Kavia and Meera"))
     }
 }

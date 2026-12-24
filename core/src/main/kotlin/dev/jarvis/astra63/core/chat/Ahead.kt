@@ -3,6 +3,7 @@ package dev.jarvis.astra63.core.chat
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.Passage
+import dev.jarvis.astra63.core.actions.asksToUndo
 import dev.jarvis.astra63.core.actions.understand
 import dev.jarvis.astra63.core.diary.diaryAsked
 import dev.jarvis.astra63.core.films.filmWish
@@ -71,7 +72,7 @@ internal fun isTalk(request: String, history: List<Exchange>, now: ZonedDateTime
     val last = history.lastOrNull()?.reply
     return request.count { it == ' ' } > 0 && languageOf(request) == null && languageAskedFor(request) == null && !asksWidely(request) &&
         agreedOrder(request, last, now) == null && memoryCommand(request) == null && noteCommand(request, loose = true) == null &&
-        understand(request, now) == null && diaryAsked(request, now) == null && mailAsked(request, now) == null &&
+        understand(request, now) == null && !asksToUndo(request) && diaryAsked(request, now) == null && mailAsked(request, now) == null &&
         Debate.askedFor(request, last) == null && filmWish(request, null, last) == null && imageWish(request, null, last) == null &&
         thingAskedFor(request) == null && likenessAskedFor(request) == null && !asksHimBack(request) && moved(request) == null &&
         exactAnswer(request) == null && pictureWish(request) == null && agreedPicture(request, history.map { it.request to it.reply }) == null

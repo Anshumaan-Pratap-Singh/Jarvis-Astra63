@@ -258,4 +258,6 @@ class InTurn(private vararg val all: Actions) : Actions {
         for (one in all) one.handle(ownerText)?.let { return it }
         return null
     }
+
+    override suspend fun movedOn() = all.forEach { it.movedOn() }
 }
