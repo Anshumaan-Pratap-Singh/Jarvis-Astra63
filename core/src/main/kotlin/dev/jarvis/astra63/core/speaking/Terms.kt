@@ -30,6 +30,7 @@ alias|aylee-as
 aliases|aylee-asses
 allele|alleel
 almond|ah-mund
+aluminium|al-yoo-min-ee-um
 alumni|a-lum-nigh
 alveoli|al-vee-oh-lie
 amelia|ameel-ya
@@ -185,6 +186,7 @@ eukaryotic|yewkarriottic
 eunuch|yew-nuck
 euripides|yoorippideez
 europe|yoo-rup
+european|yoo-ra-pee-un
 exocytosis|exo-sytosis
 exponential|expo-nenshal
 facade|fuh-sahd
@@ -195,6 +197,7 @@ façade|fuh-sahd
 finite|fine-ite
 flourish|flurrish
 freud|froyd
+fulfill|full-fill
 fungi|fun-jigh
 genre|zhon-ra
 glockenspiel|glokkenshpeel
@@ -259,6 +262,7 @@ ligase|lye-gaze
 lingerie|lahn-zher-ay
 litotes|ly-tohteez
 lse|ell-ess-ee
+lucia|loo-sea-ah
 lutetium|lewteeshium
 magnesium|mag-neezium
 malachite|malla-kite
@@ -283,6 +287,7 @@ nebulae|nebbulee
 nemesis|nemmesis
 nepal|nuhpawl
 newark|new-erk
+ngos|en-gee-ohs
 nhs|N-aitch-ess
 nietzschean|neechian
 niobium|nye-obium
@@ -335,15 +340,18 @@ receipts|re-seats
 reich|rike
 rendezvous|ronday-voo
 repertoire|reper-twahr
+resonance|reso-nance
 rheumatic|roo-mattic
 ribonucleic|rybo-nucleic
 romney|rom-nee
+saskatchewan|saskatche-wan
 schadenfreude|shardenfroyder
 scherzo|skairtso
 schizophrenia|skitsofreenia
 scholes|skoles
 sean|shawn
 segues|seg-ways
+sharia|shah-ree-ah
 simile|simma-lee
 sioux|soo
 socrates|sockrateez
@@ -359,6 +367,7 @@ stoic|stow-ic
 stomachache|stummuck-ake
 subpoena|suppeena
 suite|sweet
+suites|sweets
 supremum|soo-preemum
 symbiotic|symby-ottic
 synchronise|sinkronize
@@ -386,11 +395,14 @@ trochee|troakey
 trough|troff
 tucson|too-sahn
 tunisia|too-nee-zha
+ufo|yoo-ehfoa
 unesco|yoo-nehsscoa
+uranium|yoo-ray-nee-um
 usa|yew-essay
 vacuole|vac-you-ole
 vacuoles|vac-you-oles
 vip|vee-eye-pee
+wichita|witch-uh-taw
 wolverine|wool-vur-een
 womb|woom
 worcester|woosster
