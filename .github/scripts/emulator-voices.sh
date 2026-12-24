@@ -29,7 +29,9 @@ wait_for 'text="A warm, soft-spoken man\."|text="Your phone’s own voice\."' 30
 tap 'Arthur'
 # What is said about it comes below the last button.
 nudge
-wait_for 'text="Using Arthur, in [58] steps\.' 90
+wait_for 'text="Using Arthur, in [58] steps\.|times the speed of speech here' 90
+# On a machine that was too busy just then, Jarvis tries the voices again after a minute.
+if dump | grep -q 'times the speed of speech here'; then sleep 90; tap 'Arthur'; wait_for 'text="Using Arthur, in [58] steps\.' 60; fi
 shot voices-arthur
 sleep 20
 adb logcat -d -s JarvisVoice:V | tee "$out/voices-arthur.txt"
