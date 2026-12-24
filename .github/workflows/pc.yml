@@ -33,6 +33,9 @@ jobs:
           java-version: |
             25
             21
+      - name: The memory's server, for the test with two devices
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: shared-memory
       - name: Build and test
         run: ./gradlew --no-daemon :link:test :desktop:test :desktop:createDistributable --continue
       - name: Where it crashed

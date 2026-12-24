@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
+import { pathToFileURL } from "node:url";
 import { createClient } from "@libsql/client";
 import { guestDoor, ownerDoor } from "../lib/doors.js";
 import { SharedMemory } from "../lib/memory.js";
 
 // The real server on this computer, for core's TwoDevicesTest: node serve.js <database file>. It prints its port, lets the
 // first phone in that comes, and ends together with whoever started it.
-const memory = new SharedMemory(createClient({ url: `file:${process.argv[2]}` }), async () => null);
+const memory = new SharedMemory(createClient({ url: pathToFileURL(process.argv[2]).href }), async () => null);
 let code;
 const server = createServer(async (asked, reply) => {
   const parts = [];

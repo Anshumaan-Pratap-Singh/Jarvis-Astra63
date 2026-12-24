@@ -57,6 +57,9 @@ jobs:
         run: |
           test -f "$ANDROID_HOME/platforms/android-36/android.jar"
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: The memory's server, for the test with two devices
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: shared-memory
       # Builds outside main install as "Jarvis Test" beside the released app.
       - name: Test, lint and build
         env:
