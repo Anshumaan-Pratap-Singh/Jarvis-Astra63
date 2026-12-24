@@ -5,6 +5,7 @@ import dev.jarvis.astra63.core.language.languageOf
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
 
 /** Scores each window of [WINDOW_SAMPLES] from 0 (no speech) to 1 (speech). */
 interface SpeechDetector {
@@ -27,6 +28,15 @@ interface Recogniser {
 /** Hears a whole turn again once it is over. Slower than a [Recogniser], and makes fewer mistakes. */
 fun interface SecondHearing {
     fun hear(samples: FloatArray): String
+
+    /** Whether it can leave out what somebody else said, which a [Recogniser] writes down as well. */
+    val knowsTheOwner: Boolean get() = false
+
+    /** A turn has begun. */
+    fun begin() = Unit
+
+    /** The next part of the turn, so that there is less to do when it is over. */
+    fun follow(samples: FloatArray) = Unit
 }
 
 /**
@@ -35,7 +45,7 @@ fun interface SecondHearing {
  *
  * With a [second] hearing, the words that appear while the owner speaks are the quick ones, and [HearingEvent.Heard] has
  * the careful ones. That takes a moment. With somewhere [aside] to do it, it begins as soon as the owner pauses, and is
- * usually done when the pause turns out to be the end.
+ * usually done when the pause turns out to be the end. Only there does [second] do anything then.
  *
  * A turn that was only noise ends with an empty [HearingEvent.Partial] instead of a [HearingEvent.Heard].
  */
@@ -60,6 +70,11 @@ class TurnListener(
     /** The careful words for the turn so far, or null when the owner has gone on speaking. */
     private var early: Future<String>? = null
 
+    /** The careful words up to the last pause, and how many of the quick ones they stand for. */
+    private var settled = ""
+    private var settledWords = 0
+    private var told = ""
+
     init {
         detector.reset()
     }
@@ -79,12 +94,16 @@ class TurnListener(
                 latest = ""
                 shown = ""
                 early = null
+                settled = ""
+                settledWords = 0
+                told = ""
                 onEvent(HearingEvent.SpeechStarted)
                 recogniser.start()
                 val opening = FloatArray(preRoll.size * WINDOW_SAMPLES)
                 preRoll.forEachIndexed { index, part -> part.copyInto(opening, index * WINDOW_SAMPLES) }
                 preRoll.clear()
                 turn.clear()
+                apart { it.begin() }
                 keep(opening)
                 show(recogniser.accept(opening))
             }
@@ -92,6 +111,7 @@ class TurnListener(
                 keep(window)
                 show(recogniser.accept(window))
                 hearEarly()
+                settle()
             }
             TurnChange.Ended -> {
                 speaking = false
@@ -106,7 +126,19 @@ class TurnListener(
     }
 
     private fun keep(samples: FloatArray) {
-        if (second != null) turn += samples
+        if (second == null) return
+        turn += samples
+        apart { it.follow(samples) }
+    }
+
+    /** Has the second hearing do [work] after what it was given before. */
+    private fun apart(work: (SecondHearing) -> Unit) {
+        if (second != null) aside?.execute { work(second) } ?: work(second)
+    }
+
+    private fun hearAgain(samples: FloatArray): Future<String> {
+        val work = Callable { Transcript.tidy(checkNotNull(second).hear(samples), anyLanguage = true) }
+        return aside?.submit(work) ?: FutureTask(work).also { it.run() }
     }
 
     /** The careful words for this turn, or the [quick] ones when there are none or many seem to be missing. */
@@ -115,12 +147,15 @@ class TurnListener(
         if (second == null || !worthAgain(quick)) return quick.also { turn.clear() }
         val samples = wholeTurn()
         turn.clear()
-        val careful = Transcript.tidy(second.hear(samples), anyLanguage = true)
+        val careful = hearAgain(samples).get()
         return if (hasEnough(careful, quick)) careful else quick
     }
 
     private fun worthAgain(quick: String) = Transcript.isMeaningful(quick) && languageOf(quick) == null
-    private fun hasEnough(careful: String, quick: String) = languageOf(careful) != null || words(careful) * 5 >= words(quick) * 3
+
+    /** The quick words may be somebody else's. Who can tell the owner apart is believed, even if that leaves nothing. */
+    private fun hasEnough(careful: String, quick: String) =
+        second?.knowsTheOwner == true || languageOf(careful) != null || words(careful) * 5 >= words(quick) * 3
 
     private fun wholeTurn(): FloatArray {
         val samples = FloatArray(turn.sumOf { it.size })
@@ -136,15 +171,31 @@ class TurnListener(
     private fun hearEarly() {
         if (turns.quietMs == 0) early = null
         if (early != null || aside == null || second == null || turns.quietMs < PAUSE_MS || !worthAgain(shown)) return
-        val samples = wholeTurn()
-        early = aside.submit(Callable { Transcript.tidy(second.hear(samples), anyLanguage = true) })
+        early = hearAgain(wholeTurn())
+    }
+
+    /** Puts the careful words on the screen as soon as they are there. */
+    private fun settle() {
+        val careful = early?.takeIf { it.isDone }?.get() ?: return
+        if (careful == settled || !Transcript.isMeaningful(careful) || !hasEnough(careful, shown)) return
+        settled = careful
+        settledWords = shown.split(' ').size
+        tell()
+    }
+
+    /** Says what to show: the careful words as far as there are any, and the quick ones from there. */
+    private fun tell() {
+        val rest = shown.split(' ').drop(settledWords)
+        val text = if (settled.isEmpty()) shown else if (rest.isEmpty()) settled else "${settled.trimEnd('.', '?', '!')} ${rest.joinToString(" ")}"
+        if (text != told) onEvent(HearingEvent.Partial(text))
+        told = text
     }
 
     /** What was heard again in the pause that ended this turn, or null when that is of no use. The quick words then needn't be finished. */
     private fun heardEarly(): String? {
         val careful = early?.get() ?: return null
         early = null
-        return careful.takeIf { Transcript.isMeaningful(it) && hasEnough(it, shown) }?.also { turn.clear() }
+        return careful.takeIf { (Transcript.isMeaningful(it) || second?.knowsTheOwner == true) && hasEnough(it, shown) }?.also { turn.clear() }
     }
 
     /** Whether the careful words are a whole question. Only they have marks that can be relied on. */
@@ -161,7 +212,7 @@ class TurnListener(
         val text = Transcript.tidy(raw, anyLanguage)
         if (text.isEmpty() || text == shown) return
         shown = text
-        onEvent(HearingEvent.Partial(text))
+        tell()
     }
 
     private companion object {

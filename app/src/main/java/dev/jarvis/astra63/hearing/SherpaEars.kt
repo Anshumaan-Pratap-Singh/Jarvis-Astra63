@@ -8,7 +8,6 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.hearing.HearingFiles
 import dev.jarvis.astra63.core.hearing.MicrophoneWatch
 import dev.jarvis.astra63.core.hearing.SecondHearing
-import dev.jarvis.astra63.core.hearing.SecondHearingFiles
 import dev.jarvis.astra63.core.hearing.TurnListener
 import dev.jarvis.astra63.core.hearing.WINDOW_SAMPLES
 import dev.jarvis.astra63.core.hearing.WorldHearingFiles
@@ -29,8 +28,8 @@ import kotlinx.coroutines.withContext
  *
  * @param calm Returns once nothing more important is loading. What Jarvis can do without at first waits for that.
  */
-class SherpaEars(
-    context: Context, private val files: HearingFiles, private val secondFiles: SecondHearingFiles? = null,
+class SherpaEars internal constructor(
+    context: Context, private val files: HearingFiles, private val secondFiles: SecondEarsFiles? = null,
     private val worldFiles: WorldHearingFiles? = null, private val calm: suspend () -> Unit = {},
 ) : Ears, AutoCloseable {
     private val context = context.applicationContext
@@ -43,7 +42,7 @@ class SherpaEars(
 
     /** Loads in the background, because it takes seconds and Jarvis can listen without it. */
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile private var second: SherpaSecondHearing? = null
+    @Volatile private var second: SecondEars? = null
 
     /** Hears a sentence again while the owner pauses. */
     private val aside = Executors.newSingleThreadExecutor { Thread(it, "second hearing") }
@@ -51,6 +50,13 @@ class SherpaEars(
 
     /** What the second hearing took for the last sentence, in milliseconds, or null without one. */
     val secondMs get() = second?.lastMs?.takeIf { it > 0 }
+
+    /** How much of the time that the owner speaks the filter for their voice needs, or null without one. */
+    val filterShare get() = second?.filterShare?.takeIf { it > 0 }
+
+    /** Why there is no second hearing although it is downloaded. */
+    @Volatile var secondProblem: String? = null
+        private set
 
     /** How long the first ears took to load, in milliseconds, or null before that. */
     @Volatile var loadMs: Long? = null
@@ -100,7 +106,7 @@ class SherpaEars(
         engine: SherpaEngine, silenceMs: Int, sound: Sound, onEvent: (HearingEvent) -> Unit, again: SecondHearing? = null,
     ) {
         try {
-            val twice = if (secondFiles == null && worldFiles == null) null else again ?: SecondHearing(::hearAgain)
+            val twice = if (secondFiles == null && worldFiles == null) null else again ?: Again()
             // Only the second hearing may work while this thread listens on.
             val listener = TurnListener(engine, engine, silenceMs, twice, engine === world, aside.takeIf { again == null && secondFiles != null }, onEvent)
             val samples = ShortArray(WINDOW_SAMPLES)
@@ -169,9 +175,26 @@ class SherpaEars(
         background.launch {
             calm()
             if (closed) return@launch
-            val made = trying { SherpaSecondHearing(secondFiles) } ?: return@launch
+            val made = trying { SecondEars(secondFiles) } ?: return@launch
             synchronized(background) { if (closed) made.close() else second = made }
         }
+    }
+
+    /** The second hearing, whether it is there yet or not. */
+    private inner class Again : SecondHearing {
+        override val knowsTheOwner get() = second?.knowsTheOwner == true && follows
+        private var follows = false
+
+        override fun begin() {
+            val second = second
+            follows = second != null && trying { second.begin() } != null
+        }
+
+        override fun follow(samples: FloatArray) {
+            if (follows) trying { second?.follow(samples) }
+        }
+
+        override fun hear(samples: FloatArray) = hearAgain(samples)
     }
 
     /** Nothing, if the second hearing fails. Jarvis then keeps the words that it heard the first time. */
@@ -189,6 +212,7 @@ class SherpaEars(
 
     private fun giveUp(error: Throwable): Nothing? {
         Log.w("JarvisEars", "The second hearing stopped", error)
+        secondProblem = "${error.javaClass.simpleName}: ${error.message}".take(200)
         closeSecond()
         return null
     }

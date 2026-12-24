@@ -153,6 +153,24 @@ On 22 December 2026 the owner asked for every feature first and the redesign lat
 
 **A second hearing: Parakeet Unified 0.6B, optional** (663 MB, NVIDIA Open Model License, through sherpa-onnx). X-ASR writes words while the owner speaks. When he stops, Parakeet hears the whole sentence again, and its words are the ones that count, unless many are missing. On 60 recordings of women from the Midlands (OpenSLR 83), X-ASR got 8.5% of 840 words wrong and Parakeet Unified 3.5%. On 60 synthetic clips of requests to Jarvis it was 6.6% and 4.5%, and with noise 9.4% and 5.5%. Parakeet TDT v3 made fewer mistakes on the synthetic clips (3.1%) and more on the real people (4.3%). It also knows 24 other languages, which a mumble could turn into. It took 0.06 s of work for each second of speech on a server with three Arm cores. Its time on the owner's phone is in the speed report and not measured yet.
 
+**The second hearing got a checker and a filter, both optional.** On 24 December 2026 the owner said that Jarvis still wrote words he never said, and asked for next to no mistakes. On recordings with somebody else talking, a third of the words were wrong, because every recogniser writes down whoever speaks.
+- **Only the owner's voice:** VoxLock (79 MB, Apache-2.0) takes everything out of the sound that isn't in one voice. It learns that voice once from four seconds of reading aloud. The recording isn't kept, only what the model needs, in `noBackupFilesDir`. Used on everything it costs words in noise, and from across a room it takes the owner out as well. So `CarefulHearing` only goes by the filtered sound when what was taken out is mostly speech, and enough was left.
+- **A second model checks the first:** Cohere Transcribe 2 Nano (643 MB, Apache-2.0) is built differently from Parakeet and makes other mistakes. Whichever is surer is right. A turn in which nothing had to be filtered out and Parakeet is sure needs no check. The larger 8-bit files of the same model (955 MB) made slightly fewer mistakes and took twice as long.
+- Parakeet moved from sherpa-onnx to ONNX Runtime itself, because sherpa-onnx's Android interface doesn't say how sure the model is. It adds 14 MB to the app.
+- **Wrong words in 100**, on 40 sentences by British men (OpenSLR 83) in five situations. The new way is the app's own code on a computer with two threads. The old one is the same Parakeet through sherpa-onnx:
+
+| | Parakeet alone, as before | With filter and checker |
+|---|---|---|
+| Near | 0.6 | 0.7 |
+| Noise | 1.3 | 1.5 |
+| Arm's length | 2.6 | 1.1 |
+| Across a room | 4.9 | 4.3 |
+| Somebody else talking | 32.5 | 6.0 |
+
+Near and in noise nothing was gained. One wrong word is 0.1 to 0.2 here, so those two differences may be chance.
+
+Before counting, five sentences were corrected where the reader said something else than the text. What is left nearby is mostly rare place names. The filter took 36% of the time that somebody speaks, on one thread, and hearing the turn again 0.9 s for five and a half seconds of speech. None of this has run on the owner's phone yet.
+
 **Maths words have a glossary.** No recogniser wrote "arcsine" or "arctan" correctly for synthetic voices, and "sine" and "sign" sound the same. `Glossary` puts such words right only where the words around them leave no doubt.
 
 **A reply never acts by itself.** Models write "I've set an alarm" when nothing has happened. The app draws a promised picture, because that is harmless. For anything else it says that it hasn't happened and asks, and only the owner's yes carries it out, because web pages can shape a reply.

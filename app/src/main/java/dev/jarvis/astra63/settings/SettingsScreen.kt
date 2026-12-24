@@ -75,6 +75,15 @@ import dev.jarvis.astra63.look.rises
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
+/** What they can do about hearing that is even more careful. */
+internal class CarefulCalls(
+    val installChecking: () -> Unit = {},
+    val removeChecking: () -> Unit = {},
+    val installFilter: () -> Unit = {},
+    val removeFilter: () -> Unit = {},
+    val learnVoice: () -> Unit = {},
+)
+
 /** What the owner can do in the settings. */
 internal class SettingsCalls(
     val back: () -> Unit = {},
@@ -84,6 +93,7 @@ internal class SettingsCalls(
     val removeHearing: () -> Unit = {},
     val installSharpHearing: () -> Unit = {},
     val removeSharpHearing: () -> Unit = {},
+    val careful: CarefulCalls = CarefulCalls(),
     val installWorldHearing: () -> Unit = {},
     val removeWorldHearing: () -> Unit = {},
     val installImages: () -> Unit = {},
@@ -145,6 +155,8 @@ internal class AlarmNeeds(val missing: List<SetupNeed> = emptyList(), val xiaomi
 internal enum class Removal(val title: String, val text: String, val button: String = "Remove") {
     Hearing("Remove speech recognition?", "You’ll need to download it again before you can talk to Jarvis."),
     SharpHearing("Remove sharper hearing?", "Jarvis will still listen, and will mishear you more often."),
+    Checking("Remove the checker?", "I’ll go by the second hearing alone, and mishear you more often when it’s noisy or you’re further away."),
+    Filter("Remove the filter for your voice?", "I’ll forget your voice, and may write down what a television says."),
     WorldHearing("Remove the other languages?", "Jarvis will only hear English. You can still type in other languages."),
     Images("Remove image making?", "You’ll need to download it again before I can make new ones. The images in our chat stay."),
     Voices("Remove the extra voices?", "Jarvis will use your phone’s own voice until you download them again."),
@@ -216,7 +228,9 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
     }
     val calls = SettingsCalls(
         back, openMemories, settings::cancel, settings::installHearing, settings::removeHearing,
-        settings::installSharpHearing, settings::removeSharpHearing, settings::installWorldHearing, settings::removeWorldHearing, settings::installImages, settings::removeImages,
+        settings::installSharpHearing, settings::removeSharpHearing,
+        CarefulCalls(settings::installChecking, settings::removeChecking, settings::installFilter, settings::removeFilter, learnVoice = { withEars(settings::learnVoice) }),
+        settings::installWorldHearing, settings::removeWorldHearing, settings::installImages, settings::removeImages,
         CallCalls(
             install = { withEars(settings::installCalls) }, settings::setCalls, teach = { callee -> withEars { settings.teach(callee) } }, settings::forgetTaught,
             openAnywhere = { context.opens(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))) },
@@ -290,6 +304,8 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
                 when (shown) {
                     Removal.Hearing -> calls.removeHearing()
                     Removal.SharpHearing -> calls.removeSharpHearing()
+                    Removal.Checking -> calls.careful.removeChecking()
+                    Removal.Filter -> calls.careful.removeFilter()
                     Removal.WorldHearing -> calls.removeWorldHearing()
                     Removal.Images -> calls.removeImages()
                     Removal.Voices -> calls.removeVoices()

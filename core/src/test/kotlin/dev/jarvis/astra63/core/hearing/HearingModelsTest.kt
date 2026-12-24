@@ -55,7 +55,7 @@ class HearingModelsTest {
     @Test
     fun theOtherHearingsArePinnedAndShareNoFile() {
         assertEquals(682_215_356L, WorldHearingModels.totalBytes)
-        val all = HearingModels.files + SecondHearingModels.files + WorldHearingModels.files
+        val all = HearingModels.files + SecondHearingModels.files + CheckingModels.files + FilterModels.files + WorldHearingModels.files
         assertEquals(all.size, all.map { it.sha256 }.toSet().size)
         for (file in all) assertTrue(file.name, Regex("/[0-9a-f]{40}/").containsMatchIn(file.url))
     }

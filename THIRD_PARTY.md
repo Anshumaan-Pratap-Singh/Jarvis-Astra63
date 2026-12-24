@@ -17,12 +17,14 @@
 | AndroidX SQLite 2.7.1, with SQLite inside it | [Apache-2.0](https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt) and [public domain](https://www.sqlite.org/copyright.html) |
 | EmbeddingGemma 2 text 270M, LiteRT-LM conversion, an optional download | [Apache-2.0](https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm) |
 | sherpa-onnx 2.0.4 | [Apache-2.0](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE) |
-| ONNX Runtime, inside the sherpa-onnx library | [MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) |
+| ONNX Runtime 1.32.0, and another copy inside the sherpa-onnx library | [MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) |
 | X-ASR streaming speech recognition, 480 ms int8, downloaded separately | [Apache-2.0](https://github.com/Gilgamesh-J/X-ASR/blob/838297cd47fed858e6cf72eaf5a52f948a3edd73/LICENSE). See the note below |
 | The listener for the characters' names: a [keyword model of 3.3 million weights](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models) trained on GigaSpeech by the icefall project, 8-bit files, an optional download | [Apache-2.0](https://github.com/k2-fsa/icefall/blob/master/LICENSE) |
 | Silero VAD v6.3, downloaded separately | [MIT](https://github.com/snakers4/silero-vad/blob/v6.3/LICENSE) |
 | zstd-jni and the Zstandard library inside it | [BSD-2-Clause](https://github.com/luben/zstd-jni/blob/master/LICENSE) and [BSD-3-Clause](https://github.com/facebook/zstd/blob/dev/LICENSE) |
 | Parakeet Unified 0.6B for English, 8-bit files from the sherpa-onnx project, an optional download | [NVIDIA Open Model License](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) |
+| Cohere Transcribe 2 Nano, [8-bit ONNX files by Masterx](https://huggingface.co/Masterx/cohere-transcribe-2.0-nano-ONNX), an optional download | [Apache-2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) |
+| VoxLock 1.1.1 by Arbaz Siddiqui, an optional download | [Apache-2.0](https://huggingface.co/arbazsiddiqui/voxlock) |
 | Nemotron 3.5 ASR Streaming 0.6B, 8-bit files from the sherpa-onnx project, an optional download | [OpenMDW-1.1](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) |
 | Supertonic 3, 8-bit files from the sherpa-onnx project, an optional download | Weights: [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3), see the note below. Conversion: MIT |
 | SD-Turbo by Stability AI, [8-bit LiteRT files by frankdu](https://huggingface.co/frankdu/SD-Turbo-Mobile-INT8-LiteRT), an optional download | [Stability AI Community License](https://huggingface.co/stabilityai/sd-turbo/blob/main/LICENSE.md), see the note below |

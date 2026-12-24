@@ -42,11 +42,16 @@ class Loudness {
         /** Leaves ordinary sound alone and rounds off what would otherwise be cut. */
         private fun soft(value: Float) = if (abs(value) <= 0.8f) value else (if (value > 0) 1 else -1) * (0.8f + 0.2f * tanh((abs(value) - 0.8f) / 0.2f))
 
-        /** The same for a whole turn that is over. A single click must not decide, so it goes by the loudest thousandth. */
-        fun even(samples: FloatArray): FloatArray {
-            if (samples.isEmpty()) return samples
+        /** What brings [samples] up as a whole. A single click must not decide, so it goes by the loudest thousandth. */
+        fun gain(samples: FloatArray): Float {
+            if (samples.isEmpty()) return 1f
             val sorted = FloatArray(samples.size) { abs(samples[it]) }.also { it.sort() }
-            val gain = gainFor(sorted[(sorted.size - 1 - sorted.size / 1_000).coerceAtLeast(0)])
+            return gainFor(sorted[(sorted.size - 1 - sorted.size / 1_000).coerceAtLeast(0)])
+        }
+
+        /** The same for a whole turn that is over. */
+        fun even(samples: FloatArray): FloatArray {
+            val gain = gain(samples)
             return if (gain == 1f) samples else FloatArray(samples.size) { soft(samples[it] * gain) }
         }
     }

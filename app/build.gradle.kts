@@ -91,6 +91,8 @@ dependencies {
     implementation("androidx.sqlite:sqlite-bundled:2.7.1")
     implementation("com.github.luben:zstd-jni:1.5.7-8@aar")
     implementation("com.k2fsa.sherpa.onnx:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
+    // Hears a sentence again. sherpa-onnx has the same inside, but does not say how sure it is.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:$liteRtLmVersion")
     // Runs the image model. LiteRT-LM brings the same version along, and only its classes have to be named here.
     implementation("com.google.ai.edge.litert:litert-api:2.5.0")

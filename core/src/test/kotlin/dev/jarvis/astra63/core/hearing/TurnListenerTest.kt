@@ -232,4 +232,62 @@ class TurnListenerTest {
         }
         assertEquals(HearingEvent.Heard("Plot the arcsine of x please"), events.last())
     }
+
+    @Test
+    fun thePauseShowsTheCarefulWordsAndTheQuickOnesGoOnFromThere() {
+        val recogniser = object : Recogniser {
+            private var windows = 0
+            override fun start() = Unit
+            override fun accept(samples: FloatArray): String {
+                windows += samples.size / WINDOW_SAMPLES
+                return if (windows < 30) "what is the time in tokyo" else "what is the time in tokyo and in wrong"
+            }
+            override fun finish() = "what is the time in tokyo and in wrong"
+        }
+        val careful = ArrayDeque(listOf("What’s the time in Kyoto?", "What’s the time in Kyoto and in Rome?"))
+        early(recogniser) { careful.removeFirst() }.apply {
+            hear(1f, 15)
+            hear(0f, 9)
+            hear(1f, 20)
+            quietUntilHeard()
+        }
+        assertEquals(
+            listOf("What is the time in tokyo", "What’s the time in Kyoto?", "What’s the time in Kyoto and in wrong", "What’s the time in Kyoto and in Rome?"),
+            events.filterIsInstance<HearingEvent.Partial>().map { it.text },
+        )
+    }
+
+    /** Leaves out what somebody else said, and was told [answer] about the turn. */
+    private class Owner(private val answer: String) : SecondHearing {
+        val calls = mutableListOf<String>()
+        val followed = mutableListOf<Float>()
+        override val knowsTheOwner = true
+        override fun begin() { calls += "begin" }
+        override fun follow(samples: FloatArray) { followed += samples.toList() }
+        override fun hear(samples: FloatArray): String {
+            calls += "hear ${samples.toList() == followed}"
+            return answer
+        }
+    }
+
+    @Test
+    fun leavesOutWhatSomebodyElseSaid() {
+        val second = Owner("Stop.")
+        early(FakeRecogniser(listOf("and now the weather for tomorrow stop"), listOf("and now the weather for tomorrow stop")), second).apply {
+            hear(1f, 20)
+            quietUntilHeard()
+        }
+        assertEquals(HearingEvent.Heard("Stop."), events.last())
+        assertEquals(listOf("begin", "hear true"), second.calls)
+    }
+
+    @Test
+    fun aTelevisionAloneIsNotAQuestion() {
+        early(FakeRecogniser(listOf("and now the weather"), listOf("and now the weather")), Owner("")).apply {
+            hear(1f, 20)
+            hear(0f, 30)
+        }
+        assertEquals(HearingEvent.Partial(""), events.last { it !is HearingEvent.Level })
+        assertTrue(events.none { it is HearingEvent.Heard })
+    }
 }
