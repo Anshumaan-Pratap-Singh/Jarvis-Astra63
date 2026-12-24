@@ -229,7 +229,7 @@ The descriptions that the language models write for changes were read for 17 cha
 
 **In preview 20: films made on the phone**, sent on 23 December 2026 at 23:45 UTC
 
-On a computer a film of 27 seconds with a story took 2 minutes 20. On the emulator the real models made a lighthouse, animated it in 6 and a half minutes, and it was played. A film with a story wasn't tried there before it was sent. Nobody has run it on a phone yet.
+On a computer a film of 27 seconds with a story took 2 minutes 20. On the emulator the real models made a lighthouse, animated it in 6 and a half minutes, and it was played. A film with a story passed there afterwards: written, told, saved and played. Nobody has run it on a phone yet.
 
 - [ ] "Make me a video of a lighthouse in a storm": 12 seconds, seen by a camera that moves through the place, with moving clouds, water, fire, rain or snow, and its sounds
 - [ ] "Make a film about a lonely robot": the language model writes a story, and the character on the screen tells it, with subtitles and music
@@ -237,19 +237,22 @@ On a computer a film of 27 seconds with a story took 2 minutes 20. On the emulat
 - [ ] It plays where the picture is. "Save" puts it among the phone's films, "Share" hands it to another app
 - [ ] How long a film takes. The speed report says it: "The last film took …"
 
-**In preview 21**, sent on 24 December 2026
+**In preview 21**, sent on 24 December 2026 at 00:52 UTC
+
+On the emulator questions, pictures, downloads, the loudspeaker and the voices passed, and so did a film that went on while another app was open: the notification said how far it was and then that it was ready. It took 7 minutes there. Nobody has run it on a phone yet.
 
 - [ ] A film or an image goes on while the owner uses another app or the screen is off. A notification says how far it is and can stop it, and another one says when it is ready. So does any other answer that takes long
 - [ ] The names of the characters can be read by a screen reader again. Letters that were still invisible had kept them from it
 - [ ] One memory for the phone and the PC, with Jarvis for PC 0.5.5 (see "Jarvis on a PC")
 
-**In preview 22**, not sent yet
+**In preview 22**, sent on 24 December 2026
 
 On a computer all 39 example pictures were filmed and looked at, and the three characters with a made-up voice. The file itself can only be written on a phone or the emulator.
 
 - [ ] "Make a video of the graph", "film it" for the drawing on the screen, and "make a video explaining how a pump works": it draws itself, he tells what it shows, and then it turns, moves or is read out
 - [ ] "Make a video of Plato saying good night", "make a video of Brahma talking about the rain", "say that in a video" and "make a video of the debate": the characters themselves, with their own voices, mouths and subtitles
 - [ ] Neither needs the download for images
+- [ ] No stutter over a name, and Brahma's name right every time. The owner, about the example film: "Do you see how Brahma stuttered? Ensure that none of the models ever stutter again. And pronounce their names correctly. Because sometimes it is a hit and miss when Brahma pronounces his name." The stutter in that film came from the tool that made it, not from the app. The app had a fault of its own: 53 of 186 names were put into the sentence at a wrong place. With the new ear for it, a large speech recogniser hears "brumhaa" in every test sentence, in all three voices, and 146 names and foreign words were checked and corrected (docs/DECISIONS.md)
 
 ## Sent, waiting for the owner's verdict
 
@@ -369,3 +372,6 @@ On a computer all 39 example pictures were filmed and looked at, and the three c
 | [51416046671](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51416046671) | 0.4.6 preview 16, pull request | Stopped by a test that measured memory only once. It now takes the lowest of five rounds |
 | [51416024978](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51416024978) | 0.4.6 preview 16, published | Built, tested, signed and published |
 | [51424286494](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51424286494) | 0.4.6 preview 17 | Pictures, downloads, loudspeaker and voices passed. A chat with LFM3 1.7B and Qwen3 1.7B, a timer, a pendulum by a model and a change to it worked. **"Earlier" in the menu led nowhere**, a fault of the app since the new look. Being called wasn't tried: a message lay on top of the button that the test waited for. The bars failed because Android dropped letters that the test typed too fast |
+| [51467874484](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51467874484) | 0.4.6 preview 20 | The debate and pictures by a real model passed. A spoken question and a call by name failed, because the emulator's microphone gave no sound at all |
+| [51471570126](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51471570126) | 0.4.6 preview 21 | Everything passed: questions, graphs, start, a killed download, the loudspeaker, voices |
+| [51471589033](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51471589033) | 0.4.6 preview 21 | Everything passed: an image in 14 seconds, a film of it, and a film with a story while another app was open |
