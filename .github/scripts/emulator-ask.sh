@@ -35,6 +35,14 @@ wait_free 120
 shot a3b-calendar
 no_crash "$package"
 
+# Neither of these needs a model, so the answer is there at once.
+type_message 'Do 5 plus 4'
+wait_for 'text="5 \+ 4 = 9\."' 30
+type_message 'What time is it in Tokyo?'
+wait_for 'text="It’s [^"]* in Tokyo, [^"]*"' 30
+shot a3c-sums
+no_crash "$package"
+
 type_message 'What is the capital of France?'
 wait_for 'text="[^"]*Paris' 420
 adb logcat -d -s Page
