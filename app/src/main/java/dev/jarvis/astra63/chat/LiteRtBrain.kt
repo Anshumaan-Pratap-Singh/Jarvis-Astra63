@@ -603,6 +603,7 @@ internal class LiteRtBrain(
 
     /** Only a copy of the chat can be thrown away. */
     override val tries get() = keeps && current.value is BrainState.Ready
+    override val triesFreely get() = tries && apart
 
     override fun reply(prompt: Prompt): Flow<String> = flow {
         lock.withLock {

@@ -34,7 +34,6 @@ import dev.jarvis.astra63.core.hearing.echoes
 import dev.jarvis.astra63.core.hearing.endsCall
 import dev.jarvis.astra63.core.hearing.goesOn
 import dev.jarvis.astra63.core.hearing.goneOn
-import dev.jarvis.astra63.core.hearing.soundsUnfinished
 import dev.jarvis.astra63.core.hearing.withCall
 import dev.jarvis.astra63.core.link.Pc
 import dev.jarvis.astra63.core.memory.learnable
@@ -601,8 +600,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // What he has begun with is still right when nothing was written since.
         if (before != null && !sends) parts.assistant.expectNothing()
         if (text.trim().none(Char::isWhitespace)) return
+        val rest = if (sends) 0 else parts.assistant.restBefore(text) ?: return
         writing = viewModelScope.launch {
-            if (!sends) delay(if (text.trimEnd().last() in ".?!") WRITTEN_MS else if (soundsUnfinished(text)) WRITING_MS else MAY_BE_ALL_MS)
+            delay(rest)
             expect(text, opens = false)
         }
     }
@@ -1029,11 +1029,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
         /** For so long after a request the owner may still go on with it. */
         private const val GO_ON_MS = 4_000L
-
-        /** So long nothing is written after the end of a sentence, after what may be all of it, or in the middle of one, before Jarvis begins with the answer. */
-        private const val WRITTEN_MS = 250L
-        private const val MAY_BE_ALL_MS = 600L
-        private const val WRITING_MS = 900L
 
         /** So often somebody can go on without calling him again. Otherwise a television could keep him talking all night. */
         private const val MOST_TURNS = 6

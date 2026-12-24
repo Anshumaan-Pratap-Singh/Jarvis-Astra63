@@ -8,6 +8,7 @@ import dev.jarvis.astra63.core.actions.dateAnswer
 import dev.jarvis.astra63.core.actions.understand
 import dev.jarvis.astra63.core.diary.diaryAsked
 import dev.jarvis.astra63.core.films.filmWish
+import dev.jarvis.astra63.core.hearing.soundsUnfinished
 import dev.jarvis.astra63.core.images.imageWish
 import dev.jarvis.astra63.core.language.languageAskedFor
 import dev.jarvis.astra63.core.language.languageOf
@@ -56,6 +57,19 @@ internal class Ahead(val id: Long, val asked: String, private val who: String) {
         // It can come to be at this very moment.
         if (!writing.complete(null)) @Suppress("OPT_IN_USAGE") writing.getCompleted()?.job?.cancel()
     }
+}
+
+/**
+ * How long somebody who is writing [text] rests before Jarvis begins with the answer, in milliseconds. Null when it is better
+ * to wait for more.
+ *
+ * @param freely Nothing is lost when they write on. Otherwise the model has to read the conversation again, which can take
+ * longer than the head start would have saved.
+ */
+internal fun restBefore(text: String, freely: Boolean): Long? = when {
+    text.trimEnd().last() in ".?!" -> 250
+    soundsUnfinished(text) -> if (freely) 900 else null
+    else -> if (freely) 600 else 900
 }
 
 private val notInWords = Regex("[^\\p{L}\\p{M}\\p{N}]+")

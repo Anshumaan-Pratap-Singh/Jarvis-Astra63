@@ -49,6 +49,9 @@ interface Brain {
     /** Whether it can begin a [Prompt.tentative] reply now, which costs next to nothing when it is stopped. */
     val tries: Boolean get() = false
 
+    /** Whether nothing at all has to be read again after such a reply was stopped. */
+    val triesFreely: Boolean get() = false
+
     /** Streams pieces of the reply. Cancelling the collector stops generation. */
     fun reply(prompt: Prompt): Flow<String>
 }

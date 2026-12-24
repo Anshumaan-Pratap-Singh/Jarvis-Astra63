@@ -154,6 +154,14 @@ class AheadTest {
         )) assertFalse(other, isTalk(other, emptyList()))
     }
 
+    @Test fun `a model that would have to read everything again isn't asked too early`() {
+        for (freely in listOf(true, false)) assertEquals(250L, restBefore("What is the capital of France?", freely))
+        assertEquals(600L, restBefore("What is the capital", freely = true))
+        assertEquals(900L, restBefore("What is the capital", freely = false))
+        assertEquals(900L, restBefore("What is the ", freely = true))
+        assertNull(restBefore("What is the ", freely = false))
+    }
+
     @Test fun `marks and capitals don't count`() {
         assertTrue(sameWords("what's the time in paris", "What's the time, in Paris?"))
         assertFalse(sameWords("what's the time in paris", "What's the time in Perth?"))

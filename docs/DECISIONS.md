@@ -48,6 +48,8 @@ Not measured on a phone. Tried and dropped, on 12 memories that help and 24 that
 
 **Typed questions are begun early too**, as spoken ones were already: 0.25 s after the end of a sentence, or 0.9 s after the last letter. Typing on throws it away. That costs some battery for answers that nobody asks for, and saves up to the whole wait before the first word.
 
+From preview 28 on it is 0.6 s after what may be all of the question, and at once when the finger touches "Send". LFM3 keeps the 0.9 s, and isn't asked after words like "What is the", because it has to read the whole conversation again after an answer that was thrown away. With 0.6 s for every model the emulator, which reads slowly, was still reading after two minutes.
+
 **Tried and dropped for Iris.** Of her 27,000 pieces of fibres tried in a picture, 12,000 are hidden ones that are tried again to see whether they show now. Trying them half as often saves a tenth of the drawing, but twice as many points are wrong (2,200 instead of 1,050 of 1.5 million).
 
 ## Famous names (v0.4.6, preview 28)

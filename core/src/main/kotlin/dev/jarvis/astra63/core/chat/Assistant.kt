@@ -250,6 +250,9 @@ class Assistant(
         }
     }
 
+    /** How long the owner, who has written [text] so far, rests before it is worth calling [expect], in milliseconds. Null when it isn't. */
+    fun restBefore(text: String): Long? = restBefore(text, brain.triesFreely)
+
     /** The owner goes on, or said nothing after all. */
     fun expectNothing() = synchronized(this) {
         ahead?.drop()

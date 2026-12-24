@@ -194,6 +194,7 @@ class PhoneSide(private val name: String, private val reach: Reach, private val 
     fun brain(own: Brain): Brain = object : Brain {
         // The computer has only one conversation, which it would have to read again.
         override val tries get() = current.value !is Pc.Here && own.tries
+        override val triesFreely get() = tries && own.triesFreely
 
         override suspend fun awaitReady() {
             if (ready() == null) own.awaitReady()

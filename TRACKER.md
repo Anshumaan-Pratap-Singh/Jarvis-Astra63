@@ -321,7 +321,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 **For preview 28**
 
 - [ ] Famous names that were heard nearly right are written right, such as Walter Ulbricht and Amartya Sen: 330 of 400 in spoken questions instead of 262. Measured with synthetic voices on a computer
-- [ ] The answer to a typed question is begun when the finger touches "Send", and 0.6 s after typing stops instead of 0.9 s
+- [ ] The answer to a typed question is begun when the finger touches "Send", and 0.6 s after typing stops instead of 0.9 s (not with LFM3)
 - [ ] The speed report says where each part of the wait goes, also for typed questions
 - [ ] Sums and dates are understood the way the microphone writes them: 292 of 300 spoken ones answered rightly on a computer
 - [ ] In films the characters speak in whole sentences again, not in pieces of a few words. A reply that is being spoken no longer waits until all the words of a film are made
