@@ -293,12 +293,14 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - On an emulator and on GitHub's ARM machine, with the phones' own version, 24 December 2026: asking questions and drawing pictures passed on both, and starting, the model picker and the voices on the ARM machine. Its first sound came 1.6, 5.3 and 6.4 s after three typed questions, with the voices at 3.6 times the speed of speech and no pause
 
-**For preview 26**
+**In preview 26**, sent on 24 December 2026
 
 - [ ] The first sound comes sooner and an answer has fewer pauses, because each piece of speech is as long as there is time for. In a simulation of 14 answers: 1.51 s instead of 2.36 on average, and 0.01 s of silence in an answer instead of 0.13. The phone is not measured yet
 - [ ] The language model has the graphics chip to itself while it works, the processor needs 34 to 41% less work to draw a character, and memories are judged with less work before an answer. Measured on a computer only. The speed report says what the drawing costs on the phone
 - [ ] The answer to a typed question is begun when typing stops, 0.25 s after the end of a sentence and 0.9 s after any other letter, and thrown away when typing goes on
 - [ ] 29 more words and names said right, such as Leicester, Zurich, Ottawa, karate, suite and indictment
+
+- On an emulator and on GitHub's ARM machine, with the phones' own version, 24 December 2026: asking questions and drawing pictures passed on both, and starting, the model picker and the voices on the ARM machine. There the first sound came 0.07, 0.00 and 0.03 s after "Send" (1.6, 5.3 and 6.4 s with preview 25), because the script leaves the question standing for a few seconds and the answer was begun by then. The wait without such a pause wasn't measured. The voice made 10.9 seconds of speech in a second (3.6 before), the model wrote 12.3 pieces a second (7.3), without a pause. One run each
 
 **For preview 27**
 
