@@ -6,7 +6,7 @@ apk=$1
 package=$2
 out=$3
 . "$(dirname "$0")/emulator-lib.sh"
-trap 'adb logcat -d -s AndroidRuntime libc DEBUG Face MediaCodec MPEG4Writer MediaPlayer JarvisVoice > "$out/portraits-log.txt" || true' EXIT
+trap 'adb logcat -d -s AndroidRuntime libc DEBUG Face MediaCodec MPEG4Writer MediaPlayer JarvisVoice > "$out/portraits-log.txt"; adb logcat -d -s JarvisVoice | tail -40 || true' EXIT
 
 # Asks for a film, waits until it runs, looks at it and saves it.
 filmed() {

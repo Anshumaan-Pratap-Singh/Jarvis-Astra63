@@ -87,13 +87,10 @@ internal class JarvisVoice(
         private set
 
     /**
-     * Why the downloaded voices can't be used just now, for the owner to read, or null. When they were too slow, Jarvis
-     * tries them again a few times, because a phone that was busy once isn't too slow for good.
+     * Why the downloaded voices can't be used just now, for the owner to read, or null. Jarvis tries them again a few
+     * times, because a phone that was too busy for them once isn't so for good.
      */
     @Volatile var ownVoiceProblem: String? = null
-
-    /** Whether they do work, only not fast enough to talk with. */
-    @Volatile private var late = false
 
     /** How often they were tried again. */
     private val retries = AtomicInteger()
@@ -172,9 +169,7 @@ internal class JarvisVoice(
                 // It may be closed in the middle of this, when the reply that it is speaking fails.
                 now?.let { orNull { work(it.beside(choice.manner, choice.speed)) } }?.let { return@withContext it }
                 // Nobody waits for each word of a film, so a voice that is too slow for talking still does.
-                if (now != null || late) {
-                    return@withContext OwnTalker.start(files.quick(quick), choice.manner, choice.speed, OwnTalker.BEST_STEPS, sayings, patient = true).use { work(it) }
-                }
+                orNull { OwnTalker.start(files.quick(quick), choice.manner, choice.speed, OwnTalker.BEST_STEPS, sayings, patient = true).use { work(it) } }?.let { return@withContext it }
             }
             PhoneTalker.start(appContext, choice.manner, choice.speed, sayings, scratch = "film.wav").use { work(it) }
         } catch (error: PartFailure) {
@@ -269,14 +264,13 @@ internal class JarvisVoice(
             }
         }
         Log.w("JarvisVoice", "The downloaded voices didn't start", error)
-        late = error is TooSlow
-        ownVoiceProblem = if (error is TooSlow) {
-            RETRY_MS.getOrNull(retries.getAndIncrement())?.let { wait ->
-                studio.launch {
-                    delay(wait)
-                    retry()
-                }
+        RETRY_MS.getOrNull(retries.getAndIncrement())?.let { wait ->
+            studio.launch {
+                delay(wait)
+                retry()
             }
+        }
+        ownVoiceProblem = if (error is TooSlow) {
             "The downloaded voices run at only ${"%.1f".format(Locale.UK, error.pace)} times the speed of speech here, so they would stutter."
         } else {
             "The downloaded voices couldn’t start on this phone."
@@ -320,7 +314,7 @@ internal class JarvisVoice(
         const val TONE_VOLUME = 70
         const val BLUETOOTH_DELAY_MS = 300L
 
-        /** How long Jarvis waits before the voices that were too slow are tried again. */
+        /** How long Jarvis waits before the voices that didn't start are tried again. */
         val RETRY_MS = listOf(60_000L, 300_000L, 1_200_000L)
 
         const val SOUND_IN_USE = "Another app is using the sound. The reply is on your screen."

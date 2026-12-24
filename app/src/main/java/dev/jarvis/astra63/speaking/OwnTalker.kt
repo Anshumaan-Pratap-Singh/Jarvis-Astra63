@@ -269,6 +269,7 @@ internal class OwnTalker private constructor(
         /** The longest rest at a comma. The voices sometimes wait twice as long. */
         private const val LONGEST_REST_MS = 240
         private const val START_LIMIT_MS = 60_000L
+        private const val PATIENT_LIMIT_MS = 300_000L
         private const val STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
 
         /**
@@ -282,7 +283,7 @@ internal class OwnTalker private constructor(
             val knows = (before?.pace ?: 0f) > 0
             val talker = OwnTalker(files, manner, speed, steps, own, before)
             try {
-                withTimeoutOrNull(START_LIMIT_MS) { talker.onThread(talker::load); true } ?: throw PartFailure(STOPPED)
+                withTimeoutOrNull(if (patient) PATIENT_LIMIT_MS else START_LIMIT_MS) { talker.onThread(talker::load); true } ?: throw PartFailure(STOPPED)
                 Log.i("JarvisVoice", "${talker.name}: ${talker.pace} times real time")
                 if (talker.pace < SLOWEST && !patient) {
                     before?.pace = 0f
