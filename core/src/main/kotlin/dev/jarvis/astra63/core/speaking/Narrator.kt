@@ -242,7 +242,10 @@ class Narrator(
             queue(ShortArray(rate * piece.pauseMs / 1000), rate)
             // The sound plays already. Listening through it takes far less time than saying it.
             val spelled = piece.text.split(SPACES).filter { it.isNotEmpty() }
-            val sounds = if (timed && mouth == null) emptyList() else withContext(Dispatchers.Default) { align(spelled, joined(whole, long), rate) }
+            val sounds = if (timed && mouth == null) emptyList() else withContext(Dispatchers.Default) {
+                val read = figuresRead(piece.text).split(SPACES).filter { it.isNotEmpty() }
+                align(if (read.size == spelled.size) read else spelled, joined(whole, long), rate)
+            }
             mouth?.add(start, spelled, sounds, past = output?.sounding() ?: 0)
             if (!timed) words.place(sounds, long).forEach { (at, end) -> marks += Mark(start, trim, trim.removed + at, end) }
         }

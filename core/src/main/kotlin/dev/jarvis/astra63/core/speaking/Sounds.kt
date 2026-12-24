@@ -49,35 +49,10 @@ private val LETTERS = mapOf(
     'n' to "EH N", 'o' to "OH OO", 'p' to "P EE", 'q' to "K OO", 'r' to "AA R", 's' to "EH S", 't' to "T EE", 'u' to "OO", 'v' to "F EE", 'w' to "T UH P L OO", 'x' to "EH K S", 'y' to "W AA EE", 'z' to "S EH T",
 ).mapValues { phones(it.value) }
 
-private val ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(' ')
-private val TENS = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split(' ')
 private val ACCENTS = Regex("\\p{Mn}+")
 private val NUMBER = Regex("\\d+(?:,\\d{3})*(?:\\.\\d+)?")
 private val PARTS = Regex("[a-z]+|\\d+(?:,\\d{3})*(?:\\.\\d+)?|[%°£$€&+=]")
 private val SIGNS = mapOf("%" to "per cent", "°" to "degrees", "£" to "pounds", "$" to "dollars", "€" to "euros", "&" to "and", "+" to "plus", "=" to "equals")
-
-private fun count(number: Long): String = when {
-    number < 20 -> ONES[number.toInt()]
-    number < 100 -> TENS[(number / 10).toInt()] + if (number % 10 > 0) " ${ONES[(number % 10).toInt()]}" else ""
-    number < 1_000 -> "${count(number / 100)} hundred" + if (number % 100 > 0) " and ${count(number % 100)}" else ""
-    else -> listOf(1_000_000_000_000 to "trillion", 1_000_000_000L to "billion", 1_000_000L to "million", 1_000L to "thousand").first { number >= it.first }.let { (size, name) ->
-        "${count(number / size)} $name" + if (number % size > 0) " ${count(number % size)}" else ""
-    }
-}
-
-/** A number as people say it. Four digits from 1100 to 2099 are most likely a year. */
-private fun counted(digits: String): String {
-    val whole = digits.substringBefore('.').replace(",", "")
-    val after = digits.substringAfter('.', "").map { ONES[it - '0'] }
-    val number = whole.toLongOrNull()
-    val said = when {
-        number == null || number >= 1_000_000_000_000_000 || whole.length > 1 && whole[0] == '0' -> whole.map { ONES[it - '0'] }.joinToString(" ")
-        ',' !in digits && after.isEmpty() && (number in 1100..1999 || number in 2010..2099) ->
-            "${count(number / 100)} ${if (number % 100 == 0L) "hundred" else if (number % 100 < 10) "oh ${count(number % 100)}" else count(number % 100)}"
-        else -> count(number)
-    }
-    return if (after.isEmpty()) said else "$said point ${after.joinToString(" ")}"
-}
 
 private fun spelled(word: String): List<Phone> {
     WHOLE[word]?.let { return it }
@@ -151,7 +126,7 @@ internal fun soundsOf(word: String): List<Phone> {
     val all = PARTS.findAll(plain).flatMap { part ->
         val text = part.value
         when {
-            NUMBER.matches(text) -> counted(text).split(' ').flatMap(::spelled)
+            NUMBER.matches(text) -> counted(text).split(' ', '-').flatMap(::spelled)
             text in SIGNS -> SIGNS.getValue(text).split(' ').flatMap(::spelled)
             text.length == 1 && text != "a" && text != "s" -> LETTERS.getValue(text[0])
             else -> spelled(text)

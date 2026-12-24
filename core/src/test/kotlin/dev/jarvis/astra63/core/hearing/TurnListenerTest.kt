@@ -172,6 +172,18 @@ class TurnListenerTest {
         assertEquals(1, asked)
     }
 
+    @Test
+    fun writesNamesLikeTheOwnerFromTheFirstWord() {
+        val recogniser = FakeRecogniser(listOf("text Kavia"), listOf("Text Kavia."))
+        val known = KnownNames(listOf("Kavya"))
+        val listener = TurnListener(detector, recogniser, 700, { "Text Cavya." }, aside = AtOnce(), names = { known }) { events += it }
+        listener.hear(0f, 30)
+        listener.hear(1f, 20)
+        listener.hear(0f, 30)
+        assertEquals(listOf("Text Kavya", "Text Kavya."), events.filterIsInstance<HearingEvent.Partial>().map { it.text })
+        assertEquals(listOf("Text Kavya."), events.filterIsInstance<HearingEvent.Heard>().map { it.text })
+    }
+
     /** Does everything at once, so that a test knows when it is done. */
     private class AtOnce : AbstractExecutorService() {
         override fun execute(work: Runnable) = work.run()

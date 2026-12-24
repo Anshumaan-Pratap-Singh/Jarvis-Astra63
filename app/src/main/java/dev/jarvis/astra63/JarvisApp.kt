@@ -2,6 +2,7 @@ package dev.jarvis.astra63
 
 import android.app.ActivityManager
 import android.app.Application
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.lifecycle.ViewModelProvider
@@ -27,6 +28,7 @@ import dev.jarvis.astra63.core.hearing.CallModels
 import dev.jarvis.astra63.core.hearing.CheckingModels
 import dev.jarvis.astra63.core.hearing.FilterModels
 import dev.jarvis.astra63.core.hearing.HearingModels
+import dev.jarvis.astra63.core.hearing.OwnNames
 import dev.jarvis.astra63.core.hearing.OwnerVoice
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
@@ -214,6 +216,12 @@ internal class Parts(private val app: Application) {
     val cinema = PhoneCinema(images, filmer::premieres) { voice.quiet() }
     val callModels = CallModels(File(app.noBackupFilesDir, "hearing"))
     val calls = CallSettings(settings)
+
+    /** So that Jarvis writes the people that the owner talks about the way the owner does. */
+    private val names = OwnNames({ memory.changes() to notes.changes() }, { app.getSystemService(KeyguardManager::class.java).isDeviceLocked }) {
+        // What others wrote is full of names that the owner never says.
+        notes.map().notes.asSequence().filter { it.file == null && !it.byJarvis }.flatMap { listOfNotNull(it.title, it.text) }
+    }
     private var ears: SherpaEars? = null
 
     /** Frees the 295 MB of the British voice, which the four newer voices replaced in 0.4.2. */
@@ -222,7 +230,7 @@ internal class Parts(private val app: Application) {
     }
 
     /** The loaded speech recognition, or null until its files are downloaded. */
-    @Synchronized fun ears(): SherpaEars? = ears ?: hearing.installed()?.let { SherpaEars(app, it, secondEars(it.detector), worldHearing.installed(), brain::settled) }.also { ears = it }
+    @Synchronized fun ears(): SherpaEars? = ears ?: hearing.installed()?.let { SherpaEars(app, it, secondEars(it.detector), worldHearing.installed(), names, brain::settled) }.also { ears = it }
 
     /** The rest only helps a second hearing, so there is nothing without that. */
     private fun secondEars(detector: File) = secondHearing.installed()?.let { SecondEarsFiles(it, checking.installed(), filter.installed(), OwnerVoice.load(ownerVoice), detector) }

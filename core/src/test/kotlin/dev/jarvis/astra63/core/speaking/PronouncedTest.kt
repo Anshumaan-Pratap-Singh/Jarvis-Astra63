@@ -30,7 +30,7 @@ class PronouncedTest {
         val text = mixed("In Hindi, hello is नमस्ते, water is पानी and спасибо большое is Russian.")
         assertEquals("In Hindi, hello is Namaste, water is Amara and Amara is Russian.", text.text)
         assertEquals(listOf("hi:नमस्ते", "hi:पानी", "ru:спасибо большое"), text.parts.map { "${it.code}:${it.native}" })
-        assertEquals("The angle θ is π over two.", mixed("The angle θ is π over two.").text)
+        assertEquals("signs of maths have names", "The angle theta is pi over two.", mixed("The angle θ is π over two.").text)
         assertTrue(mixed("The angle θ is π over two.").parts.isEmpty())
     }
 

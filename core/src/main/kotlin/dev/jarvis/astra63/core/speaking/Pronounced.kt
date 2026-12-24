@@ -245,11 +245,12 @@ private fun regional(letters: IntRange, native: String): Regional? =
     else languageOf(native)?.let { Regional(letters, native, it.code) }
 
 /**
- * [text] for the downloaded voices, which speak many languages, but only one at a time without an accent. So the names in
+ * [written] for the downloaded voices, which speak many languages, but only one at a time without an accent. So the names in
  * it, and words in other alphabets, are left for them to say on their own, and English words that they would get wrong are
- * [respelled]. What the owner taught Jarvis to say, in [own], goes before everything else.
+ * [respelled]. Figures and signs are in words as well. What the owner taught Jarvis to say, in [own], goes before everything else.
  */
-fun mixed(text: String, own: Map<String, String> = emptyMap()): Mixed {
+fun mixed(written: String, own: Map<String, String> = emptyMap()): Mixed {
+    val text = figuresRead(written)
     val out = StringBuilder()
     val parts = ArrayList<Regional>()
     var from = 0
@@ -271,7 +272,7 @@ fun mixed(text: String, own: Map<String, String> = emptyMap()): Mixed {
     }
     val scripts = scripts(text).map { range -> text.substring(range).let { Triple(range, NATIVES[it] ?: STAND_IN, it) } }
     for ((range, read, native) in (names.toList() + scripts).sortedBy { it.first.first }) put(range.first, range.last + 1, read, native)
-    return Mixed(out.append(respelled(text.substring(from))).toString(), parts)
+    return Mixed(out.append(respelled(text.substring(from))).toString().replace(GLUE, ' '), parts)
 }
 
 /** [text] for a voice that only reads English. What the owner taught Jarvis to say, in [own], goes before everything else. */

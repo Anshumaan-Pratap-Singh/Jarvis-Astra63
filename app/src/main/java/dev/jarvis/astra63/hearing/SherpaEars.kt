@@ -7,6 +7,7 @@ import dev.jarvis.astra63.core.HearingEvent
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.hearing.HearingFiles
 import dev.jarvis.astra63.core.hearing.MicrophoneWatch
+import dev.jarvis.astra63.core.hearing.OwnNames
 import dev.jarvis.astra63.core.hearing.SecondHearing
 import dev.jarvis.astra63.core.hearing.TurnListener
 import dev.jarvis.astra63.core.hearing.WINDOW_SAMPLES
@@ -30,7 +31,7 @@ import kotlinx.coroutines.withContext
  */
 internal class SherpaEars(
     context: Context, private val files: HearingFiles, private val secondFiles: SecondEarsFiles? = null,
-    private val worldFiles: WorldHearingFiles? = null, private val calm: suspend () -> Unit = {},
+    private val worldFiles: WorldHearingFiles? = null, private val names: OwnNames? = null, private val calm: suspend () -> Unit = {},
 ) : Ears, AutoCloseable {
     private val context = context.applicationContext
     private val mutex = Mutex()
@@ -106,9 +107,10 @@ internal class SherpaEars(
         engine: SherpaEngine, silenceMs: Int, sound: Sound, onEvent: (HearingEvent) -> Unit, again: SecondHearing? = null,
     ) {
         try {
+            background.launch { names?.refresh() }
             val twice = if (secondFiles == null && worldFiles == null) null else again ?: Again()
             // Only the second hearing may work while this thread listens on.
-            val listener = TurnListener(engine, engine, silenceMs, twice, engine === world, aside.takeIf { again == null && secondFiles != null }, onEvent)
+            val listener = TurnListener(engine, engine, silenceMs, twice, engine === world, aside.takeIf { again == null && secondFiles != null }, names?.forNow(), onEvent)
             // What is left of Jarvis's own voice while he speaks must not be made louder.
             engine.raises = again == null
             val samples = ShortArray(WINDOW_SAMPLES)

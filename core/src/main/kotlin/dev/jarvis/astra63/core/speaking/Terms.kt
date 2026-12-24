@@ -205,6 +205,7 @@ ribonucleic|rybo-nucleic
 schadenfreude|shardenfroyder
 scherzo|skairtso
 schizophrenia|skitsofreenia
+scholes|skoles
 segues|seg-ways
 simile|simma-lee
 socrates|sockrateez
