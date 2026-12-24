@@ -11,7 +11,13 @@ dump() {
 }
 shot() { adb exec-out screencap -p > "$out/$1.png"; }
 # The character is drawn on a layer that the list of views knows nothing about, so look at the picture itself.
-peek() { adb exec-out screencap | python3 "$(dirname "$0")/peek.py" "$@"; }
+peek() {
+  if adb exec-out screencap | python3 "$(dirname "$0")/peek.py" "$@"; then return 0; fi
+  # Whether he is only late says a lot about why.
+  sleep 15; adb exec-out screencap | python3 "$(dirname "$0")/peek.py" "$1-later" 0 || true
+  { adb logcat -d -s Face; adb shell dumpsys SurfaceFlinger --list | grep -i 'jarvis\|Character'; } >&2 || true
+  return 1
+}
 wait_for() {
   local deadline=$((SECONDS + ${2:-30}))
   while ((SECONDS < deadline)); do

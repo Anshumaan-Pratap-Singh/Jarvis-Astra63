@@ -115,7 +115,7 @@ internal class BothGl(private val hand: Gl, private val chip: Gl, private val la
 
 /**
  * When the chip draws and when the processor does. The chip only gets him while it is free, and loses him for a while
- * when it turns out to be slow.
+ * when it turns out to be slow or draws nothing.
  */
 internal class Turns {
     var onChip = false
@@ -123,11 +123,12 @@ internal class Turns {
     private var seen = 0
     private var spent = 0.0
     private var refused = 0.0
+    private var blank = 0.0
     private var patience = FIRST_PATIENCE_MS
 
     /** Before a frame at [ms]. True when the other one draws from now on. With [always] the chip keeps him however slow it is. */
     fun choose(ms: Double, free: Boolean, always: Boolean = false): Boolean {
-        val chip = free && (always || ms >= refused)
+        val chip = free && ms >= blank && (always || ms >= refused)
         if (chip == onChip) return false
         onChip = chip
         seen = 0
@@ -148,6 +149,12 @@ internal class Turns {
         }
         seen = WARMING
         spent = 0.0
+    }
+
+    /** The chip has left the whole picture empty, without a word. Then it doesn't get him however much the owner wants it. */
+    fun sawNothing(now: Double) {
+        blank = now + patience
+        patience *= 4
     }
 
     private companion object {

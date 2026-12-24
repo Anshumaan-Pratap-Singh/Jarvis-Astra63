@@ -36,9 +36,12 @@ adb logcat -d -s JarvisVoice:V | tee "$out/voices-arthur.txt"
 if grep -q 'The voice stopped' "$out/voices-arthur.txt"; then echo "The voice failed." >&2; exit 1; fi
 tap 'Clara'
 sleep 15
-tap 'Your phone’s own voice\.'
-wait_for 'text="Using your phone’s own voice' 60
-sleep 12
+# The container on the ARM machine has no speech of its own.
+if ! adb shell cmd package query-services -a android.intent.action.TTS_SERVICE | grep -q 'No services'; then
+  tap 'Your phone’s own voice\.'
+  wait_for 'text="Using your phone’s own voice' 60
+  sleep 12
+fi
 go_back
 open_part 'I’m drawn by [^"]*'
 scroll_to 'Last speech: [^"]*'

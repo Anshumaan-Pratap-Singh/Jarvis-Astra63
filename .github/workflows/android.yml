@@ -350,7 +350,7 @@ jobs:
     needs: build
     if: inputs.emulator && (inputs.part == 'all' || inputs.part == 'screens')
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -373,6 +373,12 @@ jobs:
       - name: Download and use the extra voices
         if: ${{ !cancelled() }}
         run: .github/scripts/emulator-voices.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
+      - name: Ask questions and draw pictures
+        if: ${{ !cancelled() }}
+        run: .github/scripts/emulator-ask.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
+      - name: See how long answers take
+        if: ${{ !cancelled() }}
+        run: .github/scripts/arm-speed.sh dev.jarvis.astra63.compare screenshots
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

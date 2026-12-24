@@ -6,13 +6,21 @@ import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
+import android.opengl.GLES30.GL_NO_ERROR
+import android.opengl.GLES30.GL_RGBA
+import android.opengl.GLES30.GL_UNSIGNED_BYTE
 import android.opengl.GLES30.glFinish
+import android.opengl.GLES30.glGetError
+import android.opengl.GLES30.glReadPixels
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.util.Log
 import android.view.Surface
 import android.view.SurfaceControl
 import android.view.SurfaceView
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** A part of the screen, and what draws on it. Belongs to one thread. */
 internal interface Screen : AutoCloseable {
@@ -95,6 +103,7 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
     private val turns = Turns()
     private var over: Over? = null
     private var since = 0
+    private var empty = false
     override val open get() = hand.open
 
     override fun open(on: Surface, over: Over?) {
@@ -116,9 +125,17 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
         since = 0
     }
 
-    fun took(ms: Double, now: Double) = turns.took(ms, now)
+    fun took(ms: Double, now: Double) {
+        if (empty) turns.sawNothing(now) else turns.took(ms, now)
+        empty = false
+    }
 
     override fun show(): Boolean {
+        // Before anybody sees it. Some chips draw nothing and don't say so, and the owner would look at a black screen.
+        if (gl.onChip && since == LOOK) {
+            empty = chip.blank()
+            if (empty) Log.w("Face", "The chip draws nothing")
+        }
         val fine = if (gl.onChip) chip.show() else hand.show()
         // What was on the other layer is old, so it is only shown, or uncovered, when the new frames have arrived there.
         if (++since == ARRIVED) over?.show(gl.onChip)
@@ -142,7 +159,9 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
     }
 
     private companion object {
+        /** After so many frames the first ones of the other one are on the screen, and before that one of them is looked at. */
         const val ARRIVED = 3
+        const val LOOK = 1
     }
 }
 
@@ -236,6 +255,21 @@ internal class ChipScreen : Screen {
         return error != EGL_CONTEXT_LOST && error != EGL_BAD_CONTEXT
     }
 
+    /** Whether what was just drawn has the same colour everywhere, so that there is nothing to see. */
+    fun blank(): Boolean {
+        val size = IntArray(2)
+        if (!eglQuerySurface(display, surface, EGL_WIDTH, size, 0) || !eglQuerySurface(display, surface, EGL_HEIGHT, size, 1)) return false
+        val row = ByteBuffer.allocateDirect(size[0] * 4).order(ByteOrder.nativeOrder())
+        val colours = HashSet<Int>()
+        for (part in 1..ROWS) {
+            glReadPixels(0, size[1] * part / (ROWS + 1), size[0], 1, GL_RGBA, GL_UNSIGNED_BYTE, row)
+            if (glGetError() != GL_NO_ERROR) return false
+            for (x in 0..<size[0]) colours += row.getInt(x * 4)
+            if (colours.size > 1) return false
+        }
+        return true
+    }
+
     override fun leave() {
         if (!open) return
         eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)
@@ -300,5 +334,8 @@ internal class ChipScreen : Screen {
         const val ES3 = 0x40
         const val PRIORITY = 0x3100
         const val PRIORITY_HIGH = 0x3101
+
+        /** He or the lines around him cross each of them. */
+        const val ROWS = 3
     }
 }

@@ -46,6 +46,16 @@ class TurnsTest {
         assertTrue("without his wish it is too slow", turns.choose(1_032.0, free = true))
     }
 
+    @Test fun `a chip that draws nothing loses him even against the owner's wish`() {
+        val turns = Turns()
+        turns.choose(0.0, free = true, always = true)
+        turns.sawNothing(1_000.0)
+        assertTrue(turns.choose(1_016.0, free = true, always = true))
+        assertFalse(turns.onChip)
+        assertFalse("not yet", turns.choose(30_000.0, free = true, always = true))
+        assertTrue("another try", turns.choose(62_000.0, free = true, always = true))
+    }
+
     @Test fun `he moves on while the chip gets ready`() {
         val work = ArrayDeque<() -> Unit>()
         val hand = Fake(0)
