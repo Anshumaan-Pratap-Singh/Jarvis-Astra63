@@ -13,6 +13,10 @@ import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.notes.LookBack
+import dev.jarvis.astra63.core.notes.Seen
+import dev.jarvis.astra63.core.notes.lookBack
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Assistant
@@ -37,6 +41,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -80,6 +85,10 @@ internal data class PcState(
     val notice: String? = null,
     val memories: List<Memory>? = null,
     val notes: List<Note> = emptyList(),
+    /** Those and the memories, with their links and topics. */
+    val map: NoteMap = NoteMap(),
+    /** What is worth another look among them. */
+    val back: LookBack? = null,
     /** The two who argue and the one who sums up, until the next request, and who of them has the word. */
     val company: List<String> = emptyList(),
     val speaker: String? = null,
@@ -108,6 +117,9 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
     val brain = LiteRtBrain(context.cacheDir, ::contextOf, LONGEST_REPLY) { settings.edit().putString("$NONSENSE ${it.id}", version).apply() }
     private val memory = openMemory(context) { forgotten -> history.forget(forgotten) }
     private val notes = openNotes(context, { memory.search("", MOST_FACTS) }, memory::places)
+
+    private val seen = Seen(File(folder, "seen.json")).also { notes.seen = it::all }
+    private var turn = 0
 
     /** What he remembers, shared with the owner's phone once that has given this PC a key. */
     val oneMemory = OneMemory(File(folder, "one-memory"), memory, notes, scope, open) { if (current.value.memories != null) showMemories() }
@@ -424,10 +436,47 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
     fun showMemories() {
         scope.launch {
             val all = trying { memory.search("", MOST_FACTS) } ?: return@launch
-            val written = trying { notes.map().notes.filterNot { it.fact } } ?: return@launch
-            current.update { it.copy(memories = all, notes = written) }
+            val map = trying { notes.map() } ?: return@launch
+            current.update { it.copy(memories = all, notes = map.notes.filterNot { note -> note.fact }, map = map) }
+            val back = trying {
+                withContext(Dispatchers.Default) {
+                    seen.keepOnly(map.notes.mapTo(HashSet()) { it.id })
+                    map.lookBack(ZonedDateTime.now(), seen.all(), turn)
+                }
+            }
+            current.update { it.copy(back = back) }
         }
     }
+
+    /** Two others that were never linked. */
+    fun another() {
+        turn++
+        showMemories()
+    }
+
+    /** The owner says that this is fine as it is. */
+    fun fine(key: String) = keep { withContext(Dispatchers.IO) { seen.add(key, System.currentTimeMillis()) } }
+    fun link(one: Note, other: Note) = keep { notes.link(one.id, other.id) }
+    fun note(text: String, done: () -> Unit) = keep(done) { notes.add(text) }
+
+    /** @param done Only when it went well, so that what the owner wrote isn't lost otherwise. */
+    fun change(note: Note, text: String, done: () -> Unit = {}) = keep(done) { notes.edit(note.id, text) }
+    fun change(one: Memory, text: String, done: () -> Unit) = keep(done) {
+        memory.edit(one.id, text)
+        readAhead()
+    }
+
+    private fun keep(done: () -> Unit = {}, what: suspend () -> Unit) {
+        scope.launch {
+            tell(null)
+            if (trying { what(); true } == true) done()
+            showMemories()
+        }
+    }
+
+    /** What belongs to [query] by its words or by what they mean, by id. */
+    suspend fun near(query: String): Set<String> =
+        trying { (memory.search(query, limit = 200) + memory.recall(query)).mapTo(HashSet()) { it.id } + notes.recall(query, emptyList()).map { it.id } }.orEmpty()
 
     fun forget(one: Memory) {
         scope.launch {

@@ -16,12 +16,17 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.backup.Earlier
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.core.notes.LookBack
 import dev.jarvis.astra63.core.notes.Template
+import dev.jarvis.astra63.core.notes.answeredWith
+import dev.jarvis.astra63.core.notes.lookBack
 import dev.jarvis.astra63.core.notes.tagsOf
 import dev.jarvis.astra63.core.notes.ticked
+import dev.jarvis.astra63.core.notes.turnedOut
 import dev.jarvis.astra63.core.notes.wordsIn
 import java.io.File
 import java.io.IOException
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,11 +50,13 @@ internal enum class MemoryView { Brain, List }
  * @property picture A picture that the owner is adding, or null.
  * @property earlier The note that is open, by its id, and how it read in the snapshots.
  * @property snapshots When the newest snapshot was made, or null.
+ * @property back What is worth another look, or null until it has been found.
  * @property templates The ones that the owner made.
  */
 internal data class MemoryState(
     val map: NoteMap? = null, val query: String = "", val found: List<Note> = emptyList(), val view: MemoryView = MemoryView.Brain, val message: String? = null,
     val tag: String? = null, val picture: NewPicture? = null, val earlier: Pair<String, List<Earlier>>? = null, val snapshots: Long? = null, val templates: List<Template> = emptyList(),
+    val back: LookBack? = null,
 ) {
     val notes get() = map?.notes.orEmpty()
 
@@ -78,6 +85,8 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
     val state = current.asStateFlow()
     private var searching: Job? = null
     private var adding: Job? = null
+    private var looking: Job? = null
+    private var turn = 0
     private val ticking = Mutex()
 
     /** Reads everything again, because the owner may have said more since. */
@@ -112,7 +121,38 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         val (snapshots, templates) = withContext(Dispatchers.IO) { parts.snapshots.all().firstOrNull()?.takenAtMs to parts.templates.own() }
         current.update { it.copy(snapshots = snapshots, templates = templates) }
         find()
+        look()
     }
+
+    /** Finds what is worth another look, while the owner can already use the rest. */
+    private fun look() {
+        looking?.cancel()
+        looking = viewModelScope.launch {
+            attempt {
+                val map = current.value.map ?: return@attempt
+                val seen = withContext(Dispatchers.IO) { parts.seen.keepOnly(map.notes.mapTo(HashSet()) { it.id }); parts.seen.all() }
+                val back = withContext(Dispatchers.Default) { map.lookBack(ZonedDateTime.now(), seen, turn) }
+                current.update { it.copy(back = back) }
+            }
+        }
+    }
+
+    /** Two others that were never linked. */
+    fun another() {
+        turn++
+        look()
+    }
+
+    /** The owner says that this is fine as it is. */
+    fun fine(key: String) {
+        viewModelScope.launch {
+            attempt { withContext(Dispatchers.IO) { parts.seen.add(key, System.currentTimeMillis()) } }
+            look()
+        }
+    }
+
+    fun answer(note: Note, words: String) = change("Your answer is saved.") { notes.edit(note.id, answeredWith(note.text, words)) }
+    fun turnedOut(note: Note, words: String) = change("Saved under your decision.") { notes.edit(note.id, turnedOut(note.text, words)) }
 
     /** Looks up how [note] read in other months. */
     fun read(note: Note) {
@@ -128,10 +168,12 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         // By their words, and by what they mean.
         val near = if (query.isBlank()) emptySet() else (memory.search(query, limit = 200) + memory.recall(query)).mapTo(HashSet()) { it.id } + notes.recall(query, emptyList()).map { it.id }
         val words = query.trim().split(Regex("\\s+"))
+        fun Note.says(what: String) = text.contains(what, ignoreCase = true) || title?.contains(what, ignoreCase = true) == true
         current.update { now ->
             now.copy(found = now.notes.asReversed().filter { note ->
-                (now.tag == null || now.tag in tagsOf(note)) && (note.id in near || words.all { note.text.contains(it, ignoreCase = true) || note.title?.contains(it, ignoreCase = true) == true })
-            })
+                (now.tag == null || now.tag in tagsOf(note)) && (note.id in near || words.all(note::says))
+                // What holds the very words comes before what only means the same, and the newest first within each.
+            }.let { found -> if (query.isBlank()) found else found.sortedBy { note -> if (note.says(query.trim())) 0 else if (words.all(note::says)) 1 else 2 } })
         }
     }
 

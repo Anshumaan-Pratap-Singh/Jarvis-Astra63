@@ -16,7 +16,7 @@ val shared = listOf(
     "Chip.kt", "benchmark/BenchmarkFailure.kt", "benchmark/BenchmarkPlan.kt",
     "hearing/SherpaEars.kt", "hearing/SherpaEngine.kt", "hearing/SherpaSecondHearing.kt", "hearing/Sound.kt", "speaking/OwnTalker.kt", "speaking/Talker.kt",
     "chat/HistoryFile.kt", "chat/LiteRtBrain.kt", "chat/Wave.kt",
-    "look/Fill.kt", "look/Glass.kt", "look/Living.kt", "look/Maths.kt", "look/Palette.kt", "look/Persona.kt", "look/Plate.kt", "look/Rise.kt", "look/Room.kt",
+    "look/Fill.kt", "look/Glass.kt", "look/Living.kt", "look/LookingBack.kt", "look/Maths.kt", "look/Palette.kt", "look/Persona.kt", "look/Plate.kt", "look/Rise.kt", "look/Room.kt",
     "look/Theme.kt", "look/Words.kt",
     "look/figure/Acting.kt", "look/figure/Air.kt", "look/figure/BrahmaFigure.kt", "look/figure/Coat.kt", "look/figure/Figure.kt", "look/figure/Gl.kt", "look/figure/HandGl.kt", "look/figure/Faces.kt",
     "look/figure/IrisFigure.kt", "look/figure/Outfit.kt", "look/figure/PlatoFigure.kt", "look/figure/Shape.kt", "look/figure/Space.kt", "look/figure/Theatre.kt",
@@ -178,7 +178,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "Jarvis"
-            packageVersion = "0.5.7"
+            packageVersion = "0.5.8"
             appResourcesRootDir.set(layout.dir(libraries.map { it.destinationDir.parentFile }))
             description = "Your private assistant, on your own PC"
             vendor = "Jarvis"

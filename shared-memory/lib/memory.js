@@ -405,9 +405,10 @@ class Memories {
     return { ...shown, goesOnAt: item.text.length > from + 20_000 ? from + 20_000 : undefined };
   }
 
-  async recent(limit) {
+  /** The newest, or the newest that were last changed between [from] and [until]. */
+  async recent(limit, from = -Infinity, until = Infinity) {
     const newest = (await this.shared.read("SELECT id, finding FROM boxes")).map(({ id, finding }) => ({ id, updated: this.vault.open(`finding ${id}`, finding).updated }))
-      .sort((one, other) => other.updated - one.updated).slice(0, limit);
+      .filter((one) => one.updated >= from && one.updated <= until).sort((one, other) => other.updated - one.updated).slice(0, limit);
     return this.shown(await this.items(newest.map((one) => one.id)));
   }
 

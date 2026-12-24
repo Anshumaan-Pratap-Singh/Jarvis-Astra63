@@ -183,6 +183,14 @@ On 22 December 2026 the owner asked for every feature first and the redesign lat
 - Files stay on the phone and only their words travel. The phone finds links and topics, and the PC takes them over.
 - `TwoDevicesTest` runs both against the real server, with connections that break before and after a request.
 
+**Looking back.** On 24 December 2026 the owner asked for 15 to 25 second brains of other people and for what is unique about them to be applied to his. Twenty-five were read. What most of them have and his did not is a way for old things to come back, so `core/notes/LookingBack.kt` puts his own notes and memories side by side: what he kept a week, a month or a year ago, two that were never linked, open questions with what is near them, decisions a month later, pairs that may contradict each other, memories that may have changed, notes that nothing is linked to, people, and months.
+
+- The language model has no part in it. It finds things by rules, so nothing in it is made up, it costs no battery, and it can't be slow or wrong about what he said.
+- Nothing is saved for it but what he called fine as it is (`seen.json`, on each device by itself). An answer or an outcome is written into the note itself, so it travels to the other device, into backups and into older versions without a new format.
+- It never pushes. There is no notification and no badge, because several of the people whose systems were read gave them up when they became a duty.
+- That two notes contradict each other is only a guess from their words: nearly the same subject with another number, day or "not". The page asks, and he decides.
+- Other AIs can ask for memories from a certain time, with `from` and `until` in `recent_memories`.
+
 **One memory for all three characters.** Since 23 December 2026 the language model also reads notes, but only those a request is about, and then whatever the owner linked to them or to the memories found for it, one step along the links. Memories and notes share the 400 tokens that memories had before, memories first, so the longest prompt is no longer than it was. The model still never writes a note.
 
 **A wide question gets more memories.** "Everything I said about…" may bring 40 memories and notes, up to 1,500 tokens. If they don't fit in one prompt, the model reads them in parts and then answers from what it noted. An ordinary question keeps the 400 tokens, because each token costs time on the phone.

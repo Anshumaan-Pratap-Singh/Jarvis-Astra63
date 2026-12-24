@@ -28,6 +28,24 @@ internal sealed interface NoteCommand {
     /** @property topic Null means the note that was just saved. */
     data class Delete(val topic: String?) : NoteCommand
     data object DeleteAll : NoteCommand
+
+    /** "Look back": what is worth another look. */
+    data object LookBack : NoteCommand
+    data object Spark : NoteCommand
+    data object Questions : NoteCommand
+    data object Decisions : NoteCommand
+    data object Disagreeing : NoteCommand
+
+    /** What was kept [whenever], such as "last week" or "in March". */
+    data class During(val whenever: String) : NoteCommand
+
+    /** How the owner's notes about [topic] went on over time. */
+    data class Thinking(val topic: String) : NoteCommand
+
+    /** Everything about [name], before the owner meets them. */
+    data class Person(val name: String) : NoteCommand
+    data class Answer(val topic: String, val words: String) : NoteCommand
+    data class TurnedOut(val topic: String, val words: String) : NoteCommand
 }
 
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
@@ -72,6 +90,25 @@ private val link = pattern("""^(?:link|connect) (?:up )?(.*\bnotes?\b.*?) (?:to|
 private val unlink = pattern("""^(?:unlink|disconnect) (.+?) (?:from|and) (.+)$|^(?:remove|delete|break) the link (?:between|from) (.+?) (?:and|to) (.+)$""")
 private val named = pattern("""^${MY}notes? $ABOUT |^(?:my|the) (?=.* note$)| notes?$""")
 
+private val lookBack = pattern("""^(?:look back|let(?:'s| us) look back|(?:look back|go) (?:at|on|over|through) (?:my|the) (?:(?:old|past|earlier) )?(?:notes|week in notes)|(?:do |start |give me |show me )?(?:my|a) (?:weekly |daily )?(?:look back|review of my notes|notes review)|what(?:'s| is) worth another look|remind me of (?:some|an|my) old notes?|what was i (?:noting|thinking about) (?:a (?:week|month|year)|(?:six|three) months) ago)$""")
+private val spark = pattern("""^(?:surprise me with (?:my|two|some of my) notes|(?:give me|show me) (?:a spark|two notes(?: to connect)?|another spark)|(?:connect|combine|mix) two (?:of my |random )?notes|spark(?: an idea)?(?: from my notes)?)$""")
+private val questions = pattern("""^(?:(?:show|list|read|read out|tell)(?: me)? )?(?:what are |what were )?(?:all )?my open questions$|^what (?:questions (?:have i (?:noted|left open)|do i (?:still )?have open|are (?:still )?open)|am i (?:still )?wondering about)$""")
+private val decisions = pattern("""^(?:(?:show|list|read|read out|tell)(?: me)? )?(?:what are |what were )?(?:all )?my (?:(?:last|latest|recent|noted|old) )?decisions$|^what have i decided(?: so far| lately| recently)?$""")
+private val disagreeing = pattern("""^(?:(?:do|are) any of my notes (?:disagree|contradict(?: each other)?|contradicting each other)|which (?:of my )?notes (?:disagree|contradict each other|don't agree)|check my (?:notes|memories)(?: for (?:mistakes|contradictions))?|find contradictions(?: in my notes)?)$""")
+private const val MONTH = "january|february|march|april|may|june|july|august|september|october|november|december"
+private val during = pattern("""^(?:what (?:did i|have i) (?:note|noted|write down|written down|save|saved)(?: down)?|(?:show|read|list|find)(?: me)? (?:my|the) notes(?: from)?|(?:my|which|what) notes (?:from|did i (?:make|save|write)))(?: down)? (today|yesterday|(?:in the )?last (?:seven days|week|month|year)|this (?:week|month|year)|(?:in |from )?(?:last )?(?:$MONTH)(?: \d{4})?)$""")
+private val thinking = listOf(
+    """^how (?:has|have|did) my (?:thinking|thoughts?|mind|views?|opinions?|ideas?)(?: (?:about|on|of) (.+?))? (?:changed?|gone on|developed?|grown|grow)(?: (?:about|on) (.+?))?(?: over time)?$""",
+    """^(?:show|read|tell)(?: me)? how my (?:thinking|thoughts?|views?|opinions?|ideas?) (?:about|on|of) (.+?) (?:has |have )?(?:changed|grew|grown|developed)(?: over time)?$""",
+).map(::pattern)
+private val person = listOf(
+    """^(?:brief me (?:on|about)|(?:give me|i need) (?:a briefing|a brief|the briefing) (?:on|about)) (.+)$""",
+    """^(?:what should i (?:know|remember|talk about)|remind me what i know|what do i know) (?:before (?:i )?(?:meet|see|call|visit|meeting|seeing|calling|visiting)|when i (?:meet|see|call|visit)) (.+?)(?: (?:today|tomorrow|tonight|later))?$""",
+    """^i(?:'m| am) (?:about to (?:meet|see|call|visit)|meeting|seeing|visiting|calling) (.+?)(?: (?:today|tomorrow|tonight|later|soon|now))?[,.;]? (?:what should i (?:know|remember|talk about)|brief me|what do i know(?: about (?:him|her|them))?)$""",
+).map(::pattern)
+private val answer = pattern("""^(?:the |my |an )?answer to (?:my|the|that) (?:open )?question (?:about|on|of|whether) (.+?)(?: is(?: that)?\b[:,]?|:|,)\s*([\s\S]+)$""")
+private val turnedOut = pattern("""^(?:my|the|that) decision (?:about|on|to|of) (.+?) (?:(?:has )?turned out|worked out|went)(?: to be|:|,)?\s+([\s\S]+)$""")
+
 /**
  * @param loose Also takes "make a note…" with any words after it. Memory reads those first, because "make a note that my
  * sister is called Priya" states a fact.
@@ -87,6 +124,17 @@ internal fun noteCommand(ownerText: String, loose: Boolean = false): NoteCommand
     for (order in listOfNotNull(newNote, addNote, makeNote, looseNote.takeIf { loose })) {
         order.find(said)?.let { return withWords(it.groupValues[1], NoteCommand.SaveNext) }
     }
+
+    answer.find(said)?.let { return NoteCommand.Answer(it.groupValues[1].trim(), written(it.groupValues[2])) }
+    turnedOut.find(said)?.let { return NoteCommand.TurnedOut(it.groupValues[1].trim(), written(it.groupValues[2])) }
+    if (lookBack.matches(text)) return NoteCommand.LookBack
+    if (spark.matches(text)) return NoteCommand.Spark
+    if (questions.matches(text)) return NoteCommand.Questions
+    if (decisions.matches(text)) return NoteCommand.Decisions
+    if (disagreeing.matches(text)) return NoteCommand.Disagreeing
+    during.find(text)?.let { return NoteCommand.During(it.groupValues[1].lowercase()) }
+    thinking.firstNotNullOfOrNull { it.find(text) }?.let { match -> match.groupValues.drop(1).firstOrNull { it.isNotEmpty() }?.let { return NoteCommand.Thinking(it) } }
+    person.firstNotNullOfOrNull { it.find(text) }?.let { return NoteCommand.Person(it.groupValues[1]) }
 
     if (deleteAll.matches(text)) return NoteCommand.DeleteAll
     delete.find(text)?.let { return NoteCommand.Delete(it.groupValues[1].ifBlank { null }) }
@@ -117,7 +165,7 @@ private fun withWords(rest: String, without: NoteCommand): NoteCommand {
     return NoteCommand.Save(written(words))
 }
 
-private val plainWord = Regex("^\\p{Ll}+(?=[ ,.])")
+private val plainWord = Regex("^\\p{Ll}+(?=[ ,.]|: )")
 
 private val functions = "sin cos tan sec csc cot sinh cosh tanh log ln exp lim max min sup inf gcd lcm det ker dim deg mod arg".split(' ').toSet()
 

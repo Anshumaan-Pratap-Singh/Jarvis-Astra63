@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,6 +65,11 @@ import dev.jarvis.astra63.core.GemmaE4B
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.link.PairedPhone
+import dev.jarvis.astra63.core.notes.ago
+import dev.jarvis.astra63.core.notes.answeredWith
+import dev.jarvis.astra63.core.notes.brief
+import dev.jarvis.astra63.core.notes.nameOf
+import dev.jarvis.astra63.core.notes.turnedOut
 import dev.jarvis.astra63.core.speaking.Feeling
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.core.visual.readPicture
@@ -76,6 +82,8 @@ import dev.jarvis.astra63.look.Label
 import dev.jarvis.astra63.look.Living
 import dev.jarvis.astra63.look.LivingPicture
 import dev.jarvis.astra63.look.Look
+import dev.jarvis.astra63.look.LookCalls
+import dev.jarvis.astra63.look.LookingBack
 import dev.jarvis.astra63.look.Opening
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.look.Plate
@@ -97,6 +105,7 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 /** The places on the right of him. */
 internal enum class Place(val title: String) { Chat("Chat"), Models("Models"), Voice("Voice"), Phone("Your phone"), Memories("Memories") }
@@ -439,30 +448,96 @@ private fun PhonePlace(jarvis: Jarvis, phones: Phones, state: PhonesState, copy:
     )
 }
 
+/** What he remembers and the owner's notes: to look back on, to search, and to change. */
 @Composable
 private fun Memories(jarvis: Jarvis, state: PcState) {
     LaunchedEffect(jarvis) { jarvis.showMemories() }
     val one by jarvis.oneMemory.state.collectAsState()
     val nothing = state.memories.isNullOrEmpty() && state.notes.isEmpty()
+    var looks by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var near by remember { mutableStateOf(emptySet<String>()) }
+    var written by remember { mutableStateOf<String?>(null) }
+    // What was opened from somewhere else stands first.
+    var first by remember { mutableStateOf<String?>(null) }
     // Deleting reaches the phone too, so it takes a second click.
     var asks by remember { mutableStateOf<String?>(null) }
+    var changing by remember { mutableStateOf<Pair<String, String>?>(null) }
+    LaunchedEffect(query) {
+        near = emptySet()
+        if (query.isNotBlank()) {
+            delay(150) // Wait for a pause in typing.
+            near = jarvis.near(query)
+        }
+    }
+    val words = query.trim().split(Regex("\\s+"))
+    fun fits(id: String, text: String) = query.isBlank() || id in near || words.all { text.contains(it, ignoreCase = true) }
 
     @Composable
-    fun row(id: String, title: String?, text: String, word: String, go: () -> Unit) = ReadingPlate {
+    fun row(id: String, title: String?, text: String, word: String, full: String, save: (String) -> Unit, go: () -> Unit) = ReadingPlate {
         if (title != null) Heading(title, style = MaterialTheme.typography.titleLarge)
+        val now = changing?.takeIf { it.first == id }
+        if (now != null) {
+            WritingPlate(now.second, { changing = id to it }, "Words", maxLines = 14)
+            Plates {
+                Plate("Cancel", { changing = null })
+                Plate("Save", { save(now.second) }, stuff = Stuff.Live, enabled = now.second.isNotBlank() && now.second != full)
+            }
+            return@ReadingPlate
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             SelectionContainer(Modifier.weight(1f)) { Text(text, color = Look.line, style = MaterialTheme.typography.bodyLarge) }
-            if (asks != id) Word(word, { asks = id }, tall = 44.dp)
+            if (asks != id) {
+                if (full.length <= LONGEST_CHANGED) Word("Change", { changing = id to full }, tall = 44.dp)
+                Word(word, { asks = id }, tall = 44.dp)
+            }
         }
+        val linked = state.map.links.mapNotNull { (a, b) -> if (a == id) b else a.takeIf { b == id } }.toSet()
+        if (linked.isNotEmpty()) Quiet("Linked to " + state.map.notes.filter { it.id in linked }.joinToString("; ") { "“${brief(nameOf(it), 60)}”" }, style = MaterialTheme.typography.bodySmall)
         if (asks == id) Plates {
             Plate("Keep it", { asks = null })
             Plate(if (one.on) "$word it here and on your phone" else "$word it", { asks = null; go() }, stuff = Stuff.Solid)
         }
     }
     Reading("Memories", if (nothing) "Tell me something about yourself, or say “remember” or “note this”, and I’ll keep it." else "What I remember about you, and your notes. ${one.says()}", Living.Memories) {
-        for (fact in state.memories.orEmpty().sortedByDescending { it.updatedAtMs }) row(fact.id, null, fact.text, "Forget") { jarvis.forget(fact) }
-        for (note in state.notes.sortedByDescending { it.updatedAtMs }) row(note.id, note.title ?: "Note", if (note.text.length > LONGEST_SHOWN) note.text.take(LONGEST_SHOWN) + "…" else note.text, "Delete") { jarvis.delete(note) }
+        if (state.notice != null) ReadingPlate { Text(state.notice, color = Look.line, style = MaterialTheme.typography.bodyMedium) }
+        val writes = written
+        if (writes != null) {
+            WritingPlate(writes, { written = it }, "What do you want to keep?", maxLines = 14)
+            Plates {
+                Plate("Cancel", { written = null })
+                Plate("Save note", { jarvis.note(writes) { written = null } }, stuff = Stuff.Live, enabled = writes.isNotBlank())
+            }
+        } else Plates {
+            Plate("Write a note", { written = "" }, stuff = Stuff.Solid)
+            if (!nothing) Plate(if (looks) "Show the list" else "Look back", { looks = !looks; first = null })
+        }
+        if (nothing) return@Reading
+        if (looks) {
+            state.back?.let {
+                LookingBack(
+                    it, LookCalls({ note -> first = note.id; query = ""; looks = false }, jarvis::another, jarvis::link, { note, words -> jarvis.change(note, answeredWith(note.text, words)) }, { note, words -> jarvis.change(note, turnedOut(note.text, words)) }, jarvis::fine),
+                )
+            }
+            return@Reading
+        }
+        WritingPlate(query, { query = it; first = null }, "Search your memories and notes", singleLine = true)
+        val facts = state.memories.orEmpty().filter { fits(it.id, it.text) }.sortedByDescending { it.updatedAtMs }
+        val notes = state.notes.filter { fits(it.id, "${it.title.orEmpty()} ${it.text}") }.sortedByDescending { it.updatedAtMs }
+        val rows = facts.map { fact ->
+            fact.id to @Composable { row(fact.id, null, fact.text, "Forget", fact.text, { jarvis.change(fact, it) { changing = null } }) { jarvis.forget(fact) } }
+        } + notes.map { note ->
+            note.id to @Composable {
+                row(note.id, note.title ?: "Note, ${ago(note.createdAtMs)}", if (note.text.length > LONGEST_SHOWN) note.text.take(LONGEST_SHOWN) + "…" else note.text, "Delete", note.text, { jarvis.change(note, it) { changing = null } }) { jarvis.delete(note) }
+            }
+        }
+        if (rows.isEmpty()) ReadingPlate { Quiet("No matches.") }
+        for ((id, draw) in rows.sortedByDescending { it.first == first }.take(MOST_ROWS)) key(id) { draw() }
+        if (rows.size > MOST_ROWS) ReadingPlate { Quiet("Search to see the other ${rows.size - MOST_ROWS}.") }
     }
 }
 
+/** More at once would make the page slow. */
+private const val MOST_ROWS = 200
+private const val LONGEST_CHANGED = 20_000
 private const val LONGEST_SHOWN = 1_200

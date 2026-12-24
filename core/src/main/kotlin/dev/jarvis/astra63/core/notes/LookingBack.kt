@@ -1,0 +1,282 @@
+package dev.jarvis.astra63.core.notes
+
+import com.google.gson.Gson
+import com.google.gson.JsonParseException
+import com.google.gson.reflect.TypeToken
+import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.memory.namesIn
+import dev.jarvis.astra63.core.memory.terms
+import dev.jarvis.astra63.core.memory.topics as topicWords
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.Period
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
+
+/**
+ * What is worth another look among everything that Jarvis keeps, so that a note does more than lie there. Nothing in it is
+ * made up or written by the language model: it only puts the owner's own things side by side.
+ *
+ * @property week What was kept in the last seven days, newest first.
+ * @property earlier What was kept on this day some time ago, with how long that is.
+ * @property spark Two that nobody has linked and that seem to have nothing to do with each other.
+ * @property questions The owner's open questions, each with what may help to answer it.
+ * @property decisions Decisions that are old enough to say how they turned out.
+ * @property disagreeing Pairs that say nearly the same, but not quite.
+ * @property ageing Memories that may no longer be true.
+ * @property alone Notes that nothing is linked to.
+ * @property people Everyone named in them, with where.
+ * @property months When everything was kept, newest first.
+ */
+data class LookBack(
+    val week: List<Note> = emptyList(), val earlier: List<Pair<String, Note>> = emptyList(), val spark: Pair<Note, Note>? = null,
+    val questions: List<Pair<Note, List<Note>>> = emptyList(), val decisions: List<Note> = emptyList(), val disagreeing: List<Pair<Note, Note>> = emptyList(),
+    val ageing: List<Note> = emptyList(), val alone: List<Note> = emptyList(), val people: List<Pair<String, List<Note>>> = emptyList(),
+    val months: List<Pair<YearMonth, List<Note>>> = emptyList(),
+)
+
+/**
+ * @param seen When the owner last said that something is fine as it is, by [seenKey].
+ * @param turn Each number gives another [LookBack.spark]. The same day and turn always give the same one.
+ */
+fun NoteMap.lookBack(now: ZonedDateTime, seen: Map<String, Long> = emptyMap(), turn: Int = 0): LookBack {
+    val today = now.toLocalDate()
+    val byId = notes.associateBy { it.id }
+    val near = HashMap<String, LinkedHashSet<String>>()
+    for ((one, other) in links + related) {
+        near.getOrPut(one, ::LinkedHashSet) += other
+        near.getOrPut(other, ::LinkedHashSet) += one
+    }
+    val linked = links.flatMapTo(HashSet()) { listOf(it.first, it.second) }
+    fun Note.day() = dayOf(createdAtMs, now.zone)
+    fun quiet(key: String, days: Long) = seen[key]?.let { dayOf(it, now.zone).plusDays(days) > today } == true
+    val newest = notes.sortedByDescending { it.createdAtMs }
+
+    return LookBack(
+        week = newest.filter { it.day() > today.minusDays(7) },
+        earlier = AGES.flatMap { (words, age) -> newest.filter { it.day() == today.minus(age) }.take(EACH).map { words to it } } +
+            (2..MOST_YEARS).flatMap { years -> newest.filter { it.day() == today.minusYears(years.toLong()) }.take(EACH).map { "$years years ago" to it } },
+        spark = spark(near, today, turn),
+        questions = newest.filter { it.isOpenQuestion() }.map { asked -> asked to near[asked.id].orEmpty().mapNotNull(byId::get).filterNot { it.isOpenQuestion() }.take(EACH) },
+        decisions = newest.filter { it.isDecision() && !it.isReviewed() && it.day() <= today.minusDays(REVIEW_DAYS) && !quiet(it.id, REVIEW_DAYS) },
+        disagreeing = (links + related).map { (one, other) -> if (one < other) one to other else other to one }.distinct()
+            .mapNotNull { (one, other) -> byId[one]?.let { first -> byId[other]?.let { first to it } } }
+            .filter { (one, other) -> disagree(one, other) && !quiet(seenKey(one, other), ALWAYS) }
+            .map { (one, other) -> if (one.updatedAtMs <= other.updatedAtMs) one to other else other to one }.take(FEW),
+        ageing = notes.filter { it.fact && it.mayChange() && dayOf(it.updatedAtMs, now.zone) <= today.minusDays(AGES_DAYS) && !quiet(it.id, AGES_DAYS) }.sortedBy { it.updatedAtMs }.take(FEW),
+        alone = newest.filter { !it.fact && it.id !in linked && it.day() <= today.minusDays(7) }.take(FEW),
+        people = people(),
+        months = newest.groupBy { YearMonth.from(it.day()) }.toList(),
+    )
+}
+
+private val AGES = listOf(
+    "A week ago" to Period.ofWeeks(1), "A month ago" to Period.ofMonths(1), "Three months ago" to Period.ofMonths(3), "Half a year ago" to Period.ofMonths(6), "A year ago" to Period.ofYears(1),
+)
+private const val MOST_YEARS = 20
+private const val EACH = 3
+private const val FEW = 5
+
+/** A month is long enough to see how most things went, and short enough to still remember why. */
+private const val REVIEW_DAYS = 30L
+private const val AGES_DAYS = 180L
+private const val ALWAYS = 365_000L
+
+private fun dayOf(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+
+/** Under what [Seen] keeps that these two are fine beside each other. */
+fun seenKey(one: Note, other: Note) = minOf(one.id, other.id) + " " + maxOf(one.id, other.id)
+
+/** Two notes far apart, chosen by the day, so that they stay the same until the owner asks for others. */
+private fun NoteMap.spark(near: Map<String, Set<String>>, today: LocalDate, turn: Int): Pair<Note, Note>? {
+    // A fact such as a birthday has little to say to anything, so one of the two is always a note.
+    val own = notes.filter { !it.fact && it.file == null && it.text.length >= SAYS_SOMETHING }
+    val all = notes.filter { it.file == null && it.text.length >= SAYS_SOMETHING }
+    if (own.isEmpty() || all.size < 2) return null
+    val group = HashMap<String, String>()
+    for (topic in topics) for (id in topic.members) group.putIfAbsent(id, topic.id)
+    fun far(one: Note, other: Note) = one.id != other.id && other.id !in near[one.id].orEmpty() && near[one.id].orEmpty().none { it in near[other.id].orEmpty() } &&
+        (group[one.id] == null || group[one.id] != group[other.id])
+    val chance = kotlin.random.Random(today.toEpochDay() * 1_000 + turn)
+    repeat(TRIES) {
+        val one = own.random(chance)
+        val other = all.random(chance)
+        if (far(one, other)) return one to other
+    }
+    return null
+}
+
+private const val SAYS_SOMETHING = 12
+private const val TRIES = 200
+
+private val marks = Regex("^(?:\\s|#|\\*|>|[-+] )+")
+private val asked = Regex("^(?:open )?question\\b\\s*(?:\\*\\*)?\\s*[:.,–—-]", RegexOption.IGNORE_CASE)
+private val answered = Regex("(?im)^\\W*answer(?:ed)?\\b\\W*?:\\W*\\w")
+
+/** Whether the owner noted a question that has no answer yet. A question in the middle of a long note is not one. */
+fun Note.isOpenQuestion(): Boolean {
+    if (fact || byJarvis || file != null || answered.containsMatchIn(text)) return false
+    val words = marks.replace(text, "").trim()
+    return asked.containsMatchIn(words) || words.lineSequence().first().trim('*', ' ').let { it.endsWith("?") && it.length <= LONGEST_QUESTION }
+}
+
+private const val LONGEST_QUESTION = 240
+
+private val decided = Regex("^(?:decision\\b|(?:i|we)(?:['’]ve| have)?(?: finally| just)? (?:decided|chose|chosen)\\b|(?:i|we)(?:['’]m| am|['’]re| are) going to go with\\b)", RegexOption.IGNORE_CASE)
+private val reviewed = Regex("(?im)^\\W*how it turned out\\W*?:\\W*\\w")
+fun Note.isDecision() = !fact && !byJarvis && file == null && decided.containsMatchIn(marks.replace(text, ""))
+fun Note.isReviewed() = reviewed.containsMatchIn(text)
+
+/** [text] with the answer to its question. */
+fun answeredWith(text: String, words: String) = added(text, "Answer", words)
+fun turnedOut(text: String, words: String) = added(text, "How it turned out", words)
+
+/** Fills in an empty line of a template before it adds one. */
+private fun added(text: String, label: String, words: String): String {
+    val empty = Regex("(?im)^(\\W*${Regex.escape(label)}\\W*?:\\**)[ \\t]*$")
+    val line = empty.find(text) ?: return "${text.trimEnd()}\n\n**$label:** ${words.trim()}"
+    return text.replaceRange(line.range, "${line.groupValues[1]} ${words.trim()}")
+}
+
+private val numbers = Regex("\\d+(?:[.:,]\\d+)*")
+private val times = Regex("\\b(?:january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b")
+private val nots = Regex("\\b(?:not|never|no longer|stopped|hates?|dislikes?|can['’]?t|cannot|don['’]?t|doesn['’]?t|isn['’]?t|aren['’]?t|won['’]?t|didn['’]?t|wasn['’]?t)\\b")
+
+/**
+ * Whether these two seem to be about the same thing and say something else about it: another number or day, or yes and no.
+ * It is only a guess from their words, so the owner decides.
+ */
+internal fun disagree(one: Note, other: Note): Boolean {
+    if (one.file != null || other.file != null || one.text.length > SHORT || other.text.length > SHORT || one.isOpenQuestion() || other.isOpenQuestion()) return false
+    val first = one.text.lowercase()
+    val second = other.text.lowercase()
+    fun subject(text: String) = terms(nots.replace(times.replace(numbers.replace(text, " "), " "), " ")).toSet()
+    val mine = subject(first)
+    val theirs = subject(second)
+    val shared = mine.count { it in theirs }
+    if (shared < 2 || shared < SAME * maxOf(mine.size, theirs.size)) return false
+    // "Owen likes coffee" and "Priya doesn't" are both true: what only one of them names must not have a counterpart.
+    if (shared < mine.size && shared < theirs.size) return false
+    fun differ(pattern: Regex): Boolean {
+        val a = pattern.findAll(first).map { it.value }.toSet()
+        val b = pattern.findAll(second).map { it.value }.toSet()
+        return a.isNotEmpty() && b.isNotEmpty() && a.none { it in b }
+    }
+    return differ(numbers) || differ(times) || nots.containsMatchIn(first) != nots.containsMatchIn(second)
+}
+
+private const val SHORT = 300
+private const val SAME = 0.6
+
+private val lasting = Regex(
+    "\\b(?:birthday|born|name(?:d|s)?|called|allerg\\w*|mother|father|mum|dad|sister|brother|son|daughter|married|grew up|first language|died|graduated)\\b|\\b(?:19|20)\\d\\d\\b", RegexOption.IGNORE_CASE,
+)
+
+/** A job, a home or a favourite can change. A birthday can't. */
+private fun Note.mayChange() = !lasting.containsMatchIn(text)
+
+private val personNote = Regex("^\\W*Person\\W*?:\\W*([^\\n*]{2,60})")
+
+/** Everyone that is named, those with the most to read first. */
+private fun NoteMap.people(): List<Pair<String, List<Note>>> {
+    val readable = notes.filter { it.file == null }
+    val sure = HashSet<String>()
+    val often = HashMap<String, Int>()
+    for (note in readable) {
+        personNote.find(note.text)?.groupValues?.get(1)?.trim()?.ifEmpty { null }?.let(sure::add)
+        // Capitals mark films and places too, so a name counts when the owner says who it is, or when it comes up again.
+        for (person in namesIn(note.text.take(NAMED_IN))) {
+            if (person.relation != null) sure += person.name else if (topicWords(person.name.lowercase()).isEmpty()) often.merge(person.name, 1, Int::plus)
+        }
+    }
+    val names = (sure + often.filterValues { it > 1 }.keys).distinctBy { it.lowercase() }
+    // "Priya" is in "Priya Shah" already.
+    return names.filterNot { name -> names.any { it.length > name.length && it.startsWith("$name ", ignoreCase = true) } }
+        .map { name -> name to naming(name, readable) }.filter { it.second.isNotEmpty() }.sortedByDescending { it.second.size }.take(MOST_PEOPLE)
+}
+
+/** The [notes] in which [name] stands as a word of its own, oldest first. */
+internal fun naming(name: String, notes: List<Note>): List<Note> {
+    val word = Regex("(?<![\\p{L}\\p{N}])(?:${Regex.escape(name)}|${Regex.escape(name.substringBefore(' '))})(?![\\p{L}\\p{N}])")
+    val first = name.substringBefore(' ')
+    // Looking for plain letters first keeps this quick with many people and long notes.
+    return notes.filter { first in it.text && word.containsMatchIn(it.text) || it.title?.let(word::containsMatchIn) == true }.sortedBy { it.createdAtMs }
+}
+
+private const val NAMED_IN = 2_000
+private const val MOST_PEOPLE = 40
+
+/** How long ago, in words. */
+fun ago(ms: Long, now: ZonedDateTime = ZonedDateTime.now()): String {
+    val then = dayOf(ms, now.zone)
+    val today = now.toLocalDate()
+    val days = ChronoUnit.DAYS.between(then, today)
+    val months = ChronoUnit.MONTHS.between(then, today)
+    fun many(count: Long, one: String) = if (count == 1L) "a $one ago" else "$count ${one}s ago"
+    return when {
+        days <= 0 -> "today"
+        days == 1L -> "yesterday"
+        days < 14 -> "$days days ago"
+        months < 1 -> many(days / 7, "week")
+        months < 12 -> many(months, "month")
+        else -> many(months / 12, "year")
+    }
+}
+
+/** What the owner said is fine as it is, by [seenKey] or by the id of a note, in one small [file] on this device. */
+class Seen(private val file: File) {
+    private val gson = Gson()
+
+    @Synchronized fun all(): Map<String, Long> = try {
+        if (file.isFile) gson.fromJson<Map<String, Double>>(file.readText(), object : TypeToken<Map<String, Double>>() {}.type).orEmpty().mapValues { it.value.toLong() } else emptyMap()
+    } catch (_: JsonParseException) {
+        emptyMap()
+    }
+
+    @Synchronized fun add(key: String, nowMs: Long) = write(all() + (key to nowMs))
+
+    /** Forgets what belonged to notes that are gone. */
+    @Synchronized fun keepOnly(ids: Set<String>) {
+        val all = all()
+        val left = all.filterKeys { key -> key.split(' ').all { it in ids } }
+        if (left.size < all.size) write(left)
+    }
+
+    private fun write(all: Map<String, Long>) {
+        val fresh = File(file.path + ".new")
+        fresh.writeText(gson.toJson(all))
+        if (!fresh.renameTo(file)) fresh.copyTo(file, overwrite = true)
+    }
+}
+
+/** The days that "last week" or "in March" stands for. A month without a year is the latest one that has begun. */
+internal fun daysOf(whenever: String, today: LocalDate): ClosedRange<LocalDate> {
+    val words = whenever.lowercase()
+    val month = MONTHS.indexOfFirst { it in words.split(' ') } + 1
+    return when {
+        month > 0 -> {
+            val year = Regex("\\d{4}").find(words)?.value?.toInt() ?: if (month > today.monthValue) today.year - 1 else today.year
+            // "Last March" is never the month that it is now.
+            val named = YearMonth.of(year, month).let { if ("last " in words && it == YearMonth.from(today)) it.minusYears(1) else it }
+            named.atDay(1)..named.atEndOfMonth()
+        }
+        "yesterday" in words -> today.minusDays(1)..today.minusDays(1)
+        "today" in words -> today..today
+        "seven days" in words || "in the last week" in words -> today.minusDays(6)..today
+        "last week" in words -> monday(today).minusDays(7)..monday(today).minusDays(1)
+        "this week" in words -> monday(today)..today
+        "in the last month" in words -> today.minusMonths(1)..today
+        "last month" in words -> YearMonth.from(today).minusMonths(1).let { it.atDay(1)..it.atEndOfMonth() }
+        "this month" in words -> today.withDayOfMonth(1)..today
+        "in the last year" in words -> today.minusYears(1)..today
+        "last year" in words -> LocalDate.of(today.year - 1, 1, 1)..LocalDate.of(today.year - 1, 12, 31)
+        else -> LocalDate.of(today.year, 1, 1)..today
+    }
+}
+
+private fun monday(day: LocalDate): LocalDate = day.minusDays(day.dayOfWeek.value - 1L)
+private val MONTHS = "january february march april may june july august september october november december".split(' ')

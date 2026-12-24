@@ -78,6 +78,18 @@ test("finds memories by their words, with what is linked to them", async () => {
   for (const odd of ['"', "* OR text:", "NEAR(", "what is it", "Peru", "'; DROP TABLE items; --"]) assert.deepEqual(await search(odd), [], odd);
 });
 
+test("lists what is from a certain time", async () => {
+  const at = (day) => Date.parse(`${day}T18:00:00Z`);
+  await sync([item("a", "In February", "note", at("2026-02-28")), item("b", "Early March", "note", at("2026-03-01")), item("c", "Late March", "note", at("2026-03-31")), item("d", "In April", "note", at("2026-04-01"))]);
+  const during = async (given) => JSON.parse((await use(claude, "recent_memories", given)).text).map((one) => one.id);
+  assert.deepEqual(await during({ from: "2026-03-01", until: "2026-03-31" }), ["c", "b"]);
+  assert.deepEqual(await during({ from: "2026-03-02" }), ["d", "c"]);
+  assert.deepEqual(await during({ until: "2026-03-01" }), ["b", "a"]);
+  assert.deepEqual(await during({}), ["d", "c", "b", "a"]);
+  assert.match((await use(claude, "recent_memories", { from: "2027-01-01" })).text, /Nothing/);
+  for (const from of ["last week", "2026-02-31", "2026-3-1", 7]) assert.equal((await use(claude, "recent_memories", { from })).failed, true, String(from));
+});
+
 test("a memory that is gone from the phone is gone here", async () => {
   await sync([cake, priya], { links: [["cake", "priya"]] });
   await sync([cake]);

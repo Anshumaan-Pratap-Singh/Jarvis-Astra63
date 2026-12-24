@@ -26,6 +26,8 @@ import dev.jarvis.astra63.core.memory.tidy
 import dev.jarvis.astra63.core.memory.transaction
 import dev.jarvis.astra63.core.memory.withoutDontSave
 import java.time.Clock
+import java.time.Instant
+import java.time.ZonedDateTime
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -56,6 +58,11 @@ class LinkedNotes(
     /** Adds search by meaning. Without it, or when it fails, notes are found by their words alone. */
     @Volatile
     var embedder: Embedder? = null
+
+    /** What the owner said is fine as it is, and needn't be shown again. */
+    @Volatile
+    var seen: () -> Map<String, Long> = { emptyMap() }
+    private var sparks = 0
 
     private val asking = Asking()
     private val meaningLock = Mutex()
@@ -102,6 +109,16 @@ class LinkedNotes(
             is NoteCommand.Unlink -> unlink(sql, command)
             is NoteCommand.Delete -> askToDelete(sql, command.topic)
             NoteCommand.DeleteAll -> askToDeleteAll(sql)
+            NoteCommand.LookBack -> lookBack(sql)
+            NoteCommand.Spark -> spark(sql)
+            NoteCommand.Questions -> questions(sql)
+            NoteCommand.Decisions -> decisions(sql)
+            NoteCommand.Disagreeing -> disagreeing(sql)
+            is NoteCommand.During -> during(sql, command.whenever)
+            is NoteCommand.Thinking -> thinking(sql, command.topic)
+            is NoteCommand.Person -> person(sql, command.name)
+            is NoteCommand.Answer -> complete(sql, command.topic, "an open question", { it.isOpenQuestion() }) { answeredWith(it, command.words) }
+            is NoteCommand.TurnedOut -> complete(sql, command.topic, "a decision", { it.isDecision() }) { turnedOut(it, command.words) }
         }
     }
 
@@ -298,7 +315,9 @@ class LinkedNotes(
 
     override suspend fun add(text: String, title: String?, file: NoteFile?): String = use { sql -> insert(sql, checked(if (file == null) text else withoutSecrets(text), file), false, title?.let(::tidy)?.take(TITLE)?.ifEmpty { null }, file).id }
 
-    override suspend fun edit(id: String, text: String) = use { sql ->
+    override suspend fun edit(id: String, text: String) = use { sql -> reword(sql, id, text) }
+
+    private suspend fun reword(sql: Sql, id: String, text: String) {
         val old = note(sql, id) ?: throw PartFailure("That note no longer exists.")
         val words = checked(text, old.file)
         sql.transaction {
@@ -701,6 +720,91 @@ class LinkedNotes(
         return Outcome.Succeeded("${one.quoted()} and ${other.quoted()} are no longer linked.")
     }
 
+    /** Each answers from the owner's own words, so the language model has nothing to add or to get wrong. */
+    private suspend fun looked(sql: Sql) = linked(sql).let { it.copy(related = related(sql, it.notes)) }.lookBack(now(), seen(), sparks)
+
+    private fun now() = ZonedDateTime.now(clock)
+    private fun Note.dated() = "${ago(createdAtMs, now())}, ${quoted(LONG)}"
+    private fun lines(notes: List<Note>) = notes.joinToString("\n") { "- ${it.dated().replaceFirstChar(Char::uppercase)}" }
+
+    private suspend fun lookBack(sql: Sql): Outcome {
+        val back = looked(sql)
+        val parts = buildList {
+            if (back.week.isNotEmpty()) add("You kept ${if (back.week.size == 1) "one thing" else "${back.week.size} things"} in the last seven days, the newest being ${back.week[0].quoted()}.")
+            back.earlier.firstOrNull()?.let { (words, note) -> add("$words you kept ${note.quoted(LONG)}.") }
+            back.decisions.firstOrNull()?.let { add("How did this turn out: ${it.quoted(LONG)}?") }
+            back.disagreeing.firstOrNull()?.let { (one, other) -> add("These two may not agree: ${one.quoted(LONG)} and ${other.quoted(LONG)}.") }
+            back.questions.firstOrNull()?.let { (asked, _) -> add("You still have this question open: ${asked.quoted(LONG)}.") }
+            back.ageing.firstOrNull()?.let { add("Is this still true: ${it.quoted(LONG)}?") }
+        }
+        if (parts.isEmpty()) return Outcome.Answered("There is nothing to look back on yet. It comes with the days, as you keep more.")
+        return Outcome.Answered(parts.take(3).joinToString("\n\n") + if (parts.size > 3) "\n\nThere is more under “Look back” in Memories." else "")
+    }
+
+    private suspend fun spark(sql: Sql): Outcome {
+        sparks++
+        val (one, other) = looked(sql).spark ?: return Outcome.Answered("I need a few more notes that have nothing to do with each other yet.")
+        return Outcome.Answered("Here are two that you never connected.\n\n- ${one.quoted(LONG)}\n- ${other.quoted(LONG)}\n\nWhat could one have to do with the other?")
+    }
+
+    private suspend fun questions(sql: Sql): Outcome {
+        val open = looked(sql).questions
+        if (open.isEmpty()) return Outcome.Answered("You have no open questions. Note one, such as “note this: why do I sleep badly on Sundays?”, and I’ll gather what belongs to it.")
+        return Outcome.Answered("You have ${if (open.size == 1) "one open question" else "${open.size} open questions"}.\n\n" + open.take(SPOKEN).joinToString("\n") { (asked, near) ->
+            "- ${asked.quoted(LONG)}" + if (near.isEmpty()) "" else " Near it: ${listed(near)}."
+        })
+    }
+
+    private fun decisions(sql: Sql): Outcome {
+        val made = notes(sql).asReversed().filter { it.isDecision() }
+        if (made.isEmpty()) return Outcome.Answered("You have noted no decisions yet. Say “note this decision”, and I’ll ask you after a month how it turned out.")
+        return Outcome.Answered(lines(made.take(SPOKEN)) + if (made.size > SPOKEN) "\n\nThere are ${made.size - SPOKEN} more in Memories." else "")
+    }
+
+    private suspend fun disagreeing(sql: Sql): Outcome {
+        val pairs = looked(sql).disagreeing
+        if (pairs.isEmpty()) return Outcome.Answered("I found no two that seem to contradict each other.")
+        return Outcome.Answered("These may not agree with each other. I only compared their words, so you decide.\n\n" + pairs.take(3).joinToString("\n") { (one, other) -> "- ${one.quoted(LONG)} and ${other.quoted(LONG)}" })
+    }
+
+    private suspend fun during(sql: Sql, whenever: String): Outcome {
+        val days = daysOf(whenever, now().toLocalDate())
+        val kept = everything(sql).filter { Instant.ofEpochMilli(it.createdAtMs).atZone(clock.zone).toLocalDate() in days }.sortedByDescending { it.createdAtMs }
+        if (kept.isEmpty()) return Outcome.Answered("I kept nothing for you then.")
+        return Outcome.Answered(lines(kept.take(MOST_LINES)) + if (kept.size > MOST_LINES) "\n\nThere are ${kept.size - MOST_LINES} more from then in Memories." else "")
+    }
+
+    private suspend fun thinking(sql: Sql, topic: String): Outcome {
+        val found = inParts(everything(sql)) { it.about(topic) }.sortedBy { it.createdAtMs }
+        if (found.isEmpty()) return none(topic)
+        if (found.size == 1) return Outcome.Answered("You have only written about that once so far.\n\n${lines(found)}")
+        // The first and the last say the most about a change.
+        val shown = if (found.size <= MOST_LINES) found else found.take(MOST_LINES / 2) + found.takeLast(MOST_LINES / 2)
+        return Outcome.Answered("From the oldest to the newest:\n\n${lines(shown)}")
+    }
+
+    /** Null when nobody of that name is known, because "brief me on inflation" is a question about the world. */
+    private suspend fun person(sql: Sql, name: String): Outcome? {
+        val asked = Regex("^(?:my|our) (?:\\w+ )?(?=\\p{Lu})").replace(name.trim(), "")
+        val everything = everything(sql)
+        val proper = asked.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+        val found = naming(proper, everything.filter { it.file == null }).ifEmpty { if (Regex("^(?:my|our) ", RegexOption.IGNORE_CASE).containsMatchIn(name)) Related(everything.map(::opening), ::termsIn).about(name) else emptyList() }
+        if (found.isEmpty()) return null
+        val ids = found.mapTo(HashSet()) { it.id }
+        val beside = links(sql).mapNotNull { (one, other) -> if (one in ids && other !in ids) other else one.takeIf { other in ids && one !in ids } }.toSet()
+        val more = everything.filter { it.id in beside }.take(3)
+        return Outcome.Answered("${lines(found.takeLast(MOST_LINES).asReversed())}${if (more.isEmpty()) "" else "\n\nLinked to that: ${listed(more)}."}")
+    }
+
+    private suspend fun complete(sql: Sql, topic: String, what: String, fits: (Note) -> Boolean, change: (String) -> String): Outcome {
+        val open = notes(sql).filter(fits)
+        val note = Related(open.map(::opening), ::termsIn).about(topic, 1).firstOrNull()?.let { found -> open.single { it.id == found.id } } ?: return Outcome.Answered("I couldn’t find $what about “$topic” in your notes.")
+        val words = change(note.text)
+        problem(words, note.file)?.let { return Outcome.Failed(it) }
+        reword(sql, note.id, words)
+        return Outcome.Succeeded("I wrote that under ${note.quoted()}.")
+    }
+
     private fun askToDelete(sql: Sql, topic: String?): Outcome {
         val found = if (topic == null) listOfNotNull(lastSaved?.let { note(sql, it) }) else inParts(notes(sql)) { it.about(topic) }
         if (found.isEmpty()) return if (topic == null) Outcome.NeedsClarification("Which note should I delete?") else none(topic)
@@ -734,6 +838,7 @@ class LinkedNotes(
         private const val MOST_COMPARED = 1_500
         private const val READ_OUT = 700
         private const val SPOKEN = 4
+        private const val MOST_LINES = 8
         private const val SHORT = 60
         private const val LONG = 160
         private const val QUESTION_LASTS_MS = 2 * 60 * 1000L

@@ -244,6 +244,7 @@ On the emulator questions, pictures, downloads, the loudspeaker and the voices p
 - [ ] A film or an image goes on while the owner uses another app or the screen is off. A notification says how far it is and can stop it, and another one says when it is ready. So does any other answer that takes long
 - [ ] The names of the characters can be read by a screen reader again. Letters that were still invisible had kept them from it
 - [ ] One memory for the phone and the PC, with Jarvis for PC 0.5.5 (see "Jarvis on a PC")
+- [ ] "Look back", from 25 second brains of other people, asked for by the owner on 24 December 2026 (built for phone and PC, tested on a computer, waiting for the owner's phone and PC): old notes that return on their day, two notes to connect, open questions, decisions a month later, notes that may disagree, memories that may have changed, people and months, and all of it by asking. The PC can also search, write and change notes. Lists show how old each thing is, and a search puts the very words first. A new collection has little to look back on, so most of it fills up with time
 
 **In preview 22**, sent on 24 December 2026
 

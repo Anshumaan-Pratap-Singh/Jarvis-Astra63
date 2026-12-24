@@ -3,7 +3,10 @@ package dev.jarvis.astra63.look
 import android.content.res.Configuration
 import android.net.Uri
 import android.widget.ImageView
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +42,8 @@ import dev.jarvis.astra63.core.Topic as MemoryTopic
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.backup.Earlier
+import dev.jarvis.astra63.core.notes.LookBack
+import dev.jarvis.astra63.core.notes.lookBack
 import dev.jarvis.astra63.core.backup.Snapshot as Kept
 import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.learning.LearnedPage
@@ -276,6 +281,22 @@ class OtherScreensTest : LookTest() {
     @Test fun memoryFile() = dark("memory-file") { MemoryScreen(full, MemoryCalls(), opened = "7") }
     @Test fun memoryTopics() = dark("memory-topics") { MemoryScreen(full, MemoryCalls(), sheet = MemorySheet.Topics()) }
     @Test fun memoryTopic() = dark("memory-topic") { MemoryScreen(full, MemoryCalls(), sheet = MemorySheet.Topics("t")) }
+    private val looked = NoteMap(
+        listOf(
+            Note("a", "Sketch for a garden bench made of the old floorboards", ago(7), ago(7)), Note("b", "Bees find home by the sun and by landmarks", ago(3), ago(3)),
+            Note("c", "Why do I sleep badly on Sundays?", ago(2), ago(2)), Note("d", "I've decided to give up coffee after noon", ago(40), ago(40)),
+            Note("e", "The dentist is on 3 May at the clinic", ago(12), ago(12)), Note("f", "The dentist is on 5 May at the clinic", ago(1), ago(1)),
+            Note("g", "I work at the library", ago(300), ago(300), fact = true), Note("h", "My sister Maya is allergic to nuts", ago(80), ago(80), fact = true),
+        ),
+        links = listOf("c" to "d", "e" to "f"),
+    ).let { map -> MemoryState(map, found = map.notes.asReversed(), back = map.lookBack(java.time.ZonedDateTime.now())) }
+    private fun ago(days: Long) = System.currentTimeMillis() - days * 86_400_000
+
+    @Test fun memoryWays() = both("memory-ways") { MemoryScreen(looked.copy(view = MemoryView.List), MemoryCalls()) }
+    @Test fun memoryLookBack() = both("memory-look-back") { MemoryScreen(looked, MemoryCalls(), sheet = MemorySheet.LookingBack) }
+    @Test fun memoryLookBackEmpty() = dark("memory-look-back-none") { MemoryScreen(MemoryState(NoteMap(), back = LookBack()), MemoryCalls(), sheet = MemorySheet.LookingBack) }
+    @Test fun memoryLookBackWhole() = dark("memory-look-back-whole") { Column(Modifier.verticalScroll(rememberScrollState(900))) { LookingBack(looked.back!!, LookCalls()) } }
+    @Test @Config(qualifiers = SMALL) fun smallLookBack() = dark("memory-look-back-small-large-text", textScale = 2f) { MemoryScreen(looked, MemoryCalls(), sheet = MemorySheet.LookingBack) }
     @Test fun memoryUndo() = dark("memory-undo") { MemoryScreen(full, MemoryCalls(), sheet = MemorySheet.Linking("7")) }
     @Test fun memoryPicture() = dark("memory-picture") { MemoryScreen(full.copy(picture = NewPicture(Uri.EMPTY, "Notes", "Board: supply and demand. A graph with two crossing lines.")), MemoryCalls()) }
     @Test @Config(qualifiers = SMALL) fun smallSorted() = dark("memory-file-small-large-text", textScale = 2f) { MemoryScreen(full, MemoryCalls(), opened = "7") }
