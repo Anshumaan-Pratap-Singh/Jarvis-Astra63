@@ -22,9 +22,10 @@ Set-MpPreference -DisableArchiveScanning $false -PUAProtection Enabled
 Get-MpPreference | Select-Object ExclusionPath, DisableArchiveScanning, PUAProtection | Format-List
 Get-MpComputerStatus | Select-Object AMRunningMode, AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List
 
-# With -DisableRemediation it removes nothing. 0 is clean, 2 is a threat.
+# With -DisableRemediation it removes nothing. 0 is clean, 2 is a threat or a scan that Defender gave up.
 function Find-Threat($path) {
-    & $defender.FullName -Scan -ScanType 3 -File $path -DisableRemediation | Out-Host
+    $script:said = & $defender.FullName -Scan -ScanType 3 -File $path -DisableRemediation 2>&1 | Out-String
+    $script:said | Out-Host
     $LASTEXITCODE
 }
 
@@ -37,7 +38,12 @@ if ($found -ne 2) { throw 'Defender misses the test file, so it says nothing abo
 $installer = (Resolve-Path 'desktop/build/compose/binaries/main/exe/*.exe').Path
 Get-FileHash $installer | Format-List
 foreach ($path in $installer, (Resolve-Path 'desktop/build/compose/binaries/main/app/Jarvis').Path) {
-    if ((Find-Threat $path) -ne 0) { throw "Defender doesn't call this clean: $path" }
+    # Defender gives up when it starts anew after an update. Then it has to look again, because only a finished scan counts.
+    $until = (Get-Date).AddMinutes(5)
+    while ((Find-Threat $path) -ne 0) {
+        if ($said -notmatch 'Failed with hr' -or (Get-Date) -gt $until) { throw "Defender doesn't call this clean: $path" }
+        Start-Sleep 20
+    }
 }
 'Defender found nothing in Jarvis.'
 exit 0
