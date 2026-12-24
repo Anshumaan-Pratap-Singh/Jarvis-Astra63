@@ -364,15 +364,15 @@ class Memories {
   async search(query, limit) {
     const model = await this.shared.model();
     const asked = model && (await model.ask(query));
-    const all = (await this.shared.read("SELECT id, finding, places, model FROM boxes")).map(({ id, finding, places, model: by }) => {
-      const { words } = this.vault.open(`finding ${id}`, finding);
-      return { id, words: new Set(words), ...(asked && places && by === MODEL ? closest(asked, this.vault.open(`places ${id}`, places)) : { near: 0 }) };
-    });
     const words = wordsOf(query).slice(0, 20);
-    const weights = words.map((word) => Math.log(1 + all.length / (all.filter((one) => one.words.has(word)).length || 0.5)));
+    const all = (await this.shared.read("SELECT id, finding, places, model FROM boxes")).map(({ id, finding, places, model: by }) => {
+      const here = this.vault.open(`finding ${id}`, finding).words;
+      return { id, has: words.map((word) => here.includes(word)), ...(asked && places && by === MODEL ? closest(asked, this.vault.open(`places ${id}`, places)) : { near: 0 }) };
+    });
+    const weights = words.map((_, at) => Math.log(1 + all.length / (all.filter((one) => one.has[at]).length || 0.5)));
     const whole = weights.reduce((sum, weight) => sum + weight, 0) || 1;
-    const best = all.map(({ id, words: here, near, part }) => {
-      const shared = words.reduce((sum, word, at) => sum + (here.has(word) ? weights[at] : 0), 0) / whole;
+    const best = all.map(({ id, has, near, part }) => {
+      const shared = weights.reduce((sum, weight, at) => sum + (has[at] ? weight : 0), 0) / whole;
       return { id, part, fits: near > CLOSE || shared > 0, score: Math.max(near, CLOSE) + WORDS_COUNT * shared };
     }).filter((one) => one.fits).sort((one, other) => other.score - one.score).slice(0, limit);
     const items = await this.items(best.map((one) => one.id));

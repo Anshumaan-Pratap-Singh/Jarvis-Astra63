@@ -56,22 +56,26 @@ fun NoteMap.lookBack(now: ZonedDateTime, seen: Map<String, Long> = emptyMap(), t
     fun Note.day() = dayOf(createdAtMs, now.zone)
     fun quiet(key: String, days: Long) = seen[key]?.let { dayOf(it, now.zone).plusDays(days) > today } == true
     val newest = notes.sortedByDescending { it.createdAtMs }
+    val byDay = newest.groupBy { it.day() }
+
+    val said = HashMap<String, Said>()
+    fun Note.said() = said.getOrPut(id) { Said(this) }
 
     return LookBack(
-        week = newest.filter { it.day() > today.minusDays(7) },
-        earlier = AGES.flatMap { (words, age) -> newest.filter { it.day() == today.minus(age) }.take(EACH).map { words to it } } +
-            (2..MOST_YEARS).flatMap { years -> newest.filter { it.day() == today.minusYears(years.toLong()) }.take(EACH).map { "$years years ago" to it } },
+        week = byDay.filterKeys { it > today.minusDays(7) }.values.flatten(),
+        earlier = AGES.flatMap { (words, age) -> byDay[today.minus(age)].orEmpty().take(EACH).map { words to it } } +
+            (2..MOST_YEARS).flatMap { years -> byDay[today.minusYears(years.toLong())].orEmpty().take(EACH).map { "$years years ago" to it } },
         spark = spark(near, today, turn),
         questions = newest.filter { it.isOpenQuestion() }.map { asked -> asked to near[asked.id].orEmpty().mapNotNull(byId::get).filterNot { it.isOpenQuestion() }.take(EACH) },
         decisions = newest.filter { it.isDecision() && !it.isReviewed() && it.day() <= today.minusDays(REVIEW_DAYS) && !quiet(it.id, REVIEW_DAYS) },
         disagreeing = (links + related).asSequence().map { (one, other) -> if (one < other) one to other else other to one }.distinct()
             .mapNotNull { (one, other) -> byId[one]?.let { first -> byId[other]?.let { first to it } } }
-            .filter { (one, other) -> disagree(one, other) && !quiet(seenKey(one, other), ALWAYS) }
+            .filter { (one, other) -> disagree(one.said(), other.said()) && !quiet(seenKey(one, other), ALWAYS) }
             .map { (one, other) -> if (one.updatedAtMs <= other.updatedAtMs) one to other else other to one }.take(FEW).toList(),
         ageing = notes.filter { it.fact && it.mayChange() && dayOf(it.updatedAtMs, now.zone) <= today.minusDays(AGES_DAYS) && !quiet(it.id, AGES_DAYS) }.sortedBy { it.updatedAtMs }.take(FEW),
         alone = newest.filter { !it.fact && it.id !in linked && it.day() <= today.minusDays(7) }.take(FEW),
         people = if (people) people() else emptyList(),
-        months = newest.groupBy { YearMonth.from(it.day()) }.toList(),
+        months = byDay.entries.groupBy({ YearMonth.from(it.key) }, { it.value }).map { it.key to it.value.flatten() },
     )
 }
 
@@ -151,24 +155,27 @@ private val nots = Regex("\\b(?:not|never|no longer|stopped|hates?|dislikes?|can
  * Whether these two seem to be about the same thing and say something else about it: another number or day, or yes and no.
  * It is only a guess from their words, so the owner decides.
  */
-internal fun disagree(one: Note, other: Note): Boolean {
-    if (one.file != null || other.file != null || one.text.length > SHORT || other.text.length > SHORT || one.isOpenQuestion() || other.isOpenQuestion()) return false
-    val first = one.text.lowercase()
-    val second = other.text.lowercase()
-    fun differ(pattern: Regex): Boolean {
-        val a = pattern.findAll(first).map { it.value }.toSet()
-        val b = pattern.findAll(second).map { it.value }.toSet()
-        return a.isNotEmpty() && b.isNotEmpty() && a.none { it in b }
-    }
+internal fun disagree(one: Note, other: Note): Boolean = disagree(Said(one), Said(other))
+
+/** What a note says, as far as it could contradict another. Each is compared with several, so it is looked at once. */
+private class Said(note: Note) {
+    val comparable = note.file == null && note.text.length <= SHORT && !note.isOpenQuestion()
+    private val text = note.text.lowercase()
+    val numbered = if (comparable && text.any(Char::isDigit)) numbers.findAll(text).map { it.value }.toSet() else emptySet()
+    val timed = if (comparable) times.findAll(text).map { it.value }.toSet() else emptySet()
+    val denies = comparable && nots.containsMatchIn(text)
+    val subject by lazy { terms(nots.replace(times.replace(numbers.replace(text, " "), " "), " ")).toSet() }
+}
+
+private fun disagree(one: Said, other: Said): Boolean {
+    fun differ(mine: Set<String>, theirs: Set<String>) = mine.isNotEmpty() && theirs.isNotEmpty() && mine.none { it in theirs }
+    if (!one.comparable || !other.comparable) return false
     // Most pairs have no such difference, and that shows sooner than whether they are about the same thing.
-    if (!differ(numbers) && !differ(times) && nots.containsMatchIn(first) == nots.containsMatchIn(second)) return false
-    fun subject(text: String) = terms(nots.replace(times.replace(numbers.replace(text, " "), " "), " ")).toSet()
-    val mine = subject(first)
-    val theirs = subject(second)
-    val shared = mine.count { it in theirs }
-    if (shared < 2 || shared < SAME * maxOf(mine.size, theirs.size)) return false
+    if (!differ(one.numbered, other.numbered) && !differ(one.timed, other.timed) && one.denies == other.denies) return false
+    val shared = one.subject.count { it in other.subject }
+    if (shared < 2 || shared < SAME * maxOf(one.subject.size, other.subject.size)) return false
     // "Owen likes coffee" and "Priya doesn't" are both true: what only one of them names must not have a counterpart.
-    return shared == mine.size || shared == theirs.size
+    return shared == one.subject.size || shared == other.subject.size
 }
 
 private const val SHORT = 300

@@ -3,6 +3,7 @@ package dev.jarvis.astra63.core.notes
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.memory.JdbcSql
+import dev.jarvis.astra63.core.memory.Place
 import dev.jarvis.astra63.core.memory.closeness
 import dev.jarvis.astra63.core.memory.fold
 import dev.jarvis.astra63.core.memory.phrases
@@ -32,9 +33,11 @@ class QuickTest {
 
     @Test fun nearestStaysRightAsNotesComeAndGo() = runBlocking {
         fun place() = ByteArray(8) { chance.nextInt(-100, 100).toByte() }
-        val places = LinkedHashMap((0 until 60).associate { "n$it" to place() })
-        val nearest = Nearest(0.3)
-        repeat(40) { round ->
+        val places = LinkedHashMap((0 until 260).associate { "n$it" to place() })
+        var nearest = Nearest(0.3)
+        repeat(60) { round ->
+            // As after a new start of the app.
+            if (round % 5 == 0) nearest = Nearest(0.3, nearest.toKeep())
             when (round % 4) {
                 0 -> places["new$round"] = place()
                 1 -> places -= places.keys.random(chance)
@@ -43,7 +46,7 @@ class QuickTest {
             val expected = places.flatMap { (id, own) ->
                 places.filterKeys { it != id }.map { it.key to closeness(own, it.value) }.filter { it.second >= 0.3 }.sortedByDescending { it.second }.take(2).map { setOf(id, it.first) }
             }.toSet()
-            assertEquals(expected, nearest.pairs(places).map { setOf(it.first, it.second) }.toSet())
+            assertEquals(expected, nearest.pairs(places.mapValues { Place(it.value) }).map { setOf(it.first, it.second) }.toSet())
         }
     }
 

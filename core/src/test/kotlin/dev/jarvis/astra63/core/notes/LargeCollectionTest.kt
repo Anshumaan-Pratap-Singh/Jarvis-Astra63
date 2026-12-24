@@ -39,7 +39,7 @@ class LargeCollectionTest {
         val day = 86_400_000L
         val now = System.currentTimeMillis()
         val many = (0 until NOTES).map { Note("n$it", sentence(24), now - it * day / 8, now - it * day / 8) } +
-            (0 until 20).map { n -> Note("f$n", (0 until 400).joinToString(". ") { sentence(12) }, now - n * day, now - n * day, title = "Paper $n", file = NoteFile.PDF) }
+            (0 until NOTES / 66).map { n -> Note("f$n", (0 until 400).joinToString(". ") { sentence(12) }, now - n * day, now - n * day, title = "Paper $n", file = NoteFile.PDF) }
         val facts = (0 until NOTES / 4).map { Memory("m$it", "My ${word()} ${sentence(5).lowercase()}", now - it * day, now - it * day) }
         val links = (0 until NOTES).map { "n${chance.nextInt(NOTES)}" to "n${chance.nextInt(NOTES)}" }.filter { it.first != it.second }
         suspend fun time(name: String, times: Int = 3, work: suspend (Int) -> Unit) {
@@ -72,6 +72,18 @@ class LargeCollectionTest {
         time("learn a fact") { memory.learn("My ${listOf("sister", "brother", "boss")[it]} is called ${listOf("Priya", "Owen", "Maya")[it]}") }
         time("delete a fact") { memory.delete("m$it") }
         time("catch up, nothing new") { notes.catchUp(); memory.catchUp() }
+        // As after a new start of the app.
+        notes.catchUp()
+        notes.close()
+        suspend fun again(name: String, work: suspend (LinkedNotes) -> Unit) = LinkedNotes({ JdbcSql(File(folder, "n")) }, { memory.search("", 100_000) }, factPlaces = memory::places).let {
+            it.embedder = BySound
+            time("new start: $name", 1) { _ -> work(it) }
+            time("  and once more", 3) { _ -> work(it) }
+            it.close()
+        }
+        again("map") { it.map() }
+        again("a question") { it.recall("What did I write about ${words[40]} ${words[90]}?", emptyList()) }
+        again("read ahead") { it.readAhead() }
         val map = notes.map()
         time("look back, without people") { map.lookBack(ZonedDateTime.now(), turn = it, people = false) }
         time("look back") { map.lookBack(ZonedDateTime.now(), turn = it) }
@@ -83,6 +95,6 @@ class LargeCollectionTest {
     }
 
     private companion object {
-        const val NOTES = 1_500
+        val NOTES = System.getenv("NOTES")?.toInt() ?: 1_500
     }
 }

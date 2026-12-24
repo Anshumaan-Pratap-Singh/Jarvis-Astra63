@@ -16,8 +16,9 @@ import dev.jarvis.astra63.core.memory.Placed
 import dev.jarvis.astra63.core.memory.Sql
 import dev.jarvis.astra63.core.memory.choiceFrom
 import dev.jarvis.astra63.core.memory.Place
-import dev.jarvis.astra63.core.memory.closeness
+import dev.jarvis.astra63.core.memory.clearWinner
 import dev.jarvis.astra63.core.memory.gone
+import dev.jarvis.astra63.core.memory.farAhead
 import dev.jarvis.astra63.core.memory.json
 import dev.jarvis.astra63.core.memory.mayBeOwn
 import dev.jarvis.astra63.core.memory.noteHoldsSecret
@@ -30,11 +31,14 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.util.UUID
-import kotlin.math.ln
-import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -80,21 +84,30 @@ class LinkedNotes(
     private var lastSaid: String? = null
     private var lastSaved: String? = null
 
-    // Working out the terms of every note again for each request would be slow on a phone.
-    private val termsRead = HashMap<String, List<String>>()
-    private val partsRead = HashMap<String, List<String>>()
+    private val words = ReadWords()
 
     /** All notes as they were after so many changes, ready to be searched. */
     private class Ready(val changes: Long, val notes: List<Note>) {
         var parts: Related? = null
-        var places: Map<String, List<Pair<Int, Place>>>? = null
+        var places: Map<String, Array<Place?>>? = null
+        var map: Pair<List<Memory>, NoteMap>? = null
+
+        /** With the memories. */
+        var all: Pair<List<Memory>, Related>? = null
     }
 
     private var ready: Ready? = null
 
+    /** The last request that one note was by far the nearest to, and that note. */
+    @Volatile private var ahead: Pair<String, String>? = null
+
     // Which lie nearest to each other, from the last time that somebody asked.
     private val nearLock = Mutex()
     private var nearest: Pair<String, Nearest>? = null
+    private var nearestKept: Map<String, Nearest.Kept> = emptyMap()
+
+    private val background = CoroutineScope(SupervisorJob() + io)
+    private var sweeping: Job? = null
 
     private sealed class Question(val askedAt: Long) {
         class Words(askedAt: Long) : Question(askedAt)
@@ -156,22 +169,19 @@ class LinkedNotes(
             val ready = ready(sql)
             val notes = ready.notes
             val most = if (wide) WIDE else RECALLED
-            val byWord = whole(notes, parts(ready).answering(request, most * 3)).take(most)
-            val near: Map<String, Map<Int, Double>> = if (wanted == null || model == null) emptyMap() else {
-                val places = ready.places ?: sql.read("SELECT note, part, vector FROM places WHERE model = ?", model.id) { Triple(it.text(0), it.long(1).toInt(), Place(it.bytes(2))) }
-                    .groupBy({ it.first }, { it.second to it.third }).also { ready.places = it }
-                val asked = Place(wanted)
-                places.mapValues { (_, parts) -> parts.associate { (part, place) -> part to asked.closeness(place) } }
-            }
+            val byWord = whole(notes, parts(sql).answering(request, most * 3)).take(most)
+            val near = if (wanted == null || model == null) emptyMap() else places(sql, ready, model)
+            val question = wanted?.let(::Place)
             val level = if (wide) model?.near else if (aboutNotes.containsMatchIn(request) || mayBeOwn(request)) model?.likely else model?.certain
-            val closest = near.mapValues { it.value.values.max() }
+            val closest = near.mapValues { (_, parts) -> parts.maxOf { it?.closeness(question!!) ?: -1.0 } }
             val enough = when {
                 model == null -> 1.0
                 // Whoever looks for a note would rather see one that is only near than nothing.
                 typed -> maxOf(model.likely - 0.02, (closest.values.maxOrNull() ?: 1.0) - 0.03)
-                else -> minOf(checkNotNull(level), maxOf((model.likely + model.certain) / 2 - 0.01, farAhead(closest.values)))
+                else -> minOf(checkNotNull(level), farAhead(model, closest.values))
             }
             val best = closest.filterValues { it >= enough }
+            ahead = if (model == null || typed || wide) null else clearWinner(model, closest)?.let { request to it }
             val byMeaning = notes.filter { it.id in best }.sortedByDescending { best[it.id] }.take(most)
             val about = (byWord.filter { it.id in best } + byWord + byMeaning).distinctBy { it.id }.take(most)
             val found = memories.map { it.id } + about.map { it.id }
@@ -190,32 +200,28 @@ class LinkedNotes(
             (about + beside.mapNotNull(all::get)).take(most).map { note ->
                 val close = near[note.id]
                 val parts by lazy { partsOf(note) }
-                excerpt(note, if (wide) WIDE_LETTERS else SHORT_NOTE) { close?.get(it) ?: sharedWords(asked, parts.getOrElse(it) { "" }) }
+                excerpt(note, if (wide) WIDE_LETTERS else SHORT_NOTE) { close?.getOrNull(it)?.closeness(question!!) ?: sharedWords(asked, parts.getOrElse(it) { "" }) }
             }
         }
     }
 
-    /** Searches the parts of [notes], so that one word on page nine of a file doesn't make all of it an answer. */
-    private fun inParts(notes: List<Note>, search: (Related) -> List<Note>): List<Note> = whole(notes, search(byParts(notes)))
-
-    /**
-     * How close a note must be to stand far ahead of the others. Among many notes some lie closer than the rest by chance,
-     * so the more there are, the further ahead it has to be.
-     */
-    private fun farAhead(close: Collection<Double>): Double {
-        if (close.size < ENOUGH_TO_COMPARE) return 1.0
-        val average = close.average()
-        val spread = sqrt(close.sumOf { (it - average) * (it - average) } / close.size)
-        return average + spread * maxOf(3.0, sqrt(2 * ln(close.size.toDouble())))
-    }
-
-    private fun byParts(notes: List<Note>) = Related(notes.flatMap { note -> partsRead.getOrPut(note.text) { partsOf(note) }.map { note.copy(text = it) } }, ::termsIn)
+    override suspend fun standsOut(request: String): String? = ahead?.takeIf { it.first == request }?.second
 
     /** The notes that these parts are from. */
     private fun whole(notes: List<Note>, parts: List<Note>): List<Note> {
         val ids = parts.mapTo(LinkedHashSet()) { it.id }
         val byId = notes.filter { it.id in ids }.associateBy { it.id }
         return ids.map(byId::getValue)
+    }
+
+    /** Where the parts of every note lie. */
+    private fun places(sql: Sql, ready: Ready, model: Embedder): Map<String, Array<Place?>> = ready.places ?: HashMap<String, Array<Place?>>().also { places ->
+        sql.read("SELECT note, part, vector FROM places WHERE model = ? ORDER BY note, part DESC", model.id) {
+            val part = it.long(1).toInt()
+            // The last part comes first, so there is room for all of them.
+            places.getOrPut(it.text(0)) { arrayOfNulls(part + 1) }[part] = Place(it.bytes(2))
+        }
+        ready.places = places
     }
 
     /** Nothing is read again until something changes. */
@@ -227,7 +233,22 @@ class LinkedNotes(
         return Ready(changes, notes).also { new -> new.parts = ready?.takeIf { it.notes == notes }?.parts }.also { ready = it }
     }
 
-    private fun parts(ready: Ready) = ready.parts ?: byParts(ready.notes).also { ready.parts = it }
+    private fun parts(sql: Sql): Related = ready(sql).let { ready ->
+        ready.parts ?: run {
+            if (words.isEmpty) sql.read("SELECT note, mark, words FROM words") { words.take(it.text(0), it.long(1), it.text(2)) }
+            words.inParts(ready.notes).also { ready.parts = it }
+        }
+    }
+
+    /** What the owner said about [topic], in notes, or in memories too. */
+    private suspend fun about(sql: Sql, topic: String, facts: Boolean): List<Note> {
+        val inNotes = parts(sql)
+        if (!facts) return whole(notes(sql), inNotes.about(topic))
+        val known = readFacts()
+        val everything = everything(sql, known)
+        val all = ready(sql).all?.takeIf { it.first == known }?.second ?: words.inParts(everything).also { ready(sql).all = known to it }
+        return whole(everything, all.about(topic))
+    }
 
     /**
      * What the owner may be looking for when they type [query] in Memories, best first: by the words of notes and memories,
@@ -235,18 +256,30 @@ class LinkedNotes(
      */
     suspend fun search(query: String): List<Note> {
         if (query.isBlank()) return emptyList()
-        val byWord = use { sql -> inParts(everything(sql)) { it.about(query) } }
+        val byWord = use { sql -> about(sql, query, facts = true) }
         return (byWord + recall(query, emptyList(), wide = false, typed = true)).distinctBy { it.id }
     }
 
     /** Works out the words of every note, so that the first question doesn't have to wait for that. */
     suspend fun readAhead() {
-        // One at a time, because the owner may ask something meanwhile.
-        for (note in use { sql -> ready(sql).notes.filter { it.text !in partsRead } }) use { partsRead.getOrPut(note.text) { partsOf(note) }.forEach(::termsIn) }
-        use { parts(ready(it)) }
+        // A few at a time, because the owner may ask something meanwhile.
+        val unread = use { sql ->
+            val kept = HashMap<String, Long>()
+            sql.read("SELECT note, mark FROM words") { kept[it.text(0)] = it.long(1) }
+            parts(sql)
+            ready(sql).notes.filter { kept[it.id] != ReadWords.mark(it) }
+        }
+        for (some in unread.chunked(READ_AT_ONCE)) use { sql ->
+            sql.transaction {
+                for (note in some) if (note(sql, note.id)?.text == note.text) sql.run("INSERT OR REPLACE INTO words VALUES(?, ?, ?)", note.id, ReadWords.mark(note), words.toKeep(note))
+            }
+        }
+        use { sql ->
+            parts(sql)
+            embedder?.let { places(sql, ready(sql), it) }
+        }
+        sweep()
     }
-
-    private fun termsIn(text: String) = termsRead.getOrPut(text) { subjectTerms(text) }
 
     override suspend fun map(): NoteMap {
         val model = embedder
@@ -256,25 +289,60 @@ class LinkedNotes(
     }
 
     /** Pairs that lie close in meaning, or that share telling words while there is no meaning model. */
-    private suspend fun related(notes: List<Note>, model: Embedder?, places: Map<String, ByteArray>): List<Pair<String, String>> {
-        if (model == null) return Related(notes.map(::opening), ::termsIn).pairs()
+    private suspend fun related(notes: List<Note>, model: Embedder?, places: Map<String, Place>): List<Pair<String, String>> {
+        if (model == null) return words.inOpenings(notes).pairs()
         // Comparing thousands with each other would take seconds.
-        if (places.size < notes.size / 2 || places.size > MOST_COMPARED) return Related(notes.map(::opening), ::termsIn).pairs()
+        if (places.size < notes.size / 2 || places.size > MOST_COMPARED) return words.inOpenings(notes).pairs()
         val ids = notes.mapTo(HashSet()) { it.id }
         return nearLock.withLock {
-            val known = nearest?.takeIf { it.first == model.id }?.second ?: Nearest(model.alike).also { nearest = model.id to it }
-            known.pairs(places.filterKeys { it in ids })
+            val known = nearest?.takeIf { it.first == model.id }?.second ?: Nearest(model.alike, use { nearestKept(it, model) }).also { nearest = model.id to it }
+            known.pairs(places.filterKeys { it in ids }).also { keep(model, known) }
         }
     }
 
-    private suspend fun firstPlaces(sql: Sql, model: Embedder): Map<String, ByteArray> =
-        sql.read("SELECT note, vector FROM places WHERE model = ? AND part = 0", model.id) { it.text(0) to it.bytes(1) }.toMap() + factPlaces()
+    private fun nearestKept(sql: Sql, model: Embedder): List<Nearest.Kept> {
+        fun close(value: Long) = value / CLOSENESS
+        return sql.read("SELECT id, mark, coalesce(first, ''), first_close, coalesce(second, ''), second_close FROM nearest WHERE model = ?", model.id) {
+            Nearest.Kept(it.text(0), it.long(1), it.text(2).ifEmpty { null }, close(it.long(3)), it.text(4).ifEmpty { null }, close(it.long(5)))
+        }.also { kept -> nearestKept = kept.associateBy { it.id } }
+    }
+
+    /** Only what is new is written. */
+    private suspend fun keep(model: Embedder, known: Nearest) {
+        val now = known.toKeep().associateBy { it.id }
+        val new = now.values.filter { it != nearestKept[it.id] }
+        val gone = nearestKept.keys - now.keys
+        nearestKept = now
+        if (new.isEmpty() && gone.isEmpty()) return
+        use { sql ->
+            sql.transaction {
+                for (id in gone) sql.run("DELETE FROM nearest WHERE id = ?", id)
+                for (one in new) sql.run(
+                    "INSERT OR REPLACE INTO nearest VALUES(?, ?, ?, ?, ?, ?, ?)",
+                    one.id, model.id, one.mark, one.first, (one.firstClose * CLOSENESS).toLong(), one.second, (one.secondClose * CLOSENESS).toLong(),
+                )
+            }
+        }
+    }
+
+    private suspend fun firstPlaces(sql: Sql, model: Embedder): Map<String, Place> {
+        val first = HashMap<String, Place>()
+        for ((id, parts) in places(sql, ready(sql), model)) parts[0]?.let { first[id] = it }
+        for ((id, place) in factPlaces()) first[id] = Place(place)
+        return first
+    }
 
     /** Like [map], without comparing the notes, which takes longest. */
     internal suspend fun linked(): NoteMap = use(::linked)
 
     private suspend fun linked(sql: Sql): NoteMap {
-        val everything = everything(sql)
+        val facts = readFacts()
+        ready(sql).map?.let { if (it.first == facts) return it.second }
+        return linked(sql, facts).also { if (factsRead) ready(sql).map = facts to it }
+    }
+
+    private suspend fun linked(sql: Sql, facts: List<Memory>): NoteMap {
+        val everything = everything(sql, facts)
         val ids = everything.mapTo(HashSet()) { it.id }
         // A fact may have been forgotten since it was linked.
         val links = links(sql).filter { (first, second) -> first in ids && second in ids }
@@ -323,10 +391,10 @@ class LinkedNotes(
         val model = embedder
         val places = model?.let { firstPlaces(sql, it) }.orEmpty()
         val own = places[next.id]
-        val byMeaning = if (model == null || own == null) emptyList() else everything.filter(::open).mapNotNull { other -> places[other.id]?.let { other to closeness(own, it) } }
+        val byMeaning = if (model == null || own == null) emptyList() else everything.filter(::open).mapNotNull { other -> places[other.id]?.let { other to own.closeness(it) } }
             .filter { it.second >= model.alike }.sortedByDescending { it.second }.take(OFFERED).map { it.first }
         val byId = everything.associateBy { it.id }
-        val byWord = Related(everything.map(::opening), ::termsIn).to(opening(next), OFFERED).filter(::open).map { byId.getValue(it.id) }
+        val byWord = words.inOpenings(everything).to(opening(next), OFFERED).filter(::open).map { byId.getValue(it.id) }
         next to (byMeaning + byWord).distinctBy { it.id }.take(OFFERED + 1)
     }
 
@@ -412,27 +480,46 @@ class LinkedNotes(
     }
 
     private fun reworded(sql: Sql, id: String) {
+        sql.run("DELETE FROM words WHERE note = ?", id)
         sql.run("DELETE FROM places WHERE note = ?", id)
         // With other words it may belong with something that it didn't before.
         sql.run("DELETE FROM apart WHERE owner = 0 AND (first = ? OR second = ?)", id, id)
     }
 
-    /** Leaves no copy of words that are no longer here. */
+    /** Writes the file again without what is no longer in it. SQLite has already overwritten the words themselves, but it may have moved them before that. */
+    private suspend fun sweep() {
+        try {
+            use(::sweepNow)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: PartFailure) {
+            // It is still written down, so the next start does it.
+        }
+    }
+
+    private fun sweepNow(sql: Sql) {
+        if (sql.read("SELECT 1 FROM unswept") { it.long(0) }.isEmpty()) return
+        sql.run("DELETE FROM unswept")
+        sql.run("VACUUM")
+    }
+
+    /** Leaves no copy of words that are no longer here. The file itself is swept a moment later, so that the owner needn't wait for it. */
     private suspend fun tidied(sql: Sql, old: List<Note>) {
         topics(sql)
         ready = null
-        for (note in old) {
-            partsRead.remove(note.text)?.forEach(termsRead::remove)
-            termsRead.remove(opening(note).text)
+        words.forget(old.map { it.id })
+        sql.run("INSERT OR IGNORE INTO unswept VALUES(1)")
+        sweeping?.cancel()
+        sweeping = background.launch {
+            delay(SWEEP_AFTER_MS)
+            sweep()
         }
-        sql.run("VACUUM")
     }
 
     /** Keeps the words of the notes that are still here, because working out all of them again would hold up the next question. */
     private fun forgetWords(left: List<Note>) {
         ready = null
-        partsRead.keys.retainAll(left.mapTo(HashSet()) { it.text })
-        termsRead.keys.retainAll(left.mapTo(HashSet()) { opening(it).text }.also { texts -> partsRead.values.forEach(texts::addAll) })
+        words.keepOnly(left.mapTo(HashSet()) { it.id })
     }
 
     override suspend fun delete(id: String) = use { sql -> erase(sql, listOf(id)) }
@@ -554,7 +641,14 @@ class LinkedNotes(
     /** Lets go of the database. The next call opens it again. */
     suspend fun close() = withContext(io) {
         lock.withLock {
-            database?.close()
+            sweeping?.cancel()
+            database?.let {
+                try {
+                    sweepNow(it)
+                } finally {
+                    it.close()
+                }
+            }
             database = null
             opened++
             forgetWords(emptyList())
@@ -614,6 +708,11 @@ class LinkedNotes(
                 sql.run("PRAGMA user_version=$NOTES_SCHEMA")
             }
             sql.run(GONE)
+            // What can always be worked out again. An older version of the app leaves these tables alone, so whatever it changed is noticed by its mark.
+            sql.run("CREATE TABLE IF NOT EXISTS words(note TEXT PRIMARY KEY, mark INTEGER NOT NULL, words TEXT NOT NULL) WITHOUT ROWID")
+            sql.run("CREATE TABLE IF NOT EXISTS nearest(id TEXT PRIMARY KEY, model TEXT NOT NULL, mark INTEGER NOT NULL, first TEXT, first_close INTEGER NOT NULL, second TEXT, second_close INTEGER NOT NULL) WITHOUT ROWID")
+            sql.run("CREATE TABLE IF NOT EXISTS unswept(since INTEGER PRIMARY KEY)")
+            sql.run("DELETE FROM words WHERE note NOT IN (SELECT id FROM notes)")
             ready = true
             return sql.also { database = it }
         } finally {
@@ -635,17 +734,19 @@ class LinkedNotes(
 
     private var factsRead = true
 
-    private suspend fun everything(sql: Sql): List<Note> {
-        val remembered = try {
-            facts().also { factsRead = true }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            // Notes still work while memory doesn't. Nothing may be thrown away then, because every fact seems to be gone.
-            factsRead = false
-            emptyList()
-        }
-        return (notes(sql) + remembered.map { Note(it.id, it.text, it.createdAtMs, it.updatedAtMs, fact = true) }).sortedBy { it.createdAtMs }
+    private suspend fun readFacts(): List<Memory> = try {
+        facts().also { factsRead = true }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        // Notes still work while memory doesn't. Nothing may be thrown away then, because every fact seems to be gone.
+        factsRead = false
+        emptyList()
+    }
+
+    private suspend fun everything(sql: Sql, remembered: List<Memory>? = null): List<Note> {
+        val facts = remembered ?: readFacts()
+        return (ready(sql).notes + facts.map { Note(it.id, it.text, it.createdAtMs, it.updatedAtMs, fact = true) }).sortedBy { it.createdAtMs }
     }
 
     private fun insert(sql: Sql, text: String, byJarvis: Boolean, title: String? = null, file: NoteFile? = null): Note {
@@ -683,6 +784,7 @@ class LinkedNotes(
                 sql.run("DELETE FROM apart WHERE first = ? OR second = ?", id, id)
                 sql.run("DELETE FROM sorted WHERE id = ?", id)
                 sql.run("DELETE FROM places WHERE note = ?", id)
+                sql.run("DELETE FROM words WHERE note = ?", id)
                 sql.run("DELETE FROM notes WHERE id = ?", id)
                 sql.run("INSERT OR IGNORE INTO gone VALUES(?)", id)
             }
@@ -694,7 +796,7 @@ class LinkedNotes(
     private fun eraseAll(sql: Sql) {
         sql.transaction {
             sql.run("INSERT OR IGNORE INTO gone SELECT id FROM notes")
-            for (table in listOf("links", "apart", "sorted", "places", "topics", "notes")) sql.run("DELETE FROM $table")
+            for (table in listOf("links", "apart", "sorted", "places", "words", "nearest", "topics", "notes")) sql.run("DELETE FROM $table")
         }
         lastSaved = null
         forgetWords(emptyList())
@@ -761,7 +863,7 @@ class LinkedNotes(
     }
 
     private suspend fun find(sql: Sql, asked: NoteCommand.Find): Outcome? {
-        val found = inParts(notes(sql)) { it.about(asked.topic) }
+        val found = about(sql, asked.topic, facts = false)
         if (found.isEmpty()) return if (asked.mine) none(asked.topic) else null
         if (found.size == 1) return Outcome.Answered(readOut(sql, found[0]))
         val more = if (found.size > SPOKEN) " The rest are in Notes, in the menu." else ""
@@ -791,13 +893,13 @@ class LinkedNotes(
     }
 
     private suspend fun linksOf(sql: Sql, topic: String): Outcome {
-        val note = Related(everything(sql).map(::opening), ::termsIn).about(topic, 1).firstOrNull() ?: return none(topic)
+        val note = words.inOpenings(everything(sql)).about(topic, 1).firstOrNull() ?: return none(topic)
         val others = linkedTo(sql, note)
         return Outcome.Answered(if (others.isEmpty()) "${note.quoted()} isn’t linked to anything yet." else "${note.quoted()} is linked to ${listed(others)}.")
     }
 
     private suspend fun link(sql: Sql, asked: NoteCommand.Link): Outcome {
-        val everything = Related(everything(sql).map(::opening), ::termsIn)
+        val everything = words.inOpenings(everything(sql))
         val first = if (asked.first == null) lastSaved?.let { note(sql, it) } ?: return Outcome.NeedsClarification("Which note should I link?")
         else everything.about(asked.first, 1).firstOrNull() ?: return none(asked.first)
         val second = everything.about(asked.second, 2).firstOrNull { it.id != first.id } ?: return none(asked.second)
@@ -807,8 +909,8 @@ class LinkedNotes(
 
     private suspend fun unlink(sql: Sql, asked: NoteCommand.Unlink): Outcome {
         val everything = everything(sql)
-        val firsts = Related(everything.map(::opening), ::termsIn).about(asked.first).map { it.id }
-        val seconds = Related(everything.map(::opening), ::termsIn).about(asked.second).map { it.id }
+        val firsts = words.inOpenings(everything).about(asked.first).map { it.id }
+        val seconds = words.inOpenings(everything).about(asked.second).map { it.id }
         val pair = links(sql).firstOrNull { (a, b) -> a in firsts && b in seconds || b in firsts && a in seconds }
             ?: return Outcome.Answered("I couldn’t find a link between those.")
         part(sql, pair.first, pair.second)
@@ -874,7 +976,7 @@ class LinkedNotes(
     }
 
     private suspend fun thinking(sql: Sql, topic: String): Outcome {
-        val found = inParts(everything(sql)) { it.about(topic) }.sortedBy { it.createdAtMs }
+        val found = about(sql, topic, facts = true).sortedBy { it.createdAtMs }
         if (found.isEmpty()) return none(topic)
         if (found.size == 1) return Outcome.Answered("You have only written about that once so far.\n\n${lines(found)}")
         // The first and the last say the most about a change.
@@ -887,7 +989,7 @@ class LinkedNotes(
         val asked = Regex("^(?:my|our) (?:\\w+ )?(?=\\p{Lu})").replace(name.trim(), "")
         val everything = everything(sql)
         val proper = asked.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
-        val found = naming(proper, everything.filter { it.file == null }).ifEmpty { if (Regex("^(?:my|our) ", RegexOption.IGNORE_CASE).containsMatchIn(name)) Related(everything.map(::opening), ::termsIn).about(name) else emptyList() }
+        val found = naming(proper, everything.filter { it.file == null }).ifEmpty { if (Regex("^(?:my|our) ", RegexOption.IGNORE_CASE).containsMatchIn(name)) words.inOpenings(everything).about(name) else emptyList() }
         if (found.isEmpty()) return null
         val ids = found.mapTo(HashSet()) { it.id }
         val beside = links(sql).mapNotNull { (one, other) -> if (one in ids && other !in ids) other else one.takeIf { other in ids && one !in ids } }.toSet()
@@ -897,15 +999,15 @@ class LinkedNotes(
 
     private suspend fun complete(sql: Sql, topic: String, what: String, fits: (Note) -> Boolean, change: (String) -> String): Outcome {
         val open = notes(sql).filter(fits)
-        val note = Related(open.map(::opening), ::termsIn).about(topic, 1).firstOrNull()?.let { found -> open.single { it.id == found.id } } ?: return Outcome.Answered("I couldn’t find $what about “$topic” in your notes.")
+        val note = words.inOpenings(open).about(topic, 1).firstOrNull()?.let { found -> open.single { it.id == found.id } } ?: return Outcome.Answered("I couldn’t find $what about “$topic” in your notes.")
         val words = change(note.text)
         problem(words, note.file)?.let { return Outcome.Failed(it) }
         reword(sql, note.id, words)
         return Outcome.Succeeded("I wrote that under ${note.quoted()}.")
     }
 
-    private fun askToDelete(sql: Sql, topic: String?): Outcome {
-        val found = if (topic == null) listOfNotNull(lastSaved?.let { note(sql, it) }) else inParts(notes(sql)) { it.about(topic) }
+    private suspend fun askToDelete(sql: Sql, topic: String?): Outcome {
+        val found = if (topic == null) listOfNotNull(lastSaved?.let { note(sql, it) }) else about(sql, topic, facts = false)
         if (found.isEmpty()) return if (topic == null) Outcome.NeedsClarification("Which note should I delete?") else none(topic)
         val options = found.take(OFFERED)
         question = Question.Deleting(options.map { it.id }, clock.millis())
@@ -935,7 +1037,9 @@ class LinkedNotes(
         private const val WIDE_LETTERS = 4_000
 
         private const val PLACED_AT_ONCE = 32
-        private const val ENOUGH_TO_COMPARE = 20
+        private const val READ_AT_ONCE = 50
+        private const val SWEEP_AFTER_MS = 400L
+        private const val CLOSENESS = 1e12
         private const val MOST_COMPARED = 6_000
         private const val READ_OUT = 700
         private const val SPOKEN = 4

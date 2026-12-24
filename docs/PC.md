@@ -1,9 +1,10 @@
-# Jarvis for PC 0.5.9
+# Jarvis for PC 0.5.10
 
 Jarvis for a Windows PC, 10 or later. He thinks with a language model on the PC, and lets your phone think with it too when you connect the two.
 
-- **A faster memory.** With 5,000 made-up notes and memories, opening Memories took 11 seconds on a test computer. Now it takes about 1 the first time and next to nothing after that. The first question about your notes comes in half a second instead of 2.
-- **Search finds more.** It forgives a wrong, missing or swapped letter. With the search by meaning, questions that don't say "I" or "my" find your notes far more often: 14 of 20 new test questions, where it was 5.
+- **He finds what you told him far more often** when a question doesn't say "I" or "my", such as "What time does the gig start?": 14 of 20 new test questions, where it was 2. This needs the search by meaning.
+- **An almost instant memory.** What takes long is worked out once and kept on the PC, also when you close Jarvis. With 5,000 made-up notes and memories on a test computer, Memories opens in 0.06 seconds (0.5.8 took 11), the first question finds its notes in 0.14 (1.8 before), and Look back is ready in 0.14 (1.6 before). The first start after this update still has to do the work once, in the background.
+- **Search finds more,** since 0.5.9. It forgives a wrong, missing or swapped letter, and finds notes by what they mean far more often.
 - **Look back**, since 0.5.8, a page under Memories. It brings back what you kept a week, a month or a year ago, puts two notes beside each other that you never linked, and shows your open questions with what may help. After a month it asks how a decision turned out. It also asks about notes that may contradict each other, and lists everything by person and by month.
 - **Ask for it in the chat too:** "look back", "surprise me with two notes", "what are my open questions?", "what did I note last week?", "how has my thinking about university changed?", "brief me on Priya", "my decision about the bike turned out great".
 - **Memories can be searched, written and changed here**, not only read and deleted.
@@ -17,4 +18,4 @@ Everything happens on your PC, and no sound is kept. The microphone is off at ev
 
 The faster memory, search and Look back were tested with made-up notes. The names were checked by a speech recogniser, not by a person, so say so if one still sounds wrong. GitHub's Windows machine made the three voices, understood what they said, and installed, opened, removed and scanned this file with Microsoft Defender before it was published. Not tested there: a real loudspeaker, microphone or human voice, a real graphics card, and a real phone with a real PC.
 
-[What Jarvis is made of](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/blob/pc-v0.5.9/THIRD_PARTY.md)
+[What Jarvis is made of](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/blob/pc-v0.5.10/THIRD_PARTY.md)

@@ -191,6 +191,12 @@ internal fun mayBeOwn(request: String): Boolean {
         (aboutOwner.containsMatchIn(asked) || mine.containsMatchIn(asked))
 }
 
+/** An order or a word to Jarvis himself. For anything else, something that lies far ahead of the rest may help, such as for "How do you calm an infant?". */
+internal fun needsNothingToldBefore(request: String): Boolean {
+    val asked = askingMe.replace(tidy(request), "")
+    return orders.containsMatchIn(asked) || toJarvis.containsMatchIn(asked) && asked.count { it == ' ' } < 4
+}
+
 private val food = pattern(
     "\\b(?:eat|eating|cook|cooking|bake|baking|recipes?|meals?|dinner|lunch|breakfast|brunch|supper|tea time|snacks?|dish(?:es)?|food|menus?|restaurants?|caf[eé]s?|takeaways?|take-?away|starters?|desserts?|puddings?|" +
         "drinks?|smoothies?|cakes?|sandwich(?:es)?|toasties?|curry|curries|pizzas?|soups?|salads?|ingredients?|groceries|shopping list|picnic|barbecue|bbq|hungry|order (?:here|in))\\b",

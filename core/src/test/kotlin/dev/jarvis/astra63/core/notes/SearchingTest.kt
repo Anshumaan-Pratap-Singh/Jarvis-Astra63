@@ -1,8 +1,10 @@
 package dev.jarvis.astra63.core.notes
 
+import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.memory.Embedder
 import dev.jarvis.astra63.core.memory.JdbcSql
+import dev.jarvis.astra63.core.memory.LongTermMemory
 import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.runBlocking
@@ -52,5 +54,21 @@ class SearchingTest {
         assertTrue("$later", later >= 0.7)
         assertTrue("$none, $noneLater", none >= 0.95 && noneLater == 1.0)
         notes.close()
+    }
+
+    /** The same as things that Jarvis was told to remember. */
+    @Test fun findsMemoriesInOtherWords(): Unit = runBlocking {
+        val memory = LongTermMemory({ JdbcSql(File.createTempFile("searching", ".db").also { it.deleteOnExit() }) })
+        memory.restore(lines.filter { it.kind[0] == 'n' }.map { Memory(it.kind, it.text, 0, 0) })
+        memory.embedder = embedder
+        memory.catchUp()
+        for (kind in listOf("q", "r", "x", "y")) {
+            val results = lines.filter { it.kind == kind }.map { asked -> asked to memory.recall(asked.text).map { it.id } }
+            println("$kind found ${results.count { it.first.wanted in it.second }} of ${results.size}, with something ${results.count { it.second.isNotEmpty() }}, read ${results.sumOf { it.second.size }}")
+            println(results.filter { (asked, found) -> if (asked.wanted == null) found.isNotEmpty() else asked.wanted !in found }.joinToString("\n") { "    ${it.first.text} ${it.second}" })
+            if (kind in "qr") assertTrue(kind, results.count { it.first.wanted in it.second } >= if (kind == "q") 43 else 14)
+            else assertTrue(kind, results.count { it.second.isNotEmpty() } <= 1)
+        }
+        memory.close()
     }
 }

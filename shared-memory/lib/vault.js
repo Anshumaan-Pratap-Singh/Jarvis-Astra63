@@ -8,6 +8,12 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
  * needs nothing but its key.
  */
 
+/** Unpacking takes longer than unlocking, and a search opens every box, so what is short isn't packed. */
+const SHORT = 2_000;
+
+/** Stands before what isn't packed. Nothing that is packed can begin with it, so boxes from before stay readable. */
+const PLAIN = Buffer.from([0x07]);
+
 const derived = (secret, purpose, salt = "") => Buffer.from(hkdfSync("sha256", secret, salt, `jarvis memory: ${purpose}`, 32));
 
 function locked(key, about, bytes) {
@@ -34,11 +40,13 @@ export class Vault {
 
   /** @param about What this is and whose, so that no box can be passed off as another. */
   close(about, thing) {
-    return locked(this.key, about, deflateRawSync(JSON.stringify(thing)));
+    const bytes = Buffer.from(JSON.stringify(thing));
+    return locked(this.key, about, bytes.length > SHORT ? deflateRawSync(bytes) : Buffer.concat([PLAIN, bytes]));
   }
 
   open(about, box) {
-    return JSON.parse(inflateRawSync(unlocked(this.key, about, box)));
+    const bytes = unlocked(this.key, about, box);
+    return JSON.parse(bytes[0] === PLAIN[0] ? bytes.toString("utf8", 1) : inflateRawSync(bytes));
   }
 
   /** The same text always has the same mark, and nobody without the key can check a guess against it. */

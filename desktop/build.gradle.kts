@@ -178,7 +178,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "Jarvis"
-            packageVersion = "0.5.9"
+            packageVersion = "0.5.10"
             appResourcesRootDir.set(layout.dir(libraries.map { it.destinationDir.parentFile }))
             description = "Your private assistant, on your own PC"
             vendor = "Jarvis"

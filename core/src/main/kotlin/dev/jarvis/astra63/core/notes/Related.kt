@@ -8,9 +8,7 @@ import kotlin.math.ln
 import kotlin.math.sqrt
 
 /** Compares notes by the words they share. Rare words count for more, and so do the first few, which name the subject. */
-internal class Related(private val notes: List<Note>, termsOf: (String) -> List<String> = ::subjectTerms) {
-    private val terms = notes.map { termsOf(it.text) }
-
+internal class Related(private val notes: List<Note>, private val terms: List<List<String>> = notes.map { subjectTerms(it.text) }) {
     /** Where each word stands: which notes have it, and whether it is among the first few there. */
     private class Found(var notes: IntArray = IntArray(2), var opens: BooleanArray = BooleanArray(2), var size: Int = 0) {
         var weight = 0.0
@@ -36,14 +34,14 @@ internal class Related(private val notes: List<Note>, termsOf: (String) -> List<
 
     private fun weight(term: String, seen: Int) = (if (term in lightTerms) 0.25 else 1.0) * ln(1 + maxOf(notes.size, FEW) / (0.5 + seen))
     private fun weight(term: String) = found[term]?.weight ?: weight(term, 0)
-    private val sizes = DoubleArray(notes.size) { terms[it].sumOf(::weight) }
+    private val sizes by lazy { DoubleArray(notes.size) { terms[it].sumOf(::weight) } }
 
     // What the notes share with the one that is being compared. Kept between comparisons, because there are thousands of those.
-    private val shared = DoubleArray(notes.size)
-    private val touched = IntArray(notes.size)
+    private val shared by lazy { DoubleArray(notes.size) }
+    private val touched by lazy { IntArray(notes.size) }
 
     /** Notes close enough to [note] to offer a link, nearest first. */
-    fun to(note: Note, limit: Int): List<Note> = nearest(subjectTerms(note.text), limit, Int.MAX_VALUE) { notes[it].id != note.id }.map(notes::get)
+    fun to(note: Note, limit: Int): List<Note> = nearest(subjectTerms(opening(note).text), limit, Int.MAX_VALUE) { notes[it].id != note.id }.map(notes::get)
 
     /** Each note with its nearest few, as ids. Words that many notes share say little, and are skipped to keep this quick. */
     fun pairs(each: Int = 2): List<Pair<String, String>> = notes.indices.flatMap { index ->

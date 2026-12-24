@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -108,6 +109,30 @@ internal class Place(val numbers: ByteArray) {
         const val ROUNDING = 0.001
     }
 }
+
+/**
+ * How close something must be to answer a question that doesn't say whose it is, such as "What time does the gig start?":
+ * far ahead of the others. Among many some lie closer than the rest by chance, so the more there are, the further ahead it
+ * has to be.
+ */
+internal fun farAhead(model: Embedder, close: Collection<Double>): Double {
+    if (close.size < ENOUGH_TO_COMPARE) return model.certain
+    val average = close.average()
+    val spread = sqrt(close.sumOf { (it - average) * (it - average) } / close.size)
+    return maxOf((model.likely + model.certain) / 2 - 0.01, average + spread * maxOf(3.0, sqrt(2 * ln(close.size.toDouble()))))
+}
+
+private const val ENOUGH_TO_COMPARE = 20
+
+/** The one that is so much nearer than the next that nobody needs to judge whether it helps, or null. */
+internal fun clearWinner(model: Embedder, close: Map<String, Double>): String? {
+    val best = close.maxByOrNull { it.value } ?: return null
+    val next = close.maxOfOrNull { if (it.key == best.key) 0.0 else it.value } ?: 0.0
+    return best.key.takeIf { best.value >= model.near && best.value - next >= AHEAD }
+}
+
+/** How far the nearest must be from the next. On the exams in the tests this found one in ten more, and next to nothing that didn't help. */
+private const val AHEAD = 0.05
 
 /** How close two meanings are, from -1 to 1. */
 internal fun closeness(first: ByteArray, second: ByteArray): Double {

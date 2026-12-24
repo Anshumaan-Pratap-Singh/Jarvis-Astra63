@@ -411,3 +411,16 @@ test("nothing from the PC can be read in the database", async () => {
   const stored = readdirSync(folder).map((name) => readFileSync(join(folder, name)).toString("latin1")).join("\n");
   for (const word of ["Walrus", "parade", "forgotten-id", pc]) assert.ok(!stored.includes(word), word);
 });
+
+test("still opens what was packed before short boxes were left as they are", async () => {
+  const { Vault } = await import("../lib/vault.js");
+  const { deflateRawSync } = await import("node:zlib");
+  const { createCipheriv } = await import("node:crypto");
+  const vault = new Vault(randomBytes(32));
+  for (const thing of [{ words: ["lemon"] }, ["a"], "x", { text: "long ".repeat(900) }, { text: "नमस्ते £" }]) {
+    assert.deepEqual(vault.open("one", vault.close("one", thing)), thing);
+    const once = randomBytes(12), cipher = createCipheriv("aes-256-gcm", vault.key, once).setAAD(Buffer.from("one"));
+    const before = Buffer.concat([once, cipher.update(deflateRawSync(JSON.stringify(thing))), cipher.final(), cipher.getAuthTag()]);
+    assert.deepEqual(vault.open("one", before), thing);
+  }
+});
