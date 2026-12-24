@@ -39,6 +39,8 @@ amos|aimas
 anachronism|anakronism
 anaemia|anneemia
 anarchic|anarkic
+anarchist|anerkist
+anarchy|anerkee
 andre|ondray
 anime|annie-may
 anion|an-eye-on
@@ -113,6 +115,7 @@ chasms|kazms
 chelate|kee-late
 chelation|keelation
 chemotherapy|keemo-therapy
+chevrolet|shev-ro-lay
 chiasm|kye-azm
 chile|chilee
 chimerical|kimerical
@@ -280,6 +283,7 @@ meiosis|my-osis
 menus|men-yewz
 messiah|mess-eye-a
 midlands|mid-landz
+milo|my-low
 module|mod-jool
 montreal|mun-tree-all
 monumental|monyuhmentul
@@ -298,6 +302,7 @@ nhs|N-aitch-ess
 nicaragua|nick-uh-rah-gwa
 nietzschean|neechian
 niobium|nye-obium
+noir|nwahr
 norepinephrine|nor-eppy-neffrin
 nucleotides|new-klee-a-tides
 nudibranch|noodi-brank
@@ -343,6 +348,7 @@ quasars|kwayzars
 quine|kwyne
 quinoa|keen-wah
 racemic|ra-seemic
+radar|ray-dahr
 raleigh|rorlee
 receipts|re-seats
 reich|rike
@@ -360,6 +366,7 @@ schizophrenia|skitsofreenia
 scholes|skoles
 sean|shawn
 segues|seg-ways
+seoul|sole
 sharia|shah-ree-ah
 simile|simma-lee
 sioux|soo
@@ -410,6 +417,7 @@ uranium|yoo-ray-nee-um
 usa|yew-essay
 vacuole|vac-you-ole
 vacuoles|vac-you-oles
+vineyard|vin-yerd
 vip|vee-eye-pee
 wichita|witch-uh-taw
 wolverine|wool-vur-een
