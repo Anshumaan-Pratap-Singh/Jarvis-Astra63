@@ -1,8 +1,10 @@
 package dev.jarvis.astra63.hearing
 
+import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -21,6 +23,14 @@ internal class OnnxModel(file: File, threads: Int) : AutoCloseable {
         onnx.createSession(file.path, options)
     }
     val takes: List<String> = session.inputNames.toList()
+
+    /** What the input [name] is before anything was heard: zeros, for one sound at a time. */
+    fun blank(name: String): OnnxTensor {
+        val info = session.inputInfo.getValue(name).info as TensorInfo
+        val shape = LongArray(info.shape.size) { info.shape[it].coerceAtLeast(1) }
+        val size = shape.fold(1L, Long::times).toInt()
+        return if (info.type == OnnxJavaType.INT64) tensor(LongArray(size), *shape) else tensor(FloatArray(size), *shape)
+    }
 
     /** Runs it once. [work] gets the results, which are gone afterwards. */
     fun <T> run(given: Map<String, OnnxTensor>, work: (OrtSession.Result) -> T): T = session.run(given).use(work)

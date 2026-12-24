@@ -5,7 +5,6 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.pow
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -26,9 +25,6 @@ object MelSpectrum {
     private val STEP = ln(6.4) / 27
 
     private val window = FloatArray(SIZE).also { for (i in 0 until WINDOW) it[(SIZE - WINDOW) / 2 + i] = (0.5 - 0.5 * cos(2 * PI * i / (WINDOW - 1))).toFloat() }
-    private val cosines = FloatArray(SIZE / 2) { cos(2 * PI * it / SIZE).toFloat() }
-    private val sines = FloatArray(SIZE / 2) { sin(2 * PI * it / SIZE).toFloat() }
-    private val swapped = IntArray(SIZE) { Integer.reverse(it) ushr (32 - 9) }
 
     /** For each band the first bin that it hears, and how much it takes of that one and those after it. */
     private val bands: List<Pair<Int, FloatArray>> = run {
@@ -54,18 +50,16 @@ object MelSpectrum {
     fun of(samples: FloatArray): FloatArray {
         val columns = columns(samples.size)
         val out = FloatArray(columns * BANDS)
-        val real = FloatArray(SIZE)
-        val imaginary = FloatArray(SIZE)
+        val fourier = Fourier(SIZE)
+        val frame = FloatArray(SIZE)
         val power = FloatArray(BINS)
         for (column in 0 until columns) {
             for (i in 0 until SIZE) {
                 val at = column * HOP + i - SIZE / 2
                 val sample = if (at !in samples.indices) 0f else if (at == 0) samples[0] else samples[at] - 0.97f * samples[at - 1]
-                real[swapped[i]] = sample * window[i]
+                frame[i] = sample * window[i]
             }
-            imaginary.fill(0f)
-            transform(real, imaginary)
-            for (bin in 0 until BINS) power[bin] = real[bin] * real[bin] + imaginary[bin] * imaginary[bin]
+            fourier.power(frame, power)
             for (band in 0 until BANDS) {
                 val (first, share) = bands[band]
                 var sum = 0f
@@ -86,29 +80,6 @@ object MelSpectrum {
             for (column in 0 until columns) squares += (values[column * BANDS + band] - mean).pow(2)
             val spread = sqrt(squares / (columns - 1).coerceAtLeast(1)) + 1e-5
             for (column in 0 until columns) values[column * BANDS + band] = ((values[column * BANDS + band] - mean) / spread).toFloat()
-        }
-    }
-
-    /** The fast Fourier transform in place. The values are in swapped order already. */
-    private fun transform(real: FloatArray, imaginary: FloatArray) {
-        var half = 1
-        while (half < SIZE) {
-            val step = SIZE / 2 / half
-            for (start in 0 until SIZE step half * 2) {
-                for (i in 0 until half) {
-                    val a = start + i
-                    val b = a + half
-                    val c = cosines[i * step]
-                    val s = sines[i * step]
-                    val turnedReal = real[b] * c + imaginary[b] * s
-                    val turnedImaginary = imaginary[b] * c - real[b] * s
-                    real[b] = real[a] - turnedReal
-                    imaginary[b] = imaginary[a] - turnedImaginary
-                    real[a] += turnedReal
-                    imaginary[a] += turnedImaginary
-                }
-            }
-            half *= 2
         }
     }
 

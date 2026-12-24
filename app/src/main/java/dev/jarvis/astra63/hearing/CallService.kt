@@ -18,6 +18,7 @@ import android.os.SystemClock
 import android.util.Log
 import dev.jarvis.astra63.JarvisApp
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.hearing.CallEase
 import dev.jarvis.astra63.core.hearing.CallFiles
 import dev.jarvis.astra63.core.hearing.CallTimes
 import dev.jarvis.astra63.core.hearing.MicrophoneWatch
@@ -51,8 +52,8 @@ import kotlinx.coroutines.withContext
  */
 class CallService : Service() {
     private sealed interface Duty {
-        /** [words] are all the calls, as the listener reads them. */
-        data class Listen(val words: String) : Duty
+        /** [words] are the spelled-out calls, as the listener reads them. With [judged] those are only the owner's own ways. */
+        data class Listen(val words: String, val ease: CallEase, val judged: Boolean) : Duty
 
         /** The screen is off and the phone isn't charging, and the owner doesn't want Jarvis to listen then. */
         data object Sleep : Duty
@@ -127,7 +128,7 @@ class CallService : Service() {
                 who to when {
                     !CallTimes(choices.onlyWhenHandy, phone.charging, phone.screenOn).allow || phone.locked && choices.whenLocked == WhenLocked.Nothing -> Duty.Sleep
                     teaches || !free -> Duty.Pause
-                    else -> Duty.Listen(callWords(choices.ease, choices.own))
+                    else -> Duty.Listen(callWords(choices.ease, choices.own, usual = !choices.judged), choices.ease, choices.judged)
                 }
             }.distinctUntilChanged().collectLatest { (_, duty) ->
                 notes.show(note(duty))
@@ -164,7 +165,7 @@ class CallService : Service() {
         while (true) {
             val began = SystemClock.elapsedRealtime()
             try {
-                await(files, duty.words, effects)
+                await(files, duty, effects)
                 // Whoever called is being answered, and this ends with that. If not, it goes on.
                 delay(SHORTEST_WAIT_MS)
                 continue
@@ -187,9 +188,11 @@ class CallService : Service() {
         }
     }
 
-    private suspend fun await(files: CallFiles, words: String, effects: Boolean) = withContext(Dispatchers.Default) {
-        val list = File(cacheDir, "calls.txt").apply { writeText(files.tokens.useLines { knownCalls(words, it) }) }
-        CallSpotter(files, list).use { spotter ->
+    private suspend fun await(files: CallFiles, duty: Duty.Listen, effects: Boolean) = withContext(Dispatchers.Default) {
+        val words = files.tokens.useLines { knownCalls(duty.words, it) }
+        val list = if (words.isEmpty()) null else File(cacheDir, "calls.txt").apply { writeText(words) }
+        val judge = if (duty.judged) assets.open(CallEars.JUDGE).use { it.readBytes() } else null
+        CallSpotter(files, judge, duty.ease, list).use { spotter ->
             var microphone: Microphone? = Microphone.open(this@CallService, effects)
             val began = SystemClock.elapsedRealtime()
             var worked = 0L

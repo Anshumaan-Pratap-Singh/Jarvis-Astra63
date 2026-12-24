@@ -36,6 +36,22 @@ class CallsTest {
     }
 
     @Test
+    fun onlyTheOwnersOwnWayIsSpelledOutForTheJudge() {
+        assertEquals("", callWords(CallEase.Normal, emptyMap(), usual = false))
+        assertEquals("▁HE Y ▁BRO M ▁HA :3.0 #0.05 @Brahma\n", callWords(CallEase.Easy, mapOf(Callee.Brahma to listOf("▁HE Y ▁BRO M ▁HA")), usual = false))
+        assertEquals("", knownCalls("", sequenceOf("▁HE 1")))
+    }
+
+    @Test
+    fun theJudgeMustBeSureEnough() {
+        val sure = floatArrayOf(-9f, 5f, 1f, -9f)
+        assertEquals(Callee.Plato, CallEase.Normal.called(sure))
+        assertEquals(Callee.Plato, CallEase.Easy.called(sure))
+        assertNull(CallEase.Strict.called(sure))
+        assertNull(CallEase.Easy.called(floatArrayOf(-9f, -4f, -1f, -9f)))
+    }
+
+    @Test
     fun onlyACallCanBeTaught() {
         assertEquals("▁HE Y ▁B RU M ▁HA", ownCall(listOf("▁HE", "Y", "▁B", "RU", "M", "▁HA")))
         assertEquals("As the recogniser writes them", "▁HE Y ▁B RU M ▁HA", ownCall(listOf(" HE", "Y", " B", "RU", "M", " HA")))

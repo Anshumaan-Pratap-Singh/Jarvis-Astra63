@@ -258,6 +258,9 @@ private fun Calling(state: SettingsState, alarms: AlarmNeeds, calls: SettingsCal
     Part("How easily I hear it", "Easily also means that I sometimes come when nobody called.")
     Choice(CallEase.entries, now.ease, { it.label }, { calls.call.change(now.copy(ease = it)) })
 
+    Part("Which listener decides", "The new one misses far fewer calls. In an hour or two of talk without a break it may come once when nobody called. The old one hardly ever does.")
+    YesOrNo(now.judged, { calls.call.change(now.copy(judged = it)) }, "The new one", "The old one")
+
     Part("Your way of saying it", "If I miss a name, tap it and say the call once. Three times is best.")
     for (pair in Callee.entries.chunked(2)) Plates {
         for (callee in pair) Plate(callee.call, { calls.call.teach(callee) }, enabled = !state.busy, says = "Teach me how you say “${callee.call}”")

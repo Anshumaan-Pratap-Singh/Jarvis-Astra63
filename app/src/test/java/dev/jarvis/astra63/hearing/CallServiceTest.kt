@@ -76,7 +76,7 @@ class CallServiceTest {
     }
 
     @Test fun keepsWhatTheOwnerChose() {
-        val chosen = CallChoices(true, false, CallEase.Easy, WhenLocked.Nothing, false, mapOf(Callee.Brahma to listOf("▁HE Y ▁BRO M ▁HA", "▁HE Y ▁B RU M")))
+        val chosen = CallChoices(true, false, CallEase.Easy, WhenLocked.Nothing, false, false, mapOf(Callee.Brahma to listOf("▁HE Y ▁BRO M ▁HA", "▁HE Y ▁B RU M")))
         calls.change(chosen)
         calls.took(5_000, 40)
         calls.took(5_000, 2)

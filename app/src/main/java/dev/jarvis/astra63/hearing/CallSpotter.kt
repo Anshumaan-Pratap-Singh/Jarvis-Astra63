@@ -9,6 +9,8 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.hearing.CALL_SECONDS
+import dev.jarvis.astra63.core.hearing.CallEase
 import dev.jarvis.astra63.core.hearing.CallFiles
 import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.hearing.Loudness
@@ -26,17 +28,22 @@ private fun CallFiles.config() = OnlineModelConfig(
 )
 
 /**
- * Waits for the calls in the file [words], and understands nothing else. Asleep while the room is quiet. Not thread-safe.
+ * Waits for a call, and understands nothing else. Asleep while the room is quiet. Not thread-safe.
+ *
+ * @param judge What this app's own judge of calls has learned, or null to go by the words alone.
+ * @param words The calls that are spelled out, or null without any.
  */
-internal class CallSpotter(files: CallFiles, words: File) : AutoCloseable {
+internal class CallSpotter(files: CallFiles, judge: ByteArray?, private val ease: CallEase, words: File?) : AutoCloseable {
     /** Who was called, and how many [seconds] ago the call began. */
     class Call(val callee: Callee, val seconds: Float)
 
-    private val spotter = KeywordSpotter(config = KeywordSpotterConfig(modelConfig = files.config(), keywordsFile = words.path))
+    private val ears = judge?.let { CallEars(files.encoder, it) }
+    private val spotter = words?.let { KeywordSpotter(config = KeywordSpotterConfig(modelConfig = files.config(), keywordsFile = it.path)) }
     private val gate = SoundGate()
     private val loudness = Loudness()
 
-    // Goes on for as long as there is sound. A new one in the middle of it would miss more calls.
+    // Goes on for as long as there is sound. A new beginning in the middle of it would miss more calls.
+    private var awake = false
     private var stream: OnlineStream? = null
 
     fun accept(window: FloatArray): Call? {
@@ -45,11 +52,22 @@ internal class CallSpotter(files: CallFiles, words: File) : AutoCloseable {
             forget()
             return null
         }
-        val stream = stream ?: spotter.createStream("").also {
-            stream = it
+        if (!awake) {
+            awake = true
             loudness.start()
+            stream = spotter?.createStream("")
         }
-        for (part in sound) stream.acceptWaveform(loudness.raise(part), SAMPLE_RATE)
+        for (part in sound) {
+            val louder = loudness.raise(part)
+            stream?.acceptWaveform(louder, SAMPLE_RATE)
+            ears?.accept(louder)?.firstNotNullOfOrNull { ease.called(it) }?.let { return Call(it, CALL_SECONDS) }
+        }
+        return spelledOut()
+    }
+
+    private fun spelledOut(): Call? {
+        val spotter = spotter ?: return null
+        val stream = stream ?: return null
         while (spotter.isReady(stream)) {
             spotter.decode(stream)
             val found = spotter.getResult(stream)
@@ -60,18 +78,22 @@ internal class CallSpotter(files: CallFiles, words: File) : AutoCloseable {
     }
 
     private fun forget() {
+        if (!awake) return
+        awake = false
+        ears?.forget()
         stream?.release()
         stream = null
     }
 
     override fun close() {
         forget()
-        spotter.release()
+        ears?.close()
+        spotter?.release()
     }
 }
 
 /**
- * Listens to the owner saying one short thing, and returns it in the pieces of words that the [CallSpotter] knows. Throws a
+ * Listens to the owner saying one short thing, and returns it in the pieces of words that the model for calls knows. Throws a
  * [PartFailure] when nobody speaks.
  */
 internal suspend fun listenOnce(context: Context, files: CallFiles): List<String> = withContext(Dispatchers.Default) {
@@ -83,7 +105,7 @@ internal suspend fun listenOnce(context: Context, files: CallFiles): List<String
     piecesOf(files, one.said ?: throw PartFailure("I didn’t hear anything. Tap it again, then speak."))
 }
 
-/** Writes down how a call sounds to the [CallSpotter], in the pieces of words that it knows. */
+/** Writes down how a call sounds to the model that waits for words, in the pieces of words that it knows. */
 private fun piecesOf(files: CallFiles, samples: FloatArray): List<String> {
     val recogniser = OnlineRecognizer(config = OnlineRecognizerConfig(modelConfig = files.config(), enableEndpoint = false))
     var stream: OnlineStream? = null

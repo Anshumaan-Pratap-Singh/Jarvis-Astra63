@@ -13,11 +13,12 @@ import kotlinx.coroutines.flow.asStateFlow
  * @property on Off until the owner switches it on.
  * @property onlyWhenHandy Only while the phone charges or its screen is on, when listening costs next to nothing.
  * @property goesOn After an answer Jarvis listens a few seconds longer, so that the owner needn't call again.
+ * @property judged This app's own judge decides, which misses fewer calls. Otherwise only spelled-out words do, as before.
  * @property own How the owner says the calls, in the pieces of words that the listener knows.
  */
 internal data class CallChoices(
     val on: Boolean = false, val onlyWhenHandy: Boolean = true, val ease: CallEase = CallEase.Normal, val whenLocked: WhenLocked = WhenLocked.Careful,
-    val goesOn: Boolean = true, val own: Map<Callee, List<String>> = emptyMap(),
+    val goesOn: Boolean = true, val judged: Boolean = true, val own: Map<Callee, List<String>> = emptyMap(),
 )
 
 /** Keeps [CallChoices], and how long the listening took. */
@@ -25,7 +26,7 @@ internal class CallSettings(private val saved: SharedPreferences) {
     private val current = MutableStateFlow(
         CallChoices(
             saved.getBoolean(ON, false), saved.getBoolean(HANDY, true), named(saved.getString(EASE, null), CallEase.Normal), named(saved.getString(LOCKED, null), WhenLocked.Careful),
-            saved.getBoolean(GOES_ON, true), Callee.entries.associateWith { saved.getString("$OWN${it.name}", null).orEmpty().lines().filter(String::isNotBlank) }.filterValues { it.isNotEmpty() },
+            saved.getBoolean(GOES_ON, true), saved.getBoolean(JUDGED, true), Callee.entries.associateWith { saved.getString("$OWN${it.name}", null).orEmpty().lines().filter(String::isNotBlank) }.filterValues { it.isNotEmpty() },
         ),
     )
     val now = current.asStateFlow()
@@ -40,6 +41,7 @@ internal class CallSettings(private val saved: SharedPreferences) {
             putString(EASE, to.ease.name)
             putString(LOCKED, to.whenLocked.name)
             putBoolean(GOES_ON, to.goesOn)
+            putBoolean(JUDGED, to.judged)
             for (callee in Callee.entries) putString("$OWN${callee.name}", to.own[callee]?.joinToString("\n"))
         }.apply()
         current.value = to
@@ -58,6 +60,7 @@ internal class CallSettings(private val saved: SharedPreferences) {
         const val EASE = "calls_ease"
         const val LOCKED = "calls_when_locked"
         const val GOES_ON = "calls_go_on"
+        const val JUDGED = "calls_judged"
         const val OWN = "calls_own_"
         const val OPEN_MS = "calls_open_ms"
         const val WORK_MS = "calls_work_ms"

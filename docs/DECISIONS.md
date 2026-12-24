@@ -194,6 +194,17 @@ These are read sentences. On 300 requests that real people spoke to an assistant
 
 **Jarvis can be called by name, once the owner switches it on.** He agreed to a wake word on 23 December 2026, with an off switch and a way to use it only while the phone charges or its screen is on, which is how it starts. A keyword model of 6 MB waits for "Hey Plato", "Hey Iris", "Hey Brahma" and "Hey Jarvis". It was chosen because it runs through sherpa-onnx, which is in the app already, because it needs no training for a new name, and because no service or account is involved. What it is told to wait for is text, so the owner's own way of saying a name can be added: he says it once, and the same model writes it down. The usual recogniser hears the sound again from the start of the call, and `afterCall` takes the call away.
 
+- **A judge of its own decides whether that was a call** since preview 23, because the owner said that "Hey Brahma" often did nothing (24 December 2026). The keyword model turns sound into numbers well, but waiting for spelled-out pieces of words misses whatever is said quickly or in another accent, however many spellings it gets. So 78,000 weights, made for this app, read the model's numbers instead of its letters. They learned from about 4,300 calls and other sayings by a thousand synthetic voices, mixed with noise and rooms, and from 3 hours of reading and 4 and a half of talk and meetings. On 216 calls by six voices that it never heard, half of them said quickly:
+
+| Heard, of 100 calls | Spelled-out words | The judge |
+|---|---|---|
+| In a quiet room | 69 | 89 |
+| Next to other voices | 62 | 82 |
+| Next to loud ones | 44 | 67 |
+| "Hey Brahma" in a quiet room | 66 | 89 |
+| Answers when nobody called, in 5.6 hours of talk without a break | not one in 2 hours | 4 |
+
+  The price is the last line. What is still missed is mostly said so quickly that the large recognisers can't make it out either. It takes 1.6% of one processor core on a computer while there is sound, and nothing while the room is quiet. No real person's calls were tested, and the old way is still in the settings.
 - Android opens no microphone for an app that can't be seen, so a foreground service starts while Jarvis is on the screen and holds on to the right. It closes the microphone whenever no call could come. After a restart Android refuses it until Jarvis has been opened once, and a notification says so.
 - A quiet room costs almost nothing, because a gate on the loudness comes before the model. With the screen off, the open microphone itself keeps the processor awake, which is why listening then is a choice.
 - Anybody can call a phone that lies on a table. While it is locked, memories, notes, the calendar, emails and reminders stay private, the answer comes from an assistant that doesn't have them, and nothing is learned from what was said. The owner can allow everything, or nothing at all.

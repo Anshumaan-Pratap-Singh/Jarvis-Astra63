@@ -19,15 +19,26 @@ enum class Callee(private vararg val spellings: String) {
     val call get() = "Hey $name"
 
     /** One line for each way to say the call, as the listener reads them. [own] are the ways that the owner says it. */
-    internal fun lines(ease: CallEase, own: List<String>) = (own + spellings).distinct().map { "$it :${ease.boost} #${ease.least} @$name" }
+    internal fun lines(ease: CallEase, own: List<String>, usual: Boolean) =
+        (if (usual) own + spellings else own).distinct().map { "$it :${ease.boost} #${ease.least} @$name" }
 }
 
-/** How easily Jarvis takes something for a call. */
-enum class CallEase(internal val boost: Float, internal val least: Float) { Strict(1f, 0.25f), Normal(1.6f, 0.15f), Easy(3f, 0.05f) }
+/** How easily Jarvis takes something for a call. [sure] is how sure the [CallJudge] must be. */
+enum class CallEase(internal val boost: Float, internal val least: Float, private val sure: Float) {
+    Strict(1f, 0.25f, 6f), Normal(1.6f, 0.15f, 4f), Easy(3f, 0.05f, 1f);
 
-/** All calls, one in each line, as the listener reads them from a file. */
-fun callWords(ease: CallEase, own: Map<Callee, List<String>>): String =
-    Callee.entries.flatMap { it.lines(ease, own[it].orEmpty()) }.distinctBy { it.substringBefore(" :") }.joinToString("\n", postfix = "\n")
+    /** Whom the [judge] takes the sound for, or null. */
+    fun called(judge: FloatArray): Callee? = Callee.entries.maxBy { judge[it.ordinal] }.takeIf { judge[it.ordinal] > sure }
+}
+
+/**
+ * All calls, one in each line, as the listener reads them from a file.
+ *
+ * @param own How the owner says them.
+ * @param usual Whether the usual ways to say them are there too. The [CallJudge] knows those better.
+ */
+fun callWords(ease: CallEase, own: Map<Callee, List<String>>, usual: Boolean = true): String =
+    Callee.entries.flatMap { it.lines(ease, own[it].orEmpty(), usual) }.distinctBy { it.substringBefore(" :") }.joinToString("") { "$it\n" }
 
 /**
  * Leaves out each call with a piece that isn't in [tokens], the lines of the listener's own list, because one such piece
@@ -35,7 +46,7 @@ fun callWords(ease: CallEase, own: Map<Callee, List<String>>): String =
  */
 fun knownCalls(words: String, tokens: Sequence<String>): String {
     val known = tokens.mapTo(HashSet()) { it.substringBeforeLast(' ') }
-    return words.lineSequence().filter { line -> line.isNotBlank() && line.substringBefore(" :").split(' ').all(known::contains) }.joinToString("\n", postfix = "\n")
+    return words.lineSequence().filter { line -> line.isNotBlank() && line.substringBefore(" :").split(' ').all(known::contains) }.joinToString("") { "$it\n" }
 }
 
 /**
@@ -55,6 +66,9 @@ fun ownCall(pieces: List<String>): String? {
 fun callLength(times: FloatArray): Float = 1f + if (times.isEmpty()) MOST_CALL else (times.last() - times.first()).coerceIn(0f, MOST_CALL)
 
 private const val MOST_CALL = 2f
+
+/** The same for a call that the [CallJudge] noticed. Of 216 calls, 99 in 100 had begun less than 1.7 s before it did. */
+const val CALL_SECONDS = 1.8f
 
 private const val GREETINGS = "hey|hay|hi|he|hei|hej|ay|eh|okay|ok|oh|a|हे|हेय|हाय|अरे|ए"
 
