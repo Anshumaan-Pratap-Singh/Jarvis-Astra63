@@ -9,6 +9,7 @@ Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an e
 - **Drawing the character takes the processor 34 to 41% less work**, with the same picture.
 - **Jarvis finds out what the drawing costs on your phone.** The first eight long answers with each model alternate between 60 and 30 pictures a second. He stays at 30 while thinking only if the model gets at least 8% faster.
 - **Answers that use your memories begin sooner**, because each memory is judged with less work.
+- **A typed question is answered sooner.** Jarvis begins to think as soon as you stop typing, before you tap Send. If you go on, he throws that away.
 - **"Find the fastest setup" looks for quick answers first**, and then for a smooth character.
 - **29 more words and names are said right**, such as Leicester, Zurich, Ottawa, karate, suite and indictment.
 

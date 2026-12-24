@@ -297,6 +297,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - [ ] The first sound comes sooner and an answer has fewer pauses, because each piece of speech is as long as there is time for. In a simulation of 14 answers: 1.51 s instead of 2.36 on average, and 0.01 s of silence in an answer instead of 0.13. The phone is not measured yet
 - [ ] The language model has the graphics chip to itself while it works, the processor needs 34 to 41% less work to draw a character, and memories are judged with less work before an answer. Measured on a computer only. The speed report says what the drawing costs on the phone
+- [ ] The answer to a typed question is begun when typing stops, 0.25 s after the end of a sentence and 0.9 s after any other letter, and thrown away when typing goes on
 - [ ] 29 more words and names said right, such as Leicester, Zurich, Ottawa, karate, suite and indictment
 
 ## Sent, waiting for the owner's verdict
