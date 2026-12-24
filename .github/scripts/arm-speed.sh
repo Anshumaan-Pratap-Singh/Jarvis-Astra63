@@ -25,6 +25,22 @@ for question in 'What is the capital of France?' 'Why is the sky blue?' 'Tell me
   wait_free 180
   adb shell dumpsys audio | python3 "$(dirname "$0")/first-sound.py" "$asked"
 done
+# The questions above stood there for a few seconds, so the answer was already begun. These are sent at the moment they are there.
+for question in 'Why is the sea salty?' 'How do bees make honey?' 'What makes people yawn?'; do
+  if ! dump | grep -q 'content-desc="Stop writing"'; then tap 'Write'; fi
+  tap 'Message'
+  # The button is only there once something is written.
+  first=${question%% *} rest=${question#* }
+  adb shell input text "$first"
+  wait_for 'text="Send"'
+  send=$(place 'Send')
+  asked=$(adb shell "cmd input text '%s${rest// /%s}'; date +%T.%N; cmd input tap $send" | grep -oE '^[0-9:]{8}\.[0-9]{3}')
+  sleep 25
+  wait_free 180
+  dump | grep -oF "text=\"$question\"" || echo "It was not sent as a whole."
+  echo -n 'Sent at once: '
+  adb shell dumpsys audio | python3 "$(dirname "$0")/first-sound.py" "$asked"
+done
 open_menu
 open_page 'Settings'
 open_part 'I’m drawn by [^"]*'

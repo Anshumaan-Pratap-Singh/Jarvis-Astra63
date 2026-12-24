@@ -29,8 +29,8 @@ wait_for() {
   echo "Lately:" >&2; { adb logcat -d -s nativeloader | grep -v InitDefault | tail -8; adb logcat -d -b crash | tail -15; adb logcat -d -s Page Memory | tail -30; adb logcat -d -s Face ActivityManager AndroidRuntime | grep -i 'jarvis\|Face' | tail -15; } >&2 || true
   return 1
 }
-# Taps what has these words, either on screen or as its label for a screen reader.
-tap() {
+# Where the middle of something with these words is, either on screen or as its label for a screen reader.
+place() {
   local bounds screen try
   # One look can come while the screen is being built.
   for try in 1 2 3; do
@@ -41,8 +41,13 @@ tap() {
     echo "Not there yet: $1" >&2
     sleep 1
   done
-  if [[ -z $y2 ]]; then echo "Nothing to tap: $1. On the screen:" >&2; grep -oE '(text|content-desc)="[^"]+"' <<< "$screen" | tail -40 >&2 || true; shot failure; peek failure 0 || true; return 1; fi
-  adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+  if [[ -z $y2 ]]; then echo "Nothing to tap: $1. On the screen:" >&2; grep -oE '(text|content-desc)="[^"]+"' <<< "$screen" | tail -40 >&2 || true; shot failure; peek failure 0 >&2 || true; return 1; fi
+  echo $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+}
+tap() {
+  local at
+  at=$(place "$1") || return 1
+  adb shell input tap $at
 }
 
 # Installs the app afresh and gives it a real language model.
