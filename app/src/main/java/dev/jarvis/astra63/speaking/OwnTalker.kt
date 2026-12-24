@@ -271,14 +271,20 @@ internal class OwnTalker private constructor(
         private const val START_LIMIT_MS = 60_000L
         private const val STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
 
-        /** Loads the voice, which takes a few seconds, so do it before the first reply. */
-        suspend fun start(files: VoiceFiles, manner: Manner, speed: Float, steps: Int, own: () -> Map<String, String>, before: SaidBefore? = null): OwnTalker {
+        /**
+         * Loads the voice, which takes a few seconds, so do it before the first reply.
+         *
+         * @param patient Nobody hears it while it works, so it may be slower than speech.
+         */
+        suspend fun start(
+            files: VoiceFiles, manner: Manner, speed: Float, steps: Int, own: () -> Map<String, String>, before: SaidBefore? = null, patient: Boolean = false,
+        ): OwnTalker {
             val knows = (before?.pace ?: 0f) > 0
             val talker = OwnTalker(files, manner, speed, steps, own, before)
             try {
                 withTimeoutOrNull(START_LIMIT_MS) { talker.onThread(talker::load); true } ?: throw PartFailure(STOPPED)
                 Log.i("JarvisVoice", "${talker.name}: ${talker.pace} times real time")
-                if (talker.pace < SLOWEST) {
+                if (talker.pace < SLOWEST && !patient) {
                     before?.pace = 0f
                     throw TooSlow(talker.pace)
                 }

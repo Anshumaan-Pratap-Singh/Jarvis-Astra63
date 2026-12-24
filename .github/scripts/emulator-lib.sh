@@ -112,7 +112,11 @@ no_crash() {
 runs() { adb shell dumpsys audio | grep -E 'state:started.*CONTENT_TYPE_MOVIE' > /dev/null; }
 wait_run() {
   local deadline=$((SECONDS + $1))
-  while ((SECONDS < deadline)); do if runs; then echo "The film runs."; return 0; fi; sleep 1; done
+  while ((SECONDS < deadline)); do
+    if runs; then echo "The film runs."; return 0; fi
+    if ((SECONDS % 30 < 2)) && dump | grep -q 'no voice on this phone'; then break; fi
+    sleep 1
+  done
   echo "No film ever ran." >&2; shot failure; peek failure 0 || true; adb shell dumpsys audio | grep -E 'state:.*MediaPlayer|MediaPlayer.*state:' | tail -5 >&2 || true; no_crash "$package"; return 1
 }
 

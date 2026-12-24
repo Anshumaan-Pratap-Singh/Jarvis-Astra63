@@ -8,7 +8,7 @@ out=$3
 . "$(dirname "$0")/emulator-lib.sh"
 trap 'adb logcat -d -s JarvisVoice TestVoice AndroidRuntime libc DEBUG > "$out/voices-log.txt" || true' EXIT
 
-# This build runs on the emulator's own processor. The owner's would have to be translated, which is far too slow.
+# On the emulator this has to be the build for its own processor. The owner's would be translated, which is far too slow.
 adb install -r "$apk"
 adb shell am force-stop "$package"
 adb logcat -c

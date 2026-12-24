@@ -16,6 +16,7 @@ import dev.jarvis.astra63.core.speaking.Narrator
 import dev.jarvis.astra63.core.speaking.Recital
 import dev.jarvis.astra63.core.speaking.Rehearsal
 import dev.jarvis.astra63.core.speaking.SaidBefore
+import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.SpeechReport
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
@@ -91,6 +92,9 @@ internal class JarvisVoice(
      */
     @Volatile var ownVoiceProblem: String? = null
 
+    /** Whether they do work, only not fast enough to talk with. */
+    @Volatile private var late = false
+
     /** How often they were tried again. */
     private val retries = AtomicInteger()
 
@@ -148,24 +152,28 @@ internal class JarvisVoice(
     suspend fun quiet() = turn.withLock { }
 
     /** Says [text] into a film instead of aloud, also while a reply is still being spoken. Null when no voice can. */
-    suspend fun record(text: String): Said? = withContext(Dispatchers.Default) {
-        try {
-            val sounds = connect(null).make(speakable(text)).filterIsInstance<Utterance.Sound>().toList()
-            val rate = sounds.firstOrNull()?.samplesPerSecond ?: return@withContext null
+    suspend fun record(text: String): Said? = filming(null) { engine ->
+        val sounds = engine.make(speakable(text)).filterIsInstance<Utterance.Sound>().toList()
+        sounds.firstOrNull()?.samplesPerSecond?.let { rate ->
             Said(ShortArray(sounds.sumOf { it.samples.size }).also { all -> sounds.fold(0) { at, sound -> sound.samples.copyInto(all, at); at + sound.samples.size } }, rate)
-        } catch (error: PartFailure) {
-            Log.w("JarvisVoice", "The film stays without a voice", error)
-            null
         }
     }
 
     /** Says [text] as [who] would, for a film in which he can be seen, also while a reply is still being spoken. Null when no voice can. */
-    suspend fun recite(who: String, text: String): Recital? = withContext(Dispatchers.Default) {
+    suspend fun recite(who: String, text: String): Recital? = filming(who) { recite(it, text) }
+
+    /** Lets a voice do the [work] for a film: that of [who], or the one that speaks just now. */
+    private suspend fun <T> filming(who: String?, work: suspend (SpeechEngine) -> T?): T? = withContext(Dispatchers.Default) {
         try {
             val choice = choice(who)
-            val own = (connect(null) as? OwnTalker)?.takeIf { choice.manner.speaker.id != null }
-            if (own != null) recite(own.beside(choice.manner, choice.speed), text)
-            else PhoneTalker.start(appContext, choice.manner, choice.speed, sayings, scratch = "film.wav").use { recite(it, text) }
+            val now = connect(null)
+            val files = choice.files?.takeIf { choice.manner.speaker.id != null }
+            when {
+                files != null && now is OwnTalker -> work(now.beside(choice.manner, choice.speed))
+                // Nobody waits for each word of a film, so a voice that is too slow for talking still does.
+                files != null && late -> OwnTalker.start(files.quick(quick), choice.manner, choice.speed, OwnTalker.BEST_STEPS, sayings, patient = true).use { work(it) }
+                else -> PhoneTalker.start(appContext, choice.manner, choice.speed, sayings, scratch = "film.wav").use { work(it) }
+            }
         } catch (error: PartFailure) {
             Log.w("JarvisVoice", "The film can’t be spoken", error)
             null
@@ -251,6 +259,7 @@ internal class JarvisVoice(
             }
         }
         Log.w("JarvisVoice", "The downloaded voices didn't start", error)
+        late = error is TooSlow
         ownVoiceProblem = if (error is TooSlow) {
             RETRY_MS.getOrNull(retries.getAndIncrement())?.let { wait ->
                 studio.launch {
