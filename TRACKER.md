@@ -229,14 +229,19 @@ The descriptions that the language models write for changes were read for 17 cha
 
 On a computer a film of 27 seconds with a story took 2 minutes 20. On the emulator the real models made a lighthouse, animated it in 6 and a half minutes, and it was played. A film with a story wasn't tried there before it was sent. Nobody has run it on a phone yet.
 
-
 - [ ] "Make me a video of a lighthouse in a storm": 12 seconds, seen by a camera that moves through the place, with moving clouds, water, fire, rain or snow, and its sounds
 - [ ] "Make a film about a lonely robot": the language model writes a story, and the character on the screen tells it, with subtitles and music
 - [ ] "Animate it" for the image on the screen. "Make it night", "longer", "20 seconds" and "another one" for the film on the screen
 - [ ] It plays where the picture is. "Save" puts it among the phone's films, "Share" hands it to another app
 - [ ] How long a film takes. The speed report says it: "The last film took …"
 
-**Agreed for after preview 20**
+**In preview 21**
+
+- [ ] A film or an image goes on while the owner uses another app or the screen is off. A notification says how far it is and can stop it, and another one says when it is ready. So does any other answer that takes long
+- [ ] The names of the characters can be read by a screen reader again. Letters that were still invisible had kept them from it
+- [ ] One memory for the phone and the PC, with Jarvis for PC 0.5.5 (see "Jarvis on a PC")
+
+**Agreed for after preview 21**
 
 - [ ] Films of moving 3D scenes and diagrams, and of the characters
 

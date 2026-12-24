@@ -262,7 +262,7 @@ class CallService : Service() {
         private const val KEPT = 120
         private const val SHORTEST_WAIT_MS = 2_000L
         private const val LONGEST_WAIT_MS = 60_000L
-        private const val LONGEST_ANSWER_MS = 5 * 60_000L
+        private const val LONGEST_ANSWER_MS = 65 * 60_000L
 
         fun off(context: Context): Intent = Intent(context, CallService::class.java).setAction(OFF)
 

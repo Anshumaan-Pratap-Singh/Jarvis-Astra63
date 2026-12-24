@@ -407,7 +407,7 @@ class AssistantPicturesTest {
     @Test fun filmsAPlaceWithoutAskingTheModel() {
         val filmer = NotingFilmer()
         val outcome = film(filmer, ScriptedBrain(), "Make a video of a lighthouse in a storm") as Outcome.Answered
-        assertEquals("Give me a few minutes to film that, and keep me open until then. Here it is.", outcome.text)
+        assertEquals("Give me a few minutes to film that. You can use other apps until then. Here it is.", outcome.text)
         assertEquals("a lighthouse in a storm" to false, filmedFrom(outcome.picture))
         val (name, script) = filmer.filmed.single()
         assertEquals(name, filmIn(outcome.picture))

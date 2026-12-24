@@ -14,6 +14,12 @@ wait_run() {
   echo "No film ever ran." >&2; shot failure; peek failure 0 || true; adb shell dumpsys audio | grep -E 'state:.*MediaPlayer|MediaPlayer.*state:' | tail -5 >&2 || true; no_crash "$package"; return 1
 }
 
+wait_note() {
+  local deadline=$((SECONDS + $2))
+  while ((SECONDS < deadline)); do if adb shell dumpsys notification --noredact | grep -q "$1"; then echo "Android says: $1"; return 0; fi; sleep 2; done
+  echo "Android never said: $1" >&2; adb shell dumpsys notification --noredact | grep -E 'android.(title|text)=' | tail -20 >&2 || true; no_crash "$package"; return 1
+}
+
 adb shell am force-stop "$package"
 adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
@@ -35,7 +41,17 @@ wait_for 'text="Saved"' 30
 type_message 'Make a 12 second film about a lonely robot'
 wait_for 'text="Scene 1 of [2-6]"' 900
 shot f4-scene
-wait_run 3000
+# The rest is made while the owner looks at something else.
+adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
+adb shell input keyevent KEYCODE_HOME
+wait_note 'is making your film' 60
+adb shell input keyevent KEYCODE_SLEEP
+wait_note 'Your film is ready' 3000
+if adb shell dumpsys activity services "$package" | grep -q AwayService; then echo "It never let go of the phone." >&2; exit 1; fi
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
+wait_run 60
 sleep 3; shot f5-story
 wait_for 'content-desc="Play the film"' 120
 no_crash "$package"

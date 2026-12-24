@@ -242,6 +242,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         (application as JarvisApp).visible = true
+        AwayNotes.clear(this)
     }
 
     override fun onResume() {
@@ -252,7 +253,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        (application as JarvisApp).visible = false
+        (application as JarvisApp).run {
+            visible = false
+            AwayService.start(this)
+        }
         super.onStop()
     }
 

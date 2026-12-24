@@ -713,7 +713,7 @@ class Assistant(
         }
         if (indecent(asked)) return say(NO_SUCH_FILM)
         if (page.being != null) page.form(null)
-        page.show("Give me a few minutes to film that, and keep me open until then.")
+        page.show("Give me a few minutes to film that. You can use other apps until then.")
         val description = when (wish) {
             is FilmWish.New -> asHimself(wish.of, name())
             is FilmWish.FromChat -> last?.let { inOneLine(topicPrompt(id, wish.words, it)) } ?: return say(" $WHAT_TO_FILM")

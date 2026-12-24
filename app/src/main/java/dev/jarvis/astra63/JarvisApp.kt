@@ -78,6 +78,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -111,10 +112,14 @@ class JarvisApp : Application(), ViewModelStoreOwner {
 
     internal val tending by lazy { Tending(this) }
 
+    private val seen = MutableStateFlow(false)
+
     /** Whether the owner can see Jarvis. */
-    internal var visible = false
+    internal val onScreen = seen.asStateFlow()
+    internal var visible
+        get() = seen.value
         set(value) {
-            field = value
+            seen.value = value
             if (value) tending.appear() else tending.disappear()
             nearPc(value)
         }

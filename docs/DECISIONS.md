@@ -30,6 +30,8 @@ The owner asked on 23 December 2026 for "video generation" by all three characte
 
 **Time.** On a computer with four cores a place takes about 25 to 40 seconds, and a film of 27 seconds with a story took 2 minutes 39. The time on the owner's phone isn't known yet, so nobody is promised one. The speed report says how long the last film took.
 
+**While the owner is elsewhere.** Android stops an app a few seconds after it has left the screen, and a film takes minutes. So when the owner leaves in the middle of something, `AwayService` holds on to Jarvis with a notification until it is done or the owner is back. It starts only then, because nobody needs a notification about what is on the screen, and because Android allows it at that moment. Android gives an app six hours of it in a day.
+
 **What it won't make.** The same as for images: nothing indecent, and nobody whom it can only guess at, such as the owner. The words that the language model writes are checked too. The owner's own photos can't be animated.
 
 ## Images made on the phone (v0.4.6, preview 19)

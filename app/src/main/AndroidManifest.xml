@@ -90,6 +90,11 @@
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Goes on with what the owner asked for while the owner uses another app or the screen is off. -->
+        <service
+            android:name=".AwayService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- Listens for the owner calling Jarvis by name. Only runs once the owner has switched it on. -->
         <service
             android:name=".hearing.CallService"
