@@ -58,6 +58,12 @@ Jarvis has worked out sums exactly and at once since 0.4.6, but only when they w
 - "Half 7" stays a time.
 - The voice makes the answer while the owner pauses, as it does for the model's answers. It also does that for "what's your name".
 
+## Dates and clocks need no model either (v0.4.6, preview 27)
+
+"How many days until Christmas?" went to the language model, which can't count days and isn't sure what day it is. `DatesAsked` answers these from the phone's calendar: how long until or since a day or a time, which day a date is, when Easter and other well-known days are, what time it will be in 45 minutes, how many days a month has, and what time it is in more than 600 places. The phone's own list of time zones has more than 400 of them, with their summer times, and `Places` adds countries and other large cities. A country with several clocks gets two of them. For "next Friday" it gives both days, because people mean different ones. It leaves out days that depend on the moon or that differ between countries, such as Eid or a national day.
+
+"Say that again" repeats the last answer. The language model wrote a new one before.
+
 ## A word at once (v0.4.6, preview 27)
 
 The owner wants to wait 0.05 s at most. The answer can't be there so soon on a phone: the model has to read and write first, and then the voice has to speak. So Jarvis says a word or two while he thinks, as people do. **That is not the answer, and it never counts as one.** The speed report gives the wait for the answer as before, and the word before it as a number of its own.

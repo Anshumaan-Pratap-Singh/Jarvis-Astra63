@@ -306,6 +306,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - [ ] After a spoken question Jarvis says a word at once, such as "Let's see", and the answer follows when it is ready. A switch in the settings turns it off. The wait for the answer is still measured by itself
 - [ ] "Do 5 plus 4" is worked out exactly, without the language model, and so are sums asked in many other ways, with money, tips, shares and splitting a bill, and "times that by 2" after a sum. 75 of 78 ways of asking, 33 before
+- [ ] Questions about dates and clocks are answered at once, without the language model: "How many days until Easter?", "What day is the 14th of February?", "What time is it in Tokyo?", "What time will it be in 45 minutes?". "Say that again" repeats the last answer
 - [ ] The characters are heard in a debate. It was only written before, because the voice took the empty part before the first turn for a fault
 - [ ] A film tries the characters' own voices again after any failure, not only when they were too slow, and before the phone's own voice
 - [ ] The last two or three words of a sentence are said by themselves half as often, 12 instead of 22 in 100 answers in a simulation

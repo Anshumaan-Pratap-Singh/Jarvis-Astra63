@@ -150,6 +150,7 @@ class AheadTest {
         for (other in listOf(
             "set a timer for ten minutes", "remember that I like tea", "what's twelve times nine", "draw a triangle", "show me the brain in 3D", "blink three times",
             "what's on my calendar tomorrow", "make a video of Plato saying hello", "paint a lighthouse at night", "let Plato and Brahma argue about tea", "stop",
+            "how many days until Easter", "what time is it in Tokyo", "how long until 6 pm",
         )) assertFalse(other, isTalk(other, emptyList()))
     }
 

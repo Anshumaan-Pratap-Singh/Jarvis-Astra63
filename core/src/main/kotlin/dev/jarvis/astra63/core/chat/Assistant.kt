@@ -53,6 +53,7 @@ import dev.jarvis.astra63.core.speaking.Sayings
 import dev.jarvis.astra63.core.speaking.StageDirections
 import dev.jarvis.astra63.core.speaking.moved
 import dev.jarvis.astra63.core.speaking.repeated
+import dev.jarvis.astra63.core.actions.dateAnswer
 import dev.jarvis.astra63.core.sums.exactAnswer
 import dev.jarvis.astra63.core.things.Form
 import dev.jarvis.astra63.core.things.Found
@@ -262,7 +263,8 @@ class Assistant(
         try {
             val request = guarded { withoutName(ahead.asked) } ?: ahead.asked
             // This is known already, so only the voice has something to do.
-            guarded { whoAnswers(ahead.asked, name()) ?: exactAnswer(request, history.lastOrNull()?.reply) }?.let { answer ->
+            val last = history.lastOrNull()?.reply
+            guarded { whoAnswers(ahead.asked, name()) ?: dateAnswer(request, ZonedDateTime.now()) ?: saidAgain(request, last) ?: exactAnswer(request, last) }?.let { answer ->
                 if (speak) voice?.rehearse(flowOf(answer))
                 return
             }
@@ -512,6 +514,10 @@ class Assistant(
                 return Outcome.Succeeded(answer)
             }
         }
+        guarded { dateAnswer(request, ZonedDateTime.now()) }?.let { answer ->
+            page.show(answer)
+            return Outcome.Answered(answer)
+        }
         actions?.let { phone -> within(limits.commandMs) { phone.handle(request) }?.let { return it } }
 
         guarded { whoAnswers(said, name()) }?.let { answer ->
@@ -558,7 +564,7 @@ class Assistant(
         }
 
         // Models are poor at sums, and slow. These need neither a model nor the internet.
-        guarded { exactAnswer(request, history.lastOrNull()?.reply) }?.let { answer ->
+        guarded { saidAgain(request, history.lastOrNull()?.reply) ?: exactAnswer(request, history.lastOrNull()?.reply) }?.let { answer ->
             page.show(answer)
             return Outcome.Answered(answer)
         }
