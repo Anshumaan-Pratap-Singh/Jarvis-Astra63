@@ -8,7 +8,7 @@ class FamousNamesTest {
     private val names = FamousNames(
         sequenceOf(
             "Walter Ulbricht", "Karl Marx", "Amartya Sen", "Georges Perec", "Genghis Khan", "Louis X", "Louis XV", "John Stuart Mill", "Jon Stewart", "New Zealand",
-            "Zadie Smith", "Saint George", "Vichy France", "Rubik's Cube", "Mount Rainier", "The Beatles", "Euclid", "London Underground", "France", "George", "Joan of Arc",
+            "Zadie Smith", "Saint George", "Vichy France", "Rubik's Cube", "Mount Rainier", "The Beatles", "Euclid", "London Underground", "France", "George", "Joan of Arc", "South Park",
         ),
     )
 
@@ -36,6 +36,7 @@ class FamousNamesTest {
     fun leavesOrdinaryPeopleAlone() {
         assertStays("Call Chidi Smith.")
         assertStays("Send George a message.")
+        assertStays("Take the Jubilee Line to Southwark.")
         assertStays("Ring Joan Stewart at six.")
         assertStays("tell me about walter ulbrich")
         assertStays("")

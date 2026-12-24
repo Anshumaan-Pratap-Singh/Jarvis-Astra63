@@ -153,7 +153,7 @@ class FamousNames(names: Sequence<String>) {
 
         /** How far apart two sounds may be for each consonant: when all words are known ones, when it is only one word, and otherwise. */
         const val SAME = 0.04f
-        const val ALONE = 0.1f
+        const val ALONE = 0.07f
         const val LIKE = 0.17f
 
         /** The same when the last word is right already. */
