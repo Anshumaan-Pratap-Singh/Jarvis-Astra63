@@ -58,7 +58,7 @@ import org.jetbrains.skia.Rect
  *
  * @param draws False when drawing him may have ended the last start.
  */
-internal class Stage(private val draws: Boolean = true) : AutoCloseable {
+internal class Stage(private val draws: Boolean = true, private val talking: Talking? = null) : AutoCloseable {
     private val wishes = Wishes()
     private val works = LinkedBlockingQueue<(Theatre) -> Unit>()
     private val tailor = Executors.newSingleThreadExecutor { Thread(it, "Tailor").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
@@ -89,9 +89,8 @@ internal class Stage(private val draws: Boolean = true) : AutoCloseable {
     }
 
     private val house = object : House {
-        // He has no voice here yet.
-        override val loudness = 0f
-        override val mouth: FloatArray? = null
+        override val loudness get() = talking?.loudness ?: 0f
+        override val mouth get() = talking?.mouth
         override val alone = true
         override fun tapped() = Unit
     }

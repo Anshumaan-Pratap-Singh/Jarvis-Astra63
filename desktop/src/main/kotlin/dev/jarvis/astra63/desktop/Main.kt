@@ -123,7 +123,7 @@ private fun open(folder: File, start: Start) {
     Log.i("Start", "He is there")
     val phones = Phones(jarvis, scope).apply { start() }
     Log.i("Start", "The phones are looked after")
-    val stage = Stage(draws = start.careful < 2)
+    val stage = Stage(draws = start.careful < 2, jarvis.talking)
     application {
         var visible by remember { mutableStateOf(true) }
         val icon = remember { BitmapPainter(Persona::class.java.getResourceAsStream("/icon.png")!!.use { it.readBytes() }.decodeToImageBitmap()) }
@@ -155,7 +155,10 @@ private fun open(folder: File, start: Start) {
                 Log.i("Start", "Everything runs")
                 start.opened()
             }
-            LaunchedEffect(visible, state.isMinimized) { stage.hidden = !visible || state.isMinimized }
+            LaunchedEffect(visible, state.isMinimized) {
+                stage.hidden = !visible || state.isMinimized
+                jarvis.hide(stage.hidden)
+            }
             DisposableEffect(window) {
                 window.minimumSize = Dimension(940, 640)
                 window.contentPane.dropTarget = DropTarget(window.contentPane, Drops(jarvis))

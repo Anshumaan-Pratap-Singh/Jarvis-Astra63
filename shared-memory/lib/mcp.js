@@ -23,8 +23,8 @@ const TOOLS = [
   },
   {
     name: "recent_memories", title: "Newest memories", annotations: reading,
-    description: ONLY_WHEN_ASKED + "Lists the newest memories and notes.",
-    inputSchema: { type: "object", properties: { limit } },
+    description: ONLY_WHEN_ASKED + "Lists the newest memories and notes, or the newest from a certain time, such as last week or March.",
+    inputSchema: { type: "object", properties: { limit, from: { type: "string", description: "The first day, as YYYY-MM-DD." }, until: { type: "string", description: "The last day, as YYYY-MM-DD." } } },
   },
   {
     name: "list_topics", title: "Topics", annotations: reading,
@@ -88,7 +88,11 @@ const LOCKED = "The memory is locked, and this key can't open it yet. Ask the ow
 async function call(name, given, { memories: memory, name: caller }) {
   if (!memory) return { text: LOCKED, failed: true };
   const most = Number.isInteger(given.limit) ? Math.min(Math.max(given.limit, 1), 20) : 8;
-  if (name === "recent_memories") return listed(await memory.recent(most));
+  if (name === "recent_memories") {
+    const [from, until] = [given.from, given.until].map((day) => (day === undefined || day === null || day === "" ? null : dayOf(day)));
+    if (Number.isNaN(from) || Number.isNaN(until)) return { text: "Give a day as YYYY-MM-DD.", failed: true };
+    return listed(await memory.recent(most, from ?? undefined, until === null ? undefined : until + DAY - 1));
+  }
   if (name === "search_memory") {
     if (typeof given.query !== "string" || !given.query.trim()) return { text: "Say what to search for.", failed: true };
     return listed(await memory.search(given.query.slice(0, 1_000), most));
@@ -106,6 +110,14 @@ async function call(name, given, { memories: memory, name: caller }) {
     if (error instanceof Refused) return { text: error.message, failed: true };
     throw error;
   }
+}
+
+const DAY = 86_400_000;
+
+/** When [day] begins in UTC, or NaN. 31 February is not a day. */
+function dayOf(day) {
+  const start = typeof day === "string" && /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(`${day}T00:00:00Z`) : NaN;
+  return !Number.isNaN(start) && new Date(start).toISOString().startsWith(day) ? start : NaN;
 }
 
 const listed = (items) => ({ text: items.length ? JSON.stringify(items, null, 1) : "Nothing was found." });

@@ -75,6 +75,9 @@ private const val MESSAGE_TOKENS = 500
 /** A few short lines about the owner. */
 private const val ASIDE_TOKENS = 240
 
+/** Room for one word and what a model may write before it. */
+private const val BRIEF_TOKENS = 2
+
 /** What a photo takes of the model's context. */
 private const val PHOTO_TOKENS = 300
 
@@ -494,15 +497,21 @@ internal class LiteRtBrain(
 
     /** Begins the chat, in place of the one before. */
     private fun open(engine: Engine, system: String, history: List<Exchange>, readAhead: Boolean, sure: Boolean = false): Talk {
+        endAside()
         endTalk()
         // Replies in words use the model's own settings.
         return converse(engine, system, history, readAhead, if (sure) SURE else null).also { talk = it }
     }
 
-    /** Begins something beside the chat. */
-    private fun openAside(engine: Engine, system: String, history: List<Exchange> = emptyList(), drawing: Boolean = false): Talk {
+    /** Begins something beside the chat. One that goes [on] takes what was read ahead itself, because copies aren't always independent. */
+    private fun openAside(engine: Engine, system: String, history: List<Exchange> = emptyList(), drawing: Boolean = false, on: Boolean = false): Talk {
         endAside()
         if (!keeps) endTalk()
+        if (on) {
+            val known = learnt.find { !it.drawing && it.system == system && it.examples == history }
+            if (known != null) learnt -= known
+            return (known?.let { Talk(it.conversation, system, history.lastOrNull()?.id) } ?: converse(engine, system, history, readAhead = false, SURE)).also { aside = it }
+        }
         val sampler = if (drawing) SamplerConfig(PICTURE_TOP_K, PICTURE_TOP_P, PICTURE_TEMPERATURE) else SURE
         val talk = if (!keeps || history.isEmpty()) converse(engine, system, history, readAhead = false, sampler)
         else Talk(learn(engine, system, history, drawing, sampler).conversation.clone(), system, null)
@@ -572,21 +581,27 @@ internal class LiteRtBrain(
             if (prompt.tentative && !keeps) throw PartFailure("The model can’t begin before it is asked.")
             var shown = false
             try {
-                val most = if (prompt.aside) ASIDE_TOKENS else if (prompt.drawing) PICTURE_TOKENS else longest
+                val most = if (prompt.brief) BRIEF_TOKENS else if (prompt.aside) ASIDE_TOKENS else if (prompt.drawing) PICTURE_TOKENS else longest
                 val needed = estimateTokens(prompt.message) + most + if (prompt.photo != null) PHOTO_TOKENS else 0
-                val open = if (beside) openAside(ready, prompt.system, prompt.history, prompt.drawing) else {
+                val open = if (beside) {
+                    aside?.takeIf { prompt.brief && it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= room }
+                        ?: openAside(ready, prompt.system, prompt.history, prompt.drawing, prompt.brief)
+                } else {
+                    endAside()
                     val chat = talk?.takeIf { it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= room }
                         ?: open(ready, prompt.system, prompt.history, readAhead = prompt.tentative)
                     if (prompt.tentative) Talk(chat.conversation.clone(), chat.system, chat.lastId).also { trial = it } else chat
                 }
                 val guard = RepeatGuard()
                 val picture = if (prompt.drawing) PictureEnd() else null
-                val sense = if (retreat != null) NonsenseGuard() else null
+                // One word says too little about whether it makes sense.
+                val sense = if (retreat != null && !prompt.brief) NonsenseGuard() else null
                 val clock = Clock()
                 open.write(prompt.contents(), most)
                     .takeWhile { part ->
                         clock.tick()
-                        val text = guard.filter(sense?.filter(part) ?: part).let { picture?.filter(it) ?: it }
+                        // One word can't repeat itself, and cutting it short would end the conversation that the next question goes on with.
+                        val text = if (prompt.brief) part else guard.filter(sense?.filter(part) ?: part).let { picture?.filter(it) ?: it }
                         if (text.isNotEmpty()) emit(text)
                         shown = shown || text.isNotBlank()
                         !guard.finished && picture?.finished != true && sense?.found != true
@@ -602,7 +617,7 @@ internal class LiteRtBrain(
                     }
                 }
                 clock.describe()?.let { lastReply = "$it on the ${if ((current.value as? BrainState.Ready)?.backend == "GPU") "graphics chip" else "processor"}." }
-                if (beside) {
+                if (beside && (!prompt.brief || guard.finished)) {
                     // Nothing can follow it, because it was asked for with examples instead of the chat.
                     endAside()
                 } else if (guard.finished) {

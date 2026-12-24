@@ -29,6 +29,8 @@ Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESK
 - [ ] Bonsai 2 9B on the PC, on trial in 0.5.4 (the owner said yes on 23 December 2026). Only a graphics card can run it, so it couldn't be tried here. Its small sister with the same design, Qwen3.5 0.8B, answered and described a picture on a processor
 - [ ] Each PC version is published as a release with the installer itself, not a zip (asked for on 23 December 2026)
 - [ ] The phone and the PC share one memory (version 0.5.5, and the phone app from preview 21). Built: both against the real server, with changes made apart, broken connections and lost databases, and the finished PC app with a real connection on Linux. Not tried on the owner's phone and PC
+- [ ] Speaking and listening on the PC, in 0.5.6 (asked for on 24 December 2026). On a Linux computer with made-up sound devices the whole app heard a question, answered it and said the answer aloud. Not tried with a real loudspeaker, microphone or human voice on a PC
+- [ ] Names without a stutter on the PC, in 0.5.7 (asked for on 24 December 2026). 0.5.6 had the phone's fault: of 15 sentences with names, "Dharma" lost its start in all three voices and one name was swallowed. With the phone's fix, Brahma's name came out whole in all nine of its sentences and nothing was swallowed. The recogniser still writes "Harma" for Dharma, and no person has listened to it on a PC
 - [ ] Processors from before about 2013. On the owner's PC 0.5.1 ended at once, at an instruction for multiplying and adding in one step that his processor doesn't have. 0.5.2 has a second way of drawing for those. An imitation of such a processor ended at the same place before. With the finished 0.5.2 for Windows it opens the window, and LFM3 answers. Its speed on a real one isn't known
 - [ ] Photos and the text of files go along with a question
 - [ ] Installer for Windows
@@ -138,6 +140,14 @@ The owner chose three characters to replace the Thread look. He can switch betwe
   - The online memory is locked in the database. Another AI needs its own key to open it. **The new server must go live before the new app is sent.** An AI that already had a key gets in after it has tried once and Jarvis was opened once
   - Search for other AIs: 87% of 60 unseen, hard questions have the answer among the first eight, up from about 72%
   - Search on the phone: 70% of the same questions, with 20% needless, where words alone find 1.7%. Worked out from the scores of the two real models on a computer, not measured on a phone
+- [ ] The second brain optimised "exhaustively and fully", asked for by the owner on 24 December 2026, for PC 0.5.9 to 0.5.11 and preview 23 (built, tested on a computer with 5,000 made-up notes and memories, not timed on a phone)
+  - Opening Memories: 11 s before, 1.2 s in PC 0.5.9, 0.02 to 0.05 s from 0.5.11 on
+  - The first question to the notes: 1.8 s before, 0.05 s now, and mostly some milliseconds, because the words are read in the background
+  - Look back: 1.6 s before, 0.04 s now, or 0.1 s before the background work is done. Syncing reads everything only after a change
+  - A search by another AI, on the server: 0.3 s before without the meaning model, 0.02 s now, and about 0.04 s with it. Live since 24 December 2026, 04:20
+  - Judging which memories help: 6 s for three before, 3 s now, with LFM3 1.7B on a computer
+  - Search forgives one or two wrong letters
+  - Search by meaning with the real model: 14 of 20 unseen questions found their note, 5 before, with nothing needless for 20 questions about the world. The same questions to the memories: 14 of 20, 2 before (from PC 0.5.10 on)
 - [ ] Personal things are remembered from ordinary chat, without "remember that". The owner reported that nothing was being saved (built, much better in preview 12). The four real models were asked, on a computer, what they would remember from made-up messages. LFM3 1.7B, which the owner uses, kept 22 of 30 things before the change, mostly because it answered one of the prompt's own examples or a question at the end of the message. After it, LFM3 kept 50 of 50 and left out 22 of 23 messages that don't matter. In messages that the prompt wasn't tuned to, it kept 16 of 17 and left out 4 of 7, and after one more small change 17 of 17 and 6 of 7. Gemma 4 E2B does as well, and Qwen3 1.7B keeps a little too much. Run the workflow with "remember" after every change to the question in `Personal.kt`
 
 **Asked for on 23 December 2026, for preview 14**
@@ -242,6 +252,7 @@ On the emulator questions, pictures, downloads, the loudspeaker and the voices p
 - [ ] A film or an image goes on while the owner uses another app or the screen is off. A notification says how far it is and can stop it, and another one says when it is ready. So does any other answer that takes long
 - [ ] The names of the characters can be read by a screen reader again. Letters that were still invisible had kept them from it
 - [ ] One memory for the phone and the PC, with Jarvis for PC 0.5.5 (see "Jarvis on a PC")
+- [ ] "Look back", from 25 second brains of other people, asked for by the owner on 24 December 2026 (built for phone and PC, tested on a computer, waiting for the owner's phone and PC): old notes that return on their day, two notes to connect, open questions, decisions a month later, notes that may disagree, memories that may have changed, people and months, and all of it by asking. The PC can also search, write and change notes. Lists show how old each thing is, and a search puts the very words first. A new collection has little to look back on, so most of it fills up with time
 
 **In preview 22**, sent on 24 December 2026
 

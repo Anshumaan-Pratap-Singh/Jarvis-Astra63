@@ -171,6 +171,9 @@ interface Notes {
      */
     suspend fun recall(request: String, memories: List<Memory>, wide: Boolean = false): List<Note>
 
+    /** The id of the one note that is far closer to [request] than all others, once [recall] has looked for it, or null. It needs no second look. */
+    suspend fun standsOut(request: String): String? = null
+
     /** Everything Jarvis keeps, oldest first, with the links between them. */
     suspend fun map(): NoteMap
 

@@ -40,7 +40,7 @@ Gemma 4 E4B stays the one that is chosen by itself when several are there.
 ## Left
 
 1. Measure the six models on the owner's graphics card.
-2. Listening and speaking on the PC.
+2. Listening while he speaks, and being called by name, on the PC. Speaking and listening came with 0.5.6: the phone's voices and ears through sherpa-onnx, with Java's own sound for the loudspeaker and the microphone. A PC has nothing that takes his voice out of what the microphone hears, so it is closed while he answers.
 3. Wikipedia and web search on the PC.
 4. A build for the Mac, tried on one.
 5. Decided on 23 December 2026: the phone and the PC share one memory, see "One memory for phone and PC" in [DECISIONS.md](DECISIONS.md).

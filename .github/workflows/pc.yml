@@ -53,6 +53,12 @@ jobs:
           curl -fsSL --max-time 240 -o "$RUNNER_TEMP/LFM3-1.7B_int4_gpu_ekv2048.litertlm" "https://huggingface.co/litert-community/LFM3-1.7B-LiteRT/resolve/b14a9e8a2b47554364a7b510fb7783590c83805e/LFM3-1.7B_int4_gpu_ekv2048.litertlm"
           echo "b78c1171786072fe6a820df196392b7823822ab6206bb8df4113051642ecf7a0 *$RUNNER_TEMP/LFM3-1.7B_int4_gpu_ekv2048.litertlm" | sha256sum -c
           ./gradlew --no-daemon :desktop:test --tests '*WholeWayTest*' -i | grep -vE "^(INFO|ERROR|W0|I0)" | tail -60
+      - name: Say three sentences with the real voices, and understand them again
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: |
+          app="$(cygpath -m "$PWD")/desktop/build/compose/binaries/main/app/Jarvis/app"
+          "$JAVA_HOME_25_X64/bin/java" --enable-native-access=ALL-UNNAMED "-Dcompose.application.resources.dir=$app/resources" -cp "$app/*" dev.jarvis.astra63.desktop.MainKt check voice "$RUNNER_TEMP/speech" 2>&1 | tail -30
       - name: Open the finished app
         if: ${{ !cancelled() }}
         shell: pwsh

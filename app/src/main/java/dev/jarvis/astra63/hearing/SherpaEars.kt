@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
  *
  * @param calm Returns once nothing more important is loading. What Jarvis can do without at first waits for that.
  */
-class SherpaEars internal constructor(
+internal class SherpaEars(
     context: Context, private val files: HearingFiles, private val secondFiles: SecondEarsFiles? = null,
     private val worldFiles: WorldHearingFiles? = null, private val calm: suspend () -> Unit = {},
 ) : Ears, AutoCloseable {

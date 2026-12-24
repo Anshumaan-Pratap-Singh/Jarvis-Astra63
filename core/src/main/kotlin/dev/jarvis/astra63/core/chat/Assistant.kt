@@ -641,8 +641,8 @@ class Assistant(
             val linked = remembered.second.filter { note -> found.none { it.id == note.id } }
             within(limits.loadMs) { brain.awaitReady() }
             // Both are judged together, so that they share the time.
-            val sure = standsOut(request)
-            val matters = brain.whatMatters(request, found.map { it.id to it.text } + linked.map { it.id to it.text }, limits.judgeMs, { it.first == sure }) { it.second }.mapTo(HashSet()) { it.first }
+            val sure = setOfNotNull(standsOut(request), notes?.let { ignoringFailure { it.standsOut(request) } })
+            val matters = brain.whatMatters(request, found.map { it.id to it.text } + linked.map { it.id to it.text }, limits.judgeMs, { it.first in sure }) { it.second }.mapTo(HashSet()) { it.first }
             found.filter { it.id in matters } to linked.filter { it.id in matters }
         }
         return Known(profile, memories, kept, passages)

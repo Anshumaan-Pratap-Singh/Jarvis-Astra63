@@ -2,6 +2,8 @@ package dev.jarvis.astra63.desktop
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import dev.jarvis.astra63.chat.ChatEntry
 import dev.jarvis.astra63.chat.HistoryFile
@@ -26,6 +28,7 @@ class ScreenTest {
         Glass.atOnce = true
         val out = File("build/screens").apply { mkdirs() }
         for ((who, place, chat) in listOf(
+            Triple(Persona.Plato, Place.Voice, false),
             Triple(Persona.Iris, Place.Models, false), Triple(Persona.Iris, Place.Chat, true), Triple(Persona.Plato, Place.Phone, false),
             Triple(Persona.Brahma, Place.Memories, false), Triple(Persona.Brahma, Place.Chat, false),
         )) {
@@ -66,6 +69,18 @@ class ScreenTest {
                 }
                 val picture = onScreen { scene.render(time) }
                 File(out, "${who.name}-${place.name}.png").writeBytes(picture.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                if (place == Place.Memories) {
+                    onScreen {
+                        scene.sendPointerEvent(PointerEventType.Press, LOOK_BACK)
+                        scene.sendPointerEvent(PointerEventType.Release, LOOK_BACK)
+                    }
+                    repeat(30) {
+                        time += 33_000_000
+                        onScreen { scene.render(time).close() }
+                        Thread.sleep(33)
+                    }
+                    File(out, "${who.name}-LookBack.png").writeBytes(onScreen { scene.render(time) }.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                }
                 println("${who.name} takes ${"%.1f".format(stage.cost)} ms")
                 assertTrue("He was never drawn", stage.cost > 0)
             } finally {
@@ -84,6 +99,8 @@ class ScreenTest {
     }
 
     private companion object {
+        /** Where the plate "Look back" lies. */
+        val LOOK_BACK = Offset(1063f, 283f)
         val TRIANGLE = File("src/test/resources/picture.txt").readText()
     }
 }

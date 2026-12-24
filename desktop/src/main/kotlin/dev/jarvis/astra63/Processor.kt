@@ -9,4 +9,8 @@ internal object Processor {
 
     /** Besides the one that asks for the picture. */
     val drawers = (all / 2 - 1).coerceIn(1, 7)
+
+    /** Only a phone, with its few fast cores, has to keep the voice and the character apart. */
+    @Volatile var voiceWorks = false
+    fun takeForVoice() = Unit
 }

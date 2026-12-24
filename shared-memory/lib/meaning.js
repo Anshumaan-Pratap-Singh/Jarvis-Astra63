@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -31,7 +32,7 @@ export function meaning() {
 
 async function start() {
   const [{ default: ort }, vocabulary] = await Promise.all([import("onnxruntime-node"), readFile(`${FOLDER}vocabulary.json`, "utf8")]);
-  const session = await ort.InferenceSession.create(`${FOLDER}model_q4.onnx`, { intraOpNumThreads: 1, interOpNumThreads: 1 });
+  const session = await ort.InferenceSession.create(`${FOLDER}model_quick.onnx`, { intraOpNumThreads: Math.min(availableParallelism(), 4), interOpNumThreads: 1 });
   const pieces = new Map(JSON.parse(vocabulary).map((piece, at) => [piece, at]));
   const nothing = () => new ort.Tensor("float32", new Float32Array(0), [0, NOT_TEXT]);
   const place = async (text) => {
@@ -50,17 +51,6 @@ async function start() {
 function packed(numbers) {
   const largest = Math.max(...numbers.map(Math.abs)) || 1;
   return Int8Array.from(numbers, (number) => Math.round((number / largest) * 127));
-}
-
-/** From -1 to 1. */
-export function closeness(one, other) {
-  let product = 0, ones = 0, others = 0;
-  for (let at = 0; at < one.length; at++) {
-    product += one[at] * other[at];
-    ones += one[at] * one[at];
-    others += other[at] * other[at];
-  }
-  return ones && others ? product / Math.sqrt(ones * others) : -1;
 }
 
 /** Byte pair encoding: the two neighbours that make the most common piece are joined first, and common pieces have low numbers. */

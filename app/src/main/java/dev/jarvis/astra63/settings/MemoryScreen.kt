@@ -74,6 +74,7 @@ import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.notes.Shape
+import dev.jarvis.astra63.core.notes.ago
 import dev.jarvis.astra63.core.notes.nameOf
 import dev.jarvis.astra63.core.notes.shapesOf
 import dev.jarvis.astra63.core.visual.Words
@@ -87,6 +88,8 @@ import dev.jarvis.astra63.look.Label
 import dev.jarvis.astra63.look.Living
 import dev.jarvis.astra63.look.LocalHere
 import dev.jarvis.astra63.look.Look
+import dev.jarvis.astra63.look.LookCalls
+import dev.jarvis.astra63.look.LookingBack
 import dev.jarvis.astra63.look.MOST_NODES
 import dev.jarvis.astra63.look.MemoryStage
 import dev.jarvis.astra63.look.News
@@ -135,6 +138,7 @@ internal class MemoryCalls(
     val tick: (Note, Int) -> Unit = { _, _ -> },
     val keepTemplate: (name: String, text: String) -> Unit = { _, _ -> },
     val deleteTemplate: (String) -> Unit = {},
+    val look: LookCalls = LookCalls(),
 )
 
 /** The brain only shows in the dark, so for a pale character it is in Brahma's room. */
@@ -176,6 +180,7 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
             back, memories::show, memories::search, memories::add, memories::filter, { files.launch(FILE_TYPES + "image/*") }, memories::addPicture, memories::leavePicture, memories::openFile,
             memories::edit, memories::delete, memories::read, memories::link, memories::deleteAll,
             { export.launch("jarvis-memories.json") }, memories::tick, memories::keepTemplate, memories::deleteTemplate,
+            LookCalls({}, memories::another, { one, other -> memories.link(one, other, true) }, memories::answer, memories::turnedOut, memories::fine),
         ),
         stage,
     )
@@ -199,6 +204,7 @@ internal sealed interface MemorySheet {
 
     /** @property id The topic that is open, or null for all of them. */
     data class Topics(val id: String? = null) : MemorySheet
+    data object LookingBack : MemorySheet
 }
 
 /** Who the owner talks to. The brain may lie in another one's room. */
@@ -294,6 +300,10 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             Rising(over is MemorySheet.Topics, "Topics", { over = null }) {
                 lastOf(over as? MemorySheet.Topics)?.let { Topics(it.id, state, { id -> over = MemorySheet.Topics(id) }) { id -> over = null; openId = id } }
             }
+            Rising(over is MemorySheet.LookingBack, "Look back", { over = null }) {
+                val look = calls.look
+                state.back?.let { LookingBack(it, LookCalls({ note -> over = null; openId = note.id }, look.another, look.link, look.answer, look.turnedOut, look.fine)) }
+            }
             Rising(state.picture != null, "New picture", calls.leavePicture) { lastOf(state.picture)?.let { AddPicture(it, calls) } }
 
             val leaving = lastOf(deleting)
@@ -308,14 +318,14 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             )
         },
     ) {
-        if (list) MemoryList(state, calls, only, { only = it }, { over = MemorySheet.Topics() }, openId, { openId = it.id }) { deletingAll = true }
+        if (list) MemoryList(state, calls, only, { only = it }, { over = MemorySheet.Topics() }, { over = MemorySheet.LookingBack }, openId, { openId = it.id }) { deletingAll = true }
         else Column(
             Modifier.fillMaxSize().onGloballyPositioned {
                 floor = (it.positionInRoot().y + it.size.height) / density
             },
         ) {
             Column(Modifier.onGloballyPositioned { top = (it.positionInRoot().y + it.size.height) / density }) {
-                Counts(state, only, { over = MemorySheet.Topics() }) { only = it }
+                Counts(state, only, { over = MemorySheet.Topics() }, { over = MemorySheet.LookingBack }) { only = it }
                 val hint = when {
                     state.map == null -> null
                     state.notes.isEmpty() -> "Nothing saved yet. Say “note this…” or “remember that…”, and it appears here."
@@ -331,10 +341,11 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
 
 /** How many there are of each kind. Touching a label leaves only those. */
 @Composable
-private fun Counts(state: MemoryState, only: Kind?, topics: () -> Unit, choose: (Kind?) -> Unit) {
+private fun Counts(state: MemoryState, only: Kind?, topics: () -> Unit, back: () -> Unit, choose: (Kind?) -> Unit) {
     if (state.notes.isEmpty()) return
     val links = state.map?.links.orEmpty().size
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Look.edge), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
+        if (state.back != null) Way("Look back", back)
         for (kind in Kind.entries) {
             val many = state.notes.count { it.kind == kind }
             if (many == 0) continue
@@ -350,14 +361,16 @@ private fun Counts(state: MemoryState, only: Kind?, topics: () -> Unit, choose: 
             }
         }
         val groups = state.map?.topics.orEmpty().size
-        if (groups > 0) {
-            val touch = remember { MutableInteractionSource() }
-            Box(Modifier.clickable(touch, null, onClickLabel = "Show", role = Role.Button, onClick = topics).heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.CenterStart) {
-                Label(counted(groups, "topic", "topics"), touch = touch)
-            }
-        }
+        if (groups > 0) Way(counted(groups, "topic", "topics"), topics)
         if (links > 0) Quiet(counted(links, "link", "links"), Modifier.padding(start = 8.dp), MaterialTheme.typography.titleSmall)
     }
+}
+
+/** A label that leads somewhere. */
+@Composable
+private fun Way(name: String, go: () -> Unit) {
+    val touch = remember { MutableInteractionSource() }
+    Box(Modifier.clickable(touch, null, onClickLabel = "Show", role = Role.Button, onClick = go).heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.CenterStart) { Label(name, touch = touch) }
 }
 
 private fun Kind.count(many: Int) = when (this) {
@@ -392,7 +405,7 @@ private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: 
     val linked = state.linkedTo(note.id)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Dot(note.kind)
-        Quiet(note.whose(), style = MaterialTheme.typography.bodySmall)
+        Quiet(listOfNotNull(note.whose(), note.since()).joinToString(", "), style = MaterialTheme.typography.bodySmall)
     }
     note.title?.let { Text(it, color = Look.line, style = MaterialTheme.typography.headlineMedium) }
     // A whole file would take seconds to lay out.
@@ -440,6 +453,9 @@ private fun Note.whose() = from?.let { "Added by $it" } ?: when (file) {
     NoteFile.TEXT -> "A file you added"
     null -> kind.words(LocalName.current)
 }
+
+/** How long it has been here. Something without a date came from an old backup. */
+private fun Note.since() = if (createdAtMs > 0) ago(createdAtMs) else null
 
 /** Whether a snapshot was made since. */
 private fun Note.isIn(snapshots: Long?) = snapshots != null && createdAtMs < snapshots
@@ -493,13 +509,13 @@ private fun AddPicture(picture: NewPicture, calls: MemoryCalls) {
 
 /** The owner's own #tags. Choosing one leaves only its notes. */
 @Composable
-private fun Tags(state: MemoryState, choose: (String) -> Unit) = Row(
+private fun Tags(tags: List<String>, chosen: String?, choose: (String) -> Unit) = Row(
     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Look.edge), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically,
 ) {
-    for (tag in state.tags) {
+    for (tag in tags) {
         val touch = remember { MutableInteractionSource() }
-        Box(Modifier.selectable(tag == state.tag, touch, null, role = Role.Checkbox) { choose(tag) }.heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.CenterStart) {
-            Label("#$tag", stuff = if (tag == state.tag) Stuff.Solid else Stuff.Soft, touch = touch)
+        Box(Modifier.selectable(tag == chosen, touch, null, role = Role.Checkbox) { choose(tag) }.heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.CenterStart) {
+            Label("#$tag", stuff = if (tag == chosen) Stuff.Solid else Stuff.Soft, touch = touch)
         }
     }
 }
@@ -537,16 +553,18 @@ private fun Links(note: Note, state: MemoryState, calls: MemoryCalls, close: () 
 private const val SHOWN = 30
 
 @Composable
-private fun MemoryList(state: MemoryState, calls: MemoryCalls, only: Kind?, choose: (Kind?) -> Unit, topics: () -> Unit, openId: String?, open: (Note) -> Unit, deleteAll: () -> Unit) {
+private fun MemoryList(state: MemoryState, calls: MemoryCalls, only: Kind?, choose: (Kind?) -> Unit, topics: () -> Unit, back: () -> Unit, openId: String?, open: (Note) -> Unit, deleteAll: () -> Unit) {
     val list = rememberLazyListState()
     val found = if (only == null) state.found else state.found.filter { it.kind == only }
+    // Finding them reads every note, which must not happen with every letter that is typed.
+    val tags = remember(state.map) { state.tags }
     LazyColumn(Modifier.fillMaxSize().edges({ list.canScrollBackward }, { list.canScrollForward }), list, PaddingValues(bottom = 32.dp)) {
         item {
             Column(Modifier.padding(horizontal = Look.rim)) {
                 WritingPlate(state.query, calls.search, "Search your memories and notes", singleLine = true)
             }
-            Counts(state, only, topics, choose)
-            if (state.tags.isNotEmpty()) Tags(state, calls.filter)
+            Counts(state, only, topics, back, choose)
+            if (tags.isNotEmpty()) Tags(tags, state.tag, calls.filter)
             state.message?.let { News(it, Modifier.padding(horizontal = Look.edge).padding(top = 8.dp)) }
             if (state.map != null && found.isEmpty()) {
                 Quiet(if (state.query.isBlank()) "Nothing yet. Say “note this…” or “remember that…”, or just chat." else "No matches.", Modifier.padding(horizontal = Look.edge).padding(top = 16.dp))
@@ -555,7 +573,7 @@ private fun MemoryList(state: MemoryState, calls: MemoryCalls, only: Kind?, choo
         }
         itemsIndexed(found, key = { _, note -> note.id }) { i, note ->
             Kept(
-                nameOf(note), listOfNotNull(note.whose(), state.linkedTo(note.id).size.takeIf { it > 0 }?.let { counted(it, "link", "links") }).joinToString(", "),
+                nameOf(note), listOfNotNull(note.whose(), note.since(), state.linkedTo(note.id).size.takeIf { it > 0 }?.let { counted(it, "link", "links") }).joinToString(", "),
                 (i - list.firstVisibleItemIndex).coerceIn(0, 10) + 2, Modifier.animateItem(tween(200), Look.settle(IntOffset.VisibilityThreshold), tween(120)), note.kind, chosen = note.id == openId,
             ) { open(note) }
         }

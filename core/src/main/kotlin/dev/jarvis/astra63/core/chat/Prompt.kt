@@ -23,14 +23,16 @@ data class Exchange(val id: Long, val request: String, val reply: String)
  * examples, so nothing in it belongs to the conversation.
  * @property photo A picture to look at while answering, or null.
  * @property aside A short, sober answer that isn't part of the conversation. Its history is made of examples too.
+ * @property brief Only the first word of an [aside] counts. More such questions may follow, with this one in their history,
+ * so the model needn't read the examples again.
  * @property tentative Perhaps nobody will want the reply. When it is stopped, the conversation is as it was before.
  */
 class Prompt(
     val id: Long, val system: String, val history: List<Exchange>, val message: String, val drawing: Boolean = false, val photo: ByteArray? = null, val aside: Boolean = false,
-    val tentative: Boolean = false,
+    val brief: Boolean = false, val tentative: Boolean = false,
 ) {
-    fun copy(history: List<Exchange> = this.history, message: String = this.message) = Prompt(id, system, history, message, drawing, photo, aside, tentative)
-    fun tentative() = Prompt(id, system, history, message, drawing, photo, aside, true)
+    fun copy(history: List<Exchange> = this.history, message: String = this.message) = Prompt(id, system, history, message, drawing, photo, aside, brief, tentative)
+    fun tentative() = Prompt(id, system, history, message, drawing, photo, aside, brief, true)
 }
 
 /** The language model that is loaded now. */

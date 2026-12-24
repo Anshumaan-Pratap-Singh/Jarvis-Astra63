@@ -37,7 +37,11 @@ android {
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
 
     // iroh brings its libraries for computers along, which take 30 MB and are no use here.
-    packaging { resources { excludes += listOf("**/*.dll", "**/*.dylib", "linux-*/**") } }
+    // sherpa-onnx and ONNX Runtime both have the same file for old Intel tablets, which the app isn't made for.
+    packaging {
+        resources { excludes += listOf("**/*.dll", "**/*.dylib", "linux-*/**") }
+        jniLibs { excludes += "lib/x86/**" }
+    }
 
     buildFeatures {
         compose = true

@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -74,6 +75,67 @@ internal fun pack(vector: FloatArray): ByteArray {
     val largest = vector.maxOf { abs(it) }.takeIf { it > 0 } ?: return ByteArray(vector.size)
     return ByteArray(vector.size) { (vector[it] / largest * 127).roundToInt().toByte() }
 }
+
+/** A place with its length worked out only once, for comparing it with many others. */
+internal class Place(val numbers: ByteArray) {
+    // Two threads may work these out at the same time, and come to the same.
+    private var length = -1.0
+        get() = if (field >= 0) field else length(0).also { field = it }
+    private var rest = -1.0
+        get() = if (field >= 0) field else length(HEAD).also { field = it }
+
+    private fun length(from: Int): Double {
+        var squares = 0L
+        for (i in from until numbers.size) squares += numbers[i] * numbers[i]
+        return sqrt(squares.toDouble())
+    }
+
+    /** The same as [dev.jarvis.astra63.core.memory.closeness]. */
+    fun closeness(other: Place): Double = closeness(other, -1.0)
+
+    /** Like the other one, but it stops early, with -1, when the first numbers show already that it can't be [least] or more. */
+    fun closeness(other: Place, least: Double): Double {
+        val mine = numbers
+        val theirs = other.numbers
+        val lengths = length * other.length
+        if (mine.size != theirs.size || lengths == 0.0) return -1.0
+        val head = minOf(HEAD, mine.size)
+        var product = 0
+        for (i in 0 until head) product += mine[i] * theirs[i]
+        if (product + rest * other.rest < least * lengths - ROUNDING) return -1.0
+        for (i in head until mine.size) product += mine[i] * theirs[i]
+        return product / lengths
+    }
+
+    private companion object {
+        const val HEAD = 64
+        const val ROUNDING = 0.001
+    }
+}
+
+/**
+ * How close something must be to answer a question that doesn't say whose it is, such as "What time does the gig start?":
+ * far ahead of the others. Among many some lie closer than the rest by chance, so the more there are, the further ahead it
+ * has to be.
+ */
+internal fun farAhead(model: Embedder, close: Collection<Double>): Double {
+    if (close.size < ENOUGH_TO_COMPARE) return model.certain
+    val average = close.average()
+    val spread = sqrt(close.sumOf { (it - average) * (it - average) } / close.size)
+    return maxOf((model.likely + model.certain) / 2 - 0.01, average + spread * maxOf(3.0, sqrt(2 * ln(close.size.toDouble()))))
+}
+
+private const val ENOUGH_TO_COMPARE = 20
+
+/** The one that is so much nearer than the next that nobody needs to judge whether it helps, or null. */
+internal fun clearWinner(model: Embedder, close: Map<String, Double>): String? {
+    val best = close.maxByOrNull { it.value } ?: return null
+    val next = close.maxOfOrNull { if (it.key == best.key) 0.0 else it.value } ?: 0.0
+    return best.key.takeIf { best.value >= model.near && best.value - next >= AHEAD }
+}
+
+/** How far the nearest must be from the next. On the exams in the tests this found one in ten more, and next to nothing that didn't help. */
+private const val AHEAD = 0.05
 
 /** How close two meanings are, from -1 to 1. */
 internal fun closeness(first: ByteArray, second: ByteArray): Double {

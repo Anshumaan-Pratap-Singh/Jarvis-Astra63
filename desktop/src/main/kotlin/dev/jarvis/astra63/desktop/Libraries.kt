@@ -21,6 +21,7 @@ internal fun useOwnLibraries() {
     System.setProperty("jna.boot.library.path", folder)
     System.setProperty("jna.library.path", folder)
     System.setProperty("androidx.sqlite.driver.bundled.path", folder)
+    System.setProperty("sherpa_onnx.native.path", folder)
     val runtime = library("litertlm_jni") ?: return
     try {
         System.load(runtime.path)

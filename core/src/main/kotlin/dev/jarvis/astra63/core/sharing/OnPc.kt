@@ -33,6 +33,8 @@ class OnPc(
 
     private val web = Web(open, patienceMs = 50_000)
     private val lock = Mutex()
+    private var idle: Pair<Pair<Long, Long>, State>? = null
+    @Volatile private var parsed: Pair<String, State>? = null
 
     /** Which key the PC has, so that the phone can tell whether it still needs one. Empty when it has none that works. */
     val keyId: String get() = saved()?.key?.let(::hash).orEmpty()
@@ -72,6 +74,13 @@ class OnPc(
 
     /** Tells the phone what the owner did here since the last time. */
     private suspend fun send(before: State): State {
+        val changes = memory.changes() to notes.changes()
+        // Nothing was done here since nothing was left to send, so there is no need to read everything again.
+        if (idle?.let { it.first == changes && it.second == before } == true) return before
+        return sendAll(before).also { if (it == before) idle = changes to it }
+    }
+
+    private suspend fun sendAll(before: State): State {
         val map = notes.whole()
         val gone = memory.gone() + notes.gone()
         val known = HashMap(before.known.orEmpty())
@@ -200,9 +209,11 @@ class OnPc(
     }
 
     private fun write(state: State) = store.write(gson.toJson(state))
-    private fun saved(): State? = store.read()?.let {
+    /** It is asked for every few seconds, and with thousands of memories it is long. */
+    private fun saved(): State? = store.read()?.let { text ->
+        parsed?.let { if (it.first == text) return it.second }
         try {
-            gson.fromJson(it, State::class.java)
+            gson.fromJson(text, State::class.java)?.also { parsed = text to it }
         } catch (_: JsonParseException) {
             null
         }

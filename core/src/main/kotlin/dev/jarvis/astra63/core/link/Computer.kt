@@ -140,13 +140,14 @@ class ComputerSide(
 /** A [Prompt] as it travels. Gson fills in what it finds, so anything here may be missing. */
 internal class SentPrompt(
     private val id: Long, private val system: String?, private val history: List<Said?>?, private val message: String?, private val drawing: Boolean, private val aside: Boolean,
+    private val brief: Boolean = false,
 ) {
     class Said(val id: Long, val request: String?, val reply: String?)
 
-    constructor(prompt: Prompt) : this(prompt.id, prompt.system, prompt.history.map { Said(it.id, it.request, it.reply) }, prompt.message, prompt.drawing, prompt.aside)
+    constructor(prompt: Prompt) : this(prompt.id, prompt.system, prompt.history.map { Said(it.id, it.request, it.reply) }, prompt.message, prompt.drawing, prompt.aside, prompt.brief)
 
     fun prompt(photo: ByteArray?): Prompt? {
         val said = history.orEmpty().map { Exchange(it?.id ?: return null, it.request ?: return null, it.reply ?: return null) }
-        return Prompt(id, system ?: return null, said, message ?: return null, drawing, photo, aside)
+        return Prompt(id, system ?: return null, said, message ?: return null, drawing, photo, aside, brief)
     }
 }

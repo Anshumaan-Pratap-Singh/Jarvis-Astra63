@@ -39,6 +39,7 @@ import dev.jarvis.astra63.core.memory.AskedOnce
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.memory.Personal
 import dev.jarvis.astra63.core.notes.Organiser
+import dev.jarvis.astra63.core.notes.Seen
 import dev.jarvis.astra63.core.notes.Templates
 import dev.jarvis.astra63.core.sharing.Sharing
 import dev.jarvis.astra63.core.speaking.Manner
@@ -190,6 +191,7 @@ internal class Parts(private val app: Application) {
     val looks = Looks({ settings.getString("$LOOK$it", null) }, { name, look -> settings.edit().putString("$LOOK$name", look).apply() })
     val notes = openNotes(app, { memory.search("", MOST_FACTS) }, memory::places)
     val noteFiles = NoteFiles(app, snapshots)
+    val seen = Seen(File(app.noBackupFilesDir, "seen.json")).also { notes.seen = it::all }
     val templates = Templates(File(app.noBackupFilesDir, "templates.json"))
     val organiser = Organiser(mind, memory, notes)
 

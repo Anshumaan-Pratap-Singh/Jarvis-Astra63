@@ -40,6 +40,9 @@ class LongTermMemory(
     private val meaningLock = Mutex()
     private var database: Sql? = null
 
+    // SQLite counts the changes from nothing each time that a file is opened.
+    private var opened = 0L
+
     private val asking = Asking()
 
     // What the last few turns were about. Never written to storage.
@@ -63,7 +66,7 @@ class LongTermMemory(
         // Meaning search costs far more than keywords, so it runs only when they leave doubt.
         val doubt = wide || (byWord.firstOrNull()?.score ?: 0.0) < SURE
         val own = need == Need.PERSONAL || mayBeOwn(request)
-        val byMeaning = if (doubt && (own || need != Need.NOTHING)) nearest(request, most, own) { if (wide) it.near else if (own) it.likely else it.certain } else emptyList()
+        val byMeaning = if (doubt && (own || need != Need.NOTHING || !needsNothingToldBefore(request))) nearest(request, most, wide, own) else emptyList()
         val both = byWord.map { it.id }.filter { it in byMeaning }
         val careful = if (needsCare(request)) use { sql -> sql.read("SELECT id, text FROM memories WHERE rank < ${Rank.OTHER} ORDER BY rank, updated DESC") { it.text(0) to it.text(1) } }.filter { mustKnow(request, it.second) }.map { it.first }.take(MOST_CAREFUL) else emptyList()
         val ids = (careful + both + byWord.map { it.id } + byMeaning).distinct().take(most)
@@ -103,13 +106,13 @@ class LongTermMemory(
             facts.flatMap { facts(sql, day).told(it) }.mapNotNull { fact ->
                 val text = fact.text ?: return@mapNotNull null
                 val words = terms(text).toSet()
-                if (words.isEmpty() || holdsSecret(text) || sql.read("SELECT text FROM memories") { terms(it.text(0)) }.any { it.containsAll(words) }) return@mapNotNull null
+                if (words.isEmpty() || holdsSecret(text) || known(sql).any { (_, known) -> known.containsAll(words) }) return@mapNotNull null
                 // Something shorter about the same thing says less, so the fuller one takes its place.
-                val lesser = sql.read(SELECT, row = ::memory).filter { old -> terms(old.text).let { it.size > 1 && words.containsAll(it) } }
+                val lesser = known(sql).filter { (_, known) -> known.size > 1 && words.containsAll(known) }.map { it.first }
                 save(sql, fact).saved?.let { new ->
-                    val gone = lesser.filter { old -> old.id != new.id && byId(sql, old.id) != null }
+                    val gone = lesser.filter { old -> old != new.id && byId(sql, old) != null }
                     if (gone.isNotEmpty()) {
-                        sql.transaction { for (old in gone) remove(sql, old.id) }
+                        sql.transaction { for (old in gone) remove(sql, old) }
                         scrub(sql)
                     }
                     new.text
@@ -119,6 +122,10 @@ class LongTermMemory(
         catchUp()
         return kept
     }
+
+    /** The words of every memory by its id, as the index has them. Working them out again would take many times longer. */
+    private fun known(sql: Sql): List<Pair<String, Set<String>>> =
+        sql.read("SELECT id, words FROM memories JOIN memory_index ON memory_index.rowid = memories.row") { it.text(0) to it.text(1).split(' ').toSet() }
 
     override suspend fun command(ownerText: String): Outcome? = use { sql ->
         question?.let { asked ->
@@ -299,13 +306,14 @@ class LongTermMemory(
     }
 
     /** Goes up with every change, so that others can tell cheaply whether there is anything new to pass on. */
-    suspend fun changes(): Long = use { sql -> sql.read("SELECT total_changes()") { it.long(0) }.single() }
+    suspend fun changes(): Long = use { sql -> (opened shl 40) + sql.read("SELECT total_changes()") { it.long(0) }.single() }
 
     /** Lets go of the database. The next call opens it again. */
     suspend fun close() = withContext(io) {
         lock.withLock {
             database?.close()
             database = null
+            opened++
         }
     }
 
@@ -524,13 +532,14 @@ class LongTermMemory(
         return Outcome.Answered("You told me that ${listed(hits.map { spokenBack(it.text) })}.")
     }
 
-    private suspend fun nearest(request: String, most: Int, personal: Boolean, level: (Embedder) -> Double): List<String> {
+    private suspend fun nearest(request: String, most: Int, wide: Boolean, own: Boolean): List<String> {
         val embedder = embedder ?: return emptyList()
         val wanted = asking.place(embedder, request) ?: return emptyList()
-        val near = places().map { (id, place) -> id to closeness(wanted, place) }.sortedByDescending { it.second }
-        val best = near.firstOrNull()
-        ahead = if (personal && best != null && best.second >= embedder.near && best.second - (near.getOrNull(1)?.second ?: 0.0) >= AHEAD) request to best.first else null
-        return near.take(most).filter { it.second >= level(embedder) }.map { it.first }
+        val asked = Place(wanted)
+        val near = places().mapValues { asked.closeness(Place(it.value)) }
+        ahead = clearWinner(embedder, near)?.let { request to it }
+        val enough = if (wide) embedder.near else if (own) embedder.likely else minOf(embedder.certain, farAhead(embedder, near.values))
+        return near.entries.filter { it.value >= enough }.sortedByDescending { it.value }.take(most).map { it.key }
     }
 
     override suspend fun standsOut(request: String): String? = ahead?.takeIf { it.first == request }?.second
@@ -557,9 +566,6 @@ class LongTermMemory(
         const val WIDE_ITEMS = 40
         const val WIDE_TOKENS = 1_500
         const val MAX_LENGTH = 300
-
-        /** How far the nearest must be from the next. On the exams in the tests this found one in ten more, and next to nothing that didn't help. */
-        const val AHEAD = 0.05
 
         /** How much of a request a memory must account for. Tuned on the practice questions in the tests. */
         const val PERSONAL_FLOOR = 0.64

@@ -439,15 +439,39 @@ private fun monthAndDayWords() = setOf(
 private const val NAME = "(?-i:\\p{Lu}[\\p{L}-]+)"
 
 /** Capitals alone also mark places, films and brands, so a name needs a word beside it that people attract. */
+private const val NAME_FIRST = "^($NAME)(?='s |(?: $NAME)* (?:$VERB|and|wants?|sent|gave|borrowed|owes|recommended|cooked|makes?|needs?|said|lent|helped|told)\\b)"
+private val nameFirst = pattern(NAME_FIRST)
 private val nameInText = pattern(
-    "^($NAME)(?='s |(?: $NAME)* (?:$VERB|and|wants?|sent|gave|borrowed|owes|recommended|cooked|makes?|needs?|said|lent|helped|told)\\b)|" +
+    "$NAME_FIRST|" +
         "\\b(?:with|and|called|named|by|for|told|asked|met|saw|meeting|seeing|visit|visiting|helped?|lent|owe|gave|promised|through|into|watched|like|" +
         "(?:engaged|married|related|close|talked|spoke|lent .{1,30}|gave .{1,30}|sold .{1,30}) to) ($NAME)|\\b($NAME)(?='s\\b)",
 )
 private val relationThenName = Regex("\\b(?:[Mm]y|[Oo]ur) (?:$DESCRIBED)($RELATION) (\\p{Lu}[\\p{L}-]+)")
 
+/** The words that [nameInText] wants right before a name. */
+private val beforeNames = ("with and called named by for told asked met saw meeting seeing visit visiting help helped lent owe gave promised through into " +
+    "watched like to").split(' ').toSet()
+
+/** Whether [nameInText] or [relationThenName] can find a name after the first word of [text]. It is much quicker than they are. */
+internal fun mayName(text: String): Boolean {
+    var mine: Boolean? = null
+    for (i in 1 until text.length) {
+        if (!text[i].isUpperCase() || text[i - 1].isLetterOrDigit()) continue
+        var end = i + 1
+        while (end < text.length && (text[end].isLetter() || text[end] == '-')) end++
+        if (end < text.length && (text[end] == '\'' || text[end] == '’')) return true
+        if (text[i - 1] != ' ') continue
+        var from = i - 1
+        while (from > 0 && text[from - 1].isLetter()) from--
+        if (text.substring(from, i - 1).lowercase() in beforeNames) return true
+        if (mine ?: (text.contains("my ", ignoreCase = true) || text.contains("our ", ignoreCase = true)).also { mine = it }) return true
+    }
+    return false
+}
+
 /** People a sentence names, judged by capitals and by the words before them. */
 internal fun namesIn(text: String): List<Person> {
+    if (!mayName(text) && (text.firstOrNull()?.isUpperCase() != true || !nameFirst.containsMatchIn(text))) return emptyList()
     val relations = relationThenName.findAll(text).associate { it.groupValues[2] to term(it.groupValues[1].lowercase()) }
     val found = relations.map { (name, relation) -> Person(name, relation) } + nameInText.findAll(text).mapNotNull { match ->
         val name = match.groupValues.drop(1).first { it.isNotEmpty() }

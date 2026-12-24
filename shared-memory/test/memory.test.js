@@ -78,6 +78,18 @@ test("finds memories by their words, with what is linked to them", async () => {
   for (const odd of ['"', "* OR text:", "NEAR(", "what is it", "Peru", "'; DROP TABLE items; --"]) assert.deepEqual(await search(odd), [], odd);
 });
 
+test("lists what is from a certain time", async () => {
+  const at = (day) => Date.parse(`${day}T18:00:00Z`);
+  await sync([item("a", "In February", "note", at("2026-02-28")), item("b", "Early March", "note", at("2026-03-01")), item("c", "Late March", "note", at("2026-03-31")), item("d", "In April", "note", at("2026-04-01"))]);
+  const during = async (given) => JSON.parse((await use(claude, "recent_memories", given)).text).map((one) => one.id);
+  assert.deepEqual(await during({ from: "2026-03-01", until: "2026-03-31" }), ["c", "b"]);
+  assert.deepEqual(await during({ from: "2026-03-02" }), ["d", "c"]);
+  assert.deepEqual(await during({ until: "2026-03-01" }), ["b", "a"]);
+  assert.deepEqual(await during({}), ["d", "c", "b", "a"]);
+  assert.match((await use(claude, "recent_memories", { from: "2027-01-01" })).text, /Nothing/);
+  for (const from of ["last week", "2026-02-31", "2026-3-1", 7]) assert.equal((await use(claude, "recent_memories", { from })).failed, true, String(from));
+});
+
 test("a memory that is gone from the phone is gone here", async () => {
   await sync([cake, priya], { links: [["cake", "priya"]] });
   await sync([cake]);
@@ -256,7 +268,7 @@ test("locks a database from an older release, and asks the phone for everything 
   assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
   assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
   const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).rows.map((row) => row.name);
-  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "pages"]);
+  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "pages", "shelves"]);
 });
 
 test("starts afresh for a phone with another key", async () => {
@@ -398,4 +410,68 @@ test("nothing from the PC can be read in the database", async () => {
   await database.execute("PRAGMA wal_checkpoint(TRUNCATE)");
   const stored = readdirSync(folder).map((name) => readFileSync(join(folder, name)).toString("latin1")).join("\n");
   for (const word of ["Walrus", "parade", "forgotten-id", pc]) assert.ok(!stored.includes(word), word);
+});
+
+test("still opens what was packed before short boxes were left as they are", async () => {
+  const { Vault } = await import("../lib/vault.js");
+  const { deflateRawSync } = await import("node:zlib");
+  const { createCipheriv } = await import("node:crypto");
+  const vault = new Vault(randomBytes(32));
+  for (const thing of [{ words: ["lemon"] }, ["a"], "x", { text: "long ".repeat(900) }, { text: "नमस्ते £" }]) {
+    assert.deepEqual(vault.open("one", vault.close("one", thing)), thing);
+    const once = randomBytes(12), cipher = createCipheriv("aes-256-gcm", vault.key, once).setAAD(Buffer.from("one"));
+    const before = Buffer.concat([once, cipher.update(deflateRawSync(JSON.stringify(thing))), cipher.final(), cipher.getAuthTag()]);
+    assert.deepEqual(vault.open("one", before), thing);
+  }
+});
+
+test("shelves make a search quick, find the same, and keep nothing that is gone", async () => {
+  const store = createClient({ url: `file:${join(mkdtempSync(join(tmpdir(), "memory-")), "shelves.db")}` });
+  const place = async (text) => Int8Array.from(createHash("sha512").update(text.replace(/^same /, "")).digest());
+  const door = new SharedMemory(store, async () => ({ ask: place, place }));
+  const call = async (body) => (await ownerDoor(new Request("https://example.com/owner", { method: "POST", headers: { Authorization: `Bearer ${phone}` }, body: JSON.stringify(body) }), door, hash(phone))).json();
+  const many = Array.from({ length: 700 }, (_, n) => ({ ...item(`m${n}`, `Thing ${n} stands in room ${n % 90}`), hash: `h${n}`, updated: n }));
+  const send = async (items) => {
+    await call({ all: items.map((one) => [one.id, one.hash]), links: [], topics: [], made: [], gone: [], keys: [keys[0]], taken: [] });
+    await call({ give: items });
+  };
+  const count = async (sql) => (await store.execute(`SELECT count(*) AS n FROM ${sql}`)).rows[0].n;
+  await send(many);
+  const memories = await door.forPhone(phone);
+  const queries = ["thing 5", "room 17", "same Thing 44 stands in room 44", "nothing like it"];
+  const ask = async (by) => [...(await Promise.all(queries.map((query) => by.search(query, 8)))), await by.recent(5)];
+
+  // Placed by hand, so that nothing is on a shelf yet.
+  const model = await door.model();
+  for (const { id, item: box } of (await store.execute("SELECT id, item FROM boxes")).rows) await memories.place(model, { id, box, ...memories.vault.open(`item ${id}`, box) });
+  assert.equal(await count("shelves"), 0);
+  memories.shelve = async () => {};
+  const before = await ask(memories);
+  delete memories.shelve;
+  await memories.shelve();
+  assert.equal(await count("shelves"), 3);
+  assert.equal(await count("boxes WHERE shelf IS NULL"), 0);
+  assert.deepEqual(await ask(memories), before);
+  // Another instance of the server has nothing in its own memory yet.
+  const second = new SharedMemory(store, door.model);
+  assert.deepEqual(await ask(await second.forPhone(phone)), before);
+
+  // One is changed, one forgotten and one added, while the second instance still holds the old shelves.
+  const [shelf] = (await store.execute("SELECT shelf FROM boxes WHERE id = 'm44'")).rows;
+  const changed = [...many.filter((one) => one.id !== "m44" && one.id !== "m5"), { ...item("m5", "A walrus lives here"), hash: "new", updated: 5 }];
+  const { missing } = await call({ all: changed.map((one) => [one.id, one.hash]), links: [], topics: [], made: [], gone: ["m44"], keys: [keys[0]], taken: [] });
+  assert.deepEqual(missing, ["m5"]);
+  assert.equal(await count(`shelves WHERE id = '${shelf.shelf}'`), 0, "The words of what was forgotten went at once");
+  await call({ give: changed.filter((one) => one.id === "m5") });
+  for (const one of [memories, await second.forPhone(phone)]) {
+    assert.equal((await one.search("walrus", 3))[0].id, "m5");
+    assert.ok((await one.search("same Thing 44 stands in room 44", 700)).every((found) => found.id !== "m44"));
+    assert.equal((await one.recent(1_000)).length, 699);
+  }
+  assert.equal((await memories.add("a WALRUS lives here", [], "Claude")).id, "m5");
+  await call({ place: true });
+  assert.ok((await count("boxes WHERE shelf IS NULL")) <= 100);
+  assert.equal((await memories.recent(1_000)).length, 699);
+  await memories.wipe();
+  assert.equal(await count("shelves"), 0);
 });

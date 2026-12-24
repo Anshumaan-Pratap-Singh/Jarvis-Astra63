@@ -13,6 +13,10 @@ import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.notes.LookBack
+import dev.jarvis.astra63.core.notes.Seen
+import dev.jarvis.astra63.core.notes.lookBack
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Assistant
@@ -37,6 +41,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -49,6 +54,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -77,10 +85,19 @@ internal data class PcState(
     val notice: String? = null,
     val memories: List<Memory>? = null,
     val notes: List<Note> = emptyList(),
+    /** Those and the memories, with their links and topics. */
+    val map: NoteMap = NoteMap(),
+    /** What is worth another look among them. */
+    val back: LookBack? = null,
     /** The two who argue and the one who sums up, until the next request, and who of them has the word. */
     val company: List<String> = emptyList(),
     val speaker: String? = null,
+    /** How many characters of the reply he has said aloud, or null when he only writes. */
+    val spoken: Int? = null,
 ) {
+    /** The reply is written, and he is still saying it. */
+    val finishes get() = busy && request == null
+
     /** Whoever has the word is in front, and otherwise the one that the owner chose. */
     val front get() = Persona.entries.find { busy && it.name == speaker } ?: who
 }
@@ -101,17 +118,21 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
     private val memory = openMemory(context) { forgotten -> history.forget(forgotten) }
     private val notes = openNotes(context, { memory.search("", MOST_FACTS) }, memory::places)
 
+    private val seen = Seen(File(folder, "seen.json")).also { notes.seen = it::all }
+    private var turn = 0
+
     /** What he remembers, shared with the owner's phone once that has given this PC a key. */
     val oneMemory = OneMemory(File(folder, "one-memory"), memory, notes, scope, open) { if (current.value.memories != null) showMemories() }
     private val personal = Personal(brain, memory)
     val looks = Looks({ settings.getString("look_$it", null) }, { name, look -> settings.edit().putString("look_$name", look).apply() })
+    private val current = MutableStateFlow(PcState(who = Persona.saved(settings)))
+    val state = current.asStateFlow()
+    val talking = Talking(folder, context, scope, { current.value.who }, ::tell)
     private val assistant = Assistant(
-        brain = brain, memory = memory, notes = notes, looks = looks,
+        brain = brain, voice = talking.voice, memory = memory, notes = notes, looks = looks,
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
         name = { current.value.who.name },
     )
-    private val current = MutableStateFlow(PcState(who = Persona.saved(settings)))
-    val state = current.asStateFlow()
     private val moving = MutableSharedFlow<List<Move>>(extraBufferCapacity = 16)
 
     /** What the character should do with his face now. */
@@ -123,13 +144,25 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
     private var noticing: Job? = null
     private var shaping: Job? = null
 
+    /** Nobody can see the window, so the microphone stays closed. */
+    private val hidden = MutableStateFlow(false)
+
     init {
         scope.launch { history.entries.collect { entries -> current.update { it.copy(entries = entries) } } }
         scope.launch { brain.state.collect { brain -> current.update { it.copy(brain = brain) } } }
+        // Never while he answers or speaks, because a PC would hear him too.
+        scope.launch {
+            combine(current, talking.state, hidden) { now, talk, hidden -> talk.microphone && !hidden && !now.busy && now.brain is BrainState.Ready }
+                .distinctUntilChanged().collectLatest { if (it) talking.listen(if (talking.state.value.aloud) history.entries.value.lastOrNull()?.reply.orEmpty() else "", ::send) }
+        }
         scope.launch {
             lookForModels()
             current.value.chosen?.let(::load)
+            loading?.join()
+            talking.prepare()
         }
+        // So that Memories opens at once, and the first question about a note needn't wait.
+        scope.launch { trying { notes.catchUp() } }
     }
 
     /** What the owner wants [model] to work on. Each model has its own, because only some of them fit on a graphics card. */
@@ -238,9 +271,18 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
 
     fun send(text: String) {
         val request = text.trim()
-        if (request.isEmpty() || current.value.busy) return
+        if (request.isEmpty()) return
+        if (current.value.finishes) {
+            // The owner has read enough, and goes on.
+            assistant.stop()
+            scope.launch {
+                current.first { !it.busy }
+                send(request)
+            }
+        }
+        if (current.value.busy) return
         noticing?.cancel()
-        current.update { it.copy(request = request, partial = "", picture = null, busy = true, notice = null, outcome = null, company = emptyList(), speaker = null) }
+        current.update { it.copy(request = request, partial = "", picture = null, busy = true, notice = null, outcome = null, company = emptyList(), speaker = null, spoken = if (talking.state.value.aloud) 0 else null) }
         scope.launch {
             try {
                 reading.join()
@@ -251,12 +293,23 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
                 // A photo belongs to one request, and a file stays until it is taken away.
                 if (attached is Attached.Paper) current.update { it.copy(attached = attached.copy(fresh = false)) }
                 val outcome = withContext(Dispatchers.Default) {
-                    assistant.answer(id, request, exchanges(), speak = false, history.entries.value.lastOrNull()?.picture, attached, current.value.form?.name) { progress ->
+                    assistant.answer(id, request, exchanges(), speak = current.value.spoken != null, history.entries.value.lastOrNull()?.picture, attached, current.value.form?.name) { progress ->
                         when (progress) {
                             is Progress.Reading -> current.update { it.copy(reading = progress.part to progress.of) }
                             is Progress.Partial -> current.update { it.copy(partial = progress.text, reading = null) }
-                            is Progress.Speaks -> current.update { it.copy(company = progress.company, speaker = progress.who, form = null) }
-                            is Progress.Moving -> moving.tryEmit(progress.moves)
+                            is Progress.Speaks -> {
+                                current.update { it.copy(company = progress.company, form = null) }
+                                whenSaid(progress.at) { current.update { it.copy(speaker = progress.who) } }
+                            }
+                            is Progress.Moving -> whenSaid(progress.at) { moving.tryEmit(progress.moves) }
+                            is Progress.Spoken -> {
+                                due(progress.characters)
+                                current.update { it.copy(spoken = progress.characters) }
+                            }
+                            Progress.VoiceFailed -> {
+                                current.update { it.copy(spoken = null) }
+                                tell(talking.voice.problem ?: "I couldn’t say that aloud. The reply is on your screen.")
+                            }
                             is Progress.Forming -> become(progress.form)
                             is Progress.Drawing -> {
                                 Drawn.add(progress.picture)
@@ -275,9 +328,26 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
                 if (outcome !is Outcome.Answered || outcome.picture != null) scope.launch { readAhead() }
                 noticeSoon()
             } finally {
-                current.update { it.copy(request = null, partial = "", picture = null, reading = null, busy = false) }
+                due(Int.MAX_VALUE)
+                current.update { it.copy(request = null, partial = "", picture = null, reading = null, busy = false, spoken = null) }
             }
         }
+    }
+
+    /** What waits until the voice has come to that character of the reply. */
+    private val later = ArrayList<Pair<Int, () -> Unit>>()
+
+    private fun whenSaid(at: Int, does: () -> Unit) {
+        if (current.value.spoken == null) does() else synchronized(later) { later += at to does }
+    }
+
+    private fun due(spoken: Int) {
+        val now = synchronized(later) { later.filter { it.first <= spoken }.also { later.removeAll(it) } }
+        for ((_, does) in now) does()
+    }
+
+    fun hide(hidden: Boolean) {
+        this.hidden.value = hidden
     }
 
     private fun become(form: dev.jarvis.astra63.core.things.Form?) {
@@ -368,10 +438,47 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
     fun showMemories() {
         scope.launch {
             val all = trying { memory.search("", MOST_FACTS) } ?: return@launch
-            val written = trying { notes.map().notes.filterNot { it.fact } } ?: return@launch
-            current.update { it.copy(memories = all, notes = written) }
+            val map = trying { notes.map() } ?: return@launch
+            current.update { it.copy(memories = all, notes = map.notes.filterNot { note -> note.fact }, map = map) }
+            val back = trying {
+                withContext(Dispatchers.Default) {
+                    seen.keepOnly(map.notes.mapTo(HashSet()) { it.id })
+                    map.lookBack(ZonedDateTime.now(), seen.all(), turn)
+                }
+            }
+            current.update { it.copy(back = back) }
         }
     }
+
+    /** Two others that were never linked. */
+    fun another() {
+        turn++
+        showMemories()
+    }
+
+    /** The owner says that this is fine as it is. */
+    fun fine(key: String) = keep { withContext(Dispatchers.IO) { seen.add(key, System.currentTimeMillis()) } }
+    fun link(one: Note, other: Note) = keep { notes.link(one.id, other.id) }
+    fun note(text: String, done: () -> Unit) = keep(done) { notes.add(text) }
+
+    /** @param done Only when it went well, so that what the owner wrote isn't lost otherwise. */
+    fun change(note: Note, text: String, done: () -> Unit = {}) = keep(done) { notes.edit(note.id, text) }
+    fun change(one: Memory, text: String, done: () -> Unit) = keep(done) {
+        memory.edit(one.id, text)
+        readAhead()
+    }
+
+    private fun keep(done: () -> Unit = {}, what: suspend () -> Unit) {
+        scope.launch {
+            tell(null)
+            if (trying { what(); true } == true) done()
+            showMemories()
+        }
+    }
+
+    /** What belongs to [query] by its words or by what they mean, by id. */
+    suspend fun near(query: String): Set<String> =
+        trying { (memory.search(query, limit = 200) + memory.recall(query)).mapTo(HashSet()) { it.id } + notes.search(query).map { it.id } }.orEmpty()
 
     fun forget(one: Memory) {
         scope.launch {
@@ -419,6 +526,6 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
             if (model.chipOnly) WorksOn.Chip else if (wanted == WorksOn.Automatic && (model == Gemma26B || wroteNonsense)) WorksOn.Processor else wanted
 
         /** Several parts were written for a phone, and say so when something goes wrong. */
-        fun String.onPc() = replace("your phone", "your PC").replace("This phone", "This PC").replace("this phone", "this PC").replace("Tap its name below and choose", "Under Models, choose").replace("graphics chip", "graphics card").replace("Tap Try again", "Choose it again under Models")
+        fun String.onPc() = replace("your phone", "your PC").replace("This phone", "This PC").replace("this phone", "this PC").replace("Tap its name below and choose", "Under Models, choose").replace("graphics chip", "graphics card").replace("Check that microphone access is on in Quick Settings.", "Check that Windows lets desktop apps use the microphone: Settings, Privacy, Microphone.").replace("Tap Try again", "Choose it again under Models")
     }
 }

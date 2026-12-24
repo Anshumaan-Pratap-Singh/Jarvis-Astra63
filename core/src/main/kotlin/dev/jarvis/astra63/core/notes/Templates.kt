@@ -16,7 +16,8 @@ val TEMPLATES = listOf(
     Template("Lecture", "# Lecture on {date}\n\n**Subject:** \n**Topic:** \n\n## Main ideas\n- \n\n## Terms\n| Term | Meaning |\n| --- | --- |\n|  |  |\n\n## Still unclear\n- [ ] "),
     Template("Book", "# Book: \n\n**By:** \n**Started:** {date}\n\n## What it says\n- \n\n## What I think of it\n\n## Lines to keep\n> "),
     Template("Person", "# Person: \n\n**How we met:** \n**Birthday:** \n\n## Likes\n- \n\n## Talk about next time\n- [ ] "),
-    Template("Decision", "# Decision: \n\n**On:** {date}\n\n| Option | For | Against |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n\n**I chose:** \n**Because:** "),
+    Template("Decision", "# Decision: \n\n**On:** {date}\n\n| Option | For | Against |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n\n**I chose:** \n**Because:** \n**I expect:** \n\n**How it turned out:** "),
+    Template("Question", "# Question: \n\n**Asked:** {date}\n**Why it matters to me:** \n\n## What I know so far\n- \n\n**Answer:** "),
     Template("Day", "# {date}\n\n## To do\n- [ ] \n\n## What happened\n- \n\n## Good today\n- "),
 )
 

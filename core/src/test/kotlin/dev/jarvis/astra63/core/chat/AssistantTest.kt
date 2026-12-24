@@ -320,7 +320,11 @@ class AssistantTest {
         val brain = FakeBrain { emit -> judging++; emit(if (judging == 2) "Yes, and" else "No."); emit(" so on") }
         ask(assistant(brain, memory = memory, notes = notes), request = "How do I take my tea?")
         assertEquals("What shares a word isn't judged", 4, brain.prompts.size)
-        assertTrue(brain.prompts.take(3).all { it.aside })
+        assertTrue(brain.prompts.take(3).all { it.aside && it.brief })
+        // Each has the ones before it in its history, so that the model can go on where it was.
+        val (first, second, third) = brain.prompts
+        assertEquals(first.history + Exchange(first.id, first.message, "No. so on"), second.history)
+        assertEquals(second.history + Exchange(second.id, second.message, "Yes, and so on"), third.history)
         val message = brain.prompts.last().message
         assertTrue(message, "- The tea is in the tin\n- Milk upsets my stomach\n" in message && "Sofas" !in message && "bus" !in message)
     }
