@@ -161,6 +161,8 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
             loading?.join()
             talking.prepare()
         }
+        // So that Memories opens at once, and the first question about a note needn't wait.
+        scope.launch { trying { notes.catchUp() } }
     }
 
     /** What the owner wants [model] to work on. Each model has its own, because only some of them fit on a graphics card. */

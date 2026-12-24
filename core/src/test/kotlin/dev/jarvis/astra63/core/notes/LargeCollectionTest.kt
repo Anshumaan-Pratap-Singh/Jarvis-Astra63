@@ -38,7 +38,10 @@ class LargeCollectionTest {
         val notes = LinkedNotes({ JdbcSql(File(folder, "n")) }, { memory.search("", 100_000) }, factPlaces = memory::places)
         val day = 86_400_000L
         val now = System.currentTimeMillis()
-        val many = (0 until NOTES).map { Note("n$it", sentence(24), now - it * day / 8, now - it * day / 8) } +
+        // Many real notes name somebody.
+        val people = (0 until 60).map { words[it * 31 + 7].replaceFirstChar(Char::uppercase) }
+        fun named(text: String) = if (chance.nextInt(3) > 0) text else "$text. Met ${people.random(chance)} and ${people.random(chance)}'s ${word()}"
+        val many = (0 until NOTES).map { Note("n$it", named(sentence(24)), now - it * day / 8, now - it * day / 8) } +
             (0 until NOTES / 66).map { n -> Note("f$n", (0 until 400).joinToString(". ") { sentence(12) }, now - n * day, now - n * day, title = "Paper $n", file = NoteFile.PDF) }
         val facts = (0 until NOTES / 4).map { Memory("m$it", "My ${word()} ${sentence(5).lowercase()}", now - it * day, now - it * day) }
         val links = (0 until NOTES).map { "n${chance.nextInt(NOTES)}" to "n${chance.nextInt(NOTES)}" }.filter { it.first != it.second }
@@ -69,23 +72,39 @@ class LargeCollectionTest {
         time("edit a note") { notes.edit("n$it", "Changed ${words[it]}") }
         time("delete a note") { notes.delete("n${it + 100}") }
         time("find by voice") { notes.command("Find my notes about ${words[it * 11]}") }
+        time("say: look back") { notes.command("Look back") }
         time("learn a fact") { memory.learn("My ${listOf("sister", "brother", "boss")[it]} is called ${listOf("Priya", "Owen", "Maya")[it]}") }
         time("delete a fact") { memory.delete("m$it") }
         time("catch up, nothing new") { notes.catchUp(); memory.catchUp() }
         // As after a new start of the app.
         notes.catchUp()
         notes.close()
-        suspend fun again(name: String, work: suspend (LinkedNotes) -> Unit) = LinkedNotes({ JdbcSql(File(folder, "n")) }, { memory.search("", 100_000) }, factPlaces = memory::places).let {
-            it.embedder = BySound
+        suspend fun again(name: String, model: Embedder? = BySound, work: suspend (LinkedNotes) -> Unit) = LinkedNotes({ JdbcSql(File(folder, "n")) }, { memory.search("", 100_000) }, factPlaces = memory::places).let {
+            it.embedder = model
             time("new start: $name", 1) { _ -> work(it) }
             time("  and once more", 3) { _ -> work(it) }
             it.close()
         }
         again("map") { it.map() }
+        // The PC has no meaning model.
+        again("map, by words", null) { it.map() }
+        again("map, by words, kept", null) { it.map() }
+        again("look back, asked for first") { it.command("Look back") }
         again("a question") { it.recall("What did I write about ${words[40]} ${words[90]}?", emptyList()) }
         again("read ahead") { it.readAhead() }
         val map = notes.map()
         time("look back, without people") { map.lookBack(ZonedDateTime.now(), turn = it, people = false) }
+        if (System.getenv("PROFILE") != null) {
+            val seen = HashMap<String, Int>()
+            val me = Thread.currentThread()
+            var on = true
+            val watch = Thread { while (on) { Thread.sleep(1); me.stackTrace.firstOrNull { "LookingBack" in it.toString() }?.let { seen.merge("${it.methodName}:${it.lineNumber}", 1, Int::plus) } } }.also { it.start() }
+            repeat(30) { LastPeople.forget(); map.lookBack(ZonedDateTime.now(), turn = it) }
+            on = false
+            watch.join()
+            println(seen.entries.sortedByDescending { it.value }.take(14).joinToString("\n") { "PROF ${it.value / 30.0} ${it.key}" })
+        }
+        time("look back, as the first") { LastPeople.forget(); map.lookBack(ZonedDateTime.now(), turn = it) }
         time("look back") { map.lookBack(ZonedDateTime.now(), turn = it) }
         println("Notes ${File(folder, "n").length() / 1_000_000.0} MB, facts ${File(folder, "m").length() / 1_000_000.0} MB")
         notes.close()

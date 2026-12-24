@@ -40,6 +40,7 @@ import kotlinx.coroutines.runBlocking
 private const val CONTEXT_TOKENS = 2_048
 private const val REPLY_TOKENS = 512
 private const val ASIDE_TOKENS = 240
+private const val BRIEF_TOKENS = 2
 
 /** One reply of the model, and what it cost. */
 internal class Turn(val prompt: Prompt) {
@@ -80,7 +81,7 @@ internal class ComputerBrain(private val engine: Engine) : Brain {
                 }
                 override fun onDone() = end(null)
                 override fun onError(throwable: Throwable) = end(throwable)
-            }, maxOutputToken = if (prompt.aside) ASIDE_TOKENS else if (prompt.drawing) PICTURE_TOKENS else REPLY_TOKENS)
+            }, maxOutputToken = if (prompt.brief) BRIEF_TOKENS else if (prompt.aside) ASIDE_TOKENS else if (prompt.drawing) PICTURE_TOKENS else REPLY_TOKENS)
             try {
                 parts.consumeAsFlow().takeWhile { part ->
                     turn.pieces++

@@ -75,6 +75,9 @@ internal class ReadWords {
     }
 
     companion object {
+        /** Like [toKeep], without keeping it here. */
+        fun workedOut(note: Note) = partsOf(note).joinToString("\n") { subjectTerms(it).joinToString(" ") }
+
         /** Raise it whenever [subjectTerms] or [partsOf] would give something else for the same note. */
         private const val VERSION = 1L
 

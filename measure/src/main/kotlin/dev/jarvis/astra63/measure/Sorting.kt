@@ -4,7 +4,7 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Prompt
-import dev.jarvis.astra63.core.chat.couldMatter
+import dev.jarvis.astra63.core.chat.Judge
 import dev.jarvis.astra63.core.chat.messageText
 import dev.jarvis.astra63.core.chat.systemText
 import dev.jarvis.astra63.core.chat.unknownNote
@@ -79,13 +79,24 @@ internal suspend fun sorting(brain: Brain, name: String): String = buildString {
     appendLine()
     suspend fun answer(question: String, memory: String): String {
         val answer = StringBuilder()
-        val given = if (brain.couldMatter(question, memory)) listOf(Memory(memory, memory, 0, 0)) else emptyList()
+        val given = if (Judge(brain, question).couldMatter(memory)) listOf(Memory(memory, memory, 0, 0)) else emptyList()
         brain.reply(Prompt(1, systemText("Tuesday 22 December 2026", "", "Iris"), emptyList(), messageText(question, given, emptyList()))).collect(answer::append)
         return "- ${if (given.isEmpty()) "Without" else "With"} \"$memory\". $question ${answer.toString().replace(Regex("\\s+"), " ").take(300)}".also(::appendLine)
     }
     val used = helpful.count { (question, memory) -> answer(question, memory).startsWith("- With \"") }
     appendLine()
     val ignored = strays.count { (question, memory) -> answer(question, memory).startsWith("- Without") }
+    // As in the app: several are found for one question, and they are judged one after another.
+    var kept = 0
+    var left = 0
+    val began = System.nanoTime()
+    helpful.forEachIndexed { index, (question, memory) ->
+        val judge = Judge(brain, question)
+        if (!judge.couldMatter(helpful[(index + 5) % helpful.size].second)) left++
+        if (judge.couldMatter(memory)) kept++
+        if (!judge.couldMatter(strays[(index + 3) % strays.size].second)) left++
+    }
+    appendLine().appendLine("Three at a time: $kept of ${helpful.size} that help were kept, and $left of ${helpful.size * 2} strays left out, ${(System.nanoTime() - began) / 1_000_000 / helpful.size} ms for three")
     appendLine().appendLine("$used of ${helpful.size} memories that help were used, and $ignored of ${strays.size} strays left out")
 }
 

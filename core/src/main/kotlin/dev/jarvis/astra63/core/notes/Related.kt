@@ -8,7 +8,13 @@ import kotlin.math.ln
 import kotlin.math.sqrt
 
 /** Compares notes by the words they share. Rare words count for more, and so do the first few, which name the subject. */
-internal class Related(private val notes: List<Note>, private val terms: List<List<String>> = notes.map { subjectTerms(it.text) }) {
+internal class Related private constructor(private val notes: List<Note>, private val terms: List<List<String>>, private val found: Map<String, Found>) {
+    constructor(notes: List<Note>, terms: List<List<String>> = notes.map { subjectTerms(it.text) }) : this(notes, terms, foundIn(terms))
+
+    init {
+        for ((word, places) in found) places.weight = weight(word, places.size)
+    }
+
     /** Where each word stands: which notes have it, and whether it is among the first few there. */
     private class Found(var notes: IntArray = IntArray(2), var opens: BooleanArray = BooleanArray(2), var size: Int = 0) {
         var weight = 0.0
@@ -27,30 +33,34 @@ internal class Related(private val notes: List<Note>, private val terms: List<Li
         }
     }
 
-    private val found = HashMap<String, Found>().also { found ->
-        terms.forEachIndexed { note, words -> words.forEachIndexed { place, word -> found.getOrPut(word, ::Found).add(note, place < OPENING) } }
-        for ((word, places) in found) places.weight = weight(word, places.size)
-    }
-
     private fun weight(term: String, seen: Int) = (if (term in lightTerms) 0.25 else 1.0) * ln(1 + maxOf(notes.size, FEW) / (0.5 + seen))
     private fun weight(term: String) = found[term]?.weight ?: weight(term, 0)
     private val sizes by lazy { DoubleArray(notes.size) { terms[it].sumOf(::weight) } }
 
-    // What the notes share with the one that is being compared. Kept between comparisons, because there are thousands of those.
-    private val shared by lazy { DoubleArray(notes.size) }
-    private val touched by lazy { IntArray(notes.size) }
+    /** What the notes share with the one that is being compared. Used again for the next, because there are thousands of those. */
+    private class Desk(size: Int) {
+        val shared = DoubleArray(size)
+        val touched = IntArray(size)
+    }
 
     /** Notes close enough to [note] to offer a link, nearest first. */
-    fun to(note: Note, limit: Int): List<Note> = nearest(subjectTerms(opening(note).text), limit, Int.MAX_VALUE) { notes[it].id != note.id }.map(notes::get)
+    fun to(note: Note, limit: Int): List<Note> = Desk(notes.size).nearest(subjectTerms(opening(note).text), limit, Int.MAX_VALUE) { notes[it].id != note.id }.map(notes::get)
 
     /** Each note with its nearest few, as ids. Words that many notes share say little, and are skipped to keep this quick. */
-    fun pairs(each: Int = 2): List<Pair<String, String>> = notes.indices.flatMap { index ->
-        val id = notes[index].id
-        nearest(terms[index], each, COMMON) { it != index }.map { notes[it].id }.map { if (id < it) id to it else it to id }
-    }.distinct()
+    fun pairs(each: Int = 2): List<Pair<String, String>> {
+        val stretches = notes.indices.chunked(STRETCH)
+        sizes
+        return stretches.together(2) { stretch ->
+            val desk = Desk(notes.size)
+            stretch.flatMap { index ->
+                val id = notes[index].id
+                desk.nearest(terms[index], each, COMMON) { it != index }.map { notes[it].id }.map { if (id < it) id to it else it to id }
+            }
+        }.flatten().distinct()
+    }
 
     /** @param common Notes that share only words that more notes than this have are not looked at. */
-    private inline fun nearest(own: List<String>, limit: Int, common: Int, wanted: (Int) -> Boolean): List<Int> {
+    private inline fun Desk.nearest(own: List<String>, limit: Int, common: Int, wanted: (Int) -> Boolean): List<Int> {
         var count = 0
         val words = own.mapIndexedNotNull { place, word -> found[word]?.let { it to it.weight * if (place < OPENING) SUBJECT else 1.0 } }
         for ((places, worth) in words) if (places.size <= common) places.each { note, opening ->
@@ -106,18 +116,74 @@ internal class Related(private val notes: List<Note>, private val terms: List<Li
             .sortedWith(compareByDescending<Pair<Int, Double>> { it.second }.thenBy { it.first }).map { notes[it.first] }
     }
 
-    private companion object {
+    /** Whether [about] has nothing to correct in [topic]. */
+    fun knows(topic: String) = subjectTerms(topic).let { asked -> asked.isNotEmpty() && asked.all { it in found } }
+
+    companion object {
+        private fun foundIn(terms: List<List<String>>) = HashMap<String, Found>().also { found ->
+            terms.forEachIndexed { note, words -> words.forEachIndexed { place, word -> found.getOrPut(word, ::Found).add(note, place < OPENING) } }
+        }
+
+        /**
+         * Looks only for the words of one [request], which is many times quicker than reading all words when there is just one
+         * question. It is good for [answering] that request, and for [about] when it [knows] every word.
+         *
+         * @param kept The words of each of [all] as [ReadWords.toKeep] gives them.
+         */
+        fun onlyFor(request: String, all: List<Note>, kept: List<String>): Related {
+            val asked = subjectTerms(request)
+            val found = HashMap<String, Found>()
+            val parts = ArrayList<Note>(all.size)
+            all.forEachIndexed { index, note ->
+                val words = kept[index]
+                for (word in asked) {
+                    var part = parts.size
+                    var line = 0
+                    var at = words.indexOf(word)
+                    while (at >= 0) {
+                        val end = at + word.length
+                        if ((at > 0 && words[at - 1] > ' ') || (end < words.length && words[end] > ' ')) {
+                            at = words.indexOf(word, at + 1)
+                            continue
+                        }
+                        while (true) {
+                            val next = words.indexOf('\n', line)
+                            if (next < 0 || next > at) break
+                            part++
+                            line = next + 1
+                        }
+                        var before = 0
+                        for (i in line until at) if (words[i] == ' ') before++
+                        found.getOrPut(word, ::Found).add(part, before < OPENING)
+                        // Each word is there once in a part.
+                        val next = words.indexOf('\n', end)
+                        at = if (next < 0) -1 else words.indexOf(word, next)
+                    }
+                }
+                parts += note
+                var next = words.indexOf('\n')
+                while (next >= 0) {
+                    parts += note
+                    next = words.indexOf('\n', next + 1)
+                }
+            }
+            return Related(parts, emptyList(), found)
+        }
+
         /** A small collection says little about which words are rare. */
-        const val FEW = 30
-        const val OPENING = 4
-        const val COMMON = 40
-        const val SUBJECT = 1.4
-        const val SHORTEST_MISTYPED = 5
-        const val LONG_WORD = 8
+        private const val FEW = 30
+        private const val OPENING = 4
+        private const val COMMON = 40
+
+        /** So many notes are compared by one thread at a time. */
+        private const val STRETCH = 300
+        private const val SUBJECT = 1.4
+        private const val SHORTEST_MISTYPED = 5
+        private const val LONG_WORD = 8
 
         /** Tuned on the sample notes in the tests. */
-        const val CLOSE = 0.2
-        const val MOST = 0.6
+        private const val CLOSE = 0.2
+        private const val MOST = 0.6
     }
 }
 

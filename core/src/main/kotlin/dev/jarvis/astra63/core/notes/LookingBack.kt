@@ -16,6 +16,8 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.CompletableFuture
+import java.util.stream.Collectors
 
 /**
  * What is worth another look among everything that Jarvis keeps, so that a note does more than lie there. Nothing in it is
@@ -58,23 +60,26 @@ fun NoteMap.lookBack(now: ZonedDateTime, seen: Map<String, Long> = emptyMap(), t
     val newest = notes.sortedByDescending { it.createdAtMs }
     val byDay = newest.groupBy { it.day() }
 
-    val said = HashMap<String, Said>()
-    fun Note.said() = said.getOrPut(id) { Said(this) }
+    val compared = (links + related).flatMapTo(LinkedHashSet()) { listOf(it.first, it.second) }.mapNotNull(byId::get)
+    val said = compared.together { it.id to Said(it) }.toMap()
+    fun Note.said() = said.getValue(id)
+    val named = if (people) CompletableFuture.supplyAsync { LastPeople.of(this) } else null
+    val open = newest.which { it.isOpenQuestion() }.mapTo(HashSet()) { it.id }
 
     return LookBack(
         week = byDay.filterKeys { it > today.minusDays(7) }.values.flatten(),
         earlier = AGES.flatMap { (words, age) -> byDay[today.minus(age)].orEmpty().take(EACH).map { words to it } } +
             (2..MOST_YEARS).flatMap { years -> byDay[today.minusYears(years.toLong())].orEmpty().take(EACH).map { "$years years ago" to it } },
         spark = spark(near, today, turn),
-        questions = newest.filter { it.isOpenQuestion() }.map { asked -> asked to near[asked.id].orEmpty().mapNotNull(byId::get).filterNot { it.isOpenQuestion() }.take(EACH) },
-        decisions = newest.filter { it.isDecision() && !it.isReviewed() && it.day() <= today.minusDays(REVIEW_DAYS) && !quiet(it.id, REVIEW_DAYS) },
+        questions = newest.filter { it.id in open }.map { asked -> asked to near[asked.id].orEmpty().mapNotNull(byId::get).filterNot { it.id in open }.take(EACH) },
+        decisions = newest.which { it.isDecision() && !it.isReviewed() && it.day() <= today.minusDays(REVIEW_DAYS) && !quiet(it.id, REVIEW_DAYS) },
         disagreeing = (links + related).asSequence().map { (one, other) -> if (one < other) one to other else other to one }.distinct()
             .mapNotNull { (one, other) -> byId[one]?.let { first -> byId[other]?.let { first to it } } }
             .filter { (one, other) -> disagree(one.said(), other.said()) && !quiet(seenKey(one, other), ALWAYS) }
             .map { (one, other) -> if (one.updatedAtMs <= other.updatedAtMs) one to other else other to one }.take(FEW).toList(),
-        ageing = notes.filter { it.fact && it.mayChange() && dayOf(it.updatedAtMs, now.zone) <= today.minusDays(AGES_DAYS) && !quiet(it.id, AGES_DAYS) }.sortedBy { it.updatedAtMs }.take(FEW),
+        ageing = notes.filter { it.fact && dayOf(it.updatedAtMs, now.zone) <= today.minusDays(AGES_DAYS) && !quiet(it.id, AGES_DAYS) }.which { it.mayChange() }.sortedBy { it.updatedAtMs }.take(FEW),
         alone = newest.filter { !it.fact && it.id !in linked && it.day() <= today.minusDays(7) }.take(FEW),
-        people = if (people) people() else emptyList(),
+        people = named?.get().orEmpty(),
         months = byDay.entries.groupBy({ YearMonth.from(it.key) }, { it.value }).map { it.key to it.value.flatten() },
     )
 }
@@ -190,15 +195,30 @@ private fun Note.mayChange() = !lasting.containsMatchIn(text)
 
 private val personNote = Regex("^\\W*Person\\W*?:\\W*([^\\n*]{2,60})")
 
+/** Who is named in the latest notes, because finding that takes longest and changes only with them. */
+internal object LastPeople {
+    private var last: Pair<List<Note>, List<Pair<String, List<Note>>>>? = null
+
+    fun of(map: NoteMap): List<Pair<String, List<Note>>> {
+        synchronized(this) { last?.let { if (it.first === map.notes) return it.second } }
+        return map.people().also { found -> synchronized(this) { last = map.notes to found } }
+    }
+
+    /** Nothing that was deleted may stay here. */
+    @Synchronized fun forget() {
+        last = null
+    }
+}
+
 /** Everyone that is named, those with the most to read first. */
 private fun NoteMap.people(): List<Pair<String, List<Note>>> {
     val readable = notes.filter { it.file == null }
     val sure = HashSet<String>()
     val often = HashMap<String, Int>()
-    for (note in readable) {
+    for ((note, named) in readable.together { it to namesIn(it.text.take(NAMED_IN)) }) {
         personNote.find(note.text)?.groupValues?.get(1)?.trim()?.ifEmpty { null }?.let(sure::add)
         // Capitals mark films and places too, so a name counts when the owner says who it is, or when it comes up again.
-        for (person in namesIn(note.text.take(NAMED_IN))) {
+        for (person in named) {
             if (person.relation != null) sure += person.name else if (topicWords(person.name.lowercase()).isEmpty()) often.merge(person.name, 1, Int::plus)
         }
     }
@@ -209,11 +229,35 @@ private fun NoteMap.people(): List<Pair<String, List<Note>>> {
     // One look at each note for all names at once, so that only a few notes are left to check for each.
     val wanted = single.mapTo(HashSet()) { firstWord(it) }
     val having = HashMap<String, LinkedHashSet<Note>>()
-    for (note in readable) for (text in listOfNotNull(note.text, note.title)) for (word in anyWord.findAll(text)) if (word.value in wanted) having.getOrPut(word.value, ::LinkedHashSet) += note
-    return single.map { name -> name to naming(name, having[firstWord(name)].orEmpty().toList()) }.filter { it.second.isNotEmpty() }.sortedByDescending { it.second.size }.take(MOST_PEOPLE)
+    if (wanted.isEmpty()) return emptyList()
+    val words = readable.together { note -> listOfNotNull(note.text, note.title).flatMap { text -> wordsAmong(wanted, text) }.distinct() }
+    readable.forEachIndexed { index, note -> for (word in words[index]) having.getOrPut(word, ::LinkedHashSet) += note }
+    return single.together(MANY_NAMES) { name -> name to naming(name, having[firstWord(name)].orEmpty().toList()) }.filter { it.second.isNotEmpty() }.sortedByDescending { it.second.size }.take(MOST_PEOPLE)
 }
 
+/** Like [map], on several threads when there are many. The owner is waiting for it, so all of them may help. */
+internal fun <T, R> List<T>.together(many: Int = WORTH_SHARING, work: (T) -> R): List<R> = if (size < many) map(work) else ArrayList(this).parallelStream().map { work(it) }.collect(Collectors.toList())
+
+private fun <T> List<T>.which(fits: (T) -> Boolean): List<T> = together { fits(it) }.let { fitting -> filterIndexed { index, _ -> fitting[index] } }
+
+private const val WORTH_SHARING = 200
+private const val MANY_NAMES = 8
 private val anyWord = Regex("[\\p{L}\\p{N}]+")
+
+/** Those of [wanted] that [anyWord] finds in [text]. */
+private fun wordsAmong(wanted: Set<String>, text: String): List<String> {
+    val found = ArrayList<String>()
+    var from = 0
+    while (from < text.length) {
+        var end = from
+        while (end < text.length && (text[end].isLetterOrDigit() || text[end].category in otherNumbers || text[end].isSurrogate())) end++
+        if (end > from) text.substring(from, end).let { if (it in wanted) found += it }
+        from = end + 1
+    }
+    return found
+}
+
+private val otherNumbers = setOf(CharCategory.LETTER_NUMBER, CharCategory.OTHER_NUMBER)
 private fun firstWord(name: String) = anyWord.find(name)?.value.orEmpty()
 
 /** The [notes] in which [name] stands as a word of its own, oldest first. */

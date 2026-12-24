@@ -10,6 +10,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -165,6 +166,22 @@ class LinkedNotesTest {
         } catch (_: PartFailure) {
         }
         assertEquals(1, texts().size)
+    }
+
+    @Test fun deletedAndChangedWordsLeaveTheFileWhileJarvisIsOpen() = runBlocking {
+        notes.add("Zanzibar is an island")
+        notes.add("The quokka lives in Perth")
+        notes.add("Alpha is first")
+        notes.readAhead()
+        val (island, animal) = notes.map().notes
+        fun held() = file.readBytes().toString(Charsets.ISO_8859_1).lowercase().let { all -> listOf("zanzibar", "quokka").filter(all::contains) }
+        assertEquals(listOf("zanzibar", "quokka"), held())
+        notes.delete(island.id)
+        notes.edit(animal.id, "The wombat lives in Perth")
+        val most = System.nanoTime() + 10_000_000_000
+        while (held().isNotEmpty() && System.nanoTime() < most) delay(50)
+        assertEquals(emptyList<String>(), held())
+        assertEquals(setOf("Alpha is first", "The wombat lives in Perth"), texts().toSet())
     }
 
     @Test fun survivesARestartAndLeavesNoTraceOfDeletedText() = runBlocking {

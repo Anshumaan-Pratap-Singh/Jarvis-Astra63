@@ -76,10 +76,13 @@ internal fun pack(vector: FloatArray): ByteArray {
     return ByteArray(vector.size) { (vector[it] / largest * 127).roundToInt().toByte() }
 }
 
-/** A place with its length worked out once, for comparing it with many others. */
+/** A place with its length worked out only once, for comparing it with many others. */
 internal class Place(val numbers: ByteArray) {
-    private val length = length(0)
-    private val rest = length(HEAD)
+    // Two threads may work these out at the same time, and come to the same.
+    private var length = -1.0
+        get() = if (field >= 0) field else length(0).also { field = it }
+    private var rest = -1.0
+        get() = if (field >= 0) field else length(HEAD).also { field = it }
 
     private fun length(from: Int): Double {
         var squares = 0L

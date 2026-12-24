@@ -2,6 +2,8 @@ package dev.jarvis.astra63.measure
 
 import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.chat.Limits
+import dev.jarvis.astra63.core.chat.Speech
+import dev.jarvis.astra63.core.films.Drawn
 import dev.jarvis.astra63.core.films.Filmer
 import dev.jarvis.astra63.core.films.Script
 
@@ -23,6 +25,8 @@ internal suspend fun filming(brain: ComputerBrain, model: String, most: () -> Bo
         override suspend fun film(name: String, script: Script, show: (place: Int?) -> Unit) {
             for (shot in script.shots) page.appendLine("- ${shot.say ?: "(not told)"}\n  - ${shot.see}")
         }
+        override suspend fun film(name: String, drawing: Drawn, show: (percent: Int) -> Unit) = Unit
+        override suspend fun film(name: String, speeches: List<Speech>, show: (percent: Int) -> Unit) = false
     }
     Assistant(brain, filmer = filmer, today = { "Tuesday 22 December 2026" }, name = { "Plato" }, limits = Limits(firstWordMs = 600_000, betweenWordsMs = 120_000, replyMs = 3_600_000)).use { assistant ->
         for (wish in wishes) if (!most()) {

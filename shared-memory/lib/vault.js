@@ -49,6 +49,15 @@ export class Vault {
     return JSON.parse(bytes[0] === PLAIN[0] ? bytes.toString("utf8", 1) : inflateRawSync(bytes));
   }
 
+  /** For what needs no packing and is read as it is. */
+  closeBytes(about, bytes) {
+    return locked(this.key, about, bytes);
+  }
+
+  openBytes(about, box) {
+    return unlocked(this.key, about, box);
+  }
+
   /** The same text always has the same mark, and nobody without the key can check a guess against it. */
   mark(text) {
     return createHmac("sha256", this.marking).update(text).digest("hex");

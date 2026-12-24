@@ -1,4 +1,4 @@
-import { closeness, meaning, MODEL, partsOf } from "./meaning.js";
+import { meaning, MODEL, partsOf } from "./meaning.js";
 import { lockOf, Vault } from "./vault.js";
 import { wordsOf } from "./words.js";
 
@@ -20,21 +20,28 @@ const LONGEST = 2_000;
 const MOST_AT_ONCE = 1_000_000;
 const MOST_CHANGES = 20_000;
 
+/** How many memories one shelf holds, and how many may stand beside the shelves before they are put on one. */
+const ON_A_SHELF = 250;
+const BESIDE = 100;
+
 /** A mistake in what was sent, in words that the sender may see. */
 export class Refused extends Error {}
 
 // Only ids, times of use and the names of the guests can be read here. Everything else is locked, see vault.js.
 // `added` is 1 for what another AI added and the phone hasn't taken yet, and 2 for what the PC changed.
+// `shelves` holds what a search needs of many memories in one box, because opening one large box is far quicker than opening
+// thousands. `shelf` says on which one a memory stands. A shelf is thrown away as soon as anything on it changes.
 // `changes` holds what the PC did, in order, until the phone has dealt with it.
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS boxes(id TEXT PRIMARY KEY, mark TEXT, added INTEGER NOT NULL, item BLOB NOT NULL, finding BLOB NOT NULL, places BLOB, model TEXT)`,
   "CREATE TABLE IF NOT EXISTS pages(name TEXT PRIMARY KEY, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS keys(hash TEXT PRIMARY KEY, name TEXT NOT NULL, may_add INTEGER NOT NULL, used INTEGER)",
   "CREATE TABLE IF NOT EXISTS changes(at INTEGER PRIMARY KEY AUTOINCREMENT, box BLOB NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS shelves(id TEXT PRIMARY KEY, box BLOB NOT NULL)",
 ];
 
-/** Added to `keys` since the first release: what its vault key goes behind, that key once it is there, and whether it is the owner's PC. */
-const LATER = ["lock BLOB", "vault BLOB", "device INTEGER NOT NULL DEFAULT 0"];
+/** Added since the first release. For `keys`: what its vault key goes behind, that key once it is there, and whether it is the owner's PC. */
+const LATER = { keys: ["lock BLOB", "vault BLOB", "device INTEGER NOT NULL DEFAULT 0"], boxes: ["shelf TEXT"] };
 
 /** Until version 3 everything was readable, in these tables. */
 const READABLE = ["items", "words", "links", "places", "members", "topics"];
@@ -48,6 +55,8 @@ export class SharedMemory {
   constructor(database, model = meaning) {
     this.database = database;
     this.model = model;
+    // Shelves as they are stored, so still locked, by their ids. It saves fetching them for each search.
+    this.shelves = new Map();
   }
 
   /** Opens it with the phone's key. The first time, whatever was readable is locked or deleted. */
@@ -93,13 +102,16 @@ export class SharedMemory {
 
   async prepare() {
     await this.database.batch(SCHEMA, "write");
-    const here = (await this.database.execute("SELECT * FROM keys LIMIT 0")).columns;
-    for (const column of LATER.filter((one) => !here.includes(one.split(" ")[0]))) {
-      // Two instances may start at the same moment, and then the other one has added it.
-      await this.database.execute(`ALTER TABLE keys ADD COLUMN ${column}`).catch((error) => {
-        if (!/duplicate column/i.test(error.message)) throw error;
-      });
+    for (const [table, columns] of Object.entries(LATER)) {
+      const here = (await this.database.execute(`SELECT * FROM ${table} LIMIT 0`)).columns;
+      for (const column of columns.filter((one) => !here.includes(one.split(" ")[0]))) {
+        // Two instances may start at the same moment, and then the other one has added it.
+        await this.database.execute(`ALTER TABLE ${table} ADD COLUMN ${column}`).catch((error) => {
+          if (!/duplicate column/i.test(error.message)) throw error;
+        });
+      }
     }
+    await this.database.execute("CREATE INDEX IF NOT EXISTS boxes_shelf ON boxes(shelf)");
   }
 
   async read(sql, ...args) {
@@ -154,7 +166,7 @@ class Memories {
         this.vault.open(page.name, page.box);
       } catch {
         await this.shared.whole(async (sql) => {
-          for (const table of ["boxes", "pages", "changes"]) await sql(`DELETE FROM ${table}`);
+          for (const table of ["boxes", "pages", "changes", "shelves"]) await sql(`DELETE FROM ${table}`);
           await sql("UPDATE keys SET vault = NULL");
         });
       }
@@ -316,7 +328,10 @@ class Memories {
         await this.place(model, { id, box: item, ...this.vault.open(`item ${id}`, item) });
         if (Date.now() > until) return { left: (await this.shared.read(`SELECT count(*) AS left ${without}`, MODEL))[0].left };
       }
-      if (waiting.length < 24) return { left: 0 };
+      if (waiting.length < 24) {
+        await this.shelve();
+        return { left: 0 };
+      }
     }
   }
 
@@ -324,6 +339,7 @@ class Memories {
     const parts = [];
     for (const part of partsOf(item.text)) parts.push(await model.place(item.title ? `${item.title}: ${part}` : part));
     // It may have changed or gone meanwhile, and then this is of no use.
+    await this.clear(this.read, [item.id]);
     await this.shared.read("UPDATE boxes SET places = unhex(?), model = ? WHERE id = ? AND item = unhex(?)",
       hex(this.vault.close(`places ${item.id}`, parts.map(coded))), MODEL, item.id, hex(item.box));
   }
@@ -354,7 +370,7 @@ class Memories {
   /** Leaves nothing behind, keys included. */
   async wipe() {
     await this.shared.whole(async (sql) => {
-      for (const table of ["boxes", "pages", "keys", "changes"]) await sql(`DELETE FROM ${table}`);
+      for (const table of ["boxes", "pages", "keys", "changes", "shelves"]) await sql(`DELETE FROM ${table}`);
     });
   }
 
@@ -362,20 +378,27 @@ class Memories {
 
   /** The closest in meaning, with something extra for the same words. Rare words count for more. */
   async search(query, limit) {
-    const model = await this.shared.model();
-    const asked = model && (await model.ask(query));
     const words = wordsOf(query).slice(0, 20);
-    const all = (await this.shared.read("SELECT id, finding, places, model FROM boxes")).map(({ id, finding, places, model: by }) => {
-      const here = this.vault.open(`finding ${id}`, finding).words;
-      return { id, has: words.map((word) => here.includes(word)), ...(asked && places && by === MODEL ? closest(asked, this.vault.open(`places ${id}`, places)) : { near: 0 }) };
-    });
+    // The model works on another thread, so everything can be fetched meanwhile.
+    const [asked, { shelves, beside }] = await Promise.all([this.shared.model().then((model) => model && model.ask(query)), this.everything()]);
+    const all = [];
+    for (const { ids, words: here, parts, places } of [...shelves, beside]) {
+      const having = words.map((word) => ` ${word} `);
+      let from = 0;
+      ids.forEach((id, at) => {
+        if (id !== null) all.push({ id, has: having.map((word) => here[at].includes(word)), ...(asked && parts[at] ? closest(asked, places, from, parts[at]) : { near: 0 }) });
+        from += parts[at];
+      });
+    }
     const weights = words.map((_, at) => Math.log(1 + all.length / (all.filter((one) => one.has[at]).length || 0.5)));
     const whole = weights.reduce((sum, weight) => sum + weight, 0) || 1;
     const best = all.map(({ id, has, near, part }) => {
       const shared = weights.reduce((sum, weight, at) => sum + (has[at] ? weight : 0), 0) / whole;
       return { id, part, fits: near > CLOSE || shared > 0, score: Math.max(near, CLOSE) + WORDS_COUNT * shared };
-    }).filter((one) => one.fits).sort((one, other) => other.score - one.score).slice(0, limit);
+    }).filter((one) => one.fits).sort((one, other) => other.score - one.score || (one.id < other.id ? -1 : 1)).slice(0, limit);
     const items = await this.items(best.map((one) => one.id));
+    // Whoever asked has their answer either way, and the next one tries again.
+    if (beside.ids.length > ON_A_SHELF) await this.shelve().catch(() => {});
     return this.shown(items, new Map(best.map(({ id, part }) => [id, part])));
   }
 
@@ -407,8 +430,9 @@ class Memories {
 
   /** The newest, or the newest that were last changed between [from] and [until]. */
   async recent(limit, from = -Infinity, until = Infinity) {
-    const newest = (await this.shared.read("SELECT id, finding FROM boxes")).map(({ id, finding }) => ({ id, updated: this.vault.open(`finding ${id}`, finding).updated }))
-      .filter((one) => one.updated >= from && one.updated <= until).sort((one, other) => other.updated - one.updated).slice(0, limit);
+    const { shelves, beside } = await this.everything();
+    const newest = [...shelves, beside].flatMap(({ ids, updated }) => ids.map((id, at) => ({ id, updated: updated[at] })))
+      .filter((one) => one.id !== null).filter((one) => one.updated >= from && one.updated <= until).sort((one, other) => other.updated - one.updated || (one.id < other.id ? -1 : 1)).slice(0, limit);
     return this.shown(await this.items(newest.map((one) => one.id)));
   }
 
@@ -416,10 +440,12 @@ class Memories {
     if (text.length > LONGEST) throw new Refused(`Keep a memory to one idea, in ${LONGEST} characters or fewer.`);
     if (holdsSecret(text)) throw new Refused("Passwords, PINs and card numbers are never kept here.");
     const done = await this.shared.whole(async (sql) => {
-      const here = await sql("SELECT id, added, finding FROM boxes");
+      const here = await sql("SELECT id, added FROM boxes");
       if (here.filter((box) => box.added === 1).length >= MOST_WAITING) throw new Refused("Too many additions are waiting for the owner's phone. Ask the owner to open Jarvis.");
-      const same = here.find((box) => this.vault.open(`finding ${box.id}`, box.finding).same === this.vault.mark(text.toLowerCase()));
-      if (same) return { id: same.id, known: true };
+      const mark = this.vault.mark(text.toLowerCase());
+      const { shelves, beside } = await this.everything(sql);
+      const same = [...shelves, beside].map(({ ids, same }) => ids[same.indexOf(mark)]).find((id) => here.some((box) => box.id === id));
+      if (same) return { id: same, known: true };
       const missing = others.find((other) => !here.some((box) => box.id === other));
       if (missing) throw new Refused(`There is no memory with the id ${missing}.`);
       const id = crypto.randomUUID();
@@ -437,6 +463,83 @@ class Memories {
       await this.place(model, { id: done.id, text, box: item });
     }
     return done;
+  }
+
+  // ---- What a search needs of every memory ----
+
+  /**
+   * All shelves, and what stands beside them, each with a list for every property and the places one after another. An id
+   * that is null has something newer elsewhere.
+   */
+  async everything(sql = this.read, again = true) {
+    const known = this.shared.shelves;
+    // Both at once, because something may move from one to the other at any moment.
+    const rows = await sql("SELECT id, finding, places, model, 0 AS shelf FROM boxes WHERE shelf IS NULL UNION ALL SELECT id, NULL, NULL, NULL, 1 FROM shelves");
+    const loose = rows.filter((row) => !row.shelf);
+    const ids = rows.filter((row) => row.shelf).map((row) => row.id);
+    const missing = ids.filter((id) => !known.has(id));
+    const boxes = new Map(ids.map((id) => [id, known.get(id)]));
+    if (missing.length) {
+      for (const { id, box } of await sql("SELECT id, box FROM shelves WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(missing))) boxes.set(id, box);
+      // One was thrown away meanwhile, so what stood on it is somewhere else now.
+      if (again && missing.some((id) => !boxes.get(id))) return this.everything(sql, false);
+    }
+    this.shared.shelves = new Map([...boxes].filter(([, box]) => box));
+    const beside = this.shelf(loose);
+    const newer = new Set(beside.ids);
+    const shelves = [...this.shared.shelves].map(([id, box]) => this.taken(id, box));
+    for (const shelf of shelves) shelf.ids = shelf.ids.map((id) => (newer.has(id) ? null : id));
+    return { shelves, beside };
+  }
+
+  /** These rows as one shelf. */
+  shelf(rows) {
+    const shelf = { ids: [], words: [], updated: [], same: [], parts: [] };
+    const places = [];
+    for (const { id, finding, places: box, model } of rows) {
+      const { words, updated, same } = this.vault.open(`finding ${id}`, finding);
+      const parts = box && model === MODEL ? this.vault.open(`places ${id}`, box) : [];
+      for (const part of parts) places.push(Buffer.from(part, "base64"));
+      for (const [name, value] of Object.entries({ ids: id, words: ` ${words.join(" ")} `, updated, same, parts: parts.length })) shelf[name].push(value);
+    }
+    const all = Buffer.concat(places);
+    return { ...shelf, places: new Int8Array(all.buffer, all.byteOffset, all.length) };
+  }
+
+  /** What [shelve] stored. */
+  taken(id, box) {
+    const bytes = this.vault.openBytes(`shelf ${id}`, box);
+    const length = bytes.readUInt32LE();
+    const { model, ...shelf } = JSON.parse(bytes.toString("utf8", 4, 4 + length));
+    const places = new Int8Array(bytes.buffer, bytes.byteOffset + 4 + length, bytes.length - 4 - length);
+    return { ...shelf, places, parts: model === MODEL ? shelf.parts : shelf.parts.map(() => 0) };
+  }
+
+  /** Puts what stands beside the shelves on new ones, once it is worth it. What has no place in meaning yet will change soon, so it waits. */
+  async shelve() {
+    for (;;) {
+      const more = await this.shared.whole(async (sql) => {
+        const rows = await sql("SELECT id, finding, places, model FROM boxes WHERE shelf IS NULL AND model = ? LIMIT ?", MODEL, ON_A_SHELF);
+        if (rows.length <= BESIDE) return false;
+        const id = crypto.randomUUID();
+        const { places, ...shelf } = this.shelf(rows);
+        const words = Buffer.from(JSON.stringify({ model: MODEL, ...shelf }));
+        const length = Buffer.alloc(4);
+        length.writeUInt32LE(words.length);
+        await sql("INSERT INTO shelves VALUES(?, unhex(?))", id, hex(this.vault.closeBytes(`shelf ${id}`, Buffer.concat([length, words, Buffer.from(places.buffer, places.byteOffset, places.length)]))));
+        await sql("UPDATE boxes SET shelf = ? WHERE id IN (SELECT value FROM json_each(?))", id, JSON.stringify(shelf.ids));
+        return rows.length === ON_A_SHELF;
+      });
+      if (!more) return;
+    }
+  }
+
+  /** Throws away the shelves that these stand on, so that nothing old or forgotten is left there. */
+  async clear(sql, ids) {
+    const shelves = JSON.stringify((await sql("SELECT DISTINCT shelf FROM boxes WHERE shelf IS NOT NULL AND id IN (SELECT value FROM json_each(?))", JSON.stringify(ids))).map((box) => box.shelf));
+    if (shelves === "[]") return;
+    await sql("DELETE FROM shelves WHERE id IN (SELECT value FROM json_each(?))", shelves);
+    await sql("UPDATE boxes SET shelf = NULL WHERE shelf IN (SELECT value FROM json_each(?))", shelves);
   }
 
   // ---- Storage ----
@@ -469,7 +572,9 @@ class Memories {
   }
 
   async remove(sql, ids) {
-    if (ids.length) await sql("DELETE FROM boxes WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids));
+    if (ids.length === 0) return;
+    await this.clear(sql, ids);
+    await sql("DELETE FROM boxes WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids));
   }
 
   /** These items in the same order, without those that aren't here. */
@@ -496,18 +601,26 @@ class Memories {
   }
 }
 
-/** How close the best part is, and which one. */
-function closest(asked, parts) {
+/** How close the best of [parts] is, and which one. The first of them is at [from] in [places]. */
+function closest(asked, places, from, parts) {
   let near = -1, part = 0;
-  parts.forEach((place, at) => {
-    const here = closeness(asked, uncoded(place));
-    if (here > near) [near, part] = [here, at];
-  });
+  const size = asked.length;
+  for (let one = 0; one < parts; one++) {
+    const start = (from + one) * size;
+    let product = 0, mine = 0, theirs = 0;
+    for (let at = 0; at < size; at++) {
+      const a = asked[at], b = places[start + at];
+      product += a * b;
+      mine += a * a;
+      theirs += b * b;
+    }
+    const here = mine && theirs ? product / Math.sqrt(mine * theirs) : -1;
+    if (here > near) [near, part] = [here, one];
+  }
   return { near, part };
 }
 
 const coded = (place) => Buffer.from(place.buffer, place.byteOffset, place.length).toString("base64");
-const uncoded = (text) => new Int8Array(Buffer.from(text, "base64"));
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 const pair = (link) => JSON.stringify([...link].sort());
 /** About how many bytes an item takes in a reply. */

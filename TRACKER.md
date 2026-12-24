@@ -140,11 +140,12 @@ The owner chose three characters to replace the Thread look. He can switch betwe
   - The online memory is locked in the database. Another AI needs its own key to open it. **The new server must go live before the new app is sent.** An AI that already had a key gets in after it has tried once and Jarvis was opened once
   - Search for other AIs: 87% of 60 unseen, hard questions have the answer among the first eight, up from about 72%
   - Search on the phone: 70% of the same questions, with 20% needless, where words alone find 1.7%. Worked out from the scores of the two real models on a computer, not measured on a phone
-- [ ] The second brain optimised "exhaustively and fully", asked for by the owner on 24 December 2026, for PC 0.5.9, 0.5.10 and preview 23 (built, tested on a computer with 5,000 made-up notes and memories, not timed on a phone)
-  - Opening Memories: 11 s before, 1.2 s in PC 0.5.9, 0.06 s from 0.5.10 on
-  - The first question to the notes: 1.8 s before, 0.14 s now, and mostly some milliseconds, because the words are read in the background
-  - Look back: 1.6 s before, 0.14 s now. Syncing reads everything only after a change
-  - A search by another AI, on the server: 0.3 s before, 0.11 s now for whatever is saved from now on. Live since 24 December 2026, 04:00
+- [ ] The second brain optimised "exhaustively and fully", asked for by the owner on 24 December 2026, for PC 0.5.9 to 0.5.11 and preview 23 (built, tested on a computer with 5,000 made-up notes and memories, not timed on a phone)
+  - Opening Memories: 11 s before, 1.2 s in PC 0.5.9, 0.02 to 0.05 s from 0.5.11 on
+  - The first question to the notes: 1.8 s before, 0.05 s now, and mostly some milliseconds, because the words are read in the background
+  - Look back: 1.6 s before, 0.04 s now, or 0.1 s before the background work is done. Syncing reads everything only after a change
+  - A search by another AI, on the server: 0.3 s before without the meaning model, 0.02 s now, and about 0.04 s with it. Live since 24 December 2026, 04:20
+  - Judging which memories help: 6 s for three before, 3 s now, with LFM3 1.7B on a computer
   - Search forgives one or two wrong letters
   - Search by meaning with the real model: 14 of 20 unseen questions found their note, 5 before, with nothing needless for 20 questions about the world. The same questions to the memories: 14 of 20, 2 before (from PC 0.5.10 on)
 - [ ] Personal things are remembered from ordinary chat, without "remember that". The owner reported that nothing was being saved (built, much better in preview 12). The four real models were asked, on a computer, what they would remember from made-up messages. LFM3 1.7B, which the owner uses, kept 22 of 30 things before the change, mostly because it answered one of the prompt's own examples or a question at the end of the message. After it, LFM3 kept 50 of 50 and left out 22 of 23 messages that don't matter. In messages that the prompt wasn't tuned to, it kept 16 of 17 and left out 4 of 7, and after one more small change 17 of 17 and 6 of 7. Gemma 4 E2B does as well, and Qwen3 1.7B keeps a little too much. Run the workflow with "remember" after every change to the question in `Personal.kt`
