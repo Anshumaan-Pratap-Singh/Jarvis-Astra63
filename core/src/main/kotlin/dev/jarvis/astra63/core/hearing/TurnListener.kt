@@ -29,6 +29,9 @@ interface Recogniser {
 fun interface SecondHearing {
     fun hear(samples: FloatArray): String
 
+    /** The same for a turn in which the first hearing found no words at all: nothing, unless this one is sure of its own. */
+    fun hearIfSure(samples: FloatArray) = hear(samples)
+
     /** Whether it can leave out what somebody else said, which a [Recogniser] writes down as well. */
     val knowsTheOwner: Boolean get() = false
 
@@ -75,6 +78,9 @@ class TurnListener(
     private var settledWords = 0
     private var told = ""
 
+    /** What was told as a [HearingEvent.Likely] in this pause, or null. */
+    private var likely: String? = null
+
     init {
         detector.reset()
     }
@@ -97,6 +103,7 @@ class TurnListener(
                 settled = ""
                 settledWords = 0
                 told = ""
+                likely = null
                 onEvent(HearingEvent.SpeechStarted)
                 recogniser.start()
                 val opening = FloatArray(preRoll.size * WINDOW_SAMPLES)
@@ -112,15 +119,22 @@ class TurnListener(
                 show(recogniser.accept(window))
                 hearEarly()
                 settle()
+                hint()
             }
             TurnChange.Ended -> {
                 speaking = false
                 keep(window)
+                val quietMs = turns.quietMs
+                val began = System.nanoTime()
                 val text = heardEarly() ?: recogniser.run {
                     accept(window)
                     checked(Transcript.tidy(finish(), anyLanguage))
                 }
-                onEvent(if (Transcript.isMeaningful(text)) HearingEvent.Heard(text) else HearingEvent.Partial(""))
+                if (!Transcript.isMeaningful(text)) return onEvent(HearingEvent.Partial(""))
+                onEvent(HearingEvent.Heard(text).also {
+                    it.quietMs = quietMs
+                    it.lateMs = ((System.nanoTime() - began) / 1_000_000).toInt()
+                })
             }
         }
     }
@@ -143,12 +157,20 @@ class TurnListener(
 
     /** The careful words for this turn, or the [quick] ones when there are none or many seem to be missing. */
     private fun checked(quick: String): String {
+        if (second != null && quick.isBlank() && turns.spokenMs >= SHORTEST_MS) return missed().also { turn.clear() }
         // The careful hearing may only know English.
         if (second == null || !worthAgain(quick)) return quick.also { turn.clear() }
         val samples = wholeTurn()
         turn.clear()
         val careful = hearAgain(samples).get()
         return if (hasEnough(careful, quick)) careful else quick
+    }
+
+    /** What the quick hearing missed altogether, which happens with a single short word. */
+    private fun missed(): String {
+        val samples = wholeTurn()
+        val work = Callable { Transcript.tidy(checkNotNull(second).hearIfSure(samples), anyLanguage = true) }
+        return aside?.submit(work)?.get() ?: work.call()
     }
 
     private fun worthAgain(quick: String) = Transcript.isMeaningful(quick) && languageOf(quick) == null
@@ -181,6 +203,17 @@ class TurnListener(
         settled = careful
         settledWords = shown.split(' ').size
         tell()
+    }
+
+    /** Lets others get ready for the end of the turn while the owner pauses. */
+    private fun hint() {
+        if (turns.quietMs == 0) {
+            if (likely != null) onEvent(HearingEvent.GoesOn)
+            likely = null
+        } else if (turns.quietMs >= PAUSE_MS && told != likely && Transcript.isMeaningful(told) && !soundsUnfinished(told)) {
+            likely = told
+            onEvent(HearingEvent.Likely(told))
+        }
     }
 
     /** Says what to show: the careful words as far as there are any, and the quick ones from there. */
@@ -216,8 +249,11 @@ class TurnListener(
     }
 
     private companion object {
-        /** About 420 ms, which includes the 100 ms that the turn detector needs to notice speech. */
-        const val PRE_ROLL_WINDOWS = 13
+        /** About 700 ms, because the turn detector notices one quiet beginning in fifty half a second late. */
+        const val PRE_ROLL_WINDOWS = 22
+
+        /** Anything shorter was no word. */
+        const val SHORTEST_MS = 250
 
         /** Longer than the rests between words. */
         const val PAUSE_MS = 250

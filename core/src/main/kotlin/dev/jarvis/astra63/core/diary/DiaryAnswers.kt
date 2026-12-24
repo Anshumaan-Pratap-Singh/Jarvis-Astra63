@@ -247,6 +247,9 @@ private fun Event.fits(words: List<String>): Boolean {
 class OwnKnowledge(private val mail: MailAnswers, private val diary: DiaryAnswers, private val world: Knowledge) : Knowledge {
     override suspend fun lookUp(request: String): List<Passage> =
         mail.passages(request).ifEmpty { listOfNotNull(diary.passage(request)) }.ifEmpty { world.lookUp(request) }
+
+    override suspend fun known(request: String): List<Passage>? =
+        if (mail.asksFor(request)) null else listOfNotNull(diary.passage(request)).ifEmpty { world.known(request) }
 }
 
 /** Asks each of [all] in turn, and the first that understands answers. */

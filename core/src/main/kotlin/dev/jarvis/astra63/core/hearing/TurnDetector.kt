@@ -28,6 +28,9 @@ class TurnDetector(silenceMs: Int, maxTurnMs: Int = 30_000) {
     /** For how long nobody has spoken within the turn. */
     val quietMs get() = quiet * WINDOW_MS
 
+    /** How long the turn has been so far, up to the last sound of somebody's voice. */
+    val spokenMs get() = (length - quiet) * WINDOW_MS
+
     /**
      * @param patient The words so far sound unfinished, so wait longer for the rest of them.
      * @param complete They are a whole question, so there is little to wait for.
@@ -43,7 +46,7 @@ class TurnDetector(silenceMs: Int, maxTurnMs: Int = 30_000) {
         }
         length++
         quiet = if (probability >= CONTINUE) 0 else quiet + 1
-        val limit = if (patient) patientLimit else if (complete) minOf(quietLimit, windows(LEAST_MS)) else quietLimit
+        val limit = if (patient) patientLimit else if (complete) minOf(quietLimit, windows(COMPLETE_MS)) else quietLimit
         if (quiet < limit && length < turnLimit) return TurnChange.None
         speaking = false
         onset = 0
@@ -59,6 +62,9 @@ class TurnDetector(silenceMs: Int, maxTurnMs: Int = 30_000) {
         private const val ONSET_WINDOWS = 3
 
         private const val LEAST_MS = 500
+
+        /** After a whole question. Whoever goes on after all is still heard, see [goneOn]. */
+        private const val COMPLETE_MS = 320
 
         /** About as long as people pause for a word. */
         private const val PATIENT_MS = 1_900

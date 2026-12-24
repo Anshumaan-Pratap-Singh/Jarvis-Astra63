@@ -58,11 +58,15 @@ internal class SecondEars(files: SecondEarsFiles) : SecondHearing, AutoCloseable
         followed += samples.size
     }
 
-    @Synchronized override fun hear(samples: FloatArray): String {
+    override fun hear(samples: FloatArray) = timed { careful.hear(samples) }
+
+    override fun hearIfSure(samples: FloatArray) = timed { careful.hearIfSure(samples) }
+
+    @Synchronized private fun timed(work: () -> String): String {
         if (closed) return ""
         val started = System.nanoTime()
         if (followed > 0) filterShare = followedNs / 1e9f / (followed.toFloat() / SAMPLE_RATE)
-        return careful.hear(samples).also { lastMs = (System.nanoTime() - started) / 1_000_000 }
+        return work().also { lastMs = (System.nanoTime() - started) / 1_000_000 }
     }
 
     @Synchronized override fun close() {

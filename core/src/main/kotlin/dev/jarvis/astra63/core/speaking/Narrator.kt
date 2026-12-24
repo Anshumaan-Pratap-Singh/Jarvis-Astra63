@@ -196,8 +196,7 @@ class Narrator(
         private fun since(then: Long) = (System.nanoTime() - then) / 1_000_000
 
         private suspend fun say(piece: Piece) = coroutineScope {
-            // A comma tells the voice that the sentence goes on, so it doesn't drop its pitch.
-            val text = if (piece.text.last().isLetterOrDigit()) "${piece.text}," else piece.text
+            val text = piece.asSaid()
             val words = Words(piece)
             val trim = Trimmer()
             val start = queued

@@ -23,11 +23,14 @@ data class Exchange(val id: Long, val request: String, val reply: String)
  * examples, so nothing in it belongs to the conversation.
  * @property photo A picture to look at while answering, or null.
  * @property aside A short, sober answer that isn't part of the conversation. Its history is made of examples too.
+ * @property tentative Perhaps nobody will want the reply. When it is stopped, the conversation is as it was before.
  */
 class Prompt(
     val id: Long, val system: String, val history: List<Exchange>, val message: String, val drawing: Boolean = false, val photo: ByteArray? = null, val aside: Boolean = false,
+    val tentative: Boolean = false,
 ) {
-    fun copy(history: List<Exchange> = this.history, message: String = this.message) = Prompt(id, system, history, message, drawing, photo, aside)
+    fun copy(history: List<Exchange> = this.history, message: String = this.message) = Prompt(id, system, history, message, drawing, photo, aside, tentative)
+    fun tentative() = Prompt(id, system, history, message, drawing, photo, aside, true)
 }
 
 /** The language model that is loaded now. */
@@ -40,6 +43,9 @@ interface Brain {
 
     /** Reads the orders and examples of an aside that will come often, so that each one starts sooner. */
     suspend fun practise(system: String, examples: List<Exchange>) {}
+
+    /** Whether it can begin a [Prompt.tentative] reply now, which costs next to nothing when it is stopped. */
+    val tries: Boolean get() = false
 
     /** Streams pieces of the reply. Cancelling the collector stops generation. */
     fun reply(prompt: Prompt): Flow<String>
@@ -90,7 +96,7 @@ internal fun bodyNote(request: String, name: String, face: String = ""): String?
 fun systemText(today: String, owner: String, name: String = "Jarvis"): String = buildString {
     append("You are $name. You are talking with your owner, who knows you well. ")
     if (owner.isNotBlank()) append(owner.trim().replace(Regex("\\s*\\n\\s*"), " ")).append(' ')
-    append("Reply in plain, natural British English, as if speaking. Give the answer first, then explain it fully: ")
+    append("Reply in plain, natural British English, as if speaking. Give the answer first, in one short sentence, then explain it fully: ")
     append("usually five to eight sentences with the main facts, the reasons and an example. ")
     append("Greetings, small talk and simple facts need only a sentence or two. Do not use Markdown, lists or emoji. ")
     append("Never make up an answer, and never say that you have done something on the phone. ")

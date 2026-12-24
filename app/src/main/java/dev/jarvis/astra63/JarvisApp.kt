@@ -18,6 +18,7 @@ import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.backup.Snapshots
 import dev.jarvis.astra63.core.chat.Assistant
+import dev.jarvis.astra63.core.chat.Waited
 import dev.jarvis.astra63.core.chat.WhileLocked
 import dev.jarvis.astra63.core.diary.DiaryAnswers
 import dev.jarvis.astra63.core.diary.InTurn
@@ -162,7 +163,7 @@ internal class Parts(private val app: Application) {
 
     /** How the owner wants words to be said. */
     val sayings = Sayings(settings.getString(SAYINGS, null).orEmpty(), { settings.edit().putString(SAYINGS, it).apply() }) { voice.scripts }
-    val voice: JarvisVoice = JarvisVoice(app, File(prepared, "voice"), { sayings.all() }) { who ->
+    val voice: JarvisVoice = JarvisVoice(app, File(prepared, "voice"), { sayings.all() }, { waited?.said() }) { who ->
         VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), manner(who))
     }
 
@@ -230,6 +231,9 @@ internal class Parts(private val app: Application) {
         val filtered = filterShare?.let { "Keeping only your voice took ${"%.0f".format(Locale.UK, it * 100)}% of the time that you spoke." }
         listOfNotNull(took, filtered, secondProblem?.let { "The second hearing doesn’t work here: $it" }).joinToString(" ").ifEmpty { null }
     }
+
+    /** How long the owner waited for the last answer to something that was said aloud, for the same report. */
+    @Volatile var waited: Waited? = null
 
     /** How long the ears took to load, for the same report. */
     @Synchronized fun earsMs() = ears?.loadMs

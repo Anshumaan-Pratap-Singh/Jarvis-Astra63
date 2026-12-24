@@ -38,8 +38,18 @@ sealed interface HearingEvent {
     /** Words so far. Later events replace it. */
     data class Partial(val text: String) : HearingEvent
 
+    /** The owner pauses, and may have said all that they want to say. */
+    data class Likely(val text: String) : HearingEvent
+
+    /** They go on after a [Likely]. */
+    data object GoesOn : HearingEvent
+
     /** One finished turn. Never blank, noise or a stray fragment. */
-    data class Heard(val text: String) : HearingEvent
+    data class Heard(val text: String) : HearingEvent {
+        /** How long the owner had been silent, and how long it took after that to have the words, both in milliseconds. */
+        var quietMs = 0
+        var lateMs = 0
+    }
 }
 
 /** The microphone, speech detection and speech recognition. Everything runs on the phone. */
@@ -61,6 +71,9 @@ interface Voice {
      * @param who The character that says it, or null for the one who is on screen.
      */
     suspend fun speak(text: Flow<String>, onSpoken: (Int) -> Unit = {}, who: String? = null)
+
+    /** Gets ready to [speak] a reply that may never be wanted, so that it can begin at once if it is. Makes no sound. */
+    suspend fun rehearse(text: Flow<String>) = Unit
 
     /** The fallback signal for when the voice fails. Must not depend on the speech engine. */
     suspend fun tone()
@@ -189,6 +202,9 @@ data class Passage(val text: String, val source: Source)
 interface Knowledge {
     /** At most two short passages. Empty when the request is chat, a command or has no good match. */
     suspend fun lookUp(request: String): List<Passage>
+
+    /** What [lookUp] would find without asking anybody and without leaving a trace, or null when that isn't enough. */
+    suspend fun known(request: String): List<Passage>? = null
 }
 
 /** A part failed. [message] is safe to show and say, and never contains private text or native errors. */

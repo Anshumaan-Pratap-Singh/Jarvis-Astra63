@@ -45,6 +45,9 @@ class MailAnswers(private val mailbox: Mailbox, private val clock: () -> ZonedDa
         return Outcome.Answered(text, listOf(SOURCE))
     }
 
+    /** Whether [passages] would ask Google for something. */
+    fun asksFor(request: String): Boolean = mailbox.open && clock().let { now -> mailAsked(request, now, listed(now) != null) is Asking.Sum }
+
     /** The emails that a [request] wants to have summed up, or nothing. */
     suspend fun passages(request: String): List<Passage> {
         if (!mailbox.open) return emptyList()

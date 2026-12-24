@@ -69,6 +69,9 @@ private const val STOP_SECONDS = 20L
 /** Enough to tell words from nonsense. */
 private const val PROOF_TOKENS = 12
 
+/** What the owner says, with what was found about it, is rarely longer. */
+private const val MESSAGE_TOKENS = 500
+
 /** A few short lines about the owner. */
 private const val ASIDE_TOKENS = 240
 
@@ -127,6 +130,11 @@ internal class LiteRtBrain(
 ) : Brain {
     /** A live conversation. [lastId] is the newest exchange the model has read. */
     private class Talk(val conversation: Conversation, val system: String, var lastId: Long?) {
+        private val openedAt = lastId
+
+        /** Nothing was said since it was opened, so opening it again would leave no more room. */
+        val fresh get() = lastId == openedAt
+
         /** Opens once the runtime has written its last word. Null until it has been asked for one. */
         @Volatile var finished: CountDownLatch? = null
 
@@ -162,6 +170,9 @@ internal class LiteRtBrain(
 
     /** What the model does beside the chat, such as drawing or reading a memory. */
     private var aside: Talk? = null
+
+    /** A copy of the chat, in which the model writes a reply that perhaps nobody will want. */
+    private var trial: Talk? = null
 
     /**
      * The orders and examples for work that comes again and again, such as judging a memory. They are many times longer than
@@ -414,6 +425,12 @@ internal class LiteRtBrain(
         end(old)
     }
 
+    private fun endTrial() {
+        val old = trial
+        trial = null
+        end(old)
+    }
+
     private fun end(old: Talk?) {
         val finished = (old ?: return).finished
         try {
@@ -427,6 +444,9 @@ internal class LiteRtBrain(
             // Closing twice is harmless.
         }
     }
+
+    /** How many tokens the loaded model can have before it. */
+    private val room get() = (current.value as? BrainState.Ready)?.model?.let(context) ?: CONTEXT_TOKENS
 
     /** Returns once no model is loading. */
     suspend fun settled() {
@@ -444,7 +464,8 @@ internal class LiteRtBrain(
     override suspend fun prepare(system: String, history: List<Exchange>) = withContext(Dispatchers.IO) {
         lock.withLock {
             val ready = engine ?: return@withLock
-            if (talk?.follows(system, history) == true) return@withLock
+            // Without room for one more exchange it would have to read the chat again when the owner is waiting.
+            if (talk?.let { it.follows(system, history) && (it.fresh || it.conversation.getTokenCount() + longest + MESSAGE_TOKENS <= room) } == true) return@withLock
             try {
                 working { open(ready, system, history, readAhead = true) }
             } catch (cancelled: CancellationException) {
@@ -497,6 +518,7 @@ internal class LiteRtBrain(
 
     private fun forgetLearnt() {
         endAside()
+        endTrial()
         learnt.forEach { end(it.conversation) }
         learnt.clear()
     }
@@ -524,6 +546,9 @@ internal class LiteRtBrain(
     /** While a model works on the graphics chip nothing else should. One that the processor runs doesn't mind. */
     private inline fun <T> working(work: () -> T): T = if ((current.value as? BrainState.Ready)?.backend == "GPU") Chip.busy(work) else work()
 
+    /** Only a copy of the chat can be thrown away. */
+    override val tries get() = keeps && current.value is BrainState.Ready
+
     override fun reply(prompt: Prompt): Flow<String> = flow {
         lock.withLock {
             if (answer(prompt)) return@withLock
@@ -543,15 +568,16 @@ internal class LiteRtBrain(
         working {
             if (prompt.photo != null && engine != null) look()
             val ready = engine ?: throw PartFailure("The model isn’t loaded. Choose one and try again.")
-            val room = (current.value as? BrainState.Ready)?.model?.let(context) ?: CONTEXT_TOKENS
             val beside = prompt.drawing || prompt.aside
+            if (prompt.tentative && !keeps) throw PartFailure("The model can’t begin before it is asked.")
             var shown = false
             try {
                 val most = if (prompt.aside) ASIDE_TOKENS else if (prompt.drawing) PICTURE_TOKENS else longest
                 val needed = estimateTokens(prompt.message) + most + if (prompt.photo != null) PHOTO_TOKENS else 0
                 val open = if (beside) openAside(ready, prompt.system, prompt.history, prompt.drawing) else {
-                    talk?.takeIf { it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= room }
-                        ?: open(ready, prompt.system, prompt.history, readAhead = false)
+                    val chat = talk?.takeIf { it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= room }
+                        ?: open(ready, prompt.system, prompt.history, readAhead = prompt.tentative)
+                    if (prompt.tentative) Talk(chat.conversation.clone(), chat.system, chat.lastId).also { trial = it } else chat
                 }
                 val guard = RepeatGuard()
                 val picture = if (prompt.drawing) PictureEnd() else null
@@ -581,15 +607,22 @@ internal class LiteRtBrain(
                     endAside()
                 } else if (guard.finished) {
                     // The rest is a repeat, so stop writing it. The conversation can't continue after that.
+                    endTrial()
                     endTalk()
                 } else {
+                    if (prompt.tentative) {
+                        trial = null
+                        endTalk()
+                        talk = open
+                    }
                     open.lastId = prompt.id
                 }
             } catch (failure: Throwable) {
                 // Half a reply leaves the model out of step with the history, so start afresh next time.
                 val expected = failure is CancellationException || failure is PartFailure || failure !is Exception
                 if (beside) endAside()
-                if (!beside || !expected) endTalk()
+                if (prompt.tentative) endTrial()
+                if (!beside && !prompt.tentative || !expected) endTalk()
                 if (expected) throw failure
                 if (keeps && !shown) {
                     // It may only be too much for this phone to keep the chat open beside something else.

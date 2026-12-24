@@ -25,6 +25,8 @@ class JarvisKnowledge(private val wikipedia: Knowledge, private val web: Knowled
         return passages
     }
 
+    override suspend fun known(request: String): List<Passage>? = if (web.known(request) == null) null else saved(request)
+
     private suspend fun saved(request: String): List<Passage> {
         val own = learned?.lookUp(request).orEmpty()
         val pack = try {

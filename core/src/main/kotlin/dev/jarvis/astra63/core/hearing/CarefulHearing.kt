@@ -47,15 +47,19 @@ class CarefulHearing(
         filter?.follow(samples)
     }
 
-    override fun hear(samples: FloatArray): String {
+    override fun hear(samples: FloatArray) = surest(samples).words
+
+    override fun hearIfSure(samples: FloatArray) = surest(samples).takeIf { it.sureness > CERTAIN }?.words.orEmpty()
+
+    private fun surest(samples: FloatArray): Hearing {
         val kept = filter?.kept()?.takeIf { it.size == samples.size }
         val removed = kept?.let { rest(samples, it) }
         val sound = if (kept != null && removed != null && company(samples, kept, removed)) kept else samples
         val heard = first.hear(sound)
         val easy = heard.sureness > SURE && removed != null && loudness(removed) < loudness(samples) * ALONE
-        if (checker == null || easy) return heard.words
+        if (checker == null || easy) return heard
         val again = checker.hear(sound)
-        return if (again.words.isNotBlank() && again.sureness > heard.sureness) again.words else heard.words
+        return if (again.words.isNotBlank() && again.sureness > heard.sureness) again else heard
     }
 
     /**
@@ -94,6 +98,9 @@ class CarefulHearing(
     private companion object {
         /** Surer than this, the first model is hardly ever wrong in a quiet room. */
         const val SURE = -0.1f
+
+        /** Less sure than this about something that the quick hearing didn't notice at all, both make words up from noise. */
+        const val CERTAIN = -0.22f
         const val ALONE = 0.05f
         const val RECOGNISED = 0.5f
         const val HEARD = 0.2f

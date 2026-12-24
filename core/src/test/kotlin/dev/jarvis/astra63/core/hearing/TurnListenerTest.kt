@@ -62,6 +62,7 @@ class TurnListenerTest {
                 HearingEvent.SpeechStarted,
                 HearingEvent.Partial("Set"),
                 HearingEvent.Partial("Set a timer"),
+                HearingEvent.Likely("Set a timer"),
                 HearingEvent.Heard("Set a timer."),
             ),
             words(),
@@ -79,7 +80,7 @@ class TurnListenerTest {
             hear(0f, 40)
         }
         // Speech began at window 30 and was noticed at 32. The silence that ended the turn is included once.
-        assertEquals((20..71).toList(), windowsHeard(recogniser.turns.single()))
+        assertEquals((11..71).toList(), windowsHeard(recogniser.turns.single()))
     }
 
     @Test
@@ -100,6 +101,22 @@ class TurnListenerTest {
             hear(0f, 30)
         }
         assertEquals(listOf(HearingEvent.SpeechStarted, HearingEvent.Partial("Um"), HearingEvent.Partial("")), words())
+    }
+
+    @Test
+    fun aWordThatTheQuickHearingMissedIsHeardAgain() {
+        val sure = object : SecondHearing {
+            override fun hear(samples: FloatArray) = "Made up."
+            override fun hearIfSure(samples: FloatArray) = "Yes."
+        }
+        listener(FakeRecogniser(emptyList(), listOf("", "")), sure).apply {
+            hear(1f, 9)
+            hear(0f, 30)
+            // Too short for a word.
+            hear(1f, 4)
+            hear(0f, 30)
+        }
+        assertEquals(listOf(HearingEvent.SpeechStarted, HearingEvent.Heard("Yes."), HearingEvent.SpeechStarted, HearingEvent.Partial("")), words())
     }
 
     @Test
@@ -191,6 +208,25 @@ class TurnListenerTest {
     }
 
     @Test
+    fun aPauseTellsWhatWasProbablySaid() {
+        val recogniser = FakeRecogniser(listOf("tell me about rome"), emptyList())
+        val careful = ArrayDeque(listOf("Tell me about Rome.", "Tell me about Rome and its emperors."))
+        early(recogniser) { careful.removeFirst() }.apply {
+            hear(1f, 20)
+            hear(0f, 7)
+            assertTrue(events.none { it is HearingEvent.Likely })
+            hear(0f, 3)
+            assertEquals(HearingEvent.Likely("Tell me about Rome."), events.last { it !is HearingEvent.Level })
+            hear(1f, 2)
+            assertEquals(HearingEvent.GoesOn, events.last { it !is HearingEvent.Level })
+            hear(1f, 20)
+            assertEquals(1, events.count { it == HearingEvent.GoesOn })
+            quietUntilHeard()
+        }
+        assertEquals(HearingEvent.Heard("Tell me about Rome and its emperors."), events.last())
+    }
+
+    @Test
     fun whatWasHeardInAPauseIsForgottenWhenTheOwnerGoesOn() {
         val recogniser = FakeRecogniser(listOf("tell me about rome"), listOf("tell me about rome and its emperors"))
         var asked = 0
@@ -209,7 +245,7 @@ class TurnListenerTest {
         val recogniser = FakeRecogniser(listOf("what is the capital of france"), listOf("what is the capital of france"))
         early(recogniser) { "What is the capital of France?" }.apply {
             hear(1f, 20)
-            assertEquals(16, quietUntilHeard())
+            assertEquals(10, quietUntilHeard())
         }
     }
 

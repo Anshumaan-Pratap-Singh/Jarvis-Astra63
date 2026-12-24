@@ -116,7 +116,7 @@ class UseTest : ScreenTest() {
         open { ModelsScreen(SetupState(JarvisModels.map { ModelState(it, it == GemmaE2B, 0) }, GemmaE2B.id), ModelCalls()) }
         checkEverything()
     }
-    @Test @Config(qualifiers = "w393dp-h3300dp-320dpi") fun settingsAreEasyToPress() {
+    @Test @Config(qualifiers = "w393dp-h3800dp-320dpi") fun settingsAreEasyToPress() {
         var topic by mutableStateOf<Topic?>(null)
         val state = SettingsState(hearing = true, moreVoices = true, ownVoices = false, hasKey = true, learning = true, learned = Progress(12, 3_000_000, 0),
             callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Brahma to listOf("▁HE Y ▁BRO M ▁HA"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000)

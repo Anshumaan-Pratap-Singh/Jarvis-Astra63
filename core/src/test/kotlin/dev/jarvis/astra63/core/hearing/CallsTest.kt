@@ -81,6 +81,36 @@ class CallsTest {
         assertNull(calledIn("Who is Brahma?"))
     }
 
+    @Test
+    fun aCallIsFoundHoweverItWasWrittenDown() {
+        val heard = mapOf(
+            Callee.Brahma to listOf("Hey brama", "Hey broma, what is that?", "Hebramha", "Hebrema, what is the weather like?", "Hey Bramha.", "Hey broomer", "Hey, grandma.", "Hibrama", "But hey broomer", "Hey brah ma what time is it", "Hey Brumma", "Heybramha", "Hey Brahmaa!", "Hey brema"),
+            Callee.Plato to listOf("Hey Play-Doh.", "Hey play doh", "Hey playo, tell me a joke.", "Hey platter", "Hey Pluto, why is the sky blue?", "Hey blato", "Hi Plato", "But hey, Plato"),
+            Callee.Iris to listOf("Hey eris", "Hey Irish.", "Harris.", "Hey aris", "Hey iries", "Heyris", "Hey ires, set a timer."),
+            Callee.Jarvis to listOf("Hey Travis", "Hey Jervis.", "And hey, Jarvis"),
+        )
+        for ((callee, ways) in heard) for (way in ways) assertEquals(way, callee, calledIn(way))
+        assertEquals(Callee.Brahma, calledIn("Brahma?"))
+        assertEquals(Callee.Plato, calledIn("Plato, what is virtue?"))
+    }
+
+    @Test
+    fun ordinaryWordsAreNoCall() {
+        for (words in listOf(
+            "Hey, is it raining?", "Hey, play some music.", "He arrived late.", "Hey, what's the plan?", "Hi there.", "Hey bro, what's up?", "He is a brahmin.", "Okay, bring me the list.",
+            "Harris was elected.", "Brahma, Vishnu and Shiva are gods.", "Plato, who taught Aristotle, was Greek.", "Hey, I read it.", "Here is an idea.", "Iris flowers are blue.", "Hey, are you there?",
+            "Hello, I was wondering.", "He erased it.", "Hey, promise me something.", "Hey, plate tectonics are odd.", "He dreamt of it.",
+        )) assertNull(words, calledIn(words))
+    }
+
+    @Test
+    fun theCallIsWrittenAsItWasMeant() {
+        assertEquals("Hey Plato, what is virtue?", withCall("Hey platter, what is virtue?"))
+        assertEquals("Hey Brahma", withCall("Hebrema"))
+        assertEquals("Hey Brahma what time is it", withCall("Hey brah ma what time is it"))
+        assertEquals("What is virtue?", withCall("What is virtue?"))
+    }
+
     private fun room(loudness: Float, random: Random) = FloatArray(WINDOW_SAMPLES) { (random.nextFloat() - 0.5f) * 2 * loudness }
     private fun voice(loudness: Float) = FloatArray(WINDOW_SAMPLES) { loudness * sin(2 * PI.toFloat() * 200 * it / SAMPLE_RATE) }
 

@@ -14,6 +14,7 @@ import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Mouth
 import dev.jarvis.astra63.core.speaking.Narrator
 import dev.jarvis.astra63.core.speaking.Recital
+import dev.jarvis.astra63.core.speaking.Rehearsal
 import dev.jarvis.astra63.core.speaking.SaidBefore
 import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.SpeechReport
@@ -23,9 +24,14 @@ import dev.jarvis.astra63.core.speaking.recite
 import dev.jarvis.astra63.core.speaking.speakable
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -56,9 +62,10 @@ internal class VoiceChoice(val speed: Float, val files: VoiceFiles?, val manner:
  * Reads replies aloud with the voice that the owner chose, or with the phone's offline voice if that one can't be used.
  *
  * @param before Where the downloaded voices keep what they find out about this phone.
+ * @param begins Called when the first sound of a reply can be heard.
  */
 internal class JarvisVoice(
-    context: Context, private val before: File, private val sayings: () -> Map<String, String>, private val choice: suspend (who: String?) -> VoiceChoice,
+    context: Context, private val before: File, private val sayings: () -> Map<String, String>, private val begins: () -> Unit = {}, private val choice: suspend (who: String?) -> VoiceChoice,
 ) : Voice, AutoCloseable {
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
@@ -107,9 +114,33 @@ internal class JarvisVoice(
         turn.withLock { speakInTurn(text, onSpoken, who) }
     }
 
+    /** The beginning of a reply that nobody has asked for yet, and who would say it. */
+    private class Trial(val engine: Talker, val choice: VoiceChoice, val sound: Rehearsal, val work: Job) {
+        fun fits(engine: Talker, choice: VoiceChoice) = this.engine === engine && this.choice.manner == choice.manner && this.choice.speed == choice.speed
+    }
+
+    private val trial = AtomicReference<Trial?>()
+
+    /** Where that is made. */
+    private val studio = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override suspend fun rehearse(text: Flow<String>) = withContext(Dispatchers.Default) {
+        // Whoever still speaks needs the voice for himself.
+        if (turn.isLocked) return@withContext
+        val engine = connect(null) as? OwnTalker ?: return@withContext
+        engine.begin()
+        val sound = Rehearsal(engine, studio)
+        val work = launch(start = CoroutineStart.LAZY) { sound.learn(text) }
+        trial.getAndSet(Trial(engine, choice(null), sound, work))?.work?.cancel()
+        if (turn.isLocked) work.cancel()
+        work.join()
+    }
+
     private suspend fun speakInTurn(text: Flow<String>, onSpoken: (Int) -> Unit, who: String?) {
         try {
-            say(connect(who), text, onSpoken)
+            val engine = connect(who)
+            val before = trial.getAndSet(null)?.also { it.work.cancel() }
+            say(engine, before?.takeIf { it.fits(engine, choice(who)) }?.sound, text, onSpoken)
         } catch (error: PartFailure) {
             // These failures never contain what was said.
             Log.w("JarvisVoice", "The voice stopped", error)
@@ -174,15 +205,15 @@ internal class JarvisVoice(
         old?.close()
     }
 
-    private suspend fun say(engine: Talker, text: Flow<String>, onSpoken: (Int) -> Unit) = coroutineScope {
+    private suspend fun say(engine: Talker, before: Rehearsal?, text: Flow<String>, onSpoken: (Int) -> Unit) = coroutineScope {
         val lost = CompletableDeferred<PartFailure>()
         val focus = audioFocus { lost.complete(PartFailure(SOUND_IN_USE)) }
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw PartFailure(SOUND_IN_USE)
-        engine.begin()
+        if (before == null) engine.begin()
         interrupt = { reason -> lost.complete(PartFailure(reason)) }
         val watch = launch { throw lost.await() }
         try {
-            note(engine, Narrator(engine, { rate -> PhoneSpeaker(rate, SPEECH) }, mouth = mouth).speak(text, onSpoken) { loudness.value = it })
+            note(engine, Narrator(before ?: engine, { rate -> PhoneSpeaker(rate, SPEECH).also { begins() } }, mouth = mouth).speak(text, onSpoken) { loudness.value = it })
         } finally {
             watch.cancel()
             interrupt = null

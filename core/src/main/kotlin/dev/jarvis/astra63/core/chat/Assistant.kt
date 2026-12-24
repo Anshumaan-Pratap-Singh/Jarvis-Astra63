@@ -229,6 +229,71 @@ class Assistant(
         if (memory != null) brain.practiseJudging()
     }
 
+    // ---- Before the owner has finished ----
+
+    @Volatile private var ahead: Ahead? = null
+
+    /**
+     * The owner pauses after [said], which may be the whole request or not. Jarvis already begins with the answer, and
+     * throws it away unless [answer] is called with the same words. Returns at once.
+     */
+    fun expect(id: Long, said: String, history: List<Exchange>, speak: Boolean) {
+        synchronized(this) {
+            if (!brain.tries || ahead?.fits(said, name()) == true) return
+            ahead?.drop()
+            ahead = Ahead(id, said, name()).also { it.work = background.launch { begin(it, history, speak) } }
+        }
+    }
+
+    /** The owner goes on, or said nothing after all. */
+    fun expectNothing() = synchronized(this) {
+        ahead?.drop()
+        ahead = null
+    }
+
+    /** The id that the answer to [request] has been begun with, or null. */
+    fun expected(request: String): Long? = ahead?.takeIf { it.fits(request, name()) }?.id
+
+    private suspend fun begin(ahead: Ahead, history: List<Exchange>, speak: Boolean) {
+        try {
+            val request = guarded { withoutName(ahead.asked) } ?: ahead.asked
+            if (guarded { isTalk(request, history) && whoAnswers(ahead.asked, name()) == null && looks?.wishes(request, name()) != true } != true) return
+            val found = find(request, wide = false) { knowledge?.let { it.known(request) } ?: if (knowledge == null) emptyList() else null } ?: return
+            ahead.found.complete(found)
+            val prompt = prompt(ahead.id, request, request, history, found, wide = false, being = null).tentative()
+            within(limits.loadMs) { brain.awaitReady() }
+            val heard = if (speak && voice != null) Channel<String>(Channel.UNLIMITED) else null
+            val writing = startWriting(prompt, heard)
+            if (!ahead.writing.complete(writing)) return writing.job.cancel()
+            if (heard != null) rehearse(checkNotNull(voice), prompt, request, heard)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // If it matters, the answer itself will say so.
+        } finally {
+            ahead.found.complete(null)
+            ahead.writing.complete(null)
+        }
+    }
+
+    /** Lets the voice try the first words of what the model writes, as they will be on the page. */
+    private suspend fun rehearse(voice: Voice, prompt: Prompt, request: String, heard: Channel<String>) = coroutineScope {
+        val words = Channel<String>(Channel.UNLIMITED)
+        launch {
+            val text = StringBuilder()
+            val nowhere = Page({ text.append(it); words.trySend(it) }, { text }, {}, { _, _ -> }, { _, _ -> }, null, {}, { _, _ -> }, {})
+            try {
+                say(prompt, nowhere, request.takeIf { !asksForWords(it) }) { take -> for (piece in heard) take(piece) }
+            } finally {
+                words.close()
+            }
+        }
+        voice.rehearse(words.receiveAsFlow())
+    }
+
+    /** What was begun for request [id], or null. */
+    private fun begun(id: Long): Ahead? = synchronized(this) { ahead?.takeIf { it.id == id }?.also { ahead = null } }
+
     /** The conversation as the one who is on screen now would have had it. */
     private fun List<Exchange>.asHis(system: String) = saidBy(name(), ownerNames(system))
 
@@ -247,6 +312,7 @@ class Assistant(
         being: String? = null,
         onProgress: (Progress) -> Unit,
     ): Outcome = supervisorScope {
+        if (expected(request) != id) expectNothing()
         val visible = StringBuilder()
         // Everybody who speaks has a voice of his own, and most replies are only one part.
         val parts = Channel<Part>(Channel.UNLIMITED)
@@ -273,7 +339,7 @@ class Assistant(
         current = listOfNotNull(work, speech)
 
         val outcome = try {
-            work.await()
+            work.await().also { expectNothing() }
         } catch (_: CancellationException) {
             currentCoroutineContext().ensureActive()
             Outcome.Cancelled(visible.endingWith("Stopped."))
@@ -526,7 +592,7 @@ class Assistant(
             within(limits.loadMs) { brain.awaitReady() }
             suspend fun speech(alone: Boolean): String {
                 val turn = Turn(name, sentences, if (name == debate.judge) Turn.SUMMED_UP else Turn.ENOUGH, name in debate.topic) { if (foreign == null) shown.show(it) }
-                write(debate.prompt(id, name, said, today(), alone), { turn.over }, turn::add)
+                write(debate.prompt(id, name, said, today(), alone), { turn.over }, take = turn::add)
                 turn.finish()
                 return turn.text
             }
@@ -539,12 +605,37 @@ class Assistant(
 
     private suspend fun reply(id: Long, request: String, history: List<Exchange>, page: Page, foreign: Foreign? = null, couldNotDraw: Boolean = false): Outcome {
         val wide = asksWidely(request)
+        val early = if (foreign == null && !couldNotDraw && !wide && page.being == null) begun(id) else null
+        val begun = try {
+            early?.writing?.await()
+        } catch (cancelled: CancellationException) {
+            early?.drop()
+            throw cancelled
+        }
+        if (begun != null) {
+            val passages = early?.found?.await()?.passages.orEmpty()
+            // It leaves a trace of what was asked, and finds the same again.
+            if (knowledge != null) background.launch { ignoringFailure { knowledge.lookUp(request) } }
+            return Outcome.Answered(sayIn(null, request, begun.prompt, page, begun), passages.map { it.source })
+        }
+        val found = early?.found?.await() ?: checkNotNull(find(request, wide) { lookUp(request, page) })
+        val own = asOwnerSaid(request, foreign)
+        val asked = if (couldNotDraw) "$own\n(There is no picture this time, so answer in words.)" else own
+        if (wide) readAcross(id, asked, found, page, foreign)?.let { return it }
+        val prompt = prompt(id, request, asked, history, found, wide, page.being)
+        within(limits.loadMs) { brain.awaitReady() }
+        return Outcome.Answered(sayIn(foreign, request, prompt, page), found.passages.map { it.source })
+    }
+
+    /** What the model has to know for [request], or null when that can't be found by [lookUp]. */
+    private suspend fun find(request: String, wide: Boolean, lookUp: suspend () -> List<Passage>?): Known? {
         val (profile, remembered, passages) = coroutineScope {
             val profile = async { profile() }
             val remembered = async { recall(request, wide).let { it to linked(request, it, wide) } }
-            val passages = async { lookUp(request, page) }
+            val passages = async { lookUp() }
             Triple(profile.await(), remembered.await(), passages.await())
         }
+        if (passages == null) return null
         val (memories, kept) = if (wide) remembered else {
             val found = remembered.first
             val linked = remembered.second.filter { note -> found.none { it.id == note.id } }
@@ -554,24 +645,24 @@ class Assistant(
             val matters = brain.whatMatters(request, found.map { it.id to it.text } + linked.map { it.id to it.text }, limits.judgeMs, { it.first == sure }) { it.second }.mapTo(HashSet()) { it.first }
             found.filter { it.id in matters } to linked.filter { it.id in matters }
         }
-        val own = asOwnerSaid(request, foreign)
-        val asked = if (couldNotDraw) "$own\n(There is no picture this time, so answer in words.)" else own
-        if (wide) readAcross(id, asked, memories, kept, profile, page, foreign)?.let { return it }
-        val message = listOfNotNull(messageText(asked, memories, passages, kept, if (wide) WIDE_TOKENS else REMEMBERED_TOKENS), if (memories.isEmpty() && kept.isEmpty()) unknownNote(request) else null, bodyNote(request, name(), looks?.of(name())?.face.orEmpty()), looks?.note(request, name(), page.being)).joinToString("\n")
-        val system = systemText(today(), profile, name())
-        val prompt = Prompt(id, system, if (wide) recent(history.asHis(system), SHORT_HISTORY) else recent(history.asHis(system)), message)
-        within(limits.loadMs) { brain.awaitReady() }
-        return Outcome.Answered(sayIn(foreign, request, prompt, page), passages.map { it.source })
+        return Known(profile, memories, kept, passages)
+    }
+
+    /** @param asked What the owner said, with what else the model has to be told about it. */
+    private fun prompt(id: Long, request: String, asked: String, history: List<Exchange>, found: Known, wide: Boolean, being: String?): Prompt {
+        val message = listOfNotNull(messageText(asked, found.memories, found.passages, found.notes, if (wide) WIDE_TOKENS else REMEMBERED_TOKENS), if (found.memories.isEmpty() && found.notes.isEmpty()) unknownNote(request) else null, bodyNote(request, name(), looks?.of(name())?.face.orEmpty()), looks?.note(request, name(), being)).joinToString("\n")
+        val system = systemText(today(), found.profile, name())
+        return Prompt(id, system, if (wide) recent(history.asHis(system), SHORT_HISTORY) else recent(history.asHis(system)), message)
     }
 
     /** More was found than a model can take in at once, so it reads one part after another and answers from what it found. Null when it fits. */
-    private suspend fun readAcross(id: Long, request: String, memories: List<Memory>, notes: List<Note>, profile: String, page: Page, foreign: Foreign?): Outcome? {
-        val found = everythingFound(memories, notes)
-        if (estimateTokens(found) <= WIDE_TOKENS) return null
+    private suspend fun readAcross(id: Long, request: String, found: Known, page: Page, foreign: Foreign?): Outcome? {
+        val everything = everythingFound(found.memories, found.notes)
+        if (estimateTokens(everything) <= WIDE_TOKENS) return null
         // The best comes first, so what no longer fits matters least.
-        val all = Attached.Paper("", found).everyReading()
+        val all = Attached.Paper("", everything).everyReading()
         val readings = all.take(MOST_READINGS)
-        val system = systemText(today(), profile, name())
+        val system = systemText(today(), found.profile, name())
         within(limits.loadMs) { brain.awaitReady() }
         val helpful = readings.mapIndexedNotNull { index, part ->
             page.reading(index + 1, readings.size)
@@ -590,15 +681,15 @@ class Assistant(
     }
 
     /** Lets the model answer on the page that the owner sees, and returns all that is written there. */
-    private suspend fun sayIn(foreign: Foreign?, request: String, prompt: Prompt, page: Page): String {
+    private suspend fun sayIn(foreign: Foreign?, request: String, prompt: Prompt, page: Page, begun: Writing? = null): String {
         val shown = foreign?.page ?: page
         foreign?.answered = true
-        say(prompt, shown, request.takeIf { foreign == null && !asksForWords(it) })
+        say(prompt, shown, request.takeIf { foreign == null && !asksForWords(it) }) { take -> write(prompt, begun = begun, take = take) }
         return shown.text
     }
 
     /** Shows and speaks what the model answers. When that is to a [request] in English, he only says who he is if he was asked. */
-    private suspend fun say(prompt: Prompt, page: Page, request: String?) {
+    private suspend fun say(prompt: Prompt, page: Page, request: String?, written: suspend ((String) -> Unit) -> Unit) {
         val before = page.text.length
         var moved = false
         var wrote = false
@@ -615,7 +706,7 @@ class Assistant(
             moved = true
             page.move(listOf(move), page.text.length)
         }
-        write(prompt, take = directions::add)
+        written(directions::add)
         directions.finish()
         plain?.finish()
         if (moved && page.text.drop(before).isBlank()) page.show("Like this.")
@@ -1004,17 +1095,30 @@ class Assistant(
         return reply(id, request, history, page, foreign, couldNotDraw = true)
     }
 
-    /** Hands over each piece that the model writes, until there is [enough]. Throws when it fails or goes quiet. */
-    private suspend fun write(prompt: Prompt, enough: () -> Boolean = { false }, take: (String) -> Unit) {
+    /** Has the model write, and tells [too] what it writes. */
+    private fun startWriting(prompt: Prompt, too: Channel<String>? = null): Writing {
         val pieces = Channel<String>(Channel.UNLIMITED)
-        val writing = background.launch {
+        return Writing(prompt, pieces, background.launch {
             try {
-                brain.reply(prompt).collect { pieces.send(it) }
+                brain.reply(prompt).collect {
+                    pieces.send(it)
+                    too?.send(it)
+                }
                 pieces.close()
+                too?.close()
             } catch (failure: Exception) {
                 pieces.close(failure)
+                too?.close(failure)
             }
-        }
+        })
+    }
+
+    /** Hands over each piece that the model writes, until there is [enough]. Throws when it fails or goes quiet. */
+    private suspend fun write(prompt: Prompt, enough: () -> Boolean = { false }, begun: Writing? = null, take: (String) -> Unit) {
+        // The model does one thing after another, and this is what the owner waits for.
+        if (begun == null) expectNothing()
+        val writing = begun ?: startWriting(prompt)
+        val pieces = writing.pieces
         var started = false
         try {
             val finished = withTimeoutOrNull(limits.replyMs) {
@@ -1022,7 +1126,9 @@ class Assistant(
                     val patience = if (started) limits.betweenWordsMs else limits.firstWordMs
                     val piece = withTimeoutOrNull(patience) { pieces.receiveCatching() } ?: throw TimeoutException()
                     piece.exceptionOrNull()?.let { throw it.asPartFailure() }
-                    val text = piece.getOrNull() ?: break
+                    var text = piece.getOrNull() ?: break
+                    // What is there already comes as one, so that the voice finds the sentences that it has tried.
+                    if (!started && begun != null) while (true) text += pieces.tryReceive().getOrNull() ?: break
                     if (text.isNotBlank()) started = true
                     take(text)
                 }
@@ -1030,7 +1136,7 @@ class Assistant(
             }
             if (finished == null) throw TimeoutException()
         } finally {
-            writing.cancel()
+            writing.job.cancel()
         }
     }
 
