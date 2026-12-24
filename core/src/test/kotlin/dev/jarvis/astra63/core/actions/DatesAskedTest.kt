@@ -16,6 +16,8 @@ class DatesAskedTest {
         "How many days until Christmas?" to "Christmas is tomorrow.",
         "How many days till the 5th of March?" to "It’s 71 days until Friday 5 March.",
         "How many weeks until Easter?" to "It’s 13 weeks and 3 days until Easter, on Sunday 28 March.",
+        // What the microphone made of "until".
+        "How many weeks will the 5th of March?" to "It’s 10 weeks and 1 day until Friday 5 March.",
         "How long until Good Friday" to "It’s 13 weeks and 1 day until Good Friday, on 26 March.",
         "How many sleeps until Boxing Day?" to "It’s 2 sleeps until Boxing Day, on Saturday 26 December.",
         "How many months until Halloween" to "It’s 10 months and 7 days until Halloween, on Sunday 31 October 2027.",
@@ -47,6 +49,8 @@ class DatesAskedTest {
         "When is Mother's Day?" to "Mother’s Day in the UK is on Sunday 7 March.",
         "What day of the week is the 14th of February?" to "14 February 2027 is a Sunday.",
         "What day was the 1st of January 2000?" to "1 January 2000 was a Saturday.",
+        "What day was the first of January two thousand" to "1 January 2000 was a Saturday.",
+        "What day was the third of May nineteen ninety eight" to "3 May 1998 was a Sunday.",
         "What day was the 5th of March" to "5 March was a Thursday.",
         "What day is the 29th of February?" to "29 February 2028 is a Tuesday.",
         "What date is next Friday?" to "This Friday is 25 December, and the one after it is 1 January.",
@@ -66,6 +70,7 @@ class DatesAskedTest {
 
     @Test fun knowsTheClocksElsewhere() = check(
         "What time is it in Tokyo?" to "It’s 10:10 pm in Tokyo, 9 hours ahead of you.",
+        "What time is in Mumbai?" to "It’s 6:40 pm in Mumbai, 5 hours 30 minutes ahead of you.",
         "What's the time in New York right now?" to "It’s 8:10 am in New York, 5 hours behind you.",
         "What time is it in India?" to "It’s 6:40 pm in India, 5 hours 30 minutes ahead of you.",
         "What time is it in Auckland" to "It’s 2:10 am on Friday in Auckland, 13 hours ahead of you.",
@@ -86,6 +91,7 @@ class DatesAskedTest {
         "How many days are there in February?" to "February has 28 days in 2026.",
         "How many days does March have" to "March has 31 days.",
         "Is it a leap year?" to "No, 2026 is not a leap year.",
+        "Is twenty twenty eight a leap year?" to "Yes, 2028 will be a leap year.",
         "When is the next leap year?" to "The next one is 2028.",
         "What week is it?" to "It’s week 52.",
     )
@@ -95,7 +101,7 @@ class DatesAskedTest {
             "What time is it?", "What's the date?", "What's on on Friday?", "When was the war", "When is the match on Friday?", "When is my dentist appointment?", "How long to boil an egg",
             "How long to get to London", "How many days to climb Everest?", "What day is best for a haircut?", "What is the 4th of July?", "How long before bed should I eat?", "How many minutes to 5 km",
             "What time is dinner in 2 hours?", "What time is it in Narnia?", "What's the time in space?", "When was Christmas invented?", "When is Christmas celebrated in Russia?", "How long until my alarm?",
-            "How long until dinner?", "How many days until my birthday?", "How long until summer?", "How far away is the moon?", "How far is London?", "Wake me up in 3 hours", "How long is left on my timer?",
+            "How long until dinner?", "How many days until my birthday?", "How long until summer?", "How far away is the moon?", "How far is London?", "How long will the trip to London take?", "How many days will it rain?", "Wake me up in 3 hours", "How long is left on my timer?",
         )) assertNull(request, dateAnswer(request, christmasEve))
     }
 

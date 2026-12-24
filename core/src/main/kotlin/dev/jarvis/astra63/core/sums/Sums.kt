@@ -54,7 +54,8 @@ private val sizes = listOf("trillion" to "1000000000000", "billion" to "10000000
 private fun String.tidied(): String {
     var text = replace(Regex("""(?<=\d),(?=\d{3}(?!\d))"""), "").replace(Regex("""\ba (?=hundred|thousand|million|billion|trillion|dozen)"""), "one ").replace("per cent", "percent")
         .replace(Regex("""(\d)([a-z])"""), "$1 $2").replace(Regex("""([a-z])-(?=[a-z])"""), "$1 ")
-    text = digits(word.findAll(text).map { it.value }.toList()).joinToString(" ").replace(Regex("""(?<=\d) \. (?=\d)"""), ".").replace(Regex("""\s+([%!)])"""), "$1")
+    text = digits(word.findAll(text).map { it.value }.toList()).joinToString(" ").replace(Regex("""(?<=\d) \. (?=\d)"""), ".").replace(Regex("""(?<=\d) (?=, )"""), "")
+        .replace(Regex("""(\d+) and (?:(?:a|1) (half|quarter)|3 (quarters))\b(?! of)""")) { it.groupValues[1] + when { it.groupValues[2] == "half" -> ".5"; it.groupValues[2] == "quarter" -> ".25"; else -> ".75" } }.replace(Regex("""\s+([%!)])"""), "$1")
     for ((name, size) in sizes) text = text.replace(Regex("""(\d+(?:\.\d+)?) $name\b""")) { Exact.of(it.groupValues[1]).let { n -> (n * Exact.of(size)).rounded(30).stripTrailingZeros().toPlainString() } }
     text = text.replace(Regex("""(\d+) thousand\b"""), "$1000").replace(Regex("""(\d+(?:\.\d+)?) dozen\b"""), "($1 * 12)").replace(Regex("""(\d) ?percent\b"""), "$1%")
     // "12 x 13" is a product, and so is "times by".

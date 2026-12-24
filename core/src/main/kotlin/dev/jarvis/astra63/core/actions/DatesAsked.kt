@@ -63,14 +63,14 @@ private val feasts = listOf(
     Feast("Black Friday", "black friday") { nth(4, DayOfWeek.THURSDAY, it, Month.NOVEMBER).plusDays(1) },
 )
 
-private val yearSaid = Regex("(.+?) (?:(this|next|last) year|(?:in |of )?(?:the year )?((?:1[5-9]|2[01])\\d\\d)|(?:in )?(19|20) (\\d\\d))")
+private val yearSaid = Regex("(.+?) (?:(this|next|last) year|(?:in |of )?(?:the year )?((?:1[5-9]|2[01])\\d\\d)|(?:in )?(19|20) (\\d\\d)|(?:in )?(2) thousand(?: and (\\d{1,2}))?)")
 
 /** The day that all of [text] names. Without a year it is the next one, or the last one when it is [past]. */
 private fun named(text: String, now: ZonedDateTime, past: Boolean): Named? {
     val today = now.toLocalDate()
     val match = yearSaid.matchEntire(text)
-    val year = match?.destructured?.let { (_, which, whole, first, second) ->
-        when (which) { "this" -> today.year; "next" -> today.year + 1; "last" -> today.year - 1; else -> whole.ifEmpty { first + second }.toInt() }
+    val year = match?.destructured?.let { (_, which, whole, first, second, thousand, more) ->
+        when (which) { "this" -> today.year; "next" -> today.year + 1; "last" -> today.year - 1; else -> if (thousand.isEmpty()) whole.ifEmpty { first + second }.toInt() else 2000 + (more.toIntOrNull() ?: 0) }
     }
     val said = (match?.groupValues?.get(1) ?: text).removePrefix("on ").split(' ')
     fun yearly(on: (Int) -> LocalDate?): LocalDate? {
@@ -126,7 +126,7 @@ private fun apart(from: LocalDate, to: LocalDate, unit: String): String {
 }
 
 private const val UNIT = "(long|many (?:days|weeks|months|years|sleeps|hours|minutes|seconds))"
-private val until = Regex("how $UNIT(?: (?:more|is|it|there|are|left|do|we|i|have|to|go|will|be|got|wait))* (?:until|till|til|before|to|2) (?:it is |its |we get to )?(.+)")
+private val until = Regex("how $UNIT(?: (?:more|is|it|there|are|left|do|we|i|have|to|go|will|be|got|wait))* (?:until|till|til|will|before|to|2) (?:it is |its |we get to )?(.+)")
 private val since = Regex("how $UNIT(?: (?:is|it|has|its|been|have|there|passed|gone|by))* since (.+)")
 private val ago = Regex("how $UNIT ago (?:was|is) (.+)")
 private val far = Regex("how far (?:away |off )?(?:is|are) (.+?)(?: away| off)?")
@@ -238,7 +238,7 @@ private fun Spoken.shifted(now: ZonedDateTime): String? {
 }
 
 private const val NOW = "(?: right now| now| currently| at the moment| right this minute)?"
-private val timeThere = Regex("(?:(?:whats|what is|tell me|give me|do you know) the (?:current |local |exact )?time|what time is it|what time it is|what time are they on|(?:the )?(?:current |local )?time)$NOW (?:over )?in (.+?)$NOW")
+private val timeThere = Regex("(?:(?:whats|what is|tell me|give me|do you know) the (?:current |local |exact )?time|what time is(?: it)?|what time it is|what time are they on|(?:the )?(?:current |local )?time)$NOW (?:over )?in (.+?)$NOW")
 private val dayThere = Regex("(?:(?:whats|what is|tell me) the (?:current )?(?:date|day)|what (?:day|date) is it)$NOW in (.+?)$NOW")
 private val between = Regex("(?:whats |what is |tell me )?the time difference (?:(?:between|from) (.+) (?:and|to)|with|to|in|for|between here and|between us and) (.+)|how (?:many hours|far) (ahead|behind) (?:is|are) (.+)")
 
@@ -272,7 +272,7 @@ private fun difference(there: ZonedDateTime, here: ZonedDateTime): String? {
 }
 
 private val monthLength = Regex("how many days (?:are there |are |does |do )?(?:in )?(?:the month of )?(${Month.entries.joinToString("|") { it.name.lowercase() }})(?: have)?(?: (?:this year|(?:in )?((?:1[5-9]|2[01])\\d\\d)))?")
-private val leap = Regex("(?:is|was|will) (it|this|this year|next year|last year|(?:1[5-9]|2[01])\\d\\d) (?:be )?a leap year")
+private val leap = Regex("(?:is|was|will) (it|this|this year|next year|last year|(?:1[5-9]|2[01]) ?\\d\\d) (?:be )?a leap year")
 private val nextLeap = Regex("(?:when|what year) (?:is|will) the next leap year(?: be)?|whens the next leap year")
 private val weekNumber = Regex("(?:what|which) week(?: number| of the year)? (?:is it|are we in|is this)|whats the week number")
 private val left = Regex("how many (?:days|weeks) (?:are )?(?:there )?left in (?:the|this) (year|month)|how many (?:days|weeks) (?:of|in) (?:the|this) (year|month) are left")
@@ -286,7 +286,7 @@ private fun Spoken.ofTheYear(now: ZonedDateTime): String? {
         return "$name has ${month.length(Year.isLeap(year.toLong()))} days${if (month == Month.FEBRUARY) " in $year" else ""}."
     }
     leap.matchEntire(text)?.let { match ->
-        val year = when (val said = match.groupValues[1]) { "it", "this", "this year" -> today.year; "next year" -> today.year + 1; "last year" -> today.year - 1; else -> said.toInt() }
+        val year = when (val said = match.groupValues[1]) { "it", "this", "this year" -> today.year; "next year" -> today.year + 1; "last year" -> today.year - 1; else -> said.replace(" ", "").toInt() }
         val verb = if (year < today.year) "was" else if (year > today.year) "will be" else "is"
         return if (Year.isLeap(year.toLong())) "Yes, $year $verb a leap year." else "No, $year $verb ${if (verb == "will be") "an ordinary year" else "not a leap year"}."
     }
