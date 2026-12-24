@@ -104,6 +104,7 @@ calcutta|calcut-ta
 cambridge|came-bridge
 camouflage|kamaflahzh
 canberra|kan-bera
+canterbury|canter-berry
 carlisle|kahr-lighl
 catechism|cattakism
 cation|cat-eye-on
@@ -209,9 +210,13 @@ finite|fine-ite
 flourish|flurrish
 freud|froyd
 fulfill|full-fill
+fulton|full-tun
 fungi|fun-jigh
 genre|zhon-ra
+geoff|jeff
 geoffrey|jeffrey
+gil|gill
+glacier|glay-sher
 glockenspiel|glokkenshpeel
 gloucester|gloster
 gluons|glue-ons
@@ -250,6 +255,7 @@ isle|eyel
 isomers|eyesomers
 isomorphism|eyesomorfism
 istanbul|istahnbool
+itunes|eye-tunes
 jamal|ja-mahl
 javier|hovea-ehr
 jeremiah|jerra-my-a
@@ -276,6 +282,7 @@ levi|lee-veye
 levine|la-veen
 liberia|lie-beeria
 lichens|lykens
+lieu|loo
 ligase|lye-gaze
 lingerie|lahn-zher-ay
 litotes|ly-tohteez
@@ -350,11 +357,13 @@ pizzicato|pitsikahto
 plymouth|plimmuth
 pneumonia|noo-mohn-ya
 polynomial|pollynomial
+prague|prahg
 praseodymium|prayzio-dimmium
 priori|pry-or-eye
 prokaryote|prokarriot
 prokaryotes|prokarriots
 psychiatric|syky-attric
+pulls|poolz
 pulmonary|pull-mun-ary
 quasar|kway-zar
 quasars|kwayzars
@@ -368,10 +377,12 @@ reich|rike
 rendezvous|ronday-voo
 repertoire|reper-twahr
 resonance|reso-nance
+reuters|royters
 rheumatic|roo-mattic
 ribonucleic|rybo-nucleic
 roberto|ro-bair-toe
 romney|rom-nee
+route|root
 saskatchewan|saskatche-wan
 schadenfreude|shardenfroyder
 scherzo|skairtso
@@ -381,6 +392,7 @@ sean|shawn
 segues|seg-ways
 seoul|sole
 sharia|shah-ree-ah
+shi|shee
 simile|simma-lee
 sioux|soo
 socrates|sockrateez
@@ -395,6 +407,7 @@ stochastic|stoh-kastic
 stochastically|stoh-kastically
 stoic|stow-ic
 stomachache|stummuck-ake
+strauss|strouse
 subpoena|suppeena
 suite|sweet
 suites|sweets
@@ -413,6 +426,7 @@ thermodynamic|thermo-dynamic
 thermodynamics|thurmo-dynamics
 thymine|thigh-meen
 tomato|ta-mah-toe
+tomb|toom
 toothache|tooth-ake
 torres|tor-rez
 toyota|toa-yoa-ta
@@ -435,6 +449,7 @@ vacuoles|vac-you-oles
 vaughan|vaun
 vineyard|vin-yerd
 vip|vee-eye-pee
+whilst|wile-st
 wichita|witch-uh-taw
 wolverine|wool-vur-een
 womb|woom

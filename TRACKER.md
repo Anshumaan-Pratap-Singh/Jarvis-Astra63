@@ -318,7 +318,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - On the ARM machine a typed question that is sent at once, so that nothing could be begun before, had its first sound after 2.50, 2.17 and 2.56 s. With a few seconds between typing and sending it was 0.07, 0.01 and 0.03 s
 - The emulator is too slow for the characters' voices (0.54 to 0.57 times the speed of speech), so the word at once and the sound of a debate can't be tested there. The debate is tested on the ARM machine from now on, and the word at once only on the phone
 
-**For preview 28**
+**In preview 28**, sent on 24 December 2026
 
 - [ ] Famous names that were heard nearly right are written right, such as Walter Ulbricht and Amartya Sen: 330 of 400 in spoken questions instead of 262. Measured with synthetic voices on a computer
 - [ ] The answer to a typed question is begun when the finger touches "Send", and 0.6 s after typing stops instead of 0.9 s (not with LFM3)
@@ -330,6 +330,11 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - On the ARM machine, 24 December 2026: asking questions and a debate passed. Questions sent at once had their first sound after 2.27, 2.46 and 2.83 s, and with a few seconds before "Send" after 0.06, 0.01 and 0.01 s. Of one wait of 2.82 s, 1.27 s went until the first words were known, 0.74 s until there were enough of them and 0.82 s to say them
 - On the emulator, asking questions passed. The app ended once while it made the film of a graph, with preview 27, and no cause was printed. Six films in two later tests came out without a fault
+- Preview 28 itself passed asking questions on the ARM machine. The owner's goals of 0.3 wrong words in 100 and 0.05 s of waiting aren't reached everywhere: docs/DECISIONS.md has 0.7 near the phone to 5.8 with somebody else talking, and a question sent at once waits 2.3 to 2.8 s there. What helps next is the speed report of the owner's phone
+
+**After preview 28, not in a build yet**
+
+- [ ] 15 more words said right, such as Prague, Reuters, tomb, glacier, whilst, lieu, route and iTunes, so 214 in all. The list of about 800 words that may be wrong has been gone through once
 
 ## Sent, waiting for the owner's verdict
 
