@@ -116,7 +116,7 @@ to_chat() {
   echo "Never got back to the chat" >&2; shot failure; return 1
 }
 no_crash() {
-  if adb logcat -d -b crash | grep -q "$1"; then adb logcat -d -b crash > "$out/crash.txt"; echo "The app crashed." >&2; return 1; fi
+  if adb logcat -d -b crash | grep -q "$1"; then adb logcat -d -b crash > "$out/crash.txt"; echo "The app crashed." >&2; tail -90 "$out/crash.txt" | cut -c1-300 >&2; return 1; fi
 }
 
 # Whether a film runs. Android lists what is on the screen only while it rests, so the loudspeaker is asked.

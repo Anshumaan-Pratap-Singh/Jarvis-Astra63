@@ -17,7 +17,6 @@ import java.util.Locale
 class Waited private constructor(private val quietMs: Int, private val hearingMs: Int, private val begun: Boolean, private val typed: Boolean, private val now: () -> Long) {
     constructor(quietMs: Int, hearingMs: Int, begun: Boolean, now: () -> Long = ::clock) : this(quietMs, hearingMs, begun, typed = false, now)
 
-
     private val heard = now()
     private var writtenMs = 0L
     private var enoughMs = 0L
