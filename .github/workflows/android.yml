@@ -13,9 +13,9 @@ on:
         type: boolean
         default: true
       part:
-        description: Which of the three emulators, or only the ARM machine
+        description: Which of the four emulators, or only the ARM machine
         type: choice
-        options: [all, screens, talk, images, arm]
+        options: [all, screens, films, talk, images, arm]
         default: all
       measure:
         description: Also ask the four real models to draw, which takes about an hour
@@ -159,7 +159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.part == 'all' && '["screens", "talk", "images"]' || format('["{0}"]', inputs.part)) }}
+        part: ${{ fromJSON(inputs.part == 'all' && '["screens", "films", "talk", "images"]' || format('["{0}"]', inputs.part)) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -223,10 +223,10 @@ jobs:
         if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-voice.sh dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
       - name: Download more voices and switch between them
-        if: ${{ !cancelled() && matrix.part == 'screens' }}
+        if: ${{ !cancelled() && (matrix.part == 'screens' || matrix.part == 'films') }}
         run: .github/scripts/emulator-voices.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Film drawings and the characters
-        if: ${{ !cancelled() && matrix.part == 'screens' }}
+        if: ${{ !cancelled() && matrix.part == 'films' }}
         run: .github/scripts/emulator-portraits.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Hold a conversation with two real models
         if: ${{ !cancelled() && matrix.part == 'talk' }}
