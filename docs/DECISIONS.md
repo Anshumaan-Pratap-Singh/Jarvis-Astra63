@@ -30,6 +30,20 @@ The owner said on 24 December 2026 that thinking takes "very long", and that the
 
 The processor draws a picture in 58 strips of 32 rows. For every strip it went through all 12,288 pieces of the lines of air again, 700,000 checks a picture, although a line touches only a few strips. Each piece's rows are now worked out once. On a computer, one thread, 822 by 1830 points, thinking: Iris 11.95 to 7.92 ms a picture, Plato 8.87 to 5.21, Brahma 10.39 to 6.42. In 45 pictures compared, at most 2 of 1.5 million points differed, by 1 of 255. Not measured on a phone. That is work the language model gets back when the processor draws; when the graphics chip draws it changes nothing.
 
+### Judging memories took most of the wait
+
+Timed step by step with Gemma 4 E2B on four cores of a computer, with three memories found that share no word with the question: 1.5 of the 2.0 s before the first word went to asking the model whether each of them helps. The answer itself began 0.5 s after that. Questions that bring no memories don't have that wait.
+
+- **The model writes one piece for "Yes" or "No", not two.** The same 36 verdicts with E2B, LFM3 and Qwen3.
+- **The examples for judging are read once.** They were used up by each question and read again after the reply, 1.4 s of work that could hold up the next question. Now each question works in a copy, with models whose copies are independent (not LFM3).
+
+| Gemma 4 E2B, average of four questions | First word | First sentence |
+|---|---|---|
+| Nothing begun early | 1.95 s, now 1.70 | 2.93 s, now 2.61 |
+| Begun in a pause of 0.7 s | 1.24 s, now 0.91 | 2.16 s, now 1.77 |
+
+Not measured on a phone. Tried and dropped, on 12 memories that help and 24 that don't: a shorter question (7 kept instead of 10, and no quicker), naming the question only once (6), and all memories in one list (a third quicker, but it missed "Shellfish makes me ill" for a prawn curry). A Qwen3 file of half the size (`dynamic_wi4b32_afp32`) wrote as fast as the present one on a computer and began later.
+
 ## Words the voices get wrong (v0.4.6, preview 25)
 
 `Terms` spells a word the way the voices need it, so "stochastic" gets its k. For preview 25, Plato said the 16,000 most common English words on a computer, and a recogniser of sounds compared each one with a dictionary. About 670 were too far off and may be wrong. The recogniser makes mistakes too, so the list says where to look, and no more.

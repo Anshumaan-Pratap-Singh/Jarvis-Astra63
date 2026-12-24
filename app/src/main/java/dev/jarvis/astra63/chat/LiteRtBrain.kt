@@ -76,8 +76,8 @@ private const val MESSAGE_TOKENS = 500
 /** A few short lines about the owner. */
 private const val ASIDE_TOKENS = 240
 
-/** Room for one word and what a model may write before it. */
-private const val BRIEF_TOKENS = 2
+/** "Yes" and "No" are one piece each. A second one only took time: without it, three models gave the same 36 verdicts. */
+private const val BRIEF_TOKENS = 1
 
 /** What a photo takes of the model's context. */
 private const val PHOTO_TOKENS = 300
@@ -545,10 +545,14 @@ internal class LiteRtBrain(
         return converse(engine, system, history, readAhead, if (sure) SURE else null).also { talk = it }
     }
 
-    /** Begins something beside the chat. One that goes [on] takes what was read ahead itself, because copies aren't always independent. */
+    /**
+     * Begins something beside the chat. One that goes [on] works in a copy of what was read ahead where copies are independent.
+     * Elsewhere it takes that itself, and it has to be read again afterwards.
+     */
     private fun openAside(engine: Engine, system: String, history: List<Exchange> = emptyList(), drawing: Boolean = false, on: Boolean = false): Talk {
         endAside()
         if (!keeps) endTalk()
+        if (on && keeps && apart && history.isNotEmpty()) return Talk(learn(engine, system, history, drawing = false, SURE).conversation.clone(), system, history.last().id).also { aside = it }
         if (on) {
             val known = learnt.find { !it.drawing && it.system == system && it.examples == history }
             if (known != null) learnt -= known
