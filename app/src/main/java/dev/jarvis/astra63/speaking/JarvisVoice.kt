@@ -12,7 +12,6 @@ import dev.jarvis.astra63.core.films.Said
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Mouth
 import dev.jarvis.astra63.core.speaking.Narrator
-import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.SpeechReport
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
@@ -32,17 +31,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-
-/** A speech engine that is loaded and ready. Closing it frees its memory. */
-internal interface Talker : SpeechEngine, AutoCloseable {
-    val name: String
-
-    /** Changes to these settings, or returns false if that needs another engine or this one has stopped. */
-    fun use(manner: Manner, speed: Float): Boolean
-
-    /** A new reply begins, which may be in another language. */
-    fun begin()
-}
 
 /** What the owner chose: how fast to talk, who speaks, and the downloaded voices if they are here. */
 internal class VoiceChoice(val speed: Float, val files: VoiceFiles?, val manner: Manner)

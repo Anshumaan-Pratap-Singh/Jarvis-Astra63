@@ -14,6 +14,7 @@ val phone = rootProject.file("app/src/main")
 /** What the PC takes from the phone's app as it is. */
 val shared = listOf(
     "Chip.kt", "benchmark/BenchmarkFailure.kt", "benchmark/BenchmarkPlan.kt",
+    "hearing/SherpaEars.kt", "hearing/SherpaEngine.kt", "hearing/SherpaSecondHearing.kt", "hearing/Sound.kt", "speaking/OwnTalker.kt", "speaking/Talker.kt",
     "chat/HistoryFile.kt", "chat/LiteRtBrain.kt", "chat/Wave.kt",
     "look/Fill.kt", "look/Glass.kt", "look/Living.kt", "look/Maths.kt", "look/Palette.kt", "look/Persona.kt", "look/Plate.kt", "look/Rise.kt", "look/Room.kt",
     "look/Theme.kt", "look/Words.kt",
@@ -30,6 +31,7 @@ val share by tasks.registering(Sync::class) {
         // Some of these files name things that they don't use, and that a PC doesn't have.
         if (line in setOf("import android.widget.Button", "import dev.jarvis.astra63.settings.describe", "import dev.jarvis.astra63.benchmark.toJson")) null
         else line.replace(Regex("^import android\\."), "import dev.jarvis.astra63.droid.")
+            .replace("import com.k2fsa.sherpa.onnx.", "import dev.jarvis.astra63.droid.sherpa.")
             .replace("import androidx.compose.ui.graphics.nativeCanvas", "import dev.jarvis.astra63.droid.nativeCanvas")
             .replace("import androidx.compose.ui.platform.LocalContext", "import dev.jarvis.astra63.droid.LocalContext")
             .replace(Regex("^import androidx\\.compose\\.ui\\.text\\.font\\.Font$"), "import dev.jarvis.astra63.droid.Font")
@@ -113,8 +115,8 @@ val libraries by tasks.registering(Sync::class) {
     val litert = (if (system == "mac") "darwin" else system) + if (arm) "-aarch64" else "-x86_64"
     from(face) { include("*.dll", "*.so", "*.dylib") }
     from(shaders)
-    from({ configurations.runtimeClasspath.get().filter { it.name.matches(Regex("(jna|iroh|sqlite-bundled-jvm|litertlm-jvm)-[0-9.]+\\.jar")) }.map { zipTree(it) } }) {
-        include("com/sun/jna/$jna/*jnidispatch.*", "$jna/*iroh_ffi.*", "natives/$sqlite/*", "com/google/ai/edge/litertlm/jni/$litert/*")
+    from({ (configurations.runtimeClasspath.get() + configurations["speech"]).filter { it.name.matches(Regex("(jna|iroh|sqlite-bundled-jvm|litertlm-jvm|sherpa-onnx-native-lib-.*)-[0-9.]+\\.jar")) }.map { zipTree(it) } }) {
+        include("com/sun/jna/$jna/*jnidispatch.*", "$jna/*iroh_ffi.*", "natives/$sqlite/*", "com/google/ai/edge/litertlm/jni/$litert/*", "sherpa-onnx/native/*/*")
         eachFile {
             // LiteRT-LM names its library for the Mac as Linux would.
             path = if (system == "mac") name.replace(Regex("\\.(so|jnilib)$"), ".dylib") else name
@@ -132,6 +134,9 @@ kotlin {
     }
 }
 
+/** What sherpa-onnx is without Java. It only goes next to the app, and not into it as well. */
+val speech by configurations.creating
+
 dependencies {
     implementation(project(":core"))
     implementation(project(":link"))
@@ -140,6 +145,11 @@ dependencies {
     implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.sqlite:sqlite-bundled:2.7.1")
     implementation("com.google.ai.edge.litertlm:litertlm-jvm:0.21.0")
+    // The voice and the ears. The second of these is the part for the system that this is built on.
+    val system = System.getProperty("os.name").lowercase().let { if (it.startsWith("windows")) "win" else if (it.startsWith("mac")) "osx" else "linux" }
+    val arm = System.getProperty("os.arch") in setOf("aarch64", "arm64")
+    implementation("com.k2fsa.sherpa.onnx:sherpa-onnx-jvm:2.0.4@jar")
+    speech("com.k2fsa.sherpa.onnx:sherpa-onnx-native-lib-$system-${if (!arm) "x64" else if (system == "win") "arm64" else "aarch64"}:2.0.4@jar")
     implementation("com.google.code.gson:gson:2.14.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("computer.iroh:iroh:2.0.0")
@@ -168,7 +178,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "Jarvis"
-            packageVersion = "0.5.5"
+            packageVersion = "0.5.6"
             appResourcesRootDir.set(layout.dir(libraries.map { it.destinationDir.parentFile }))
             description = "Your private assistant, on your own PC"
             vendor = "Jarvis"

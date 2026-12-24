@@ -26,6 +26,7 @@ class ScreenTest {
         Glass.atOnce = true
         val out = File("build/screens").apply { mkdirs() }
         for ((who, place, chat) in listOf(
+            Triple(Persona.Plato, Place.Voice, false),
             Triple(Persona.Iris, Place.Models, false), Triple(Persona.Iris, Place.Chat, true), Triple(Persona.Plato, Place.Phone, false),
             Triple(Persona.Brahma, Place.Memories, false), Triple(Persona.Brahma, Place.Chat, false),
         )) {

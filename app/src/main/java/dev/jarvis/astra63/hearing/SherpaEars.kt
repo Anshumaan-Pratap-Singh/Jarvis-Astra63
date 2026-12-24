@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
  * Speech input through sherpa-onnx. The models load once, on [load] or the first [listen], and stay in
  * memory until [close]. Events arrive in order on a background thread.
  */
-class SherpaEars(
+internal class SherpaEars(
     context: Context, private val files: HearingFiles, private val secondFiles: SecondHearingFiles? = null,
     private val worldFiles: WorldHearingFiles? = null,
 ) : Ears, AutoCloseable {

@@ -29,6 +29,7 @@ Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESK
 - [ ] Bonsai 2 9B on the PC, on trial in 0.5.4 (the owner said yes on 23 December 2026). Only a graphics card can run it, so it couldn't be tried here. Its small sister with the same design, Qwen3.5 0.8B, answered and described a picture on a processor
 - [ ] Each PC version is published as a release with the installer itself, not a zip (asked for on 23 December 2026)
 - [ ] The phone and the PC share one memory (version 0.5.5, and the phone app from preview 21). Built: both against the real server, with changes made apart, broken connections and lost databases, and the finished PC app with a real connection on Linux. Not tried on the owner's phone and PC
+- [ ] Speaking and listening on the PC, in 0.5.6 (asked for on 24 December 2026). On a Linux computer with made-up sound devices the whole app heard a question, answered it and said the answer aloud. Not tried with a real loudspeaker, microphone or human voice on a PC
 - [ ] Processors from before about 2013. On the owner's PC 0.5.1 ended at once, at an instruction for multiplying and adding in one step that his processor doesn't have. 0.5.2 has a second way of drawing for those. An imitation of such a processor ended at the same place before. With the finished 0.5.2 for Windows it opens the window, and LFM3 answers. Its speed on a real one isn't known
 - [ ] Photos and the text of files go along with a question
 - [ ] Installer for Windows

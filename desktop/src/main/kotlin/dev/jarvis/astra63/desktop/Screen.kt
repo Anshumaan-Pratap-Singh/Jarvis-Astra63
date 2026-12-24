@@ -96,9 +96,10 @@ import dev.jarvis.astra63.visual.PictureView
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 /** The places on the right of him. */
-internal enum class Place(val title: String) { Chat("Chat"), Models("Models"), Phone("Your phone"), Memories("Memories") }
+internal enum class Place(val title: String) { Chat("Chat"), Models("Models"), Voice("Voice"), Phone("Your phone"), Memories("Memories") }
 
 /** The whole window. He is on the left with the wind round him, and what the owner reads and writes is on the right. */
 @Composable
@@ -106,12 +107,13 @@ internal fun Screen(jarvis: Jarvis, phones: Phones, stage: Stage?, choose: () ->
     val state by jarvis.state.collectAsState()
     val linked by phones.state.collectAsState()
     val looks by jarvis.looks.now.collectAsState()
+    val talk by jarvis.talking.state.collectAsState()
     var place by remember { mutableStateOf(first ?: if (state.installed.isEmpty() && state.entries.isEmpty()) Place.Models else Place.Chat) }
     JarvisTheme(state.front, his = looks.his(state.front)) {
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(listOf(stageGround(state.front), stageGround(state.front)))) }.then(if (stage == null) Modifier else with(stage) { Modifier.watched() })) {
-            if (stage != null) Him(stage, state, looks)
+            if (stage != null) Him(stage, state, talk, looks)
             Row(Modifier.fillMaxSize()) {
-                Left(jarvis, state, linked, stage, Modifier.weight(1f).fillMaxHeight())
+                Left(jarvis, state, talk, linked, stage, Modifier.weight(1f).fillMaxHeight())
                 Column(Modifier.weight(1.08f).widthIn(max = 720.dp).fillMaxHeight().padding(top = 20.dp, end = 24.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
                     Choice(Place.entries, place, { it.title }, { place = it })
                     val still = Look.still
@@ -123,8 +125,9 @@ internal fun Screen(jarvis: Jarvis, phones: Phones, stage: Stage?, choose: () ->
                         },
                     ) { now ->
                         when (now) {
-                            Place.Chat -> Chat(jarvis, state, choose) { place = Place.Models }
+                            Place.Chat -> Chat(jarvis, state, talk, choose) { place = it }
                             Place.Models -> Models(jarvis, state)
+                            Place.Voice -> VoicePlace(jarvis.talking, talk, state.notice)
                             Place.Phone -> PhonePlace(jarvis, phones, linked, copy, hasModel = state.installed.isNotEmpty())
                             Place.Memories -> Memories(jarvis, state)
                         }
@@ -139,7 +142,7 @@ private fun stageGround(who: Persona) = who.room.far
 
 /** What he does, and the picture of him behind everything. */
 @Composable
-private fun Him(stage: Stage, state: PcState, looks: Map<String, dev.jarvis.astra63.look.HisLook>) {
+private fun Him(stage: Stage, state: PcState, talk: TalkState, looks: Map<String, dev.jarvis.astra63.look.HisLook>) {
     val room = Look.room
     val still = Look.still
     LaunchedEffect(stage, state.company) { stage.company(state.company) }
@@ -147,18 +150,19 @@ private fun Him(stage: Stage, state: PcState, looks: Map<String, dev.jarvis.astr
     LaunchedEffect(stage, looks) { stage.looks(looks) }
     LaunchedEffect(stage, still) { stage.still(still) }
     LaunchedEffect(stage, state.form) { stage.form(state.form?.cloud) }
-    val thinks = state.busy && state.partial.isEmpty() || state.brain is BrainState.Loading
+    val thinks = state.busy && !state.finishes && state.partial.isEmpty() || state.brain is BrainState.Loading
+    val pose = if ((state.spoken ?: 0) > 0) "speak" else if (thinks) "think" else if (talk.listening) "hear" else "idle"
     val mood = when {
         state.brain is BrainState.Failed -> Feeling.Sad
         state.busy && !thinks -> Feeling.Happy
         else -> Feeling.Calm
     }
-    LaunchedEffect(stage, thinks, mood) { stage.pose(if (thinks) "think" else "idle", mood.ordinal) }
+    LaunchedEffect(stage, pose, mood) { stage.pose(pose, mood.ordinal) }
     stage.Picture(Modifier.fillMaxSize())
 }
 
 @Composable
-private fun Left(jarvis: Jarvis, state: PcState, linked: PhonesState, stage: Stage?, modifier: Modifier) = Column(modifier.padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Left(jarvis: Jarvis, state: PcState, talk: TalkState, linked: PhonesState, stage: Stage?, modifier: Modifier) = Column(modifier.padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     val density = LocalDensity.current.density
     var window by remember { mutableStateOf(0f) }
     LaunchedEffect(stage, jarvis) { if (stage != null) jarvis.moves.collect(stage::perform) }
@@ -176,19 +180,23 @@ private fun Left(jarvis: Jarvis, state: PcState, linked: PhonesState, stage: Sta
     )
     val name = MaterialTheme.typography.displayMedium
     Text(state.front.name, Modifier.semantics { heading() }, Look.line, style = name)
-    Box(Modifier.padding(top = 4.dp, bottom = 16.dp).height(28.dp), Alignment.Center) { Text(doing(state, linked), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Look.quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
+    Box(Modifier.padding(top = 4.dp, bottom = 16.dp).height(28.dp), Alignment.Center) { Text(doing(state, talk, linked), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Look.quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
     Choice(Persona.entries, state.front, { it.name }, jarvis::meet, Modifier.widthIn(max = 420.dp))
 }
 
 /** What is going on, in one line. */
-private fun doing(state: PcState, linked: PhonesState): String = when {
+private fun doing(state: PcState, talk: TalkState, linked: PhonesState): String = when {
     linked.working > 0 && !state.busy -> "Answering your phone"
     state.reading != null -> "Reading part ${state.reading.first} of ${state.reading.second}"
+    (state.spoken ?: 0) > 0 -> "Speaking"
+    state.finishes -> "Answering"
     state.busy && state.partial.isEmpty() && state.picture == null -> "Thinking"
     state.busy -> if (state.picture != null) "Drawing" else "Answering"
     state.brain is BrainState.Loading -> "Loading ${state.brain.model.name}"
     state.brain is BrainState.Failed -> "Something went wrong"
     state.coming != null -> "Downloading ${state.coming.model.name}"
+    talk.coming != null -> "Downloading: ${talk.coming.title}"
+    talk.listening -> "Listening"
     state.brain is BrainState.Ready -> "${state.brain.model.name} on the ${if (state.brain.backend == "GPU") "graphics card" else "processor"}"
     state.installed.isEmpty() -> "I need a language model first"
     else -> "Ready"
@@ -197,7 +205,7 @@ private fun doing(state: PcState, linked: PhonesState): String = when {
 // ---- The chat ----
 
 @Composable
-private fun Chat(jarvis: Jarvis, state: PcState, choose: () -> Unit, models: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
+private fun Chat(jarvis: Jarvis, state: PcState, talk: TalkState, choose: () -> Unit, go: (Place) -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
     val list = rememberLazyListState()
     val pictures = remember { HashMap<String, Picture?>() }
     val now = state.request != null
@@ -210,7 +218,7 @@ private fun Chat(jarvis: Jarvis, state: PcState, choose: () -> Unit, models: () 
             if (state.installed.isEmpty()) "It runs on this PC, and nothing you say leaves it." else "Ask me anything, hand me a photo or a PDF, or say “draw” and I’ll show you.",
             Modifier.padding(top = 10.dp, bottom = 18.dp), MaterialTheme.typography.bodyLarge,
         )
-        if (state.installed.isEmpty()) Plate("Choose a model", models, stuff = Stuff.Solid)
+        if (state.installed.isEmpty()) Plate("Choose a model", { go(Place.Models) }, stuff = Stuff.Solid)
     } else LazyColumn(
         Modifier.weight(1f).fillMaxWidth().edges({ list.canScrollForward }, { list.canScrollBackward }), list, reverseLayout = true,
         verticalArrangement = Arrangement.spacedBy(28.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 26.dp),
@@ -235,7 +243,7 @@ private fun Chat(jarvis: Jarvis, state: PcState, choose: () -> Unit, models: () 
             Word("Take away", jarvis::detach, tall = 40.dp)
         }
     }
-    Composer(jarvis, state, choose)
+    Composer(jarvis, state, talk, choose) { go(Place.Voice) }
 }
 
 @Composable
@@ -250,28 +258,35 @@ private fun Turn(request: String, reply: String, picture: Picture?, entry: ChatE
 }
 
 @Composable
-private fun Composer(jarvis: Jarvis, state: PcState, choose: () -> Unit) {
+private fun Composer(jarvis: Jarvis, state: PcState, talk: TalkState, choose: () -> Unit, voice: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val ready = state.brain is BrainState.Ready || state.brain is BrainState.Loading
     fun send() {
-        if (text.isBlank() || state.busy || !ready) return
+        if (text.isBlank() || state.busy && !state.finishes || !ready) return
         jarvis.send(text)
         text = ""
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column(verticalArrangement = Arrangement.spacedBy(Look.gap)) {
-        WritingPlate(
-            text, { text = it }, "What to ask", Modifier.onPreviewKeyEvent {
+        // Round the field and not in it, because only what is outside it hears of a key before the field does.
+        Box(
+            Modifier.onPreviewKeyEvent {
                 // Enter asks, and with Shift it begins a new line.
                 (it.key == Key.Enter || it.key == Key.NumPadEnter) && !it.isShiftPressed && (it.type != KeyEventType.KeyDown || true.also { _ -> send() })
             },
-            hint = "Ask ${state.who.name}", tall = High, focus = focus,
-        )
+        ) {
+            WritingPlate(
+                text, { text = it }, "What to ask",
+                hint = if (talk.listening) talk.heard.ifEmpty { "Listening" } else "Ask ${state.who.name}", tall = High, focus = focus,
+            )
+        }
         Plates {
             Plate(if (state.attaching) "Opening" else "Add a file", choose, enabled = !state.attaching)
             if (state.entries.isNotEmpty() && !state.busy) Plate("Clear chat", jarvis::clear)
-            if (state.busy) Plate("Stop", jarvis::stop, stuff = Stuff.Live) else Plate("Ask", ::send, stuff = Stuff.Solid, enabled = text.isNotBlank() && ready)
+            if (talk.microphone) Plate("Stop listening", { jarvis.talking.microphone(false) }, stuff = Stuff.Live)
+            else Plate("Talk", { if (Sense.Hearing in talk.here) jarvis.talking.microphone(true) else voice() }, enabled = ready)
+            if (state.busy && (text.isBlank() || !state.finishes)) Plate("Stop", jarvis::stop, stuff = Stuff.Live) else Plate("Ask", ::send, stuff = Stuff.Solid, enabled = text.isNotBlank() && ready)
         }
     }
 }
@@ -351,6 +366,38 @@ private fun placeName(place: WorksOn) = when (place) {
 private fun aboutOnPc(model: LocalModel) = when (model) {
     GemmaE4B -> "Good answers, and the safe choice for a card with 8 GB"
     else -> model.summary
+}
+
+private val SPEEDS = listOf("Slower" to 0.85f, "Normal" to 1f, "Faster" to 1.2f)
+
+@Composable
+private fun VoicePlace(talking: Talking, talk: TalkState, notice: String?) = Reading("Voice", "I can say my answers aloud, and you can talk to me. All of it happens on this PC, and no sound is ever kept.", Living.Earlier) {
+    var asks by remember { mutableStateOf<Sense?>(null) }
+    for (says in listOfNotNull(talk.problem, notice)) ReadingPlate { Text(says, color = Look.line, style = MaterialTheme.typography.bodyMedium) }
+    for (sense in Sense.entries) ReadingPlate {
+        val here = sense in talk.here
+        Heading(sense.title, style = MaterialTheme.typography.titleLarge)
+        Quiet("${sense.about}, ${bytesName(sense.bytes)}")
+        if (here && sense == Sense.Voices) {
+            Choice(listOf(true, false), talk.speaks, { if (it) "Speak my answers" else "Only write" }, talking::speak, Modifier.padding(top = 12.dp))
+            Choice(SPEEDS, SPEEDS.minBy { abs(it.second - talk.speed) }, { it.first }, { talking.speed(it.second) }, Modifier.padding(vertical = 12.dp))
+        }
+        if (here && sense == Sense.Hearing) Quiet("Click “Talk” in the chat and just speak. The microphone is off while I answer, while the window is minimised, and until you click it after each start.", Modifier.padding(vertical = 12.dp))
+        when {
+            talk.coming == sense -> {
+                ProgressPlate(if (talk.checking) "Checking" else "${bytesName(talk.bytes)} of ${bytesName(sense.bytes)}", "${talk.bytes * 100 / sense.bytes}%", (talk.bytes.toDouble() / sense.bytes).toFloat())
+                Plate("Pause", talking::pause, Modifier.fillMaxWidth(), enabled = !talk.checking)
+            }
+            asks == sense -> Plates {
+                Plate("Keep it", { asks = null })
+                Plate("Yes, remove it", { asks = null; talking.remove(sense) }, stuff = Stuff.Solid)
+            }
+            here -> Plate("Remove", { asks = sense }, Modifier.fillMaxWidth())
+            // The other two are of no use without this.
+            sense > Sense.Hearing && Sense.Hearing !in talk.here -> Quiet("Download my hearing first.", Modifier.padding(top = 12.dp))
+            else -> Plate(if (talking.begun(sense) > 0) "Go on downloading" else "Download", { talking.get(sense) }, Modifier.fillMaxWidth(), if (sense <= Sense.Hearing) Stuff.Solid else Stuff.Soft, talk.coming == null)
+        }
+    }
 }
 
 @Composable
