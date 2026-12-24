@@ -202,7 +202,7 @@ These are read sentences. On 300 requests that real people spoke to an assistant
 | Next to other voices | 62 | 82 |
 | Next to loud ones | 44 | 67 |
 | "Hey Brahma" in a quiet room | 66 | 89 |
-| Answers when nobody called, in 5.6 hours of talk without a break | not one in 2 hours | 4 |
+| Answers when nobody called, in 5.3 hours of talk without a break | 0 | 4 |
 
   The price is the last line. What is still missed is mostly said so quickly that the large recognisers can't make it out either. It takes 1.6% of one processor core on a computer while there is sound, and nothing while the room is quiet. No real person's calls were tested, and the old way is still in the settings.
 - Android opens no microphone for an app that can't be seen, so a foreground service starts while Jarvis is on the screen and holds on to the right. It closes the microphone whenever no call could come. After a restart Android refuses it until Jarvis has been opened once, and a notification says so.

@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 24 December 2026 at 00:20.
+What is done and what is left. Updated on 24 December 2026 at 06:52.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -262,6 +262,18 @@ On a computer all 39 example pictures were filmed and looked at, and the three c
 - [ ] "Make a video of Plato saying good night", "make a video of Brahma talking about the rain", "say that in a video" and "make a video of the debate": the characters themselves, with their own voices, mouths and subtitles
 - [ ] Neither needs the download for images
 - [ ] No stutter over a name, and Brahma's name right every time. The owner, about the example film: "Do you see how Brahma stuttered? Ensure that none of the models ever stutter again. And pronounce their names correctly. Because sometimes it is a hit and miss when Brahma pronounces his name." The stutter in that film came from the tool that made it, not from the app. The app had a fault of its own: 53 of 186 names were put into the sentence at a wrong place. With the new ear for it, a large speech recogniser hears "brumhaa" in every test sentence, in all three voices, and 146 names and foreign words were checked and corrected (docs/DECISIONS.md)
+
+**For preview 23**, asked for by the owner on 24 December 2026
+
+The owner set the finish line at 04:42: "I would say satisfactory level for wrong words is 0.3 out of 100. And in terms of time taken, 0.05 seconds at most." The numbers below come from a computer, with recordings of other people. None comes from the owner's phone or voice.
+
+- [ ] Fewer wrong words, with two optional downloads: a second model that checks what was heard, and a filter that lets only the owner's voice through. Wrong words in 100 with both, and before: near 0.7 (0.6), in noise 1.5 (1.3), at arm's length 1.1 (2.6), across a room 4.3 (4.9), next to somebody else who talks 5.8 (32.5). **The goal of 0.3 isn't reached anywhere**
+- [ ] No lost words. "Sometimes it doesn't A, pick up words". Quiet speech is made louder before anything decides whether somebody speaks, a short word is heard a second time, 0.7 instead of 0.4 seconds from before the first sound are kept, and the microphone stays open while Jarvis thinks
+- [ ] Being called. "And B, initiate when I say something like Hey Brahma", "Same with Hey Plato and Hey Iris". A judge made for this app hears 89 of 100 calls in quiet (69 before), 82 next to other voices (62) and 67 next to loud ones (44), and answered 4 times in 5.3 hours of talk in which nobody called. While Jarvis is open, "Hey Brahma" counts 9 times in 10 however the recogniser writes it, and before about 4 times
+- [ ] Less waiting. Jarvis begins to think while the owner pauses, and a turn ends after 0.3 s for a whole question and 0.5 s otherwise (0.5 and 0.7 before). With Gemma 4 E2B on a computer's processor the first word came 0.9 s after the turn instead of 1.8, and the first sentence 1.8 instead of 2.8. **The goal of 0.05 s isn't reached.** The speed report in the settings now shows how long the owner really waited
+- [ ] Models open sooner after the first time, and keep what they have read
+- [ ] "Look back" and the quick second brain (see above)
+- On an emulator, 24 December 2026: with the code of preview 23, asking questions and drawing pictures passed at 06:50. The conversation with two real models was still running when it was sent. An earlier run of that conversation failed at 03:31, when the emulator lost its microphone and died, which was the test machine's fault
 
 ## Sent, waiting for the owner's verdict
 
