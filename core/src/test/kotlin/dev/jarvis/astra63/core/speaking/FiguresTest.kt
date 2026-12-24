@@ -53,6 +53,8 @@ class FiguresTest {
         "On December 24, 2026" to "On December the twenty-fourth, twenty twenty-six",
         "On 3/4/1998 and 2026-12-24" to "On the third of April nineteen ninety-eight and the twenty-fourth of December twenty twenty-six",
         "In 1789, 1905, 2008, the 1990s and the '80s" to "In seventeen eighty-nine, nineteen oh five, two thousand and eight, the nineteen nineties and the eighties",
+        "Rest for 30s, then wait 45s." to "Rest for thirty seconds, then wait forty-five seconds.",
+        "A man in his 30s, in the 30s" to "A man in his thirties, in the thirties",
         "In 1066 there were 1066 men." to "In ten sixty-six there were one thousand and sixty-six men.",
         "Open 9:00-17:30, or 4-6pm" to "Open nine o'clock to seventeen thirty, or four to six p.m.",
         "In December 2026" to "In December twenty twenty-six",

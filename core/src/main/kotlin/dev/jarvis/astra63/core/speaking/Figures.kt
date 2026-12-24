@@ -281,6 +281,8 @@ private val STEPS: List<(String) -> String> = listOf(
         if (day.toInt() !in 1..31) null else the + words(if (the.isEmpty()) "the" else "", ordered(day.toLong()), "of") + " $month"
     },
     step("""\b($MONTH) (\d{1,2})(?:st|nd|rd|th)?\b(?![:.,-]?\d| ?%)""") { found -> if (found.groupValues[2].toInt() !in 1..31) null else "${found.groupValues[1]} ${words("the", ordered(found.groupValues[2].toLong()))}" },
+    // "Wait 30s", but "in his 30s" and "the 30s".
+    step("""(?i)\b((?:for|after|every|about|around|within|wait|rest|hold|another|takes|lasts|only) )(\d0)s\b""") { it.groupValues[1] + words(count(it.groupValues[2].toLong()), "seconds") },
     step("""['’]?$APART(\d{2,4})['’]?s\b""") { found ->
         val digits = found.groupValues[1]
         if (!digits.endsWith("0") || digits == "10") null else words(plural(counted(digits)))
