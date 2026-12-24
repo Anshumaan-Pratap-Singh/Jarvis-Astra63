@@ -36,7 +36,7 @@ adb logcat -d -s JarvisVoice:V | tee "$out/voices-arthur.txt"
 if grep -q 'The voice stopped' "$out/voices-arthur.txt"; then echo "The voice failed." >&2; exit 1; fi
 tap 'Clara'
 sleep 15
-tap 'Jarvis'
+tap 'Your phone’s own voice\.'
 wait_for 'text="Using your phone’s own voice' 60
 sleep 12
 go_back

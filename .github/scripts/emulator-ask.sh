@@ -29,7 +29,8 @@ adb shell "content insert --uri content://com.android.calendar/events --bind cal
 type_message 'What is on my calendar tomorrow?'
 wait_for 'text="Allow"' 60
 tap 'Allow'
-wait_for 'text="You have one thing tomorrow: Dentist at [^"]*Harley' 60
+# In the hours after midnight "tomorrow" is the day that has just begun, and he adds what comes next.
+wait_for 'text="(You have one thing tomorrow: Dentist at|[^"]*The next thing is Dentist, tomorrow at) [^"]*Harley' 60
 wait_free 120
 shot a3b-calendar
 no_crash "$package"
