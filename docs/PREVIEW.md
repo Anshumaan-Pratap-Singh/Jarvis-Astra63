@@ -1,22 +1,20 @@
-# Jarvis Test 0.4.6, preview 27
+# Jarvis Test 0.4.6, preview 28
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
 
-- **"Do 5 plus 4" is answered at once, and exactly.** Sums no longer need the language model, however you ask: "take 5 from 9", "what's 17 percent of 340", "20% off £80", "split £87 between 4 people", and "times that by 2" after a sum. Of 78 ways to ask, Jarvis understood 33 before and 75 now.
-- **So are dates and clocks:** "how many days until Easter?", "what day is the 14th of February?", "what time is it in Tokyo?", "what time will it be in 45 minutes?".
-- **"Say that again" repeats the last answer.** Before, the language model made up a new one.
-- **A word at once after a spoken question**, such as "Let's see", while Jarvis thinks. Settings, "While I think", turns it off.
-- **You can hear the characters argue again.** A debate was silent in earlier previews and could only be read.
-- **20 more words are said right**, such as naive, facade, courier, camouflage and repertoire. Powers are read too: 2¹⁰ is "two to the power of ten".
-- **Fewer sentences end with a gap before the last two words.**
-- **Films try the characters' own voices again** after a fault, before they use the phone's own voice.
+- **Famous names are written down right far more often**, such as Walter Ulbricht or Amartya Sen. Of 400 in spoken questions, 330 instead of 262. Names from your own memories and notes always come first.
+- **A typed question is answered sooner.** Jarvis begins to think as soon as your finger touches "Send", and with most models 0.6 seconds after you stop typing instead of 0.9.
+- **Spoken sums and dates are understood the way the microphone writes them**: 292 of 300 were answered rightly.
+- **100 more words are said right**, such as USA, UFO, Europe, Barbados, Cairo, uranium, Cambridge, headaches, pint and tomato.
+- **In films the characters speak in whole sentences again.** They paused after every few words since preview 26.
+- **The speed report shows where the wait goes**, also for typed questions: until the first words are written, until there are enough of them, and until they can be heard.
 
 ## Tested
 
-All tests on the computer passed, and this version answered questions, worked out a sum, told the time in Tokyo and drew pictures on a real ARM machine. The same tests on an Android emulator were still running when this was published. The short word at once and the sound of a debate have only been tested on a computer so far. None of this has been measured on a phone yet. This is a development build, so expect faults.
+This version answered questions, worked out a sum, told the time in Tokyo and drew pictures on a real ARM machine. The version just before it did the same on an Android emulator, and let two characters argue out loud on the ARM machine. There, the first sound came 2.3 to 2.8 seconds after a typed question that was sent at once, and 0.01 to 0.06 seconds after one with a pause before "Send". How well famous names and other words are heard and said was measured with synthetic voices on a computer. None of this has been measured on a phone yet. This is a development build, so expect faults.
 
-After a question by voice, the speed report in the settings shows how long you waited for the answer itself, apart from the short word before it. A picture of it helps to make the next one faster.
+After a question, the speed report in the settings shows how long you waited for the answer. A picture of it helps to make the next one faster.
 
 Images are made by SD-Turbo. Powered by Stability AI.
