@@ -85,6 +85,8 @@ class Narrator(
     private val onSound: (Opening?) -> Unit = {},
     /** There is enough of the reply to say something, and the engine begins with it. */
     private val onEnough: () -> Unit = {},
+    /** Somebody listens, so each piece is only as long as there is time for. */
+    private val hurries: Boolean = true,
 ) {
     /**
      * Returns when the last word has been heard. Cancelling stops the sound at once.
@@ -168,7 +170,7 @@ class Narrator(
                 val prepared = engine.ready.getOrNull(pieces)
                 if (prepared != null && cutter.take(prepared)) return prepared
                 if (prepared != null && !ended && cutter.awaits(prepared)) { news.receive(); continue }
-                val room = if (pieces == 0) OPENING_LETTERS else pacing.lettersIn(left + marginMs)
+                val room = if (!hurries) Int.MAX_VALUE else if (pieces == 0) OPENING_LETTERS else pacing.lettersIn(left + marginMs)
                 val cut = cutter.best(room)
                 if (ended && (cut == null || cut.at != Break.Sentence && cutter.waiting <= room)) return cutter.finish()
                 // How long it does no harm to wait for the end of the sentence, or for a better place to stop.

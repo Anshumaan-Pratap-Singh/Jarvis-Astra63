@@ -24,16 +24,22 @@ class Recital internal constructor(val samples: ShortArray, val samplesPerSecond
     fun mouth(second: Float): FloatArray? = if (second < 0 || second > seconds) null else mouth.at((second * samplesPerSecond).toLong(), samplesPerSecond)
 }
 
-/** Says [text] with [engine] as it would be spoken aloud, but nobody hears it. Throws as [Narrator.speak] does. */
+/**
+ * Says [text] with [engine] as it would be spoken aloud, but nobody hears it. So it is said in whole sentences, however long
+ * they take. Between two of them the engine can do something else. Throws as [Narrator.speak] does.
+ */
 suspend fun recite(engine: SpeechEngine, text: String): Recital {
     val mouth = LastingMouth()
     val parts = ArrayList<ShortArray>()
     var rate = 1
-    Narrator(engine, { samplesPerSecond -> rate = samplesPerSecond; Recorder(parts) }, mouth = mouth).speak(flowOf(text))
+    Narrator(engine, { samplesPerSecond -> rate = samplesPerSecond; Recorder(parts) }, PATIENCE_MS, mouth = mouth, hurries = false).speak(flowOf(text))
     val all = ShortArray(parts.sumOf { it.size })
     parts.fold(0) { at, part -> part.copyInto(all, at); at + part.size }
     return Recital(all, rate, mouth)
 }
+
+/** For one sentence of a voice that is slower than speech and that also has a reply to speak. */
+private const val PATIENCE_MS = 120_000L
 
 /** It remembers all it has said. */
 private class LastingMouth : Mouth() {

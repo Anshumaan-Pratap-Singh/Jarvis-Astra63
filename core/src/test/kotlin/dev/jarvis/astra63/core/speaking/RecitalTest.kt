@@ -2,6 +2,7 @@ package dev.jarvis.astra63.core.speaking
 
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -36,5 +37,20 @@ class RecitalTest {
         assertEquals(0f, said.loudness(-1f))
         assertEquals(0f, said.loudness(said.seconds + 1))
         assertNull(said.mouth(said.seconds + 1))
+    }
+
+    @Test fun nobodyWaitsSoSentencesStayWhole() = runBlocking {
+        val asked = ArrayList<String>()
+        val slow = object : SpeechEngine {
+            override fun make(text: String): Flow<Utterance> = flow {
+                asked += text
+                delay(100)
+                emit(Utterance.Sound(ShortArray(4_000) { 9_000 }, 16_000))
+            }
+        }
+        val first = "The library of Alexandria was one of the largest and most important libraries of the ancient world and stood in Egypt."
+        val second = "Nobody knows for certain how it was lost, although many people have told stories about a great fire in the harbour."
+        recite(slow, "$first $second")
+        assertEquals(listOf(first, second), asked)
     }
 }

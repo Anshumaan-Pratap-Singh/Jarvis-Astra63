@@ -19,10 +19,8 @@ import dev.jarvis.astra63.core.speaking.Rehearsal
 import dev.jarvis.astra63.core.speaking.SaidBefore
 import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.SpeechReport
-import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
 import dev.jarvis.astra63.core.speaking.recite
-import dev.jarvis.astra63.core.speaking.speakable
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
@@ -39,8 +37,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterIsInstance
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -157,12 +153,7 @@ internal class JarvisVoice(
     suspend fun quiet() = turn.withLock { }
 
     /** Says [text] into a film instead of aloud, also while a reply is still being spoken. Null when no voice can. */
-    suspend fun record(text: String): Said? = filming(null) { engine ->
-        val sounds = engine.make(speakable(text)).filterIsInstance<Utterance.Sound>().toList()
-        sounds.firstOrNull()?.samplesPerSecond?.let { rate ->
-            Said(ShortArray(sounds.sumOf { it.samples.size }).also { all -> sounds.fold(0) { at, sound -> sound.samples.copyInto(all, at); at + sound.samples.size } }, rate)
-        }
-    }
+    suspend fun record(text: String): Said? = filming(null) { engine -> recite(engine, text).let { Said(it.samples, it.samplesPerSecond) } }
 
     /** Says [text] as [who] would, for a film in which he can be seen, also while a reply is still being spoken. Null when no voice can. */
     suspend fun recite(who: String, text: String): Recital? = filming(who) { recite(it, text) }

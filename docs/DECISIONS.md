@@ -135,6 +135,8 @@ The owner heard Brahma stutter over his own name, and otherwise get it right onl
 
 **A character** is drawn for the film by the same code as on the screen (`app/films/Portraits.kt`), with the look that the owner gave him, and before his own background. The processor does it, on a stage of its own, so he goes on moving on the screen. The voice is made before the first frame. So the mouth has all the sounds at hand, as it has on the screen, and the film knows how long it is. When several speak, the film cuts from one to the next. There is no music under it. Each of them speaks with his own voice, also when somebody else is on the screen, so the voice can now make sound for a second character without changing the one that is speaking (`OwnTalker.beside`). When the downloaded voices aren't there, the phone's own voice does it. Without that one there is no film, and he says so.
 
+**Nobody hears a film while it is made**, so its words are said in whole sentences. From preview 26 to 27 they were cut into pieces of a few words, because a film was taken for a listener whose sound had just run out. Between two sentences the voice can go on with a reply. Before, a drawing's words were made in one go, and a reply that was being spoken had to wait for all of them.
+
 ## Films made on the phone (v0.4.6, preview 20)
 
 The owner asked on 23 December 2026 for "video generation" by all three characters. A model that makes lifelike video needs far more memory and time than a phone has, so they chose between a service on the internet and films that the phone makes itself, and took "On the phone, animated". Nothing leaves the phone.
