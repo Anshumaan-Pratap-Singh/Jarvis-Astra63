@@ -27,7 +27,7 @@ interface VoiceFilter {
  * was speaking too, and then only listens to the owner. With a [checker], a second model of another kind hears it as
  * well, unless the first one had an easy task, and the surer of the two is right.
  *
- * On 200 recordings of 40 British sentences this gets 6.0 words in 100 wrong next to somebody else who is speaking, where
+ * On 200 recordings of 40 British sentences this gets 5.8 words in 100 wrong next to somebody else who is speaking, where
  * [first] alone gets 32.5 wrong, and 1.1 instead of 2.6 at arm's length. Nearby it makes no difference (0.7 and 0.6).
  */
 class CarefulHearing(
