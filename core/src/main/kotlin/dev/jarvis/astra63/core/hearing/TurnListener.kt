@@ -62,6 +62,8 @@ class TurnListener(
     private val aside: ExecutorService? = null,
     /** Writes names and words as the owner does. */
     private val names: ((String) -> String)? = null,
+    /** The same for words that stay. It may take longer than there is time for while the quick ones appear. */
+    private val lastNames: ((String) -> String)? = names,
     private val onEvent: (HearingEvent) -> Unit,
 ) {
     private val turns = TurnDetector(silenceMs)
@@ -130,7 +132,7 @@ class TurnListener(
                 val began = System.nanoTime()
                 val text = heardEarly() ?: recogniser.run {
                     accept(window)
-                    checked(tidy(finish()))
+                    checked(tidy(finish(), names = lastNames))
                 }
                 if (!Transcript.isMeaningful(text)) return onEvent(HearingEvent.Partial(""))
                 onEvent(HearingEvent.Heard(text).also {
@@ -153,7 +155,7 @@ class TurnListener(
     }
 
     private fun hearAgain(samples: FloatArray): Future<String> {
-        val work = Callable { tidy(checkNotNull(second).hear(samples), anyLanguage = true) }
+        val work = Callable { tidy(checkNotNull(second).hear(samples), anyLanguage = true, lastNames) }
         return aside?.submit(work) ?: FutureTask(work).also { it.run() }
     }
 
@@ -171,7 +173,7 @@ class TurnListener(
     /** What the quick hearing missed altogether, which happens with a single short word. */
     private fun missed(): String {
         val samples = wholeTurn()
-        val work = Callable { tidy(checkNotNull(second).hearIfSure(samples), anyLanguage = true) }
+        val work = Callable { tidy(checkNotNull(second).hearIfSure(samples), anyLanguage = true, lastNames) }
         return aside?.submit(work)?.get() ?: work.call()
     }
 
@@ -239,7 +241,8 @@ class TurnListener(
         return careful.endsWith('?') && words(careful) >= FEWEST_ASKED && hasEnough(careful, shown) && !soundsUnfinished(careful.trimEnd('?'))
     }
 
-    private fun tidy(raw: String, anyLanguage: Boolean = this.anyLanguage) = Transcript.tidy(raw, anyLanguage).let { names?.invoke(it) ?: it }
+    private fun tidy(raw: String, anyLanguage: Boolean = this.anyLanguage, names: ((String) -> String)? = this.names) =
+        Transcript.tidy(raw, anyLanguage).let { names?.invoke(it) ?: it }
 
     private fun words(text: String) = text.split(' ').count { word -> word.any(Char::isLetterOrDigit) }
 

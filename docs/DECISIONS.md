@@ -50,6 +50,20 @@ Not measured on a phone. Tried and dropped, on 12 memories that help and 24 that
 
 **Tried and dropped for Iris.** Of her 27,000 pieces of fibres tried in a picture, 12,000 are hidden ones that are tried again to see whether they show now. Trying them half as often saves a tenth of the drawing, but twice as many points are wrong (2,200 instead of 1,050 of 1.5 million).
 
+## Famous names (v0.4.6, preview 28)
+
+A recogniser writes a name that it doesn't know by its sound: "Walter Ulbrich", "Karl Barx", "Amartiasen". The question then goes to the wrong article, or to nobody.
+
+- **A list of names comes with the app:** the titles of the 34,991 articles that Wikipedia calls vital, 200 kB in the APK. `FamousNames` compares how they sound with what was heard, and writes the name when it is close enough and no other name is nearly as close.
+- **Only names of several words are written,** because one word fits some name far too easily. A single word may become such a name when it has nine letters or more.
+- **The owner comes first.** Names from the memories and notes are put right before, and this leaves them alone. So does it when the surname is already right and the first name isn't close: Chidi Smith isn't Zadie Smith. The list says nothing about the owner, so it also works while the phone is locked.
+- **Only the careful words are treated,** those that stay. A sentence takes 2 to 6 ms on a computer, which is too much for each change of the quick ones. Reading the list takes half a second, aside, when the microphone first opens.
+- **Measured** with 400 questions about famous people and places in three synthetic voices, heard by Parakeet Unified: 262 names were written down right before, and 330 with the list. The rules were made on half of the questions, and the other half did no worse. None became the name of somebody else.
+- **What it breaks:** 8 of 7,900 written questions with right names got a wrong one, such as Richard Price for Richard Briers. Of 4,200 sentences with the names of ordinary people, none changed. In 880 recordings of real people reading aloud, two changed, both rightly.
+- Real recordings with accents had 106 wrong names in 4,891 words. Only 37 of these are in the list, and few of them are close enough to be found. So this helps with questions about the world, and hardly with accents.
+
+**Tried and dropped for the same preview.** Telling the language model that a word may be misheard: it didn't answer more questions rightly. Beginning the first sound before the first piece of a sentence is complete: 0.29 s sooner in a simulation, but with more breaks inside phrases, and with only 0.06 s left once those were avoided.
+
 ## Sums need no model, however they are asked (v0.4.6, preview 27)
 
 Jarvis has worked out sums exactly and at once since 0.4.6, but only when they were asked in a few ways. The owner said "do 5 plus 4", and that went to the language model, which is slow and wrote "plus" twice. Of 78 ways to ask for a sum or a conversion that people use aloud, 33 were understood before and 75 are now (`SaidSums`). New are orders ("take 5 from 9", "multiply 6 by 7", "double 48"), questions with their verb at the end ("what does 5 plus 4 equal"), money and other things that are counted ("20% off £45.50", "3 pounds 50 times 4"), shares, averages, tips and splitting a bill, and going on with the last result ("times that by 2").

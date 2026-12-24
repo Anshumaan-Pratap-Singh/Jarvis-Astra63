@@ -139,7 +139,7 @@ sleep 2
 heard=
 for _ in 1 2 3; do
   play question.wav
-  if wait_for 'text="[^"]*[Cc]apital of Italy' 25; then heard=yes; break; fi
+  if wait_for 'text="[^"]*[Cc]apital o[fn] Italy' 25; then heard=yes; break; fi
 done
 [ -n "$heard" ] || { echo "Jarvis never heard the question." >&2; exit 1; }
 shot 8e-heard

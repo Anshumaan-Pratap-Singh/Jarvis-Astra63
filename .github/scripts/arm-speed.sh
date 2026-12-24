@@ -47,3 +47,20 @@ open_part 'I’m drawn by [^"]*'
 for part in 'Last speech: ' 'From your tap on Send ' 'Language model: ' 'Character: '; do scroll_to "$part[^\"]*"; dump | grep -oE "text=\"$part[^\"]*\""; done
 adb logcat -d -s JarvisVoice Page
 no_crash "$package"
+
+# Two of them argue. Each has to say something, and all of it has to be heard.
+to_chat
+adb logcat -c
+type_message 'Let Plato and Brahma argue about tea or coffee'
+asked=$(adb shell date +%T.%N | cut -c1-12)
+sleep 30
+wait_free 420
+adb shell dumpsys audio | python3 "$(dirname "$0")/first-sound.py" "$asked" | tee "$out/debate-sound.txt"
+grep -q 'The first sound came' "$out/debate-sound.txt" || { echo "Nothing was heard of the debate." >&2; exit 1; }
+dump > "$out/debate.xml"
+for name in Plato Brahma; do
+  grep -qE "text=\"([^\"]*[^A-Za-z])?$name: " "$out/debate.xml" || { echo "$name said nothing." >&2; grep -oE 'text="[^"]+"' "$out/debate.xml" >&2; exit 1; }
+done
+if adb logcat -d -s JarvisVoice:W | grep -A3 'The voice stopped'; then echo "The debate wasn't spoken." >&2; exit 1; fi
+no_crash "$package"
+echo "ARM debate test passed."

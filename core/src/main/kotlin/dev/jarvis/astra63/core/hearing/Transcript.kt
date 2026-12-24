@@ -26,7 +26,8 @@ object Transcript {
 
     /** @param anyLanguage Whether the recogniser knows more than English, so that other letters are real words. */
     fun tidy(raw: String, anyLanguage: Boolean = false): String {
-        var text = raw.replace('，', ',').replace('。', '.').replace('？', '?').replace('！', '!')
+        // A letter that the recogniser can't write, such as the one in "François".
+        var text = raw.replace("<unk>", "").replace('，', ',').replace('。', '.').replace('？', '?').replace('！', '!')
             .let { if (anyLanguage) it else it.replace(foreign, " ") }
             .replace(spaces, " ")
             .replace(spaceBeforeMark, "$1")

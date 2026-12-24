@@ -110,7 +110,7 @@ internal class SherpaEars(
             background.launch { names?.refresh() }
             val twice = if (secondFiles == null && worldFiles == null) null else again ?: Again()
             // Only the second hearing may work while this thread listens on.
-            val listener = TurnListener(engine, engine, silenceMs, twice, engine === world, aside.takeIf { again == null && secondFiles != null }, names?.forNow(), onEvent)
+            val listener = TurnListener(engine, engine, silenceMs, twice, engine === world, aside.takeIf { again == null && secondFiles != null }, names?.forNow(), names?.forNowWithFamous(), onEvent)
             // What is left of Jarvis's own voice while he speaks must not be made louder.
             engine.raises = again == null
             val samples = ShortArray(WINDOW_SAMPLES)

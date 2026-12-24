@@ -17,6 +17,9 @@ class KnownNames(names: Collection<String>) {
     private val spelled = names.reversed().associateBy { it.lowercase(Locale.UK) }
     private val known = names.map { Known(it, Sound.of(it)) }.filter { it.sound.rough.length >= 2 }.groupBy { it.sound.rough }
 
+    /** Whether it is one of the names, in this spelling. */
+    fun has(word: String) = word.lowercase(Locale.UK) in spelled
+
     fun fix(text: String): String {
         if (known.isEmpty()) return text
         return WORD.replace(text) { word ->

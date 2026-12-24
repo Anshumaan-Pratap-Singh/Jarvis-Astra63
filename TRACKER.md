@@ -315,6 +315,15 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] Powers are read: 2¹⁰ is "two to the power of ten". The sign was skipped before
 
 - On GitHub's ARM machine, with the phones' own version, 24 December 2026: starting, the model picker, the voices, and asking questions passed, with "Do 5 plus 4" and "What time is it in Tokyo?" among them
+- On the ARM machine a typed question that is sent at once, so that nothing could be begun before, had its first sound after 2.50, 2.17 and 2.56 s. With a few seconds between typing and sending it was 0.07, 0.01 and 0.03 s
+- The emulator is too slow for the characters' voices (0.54 to 0.57 times the speed of speech), so the word at once and the sound of a debate can't be tested there. The debate is tested on the ARM machine from now on, and the word at once only on the phone
+
+**For preview 28**
+
+- [ ] Famous names that were heard nearly right are written right, such as Walter Ulbricht and Amartya Sen: 330 of 400 in spoken questions instead of 262. Measured with synthetic voices on a computer
+- [ ] The answer to a typed question is begun when the finger touches "Send", and 0.6 s after typing stops instead of 0.9 s
+- [ ] The speed report says where each part of the wait goes, also for typed questions
+- [ ] Sums and dates are understood the way the microphone writes them: 292 of 300 spoken ones answered rightly on a computer
 
 ## Sent, waiting for the owner's verdict
 

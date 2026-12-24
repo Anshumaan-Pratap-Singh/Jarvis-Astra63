@@ -15,6 +15,7 @@ class TranscriptTest {
         assertTidy("Can I go? I'm late, and I've lost it.", "can i go? i'm late, and i've lost it.")
         assertTidy("What's the BBC?", "what's the BBC?")
         assertTidy("OK", "OK")
+        assertTidy("Who was Franois Mitterrand?", "Who was Fran<unk>ois Mitterrand?")
         assertTidy("Stop.", ", . Stop..")
         assertTidy("", "   ")
         assertTidy("", ". , ?")
