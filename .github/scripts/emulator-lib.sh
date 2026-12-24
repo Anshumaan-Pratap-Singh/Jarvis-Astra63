@@ -115,3 +115,10 @@ wait_run() {
   while ((SECONDS < deadline)); do if runs; then echo "The film runs."; return 0; fi; sleep 1; done
   echo "No film ever ran." >&2; shot failure; peek failure 0 || true; adb shell dumpsys audio | grep -E 'state:.*MediaPlayer|MediaPlayer.*state:' | tail -5 >&2 || true; no_crash "$package"; return 1
 }
+
+# Plays a recording into the emulator's microphone, through microphone.py. Apps hear it up to eight seconds later.
+play() {
+  cp "$1" "$MICROPHONE/next" && mv "$MICROPHONE/next" "$MICROPHONE/$(basename "$1")"
+  sleep 8
+  [ ! -e "$MICROPHONE/$(basename "$1")" ] || { echo "The microphone has stopped." >&2; cat microphone.log >&2; return 1; }
+}

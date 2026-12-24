@@ -45,7 +45,7 @@ wait_note 'Say “Hey Iris”'
 adb shell dumpsys activity services "$package" | grep -A25 CallService | grep -E 'isForeground|foregroundServiceType|types=' | head -3
 called=
 for _ in 1 2 3; do
-  paplay --device=room call.wav
+  play call.wav
   if wait_note 'Iris is busy' 20; then called=yes; break; fi
 done
 [ -n "$called" ] || { echo "Iris never noticed that she was called." >&2; exit 1; }

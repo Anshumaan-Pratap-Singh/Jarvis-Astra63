@@ -165,18 +165,8 @@ jobs:
       - name: Start an emulator
         timeout-minutes: 12
         run: |
-          # The emulator's microphone stands in a room made of nothing, where the tests can play a recording. There is always
-          # a little noise in it, because a real microphone is never perfectly silent, and Jarvis reports one that is.
-          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng pulseaudio pulseaudio-utils > /dev/null
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=room > /dev/null
-          pactl load-module module-null-sink sink_name=loudspeaker > /dev/null
-          pactl set-default-source room.monitor
-          pactl set-default-sink loudspeaker
-          # The emulator brings its own library for this, which doesn't find the way by itself.
-          pactl load-module module-native-protocol-tcp listen=127.0.0.1 auth-anonymous=1 > /dev/null
-          export PULSE_SERVER=tcp:127.0.0.1
-          nohup python3 .github/scripts/noise.py 2> /dev/null | nohup pacat --device=room --format=s16le --rate=16000 --channels=1 > /dev/null 2>&1 &
+          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng > /dev/null
+          python3 -m venv "$RUNNER_TEMP/python" && "$RUNNER_TEMP/python/bin/pip" install -q 'grpcio-tools==1.86.1'
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -188,10 +178,23 @@ jobs:
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -allow-host-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -memory 6144 -cores 4 -partition-size 12000 > emulator.log 2>&1 &
+            -gpu swiftshader_indirect -grpc 8554 -memory 6144 -cores 4 -partition-size 12000 > emulator.log 2>&1 &
           timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device
           timeout 300 bash -c "until [ \"\$('$ANDROID_HOME/platform-tools/adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
-          grep -i 'audio driver\|PA context' emulator.log || echo "The emulator found the room."
+          # Its microphone starts only while something listens, which is Android's own recorder here.
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export MICROPHONE="$RUNNER_TEMP/microphone"
+          echo "MICROPHONE=$MICROPHONE" >> "$GITHUB_ENV"
+          mkdir "$MICROPHONE"
+          "$adb" root && "$adb" wait-for-device
+          "$adb" shell tinycap /data/local/tmp/room.wav -D 0 -d 0 -c 1 -r 16000 -b 16 -T 8 &
+          recorder=$!
+          sleep 2
+          nohup "$RUNNER_TEMP/python/bin/python" .github/scripts/microphone.py "$ANDROID_HOME/emulator/lib/emulator_controller.proto" "$MICROPHONE" > microphone.log 2>&1 &
+          wait "$recorder"
+          "$adb" pull /data/local/tmp/room.wav . > /dev/null
+          python3 -c "import wave; file = wave.open('room.wav'); print('The microphone hears', 'the room.' if any(file.readframes(file.getnframes())) else 'nothing.')"
+          "$adb" unroot && "$adb" wait-for-device
       # Each step says something of its own, so one that fails doesn't hide the others.
       - name: Ask questions and draw pictures
         if: ${{ !cancelled() && matrix.part == 'screens' }}
@@ -236,6 +239,7 @@ jobs:
           path: |
             screenshots/
             emulator.log
+            microphone.log
 
   # The app's own models, prompts and settings, on a computer's CPU. It shows how well they draw, not how fast a phone is.
   measure:
