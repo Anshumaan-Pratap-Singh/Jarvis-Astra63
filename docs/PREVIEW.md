@@ -4,6 +4,7 @@ Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an e
 
 ## New in this preview
 
+- **Sums are spoken in English again.** Asked for "5 plus 4", Jarvis could write the answer in English and say it in French, because "plus" is a French word too. English answers now stay English.
 - **The three voices start sooner.** They need less than half the time for the same speech and sound the same. For this Jarvis writes a second copy of the voices once, which takes 79 MB. It goes when you remove the voices.
 - **They come back by themselves.** When the phone was too busy for them once, Jarvis kept the phone's own voice until you closed it. Now it tries them again after 1, 5 and 20 minutes. In films the characters always keep their own voices.
 - **"No, I said Euston."** Jarvis answers the question you meant, and hears that word right from then on.

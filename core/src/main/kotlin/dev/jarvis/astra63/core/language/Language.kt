@@ -10,22 +10,27 @@ enum class Language(val code: String, val title: String, internal val writing: S
     Japanese("ja", "Japanese"), Korean("ko", "Korean"),
 }
 
-/** Short words that are common in one language. None of them is an English word that people use often. */
+/**
+ * Short words that are common in one language. None of them may be an English word or name that people use often, or
+ * English is taken for that language: "5 plus 4 is 9 because 5 plus 4 equals 9" was once read out in French.
+ */
 private val COMMON = mapOf(
     Language.Hindi to "hai hain kya kaise kaisa kaisi mujhe mera meri mere tum tumhara aap aapka hum nahi nahin kyun kyu kahan kab kaun aur lekin karo karna karte bata batao chahiye tha thi raha rahi wala yeh woh bahut accha acha theek abhi mein haan",
     Language.Spanish to "el los las una unos es está están que qué cuál cómo dónde cuándo quién por para con sin pero como más muy mi mis tu tus su del al lo se y hola gracias buenos buenas puedes quiero tengo hay soy eres hoy mañana cuéntame dime",
-    Language.French to "le les une des est sont et ou où que qui quoi quel quelle comment pourquoi quand je tu il elle nous vous ils mon ma mes ton ta ce cette dans avec sans mais très du au aux ne pas plus peux veux suis bonjour merci moi c'est qu'est s'il j'ai raconte dis",
+    Language.French to "le les une des est sont et ou où que qui quoi quel quelle comment pourquoi quand je tu il elle nous vous ils mon ma mes ton ta ce cette dans avec sans mais très du au aux ne pas peux veux suis bonjour merci moi c'est qu'est s'il j'ai raconte dis leur ses sa été être fait tout tous elles",
     Language.German to "der das ein eine einen einem ist sind und oder aber wie wo wann warum wer welche ich du er sie wir ihr mein meine dein deine nicht kein keine mit ohne für auf zu zum zur von im es gibt kannst mir mich dir heute morgen bitte danke hallo sehr viele",
-    Language.Italian to "il gli una è sono e che chi cosa come dove quando perché quale io tu lui lei noi voi mio mia tuo tua non più molto con senza per di del della nel nella ciao grazie puoi voglio oggi domani dimmi raccontami questo questa",
+    Language.Italian to "il gli una è sono e che chi cosa dove quando perché quale io tu lui lei noi voi mio mia tuo tua non più molto con senza di del della nel nella ciao grazie puoi voglio oggi domani dimmi raccontami questo questa anche dei delle degli alla alle dal sul sulla loro suo sua hanno essere così",
     Language.Portuguese to "os uma é são e que quem qual como onde quando porque eu tu ele ela nós você vocês meu minha seu sua não mais muito com sem por para do da dos das no na nos nas em olá obrigado obrigada pode quero tenho hoje amanhã conta isso isto está",
-    Language.Dutch to "het een zijn en maar hoe waar wanneer waarom wie welke ik jij je hij zij wij jullie mijn jouw niet geen met zonder voor op van naar er kun kan mij vandaag morgen alstublieft dank hallo veel heel wat dit deze",
-    Language.Turkish to "bir ve ama ne nasıl nerede zaman neden niçin kim hangi ben sen o biz siz benim senin bu şu değil var yok için ile çok daha mı mi mu mü bugün yarın lütfen teşekkürler merhaba bana sana kaç olacak",
+    Language.Dutch to "het een zijn en maar hoe waar wanneer waarom wie welke ik jij je hij zij wij jullie mijn jouw niet geen zonder voor van naar er kun kan mij vandaag morgen alstublieft dank hallo veel heel wat dit deze ook nog haar hem worden wordt uit bij aan om ze als heeft",
+    Language.Turkish to "bir ve ama ne nasıl nerede zaman neden niçin hangi sen o biz siz benim senin bu şu değil var yok için ile çok daha mı mi mu mü bugün yarın lütfen teşekkürler merhaba bana sana kaç olacak",
     Language.Vietnamese to "là của và nhưng như thế nào đâu khi tại sao ai tôi bạn anh chị em nó chúng không có với cho trong một những các này đó gì rất hôm nay ngày mai xin cảm ơn chào được",
 ).mapValues { it.value.split(' ').toSet() }
 
 private val ENGLISH = (
     "the a an is are was were be been am i you he she we they it me my your his her our their what which who where when why how do does did can could will would should have has had " +
-        "and or but if so to of in on at by for from with about into not no yes please tell show draw make play set remind this that these those there here some any all more today tomorrow"
+        "and or but if so to of in on at by for from with about into not no yes please tell show draw make play set remind this that these those there here some any all more today tomorrow " +
+        "because than then as just only very one two three four five seven eight nine ten minus times equals each every much many like make makes made get got give gives know think " +
+        "its him us other same first after before between while what's it's that's there's let's i'm i'll i've you're don't doesn't can't"
     ).split(' ').toSet()
 
 /** Whole messages too short to count words in. */
@@ -67,8 +72,9 @@ fun languageOf(text: String): Language? {
     val english = words.count { it in ENGLISH }
     // Single letters are more often maths, such as "x and y".
     val long = words.filter { it.length > 1 }
-    val (language, count) = COMMON.mapValues { (_, common) -> long.count { it in common } }.maxByOrNull { it.value } ?: return null
-    return language.takeIf { count >= 2 && count > english && count * 3 >= words.size }
+    val (language, its) = COMMON.mapValues { (_, common) -> long.filter { it in common } }.maxByOrNull { it.value.size } ?: return null
+    // One word may stand in both languages, and saying it twice proves no more than once.
+    return language.takeIf { its.toSet().size >= 2 && its.size > english && its.size * 3 >= words.size }
 }
 
 /** Whether [text] is surely English, and not only too short to tell. */

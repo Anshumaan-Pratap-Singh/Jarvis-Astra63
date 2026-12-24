@@ -71,6 +71,10 @@ class SpeakableTest {
         says("For fruit, for example apples, that is pomes.", "For fruit, e.g. apples, i.e. pomes.")
         says("It is about 5 miles.", "It is ~5 miles.")
         says("3 times 4 is 12.", "3 * 4 is 12.")
+        says("5 + 4 = 9", "$5 + 4 = 9$")
+        says("So 5 + 4 = 9.", "So $$5 + 4 = 9$$.")
+        says("It costs $5 + $4 = $9 in all.", "It costs $5 + $4 = $9 in all.")
+        says("From $5 to $9", "From $5 to $9")
     }
 
     @Test fun cleaningTwiceChangesNothingMore() {

@@ -22,6 +22,12 @@ The owner asked on 23 December 2026 for Jarvis to learn from trusted sites witho
 - **Names that are said in two ways are left alone**, such as "Jaime".
 - **An abbreviation that is a word too counts only in capitals.** "He led with a red LED" needs both. So an entry in capitals in `Terms` is looked up as it is written, before the lowercase one.
 
+## English is never taken for another language (v0.4.6, preview 25)
+
+The owner asked for "5 plus 4" and heard "a completely different language", though the answer was written in English. On a computer Qwen3 1.7B writes "5 plus 4 is 9 because 5 plus 4 equals 9", and the voice read it in French: `languageOf` counts short words that are common in one language. "Plus" was among the French ones, and there were two of them against a single "is". "Per" and "come" did the same for Italian: "At 100 pounds per day per person".
+
+Now those lists hold no word that is common in English too, one word twice counts as one sign, and more English words count for English. In 85,307 pieces of English, most of them from school sums, 6 were taken for another language before and none is now. Hindi is still found in 98 of 100 sentences. Single sentences in Italian, Portuguese, Dutch and Turkish are only recognised in 6 to 17 of 100 cases, about as before, so a short answer in one of those can still be read as English.
+
 ## Figures and signs in words (v0.4.6, preview 24)
 
 The owner wants to hear words "absolutely seamless" (24 December 2026). In 72 whole answers by the three characters nothing stuttered, but "6°C" and "67 W" came out garbled.
