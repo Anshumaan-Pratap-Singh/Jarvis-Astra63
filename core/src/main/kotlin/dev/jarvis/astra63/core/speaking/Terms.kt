@@ -150,6 +150,7 @@ denouement|daynoomon
 deoxyribonucleic|dee-oxy-rybo-newclayic
 diarrhea|dye-a-reea
 diarrhoea|dyareea
+diaspora|dye-ass-pora
 dichotomies|dykottomies
 dichotomous|dykottomus
 dichotomy|dye-kottomy
@@ -266,6 +267,7 @@ lucia|loo-sea-ah
 lutetium|lewteeshium
 magnesium|mag-neezium
 malachite|malla-kite
+manually|man-you-ully
 manuel|mon-wehl
 maria|mer-ee-a
 marijuana|marra-wahna
@@ -343,6 +345,7 @@ repertoire|reper-twahr
 resonance|reso-nance
 rheumatic|roo-mattic
 ribonucleic|rybo-nucleic
+roberto|ro-bair-toe
 romney|rom-nee
 saskatchewan|saskatche-wan
 schadenfreude|shardenfroyder
