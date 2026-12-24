@@ -9,6 +9,7 @@ package dev.jarvis.astra63.core.speaking
  * The phone's own voice knows these words, so it reads them as they are.
  */
 private val TERMS = """
+abc|aybee-sea
 abdullah|ab-dulla
 acetone|assa-tone
 aches|akes
@@ -100,6 +101,7 @@ caecum|see-cum
 caesium|seezium
 cairo|kye-ro
 calcutta|calcut-ta
+cambridge|came-bridge
 camouflage|kamaflahzh
 canberra|kan-bera
 carlisle|kahr-lighl
@@ -216,6 +218,8 @@ gujarat|goo-ja-raht
 hadrons|had-rons
 haemoglobin|heemoglobin
 haemorrhage|hemma-ridge
+hassan|ha-sahn
+headaches|hed-akes
 heartache|heart-ake
 hemorrhage|hemma-ridge
 hepatitis|heppa-tight-iss
@@ -249,6 +253,7 @@ joanna|jo-anna
 jorge|horr-hay
 jose|hozay
 juan|hwahn
+karachi|kahrahchee
 karate|ker-ah-tee
 kinda|kihnda
 kinetochore|kineeto-kore
@@ -259,6 +264,7 @@ kuchen|kooken
 kurtosis|kurtoasis
 laissez|laysay
 lanthanum|lantha-num
+lawyers|loyerz
 LED|ell-ee-dee
 leicester|lehsster
 levi|lee-veye
@@ -384,6 +390,7 @@ stomachache|stummuck-ake
 subpoena|suppeena
 suite|sweet
 suites|sweets
+sunni|soonee
 supremum|soo-preemum
 symbiotic|symby-ottic
 synchronise|sinkronize
@@ -417,6 +424,7 @@ uranium|yoo-ray-nee-um
 usa|yew-essay
 vacuole|vac-you-ole
 vacuoles|vac-you-oles
+vaughan|vaun
 vineyard|vin-yerd
 vip|vee-eye-pee
 wichita|witch-uh-taw
