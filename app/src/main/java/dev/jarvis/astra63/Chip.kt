@@ -14,6 +14,14 @@ internal object Chip {
     private val works = AtomicInteger()
     @Volatile private var ended = 0L
 
+    /** The character moves half as often while a model works, because that makes it faster on this phone. See [dev.jarvis.astra63.core.Sparing]. */
+    @Volatile var eases = false
+
+    /** How many pictures of him the processor has drawn while a model had the chip. Only the thread that draws counts them. */
+    @Volatile var drawnBeside = 0
+
+    val working get() = works.get() > 0
+
     val free get() = works.get() == 0 && SystemClock.elapsedRealtime() - ended > QUIET_MS
 
     /** A model may use the chip during [work]. */

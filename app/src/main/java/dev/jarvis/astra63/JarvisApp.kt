@@ -17,6 +17,7 @@ import dev.jarvis.astra63.chat.LiteRtBrain
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.Sparing
 import dev.jarvis.astra63.core.backup.Snapshots
 import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.chat.Waited
@@ -155,7 +156,10 @@ internal class Parts(private val app: Application) {
     val images = ImageStore(File(app.noBackupFilesDir, "images"))
     val history = HistoryFile(File(app.noBackupFilesDir, "chat/history.json")) { left -> images.keepOnly(left.mapNotNullTo(HashSet()) { madeIn(it.picture) }) }
     val prepared = prepared(app)
-    val brain = LiteRtBrain(prepared)
+    val brain = LiteRtBrain(
+        prepared,
+        sparing = Sparing({ model -> settings.getString("$PACE$model", null) }, { model, found -> settings.edit().putString("$PACE$model", found).apply() }, { Chip.drawnBeside }) { Chip.eases = it },
+    )
 
     /** The owner's PC, if there is one. */
     val pc = YourPc(app) { sharing }
@@ -163,6 +167,9 @@ internal class Parts(private val app: Application) {
     /** The language model of the PC while it is there, and otherwise the one that is loaded here. */
     private val mind = pc.side.brain(brain)
     val settings: SharedPreferences = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    /** The graphics chip belongs to the language model again, which the owner should know, because the setting has changed. */
+    val gaveBackChip = giveBackChip(settings)
     val voices = VoiceModels(File(app.noBackupFilesDir, "voices"))
 
     /** How the owner wants words to be said. */
@@ -370,6 +377,20 @@ internal class Parts(private val app: Application) {
 
         /** Until 0.4.6-preview13 there was only this choice: whether the chip draws also while the language model works on it. */
         private const val CHIP_ALWAYS = "chip_draws_always"
+
+        /** Until 0.4.6-preview25 "Find the fastest setup" could give the graphics chip to both, although thinking got far slower by it. */
+        private const val CHIP_FOR_BOTH = "chip_for_both_undone"
+
+        /** Before the name of a language model: how much moving the character slows it down. */
+        private const val PACE = "pace_beside_"
+
+        /** Undoes that once. Whoever chooses it again keeps it. True when there was something to undo. */
+        fun giveBackChip(settings: SharedPreferences): Boolean {
+            if (settings.getBoolean(CHIP_FOR_BOTH, false)) return false
+            val both = drawsOn(settings) == WorksOn.Chip && thinksOn(settings) != WorksOn.Processor
+            settings.edit().putBoolean(CHIP_FOR_BOTH, true).apply { if (both) putString(DRAWS_ON, WorksOn.Automatic.name) }.apply()
+            return both
+        }
 
         fun drawsOn(settings: SharedPreferences) =
             if (DRAWS_ON !in settings && settings.getBoolean(CHIP_ALWAYS, false)) WorksOn.Chip else WorksOn.named(settings.getString(DRAWS_ON, null))

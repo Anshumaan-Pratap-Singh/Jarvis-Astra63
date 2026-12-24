@@ -9,6 +9,7 @@ import dev.jarvis.astra63.core.Trial
 import dev.jarvis.astra63.look.Mood
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.look.figure.Acting
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 
@@ -195,6 +196,7 @@ private fun Tuning.now(button: Main, rest: Mood): Now {
     val found = when {
         best.words == null -> "I’m smoothest on the ${best.on}."
         best.drawsOnChip == best.thinksOnChip -> "The ${best.on} is best for both me and my thinking."
+        best.eased -> "I think fastest when I move half as often, so I’ll do that while I think."
         else -> "The ${best.on} is best for me, and the ${best.thinks.said} for thinking."
     }
     return Now(
@@ -208,8 +210,8 @@ private val Trial.on get() = (if (drawsOnChip) WorksOn.Chip else WorksOn.Process
 private val Trial.said: String
     get() {
         val pictures = "${pictures.roundToInt()} pictures a second"
-        val where = if (words == null) "" else if (drawsOnChip == thinksOnChip) " for both" else " for me, ${thinks.said} for thinking"
-        return "${on.replaceFirstChar(Char::uppercase)}$where: $pictures${words?.let { " and ${it.roundToInt()} words a second" }.orEmpty()}."
+        val where = if (eased) " for me at half the pace, ${thinks.said} for thinking" else if (words == null) "" else if (drawsOnChip == thinksOnChip) " for both" else " for me, ${thinks.said} for thinking"
+        return "${on.replaceFirstChar(Char::uppercase)}$where: $pictures${words?.let { " and ${it.roundToInt()} words a second${if (waits > 0) String.format(Locale.UK, ", the first after %.1f s", waits) else ""}" }.orEmpty()}."
     }
 
 private val WorksOn?.said get() = if (this == WorksOn.Processor) "processor" else "graphics chip"

@@ -351,6 +351,8 @@ internal class FaceStage(private val context: Context, private val loudness: () 
                 val both = screen as? BothScreen
                 val free = Chip.free
                 val always = wishes.drawsOn == WorksOn.Chip
+                theatre.ease(!free && Chip.eases)
+                haste?.eases(wishes.eases)
                 theatre.enter()
                 if (both?.choose(ms, always || free && wishes.drawsOn == WorksOn.Automatic, always) == true) {
                     cost = 0.0
@@ -368,6 +370,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
                 cost += (took - cost) * 0.1
                 if (apart) haste?.took(took) else both?.took(now() - began, ms)
                 Pace.add(took, ms - drawn, gap, if (apart) Pace.Drawer.Processor else if (free) Pace.Drawer.Chip else Pace.Drawer.SharedChip)
+                if (apart && Chip.working) Chip.drawnBeside++
                 drawn = ms
             }
             if (!theatre.rests(ms)) next()
@@ -454,6 +457,15 @@ private class Haste(context: Context, threads: IntArray) {
         null
     }
 
+    private var eased = false
+
+    /** With twice the time for each picture the processor needn't run as fast, which leaves more power to the graphics chip. */
+    fun eases(eases: Boolean) {
+        if (eases == eased) return
+        eased = eases
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) session?.updateTargetWorkDuration(if (eases) CALM_NS else WISH_NS)
+    }
+
     fun took(ms: Double) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ms > 0) session?.reportActualWorkDuration((ms * 1e6).toLong())
     }
@@ -465,6 +477,9 @@ private class Haste(context: Context, threads: IntArray) {
     private companion object {
         /** That leaves time for the screen in a sixtieth of a second. */
         const val WISH_NS = 9_000_000L
+
+        /** The same in a thirtieth, below what makes the stage slow down any further. */
+        const val CALM_NS = 14_000_000L
     }
 }
 

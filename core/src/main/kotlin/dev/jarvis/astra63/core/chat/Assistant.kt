@@ -99,6 +99,7 @@ import dev.jarvis.astra63.core.visual.spokenIn
 import dev.jarvis.astra63.core.visual.thingAskedFor
 import dev.jarvis.astra63.core.visual.wantsFlat
 import java.time.ZonedDateTime
+import java.util.Locale
 import java.util.concurrent.TimeoutException
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
@@ -126,7 +127,7 @@ data class Limits(
     val lookUpMs: Long = 10_000,
     val recallMs: Long = 1_500,
     /** For judging what search by meaning found. The owner is waiting, and an answer without it is still an answer. */
-    val judgeMs: Long = 5_000,
+    val judgeMs: Long = 2_500,
     val loadMs: Long = 240_000,
     /** A model that was just switched on must first read the conversation, which is slow without the GPU. */
     val firstWordMs: Long = 120_000,
@@ -647,8 +648,14 @@ class Assistant(
         return Outcome.Answered(sayIn(foreign, request, prompt, page), found.passages.map { it.source })
     }
 
+    /** What the last request needed before the model could begin to answer, for the speed report. In numbers only. */
+    @Volatile var lastLook: String? = null
+        private set
+
     /** What the model has to know for [request], or null when that can't be found by [lookUp]. */
     private suspend fun find(request: String, wide: Boolean, lookUp: suspend () -> List<Passage>?): Known? {
+        val began = System.nanoTime()
+        fun seconds(from: Long, to: Long) = String.format(Locale.UK, "%.1f s", (to - from) / 1e9)
         val (profile, remembered, passages) = coroutineScope {
             val profile = async { profile() }
             val remembered = async { recall(request, wide).let { it to linked(request, it, wide) } }
@@ -656,6 +663,8 @@ class Assistant(
             Triple(profile.await(), remembered.await(), passages.await())
         }
         if (passages == null) return null
+        val looked = System.nanoTime()
+        lastLook = "Before I could begin to answer, I looked for what I know for ${seconds(began, looked)}."
         val (memories, kept) = if (wide) remembered else {
             val found = remembered.first
             val linked = remembered.second.filter { note -> found.none { it.id == note.id } }
@@ -663,6 +672,7 @@ class Assistant(
             // Both are judged together, so that they share the time.
             val sure = setOfNotNull(standsOut(request), notes?.let { ignoringFailure { it.standsOut(request) } })
             val matters = brain.whatMatters(request, found.map { it.id to it.text } + linked.map { it.id to it.text }, limits.judgeMs, { it.first in sure }) { it.second }.mapTo(HashSet()) { it.first }
+            if (found.size + linked.size > 0) lastLook = "Before I could begin to answer, I looked for what I know for ${seconds(began, looked)}, and judged ${found.size + linked.size} memories and notes for ${seconds(looked, System.nanoTime())}."
             found.filter { it.id in matters } to linked.filter { it.id in matters }
         }
         return Known(profile, memories, kept, passages)

@@ -14,6 +14,22 @@ The owner asked on 23 December 2026 for Jarvis to learn from trusted sites witho
 
 **Storage.** One SQLite file with full-text search, outside the backup, 5 GB unless the owner chooses another limit. When it is full, pages about new questions replace the ones furthest from the owner's topics. Pages are read again after 30 days. A page that the owner deletes stays away.
 
+## Thinking comes first (v0.4.6, after preview 25)
+
+The owner said on 24 December 2026 that thinking takes "very long", and that the model and the drawing suffer from sharing the graphics chip.
+
+**What was wrong.** With "Automatic" they never shared it: while the model works, the processor draws. But "Find the fastest setup" multiplied the square of how smooth the character is by the root of how fast the model writes. So a perfectly smooth character won even when the model wrote at half its speed, and the search then chose the chip for both. Whether that happened on the owner's phone isn't known. Now the ways that answer about as quickly as the quickest one are compared, with the wait for the first word included, and the smoothest of those wins. A setting that gives the chip to both is put back to "Automatic" once, and the chat says so. Whoever chooses it again keeps it.
+
+**What the processor's drawing costs.** One picture of a character takes 9 to 15 ms of one core of a server, so 60 a second keep most of one core busy, and more on a phone. That takes memory speed and power from the graphics chip, and nobody has measured how much on a phone. So `Sparing` finds out there: the first eight long answers with each model alternate between 60 and 30 pictures a second, and 30 stay only if the model writes at least 8% faster with them. Nothing changes while he doesn't think, and nothing is taken away from how he looks.
+
+**Judging memories** may take 2.5 s instead of 5 before the answer begins. The nearest ones come first, and what isn't judged in time is left out, as before.
+
+**The speed report** now says how much the model had to read before its first word, how long looking things up and judging them took, and what `Sparing` found.
+
+### The lines of air were asked for in every strip
+
+The processor draws a picture in 58 strips of 32 rows. For every strip it went through all 12,288 pieces of the lines of air again, 700,000 checks a picture, although a line touches only a few strips. Each piece's rows are now worked out once. On a computer, one thread, 822 by 1830 points, thinking: Iris 11.95 to 7.92 ms a picture, Plato 8.87 to 5.21, Brahma 10.39 to 6.42. In 45 pictures compared, at most 2 of 1.5 million points differed, by 1 of 255. Not measured on a phone. That is work the language model gets back when the processor draws; when the graphics chip draws it changes nothing.
+
 ## Words the voices get wrong (v0.4.6, preview 25)
 
 `Terms` spells a word the way the voices need it, so "stochastic" gets its k. For preview 25, Plato said the 16,000 most common English words on a computer, and a recogniser of sounds compared each one with a dictionary. About 670 were too far off and may be wrong. The recogniser makes mistakes too, so the list says where to look, and no more.
