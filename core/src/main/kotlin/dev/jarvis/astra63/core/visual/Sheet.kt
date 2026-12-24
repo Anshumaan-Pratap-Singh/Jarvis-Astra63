@@ -31,6 +31,11 @@ internal const val TRACE_AT = "#at"
 private const val REACH = 14f
 private const val MOST_MARKS = 6_000
 
+/** A film follows no more graphs than this, each for as long as it points at so many other things, and points at no more things than that. */
+private const val MOST_TRACKS = 3
+private const val TRACK_STOPS = 3
+private const val MOST_STOPS = 14
+
 internal class Rect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     val width get() = right - left
     val height get() = bottom - top
@@ -129,6 +134,21 @@ internal class Sheet(
     }
 
     fun spot(part: Int, item: Int, at: Rect) { spots += Spot(part, item, at::away) }
+
+    /** See [Frame.stops]. */
+    val stops get() = if (tracks.isNotEmpty()) tracks.distinctBy { it.id }.size.coerceAtMost(MOST_TRACKS) * TRACK_STOPS else spots.distinctBy { it.part to it.item }.size.takeIf { it <= MOST_STOPS } ?: 0
+
+    /** See [Frame.point]. */
+    fun point(share: Double): Map<String, Double> {
+        if (stops == 0) return emptyMap()
+        if (tracks.isEmpty()) return spots.distinctBy { it.part to it.item }.let { all -> all[(share * all.size).toInt().coerceIn(all.indices)] }
+            .let { mapOf(CHOSEN_PART to it.part.toDouble(), CHOSEN_ITEM to it.item.toDouble(), TRACE to -1.0) }
+        val lines = tracks.distinctBy { it.id }.take(MOST_TRACKS)
+        val along = share.coerceIn(0.0, 1.0) * lines.size
+        val line = along.toInt().coerceAtMost(lines.size - 1)
+        val area = lines[line].area
+        return trace(lines[line], area.left + area.width * gently(along - line).toFloat())
+    }
 
     /** What a finger changes. Empty when there is nothing under it. */
     fun touch(x: Float, y: Float, down: Boolean): Map<String, Double> {

@@ -77,6 +77,9 @@ internal class SculptureItem(val sculpture: Sculpture, val look: Look) : Item
 internal class FractalItem(val kind: FractalKind) : Item
 
 /** An image that the phone has made of what [shows] says. */
+/** A line that is only kept with the picture. */
+internal data object KeptItem : Item
+
 internal class PaintingItem(val pixels: Pixels, val shows: String) : Item
 
 internal enum class Shape(val least: Int, val most: Int, val help: String) {

@@ -12,6 +12,8 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.VOICE_CORES
 import dev.jarvis.astra63.core.language.Tongue
 import dev.jarvis.astra63.core.speaking.Manner
+import dev.jarvis.astra63.core.speaking.Regional
+import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
 import dev.jarvis.astra63.core.speaking.inHall
@@ -38,9 +40,13 @@ internal class TooSlow(val pace: Float) : Exception("Speech is made at $pace tim
  * is never freed in the middle of its work.
  */
 internal class OwnTalker private constructor(
-    private val files: VoiceFiles, @Volatile private var manner: Manner, @Volatile private var speed: Float, steps: Int, private val own: () -> Map<String, String>,
+    private val files: VoiceFiles, manner: Manner, speed: Float, steps: Int, private val own: () -> Map<String, String>,
 ) : Talker {
-    override val name get() = "${manner.speaker.name}, in $steps steps"
+    /** Somebody who speaks: how, how fast, and in which language just now. */
+    private class Somebody(val manner: Manner, val speed: Float, val tongue: Tongue = Tongue())
+
+    @Volatile private var now = Somebody(manner, speed)
+    override val name get() = "${now.manner.speaker.name}, in $steps steps"
 
     /** More steps sound smoother and take longer. */
     @Volatile var steps = steps
@@ -61,7 +67,6 @@ internal class OwnTalker private constructor(
     }
     private val worker = CoroutineScope(SupervisorJob() + thread.asCoroutineDispatcher())
     private var model: OfflineTts? = null
-    private val tongue = Tongue()
 
     /** Words from other languages that were said before, so that a name that comes again costs nothing. */
     private val words = object : LinkedHashMap<String, ShortArray>(64, 0.75f, true) {
@@ -70,7 +75,7 @@ internal class OwnTalker private constructor(
 
     /** Smoothness only changes between replies, because it can be heard. */
     override fun begin() {
-        tongue.begin()
+        now.tongue.begin()
         if (pace > 0) use(if (paceAt(BEST_STEPS) >= COMFORTABLE) BEST_STEPS else QUICK_STEPS)
     }
 
@@ -84,12 +89,23 @@ internal class OwnTalker private constructor(
 
     override fun use(manner: Manner, speed: Float): Boolean {
         if (manner.speaker.id == null || thread.isShutdown) return false
-        this.manner = manner
-        this.speed = speed
+        if (manner != now.manner || speed != now.speed) {
+            val next = Somebody(manner, speed, now.tongue)
+            now = next
+            worker.launch { practise(next) }
+        }
         return true
     }
 
-    override fun make(text: String): Flow<Utterance> = flow { emit(onThread { say(text) }) }
+    override fun make(text: String): Flow<Utterance> = flow { emit(onThread { say(text, now) }) }
+
+    /** Somebody else with a voice from the same files, who can speak in between. */
+    fun beside(manner: Manner, speed: Float): SpeechEngine {
+        val other = Somebody(manner, speed)
+        return object : SpeechEngine {
+            override fun make(text: String): Flow<Utterance> = flow { emit(onThread { say(text, other) }) }
+        }
+    }
 
     /** Waits for [work], but not for the end of it when this is cancelled. */
     private suspend fun <T> onThread(work: () -> T): T {
@@ -110,10 +126,10 @@ internal class OwnTalker private constructor(
         }
     }
 
-    private fun say(text: String): Utterance.Sound {
-        val manner = manner
-        val language = tongue.of(text)
-        val low = pitched(if (language == null) english(text) else read(text, language.code), manner.pitch)
+    private fun say(text: String, who: Somebody): Utterance.Sound {
+        val manner = who.manner
+        val language = who.tongue.of(text)
+        val low = pitched(if (language == null) english(text, who) else read(text, language.code, who), manner.pitch)
         val rate = checkNotNull(model).sampleRate()
         return Utterance.Sound(if (manner.hall) inHall(low, rate) else low, rate)
     }
@@ -122,24 +138,37 @@ internal class OwnTalker private constructor(
      * English only ever sounds English, and a word from another language only as it does there. The voice can't do both in
      * one go, so it says them one by one.
      */
-    private fun english(text: String): ShortArray {
+    private fun english(text: String, who: Somebody): ShortArray {
         val mixed = mixed(text, own())
-        val sentence = read(mixed.text, ENGLISH, measured = true)
-        val others = mixed.parts.map { part -> part.letters to words.getOrPut("${part.code} ${part.native} $manner $speed") { word(part.native, part.code) } }
+        val sentence = read(mixed.text, ENGLISH, who, measured = true)
+        val others = mixed.parts.map { it.letters to kept(it, who) }
         return spliced(sentence, checkNotNull(model).sampleRate(), mixed.text, others) ?: sentence
     }
 
+    private fun kept(part: Regional, who: Somebody) =
+        words.getOrPut("${part.code} ${part.native} ${who.manner} ${who.speed}") { word(part.native, part.code, who) }
+
+    /** Says the characters' own names ahead of time where they come from another language, or the first "I'm Brahma" would take longer. */
+    private fun practise(who: Somebody) {
+        try {
+            for (part in mixed(NAMES, own()).parts) kept(part, who)
+        } catch (error: Exception) {
+            // Then it is said when it is needed, and what is wrong shows there.
+            Log.w("JarvisVoice", "No names ahead of time", error)
+        }
+    }
+
     /** A word alone is said too fast to be made out, and a short one even more so. */
-    private fun word(native: String, code: String): ShortArray {
-        val word = read(native, code, WORD_PACE)
-        return if (word.size < checkNotNull(model).sampleRate() * SHORT_WORD) read(native, code, SHORT_WORD_PACE) else word
+    private fun word(native: String, code: String, who: Somebody): ShortArray {
+        val word = read(native, code, who, WORD_PACE)
+        return if (word.size < checkNotNull(model).sampleRate() * SHORT_WORD) read(native, code, who, SHORT_WORD_PACE) else word
     }
 
     /** Reads [text] in one language. When it is [measured], it shows how fast this phone is while everything else goes on. */
-    private fun read(text: String, code: String, pace: Float = 1f, measured: Boolean = false): ShortArray {
-        val manner = manner
+    private fun read(text: String, code: String, who: Somebody, pace: Float = 1f, measured: Boolean = false): ShortArray {
+        val manner = who.manner
         // Lowering the pitch stretches the sound, so it is made that much faster first.
-        val how = GenerationConfig(speed = speed * pace * manner.pace / manner.pitch, sid = checkNotNull(manner.speaker.id), numSteps = steps, extra = mapOf("lang" to code, "seed" to SEED))
+        val how = GenerationConfig(speed = who.speed * pace * manner.pace / manner.pitch, sid = checkNotNull(manner.speaker.id), numSteps = steps, extra = mapOf("lang" to code, "seed" to SEED))
         val started = System.nanoTime()
         Processor.voiceWorks = true
         val sound = try {
@@ -175,9 +204,10 @@ internal class OwnTalker private constructor(
             ),
         )
         // The first sentence is always slow.
-        say("Hello.")
-        say("This is about as long as most of the pieces are that a reply is cut into.")
+        say("Hello.", now)
+        say("This is about as long as most of the pieces are that a reply is cut into.", now)
         begin()
+        practise(now)
     }
 
     override fun close() {
@@ -203,6 +233,7 @@ internal class OwnTalker private constructor(
         private const val SLOWEST = 0.7f
 
         private const val ENGLISH = "en"
+        private const val NAMES = "Iris, Plato, Brahma"
 
         /** How much slower a word is said that stands alone, also one shorter than so many seconds, and how many are kept. */
         private const val WORD_PACE = 0.8f

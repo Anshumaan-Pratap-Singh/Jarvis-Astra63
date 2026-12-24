@@ -6,14 +6,6 @@ package=$1
 out=$2
 . "$(dirname "$0")/emulator-lib.sh"
 trap 'adb logcat -d -s AndroidRuntime libc DEBUG litert MediaCodec MPEG4Writer MediaPlayer JarvisVoice lowmemorykiller > "$out/films-log.txt" || true' EXIT
-# Android lists what is on the screen only while it rests, so whether a film runs is asked of the loudspeaker.
-runs() { adb shell dumpsys audio | grep -E 'state:started.*CONTENT_TYPE_MOVIE' > /dev/null; }
-wait_run() {
-  local deadline=$((SECONDS + $1))
-  while ((SECONDS < deadline)); do if runs; then echo "The film runs."; return 0; fi; sleep 1; done
-  echo "No film ever ran." >&2; shot failure; peek failure 0 || true; adb shell dumpsys audio | grep -E 'state:.*MediaPlayer|MediaPlayer.*state:' | tail -5 >&2 || true; no_crash "$package"; return 1
-}
-
 wait_note() {
   local deadline=$((SECONDS + $2))
   while ((SECONDS < deadline)); do if adb shell dumpsys notification --noredact | grep -q "$1"; then echo "Android says: $1"; return 0; fi; sleep 2; done

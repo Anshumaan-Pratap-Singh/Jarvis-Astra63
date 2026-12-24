@@ -6,6 +6,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Passage
 import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.Voice
+import dev.jarvis.astra63.core.films.Drawn
 import dev.jarvis.astra63.core.films.Filmer
 import dev.jarvis.astra63.core.films.NO_SUCH_FILM
 import dev.jarvis.astra63.core.films.Script
@@ -16,11 +17,13 @@ import dev.jarvis.astra63.core.images.WHAT_TO_SHOW
 import dev.jarvis.astra63.core.looks.Looks
 import dev.jarvis.astra63.core.visual.Paintings
 import dev.jarvis.astra63.core.visual.Pixels
+import dev.jarvis.astra63.core.visual.drawnIn
 import dev.jarvis.astra63.core.visual.film
 import dev.jarvis.astra63.core.visual.filmIn
 import dev.jarvis.astra63.core.visual.filmedFrom
 import dev.jarvis.astra63.core.visual.paintedFrom
 import dev.jarvis.astra63.core.visual.painting
+import dev.jarvis.astra63.core.visual.spokenIn
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -390,6 +393,21 @@ class AssistantPicturesTest {
             for (place in script.shots.indices) show(place + 1)
             show(null)
         }
+
+        val drawings = ArrayList<Pair<String, Drawn>>()
+        override suspend fun film(name: String, drawing: Drawn, show: (percent: Int) -> Unit) {
+            drawings += name to drawing
+            show(50)
+        }
+
+        var hasVoice = true
+        val said = ArrayList<Pair<String, List<Speech>>>()
+        override suspend fun film(name: String, speeches: List<Speech>, show: (percent: Int) -> Unit): Boolean {
+            if (!hasVoice) return false
+            said += name to speeches
+            show(50)
+            return true
+        }
     }
 
     private fun film(filmer: Filmer?, brain: Brain, request: String, showing: String? = null, history: List<Exchange> = emptyList()) = runBlocking {
@@ -449,6 +467,65 @@ class AssistantPicturesTest {
         // It is still told by somebody.
         film(filmer, ScriptedBrain(story), "Again", film("1-5", "a robot", told = true))
         assertTrue(filmer.filmed.last().second.told)
+    }
+
+    @Test fun filmsTheDrawingOnTheScreen() {
+        val filmer = NotingFilmer("I can’t make films yet.")
+        val graph = "say This is a parabola.\ntitle A parabola\nplot x^2"
+        val outcome = film(filmer, ScriptedBrain(), "Make a 20 second video of it", graph) as Outcome.Answered
+        assertEquals("Give me a moment to film it. Here it is.", outcome.text)
+        val (name, drawn) = filmer.drawings.single()
+        assertEquals(Triple("A parabola", "This is a parabola.", 20), Triple(drawn.picture.title, drawn.told, drawn.seconds))
+        assertEquals(name, filmIn(outcome.picture))
+        assertEquals(graph, drawnIn(outcome.picture))
+        assertEquals("Filming, 50 %", drawings.last().title)
+
+        // It can be changed, and is filmed again.
+        val longer = film(filmer, ScriptedBrain(), "Make it 30 seconds long", outcome.picture) as Outcome.Answered
+        assertEquals(30, filmer.drawings.last().second.seconds)
+        assertEquals(graph, drawnIn(longer.picture))
+        val changed = film(filmer, ScriptedBrain(says("plot x^2 red")), "Make it red", outcome.picture) as Outcome.Answered
+        assertTrue("red" in drawnIn(changed.picture)!!)
+        assertEquals(3, filmer.drawings.size)
+    }
+
+    @Test fun drawsWhatHasToBeRightAndFilmsIt() {
+        val filmer = NotingFilmer()
+        val sine = film(filmer, ScriptedBrain(), "Make a video of the graph of y = sin(x)") as Outcome.Answered
+        assertTrue(sine.text, Regex("Here.s .* Give me a moment to film it. Here it is.").matches(sine.text))
+        assertTrue("plot" in drawnIn(sine.picture)!!)
+        val pump = film(filmer, ScriptedBrain(says("say The handle pulls the water up.\ntitle A pump\ncircle 0, 0, 2 \"Valve\"\n")), "Make a video explaining how a tyre pump works") as Outcome.Answered
+        assertEquals("The handle pulls the water up.", filmer.drawings.last().second.told)
+        assertEquals("how a tyre pump works", filmedFrom(pump.picture)!!.first)
+        assertTrue(filmer.filmed.isEmpty())
+    }
+
+    @Test fun filmsHimselfWhileHeSpeaks() {
+        val filmer = NotingFilmer("I can’t make films yet.")
+        val exactly = film(filmer, ScriptedBrain(), "Make a video of yourself saying happy birthday Mum") as Outcome.Answered
+        assertEquals(listOf(Speech("Plato", "Happy birthday Mum.")), filmer.said.single().second)
+        assertEquals("Give me a moment to film that. Here it is.", exactly.text)
+        assertEquals(filmer.said.single().first, filmIn(exactly.picture))
+
+        val brain = ScriptedBrain(says("Why did the chicken cross the road? To get away from Socrates."))
+        val joke = film(filmer, brain, "Film Brahma telling a joke") as Outcome.Answered
+        assertTrue("You are Brahma" in brain.prompts.single().system && "telling a joke" in brain.prompts.single().message)
+        assertEquals(listOf(Speech("Brahma", "Why did the chicken cross the road? To get away from Socrates.")), spokenIn(joke.picture))
+
+        // A change is written by the same one, who knows what he said.
+        val again = ScriptedBrain(says("Knock knock."))
+        film(filmer, again, "Make it shorter", joke.picture)
+        assertTrue("You are Brahma" in again.prompts.single().system && "chicken" in again.prompts.single().message)
+        assertEquals(listOf(Speech("Brahma", "Knock knock.")), filmer.said.last().second)
+        // What was said word for word stays as it is.
+        film(filmer, ScriptedBrain(), "Again", exactly.picture)
+        assertEquals("Happy birthday Mum.", filmer.said.last().second.single().text)
+
+        val debate = listOf(Exchange(1, "Debate tea", "Plato: Tea is better.\n\nBrahma: Coffee is.\n\nIris: Plato won."))
+        film(filmer, ScriptedBrain(), "Film that debate", history = debate)
+        assertEquals(listOf("Plato", "Brahma", "Iris"), filmer.said.last().second.map { it.who })
+        assertEquals(NO_SUCH_FILM, film(filmer, ScriptedBrain(), "Film yourself telling a story about naked people").text)
+        assertTrue("voice" in film(filmer.apply { hasVoice = false }, ScriptedBrain(), "Film yourself saying hi").text)
     }
 
     @Test fun saysWhyThereIsNoFilm() {

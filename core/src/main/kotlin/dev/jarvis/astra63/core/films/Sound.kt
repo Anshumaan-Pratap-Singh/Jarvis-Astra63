@@ -47,8 +47,9 @@ internal enum class Noise(words: String, unless: String? = null) {
  * The sound of a whole film, on two channels.
  *
  * @param told Whether it has a story, and so music as well.
+ * @param plays Whether there may be music at all.
  */
-internal class Soundtrack(private val places: List<Heard>, private val seconds: Float, private val told: Boolean) {
+internal class Soundtrack(private val places: List<Heard>, private val seconds: Float, private val told: Boolean, private val plays: Boolean = true) {
     private val length = (seconds * RATE).toInt()
     private val sides = Array(2) { FloatArray(length) }
 
@@ -56,7 +57,7 @@ internal class Soundtrack(private val places: List<Heard>, private val seconds: 
     fun make(): ShortArray {
         val quiet = places.all { Noise.of(it.see).isEmpty() }
         for (place in places) for (noise in Noise.of(place.see)) add(noise, place)
-        if (told || quiet) music(if (told) 0.75f else 1f)
+        if (plays && (told || quiet)) music(if (told) 0.75f else 1f)
         duck()
         for (place in places) place.said?.let { say(it, place.from + place.before) }
         val all = ShortArray(length * 2)

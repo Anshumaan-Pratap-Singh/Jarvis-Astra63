@@ -28,164 +28,178 @@ class Mixed(val text: String, val parts: List<Regional>)
  * right. The downloaded voices say the second in its own language, and the phone's voice reads the third. Brahma is
  * written as Hindi speakers say it, with the m before the h. A name with an English form of its own, such as Plato or
  * Athens, keeps that.
+ *
+ * Last comes what the downloaded voices make of the English spelling, where that isn't what [soundsOf] makes of it, word by
+ * word. Nobody hears it. It is how the place of the name is found in a sentence, see [spliced].
  */
-private val SAID = """
+private val TABLE = """
 Brahma|ब्रम्हा|Brumhaa
 Brahman|ब्रह्मन|Bruh-mun
-Vishnu|विष्णु|Vish-noo
+Vishnu|विष्णु|Vish-noo|F IH CH N OO
 Shiva|शिवा|Shivah
 Krishna|कृष्णा|Krish-nah
 Rama|रामा|Rah-mah
 Sita|सीता|See-tah
-Lakshmi|लक्ष्मी|Luck-shmee
+Lakshmi|लक्ष्मी|Luck-shmee|L AA K CH M EE
 Saraswati|सरस्वती|Suh-russ-wuh-tee
 Parvati|पार्वती|Pahr-vuh-tee
-Ganesha|गणेशा|Guh-nay-shah
-Hanuman|हनुमान|Huh-noo-mahn
-Durga|दुर्गा|Door-gah
+Ganesha|गणेशा|Guh-nay-shah|K UH N EH CH UH
+Hanuman|हनुमान|Huh-noo-mahn|H AA N OO M UH N
+Durga|दुर्गा|Door-gah|T OH R K UH
 Indra|इंद्रा|In-druh
-Agni|अग्नि|Ugg-nee
-Arjuna|अर्जुना|Ar-joo-nuh
+Agni|अग्नि|Ugg-nee|AA K N EE
+Arjuna|अर्जुना|Ar-joo-nuh|AA R CH OO N UH
 karma|कर्मा|kur-mah
-dharma|धर्मा|dhur-mah
-moksha|मोक्षा|mohk-shah
-nirvana|निर्वाणा|neer-vah-nah
+dharma|धर्मा|dhur-mah|T AA R M UH
+moksha|मोक्षा|mohk-shah|M AA K CH UH
+nirvana|निर्वाणा|neer-vah-nah|N UH R F AA N UH
 samsara|संसारा|sun-sah-rah
 Atman|आत्मन|Aht-mun
 Veda|वेदा|Vay-dah
 Vedas|वेदाज़|Vay-duz
 Rigveda|रिग्वेदा|Rig-vay-dah
 Rig Veda|रिग्वेदा|Rig-vay-dah
-Upanishads|उपनिषद्स|Oo-puh-nee-shuds
-Bhagavad Gita|भगवद गीता|Bhuh-guh-vud Gee-tah
-Mahabharata|महाभारता|Muh-hah-bhah-ruh-tah
-Ramayana|रामायणा|Rah-mah-yuh-nah
-Buddha|बुद्धा|Bood-dhah
-Gandhi|गांधी|Gahn-dhee
-namaste|नमस्ते|nuh-muss-tay
+Upanishads|उपनिषद्स|Oo-puh-nee-shuds|UH P AA N IH CH AA T S
+Bhagavad Gita|भगवद गीता|Bhuh-guh-vud Gee-tah|P AA K UH F AA T, K EE T UH
+Mahabharata|महाभारता|Muh-hah-bhah-ruh-tah|M UH H AA P UH R AA T UH
+Ramayana|रामायणा|Rah-mah-yuh-nah|R AA M AA EE AA N UH
+Buddha|बुद्धा|Bood-dhah|P OO T UH
+Gandhi|गांधी|Gahn-dhee|K EH N T EE
+namaste|नमस्ते|nuh-muss-tay|N AA M UH S T
 Diwali|दिवाली|Dih-vah-lee
 mantra|मंत्रा|mun-truh
 chakra|चक्रा|chuck-ruh
-Anshumaan|अंशुमान|Un-shoo-mahn
-Anshuman|अंशुमान|Un-shoo-mahn
+Anshumaan|अंशुमान|Un-shoo-mahn|EH N CH OO M AA N
+Anshuman|अंशुमान|Un-shoo-mahn|EH N CH OO M AA N
 Siva|शिवा|Shivah
 Shiv|शिव|
-Visnu|विष्णु|Vish-noo
+Visnu|विष्णु|Vish-noo|F IH S N OO
 Krsna|कृष्णा|Krish-nah
 Trimurti|त्रिमूर्ति|Trih-moor-tee
 Rigvedic|रिग्वैदिक|Rig-vay-dick
 Vedic|वैदिक|Vay-dick
-Yajurveda|यजुर्वेदा|Yuh-joor-vay-dah
-Samaveda|सामवेदा|Sah-muh-vay-dah
-Atharvaveda|अथर्ववेदा|Uh-thur-vuh-vay-dah
+Yajurveda|यजुर्वेदा|Yuh-joor-vay-dah|EE UH CH UH R F EH T UH
+Samaveda|सामवेदा|Sah-muh-vay-dah|S EH M UH F EH T UH
+Atharvaveda|अथर्ववेदा|Uh-thur-vuh-vay-dah|AE TH AA R F EH EE F IH T UH
 Purana|पुराणा|Poo-rah-nah
-Upanishad|उपनिषद|Oo-puh-nee-shud
-Gita|गीता|Gee-tah
-Shakti|शक्ति|Shuck-tee
-Kali|काली|Kah-lee
-Radha|राधा|Rah-dhah
-Ganesh|गणेश|Guh-naysh
-Ravana|रावणा|Rah-vuh-nah
-Lakshmana|लक्ष्मणा|Luck-shmuh-nah
+Upanishad|उपनिषद|Oo-puh-nee-shud|UH P AA N IH CH AA T
+Gita|गीता|Gee-tah|K EE T UH
+Shakti|शक्ति|Shuck-tee|CH AA K T EE
+Kali|काली|Kah-lee|K AA L EE
+Radha|राधा|Rah-dhah|R AA T UH
+Ganesh|गणेश|Guh-naysh|K UH N EH CH
+Ravana|रावणा|Rah-vuh-nah|R UH F AA N UH
+Lakshmana|लक्ष्मणा|Luck-shmuh-nah|L AA K CH M UH N UH
 Garuda|गरुड़ा|Guh-roo-dah
-Nandi|नंदी|Nun-dee
-Surya|सूर्या|Soor-yah
+Nandi|नंदी|Nun-dee|N AA N T EE
+Surya|सूर्या|Soor-yah|S OO R EE UH
 Varuna|वरुणा|Vuh-roo-nah
 Vayu|वायु|Vah-yoo
-Yama|यमा|Yuh-mah
-Kartikeya|कार्तिकेया|Kar-tih-kay-yah
-Kailash|कैलाश|Kai-lahsh
-Ganga|गंगा|Gun-gah
-Varanasi|वाराणसी|Vah-rah-nuh-see
+Yama|यमा|Yuh-mah|EE AA M UH
+Kartikeya|कार्तिकेया|Kar-tih-kay-yah|K AA R T IH K EE UH
+Kailash|कैलाश|Kai-lahsh|K AA EE L AA CH
+Ganga|गंगा|Gun-gah|K EH N K UH
+Varanasi|वाराणसी|Vah-rah-nuh-see|F UH R AA N AA S EE
 Ayurveda|आयुर्वेदा|Ah-yoor-vay-dah
-ahimsa|अहिंसा|uh-him-sah
+ahimsa|अहिंसा|uh-him-sah|UH H IH M S UH
 puja|पूजा|poo-jah
 ashram|आश्रम|ahsh-rum
 prana|प्राणा|prah-nah
-bhakti|भक्ति|bhuck-tee
-sutra|सूत्रा|soo-truh
+bhakti|भक्ति|bhuck-tee|P AA K T EE
+sutra|सूत्रा|soo-truh|S OO T R UH
 Sanskrit|सन्स्कृत|Sun-skrit
-Holi|होली|Hoh-lee
-Navaratri|नवरात्रि|Nuh-vuh-rah-tree
+Holi|होली|Hoh-lee|H OH OO L EE
+Navaratri|नवरात्रि|Nuh-vuh-rah-tree|N EH F UH R AA T R EE
 Ashoka|अशोका|Uh-shoh-kah
-Chandragupta|चंद्रगुप्ता|Chun-druh-goop-tah
-Aryabhata|आर्यभट्टा|Ar-yuh-bhut-tah
-Ramanujan|रामानुजन|Rah-mah-noo-jun
-Tagore|टैगोर|Tuh-gore
-Nehru|नेहरू|Nay-roo
-Shah Rukh|शाहरुख|Shah-rookh
-Taj Mahal|ताज महल|Tahj Muh-hull
-Mumbai|मुम्बई|Moom-buy
+Chandragupta|चंद्रगुप्ता|Chun-druh-goop-tah|CH EH N T R UH K AA P T UH
+Aryabhata|आर्यभट्टा|Ar-yuh-bhut-tah|AA R EE UH P AA T UH
+Ramanujan|रामानुजन|Rah-mah-noo-jun|R UH M AA N OO CH AA N
+Tagore|टैगोर|Tuh-gore|T UH K OH R
+Nehru|नेहरू|Nay-roo|N EH R OO
+Shah Rukh|शाहरुख|Shah-rookh|CH AA, R OO K
+Taj Mahal|ताज महल|Tahj Muh-hull|T AA CH, M UH H AA L
+Mumbai|मुम्बई|Moom-buy|M UH M P AA EE
 Delhi|दिल्ली|Dill-ee
-Kolkata|कोलकाता|Kole-kah-tah
+Kolkata|कोलकाता|Kole-kah-tah|K OH L K AA T UH
 paneer|पनीर|puh-neer
-biryani|बिरयानी|beer-yah-nee
-Nietzsche|de:Nietzsche|Neechuh
-Kierkegaard|da:Kirkegård|Keer-kuh-gore
-Schrodinger|de:Schrödinger|Shrur-ding-er
-Poincare|fr:Poincaré|Pwan-kah-ray
-Galois|fr:Galois|Gal-wah
-Cauchy|fr:Cauchy|Kohshee
-Fourier|fr:Fourier|Foo-ree-ay
-Debussy|fr:Debussy|Deb-yoo-see
-Monet|fr:Monet|Moh-nay
-Hokusai|ja:ほくさい|Hoh-koo-sigh
-Kyoto|ja:京都|Kyoh-toh
+biryani|बिरयानी|beer-yah-nee|P EH R EE AA N EE
+Nietzsche|de:Nietzsche|Neechuh|N EE T CH IH
+Kierkegaard|da:Kirkegård|Keer-kuh-gore|K EE R K K AA R T
+Schrodinger|de:Schrödinger|Shrur-ding-er|CH R OH T IH N UH R
+Poincare|fr:Poincaré|Pwan-kah-ray|P OH EE N K EH R
+Galois|fr:Galois|Gal-wah|K UH L OH EE S
+Cauchy|fr:Cauchy|Kohshee|K AA OO CH EE
+Fourier|fr:Fourier|Foo-ree-ay|F OH R EE UH R
+Debussy|fr:Debussy|Deb-yoo-see|T UH P OH S EE
+Monet|fr:Monet|Moh-nay|M OH N IH T
+Hokusai|ja:ほくさい|Hoh-koo-sigh|H OH OO K UH S AA EE
+Kyoto|ja:京都|Kyoh-toh|K EE AA OO T OH
 Beijing||Bay-jing
-Dostoevsky|Достоевский|Dus-tah-yev-skee
-Tolstoy|Толстой|Tull-stoy
+Dostoevsky|Достоевский|Dus-tah-yev-skee|T AA S T OH EH F S K EE
+Tolstoy|Толстой|Tull-stoy|T OH L S T OH EE
 Tchaikovsky|Чайковский|Chy-koff-skee
-Goethe|de:Goethe|Gur-tuh
+Goethe|de:Goethe|Gur-tuh|K OH TH
 Descartes|fr:Descartes|
 Sartre|fr:Sartre|
 Camus|fr:Camus|
-Rousseau|fr:Rousseau|Roo-soh
-Foucault|fr:Fouco|Foo-koh
-Van Gogh|nl:Van Gogh|Vun Khokh
-Dvorak|cs:Dvořák|Dvor-zhahk
+Rousseau|fr:Rousseau|Roo-soh|R OO S OH OO
+Foucault|fr:Fouco|Foo-koh|F UH R K OH L T
+Van Gogh|nl:Van Gogh|Vun Khokh|F EH N, K OH OO
+Dvorak|cs:Dvořák|Dvor-zhahk|T F OH R AA K
 Chopin|fr:Chopin|
-Beethoven|de:Beethoven|
-Mozart|de:Mozart|Moht-sart
+Beethoven|de:Beethoven||P EH EE T OH OO F UH N
+Mozart|de:Mozart|Moht-sart|M OH OO T S AA R T
 Wagner|de:Wagner|Vahgner
-Einstein|de:Einstein|Ine-shtine
+Einstein|de:Einstein|Ine-shtine|AA EE N S T AA EE N
 Euler|de:Euler|Oy-ler
 Dijkstra|nl:Dijkstra|Dyke-strah
-Poisson|fr:Poisson|Pwah-sonn
+Poisson|fr:Poisson|Pwah-sonn|P OH EE S UH N
 Fibonacci|it:Fibonacci|Fibbo-nah-chee
 Laplace|fr:Laplace|Luh-plahss
-Lagrange|fr:Lagrange|Luh-grahnzh
+Lagrange|fr:Lagrange|Luh-grahnzh|L UH K R EH EE N CH
 Lebesgue|fr:Lebègue|Luh-beg
-Fermat|fr:Ferma|Fair-mah
+Fermat|fr:Ferma|Fair-mah|F UH R M EH T
 Noether|de:Nöter|Nur-ter
-Bach|de:Bach|
+Bach|de:Bach||P AA K
 Riemann|de:Riemann|Ree-mahn
 Gauss|de:Gauß|Gowss
 Leibniz|de:Leibniz|Lipe-nits
-Godel|de:Gödel|Gur-dle
+Godel|de:Gödel|Gur-dle|K OH T UH L
 Heisenberg|de:Heisenberg|High-zen-bairk
 Pascal|fr:Pascal|
-Markov|Марков|Mar-koff
-Chebyshev|Чебышёв|Cheh-bih-shoff
-Kolmogorov|Колмогоров|Kul-muh-gore-uff
+Markov|Марков|Mar-koff|M AA R K OH F
+Chebyshev|Чебышёв|Cheh-bih-shoff|CH EH P EE CH EH F
+Kolmogorov|Колмогоров|Kul-muh-gore-uff|K OH L M OH K UH R OH F
 Voltaire|fr:Voltaire|
 Cezanne|fr:Cézanne|Say-zahn
-Caravaggio|it:Caravaggio|Kah-rah-vah-joe
-Machiavelli|it:Machiavelli|Mah-kya-vell-ee
+Caravaggio|it:Caravaggio|Kah-rah-vah-joe|K EH R UH F EH CH EE OH
+Machiavelli|it:Machiavelli|Mah-kya-vell-ee|M AA K EE UH F EH L EE
 Siobhan||Shivawn
 Niamh||Neev
 Saoirse||Seershuh
 Xi Jinping||Shee Jin-ping
-Nguyen|vi:Nguyễn|Ngwen
-Quixote|es:Quijote|Kee-hoh-tay
-croissant|fr:croissant|kwah-son
-karaoke|カラオケ|kah-rah-oh-kay
-Versailles|fr:Versailles|Vair-sigh
-Louvre|fr:Louvre|
+Nguyen|vi:Nguyễn|Ngwen|IH N K OO UH N
+Quixote|es:Quijote|Kee-hoh-tay|K W IH K S OH T
+croissant|fr:croissant|kwah-son|K R OH EE S EH N T
+karaoke|カラオケ|kah-rah-oh-kay|K UH R OH OO K
+Versailles|fr:Versailles|Vair-sigh|F UH S EH EE L S
+Louvre|fr:Louvre||L OO F R UH
 Laozi||Laodzuh
 Lao Tzu||Laodzuh
 Iran||Eerahn
 Iraq||Eerahk
-""".trim().lines().associate { line -> line.split('|').let { (word, native, sound) -> word.lowercase() to (native to sound.ifEmpty { word }) } }
+""".trim().lines().map { it.split('|') }
+
+private val SAID = TABLE.associate { (word, native, sound) -> word.lowercase() to (native to sound.ifEmpty { word }) }
+
+/** An English voice says something in place of words that it can't read, and it is never heard. */
+private const val STAND_IN = "Amara"
+
+private val HEARD: Map<String, List<Phone>> = (TABLE.filter { it.size > 3 }.flatMap { it[0].split(' ').zip(it[3].split(", ")) } + (STAND_IN to "AA M AA R UH"))
+    .associate { (word, sounds) -> word.lowercase() to sounds.split(' ').map(Phone::valueOf) }
+
+/** The sounds of a [word] as an English voice reads it from its letters. */
+internal fun readInEnglish(word: String): List<Phone> = HEARD[plain(word).lowercase()] ?: soundsOf(word)
 
 private val WORDS = wordsOf(SAID.keys)
 
@@ -223,9 +237,6 @@ private fun scripts(text: String): List<IntRange> {
 
 /** They follow a word without belonging to it. */
 private const val OTHER_MARKS = "‘’“”–—…•।॥。、，！？؟،€→"
-
-/** An English voice says something in place of words that it can't read, and it is never heard. */
-private const val STAND_IN = "Amara"
 
 private val NATIVES = SAID.entries.filter { it.value.first.isNotEmpty() }.associate { (word, ways) -> ways.first to word.replaceFirstChar(Char::uppercase) }
 

@@ -44,6 +44,7 @@ internal class Plane(
     private val parts = things.mapTo(HashSet()) { it.part }
     private val graph = axes != null || plots.isNotEmpty() || things.any { it is PointsThing }
     override val turns get() = solid && !graph && things.all { it is ShapeThing || it is CurveThing }
+    override fun tour(share: Double) = if (turns) swayed(share) else emptyMap()
     private val across = AxisName(axes?.x.orEmpty())
     private val up = AxisName(axes?.y.orEmpty())
     private val start = setting.at(emptyMap(), 0.0)

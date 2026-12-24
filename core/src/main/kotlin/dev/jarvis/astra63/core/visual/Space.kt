@@ -181,6 +181,9 @@ internal class Space(
     private fun turn(sheet: Sheet) = (sheet.values[TURNED] ?: ((eye[0]?.at(sheet.slots) ?: FIRST_TURN) + (sheet.values[SWING] ?: 0.0) * FULL_SWING)) + spun(sheet)
     private fun tilt(sheet: Sheet) = (sheet.values[TILTED] ?: eye[1]?.at(sheet.slots) ?: FIRST_TILT).coerceIn(-1.45, PI / 2)
 
+    /** Once all the way round, or some of it when something moves in there. */
+    override fun tour(share: Double) = if (view?.spins == true) emptyMap() else mapOf(SWING to 2 * PI / FULL_SWING * (if (moves) 0.3 else 1.0) * (share + gently(share)) / 2)
+
     override fun draw(sheet: Sheet, top: Float, height: Float) {
         val world = world(sheet.values)
         val turn = turn(sheet)

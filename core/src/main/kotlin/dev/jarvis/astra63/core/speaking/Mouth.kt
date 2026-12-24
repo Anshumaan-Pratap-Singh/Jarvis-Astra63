@@ -32,7 +32,7 @@ fun feelingOf(sentence: String): Feeling {
  * The mouth of whoever is speaking, moment by moment. The narrator fills it in as the sound is made, and a face reads it
  * for every frame it draws, from any thread.
  */
-class Mouth {
+open class Mouth {
     /** @property at When the mouth has this shape, in samples from the start of the reply. */
     private class Cue(val at: Long, val shape: FloatArray)
     private class Stress(val from: Long, val to: Long)
@@ -71,7 +71,7 @@ class Mouth {
 
     internal fun heard(sample: Long, rate: Int) { clock = Clock(sample, rate, System.nanoTime()) }
 
-    internal fun rest() {
+    internal open fun rest() {
         clock = null
         score.set(EMPTY)
     }
@@ -82,10 +82,16 @@ class Mouth {
      */
     fun now(nanos: Long = System.nanoTime()): FloatArray? {
         val clock = clock ?: return null
+        // The narrator looks only 25 times a second, so this goes on from there.
+        val since = min(nanos - clock.nanos, LONGEST_GUESS).coerceAtLeast(0)
+        return at(clock.sample + since * clock.rate / 1_000_000_000, clock.rate)
+    }
+
+    /** The mouth at one [sample] of the reply, which has [rate] of them in a second. See [now]. */
+    internal fun at(sample: Long, rate: Int): FloatArray? {
         val score = score.get()
-        // The narrator looks only 25 times a second, so this goes on from there. Lips move a little ahead of the sound.
-        val since = min(nanos - clock.nanos, LONGEST_GUESS).coerceAtLeast(0) + AHEAD
-        val at = clock.sample + since * clock.rate / 1_000_000_000
+        // Lips move a little ahead of the sound.
+        val at = sample + AHEAD * rate / 1_000_000_000
         val cues = score.cues
         var low = 0
         var high = cues.size
@@ -99,7 +105,7 @@ class Mouth {
             for (i in 0 until 6) out[i] = before.shape[i] + (after.shape[i] - before.shape[i]) * eased
         }
         score.stresses.firstOrNull { at in it.from..it.to }?.let { word ->
-            val seconds = (at - word.from).toFloat() / clock.rate
+            val seconds = (at - word.from).toFloat() / rate
             out[6] = (seconds / 0.08f).coerceAtMost(1f) * (1 - (seconds - 0.12f) / 0.3f).coerceIn(0f, 1f)
         }
         out[7] = (score.moods.lastOrNull { it.from <= at }?.feeling ?: Feeling.Calm).ordinal.toFloat()

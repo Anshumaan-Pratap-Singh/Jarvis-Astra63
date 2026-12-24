@@ -46,7 +46,6 @@ import dev.jarvis.astra63.diary.PhoneDiary
 import dev.jarvis.astra63.hearing.CallSettings
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.images.ImageStore
-import dev.jarvis.astra63.films.Letterer
 import dev.jarvis.astra63.films.PhoneCinema
 import dev.jarvis.astra63.films.PhoneFilmer
 import dev.jarvis.astra63.images.PhonePainter
@@ -197,7 +196,7 @@ internal class Parts(private val app: Application) {
     val worldHearing = WorldHearingModels(File(app.noBackupFilesDir, "hearing"))
     val imageModels = ImageModels(File(app.noBackupFilesDir, "images-model"))
     val painter = PhonePainter(app, imageModels, images)
-    val filmer = PhoneFilmer(painter, images, { voice.record(it) }) { Letterer(app) }
+    val filmer = PhoneFilmer(app, painter, images, voice, looks) { Persona.saved(settings) }
     val cinema = PhoneCinema(images, filmer::premieres) { voice.quiet() }
     val callModels = CallModels(File(app.noBackupFilesDir, "hearing"))
     val calls = CallSettings(settings)

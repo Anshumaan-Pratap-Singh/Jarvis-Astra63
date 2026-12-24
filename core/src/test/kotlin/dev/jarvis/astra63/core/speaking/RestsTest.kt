@@ -23,6 +23,13 @@ class RestsTest {
         assertArrayEquals(said, rested(said, RATE, 240))
     }
 
+    @Test fun aLoneClickAtEitherEndGoes() {
+        val said = loud(300) + quiet(200) + loud(200)
+        assertArrayEquals(rested(quiet(100) + said + quiet(100), RATE, 240), rested(quiet(50) + loud(1) + quiet(330) + said + quiet(330) + loud(2) + quiet(50), RATE, 240))
+        val short = loud(15) + quiet(100) + said
+        assertArrayEquals("a T just before the rest of its word stays", short, rested(short, RATE, 240))
+    }
+
     @Test fun silenceAloneIsNothing() {
         assertEquals(0, rested(quiet(700), RATE, 240).size)
         assertTrue(rested(ShortArray(0), RATE, 240).isEmpty())

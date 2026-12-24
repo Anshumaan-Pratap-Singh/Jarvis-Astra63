@@ -86,7 +86,8 @@ internal data class Debate(val topic: String, val first: String = "Plato", val s
     companion object {
         private val ALL = listOf("Plato", "Brahma", "Iris")
         private const val NAMES = "plato|brahma|iris"
-        private val natures = mapOf(
+        /** What each of them is like, to go after his name. */
+        internal val natures = mapOf(
             "Plato" to "the philosopher of ancient Athens. You reason calmly, one step after another, from what a thing really is.",
             "Brahma" to "who has watched the world since it began. You are warm and dignified, and you argue from what lasts and what passes.",
             "Iris" to "who looks closely and misses nothing. You are quick, clear and fair.",

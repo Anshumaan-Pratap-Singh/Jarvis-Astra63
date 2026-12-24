@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.core.visual
 
+import dev.jarvis.astra63.core.chat.Speech
 import kotlin.math.max
 import kotlin.math.min
 
@@ -41,6 +42,32 @@ fun filmIn(source: String?): String? = source?.let { FILM.find(it)?.groupValues?
 
 /** What the film in [source] was made from, and whether somebody tells it. */
 fun filmedFrom(source: String?): Pair<String, Boolean>? = source?.let { FILM.find(it) }?.let { it.groupValues[2] to it.groupValues[3].isNotEmpty() }
+
+/**
+ * The lines that show the film called [name] of a [drawing], whose own lines they keep, so that it can be changed later.
+ *
+ * @param title What the drawing is called, or how far the film is until there is one.
+ */
+fun filmOfDrawing(name: String, drawing: String, description: String, title: String): String = filmOf(name, description, "drawn", title, drawing.lines())
+
+/** The lines that show the film called [name] in which the characters say [speeches]. [about] is what the owner wanted. */
+fun filmOfSpeech(name: String, speeches: List<Speech>, about: String, title: String): String =
+    filmOf(name, about, "spoken", title, speeches.map { "${it.who}: ${it.text.replace(Regex("\\s+"), " ")}" })
+
+private fun filmOf(name: String, description: String, kind: String, title: String, lines: List<String>) =
+    film(name, description, told = false, title).replaceFirst("\n", " $kind\n") + lines.filter { it.isNotBlank() }.joinToString("") { "\n$KEPT$it" }
+
+/** Whatever comes after this in a line is only kept. Nobody sees it. */
+internal const val KEPT = "#|"
+
+private fun keptIn(source: String?, kind: String): List<String>? =
+    source?.takeIf { filmed -> FILM.find(filmed)?.let { filmed.startsWith(" $kind", it.range.last + 1) } == true }?.lines()?.filter { it.startsWith(KEPT) }?.map { it.removePrefix(KEPT) }
+
+/** The drawing that the film in [source] shows, or null when it is another film. */
+fun drawnIn(source: String?): String? = keptIn(source, "drawn")?.joinToString("\n")
+
+/** What the characters say in the film in [source], or null when it is another film. */
+fun spokenIn(source: String?): List<Speech>? = keptIn(source, "spoken")?.mapNotNull { line -> line.split(": ", limit = 2).takeIf { it.size == 2 }?.let { (who, text) -> Speech(who, text) } }
 
 /** The name of the image or film that [source] shows. */
 fun madeIn(source: String?): String? = paintingIn(source) ?: filmIn(source)

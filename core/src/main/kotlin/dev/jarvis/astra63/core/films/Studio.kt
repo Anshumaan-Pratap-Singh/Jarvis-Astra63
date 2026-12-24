@@ -6,10 +6,20 @@ import dev.jarvis.astra63.core.visual.Pixels
 import kotlin.math.max
 
 /** A film that is ready to be written into a file: what is seen, and 16-bit [sound] at [Reel.RATE], left and right in turns. */
-class Reel(val film: Film, val sound: ShortArray) {
+class Reel(val film: Footage, val sound: ShortArray) {
     companion object {
         const val RATE = Soundtrack.RATE
     }
+}
+
+/**
+ * [film] with what is said in it, each from so many seconds on, over quiet [music].
+ *
+ * @param seed The same one makes the same music.
+ */
+fun reelOf(film: Footage, said: List<Pair<Float, Said>>, seed: Long, music: Boolean): Reel {
+    val places = said.map { (from, words) -> Heard("", from, words.seconds, seed, words) }.ifEmpty { listOf(Heard("", 0f, film.seconds, seed)) }
+    return Reel(film, Soundtrack(places, film.seconds, told = said.isNotEmpty(), music).make())
 }
 
 /**
@@ -33,7 +43,7 @@ class Studio(
         val captions = ArrayList<Caption>()
         var from = 0f
         for ((n, shot) in script.shots.withIndex()) {
-            val telling = said[n]?.seconds ?: shot.say?.let { it.length * READING } ?: 0f
+            val telling = said[n]?.seconds ?: shot.say?.let { secondsToRead(it) } ?: 0f
             val seconds = if (telling > 0) max(shot.seconds, BEFORE + telling + AFTER) else shot.seconds
             lateinit var near: FloatArray
             lateinit var moving: Moving
@@ -45,22 +55,11 @@ class Studio(
             val way = if (script.shots.size == 1) Way.Round else Way.entries[n % Way.entries.size]
             takes += Take(moving.even(images), near, moving, FAR, way, Air.of(shot.see), seconds, shot.seed)
             heard += Heard(shot.see, from, seconds, shot.seed, said[n], BEFORE)
-            shot.say?.let { captions += captions(it, from + BEFORE, telling) }
+            shot.say?.let { said -> glances(said, from + BEFORE, telling).mapNotNullTo(captions) { letter(it.words, it.from, it.to) } }
             from += seconds - Film.OVER
         }
         val film = Film(takes, captions)
         return Reel(film, Soundtrack(heard, film.seconds, script.told).make())
-    }
-
-    /** Only as many words at once as can be read at a glance, each for about as long as it takes to say them. */
-    private fun captions(told: String, from: Float, seconds: Float): List<Caption> {
-        val parts = glances(told)
-        val all = parts.sumOf { it.length }.toFloat()
-        var at = from
-        return parts.mapNotNull { part ->
-            val long = seconds * part.length / all
-            letter(part, at, at + long).also { at += long }
-        }
     }
 
     private companion object {
@@ -69,9 +68,23 @@ class Studio(
         const val FAR = 1
         const val BEFORE = 0.7f
         const val AFTER = 0.9f
+    }
+}
 
-        /** About how long it takes to read a letter. */
-        const val READING = 0.07f
+/** About how long it takes to read [told]. */
+fun secondsToRead(told: String) = told.length * 0.07f
+
+/** As many [words] as can be read at a glance, and when they are said. */
+class Glance(val words: String, val from: Float, val to: Float)
+
+/** The subtitles for [told], which somebody begins to say at the second [from] and has said after so many [seconds]. */
+fun glances(told: String, from: Float, seconds: Float): List<Glance> {
+    val parts = glances(told)
+    val letters = parts.sumOf { it.length }.toFloat()
+    var at = from
+    return parts.map { part ->
+        val long = seconds * part.length / letters
+        Glance(part, at, at + long).also { at += long }
     }
 }
 

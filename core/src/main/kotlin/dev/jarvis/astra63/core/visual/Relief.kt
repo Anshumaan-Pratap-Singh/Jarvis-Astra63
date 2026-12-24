@@ -2,10 +2,12 @@ package dev.jarvis.astra63.core.visual
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 // Gives a drawing made of flat shapes a thickness, light and a view that can be turned. What was drawn later stands
 // further out, so nothing that was in front is ever hidden.
@@ -35,6 +37,9 @@ internal fun raised(sheet: Sheet, top: Float, height: Float, draw: (Sheet) -> Un
     flat.readout?.let { sheet.readout = it }
     sheet.grabs += Grab(Rect(0f, top, sheet.width, top + height), turn, tilt, TILTS, TURNS)
 }
+
+/** For a film: it turns to one side and to the other, and is flat again at the end. */
+internal fun swayed(share: Double) = mapOf(TURNED to -0.45 * sin(2 * PI * share), TILTED to TILT * (1 - cos(2 * PI * share)))
 
 private class Relief(private val sheet: Sheet, private val midX: Float, private val midY: Float, reach: Float, turn: Double, tilt: Double, zoom: Double) {
     private val camera = Camera(turn, tilt, Spot3(0.0, 0.0, 0.0), midX.toDouble(), midY.toDouble(), zoom, reach.toDouble() * 0.8)

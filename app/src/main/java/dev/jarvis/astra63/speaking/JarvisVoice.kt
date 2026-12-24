@@ -12,9 +12,11 @@ import dev.jarvis.astra63.core.films.Said
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Mouth
 import dev.jarvis.astra63.core.speaking.Narrator
+import dev.jarvis.astra63.core.speaking.Recital
 import dev.jarvis.astra63.core.speaking.SpeechReport
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
+import dev.jarvis.astra63.core.speaking.recite
 import dev.jarvis.astra63.core.speaking.speakable
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -104,6 +106,19 @@ internal class JarvisVoice(context: Context, private val sayings: () -> Map<Stri
             Said(ShortArray(sounds.sumOf { it.samples.size }).also { all -> sounds.fold(0) { at, sound -> sound.samples.copyInto(all, at); at + sound.samples.size } }, rate)
         } catch (error: PartFailure) {
             Log.w("JarvisVoice", "The film stays without a voice", error)
+            null
+        }
+    }
+
+    /** Says [text] as [who] would, for a film in which he can be seen, also while a reply is still being spoken. Null when no voice can. */
+    suspend fun recite(who: String, text: String): Recital? = withContext(Dispatchers.Default) {
+        try {
+            val choice = choice(who)
+            val own = (connect(null) as? OwnTalker)?.takeIf { choice.manner.speaker.id != null }
+            if (own != null) recite(own.beside(choice.manner, choice.speed), text)
+            else PhoneTalker.start(appContext, choice.manner, choice.speed, sayings, scratch = "film.wav").use { recite(it, text) }
+        } catch (error: PartFailure) {
+            Log.w("JarvisVoice", "The film can’t be spoken", error)
             null
         }
     }

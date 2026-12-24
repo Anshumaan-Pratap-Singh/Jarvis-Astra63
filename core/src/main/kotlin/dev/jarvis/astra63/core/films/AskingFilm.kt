@@ -8,6 +8,7 @@ import dev.jarvis.astra63.core.images.fromChat
 import dev.jarvis.astra63.core.images.pattern
 import dev.jarvis.astra63.core.images.wantsNothing
 import dev.jarvis.astra63.core.visual.asked
+import dev.jarvis.astra63.core.visual.drawnIn
 import dev.jarvis.astra63.core.visual.exactPicture
 import dev.jarvis.astra63.core.visual.filmIn
 import dev.jarvis.astra63.core.visual.hasNumbers
@@ -16,6 +17,9 @@ import dev.jarvis.astra63.core.visual.readyPicture
 
 /** What the owner wants from the part that makes films. */
 internal sealed interface FilmWish {
+    /** It has nothing to do with the picture on the screen. */
+    val isNew get() = this is New || this is FromChat || this is Spoken || this is Drawn && of != null
+
     /**
      * @property of What it should show, or nothing when that wasn't said.
      * @property told It has a story, so somebody tells it.
@@ -38,6 +42,23 @@ internal sealed interface FilmWish {
 
     /** The same description once more. */
     data object Again : FilmWish
+
+    /**
+     * A drawing as a film.
+     *
+     * @property of What is drawn for it, or null for the drawing on the screen.
+     */
+    data class Drawn(val of: String?, val seconds: Int?) : FilmWish
+
+    /**
+     * A character says something in a film.
+     *
+     * @property who His name, or null for the one who is on the screen.
+     * @property words What he says, word for word, if the owner wants that.
+     * @property about Otherwise what he should do, such as "telling a joke".
+     * @property debate Everybody says again what they said in the debate just now.
+     */
+    data class Spoken(val who: String?, val words: String?, val about: String, val seconds: Int?, val debate: Boolean = false) : FilmWish
 }
 
 /** What Jarvis asks when nobody said what a film should show. The next thing that the owner says is taken for it. */
@@ -84,18 +105,21 @@ internal fun filmWish(request: String, showing: String? = null, before: String? 
     if (asked.none { it.isLetterOrDigit() } || asked.length > 900) return null
     val seconds = secondsIn(asked)
     val rest = if (seconds == null) asked else length.replaceFirst(asked, " ").replace(Regex(" +"), " ").trim()
-    if (before == WHAT_TO_FILM && !wantsNothing(asked)) return newIn(rest) ?: FilmWish.New(rest, told = false, seconds)
+    spokenWish(rest, seconds, before)?.let { return it }
+    if (filmsDrawing(rest, showing)) return FilmWish.Drawn(null, seconds)
+    if (before == WHAT_TO_FILM && !wantsNothing(asked)) return newIn(rest) ?: if (mustBeDrawn(rest)) FilmWish.Drawn(rest, seconds) else FilmWish.New(rest, told = false, seconds)
     if (paintingIn(showing) != null && alive.matches(rest)) return FilmWish.Alive
     if (filmIn(showing) != null) {
         longer.matchEntire(asked)?.let { return FilmWish.Lasting(if (it.groupValues[1].startsWith("l", true)) LONG else SHORT) }
         if (seconds != null && lasting.matches(rest)) return FilmWish.Lasting(seconds)
-        if (newIn(rest) == null) when (val wish = followUp(request, showing)) {
+        if (newIn(rest) == null) when (val wish = followUp(request, drawnIn(showing) ?: showing)) {
             ImageWish.Again -> return FilmWish.Again
             is ImageWish.Change -> return FilmWish.Change(wish.words)
             else -> Unit
         }
     }
     val new = newIn(rest) ?: return null
+    if (new.sure && mustBeDrawn(new.of)) return FilmWish.Drawn(new.of, seconds)
     return if (fromChat.containsMatchIn(new.of)) FilmWish.FromChat(asked, seconds) else new.copy(seconds = seconds)
 }
 

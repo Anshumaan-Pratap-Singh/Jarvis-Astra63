@@ -2,20 +2,46 @@ package dev.jarvis.astra63.core.films
 
 import kotlin.math.max
 
-/** Words that lie on a film for a while. [colours] has its rows from the top, as 0xAARRGGBB, for a picture of the film's own size. */
-class Caption(val from: Float, val to: Float, val left: Int, val top: Int, val wide: Int, val high: Int, val colours: IntArray)
-
-/** Several places after one another, each going over into the next. */
-class Film(private val takes: List<Take>, private val captions: List<Caption> = emptyList(), val size: Int = SIZE) {
-    private val starts = takes.runningFold(0f) { at, take -> at + take.seconds - OVER }
+/** What is seen in a film. Its frames are asked for one after another, by one thread. */
+interface Footage {
+    /** Each frame is so many points wide, and as many high. */
+    val size: Int
 
     /** How long it lasts. */
-    val seconds = starts.last() + OVER
-    val frames = (seconds * RATE).toInt()
-    private val other = IntArray(size * size)
+    val seconds: Float
+    val frames get() = (seconds * Film.RATE).toInt()
 
     /** Draws one frame into [into], which has [size] × [size] points as 0xAARRGGBB. */
-    fun draw(frame: Int, into: IntArray) {
+    fun draw(frame: Int, into: IntArray)
+}
+
+/** Words that lie on a film for a while. [colours] has its rows from the top, as 0xAARRGGBB, for a picture of the film's own size. */
+class Caption(val from: Float, val to: Float, val left: Int, val top: Int, val wide: Int, val high: Int, val colours: IntArray) {
+    /** Lays the words over a frame [into] of [size] × [size] points, if it is their time. They come and go softly. */
+    fun lay(second: Float, size: Int, into: IntArray) {
+        if (second < from || second >= to) return
+        val share = smooth(0f, SOFT, second - from) * smooth(0f, SOFT, to - second)
+        for (y in 0 until high) for (x in 0 until wide) {
+            val colour = colours[y * wide + x]
+            val much = (colour ushr 24) / 255f * share
+            val at = (top + y) * size + left + x
+            if (much > 0 && at in into.indices) into[at] = mixed(into[at], colour, much)
+        }
+    }
+
+    private companion object {
+        const val SOFT = 0.25f
+    }
+}
+
+/** Several places after one another, each going over into the next. */
+class Film(private val takes: List<Take>, private val captions: List<Caption> = emptyList(), override val size: Int = SIZE) : Footage {
+    private val starts = takes.runningFold(0f) { at, take -> at + take.seconds - OVER }
+
+    override val seconds = starts.last() + OVER
+    private val other = IntArray(size * size)
+
+    override fun draw(frame: Int, into: IntArray) {
         val second = frame / RATE.toFloat()
         val n = takes.indices.last { it == 0 || second >= starts[it] }
         takes[n].draw(second - starts[n], size, into)
@@ -38,16 +64,7 @@ class Film(private val takes: List<Take>, private val captions: List<Caption> = 
                 if (share < 0.998f) into[at] = mixed(0, into[at], share)
             }
         }
-        for (caption in captions) if (second >= caption.from && second < caption.to) lay(caption, smooth(0f, 0.25f, second - caption.from) * smooth(0f, 0.25f, caption.to - second), into)
-    }
-
-    private fun lay(caption: Caption, share: Float, into: IntArray) {
-        for (y in 0 until caption.high) for (x in 0 until caption.wide) {
-            val colour = caption.colours[y * caption.wide + x]
-            val much = (colour ushr 24) / 255f * share
-            val at = (caption.top + y) * size + caption.left + x
-            if (much > 0 && at in into.indices) into[at] = mixed(into[at], colour, much)
-        }
+        for (caption in captions) caption.lay(second, size, into)
     }
 
     companion object {

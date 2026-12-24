@@ -72,7 +72,7 @@ private suspend fun checkVoice(folder: File, aloud: Boolean): Int = coroutineSco
     val hearing = HearingModels(File(folder, "hearing")).run { installed() ?: download { } }
     val ears = SherpaEars(Context(folder), hearing)
     var understood = 0
-    for ((who, says) in listOf(Persona.Iris to "Good morning. The weather is lovely today.", Persona.Plato to "Every good answer begins with a question.", Persona.Brahma to "The river flows slowly to the sea.")) {
+    for ((who, says) in listOf(Persona.Iris to "Good morning. The weather is lovely outside.", Persona.Plato to "Every good answer begins with a question.", Persona.Brahma to "The river flows slowly to the sea.")) {
         val talker = OwnTalker.start(voices, who.manner, 1f, OwnTalker.BEST_STEPS) { emptyMap() }
         val made = talker.make(says).filterIsInstance<Utterance.Sound>().first()
         println("${who.name} makes ${"%.1f".format(Locale.UK, talker.pace)} seconds of speech in a second")
