@@ -583,11 +583,29 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun send(text: String) = send(text, said = false)
 
+    private var writing: Job? = null
+
+    /** The owner writes [text]. When they stop for a moment Jarvis begins to think about it, as in a pause of somebody who speaks. */
+    fun writes(text: String) {
+        val before = writing
+        writing = null
+        before?.cancel()
+        // What was begun is for the request that was just sent.
+        if (current.value.busy) return
+        if (before != null) parts.assistant.expectNothing()
+        if (text.trim().none(Char::isWhitespace)) return
+        writing = viewModelScope.launch {
+            delay(if (text.trimEnd().last() in ".?!") WRITTEN_MS else WRITING_MS)
+            expect(text, opens = false)
+        }
+    }
+
     /** @param said It was said aloud, so the owner may only have paused. */
     private fun send(text: String, said: Boolean) {
         val request = text.trim()
         if (request.isEmpty() || current.value.busy || current.value.tries) return
         noticing?.cancel()
+        writing?.cancel()
         pausing?.cancel()
         if (said) pausing = viewModelScope.launch {
             delay(GO_ON_MS)
@@ -986,6 +1004,10 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
         /** For so long after a request the owner may still go on with it. */
         private const val GO_ON_MS = 4_000L
+
+        /** So long nothing is written after the end of a sentence, or in the middle of one, before Jarvis begins with the answer. */
+        private const val WRITTEN_MS = 250L
+        private const val WRITING_MS = 900L
 
         /** So often somebody can go on without calling him again. Otherwise a television could keep him talking all night. */
         private const val MOST_TURNS = 6

@@ -60,6 +60,8 @@ import kotlinx.coroutines.launch
 /** What the owner can do in front of the character. */
 internal class ChatCalls(
     val send: (String) -> Unit = {},
+    /** What the owner has written so far, and hasn't sent. */
+    val writes: (String) -> Unit = {},
     val stop: () -> Unit = {},
     val talk: () -> Unit = {},
     val mute: () -> Unit = {},
@@ -115,7 +117,7 @@ internal fun ChatRoute(
         chat.tell("This phone has no app for that.")
     }
     val calls = ChatCalls(
-        send = chat::send, stop = chat::stop,
+        send = chat::send, writes = chat::writes, stop = chat::stop,
         talk = {
             when {
                 !state.canHear -> openSettings()

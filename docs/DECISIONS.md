@@ -44,6 +44,12 @@ Timed step by step with Gemma 4 E2B on four cores of a computer, with three memo
 
 Not measured on a phone. Tried and dropped, on 12 memories that help and 24 that don't: a shorter question (7 kept instead of 10, and no quicker), naming the question only once (6), and all memories in one list (a third quicker, but it missed "Shellfish makes me ill" for a prawn curry). A Qwen3 file of half the size (`dynamic_wi4b32_afp32`) wrote as fast as the present one on a computer and began later.
 
+**On an ARM server** (Android emulator, LFM3 on the processor) a picture then took 4.8 ms instead of 6.7, and the model wrote 8.6 pieces a second instead of 7.3. One run each.
+
+**Typed questions are begun early too**, as spoken ones were already: 0.25 s after the end of a sentence, or 0.9 s after the last letter. Typing on throws it away. That costs some battery for answers that nobody asks for, and saves up to the whole wait before the first word.
+
+**Tried and dropped for Iris.** Of her 27,000 pieces of fibres tried in a picture, 12,000 are hidden ones that are tried again to see whether they show now. Trying them half as often saves a tenth of the drawing, but twice as many points are wrong (2,200 instead of 1,050 of 1.5 million).
+
 ## Words the voices get wrong (v0.4.6, preview 25)
 
 `Terms` spells a word the way the voices need it, so "stochastic" gets its k. For preview 25, Plato said the 16,000 most common English words on a computer, and a recogniser of sounds compared each one with a dictionary. About 670 were too far off and may be wrong. The recogniser makes mistakes too, so the list says where to look, and no more.
