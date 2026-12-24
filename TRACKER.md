@@ -324,6 +324,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] The answer to a typed question is begun when the finger touches "Send", and 0.6 s after typing stops instead of 0.9 s
 - [ ] The speed report says where each part of the wait goes, also for typed questions
 - [ ] Sums and dates are understood the way the microphone writes them: 292 of 300 spoken ones answered rightly on a computer
+- [ ] 41 more words said right, such as USA, HTTP, Barbados, Cairo, Kosovo, Nairobi, Plymouth and tomato, so 140 in all
 
 ## Sent, waiting for the owner's verdict
 
