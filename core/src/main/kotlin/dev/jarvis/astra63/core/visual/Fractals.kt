@@ -38,6 +38,23 @@ internal enum class FractalKind(
 
     val names = names.split('|')
 
+    /** Where a film goes to, and how many times closer it comes. Some of them have nothing more to show after a while. */
+    val dive get() = when (this) {
+        Mandelbrot -> Dive(-0.743643887037151, 0.131825904205330, 3_000.0)
+        Julia -> Dive(-0.045585, -0.775588, 400.0)
+        BurningShip -> Dive(-1.7625, 0.0285, 45.0)
+        Newton -> Dive(-0.7937005, 0.0, 30.0)
+        Carpet -> Dive(0.25, 0.75, 2_187.0)
+        Triangle -> Dive(0.375, 0.21650635, 1_024.0)
+        Fern -> Dive(1.7, 8.3, 5.0)
+        Snowflake -> Dive(1 / 3.0, 0.0, 9.0)
+        Dragon -> Dive(0.42, -0.17, 4.0)
+        Hilbert -> Dive(0.5, 0.5, 5.0)
+        Tree -> Dive(0.0, 2.4, 3.5)
+    }
+
+    class Dive(val x: Double, val y: Double, val closer: Double)
+
     companion object {
         fun of(text: String): FractalKind? = text.lowercase().replace('ń', 'n').let { said -> entries.flatMap { kind -> kind.names.map { it to kind } }.filter { (name, _) -> Regex("\\b${Regex.escape(name)}\\b").containsMatchIn(said) }.maxByOrNull { it.first.length }?.second }
     }
@@ -52,6 +69,14 @@ private const val DEPTH = 5.0
 internal class Fractal(private val part: Int, private val kind: FractalKind) : Block() {
     override val bends get() = true
     override val turns get() = true
+
+    /** Where it goes to comes to the middle on the way. */
+    override fun tour(share: Double): Map<String, Double> {
+        val to = kind.dive
+        val closer = to.closer.pow((share + gently(share)) / 2)
+        val left = (1 - gently(share * 1.6)) / closer
+        return mapOf(ZOOM to closer.pow(1 / DEPTH), TURNED to to.x + (kind.x - to.x) * left, TILTED to to.y + (kind.y - to.y) * left)
+    }
 
     override fun height(width: Float, type: Lettering) = min(width * (kind.high / kind.wide).toFloat(), width * 1.15f).coerceAtMost(430f)
 

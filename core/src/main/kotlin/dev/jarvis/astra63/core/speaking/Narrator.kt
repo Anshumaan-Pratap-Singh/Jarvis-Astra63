@@ -43,6 +43,9 @@ interface Loudspeaker : AutoCloseable {
     override fun close()
 }
 
+/** Ordinary speech averages about a quarter of full scale at most, so this fills the 0 to 1 range. */
+internal const val LOUDNESS = 4
+
 /**
  * How speaking a reply went, in numbers only.
  *
@@ -323,8 +326,6 @@ class Narrator(
         const val SENTENCE = 90
         const val EXTRA_LETTERS = 60
 
-        /** Ordinary speech averages about a quarter of full scale at most, so this fills the 0 to 1 range. */
-        const val LOUDNESS = 4
         val SPACES = Regex("\\s+")
         const val VOICE_STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
     }

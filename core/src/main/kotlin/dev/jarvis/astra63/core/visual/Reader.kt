@@ -12,6 +12,13 @@ private const val LONGEST_LINE = 2_000
  */
 fun pictureReader(source: String? = null): PictureReader = StreamReader().apply { if (source != null) begin(source) }
 
+/** What the picture in [source] says about itself. */
+internal fun saidIn(source: String): String = StreamReader().run {
+    add(source)
+    finish()
+    say
+}
+
 /** A saved picture, or null when nothing in [source] can be drawn. */
 fun readPicture(source: String): Picture? = StreamReader().run {
     add(source)
@@ -130,6 +137,10 @@ private class StreamReader : PictureReader {
     /** Returns whether anything changed. */
     private fun line(raw: String): Boolean {
         val trimmed = raw.trim()
+        if (trimmed.startsWith(KEPT)) {
+            lines += PictureLine(parts++, trimmed, listOf(KeptItem), trimmed)
+            return false
+        }
         if (trimmed.isEmpty()) { inTable = false; return false }
         if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) { fences++; blocks.clear(); return false }
         if (trimmed.startsWith("<") && trimmed.endsWith(">")) return false
@@ -298,6 +309,7 @@ private class StreamReader : PictureReader {
             is SculptureItem -> "sculpture"
             is FractalItem -> "fractal"
             is PaintingItem -> "painting"
+            is KeptItem -> text
             is ChartItem -> "chart ${item.chart}"
             is StepsItem, is TimelineItem, is CompareItem -> item.javaClass.simpleName
             is LinkItem -> "link $label ${item.to.text.plain.lowercase()}"

@@ -5,6 +5,9 @@ private const val MOST_WORK = 400_000L
 private const val ALL_WORK = 1_200_000L
 private const val SPACE = 26f
 
+/** A film moves no more sliders than this. */
+private const val MOST_MOVED = 3
+
 /** A picture made of [lines]. Lines that cannot be drawn are left out and explained. */
 internal class Drawing(private val lines: List<PictureLine>) : Picture {
     /** Lines that are wrong, and why. */
@@ -174,7 +177,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
                     val value = bind(item.value)
                     readouts += Readouts.One(line.part, bind(item.label) ?: Wording(listOf(item.written)), value, item.unit)
                 }
-                is TitleItem, is SayItem, is SliderItem, is LetItem -> {}
+                is TitleItem, is SayItem, is SliderItem, is LetItem, is KeptItem -> {}
             }
         }
         if (axes != null && things.isEmpty() && bodies.isEmpty()) axes = null
@@ -431,6 +434,8 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
         override val marks: List<Mark> = sheet.marks.map { placed(it) }
         override val readout: String? = sheet.readout?.replace("..", ".")
         override fun touch(x: Float, y: Float, down: Boolean) = sheet.touch((x - left) / shrink, y / shrink, down)
+        override val stops get() = sheet.stops
+        override fun point(share: Double) = sheet.point(share)
 
         private fun points(of: FloatArray) = FloatArray(of.size) { i -> of[i] * shrink + if (i % 2 == 0) left else 0f }
         private fun placed(mark: Mark): Mark = when (mark) {
@@ -441,6 +446,25 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
             is Raster -> Raster(mark.part, mark.left * shrink + left, mark.top * shrink, mark.width * shrink, mark.height * shrink, mark.columns, mark.rows, mark.colours, mark.fromX, mark.fromY, mark.share)
             is Words -> Words(mark.part, mark.ink, mark.x * shrink + left, mark.y * shrink, mark.text, mark.size * shrink, mark.align, mark.bold, mark.alpha)
         }
+    }
+
+    override fun tour(share: Double): Map<String, Double> = buildMap {
+        for (block in blocks) putAll(block.tour(share))
+        // Where something moves by itself there is enough to see.
+        if (!moves) sliders.take(MOST_MOVED).let { moved ->
+            for ((i, slider) in moved.withIndex()) put(slider.name, slider.moved(share * moved.size - i))
+        }
+    }
+
+    /** It goes from its start up to its end, down to the other one, and back, while [share] goes from 0 to 1. */
+    private fun Slider.moved(share: Double): Double {
+        val value = when {
+            share < 0.35 -> start + (to - start) * gently(share / 0.35)
+            share < 0.8 -> to + (from - to) * gently((share - 0.35) / 0.45)
+            else -> from + (start - from) * gently((share - 0.8) / 0.2)
+        }
+        // What can only be counted has nothing in between.
+        return if (step >= 1) (from + Math.rint((value - from) / step) * step).coerceIn(from, to) else value
     }
 
     override fun describe(values: Map<String, Double>): String {

@@ -214,6 +214,9 @@ jobs:
       - name: Download more voices and switch between them
         if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-voices.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
+      - name: Film drawings and the characters
+        if: ${{ !cancelled() && matrix.part == 'screens' }}
+        run: .github/scripts/emulator-portraits.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Hold a conversation with two real models
         if: ${{ !cancelled() && matrix.part == 'talk' }}
         run: .github/scripts/emulator-chat.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots dist/TestVoice.apk

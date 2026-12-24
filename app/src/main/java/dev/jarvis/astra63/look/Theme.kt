@@ -121,6 +121,9 @@ private val Words = Typography(
     labelLarge = words(17, 22, FontWeight.Medium), labelMedium = words(15, 20, FontWeight.Medium), labelSmall = words(14, 18, FontWeight.Medium, 0.0),
 )
 
+/** The same letters for a film, which is drawn without the screen. */
+internal val FilmWords get() = Words
+
 private val Corners = Shapes(extraSmall = Look.corner, small = Look.corner, medium = Look.corner, large = Look.corner, extraLarge = Look.corner)
 
 /** Material's names for the same few colours, so that its own pieces fit in wherever one is used. */

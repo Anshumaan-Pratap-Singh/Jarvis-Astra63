@@ -116,6 +116,12 @@ interface Frame {
      * can scroll. A drag calls it again for every move, with [down] true only the first time.
      */
     fun touch(x: Float, y: Float, down: Boolean): Map<String, Double>
+
+    /** How many things there are to point at, one after another. A graph to follow counts as several. */
+    val stops: Int get() = 0
+
+    /** What a finger chooses that goes from the first of them to the last, when it has come so far, from 0 to 1. */
+    fun point(share: Double): Map<String, Double> = emptyMap()
 }
 
 /** Something Jarvis drew. Immutable, and safe to use on any thread. */
@@ -140,6 +146,12 @@ interface Picture {
 
     /** Quick enough to call for every screen refresh. */
     fun frame(moment: Moment): Frame
+
+    /**
+     * What a film changes when so much of its time has passed, from 0 to 1, to merge into [Moment.values]: it goes round
+     * what is solid, comes closer to what never ends, and moves the sliders.
+     */
+    fun tour(share: Double): Map<String, Double> = emptyMap()
 
     /** What it shows, in words, for a screen reader. */
     fun describe(values: Map<String, Double> = emptyMap()): String

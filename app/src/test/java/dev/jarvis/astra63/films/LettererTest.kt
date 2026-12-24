@@ -27,4 +27,13 @@ class LettererTest {
         // Nothing of them is cut off at the sides.
         assertTrue((0 until long.high).all { row -> long.colours[row * long.wide] == 0 && long.colours[row * long.wide + long.wide - 1] == 0 })
     }
+
+    @Test fun aLargerFilmHasLargerLetters() {
+        val app = RuntimeEnvironment.getApplication()
+        val usual = Letterer(app).write("Good morning, my friend.", 0f, 1f)
+        val large = Letterer(app, 1080).write("Good morning, my friend.", 0f, 1f)
+        assertEquals(1080, large.wide)
+        assertEquals(1.5f, large.high / usual.high.toFloat(), 0.05f)
+        assertTrue(large.top > 1080 * 2 / 3 && large.top + large.high <= 1080)
+    }
 }

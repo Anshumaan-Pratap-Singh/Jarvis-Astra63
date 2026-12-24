@@ -241,9 +241,13 @@ On a computer a film of 27 seconds with a story took 2 minutes 20. On the emulat
 - [ ] The names of the characters can be read by a screen reader again. Letters that were still invisible had kept them from it
 - [ ] One memory for the phone and the PC, with Jarvis for PC 0.5.5 (see "Jarvis on a PC")
 
-**Agreed for after preview 21**
+**In preview 22**, not sent yet
 
-- [ ] Films of moving 3D scenes and diagrams, and of the characters
+On a computer all 39 example pictures were filmed and looked at, and the three characters with a made-up voice. The file itself can only be written on a phone or the emulator.
+
+- [ ] "Make a video of the graph", "film it" for the drawing on the screen, and "make a video explaining how a pump works": it draws itself, he tells what it shows, and then it turns, moves or is read out
+- [ ] "Make a video of Plato saying good night", "make a video of Brahma talking about the rain", "say that in a video" and "make a video of the debate": the characters themselves, with their own voices, mouths and subtitles
+- [ ] Neither needs the download for images
 
 ## Sent, waiting for the owner's verdict
 

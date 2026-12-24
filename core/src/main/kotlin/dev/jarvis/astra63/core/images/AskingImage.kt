@@ -215,7 +215,8 @@ private const val LONGEST = 320
 
 /** Whether [request] is about the picture that [showing] draws, which then stays in view until there is another one. */
 fun isAbout(request: String, showing: String?): Boolean = when {
-    filmIn(showing) != null || paintingIn(showing) != null && filmWish(request, showing) == FilmWish.Alive -> filmWish(request, showing).let { it != null && it !is FilmWish.New && it !is FilmWish.FromChat }
+    filmIn(showing) != null -> filmWish(request, showing).let { it != null && !it.isNew }
+    filmWish(request, showing).let { it != null && !it.isNew } -> true
     paintingIn(showing) != null -> imageWish(request, showing).let { it is ImageWish.Change || it == ImageWish.Again }
     else -> pictureWish(request, showing) == Wish.Change
 }
