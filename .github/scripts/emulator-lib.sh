@@ -116,9 +116,32 @@ wait_run() {
   echo "No film ever ran." >&2; shot failure; peek failure 0 || true; adb shell dumpsys audio | grep -E 'state:.*MediaPlayer|MediaPlayer.*state:' | tail -5 >&2 || true; no_crash "$package"; return 1
 }
 
+# The emulator stops taking sound when nothing has listened for about half an hour. Then its microphone begins again.
+restart_microphone() {
+  local tools=${ANDROID_HOME:?} python=${RUNNER_TEMP:?}/python/bin/python recorder
+  pkill -f microphone.py || true
+  rm -f "$MICROPHONE"/*
+  adb root > /dev/null && adb wait-for-device
+  adb shell tinycap /data/local/tmp/room.wav -D 0 -d 0 -c 1 -r 16000 -b 16 -T 8 > /dev/null &
+  recorder=$!
+  sleep 2
+  nohup "$python" .github/scripts/microphone.py "$tools/emulator/lib/emulator_controller.proto" "$MICROPHONE" >> microphone.log 2>&1 &
+  wait "$recorder" || true
+  adb unroot > /dev/null && adb wait-for-device
+}
+
 # Plays a recording into the emulator's microphone, through microphone.py. Apps hear it up to eight seconds later.
 play() {
-  cp "$1" "$MICROPHONE/next" && mv "$MICROPHONE/next" "$MICROPHONE/$(basename "$1")"
-  sleep 8
-  [ ! -e "$MICROPHONE/$(basename "$1")" ] || { echo "The microphone has stopped." >&2; cat microphone.log >&2; return 1; }
+  local try
+  for try in 1 2 3; do
+    cp "$1" "$MICROPHONE/next" && mv "$MICROPHONE/next" "$MICROPHONE/$(basename "$1")"
+    sleep 8
+    if [ ! -e "$MICROPHONE/$(basename "$1")" ]; then return 0; fi
+    echo "The microphone has stopped, so it begins again."
+    restart_microphone
+  done
+  echo "The microphone has stopped for good." >&2; cat microphone.log >&2; return 1
 }
+
+# Jarvis goes on listening after a restart, so a test that failed while he did would spoil the next one.
+end_talk() { if dump | grep -q 'text="Mute"'; then tap 'Mute'; wait_for 'text="Talk"' 30; fi; }

@@ -25,6 +25,7 @@ adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 adb logcat -c
 open_app
 wait_free 120
+end_talk
 open_menu
 open_page 'Settings'
 open_part 'I don’t listen for my name\.'
