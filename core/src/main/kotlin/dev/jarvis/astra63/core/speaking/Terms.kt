@@ -9,6 +9,7 @@ package dev.jarvis.astra63.core.speaking
  * The phone's own voice knows these words, so it reads them as they are.
  */
 private val TERMS = """
+abdullah|ab-dulla
 acetone|assa-tone
 aches|akes
 achiral|ay-kyral
@@ -33,6 +34,7 @@ alumni|a-lum-nigh
 alveoli|al-vee-oh-lie
 amelia|ameel-ya
 americium|ammerissium
+amos|aimas
 anachronism|anakronism
 anaemia|anneemia
 anarchic|anarkic
@@ -61,10 +63,12 @@ automorphism|auto-morfism
 avon|ayvon
 axioms|ackseeoms
 backache|back-ake
+barack|bah-rac
 barbados|bar-bay-doss
 baryons|barry-ons
 basel|bah-zul
 basil|bazz-ill
+belarus|belar-us
 bellyache|bellyake
 beyonce|bih-yornssay
 beyoncé|bih-yornssay
@@ -72,6 +76,7 @@ blvd|boulevard
 bmw|bee-emm-double-you
 bomber|bommer
 bombers|bommers
+bourbon|bur-bun
 bowen|bo-un
 brachial|bray-kial
 brachistochrone|brakistokrone
@@ -179,6 +184,7 @@ eukaryotes|yewkarriots
 eukaryotic|yewkarriottic
 eunuch|yew-nuck
 euripides|yoorippideez
+europe|yoo-rup
 exocytosis|exo-sytosis
 exponential|expo-nenshal
 facade|fuh-sahd
@@ -187,6 +193,7 @@ fascist|fashihsst
 fascists|fash-ists
 façade|fuh-sahd
 finite|fine-ite
+flourish|flurrish
 freud|froyd
 fungi|fun-jigh
 genre|zhon-ra
@@ -209,9 +216,11 @@ hierarchically|higher-arkically
 hindus|hin-dooz
 hiv|aitch-eye-vee
 homozygous|homo-zygus
+honolulu|honna-loo-loo
 html|H-tee-em-ell
 http|aitch-tee-tee-pee
 hyperbole|hyperbolly
+ibrahim|ihbro-heam
 immunochemical|immuno-kemical
 inchoate|in-koh-ate
 indicted|in-digh-tihd
@@ -223,6 +232,7 @@ isle|eyel
 isomers|eyesomers
 isomorphism|eyesomorfism
 istanbul|istahnbool
+jamal|ja-mahl
 javier|hovea-ehr
 jeremiah|jerra-my-a
 joanna|jo-anna
@@ -230,6 +240,7 @@ jorge|horr-hay
 jose|hozay
 juan|hwahn
 karate|ker-ah-tee
+kinda|kihnda
 kinetochore|kineeto-kore
 klein|clighn
 knuth|kanooth
@@ -241,6 +252,7 @@ lanthanum|lantha-num
 LED|ell-ee-dee
 leicester|lehsster
 levi|lee-veye
+levine|la-veen
 liberia|lie-beeria
 lichens|lykens
 ligase|lye-gaze
@@ -312,12 +324,14 @@ priori|pry-or-eye
 prokaryote|prokarriot
 prokaryotes|prokarriots
 psychiatric|syky-attric
+pulmonary|pull-mun-ary
 quasar|kway-zar
 quasars|kwayzars
 quine|kwyne
 quinoa|keen-wah
 racemic|ra-seemic
 raleigh|rorlee
+receipts|re-seats
 reich|rike
 rendezvous|ronday-voo
 repertoire|reper-twahr
