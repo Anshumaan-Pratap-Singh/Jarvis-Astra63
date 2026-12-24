@@ -57,7 +57,7 @@ internal class OwnTalker private constructor(
         private set
 
     /** How many seconds of speech it makes in one second, without the silence around each piece. */
-    var pace = 0f
+    override var pace = 0f
         private set
 
     // The model's own threads take over the priority and the cores of the one that loads it. A late sentence is heard at

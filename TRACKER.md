@@ -291,6 +291,10 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] A film keeps the character's own voice when the phone is too busy for it in a chat. A film of Brahma stayed without a voice twice on the emulator
 - [ ] No black stage: when the graphics chip draws nothing, the processor goes on. The character was missing in one of about ten starts on the emulator, and the cause isn't proven
 
+**For preview 26**
+
+- [ ] The first sound comes sooner and an answer has fewer pauses, because each piece of speech is as long as there is time for. In a simulation of 14 answers: 1.51 s instead of 2.36 on average, and 0.01 s of silence in an answer instead of 0.13. The phone is not measured yet
+
 ## Sent, waiting for the owner's verdict
 
 **0.4.5**

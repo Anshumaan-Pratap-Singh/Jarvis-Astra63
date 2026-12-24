@@ -82,10 +82,10 @@ private class SlowEngine(private val startMs: Long, private val workMs: Long, pr
 
 class NarratorTest {
     private val speaker = FakeSpeaker()
-    private fun narrator(engine: SpeechEngine, patienceMs: Long = 10_000, leastMarginMs: Long = 500) = Narrator(engine, { rate ->
+    private fun narrator(engine: SpeechEngine, patienceMs: Long = 10_000, marginMs: Long = 150) = Narrator(engine, { rate ->
         assertEquals(RATE, rate)
         speaker
-    }, patienceMs, leastMarginMs)
+    }, patienceMs, marginMs)
 
     private fun words(text: String, everyMs: Long) = flow {
         for (word in text.split(" ")) {
@@ -103,7 +103,7 @@ class NarratorTest {
         val engine = FakeEngine(letterMs = 16)
         val began = System.nanoTime()
         var written = 0L
-        narrator(engine, leastMarginMs = 125).speak(flow {
+        narrator(engine, marginMs = 40).speak(flow {
             words(reply, everyMs = 28).collect { emit(it) }
             written = System.nanoTime()
         })
@@ -119,7 +119,7 @@ class NarratorTest {
     @Test fun theFirstSoundWaitsWhenAPauseWouldFollowIt() = runBlocking {
         // A short first sentence: 160 ms of sound, and then 480 ms of work for the next one.
         val text = "Yes, it is. " + reply
-        val report = narrator(SlowEngine(startMs = 120, workMs = 4, letterMs = 14), leastMarginMs = 125).speak(flowOf(text))
+        val report = narrator(SlowEngine(startMs = 120, workMs = 4, letterMs = 14), marginMs = 40).speak(flowOf(text))
         assertEquals("no pause in ${speaker.gapsMs} ms", 0, report.gaps)
         assertTrue("${speaker.gapsMs} ms of gaps", speaker.gapsMs < 30)
         assertTrue("only sound that is heard counts for the pace, not ${report.pace}", report.pace in 1.5f..3.2f)

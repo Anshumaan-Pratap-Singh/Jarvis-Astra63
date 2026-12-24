@@ -25,6 +25,12 @@ sealed interface Utterance {
 }
 
 interface SpeechEngine {
+    /** Seconds of speech that it makes in a second when nothing else runs, or 0 when that isn't known. */
+    val pace: Float get() = 0f
+
+    /** The first pieces of the next reply, when it made them already. */
+    val ready: List<Piece> get() = emptyList()
+
     /** Makes the sound of [text], handing it over while the rest is still being made. Cancelling stops the work. */
     fun make(text: String): Flow<Utterance>
 }
@@ -46,6 +52,9 @@ interface Loudspeaker : AutoCloseable {
 /** Ordinary speech averages about a quarter of full scale at most, so this fills the 0 to 1 range. */
 internal const val LOUDNESS = 4
 
+/** The first piece has about so many letters at most, because nothing is heard until it is made. */
+internal const val OPENING_LETTERS = 60
+
 /**
  * How speaking a reply went, in numbers only.
  *
@@ -58,18 +67,18 @@ class SpeechReport(val pieces: Int, val pace: Float, val gaps: Int, val voiceGap
 /**
  * Reads a reply aloud while it is still being written.
  *
- * While the first piece plays, the next one arrives and is made. An engine that takes long for that would leave a
- * pause between the two, so the first sound waits until the second can follow it. Pieces are whole sentences, and one is
- * cut short only when the sound is about to run out. The silence that an engine adds around each piece is removed, so
- * that the pieces join up.
+ * While one piece plays, the next one arrives and is made. A piece is a whole sentence when there is time for it. An
+ * engine that takes long for that gets as much of the sentence as it can make until the sound runs out, up to a comma or
+ * another good place, so that there is neither a pause nor a long wait at the start. The first piece is short for the same
+ * reason. The silence that an engine adds around each piece is removed, so that the pieces join up.
  */
 class Narrator(
     private val engine: SpeechEngine,
     private val speaker: (samplesPerSecond: Int) -> Loudspeaker,
     /** How long an engine or loudspeaker may do nothing before it counts as stalled. */
     private val patienceMs: Long = 10_000,
-    /** Never let less sound than this remain before asking for more. */
-    private val leastMarginMs: Long = 500,
+    /** A piece should be ready so long before it is needed. A pause after a sentence may be as much longer than usual. */
+    private val marginMs: Long = 150,
     /** Follows every sound, for a face that speaks along. */
     private val mouth: Mouth? = null,
 ) {
@@ -102,7 +111,7 @@ class Narrator(
 
         private var pieces = 0
         private var workMs = 0L
-        private var letters = 0
+        private val pacing = Pacing(engine.pace)
         private var soundMs = 0L
         private var gaps = 0
         private var voiceGapMs = 0L
@@ -111,17 +120,12 @@ class Narrator(
         private var making = false
         private var allMade = false
         private var firstText = 0L
-        private var arrived = 0
-
-        /** Ask for the next piece when this much sound is left. It allows for how long the engine takes to begin. */
-        private var marginMs = 2 * leastMarginMs
 
         suspend fun speak(text: Flow<String>): SpeechReport = try {
             coroutineScope {
                 launch {
                     text.collect {
                         if (firstText == 0L) firstText = System.nanoTime()
-                        arrived += it.length
                         cutter.add(it)
                         news.trySend(Unit)
                     }
@@ -149,16 +153,22 @@ class Narrator(
         }
 
         private suspend fun next(): Piece? {
-            var waited = 0L
             while (true) {
                 val left = leftMs()
-                if (left >= marginMs) waited = 0 else if (waited == 0L) waited = System.nanoTime()
-                // Silence between two sentences sounds natural, and in the middle of one it doesn't. So wait a little for
-                // the end of the sentence, and longer once something has been said.
-                val patience = (if (pieces == 0) FIRST_WAIT else LATER_WAIT) * leastMarginMs / 10 - (if (waited == 0L) 0 else since(waited))
-                cutter.next(hurry = waited != 0L && patience <= 0)?.let { return it }
-                if (ended) return cutter.finish()
-                if (left < marginMs) { if (patience > 0) withTimeoutOrNull(patience + 1) { news.receive() } else news.receive() } else withTimeoutOrNull(left - marginMs + 1) { news.receive() }
+                val prepared = engine.ready.getOrNull(pieces)
+                if (prepared != null && cutter.take(prepared)) return prepared
+                if (prepared != null && !ended && cutter.awaits(prepared)) { news.receive(); continue }
+                val room = if (pieces == 0) OPENING_LETTERS else pacing.lettersIn(left + marginMs)
+                val cut = cutter.best(room)
+                if (ended && (cut == null || cut.at != Break.Sentence && cutter.waiting <= room)) return cutter.finish()
+                // How long it does no harm to wait for the end of the sentence, or for a better place to stop.
+                val spare = when {
+                    cut == null -> Long.MAX_VALUE
+                    cut.rests || ended -> 0
+                    pieces == 0 -> cut.patienceMs - since(firstText)
+                    else -> left - pacing.workFor(cut.letters) - marginMs
+                }
+                if (spare > 0) news.wait(spare) else cutter.take(checkNotNull(cut)).let { if (it.text.isNotEmpty()) return it }
             }
         }
 
@@ -166,22 +176,20 @@ class Narrator(
         private suspend fun second(): Piece? {
             if (holdsSince == 0L) holdsSince = System.nanoTime()
             while (true) {
+                val patience = LONGEST_HOLD_MS - since(holdsSince)
                 val left = leftMs()
-                val held = since(holdsSince)
-                val piece = cutter.next(hurry = false) ?: if (ended) cutter.finish() else null
-                if (piece != null || ended) {
-                    if (piece == null || workFor(piece.text.length) <= left || held >= LONGEST_HOLD_MS) start()
-                    return piece
-                }
-                // How long it takes until an ordinary sentence has arrived and is made.
-                val missing = (SENTENCE - cutter.waiting).coerceAtLeast(0)
-                val wait = missing * since(firstText) / arrived.coerceAtLeast(1) + workFor(SENTENCE) - left
-                if (wait <= 0 || held >= LONGEST_HOLD_MS) {
+                val cut = cutter.best(pacing.lettersIn(left + marginMs))
+                if (patience <= 0 || engine.ready.size > pieces || ended && cut == null || cut != null && pacing.workFor(cut.letters) <= left + marginMs) {
                     start()
                     return next()
                 }
-                withTimeoutOrNull(min(wait, LONGEST_HOLD_MS - held)) { news.receive() }
+                if (cut?.rests == true) return next()
+                news.wait(patience)
             }
+        }
+
+        private suspend fun Channel<Unit>.wait(ms: Long) {
+            withTimeoutOrNull(ms) { receive() }
         }
 
         private fun start() {
@@ -189,9 +197,6 @@ class Narrator(
             output = speaker(rate).also { speaker -> held.forEach(speaker::play) }
             held.clear()
         }
-
-        /** About how long it takes to make so many [letters]. A few take nearly as long as many. */
-        private fun workFor(letters: Int) = workMs * (letters + EXTRA_LETTERS) / this.letters.coerceAtLeast(1) * 5 / 4
 
         private fun since(then: Long) = (System.nanoTime() - then) / 1_000_000
 
@@ -214,7 +219,6 @@ class Narrator(
                     part.exceptionOrNull()?.let { throw it }
                     when (val utterance = part.getOrNull() ?: break) {
                         is Utterance.Sound -> {
-                            if (samples == 0) marginMs = (since(asked) * 2 + 300).coerceIn(leastMarginMs, 2_500)
                             samples += utterance.samples.size
                             val ready = trim.add(utterance.samples)
                             whole += ready
@@ -234,7 +238,7 @@ class Narrator(
             }
             pieces++
             workMs += since(asked)
-            letters += text.length + EXTRA_LETTERS
+            pacing.note(text.length, since(asked))
             // Without the silence around it, which nobody waits for.
             soundMs += (queued - start) * 1000L / rate
             if (samples == 0) throw PartFailure(VOICE_STOPPED)
@@ -317,16 +321,8 @@ class Narrator(
         const val FOLLOW_MS = 40L
         const val LEVEL_STEP_MS = 50
 
-        /** How long to wait for the end of a sentence, in tenths of the least margin. */
-        const val FIRST_WAIT = 12
-        const val LATER_WAIT = 30
-
         /** The first sound never waits longer than this for the second. */
         const val LONGEST_HOLD_MS = 3_000L
-
-        /** How many letters an ordinary sentence has, and how many more would take as long as it takes to begin a piece. */
-        const val SENTENCE = 90
-        const val EXTRA_LETTERS = 60
 
         val SPACES = Regex("\\s+")
         const val VOICE_STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
