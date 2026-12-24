@@ -38,6 +38,9 @@ interface Brain {
     /** Reads the system text and history ahead of time, so the next reply starts sooner. */
     suspend fun prepare(system: String, history: List<Exchange>)
 
+    /** Reads the orders and examples of an aside that will come often, so that each one starts sooner. */
+    suspend fun practise(system: String, examples: List<Exchange>) {}
+
     /** Streams pieces of the reply. Cancelling the collector stops generation. */
     fun reply(prompt: Prompt): Flow<String>
 }

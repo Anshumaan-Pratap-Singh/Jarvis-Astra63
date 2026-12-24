@@ -229,6 +229,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (chosen != null && !current.value.tries) load(chosen)
     }
 
+    /** Jarvis was opened. His language model takes the longest of all, so it starts before there is anything on the screen. */
+    fun wake() = ready()
+
     /** Call whenever the chat comes on screen. */
     fun open() {
         ready(visible = true)
@@ -240,7 +243,10 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             settings.edit().putBoolean(TOLD_VOICES, true).apply()
             current.update { it.copy(notice = "Iris, Plato and Brahma use your phone’s own voices now. For their real ones, download ${bytesName(VoiceModels.totalBytes)} in Settings, under Jarvis’s voice.") }
         }
+        val voice = viewModelScope.launch { prepareVoice() }
         val meaning = viewModelScope.launch {
+            // Until then he couldn't answer anyway, and everything that loads beside the model holds it up.
+            loading?.join()
             try {
                 parts.startMeaning()
             } catch (failure: PartFailure) {
@@ -252,7 +258,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             val missed = withContext(Dispatchers.IO) { JarvisAlerts.restore(getApplication()) }
             current.update { it.copy(missed = missed) }
         }
-        val voice = viewModelScope.launch { prepareVoice() }
         settling = listOf(meaning, voice)
     }
 
@@ -277,7 +282,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // Nothing can be measured without him on the screen. On the way here from the settings he isn't there yet.
         if (current.value.visible) stopTrying()
         current.update { it.copy(visible = false) }
-        if (!current.value.busy && !current.value.called) parts.voice.close()
+        if (!current.value.busy && !current.value.called && !parts.roomy) parts.voice.close()
         rest()
     }
 
@@ -288,13 +293,17 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * While Jarvis waits for his name he stays in the phone's memory for days. The large models needn't: they come back when
-     * he is called.
+     * he is called. As long as the phone has plenty of memory left they stay longer, so that he answers at once.
      */
     private fun rest() {
         resting?.cancel()
         if (!parts.calls.now.value.on) return
         resting = viewModelScope.launch {
-            do delay(REST_AFTER_MS) while (tending.charging() || tending.sorts || current.value.busy || current.value.called)
+            var waited = 0L
+            do {
+                delay(REST_AFTER_MS)
+                waited += REST_AFTER_MS
+            } while (tending.charging() || tending.sorts || current.value.busy || current.value.called || waited < STAYS_MS && parts.roomy)
             if (current.value.visible) return@launch
             parts.brain.unload()
             parts.closeEars()
@@ -310,6 +319,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         current.update { it.copy(chosen = model, notice = null) }
         load(model)
     }
+
+    /** The model that was last asked to load. */
+    private var loads: LocalModel? = null
 
     /** What the model was last asked to run on, or null before it was loaded. */
     private var place: WorksOn? = null
@@ -327,10 +339,14 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun load(model: LocalModel) {
         val file = parts.downloads.getValue(model.id).installed() ?: return
-        val place = Parts.thinksOn(settings).also { place = it }
+        val wanted = Parts.thinksOn(settings)
+        // Coming back from another screen mustn't start it all over. The runtime can't stop halfway, so it would load twice.
+        if (loading?.isActive == true && loads == model && place == wanted) return
+        loads = model
+        place = wanted
         loading?.cancel()
         loading = viewModelScope.launch {
-            parts.brain.load(model, file, place)
+            parts.brain.load(model, file, wanted)
             reading.join()
             readAhead()
             noticeSoon()
@@ -388,6 +404,8 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         noticing = viewModelScope.launch {
             delay(QUIET_MS)
             current.first { !it.busy && it.heard.isBlank() && it.ringing.isEmpty() && (it.onPc != null || it.brain is BrainState.Ready) }
+            // Once with each model, and the chat is read again after it.
+            if (current.value.brain is BrainState.Ready && parts.brain.learnToKeep()) readAhead()
             val entries = parts.history.entries.value
             // Another language is read by what it means in English.
             val said = entries.map { parts.assistant.meaningOf(it.id) ?: it.request }
@@ -900,6 +918,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         private const val MOST_TURNS = 6
         private const val UNHEARD_MS = 5_000L
         private const val REST_AFTER_MS = 10 * 60_000L
+        private const val STAYS_MS = 60 * 60_000L
         private const val SPEAKS = "speak_replies"
     }
 }

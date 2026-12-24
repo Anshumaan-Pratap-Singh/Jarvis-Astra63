@@ -33,6 +33,9 @@ private val judged = listOf(
 private const val MOST_JUDGED = 6
 private const val JUDGED_LETTERS = 280
 
+/** Gets ready to judge memories, so that the first question about them is answered as soon as the others. */
+internal suspend fun Brain.practiseJudging() = practise(JUDGING, judged)
+
 /** Whether [said] helps with [request]. An answer that is neither yes nor no counts as yes. */
 suspend fun Brain.couldMatter(request: String, said: String): Boolean {
     val answer = StringBuilder()

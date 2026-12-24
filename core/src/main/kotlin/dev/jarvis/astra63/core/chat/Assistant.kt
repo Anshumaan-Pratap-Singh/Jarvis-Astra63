@@ -226,6 +226,7 @@ class Assistant(
     suspend fun prepare(history: List<Exchange>) {
         val system = systemText(today(), profile(), name())
         brain.prepare(system, recent(history.asHis(system)))
+        if (memory != null) brain.practiseJudging()
     }
 
     /** The conversation as the one who is on screen now would have had it. */

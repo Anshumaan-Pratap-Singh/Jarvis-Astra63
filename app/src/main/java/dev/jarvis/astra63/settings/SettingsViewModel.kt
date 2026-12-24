@@ -181,6 +181,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun report() = listOfNotNull(
         "Jarvis ${BuildConfig.VERSION_NAME}.",
+        listOfNotNull(parts.brain.lastLoad, parts.voice.loadMs?.let { "The voice took ${seconds(it)} s." }, parts.earsMs()?.let { "The ears took ${seconds(it)} s." }).joinToString(" ").takeIf { it.isNotEmpty() },
         parts.voice.lastReply?.let { "Last speech: $it" } ?: "Speech: nothing spoken yet.",
         parts.voice.ownVoiceProblem,
         parts.painter.stepMs.takeIf { it.isNotEmpty() }?.let { steps -> "The last image took ${"%.0f".format(Locale.UK, steps.sum() / 1000f)} s, in steps of ${steps.joinToString { "%.1f".format(Locale.UK, it / 1000f) }} s." },
@@ -191,6 +192,8 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         Pace.describe(),
         falls,
     )
+
+    private fun seconds(ms: Long) = "%.1f".format(Locale.UK, ms / 1000f)
 
     val fingerprint get() = parts.mail.fingerprint()
 

@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.util.Log
+import dev.jarvis.astra63.BuildConfig
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Voice
 import dev.jarvis.astra63.core.films.Said
@@ -13,12 +14,14 @@ import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Mouth
 import dev.jarvis.astra63.core.speaking.Narrator
 import dev.jarvis.astra63.core.speaking.Recital
+import dev.jarvis.astra63.core.speaking.SaidBefore
 import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.SpeechReport
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
 import dev.jarvis.astra63.core.speaking.recite
 import dev.jarvis.astra63.core.speaking.speakable
+import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -49,9 +52,14 @@ internal interface Talker : SpeechEngine, AutoCloseable {
 /** What the owner chose: how fast to talk, who speaks, and the downloaded voices if they are here. */
 internal class VoiceChoice(val speed: Float, val files: VoiceFiles?, val manner: Manner)
 
-/** Reads replies aloud with the voice that the owner chose, or with the phone's offline voice if that one can't be used. */
-internal class JarvisVoice(context: Context, private val sayings: () -> Map<String, String>, private val choice: suspend (who: String?) -> VoiceChoice) : Voice, AutoCloseable {
-
+/**
+ * Reads replies aloud with the voice that the owner chose, or with the phone's offline voice if that one can't be used.
+ *
+ * @param before Where the downloaded voices keep what they find out about this phone.
+ */
+internal class JarvisVoice(
+    context: Context, private val before: File, private val sayings: () -> Map<String, String>, private val choice: suspend (who: String?) -> VoiceChoice,
+) : Voice, AutoCloseable {
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
     private val turn = Mutex()
@@ -73,6 +81,10 @@ internal class JarvisVoice(context: Context, private val sayings: () -> Map<Stri
 
     /** How the last reply was spoken, for the speed report in settings. It never says what was spoken. */
     @Volatile var lastReply: String? = null
+        private set
+
+    /** How long the downloaded voices took to load the last time, in milliseconds, or null before that. */
+    @Volatile var loadMs: Long? = null
         private set
 
     /**
@@ -199,8 +211,9 @@ internal class JarvisVoice(context: Context, private val sayings: () -> Map<Stri
     }
 
     private suspend fun startOwnVoice(files: VoiceFiles, manner: Manner, speed: Float): Talker? {
+        val began = System.nanoTime()
         val error = try {
-            return OwnTalker.start(files, manner, speed, OwnTalker.BEST_STEPS, sayings)
+            return OwnTalker.start(files, manner, speed, OwnTalker.BEST_STEPS, sayings, SaidBefore(before, "${BuildConfig.VERSION_CODE} ${files.vectorEstimator.length()}")).also { loadMs = (System.nanoTime() - began) / 1_000_000 }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

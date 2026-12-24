@@ -13,6 +13,7 @@ import dev.jarvis.astra63.core.VOICE_CORES
 import dev.jarvis.astra63.core.language.Tongue
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.Regional
+import dev.jarvis.astra63.core.speaking.SaidBefore
 import dev.jarvis.astra63.core.speaking.SpeechEngine
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceFiles
@@ -38,9 +39,12 @@ internal class TooSlow(val pace: Float) : Exception("Speech is made at $pace tim
  * One of the downloaded voices. It runs on the processor, because the language model and the screen share the graphics
  * chip. The model does everything on one thread of its own, so that nothing has to wait when a reply is stopped, and it
  * is never freed in the middle of its work.
+ *
+ * @param before What it found out the last time, so that it starts sooner.
  */
 internal class OwnTalker private constructor(
     private val files: VoiceFiles, manner: Manner, speed: Float, steps: Int, private val own: () -> Map<String, String>,
+    private val before: SaidBefore?,
 ) : Talker {
     /** Somebody who speaks: how, how fast, and in which language just now. */
     private class Somebody(val manner: Manner, val speed: Float, val tongue: Tongue = Tongue())
@@ -76,6 +80,7 @@ internal class OwnTalker private constructor(
     /** Smoothness only changes between replies, because it can be heard. */
     override fun begin() {
         now.tongue.begin()
+        if (pace > 0) before?.pace = paceAt(BEST_STEPS)
         if (pace > 0) use(if (paceAt(BEST_STEPS) >= COMFORTABLE) BEST_STEPS else QUICK_STEPS)
     }
 
@@ -145,13 +150,17 @@ internal class OwnTalker private constructor(
         return spliced(sentence, checkNotNull(model).sampleRate(), mixed.text, others) ?: sentence
     }
 
-    private fun kept(part: Regional, who: Somebody) =
-        words.getOrPut("${part.code} ${part.native} ${who.manner} ${who.speed}") { word(part.native, part.code, who) }
+    private fun kept(part: Regional, who: Somebody) = words.getOrPut(key(part, who)) { word(part.native, part.code, who) }
+
+    private fun key(part: Regional, who: Somebody) = "${part.code} ${part.native} ${who.manner} ${who.speed}"
 
     /** Says the characters' own names ahead of time where they come from another language, or the first "I'm Brahma" would take longer. */
     private fun practise(who: Somebody) {
         try {
-            for (part in mixed(NAMES, own()).parts) kept(part, who)
+            for (part in mixed(NAMES, own()).parts) {
+                val key = key(part, who)
+                words.getOrPut(key) { before?.sound(key) ?: word(part.native, part.code, who).also { before?.keep(key, it) } }
+            }
         } catch (error: Exception) {
             // Then it is said when it is needed, and what is wrong shows there.
             Log.w("JarvisVoice", "No names ahead of time", error)
@@ -203,10 +212,26 @@ internal class OwnTalker private constructor(
                 ),
             ),
         )
-        // The first sentence is always slow.
-        say("Hello.", now)
-        say("This is about as long as most of the pieces are that a reply is cut into.", now)
+        pace = before?.pace ?: 0f
+        if (pace == 0f) {
+            warmUp()
+            say("This is about as long as most of the pieces are that a reply is cut into.", now)
+        }
         begin()
+    }
+
+    /** The first sentence is always slow. */
+    private fun warmUp() {
+        say("Hello.", now)
+    }
+
+    /** What makes the first reply sound sooner but needn't be waited for. */
+    private fun rehearse(warm: Boolean) = worker.launch {
+        try {
+            if (!warm) warmUp()
+        } catch (error: Exception) {
+            Log.w("JarvisVoice", "No first word ahead of time", error)
+        }
         practise(now)
     }
 
@@ -247,12 +272,17 @@ internal class OwnTalker private constructor(
         private const val STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
 
         /** Loads the voice, which takes a few seconds, so do it before the first reply. */
-        suspend fun start(files: VoiceFiles, manner: Manner, speed: Float, steps: Int, own: () -> Map<String, String>): OwnTalker {
-            val talker = OwnTalker(files, manner, speed, steps, own)
+        suspend fun start(files: VoiceFiles, manner: Manner, speed: Float, steps: Int, own: () -> Map<String, String>, before: SaidBefore? = null): OwnTalker {
+            val knows = (before?.pace ?: 0f) > 0
+            val talker = OwnTalker(files, manner, speed, steps, own, before)
             try {
                 withTimeoutOrNull(START_LIMIT_MS) { talker.onThread(talker::load); true } ?: throw PartFailure(STOPPED)
                 Log.i("JarvisVoice", "${talker.name}: ${talker.pace} times real time")
-                if (talker.pace < SLOWEST) throw TooSlow(talker.pace)
+                if (talker.pace < SLOWEST) {
+                    before?.pace = 0f
+                    throw TooSlow(talker.pace)
+                }
+                talker.rehearse(warm = !knows)
                 return talker
             } catch (error: Throwable) {
                 talker.close()

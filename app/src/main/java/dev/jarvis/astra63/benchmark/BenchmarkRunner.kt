@@ -45,8 +45,7 @@ internal fun speculation(drafting: Boolean) =
 internal fun runtimeCache(cacheDir: File, model: LocalModel) = File(cacheDir, "litert/${model.id}")
 
 @OptIn(ExperimentalApi::class)
-internal class BenchmarkRunner(context: Context) {
-    private val cache = context.cacheDir
+internal class BenchmarkRunner(context: Context, private val cache: File) {
     private val power = context.getSystemService(PowerManager::class.java)
 
     private fun thermalStatus() = try {

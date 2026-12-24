@@ -9,8 +9,9 @@ import dev.jarvis.astra63.core.hearing.SAMPLE_RATE
 import dev.jarvis.astra63.core.hearing.SecondHearing
 import dev.jarvis.astra63.core.hearing.SecondHearingFiles
 
-/** Parakeet, which reads a whole sentence at once. Not thread-safe: one caller at a time. */
+/** Parakeet, which reads a whole sentence at once. One caller waits for the other, and nothing is heard once it is closed. */
 internal class SherpaSecondHearing(files: SecondHearingFiles) : SecondHearing, AutoCloseable {
+    private var closed = false
     private val recogniser = OfflineRecognizer(
         config = OfflineRecognizerConfig(
             modelConfig = OfflineModelConfig(
@@ -26,7 +27,8 @@ internal class SherpaSecondHearing(files: SecondHearingFiles) : SecondHearing, A
     @Volatile var lastMs = 0L
         private set
 
-    override fun hear(samples: FloatArray): String {
+    @Synchronized override fun hear(samples: FloatArray): String {
+        if (closed) return ""
         val started = System.nanoTime()
         val stream = recogniser.createStream()
         try {
@@ -40,5 +42,8 @@ internal class SherpaSecondHearing(files: SecondHearingFiles) : SecondHearing, A
         }
     }
 
-    override fun close() = recogniser.release()
+    @Synchronized override fun close() {
+        if (!closed) recogniser.release()
+        closed = true
+    }
 }

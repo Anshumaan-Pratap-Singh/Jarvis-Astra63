@@ -129,7 +129,7 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
         wanted.forget(listOf(nameOf(model)))
         parts.brain.unload()
         downloads.getValue(model.id).delete()
-        withContext(Dispatchers.IO) { runtimeCache(app.cacheDir, model).deleteRecursively() }
+        withContext(Dispatchers.IO) { runtimeCache(parts.prepared, model).deleteRecursively() }
         current.update { it.copy(status = "${model.name} deleted.") }
     }
 
@@ -145,7 +145,7 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
         for (model in models) {
             val file = downloads.getValue(model.id).installed() ?: throw DownloadFailure("Download ${model.name} first.")
             current.update { it.copy(busyId = model.id) }
-            val report = BenchmarkRunner(app).run(model, file, sustained) { status ->
+            val report = BenchmarkRunner(app, parts.prepared).run(model, file, sustained) { status ->
                 current.update { it.copy(status = status) }
             }
             // Keep finished reports if a later model fails or the owner cancels.

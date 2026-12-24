@@ -1,5 +1,6 @@
 package dev.jarvis.astra63
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
@@ -144,7 +145,8 @@ internal class Parts(private val app: Application) {
     val downloads = JarvisModels.associate { it.id to ModelDownload(File(app.noBackupFilesDir, "models"), it.file) }
     val images = ImageStore(File(app.noBackupFilesDir, "images"))
     val history = HistoryFile(File(app.noBackupFilesDir, "chat/history.json")) { left -> images.keepOnly(left.mapNotNullTo(HashSet()) { madeIn(it.picture) }) }
-    val brain = LiteRtBrain(app.cacheDir)
+    val prepared = prepared(app)
+    val brain = LiteRtBrain(prepared)
 
     /** The owner's PC, if there is one. */
     val pc = YourPc(app) { sharing }
@@ -156,7 +158,7 @@ internal class Parts(private val app: Application) {
 
     /** How the owner wants words to be said. */
     val sayings = Sayings(settings.getString(SAYINGS, null).orEmpty(), { settings.edit().putString(SAYINGS, it).apply() }) { voice.scripts }
-    val voice: JarvisVoice = JarvisVoice(app, { sayings.all() }) { who ->
+    val voice: JarvisVoice = JarvisVoice(app, File(prepared, "voice"), { sayings.all() }) { who ->
         VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), manner(who))
     }
 
@@ -195,7 +197,7 @@ internal class Parts(private val app: Application) {
     val secondHearing = SecondHearingModels(File(app.noBackupFilesDir, "hearing"))
     val worldHearing = WorldHearingModels(File(app.noBackupFilesDir, "hearing"))
     val imageModels = ImageModels(File(app.noBackupFilesDir, "images-model"))
-    val painter = PhonePainter(app, imageModels, images)
+    val painter = PhonePainter(app, imageModels, images, File(prepared, "images-packed"))
     val filmer = PhoneFilmer(app, painter, images, voice, looks) { Persona.saved(settings) }
     val cinema = PhoneCinema(images, filmer::premieres) { voice.quiet() }
     val callModels = CallModels(File(app.noBackupFilesDir, "hearing"))
@@ -208,10 +210,21 @@ internal class Parts(private val app: Application) {
     }
 
     /** The loaded speech recognition, or null until its files are downloaded. */
-    @Synchronized fun ears(): SherpaEars? = ears ?: hearing.installed()?.let { SherpaEars(app, it, secondHearing.installed(), worldHearing.installed()) }.also { ears = it }
+    @Synchronized fun ears(): SherpaEars? = ears ?: hearing.installed()?.let { SherpaEars(app, it, secondHearing.installed(), worldHearing.installed(), brain::settled) }.also { ears = it }
 
     /** How long the second hearing took last time, for the speed report. */
     @Synchronized fun secondHearingMs() = ears?.secondMs
+
+    /** How long the ears took to load, for the same report. */
+    @Synchronized fun earsMs() = ears?.loadMs
+
+    /** Whether the phone has so much memory left that what Jarvis loaded can stay for the next time. */
+    val roomy: Boolean
+        get() {
+            val memory = ActivityManager.MemoryInfo()
+            app.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+            return !memory.lowMemory && memory.availMem > memory.totalMem / 4
+        }
 
     @Synchronized fun closeEars() {
         ears?.close()
@@ -225,7 +238,7 @@ internal class Parts(private val app: Application) {
     suspend fun startMeaning() {
         val file = withContext(Dispatchers.IO) { meaningDownload.installed() } ?: return
         val embedder = synchronized(this) {
-            meaning ?: GemmaEmbedder(file, File(app.cacheDir, "meaning")).also { meaning = it }
+            meaning ?: GemmaEmbedder(file, File(prepared, "meaning")).also { meaning = it }
         }
         try {
             embedder.embed("Hello", isQuestion = false)
@@ -263,6 +276,7 @@ internal class Parts(private val app: Application) {
         restMeaning()
         synchronized(this) { meaning = null }
         meaningDownload.delete()
+        withContext(Dispatchers.IO) { File(prepared, "meaning").deleteRecursively() }
     }
 
     val diary = PhoneDiary(app)

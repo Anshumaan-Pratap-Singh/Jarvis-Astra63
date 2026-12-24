@@ -13,6 +13,7 @@ import dev.jarvis.astra63.core.hearing.TurnListener
 import dev.jarvis.astra63.core.hearing.WINDOW_SAMPLES
 import dev.jarvis.astra63.core.hearing.WorldHearingFiles
 import dev.jarvis.astra63.core.language.languageOf
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,26 +26,35 @@ import kotlinx.coroutines.withContext
 /**
  * Speech input through sherpa-onnx. The models load once, on [load] or the first [listen], and stay in
  * memory until [close]. Events arrive in order on a background thread.
+ *
+ * @param calm Returns once nothing more important is loading. What Jarvis can do without at first waits for that.
  */
 class SherpaEars(
     context: Context, private val files: HearingFiles, private val secondFiles: SecondHearingFiles? = null,
-    private val worldFiles: WorldHearingFiles? = null,
+    private val worldFiles: WorldHearingFiles? = null, private val calm: suspend () -> Unit = {},
 ) : Ears, AutoCloseable {
     private val context = context.applicationContext
     private val mutex = Mutex()
-    private var engine: SherpaEngine? = null
+    @Volatile private var engine: SherpaEngine? = null
 
     /** Knows many languages, and takes more of the processor. Listens whenever Jarvis is quiet. */
-    private var world: SherpaEngine? = null
-    private var worldFailed = false
+    @Volatile private var world: SherpaEngine? = null
+    @Volatile private var worldFailed = false
 
     /** Loads in the background, because it takes seconds and Jarvis can listen without it. */
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var second: SherpaSecondHearing? = null
+
+    /** Hears a sentence again while the owner pauses. */
+    private val aside = Executors.newSingleThreadExecutor { Thread(it, "second hearing") }
     private var secondStarted = false
 
     /** What the second hearing took for the last sentence, in milliseconds, or null without one. */
     val secondMs get() = second?.lastMs?.takeIf { it > 0 }
+
+    /** How long the first ears took to load, in milliseconds, or null before that. */
+    @Volatile var loadMs: Long? = null
+        private set
 
     @Volatile
     private var closed = false
@@ -52,15 +62,24 @@ class SherpaEars(
     /** Loads the models without opening the microphone, so the first turn starts at once. */
     suspend fun load() = withEngine(worldly = true) { }
 
-    override suspend fun listen(silenceMs: Int, onEvent: (HearingEvent) -> Unit) = withEngine(worldly = true) { engine ->
-        try {
-            hear(engine, silenceMs, Microphone.open(context), onEvent)
-        } catch (failure: PartFailure) {
-            // A phone may give only silence one way and not the other, so try once with its effects before giving up.
-            if (failure.message != MicrophoneWatch.NOTHING) throw failure
-            hear(engine, silenceMs, Microphone.open(context, effects = false), onEvent)
-        }
+    override suspend fun listen(silenceMs: Int, onEvent: (HearingEvent) -> Unit) = try {
+        listen(silenceMs, effects = true, onEvent)
+    } catch (failure: PartFailure) {
+        // A phone may give only silence one way and not the other, so try once with its effects before giving up.
+        if (failure.message != MicrophoneWatch.NOTHING) throw failure
+        listen(silenceMs, effects = false, onEvent)
     }
+
+    private suspend fun listen(silenceMs: Int, effects: Boolean, onEvent: (HearingEvent) -> Unit) {
+        if (loaded) return withEngine(worldly = true) { engine -> hear(engine, silenceMs, Microphone.open(context, effects), onEvent) }
+        // The owner can speak from the first moment. What comes before the ears are loaded waits for them.
+        val early = withContext(Dispatchers.IO) { CalledSound(Microphone.open(context, effects), emptyList()) }
+        onEvent(HearingEvent.Level(0f))
+        listen(silenceMs, early, onEvent)
+    }
+
+    /** Whether the ears for an ordinary turn are in memory. */
+    private val loaded get() = if (worldFiles == null || worldFailed) engine != null else world != null
 
     /** The same for [sound] that has begun already, which ends with this. */
     internal suspend fun listen(silenceMs: Int, sound: Sound, onEvent: (HearingEvent) -> Unit) = try {
@@ -78,10 +97,12 @@ class SherpaEars(
     }
 
     private suspend fun hear(
-        engine: SherpaEngine, silenceMs: Int, sound: Sound, onEvent: (HearingEvent) -> Unit, again: SecondHearing = SecondHearing(::hearAgain),
+        engine: SherpaEngine, silenceMs: Int, sound: Sound, onEvent: (HearingEvent) -> Unit, again: SecondHearing? = null,
     ) {
         try {
-            val listener = TurnListener(engine, engine, silenceMs, if (secondFiles == null && worldFiles == null) null else again, engine === world, onEvent)
+            val twice = if (secondFiles == null && worldFiles == null) null else again ?: SecondHearing(::hearAgain)
+            // Only the second hearing may work while this thread listens on.
+            val listener = TurnListener(engine, engine, silenceMs, twice, engine === world, aside.takeIf { again == null && secondFiles != null }, onEvent)
             val samples = ShortArray(WINDOW_SAMPLES)
             while (true) {
                 sound.read(samples)
@@ -102,7 +123,9 @@ class SherpaEars(
         mutex.lock()
         try {
             if (closed) throw PartFailure(FAILED)
+            val began = System.nanoTime()
             val ready = (if (worldly) world() else null) ?: engine ?: SherpaEngine(files).also { engine = it }
+            if (loadMs == null) loadMs = (System.nanoTime() - began) / 1_000_000
             loadSecond()
             block(ready)
         } catch (error: CancellationException) {
@@ -144,6 +167,8 @@ class SherpaEars(
         if (secondFiles == null || secondStarted) return
         secondStarted = true
         background.launch {
+            calm()
+            if (closed) return@launch
             val made = trying { SherpaSecondHearing(secondFiles) } ?: return@launch
             synchronized(background) { if (closed) made.close() else second = made }
         }
@@ -188,7 +213,9 @@ class SherpaEars(
         engine = null
         world?.close()
         world = null
-        if (closed) closeSecond()
+        if (!closed) return
+        aside.shutdown()
+        closeSecond()
     }
 
     private fun closeSecond() = synchronized(background) {
