@@ -10,6 +10,7 @@ import dev.jarvis.astra63.core.hearing.echoes
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.desktop.Jarvis.Companion.onPc
 import dev.jarvis.astra63.droid.content.Context
+import dev.jarvis.astra63.hearing.SecondEarsFiles
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.look.Persona
 import java.io.File
@@ -217,7 +218,7 @@ internal class Talking(folder: File, private val context: Context, private val s
     }
 
     private suspend fun ears(): SherpaEars? = withContext(Dispatchers.IO) {
-        synchronized(this@Talking) { ears ?: hearing.installed()?.let { SherpaEars(context, it, sharp.installed(), world.installed()) }.also { ears = it } }
+        synchronized(this@Talking) { ears ?: hearing.installed()?.let { SherpaEars(context, it, sharp.installed()?.let(::SecondEarsFiles), world.installed()) }.also { ears = it } }
     }
 
     private fun closeEars() = synchronized(this) {

@@ -1,5 +1,6 @@
 package dev.jarvis.astra63
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
@@ -22,7 +23,10 @@ import dev.jarvis.astra63.core.diary.DiaryAnswers
 import dev.jarvis.astra63.core.diary.InTurn
 import dev.jarvis.astra63.core.diary.OwnKnowledge
 import dev.jarvis.astra63.core.hearing.CallModels
+import dev.jarvis.astra63.core.hearing.CheckingModels
+import dev.jarvis.astra63.core.hearing.FilterModels
 import dev.jarvis.astra63.core.hearing.HearingModels
+import dev.jarvis.astra63.core.hearing.OwnerVoice
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
 import dev.jarvis.astra63.core.images.ImageModels
@@ -44,11 +48,12 @@ import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.core.visual.Paintings
 import dev.jarvis.astra63.core.visual.madeIn
 import dev.jarvis.astra63.diary.PhoneDiary
-import dev.jarvis.astra63.hearing.CallSettings
-import dev.jarvis.astra63.hearing.SherpaEars
-import dev.jarvis.astra63.images.ImageStore
 import dev.jarvis.astra63.films.PhoneCinema
 import dev.jarvis.astra63.films.PhoneFilmer
+import dev.jarvis.astra63.hearing.CallSettings
+import dev.jarvis.astra63.hearing.SecondEarsFiles
+import dev.jarvis.astra63.hearing.SherpaEars
+import dev.jarvis.astra63.images.ImageStore
 import dev.jarvis.astra63.images.PhonePainter
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.knowledge.Learning
@@ -145,7 +150,8 @@ internal class Parts(private val app: Application) {
     val downloads = JarvisModels.associate { it.id to ModelDownload(File(app.noBackupFilesDir, "models"), it.file) }
     val images = ImageStore(File(app.noBackupFilesDir, "images"))
     val history = HistoryFile(File(app.noBackupFilesDir, "chat/history.json")) { left -> images.keepOnly(left.mapNotNullTo(HashSet()) { madeIn(it.picture) }) }
-    val brain = LiteRtBrain(app.cacheDir)
+    val prepared = prepared(app)
+    val brain = LiteRtBrain(prepared)
 
     /** The owner's PC, if there is one. */
     val pc = YourPc(app) { sharing }
@@ -157,7 +163,7 @@ internal class Parts(private val app: Application) {
 
     /** How the owner wants words to be said. */
     val sayings = Sayings(settings.getString(SAYINGS, null).orEmpty(), { settings.edit().putString(SAYINGS, it).apply() }) { voice.scripts }
-    val voice: JarvisVoice = JarvisVoice(app, { sayings.all() }) { who ->
+    val voice: JarvisVoice = JarvisVoice(app, File(prepared, "voice"), { sayings.all() }) { who ->
         VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), manner(who))
     }
 
@@ -195,9 +201,14 @@ internal class Parts(private val app: Application) {
     private var meaning: GemmaEmbedder? = null
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))
     val secondHearing = SecondHearingModels(File(app.noBackupFilesDir, "hearing"))
+    val checking = CheckingModels(File(app.noBackupFilesDir, "hearing"))
+    val filter = FilterModels(File(app.noBackupFilesDir, "hearing"))
+
+    /** What the filter knows about the owner's voice. */
+    val ownerVoice = File(app.noBackupFilesDir, "owner-voice")
     val worldHearing = WorldHearingModels(File(app.noBackupFilesDir, "hearing"))
     val imageModels = ImageModels(File(app.noBackupFilesDir, "images-model"))
-    val painter = PhonePainter(app, imageModels, images)
+    val painter = PhonePainter(app, imageModels, images, File(prepared, "images-packed"))
     val filmer = PhoneFilmer(app, painter, images, voice, looks) { Persona.saved(settings) }
     val cinema = PhoneCinema(images, filmer::premieres) { voice.quiet() }
     val callModels = CallModels(File(app.noBackupFilesDir, "hearing"))
@@ -210,10 +221,28 @@ internal class Parts(private val app: Application) {
     }
 
     /** The loaded speech recognition, or null until its files are downloaded. */
-    @Synchronized fun ears(): SherpaEars? = ears ?: hearing.installed()?.let { SherpaEars(app, it, secondHearing.installed(), worldHearing.installed()) }.also { ears = it }
+    @Synchronized fun ears(): SherpaEars? = ears ?: hearing.installed()?.let { SherpaEars(app, it, secondEars(it.detector), worldHearing.installed(), brain::settled) }.also { ears = it }
 
-    /** How long the second hearing took last time, for the speed report. */
-    @Synchronized fun secondHearingMs() = ears?.secondMs
+    /** The rest only helps a second hearing, so there is nothing without that. */
+    private fun secondEars(detector: File) = secondHearing.installed()?.let { SecondEarsFiles(it, checking.installed(), filter.installed(), OwnerVoice.load(ownerVoice), detector) }
+
+    /** How the second hearing is getting on, for the speed report. */
+    @Synchronized fun secondHearing(): String? = ears?.run {
+        val took = secondMs?.let { "Hearing the last sentence again took ${"%.1f".format(Locale.UK, it / 1000f)} s." }
+        val filtered = filterShare?.let { "Keeping only your voice took ${"%.0f".format(Locale.UK, it * 100)}% of the time that you spoke." }
+        listOfNotNull(took, filtered, secondProblem?.let { "The second hearing doesn’t work here: $it" }).joinToString(" ").ifEmpty { null }
+    }
+
+    /** How long the ears took to load, for the same report. */
+    @Synchronized fun earsMs() = ears?.loadMs
+
+    /** Whether the phone has so much memory left that what Jarvis loaded can stay for the next time. */
+    val roomy: Boolean
+        get() {
+            val memory = ActivityManager.MemoryInfo()
+            app.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+            return !memory.lowMemory && memory.availMem > memory.totalMem / 4
+        }
 
     @Synchronized fun closeEars() {
         ears?.close()
@@ -227,7 +256,7 @@ internal class Parts(private val app: Application) {
     suspend fun startMeaning() {
         val file = withContext(Dispatchers.IO) { meaningDownload.installed() } ?: return
         val embedder = synchronized(this) {
-            meaning ?: GemmaEmbedder(file, File(app.cacheDir, "meaning")).also { meaning = it }
+            meaning ?: GemmaEmbedder(file, File(prepared, "meaning")).also { meaning = it }
         }
         try {
             embedder.embed("Hello", isQuestion = false)
@@ -265,6 +294,7 @@ internal class Parts(private val app: Application) {
         restMeaning()
         synchronized(this) { meaning = null }
         meaningDownload.delete()
+        withContext(Dispatchers.IO) { File(prepared, "meaning").deleteRecursively() }
     }
 
     val diary = PhoneDiary(app)

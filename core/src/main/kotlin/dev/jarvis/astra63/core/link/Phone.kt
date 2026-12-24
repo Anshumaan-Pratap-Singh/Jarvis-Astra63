@@ -209,6 +209,11 @@ class PhoneSide(private val name: String, private val reach: Reach, private val 
             }
         }
 
+        // The computer keeps what it reads for an aside by itself.
+        override suspend fun practise(system: String, examples: List<Exchange>) {
+            if (ready() == null) own.practise(system, examples)
+        }
+
         override fun reply(prompt: Prompt): Flow<String> = flow {
             val way = ready(prompt.photo != null)
             if (!prompt.aside) answered = (current.value as? Pc.Here)?.takeIf { way != null }?.let { "${it.model} on ${it.name}" }

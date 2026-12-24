@@ -84,7 +84,7 @@ internal class PcVoice(private val how: (who: String?) -> HowToSpeak?) : Voice, 
         talker?.let { if (it.use(how.manner, how.speed)) return@withLock it }
         close()
         try {
-            OwnTalker.start(how.files, how.manner, how.speed, OwnTalker.BEST_STEPS) { emptyMap() }.also { talker = it }
+            OwnTalker.start(how.files, how.manner, how.speed, OwnTalker.BEST_STEPS, own = { emptyMap() }).also { talker = it }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {

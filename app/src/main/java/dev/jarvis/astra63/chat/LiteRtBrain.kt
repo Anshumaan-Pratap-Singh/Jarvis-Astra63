@@ -78,6 +78,14 @@ private const val BRIEF_TOKENS = 2
 /** What a photo takes of the model's context. */
 private const val PHOTO_TOKENS = 300
 
+/** Says whether a chip brings back a conversation after another one. Another runtime has to show it again, so its version is in the name. */
+private const val KEEPS = "keeps-the-chat-0.21.0"
+private const val CAT = "Biscuit"
+private const val DOG = "Rex"
+
+/** For how many kinds of work beside the chat the model keeps what it read. Each takes as much memory as the chat. */
+private const val MOST_LEARNT = 3
+
 /** The photo comes first, so that the model has seen it when it reads the question. */
 private fun Prompt.contents() = Contents.of(listOfNotNull(photo?.let { Content.ImageBytes(it) }, Content.Text(message)))
 
@@ -89,6 +97,9 @@ internal sealed interface BrainState {
     data class Ready(val model: LocalModel, val backend: String) : BrainState
     data class Failed(val model: LocalModel, val message: String) : BrainState
 }
+
+/** Always the likeliest words. */
+private val SURE = SamplerConfig(1, 1.0, 0.0)
 
 /** How soon a reply begins, and how fast it goes on. A model writes about one piece of a word at a time. */
 private class Clock {
@@ -122,7 +133,7 @@ internal class LiteRtBrain(
         /** Opens once the runtime has written its last word. Null until it has been asked for one. */
         @Volatile var finished: CountDownLatch? = null
 
-        /** What the model writes. Whoever stops listening must still call [endTalk]. */
+        /** What the model writes. Whoever stops listening must still call [end]. */
         fun write(contents: Contents, most: Int): Flow<String> {
             val parts = Channel<String>(Channel.UNLIMITED)
             val latch = CountDownLatch(1).also { finished = it }
@@ -148,7 +159,23 @@ internal class LiteRtBrain(
 
     private val lock = Mutex()
     private var engine: Engine? = null
+
+    /** The chat, which stays open so that the model needn't read all of it again for the next reply. */
     private var talk: Talk? = null
+
+    /** What the model does beside the chat, such as drawing or reading a memory. */
+    private var aside: Talk? = null
+
+    /**
+     * The orders and examples for work that comes again and again, such as judging a memory. They are many times longer than
+     * the question itself, so each question goes to a copy of the conversation in which the model has read them. The latest is last.
+     */
+    private class Learnt(val system: String, val examples: List<Exchange>, val drawing: Boolean, val conversation: Conversation)
+    private val learnt = ArrayList<Learnt>()
+
+    /** Whether the chat may stay open beside something else, and the file that says so for the next time. */
+    private var keeps = false
+    private var proof: File? = null
     private var drafting = false
 
     /** The owner wanted the processor when the model was loaded. The chip may still have refused it otherwise. */
@@ -157,6 +184,10 @@ internal class LiteRtBrain(
 
     /** How fast the last reply came, for the speed report in settings. */
     @Volatile var lastReply: String? = null
+        private set
+
+    /** How long the model took to load, for the speed report in settings. */
+    @Volatile var lastLoad: String? = null
         private set
 
     /** Starts the engine again so that it can look at photos, which takes more memory. Null unless it can't look yet. */
@@ -175,6 +206,7 @@ internal class LiteRtBrain(
         lock.withLock {
             if (engine != null && fits(place) && (current.value as? BrainState.Ready)?.model == model) return@withLock
             release()
+            val began = System.nanoTime()
             onProcessor = place == WorksOn.Processor
             var failure: BenchmarkFailure? = null
             var wrong = false
@@ -182,7 +214,10 @@ internal class LiteRtBrain(
             Chip.busy { for (attempt in attempts) {
                 currentCoroutineContext().ensureActive()
                 try {
+                    // The runtime prepares the model the first time, and only opens what it prepared from then on.
+                    val first = File(runtimeCache(cache, model), attempt.backend).list().isNullOrEmpty()
                     take(model, file, attempt)
+                    lastLoad = String.format(Locale.UK, "%s was ready after %.1f s%s", model.name, (System.nanoTime() - began) / 1e9, if (first) ", for the first time." else ".")
                     currentCoroutineContext().ensureActive()
                     if (nonsense != null && attempt.backend == "GPU" && !makesSense()) {
                         Log.w("Brain", "${model.name} writes nonsense on the graphics chip")
@@ -224,6 +259,7 @@ internal class LiteRtBrain(
     private fun take(model: LocalModel, file: File, attempt: Attempt) {
         engine = start(model, file, attempt)
         drafting = attempt.drafting
+        proof = File(runtimeCache(cache, model), "${attempt.backend}/$KEEPS").also { keeps = it.isFile && it.readText() == CAT }
         openEyes = if (model.sees) ({ start(model, file, attempt, eyes = true) }) else null
         retreat = if (nonsense == null || attempt.backend != "GPU") null else ({
             Log.w("Brain", "${model.name} writes nonsense on the graphics chip")
@@ -251,14 +287,59 @@ internal class LiteRtBrain(
         val guard = NonsenseGuard()
         val said = StringBuilder()
         try {
-            open(engine ?: return false, "Answer in one short sentence.", emptyList(), readAhead = false, aside = true)
+            openAside(engine ?: return false, "Answer in one short sentence.")
                 .write(Contents.of("What is the capital of France?"), PROOF_TOKENS)
                 .takeWhile { said.append(guard.filter(it)); !guard.found }.collect()
         } finally {
-            endTalk()
+            endAside()
         }
         return !guard.found && said.any(Char::isLetter)
     }
+
+    /**
+     * Finds out once for each model whether the runtime brings back a conversation as it was after another one. From then on
+     * the chat stays open while the model does something else, and isn't read again for the next reply. The runtime promises
+     * that, but a chip that mixed two conversations up would only show it in wrong answers. So this is for a quiet moment.
+     *
+     * True when the model has to read the chat again.
+     */
+    suspend fun learnToKeep(): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val ready = engine
+            val file = proof
+            if (ready == null || file == null || file.exists()) return@withLock false
+            endTalk()
+            try {
+                working {
+                    val cat = open(ready, "Answer in a few words.", emptyList(), readAhead = false, sure = true)
+                    cat.said("My cat is called $CAT, and she is seven years old.")
+                    keeps = true
+                    // Longer than the first, so that nothing of that is left unless it was kept.
+                    val examples = listOf(Exchange(-1, "I have a dog. He is called $DOG, he is three years old, and he ran along the river all morning.", "What a lovely dog $DOG is!"))
+                    fun dog() = openAside(ready, "You are talking with somebody who has a dog. Answer in a few words.", examples)
+                    val once = dog().said("What is my dog called?")
+                    val twice = dog().said("Please say the name of my dog.")
+                    endAside()
+                    keeps = CAT in cat.said("What is my cat called?") && DOG in once && DOG in twice && DOG in dog().said("What is my dog called?")
+                }
+                Log.i("Brain", if (keeps) "The chat can stay open" else "The chat can’t stay open")
+                file.writeText(if (keeps) CAT else "no")
+            } catch (stopped: CancellationException) {
+                keeps = false
+                throw stopped
+            } catch (failure: Exception) {
+                Log.w("Brain", "The chat can’t stay open", failure)
+                keeps = false
+                file.writeText("no")
+            } finally {
+                forgetLearnt()
+                endTalk()
+            }
+            true
+        }
+    }
+
+    private suspend fun Talk.said(words: String) = buildString { write(Contents.of(words), PROOF_TOKENS).collect { append(it) } }
 
     private fun start(model: LocalModel, file: File, attempt: Attempt, eyes: Boolean = false): Engine {
         val folder = File(runtimeCache(cache, model), attempt.backend)
@@ -282,12 +363,15 @@ internal class LiteRtBrain(
     }
 
     private fun release() {
+        forgetLearnt()
         endTalk()
         val old = engine
         engine = null
         openEyes = null
         retreat = null
         sees = false
+        keeps = false
+        proof = null
         closeQuietly(old)
     }
 
@@ -306,6 +390,7 @@ internal class LiteRtBrain(
         if (sees) return
         val model = (current.value as? BrainState.Ready)?.model
         val start = openEyes ?: throw PartFailure("${model?.name ?: "This model"} can’t look at photos. Tap its name below and choose ${JarvisModels.filter { it.sees }.joinToString(" or ") { it.name }}.")
+        forgetLearnt()
         endTalk()
         // Two engines don't fit in memory at once.
         closeQuietly(engine)
@@ -321,9 +406,19 @@ internal class LiteRtBrain(
     }
 
     private fun endTalk() {
-        val old = talk ?: return
+        val old = talk
         talk = null
-        val finished = old.finished
+        end(old)
+    }
+
+    private fun endAside() {
+        val old = aside
+        aside = null
+        end(old)
+    }
+
+    private fun end(old: Talk?) {
+        val finished = (old ?: return).finished
         try {
             // The runtime writes on a thread of its own. Closing the conversation under it would bring the whole app down.
             if (finished != null && finished.count > 0) {
@@ -334,6 +429,11 @@ internal class LiteRtBrain(
         } catch (_: Exception) {
             // Closing twice is harmless.
         }
+    }
+
+    /** Returns once no model is loading. */
+    suspend fun settled() {
+        state.first { it !is BrainState.Loading }
     }
 
     override suspend fun awaitReady() {
@@ -358,23 +458,76 @@ internal class LiteRtBrain(
         }
     }
 
+    override suspend fun practise(system: String, examples: List<Exchange>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val ready = engine?.takeIf { keeps } ?: return@withLock
+            try {
+                working { learn(ready, system, examples, drawing = false, SURE) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.w("Brain", "Nothing could be read ahead", failure)
+            }
+        }
+    }
+
     private fun Talk.follows(system: String, history: List<Exchange>) =
         this.system == system && lastId == history.lastOrNull()?.id
 
-    private fun open(engine: Engine, system: String, history: List<Exchange>, readAhead: Boolean, drawing: Boolean = false, aside: Boolean = false): Talk {
+    /** Begins the chat, in place of the one before. */
+    private fun open(engine: Engine, system: String, history: List<Exchange>, readAhead: Boolean, sure: Boolean = false): Talk {
+        endAside()
         endTalk()
+        // Replies in words use the model's own settings.
+        return converse(engine, system, history, readAhead, if (sure) SURE else null).also { talk = it }
+    }
+
+    /** Begins something beside the chat. One that goes [on] takes what was read ahead itself, because copies aren't always independent. */
+    private fun openAside(engine: Engine, system: String, history: List<Exchange> = emptyList(), drawing: Boolean = false, on: Boolean = false): Talk {
+        endAside()
+        if (!keeps) endTalk()
+        if (on) {
+            val known = learnt.find { !it.drawing && it.system == system && it.examples == history }
+            if (known != null) learnt -= known
+            return (known?.let { Talk(it.conversation, system, history.lastOrNull()?.id) } ?: converse(engine, system, history, readAhead = false, SURE)).also { aside = it }
+        }
+        val sampler = if (drawing) SamplerConfig(PICTURE_TOP_K, PICTURE_TOP_P, PICTURE_TEMPERATURE) else SURE
+        val talk = if (!keeps || history.isEmpty()) converse(engine, system, history, readAhead = false, sampler)
+        else Talk(learn(engine, system, history, drawing, sampler).conversation.clone(), system, null)
+        return talk.also { aside = it }
+    }
+
+    private fun learn(engine: Engine, system: String, examples: List<Exchange>, drawing: Boolean, sampler: SamplerConfig): Learnt {
+        val known = learnt.find { it.drawing == drawing && it.system == system && it.examples == examples }
+        if (known != null) learnt -= known
+        else while (learnt.size >= MOST_LEARNT) end(learnt.removeAt(0).conversation)
+        return (known ?: Learnt(system, examples, drawing, converse(engine, system, examples, readAhead = true, sampler).conversation)).also { learnt += it }
+    }
+
+    private fun forgetLearnt() {
+        endAside()
+        learnt.forEach { end(it.conversation) }
+        learnt.clear()
+    }
+
+    private fun end(old: Conversation) = try {
+        old.close()
+    } catch (_: Exception) {
+        // The engine has already gone.
+    }
+
+    private fun converse(engine: Engine, system: String, history: List<Exchange>, readAhead: Boolean, sampler: SamplerConfig?): Talk {
         val conversation = engine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(system),
                 initialMessages = history.flatMap { listOf(Message.user(it.request), Message.model(it.reply)) },
-                // Replies in words use the model's own settings.
-                samplerConfig = if (aside) SamplerConfig(1, 1.0, 0.0) else if (drawing) SamplerConfig(PICTURE_TOP_K, PICTURE_TOP_P, PICTURE_TEMPERATURE) else null,
+                samplerConfig = sampler,
                 prefillPrefaceOnInit = readAhead,
                 thinkingConfig = ThinkingConfig(enableThinking = false),
                 speculativeDecodingConfig = speculation(drafting),
             )
         )
-        return Talk(conversation, system, history.lastOrNull()?.id).also { talk = it }
+        return Talk(conversation, system, history.lastOrNull()?.id)
     }
 
     /** While a model works on the graphics chip nothing else should. One that the processor runs doesn't mind. */
@@ -400,18 +553,23 @@ internal class LiteRtBrain(
             if (prompt.photo != null && engine != null) look()
             val ready = engine ?: throw PartFailure("The model isn’t loaded. Choose one and try again.")
             val room = (current.value as? BrainState.Ready)?.model?.let(context) ?: CONTEXT_TOKENS
+            val beside = prompt.drawing || prompt.aside
+            var shown = false
             try {
                 val most = if (prompt.brief) BRIEF_TOKENS else if (prompt.aside) ASIDE_TOKENS else if (prompt.drawing) PICTURE_TOKENS else longest
                 val needed = estimateTokens(prompt.message) + most + if (prompt.photo != null) PHOTO_TOKENS else 0
-                val usable = talk?.takeIf {
-                    !prompt.drawing && (!prompt.aside || prompt.brief) && it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= room
+                val open = if (beside) {
+                    aside?.takeIf { prompt.brief && it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= room }
+                        ?: openAside(ready, prompt.system, prompt.history, prompt.drawing, prompt.brief)
+                } else {
+                    endAside()
+                    talk?.takeIf { it.follows(prompt.system, prompt.history) && it.conversation.getTokenCount() + needed <= room }
+                        ?: open(ready, prompt.system, prompt.history, readAhead = false)
                 }
-                val open = usable ?: open(ready, prompt.system, prompt.history, readAhead = false, prompt.drawing, prompt.aside)
                 val guard = RepeatGuard()
                 val picture = if (prompt.drawing) PictureEnd() else null
                 // One word says too little about whether it makes sense.
                 val sense = if (retreat != null && !prompt.brief) NonsenseGuard() else null
-                var shown = false
                 val clock = Clock()
                 open.write(prompt.contents(), most)
                     .takeWhile { part ->
@@ -425,6 +583,7 @@ internal class LiteRtBrain(
                 if (sense != null) {
                     if (!sense.found) sense.rest().let { guard.filter(it) }.let { picture?.filter(it) ?: it }.let { if (it.isNotEmpty()) { emit(it); shown = true } }
                     if (sense.found || !shown) {
+                        endAside()
                         endTalk()
                         if (!shown) return false
                         retreat?.invoke()
@@ -432,17 +591,29 @@ internal class LiteRtBrain(
                     }
                 }
                 clock.describe()?.let { lastReply = "$it on the ${if ((current.value as? BrainState.Ready)?.backend == "GPU") "graphics chip" else "processor"}." }
-                if (guard.finished || picture != null || prompt.aside && !prompt.brief) {
-                    // The rest is a repeat, so stop writing it. The conversation can't continue after that, and
-                    // nothing can follow a picture, because it was asked for with examples instead of the chat.
+                if (beside && (!prompt.brief || guard.finished)) {
+                    // Nothing can follow it, because it was asked for with examples instead of the chat.
+                    endAside()
+                } else if (guard.finished) {
+                    // The rest is a repeat, so stop writing it. The conversation can't continue after that.
                     endTalk()
                 } else {
                     open.lastId = prompt.id
                 }
             } catch (failure: Throwable) {
                 // Half a reply leaves the model out of step with the history, so start afresh next time.
-                endTalk()
-                if (failure is CancellationException || failure is PartFailure || failure !is Exception) throw failure
+                val expected = failure is CancellationException || failure is PartFailure || failure !is Exception
+                if (beside) endAside()
+                if (!beside || !expected) endTalk()
+                if (expected) throw failure
+                if (keeps && !shown) {
+                    // It may only be too much for this phone to keep the chat open beside something else.
+                    Log.w("Brain", "Tries again without the chat beside it", failure)
+                    keeps = false
+                    forgetLearnt()
+                    endTalk()
+                    return answer(prompt)
+                }
                 val reason = BenchmarkFailure.from(BenchmarkStage.GENERATION, failure, failure is LiteRtLmJniException)
                 throw PartFailure("The model stopped. ${reason.reason.description}")
             }

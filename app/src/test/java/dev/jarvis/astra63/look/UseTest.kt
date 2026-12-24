@@ -118,7 +118,7 @@ class UseTest : ScreenTest() {
     }
     @Test @Config(qualifiers = "w393dp-h3300dp-320dpi") fun settingsAreEasyToPress() {
         var topic by mutableStateOf<Topic?>(null)
-        val state = SettingsState(hearing = true, moreVoices = true, ownVoices = false, hasKey = true, learning = true, learned = Progress(12, 3_000_000, 0),
+        val state = SettingsState(hearing = true, sharpHearing = true, moreVoices = true, ownVoices = false, hasKey = true, learning = true, learned = Progress(12, 3_000_000, 0),
             callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Brahma to listOf("▁HE Y ▁BRO M ▁HA"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000)
         val alarms = AlarmNeeds(SetupNeed.entries, XiaomiStep.entries, opensAnywhere = false)
         open { key(topic) { SettingsScreen(state, alarms, SettingsCalls(), topic) } }

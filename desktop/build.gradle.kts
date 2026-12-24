@@ -14,7 +14,7 @@ val phone = rootProject.file("app/src/main")
 /** What the PC takes from the phone's app as it is. */
 val shared = listOf(
     "Chip.kt", "benchmark/BenchmarkFailure.kt", "benchmark/BenchmarkPlan.kt",
-    "hearing/SherpaEars.kt", "hearing/SherpaEngine.kt", "hearing/SherpaSecondHearing.kt", "hearing/Sound.kt", "speaking/OwnTalker.kt", "speaking/Talker.kt",
+    "hearing/SherpaEars.kt", "hearing/SherpaEngine.kt", "hearing/Sound.kt", "speaking/OwnTalker.kt", "speaking/Talker.kt",
     "chat/HistoryFile.kt", "chat/LiteRtBrain.kt", "chat/Wave.kt",
     "look/Fill.kt", "look/Glass.kt", "look/Living.kt", "look/LookingBack.kt", "look/Maths.kt", "look/Palette.kt", "look/Persona.kt", "look/Plate.kt", "look/Rise.kt", "look/Room.kt",
     "look/Theme.kt", "look/Words.kt",

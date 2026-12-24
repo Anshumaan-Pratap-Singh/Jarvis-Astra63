@@ -31,6 +31,8 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.hearing.CallEase
 import dev.jarvis.astra63.core.hearing.CallModels
 import dev.jarvis.astra63.core.hearing.Callee
+import dev.jarvis.astra63.core.hearing.CheckingModels
+import dev.jarvis.astra63.core.hearing.FilterModels
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WhenLocked
@@ -40,8 +42,8 @@ import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
-import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.images.PhonePainter
+import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.Choice
 import dev.jarvis.astra63.look.ChoicePlate
 import dev.jarvis.astra63.look.FillSlider
@@ -51,6 +53,7 @@ import dev.jarvis.astra63.look.Plate
 import dev.jarvis.astra63.look.Plates
 import dev.jarvis.astra63.look.ProgressPlate
 import dev.jarvis.astra63.look.Quiet
+import dev.jarvis.astra63.look.ReadingPlate
 import dev.jarvis.astra63.look.Stuff
 import dev.jarvis.astra63.look.WritingPlate
 import dev.jarvis.astra63.look.YesOrNo
@@ -81,6 +84,11 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
         if (state.sharpHearing) "I hear each sentence a second time before I answer, and make fewer mistakes." else "A second look at each sentence before I answer makes fewer mistakes. It happens on this phone.",
         state.sharpHearing, state.sharpBytes, SecondHearingModels.totalBytes, "Download sharper hearing", "Remove sharper hearing", state, calls.installSharpHearing, calls.cancel,
     ) { remove(Removal.SharpHearing) }
+    Topic.Checked -> Extra(
+        if (state.checks) "A second model of another kind hears you as well, and I believe the surer of the two." else "A second model of another kind hears you as well, and I believe the surer of the two. It helps most when you’re further away.",
+        state.checks, state.checkingBytes, CheckingModels.totalBytes, "Download the checker", "Remove the checker", state, calls.careful.installChecking, calls.cancel,
+    ) { remove(Removal.Checking) }
+    Topic.Owner -> OnlyTheOwner(state, calls, remove)
     Topic.Languages -> Extra(
         if (state.worldHearing) "I hear Hindi and many other languages, and answer in the one that you speak." else "Speak Hindi, Spanish, French, German and more. I work out the language by myself, on this phone.",
         state.worldHearing, state.worldBytes, WorldHearingModels.totalBytes, "Download more languages", "Remove the other languages", state, calls.installWorldHearing, calls.cancel,
@@ -196,6 +204,24 @@ private fun Coming(bytes: Long, total: Long, pause: () -> Unit) {
     ProgressPlate("${bytesName(bytes)} of ${bytesName(total)}", "${if (total > 0) bytes * 100 / total else 0}%", if (total > 0) (bytes.toDouble() / total).toFloat() else 0f)
     Plate("Pause download", pause, Modifier.fillMaxWidth())
 }
+
+@Composable
+private fun OnlyTheOwner(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) {
+    if (!state.filters || state.filterBytes != null) return Extra(
+        "I can leave out what a television or somebody else says while you speak to me. For that I learn your voice once, on this phone.",
+        here = false, state.filterBytes, FilterModels.totalBytes, "Download the filter", "", state, calls.careful.installFilter, calls.cancel,
+    ) {}
+    Why(if (state.knowsVoice) "I know your voice, and leave out what others say. If I miss your words, let me learn it again." else "Read this aloud, close to the phone and with nobody else speaking:")
+    ReadingPlate { Text("“$READ_ALOUD”", Modifier.asWords(), style = MaterialTheme.typography.bodyLarge) }
+    val heard = state.learningVoice
+    if (heard != null) ProgressPlate("I’m listening", "${(heard * 100).roundToInt()}%", heard)
+    else Plate(if (state.knowsVoice) "Learn my voice again" else "Learn my voice", calls.careful.learnVoice, Modifier.fillMaxWidth(), if (state.knowsVoice) Stuff.Soft else Stuff.Solid, !state.busy)
+    Why("I don’t keep the recording, only what the filter needs to know your voice. It never leaves this phone.", below = true)
+    Plate("Remove the filter", { remove(Removal.Filter) }, Modifier.fillMaxWidth(), enabled = !state.busy)
+}
+
+/** About eight seconds, with every kind of sound in it. */
+private const val READ_ALOUD = "Good evening. Today I’d like to look at a few graphs, hear a short story about the sea, and find out what the weather will be like in Paris this Thursday."
 
 @Composable
 private fun Calling(state: SettingsState, alarms: AlarmNeeds, calls: SettingsCalls) {

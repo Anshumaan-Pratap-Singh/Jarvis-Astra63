@@ -33,6 +33,9 @@ private val judged = listOf(
 private const val MOST_JUDGED = 6
 private const val JUDGED_LETTERS = 280
 
+/** Gets ready to judge memories, so that the first question about them is answered as soon as the others. */
+internal suspend fun Brain.practiseJudging() = practise(JUDGING, judged)
+
 /**
  * Asks about one thing after another in the same conversation, so that the model reads the examples only once. With what
  * else was found before its eyes it also judges better: 11 of 12 that help instead of 9, and 22 of 24 that don't.

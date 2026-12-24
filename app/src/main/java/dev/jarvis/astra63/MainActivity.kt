@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val parts = (application as JarvisApp).parts
+        chat.wake()
         val saved = parts.settings
         val asked = parts.looks.now
         dress(Persona.saved(saved).let { it.room(asked.value.his(it)) })

@@ -28,7 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Makes images on the phone's processor, so that the graphics chip stays free for the language model and the character. */
-internal class PhonePainter(private val app: Application, private val models: ImageModels, private val store: ImageStore) : Painter {
+internal class PhonePainter(private val app: Application, private val models: ImageModels, private val store: ImageStore, private val packs: File) : Painter {
     // Its threads give way to the character and the voice, and those that it starts are like it.
     private val hands = Executors.newSingleThreadExecutor { work ->
         Thread({
@@ -103,10 +103,7 @@ internal class PhonePainter(private val app: Application, private val models: Im
         return ready
     }
 
-    /** Where the processor's own arrangement of the model goes, which more than halves the time of each step. Android may delete it. */
-    private val packs = File(app.cacheDir, "images-packed")
-
-    private fun packed(): File? = packs.takeIf { it.isDirectory || app.cacheDir.usableSpace > PACKED_BYTES * 2 }?.apply { mkdirs() }
+    private fun packed(): File? = packs.takeIf { it.isDirectory || app.noBackupFilesDir.usableSpace > PACKED_BYTES * 2 }?.apply { mkdirs() }
 
     companion object {
         /** What [packs] grows to. */

@@ -19,11 +19,13 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.backup.Snapshot
 import dev.jarvis.astra63.core.hearing.CallModels
 import dev.jarvis.astra63.core.hearing.Callee
+import dev.jarvis.astra63.core.hearing.CheckingModels
+import dev.jarvis.astra63.core.hearing.FilterModels
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
-import dev.jarvis.astra63.core.images.ImageModels
 import dev.jarvis.astra63.core.hearing.ownCall
+import dev.jarvis.astra63.core.images.ImageModels
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Ending
 import dev.jarvis.astra63.core.learning.Progress
@@ -35,6 +37,7 @@ import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.hearing.CallChoices
 import dev.jarvis.astra63.hearing.CallService
+import dev.jarvis.astra63.hearing.learnOwner
 import dev.jarvis.astra63.hearing.listenOnce
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.FrameCount
@@ -69,6 +72,15 @@ internal data class SettingsState(
     /** Jarvis hears every sentence a second time, with the larger model. */
     val sharpHearing: Boolean = false,
     val sharpBytes: Long? = null,
+    /** Whether a second model checks the second hearing. */
+    val checks: Boolean = false,
+    val checkingBytes: Long? = null,
+    /** Whether the filter for the owner's voice is here, and whether it knows that voice. */
+    val filters: Boolean = false,
+    val filterBytes: Long? = null,
+    val knowsVoice: Boolean = false,
+    /** How much of the owner's voice has been heard, from 0 to 1, while it is being learned. */
+    val learningVoice: Float? = null,
     /** Jarvis hears Hindi and other languages too. */
     val worldHearing: Boolean = false,
     val worldBytes: Long? = null,
@@ -165,6 +177,9 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val hearing = parts.hearing.installed() != null
         val sharpHearing = parts.secondHearing.installed() != null
         val worldHearing = parts.worldHearing.installed() != null
+        val checks = parts.checking.installed() != null
+        val filters = parts.filter.installed() != null
+        val knowsVoice = withContext(Dispatchers.IO) { parts.ownerVoice.exists() }
         val images = parts.imageModels.installed() != null
         val meaning = parts.meaningDownload.installed() != null
         val moreVoices = parts.voices.installed() != null
@@ -175,22 +190,25 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val snapshots = withContext(Dispatchers.IO) { parts.snapshots.all() }
         val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.guests) }
         current.update {
-            it.copy(images = images, callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, sharing = sharing.copy(newKey = it.sharing.newKey), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
+            it.copy(images = images, callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, sharing = sharing.copy(newKey = it.sharing.newKey), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, checks = checks, filters = filters, knowsVoice = knowsVoice, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
         }
     }
 
     private fun report() = listOfNotNull(
         "Jarvis ${BuildConfig.VERSION_NAME}.",
+        listOfNotNull(parts.brain.lastLoad, parts.voice.loadMs?.let { "The voice took ${seconds(it)} s." }, parts.earsMs()?.let { "The ears took ${seconds(it)} s." }).joinToString(" ").takeIf { it.isNotEmpty() },
         parts.voice.lastReply?.let { "Last speech: $it" } ?: "Speech: nothing spoken yet.",
         parts.voice.ownVoiceProblem,
         parts.painter.stepMs.takeIf { it.isNotEmpty() }?.let { steps -> "The last image took ${"%.0f".format(Locale.UK, steps.sum() / 1000f)} s, in steps of ${steps.joinToString { "%.1f".format(Locale.UK, it / 1000f) }} s." },
         parts.filmer.last?.let { (took, long) -> "The last film took $took s and is ${long.roundToInt()} s long." },
-        parts.secondHearingMs()?.let { "Hearing the last sentence again took ${"%.1f".format(Locale.UK, it / 1000f)} s." },
+        parts.secondHearing(),
         FrameCount.describe(),
         parts.brain.lastReply?.let { "Language model: $it" },
         Pace.describe(),
         falls,
     )
+
+    private fun seconds(ms: Long) = "%.1f".format(Locale.UK, ms / 1000f)
 
     val fingerprint get() = parts.mail.fingerprint()
 
@@ -287,11 +305,14 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeHearing() = work("Removing speech recognition…") {
-        wanted.forget(listOf(HEARING, SHARP, WORLD))
+        wanted.forget(listOf(HEARING, SHARP, CHECKING, FILTER, WORLD))
         parts.closeEars()
         parts.hearing.delete()
         parts.secondHearing.delete()
+        parts.checking.delete()
+        parts.filter.delete()
         parts.worldHearing.delete()
+        withContext(Dispatchers.IO) { parts.ownerVoice.delete() }
         "Speech recognition removed."
     }
 
@@ -317,6 +338,64 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.closeEars()
         parts.secondHearing.delete()
         "Sharper hearing removed. Jarvis can still listen."
+    }
+
+    fun installChecking() = download("Downloading the checker…", CHECKING, "The checker") {
+        current.update { it.copy(checkingBytes = parts.checking.downloadedBytes()) }
+        parts.checking.download { progress ->
+            if (progress is DownloadProgress.Transferring) {
+                current.update { it.copy(checkingBytes = progress.bytes) }
+                wanted.report("The checker", progress.bytes, CheckingModels.totalBytes)
+            }
+        }
+        parts.closeEars()
+        "Jarvis checks what he heard with a second model now."
+    }
+
+    fun removeChecking() = work("Removing the checker…") {
+        wanted.forget(listOf(CHECKING))
+        parts.closeEars()
+        parts.checking.delete()
+        "The checker is removed. Jarvis still hears each sentence twice."
+    }
+
+    fun installFilter() = download("Downloading the filter for your voice…", FILTER, "The filter for your voice") {
+        current.update { it.copy(filterBytes = parts.filter.downloadedBytes()) }
+        parts.filter.download { progress ->
+            if (progress is DownloadProgress.Transferring) {
+                current.update { it.copy(filterBytes = progress.bytes) }
+                wanted.report("The filter for your voice", progress.bytes, FilterModels.totalBytes)
+            }
+        }
+        parts.closeEars()
+        if (current.value.knowsVoice) "Jarvis listens only to you now." else "Now read the sentence aloud, so that Jarvis knows your voice."
+    }
+
+    fun removeFilter() = work("Removing the filter for your voice…") {
+        wanted.forget(listOf(FILTER))
+        parts.closeEars()
+        parts.filter.delete()
+        withContext(Dispatchers.IO) { parts.ownerVoice.delete() }
+        "The filter is removed, and so is what it knew about your voice."
+    }
+
+    /** Listens to the owner until there is enough of their voice, learns it, and forgets the sound. */
+    fun learnVoice() = work("Read the sentence aloud now…") {
+        val files = parts.filter.installed() ?: return@work null
+        val detector = parts.hearing.installed()?.detector ?: return@work null
+        parts.closeEars()
+        parts.calls.teaches.value = true
+        try {
+            current.update { it.copy(learningVoice = 0f) }
+            val voice = learnOwner(getApplication(), files, detector) { heard -> current.update { it.copy(learningVoice = heard) } }
+                ?: throw PartFailure("I didn’t hear enough. Read the whole sentence aloud, close to the phone.")
+            withContext(Dispatchers.IO) { voice.save(parts.ownerVoice) }
+            parts.closeEars()
+            "I know your voice now, and leave out what others say."
+        } finally {
+            parts.calls.teaches.value = false
+            current.update { it.copy(learningVoice = null) }
+        }
     }
 
     fun installWorldHearing() = download("Downloading more languages…", WORLD, "More languages") {
@@ -629,6 +708,8 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             when (name) {
                 HEARING -> installHearing()
                 SHARP -> installSharpHearing()
+                CHECKING -> installChecking()
+                FILTER -> installFilter()
                 WORLD -> installWorldHearing()
                 MEANING -> installMeaning()
                 CALLS -> installCalls()
@@ -661,7 +742,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 message = "The connection failed. Check it, then try again."
             } finally {
                 val shown = message
-                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, sharpBytes = null, imageBytes = null, worldBytes = null, callBytes = null, meaningBytes = null, voiceBytes = null, message = shown) }
+                current.update { it.copy(busy = false, packBytes = null, hearingBytes = null, sharpBytes = null, checkingBytes = null, filterBytes = null, imageBytes = null, worldBytes = null, callBytes = null, meaningBytes = null, voiceBytes = null, message = shown) }
                 viewModelScope.launch { refresh() }
             }
         }
@@ -677,12 +758,14 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         /** What the owner can want, as it is saved. */
         const val HEARING = "hearing"
         const val SHARP = "sharp"
+        const val CHECKING = "checking"
+        const val FILTER = "filter"
         const val WORLD = "world"
         const val IMAGES = "images"
         const val MEANING = "meaning"
         const val CALLS = "calls"
         const val VOICES = "voices"
         const val PACK = "pack"
-        val NAMES = listOf(HEARING, SHARP, WORLD, MEANING, CALLS, VOICES, IMAGES, PACK)
+        val NAMES = listOf(HEARING, SHARP, CHECKING, FILTER, WORLD, MEANING, CALLS, VOICES, IMAGES, PACK)
     }
 }
