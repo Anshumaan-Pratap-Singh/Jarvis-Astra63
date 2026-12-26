@@ -47,6 +47,17 @@ internal fun lookCorrection(reply: String): String? = if (restyled.containsMatch
 
 private val keeps = pattern("""\bI(?:['’]ve| have)(?: (?:now|just|also|already|gladly|happily))* (?:noted\b|made a (?:mental )?note\b|(?:saved|stored|recorded|remembered|written|jotted|logged) (?:(?:it|that|this|your)\b|down\b))|(?:^|[.!?]\s+)(?:noted(?: down)?|duly noted)\b""")
 
+private const val NOTES = """(?:notes|memories|memory|second brain)\b"""
+private val sorts = pattern(
+    """\bI(?:['’]ve| have)(?: (?:now|just|also|already|gladly|happily|successfully))* (?:auto-?)?(?:sorted|organi[sz]ed|categori[sz]ed|arranged|grouped|filed|tidied)\b[^.!?\n]*\b$NOTES""" +
+        """|\b(?:completed|finished|full|final) (?:sort|sorting)\b[^.!?\n]*\b$NOTES|\byour (?:\w+ )?$NOTES (?:is|are|have been|has been)(?: (?:now|all))* (?:sorted|organi[sz]ed|categori[sz]ed|arranged|grouped)\b""",
+)
+
+private val aboutSorting = pattern("""\b(?:sort|sorting|sorted|unsorted|organi[sz]e|categori[sz]e|arrange)\b[\s\S]*(?:\b$NOTES|\bcategor|\btopics?\b)|\b$NOTES[\s\S]*\b(?:sort|sorted|unsorted|organi[sz]e|categori[sz]e|arrange)\b""")
+private val howSorted = pattern(
+    """\bI(?:['’]ve| have)(?: \w+){0,2} (?:sorted|organi[sz]ed|categori[sz]ed|arranged|grouped|filed|put|placed|moved)\b|\b(?:sorted|new|final) (?:order|list)\b|(?m:^)\W*(?:categor(?:y|ies)|(?:sub-?)?topic)\b[^\n]{0,40}:""",
+)
+
 /** What to add to a model's [reply] to [request] that claims more than words can do, or null when it claims nothing. */
 internal fun correction(reply: String, request: String, now: ZonedDateTime): String? {
     val orders = listOfNotNull(
@@ -58,6 +69,7 @@ internal fun correction(reply: String, request: String, now: ZonedDateTime): Str
     if (searches.containsMatchIn(reply)) return "I haven’t looked yet. Shall I search the web for ${topic(request) ?: return null}?"
     // What says something about the owner may still be remembered once the chat is quiet.
     if (keeps.containsMatchIn(reply) && !mayBePersonal(request)) return "Nothing was saved, though. Say “note that” and what to keep if you want a note."
+    if (sorts.containsMatchIn(reply) || aboutSorting.containsMatchIn(request) && howSorted.containsMatchIn(reply)) return "I haven’t moved any notes, though. Say “sort my notes”, and I’ll really do it."
     if (impossible.containsMatchIn(reply)) return "I can’t actually do that from here, so nothing has been sent, booked or changed."
     if (orders.isNotEmpty() && alertName.containsMatchIn(orders[0])) return "That hasn’t happened, though. Tell me the time, as in “set an alarm for 7 am”, and I’ll do it."
     return null

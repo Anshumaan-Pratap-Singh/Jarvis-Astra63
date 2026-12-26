@@ -42,6 +42,18 @@ class PromisesTest {
         }
         assertNull("That may still be remembered", correction("I’ve noted that.", "my sister is a nurse", now))
         for (reply in listOf("I’ve saved the best for last.", "Euler noted that this holds.", "I have written an example.")) assertNull(reply, correction(reply, "why", now))
+        val told = "I haven’t moved any notes, though. Say “sort my notes”, and I’ll really do it."
+        val listed = "Understood—you want the unsorted memories grouped into categories rather than a simple list. Here’s how I’ve arranged them:\n\n**Category: Greetings & Small Talk**\n- Greetings and small talk."
+        assertEquals(told, correction(listed, "sort them into a category, subcategory and topic", now))
+        assertEquals(told, correction("Let me look.\n\n**Sorted order**\n1. Greetings", "find the unsorted memories and sort them", now))
+        assertNull(correction("I’ve arranged them:\n\n**Category: Fruit**\n- Apple", "sort apple, carrot and pear into fruit and vegetables", now))
+    }
+
+    @Test fun `a claimed sort is put right`() {
+        for (reply in listOf("Here’s the completed sort of your notes:\n\n1. Project", "I've now sorted your memories.", "I have organised all of your notes into groups.", "Done. Your notes are now sorted.")) {
+            assertEquals(reply, "I haven’t moved any notes, though. Say “sort my notes”, and I’ll really do it.", correction(reply, "Finish it", now))
+        }
+        for (reply in listOf("I’ve sorted the list from low to high.", "Merge sort takes n log n steps.", "You could sort your notes by date.")) assertNull(reply, correction(reply, "why", now))
     }
 
     @Test fun `ordinary replies are left alone`() {

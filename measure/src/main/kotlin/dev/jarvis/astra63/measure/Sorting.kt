@@ -17,6 +17,7 @@ import dev.jarvis.astra63.core.notes.contradicts
 import dev.jarvis.astra63.core.notes.moduleFor
 import dev.jarvis.astra63.core.notes.nameOf
 import dev.jarvis.astra63.core.notes.pathOf
+import dev.jarvis.astra63.core.notes.isKnown
 import dev.jarvis.astra63.core.notes.placesIn
 import dev.jarvis.astra63.core.notes.scribe
 import dev.jarvis.astra63.core.notes.summaryOf
@@ -144,6 +145,18 @@ private val placed = listOf(
     "Theo lent me his copy of Dune" to "", "My dentist moved to Reading" to "", "The French Revolution began in Paris in 1789" to "", "Owen's band is called Berlin" to "",
 )
 
+/** Whether the owner knows them, written before it was tried. */
+private val known = listOf(
+    Triple("Met Daniel Carter at the careers fair", "Daniel Carter", true), Triple("Coffee with Sofia Lindqvist on Thursday", "Sofia Lindqvist", true),
+    Triple("Marcus said the exam is harder than last year's", "Marcus", true), Triple("Ask Professor Okafor about the extension", "Okafor", true),
+    Triple("Aisha's flat has a spare room in March", "Aisha", true), Triple("I owe Tom twenty pounds for the tickets", "Tom", true),
+    Triple("Spoke to Rachel Kim from the Optiver recruiting team", "Rachel Kim", true), Triple("Yusuf wants to build the next version with me", "Yusuf", true),
+    Triple("Had an interview with Optiver", "Optiver", false), Triple("My project uses sign-in by Firebase", "Firebase", false),
+    Triple("Nash showed that every finite game has an equilibrium", "Nash", false), Triple("I read about Darwin and his finches", "Darwin", false),
+    Triple("We watched Inception again", "Inception", false), Triple("Taylor's theorem approximates a function by a polynomial", "Taylor", false),
+    Triple("The app has guides to firms called Citadel and Jump", "Citadel", false), Triple("Drove through Bristol on the way home", "Bristol", false),
+)
+
 /** Written after the first questions had missed half of the places, and before the ones that replaced them were tried. */
 private val placedLater = listOf(
     "Lunch at Dishoom was worth the queue" to "Dishoom: ?", "Take Mum to Kew Gardens in spring" to "Kew Gardens: London, United Kingdom", "I've always wanted to see Machu Picchu" to "Machu Picchu: Peru",
@@ -246,6 +259,11 @@ private suspend fun StringBuilder.shelving(brain: Brain) {
 
 /** Only how it files notes, which is much quicker. */
 internal suspend fun filing(brain: Brain, name: String): String = buildString {
+    val began = System.nanoTime()
+    val rightly = known.count { (text, who, wanted) ->
+        (brain.isKnown(who, note(text)) == wanted).also { if (!it) appendLine("- People: $who should be ${if (wanted) "a person they know" else "none"}: $text") }
+    }
+    appendLine().appendLine("People: $rightly of ${known.size} right, ${(System.nanoTime() - began) / 1_000_000_000} s in all").appendLine()
     appendLine("# $name files notes").appendLine()
     shelving(brain)
 }

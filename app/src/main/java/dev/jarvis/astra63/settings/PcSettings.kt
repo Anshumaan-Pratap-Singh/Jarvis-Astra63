@@ -38,7 +38,7 @@ internal fun YourPc(pc: Pc, shares: Boolean, busy: Boolean, calls: PcCalls, forg
                 pc.memory == null -> "It doesn’t share my memory yet. For that it needs the newest version of Jarvis for PC."
                 !shares -> "It has memories of its own. To have the same ones here and there, start sharing under “Other AIs”."
                 pc.memory.isNullOrEmpty() -> "I’m bringing the memories and notes on both together."
-                else -> "We share one memory. What you add, change or forget here is soon the same there, and the other way round. PDFs and pictures stay on this phone, and only their words go there."
+                else -> "We share one memory. What you add, change or forget here is soon the same there, and the other way round. PDFs, pictures and sketches don’t go to the PC, only their words."
             },
         )
         if (pc is Pc.Away) Plate("Look again now", calls.look, Modifier.fillMaxWidth(), enabled = !busy)

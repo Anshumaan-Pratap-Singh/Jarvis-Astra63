@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis’s brain</title>
+<style>
+@font-face{font-family:Jarvis;font-weight:500;src:url(sans_medium.ttf)}
+@font-face{font-family:Jarvis;font-weight:700;src:url(sans_semibold.ttf)}
+:root{color-scheme:dark;--ground:#080203;--ink:#fff2e2;--quiet:#c0b0a4;--main:#d8142a;--second:#ffb648;--hot:#ff7a1c;--plate:#241a19;--edge:#4a3a35;--bar:52px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ground);color:var(--ink);font:500 15px/1.45 Jarvis,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;text-align:left;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--second);outline-offset:-2px}
+h2{font-size:18px;line-height:1.3;font-weight:700;margin:0}
+h3{font-size:15px;font-weight:700;margin:0}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0}
+#names{position:fixed;inset:0;pointer-events:none;overflow:hidden;--line:var(--ink)}
+#names span{position:absolute;left:0;top:0;white-space:nowrap;font:500 14px/19px Jarvis,sans-serif;color:var(--line);opacity:0;transition:opacity .18s ease;will-change:transform;text-shadow:0 0 4px var(--ground),0 0 2px var(--ground)}
+#names .on{opacity:.94}#names .lead{font-size:18px;line-height:24px;font-weight:700}
+#bar{position:fixed;inset:0 0 auto;height:var(--bar);display:flex;align-items:center;padding:0 8px;z-index:2}
+#tabs{display:flex;flex:1;overflow-x:auto;scrollbar-width:none}
+#tabs button{height:44px;padding:0 11px;color:var(--quiet);white-space:nowrap}
+#tabs [aria-selected=true]{color:var(--ink);font-weight:700;box-shadow:inset 0 -3px var(--hot)}
+.icon{width:44px;height:44px;display:grid;place-items:center;flex:none}
+.icon svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.page{position:fixed;inset:var(--bar) 0 0;overflow-y:auto;background:var(--ground);padding:10px 16px 28px;overscroll-behavior:contain}
+.page>*{max-width:900px;margin-inline:auto}
+#kinds{position:fixed;left:0;right:0;bottom:8px;display:flex;gap:6px;overflow-x:auto;padding:0 12px;scrollbar-width:none}
+.chip{background:var(--plate);border-radius:18px;height:36px;padding:0 14px;white-space:nowrap;flex:none}
+.chip[aria-pressed=true]{background:var(--second);color:#1c0d02;font-weight:700}
+.quiet{color:var(--quiet)}
+.row{display:flex;width:100%;gap:10px;align-items:baseline;min-height:40px;padding:9px 6px;border-radius:8px}
+.row:hover{background:var(--plate)}
+.row>span:first-child:not(.dot),.row>.say{flex:1;min-width:0;overflow-wrap:anywhere}
+.row .quiet{flex:none;font-size:13px}
+.inside{margin-left:14px;padding-left:8px;border-left:1px solid var(--edge)}
+.shelf{font-weight:700}
+.shelf::before{content:"";width:7px;height:7px;border:solid var(--second);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(-45deg);flex:none;align-self:center;transition:transform .15s}
+.shelf[aria-expanded=true]::before{transform:translateY(-2px) rotate(45deg)}
+.plan{margin:0 0 6px 24px;color:var(--quiet)}
+#board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+#board h2{padding:6px 6px 8px;display:flex;justify-content:space-between}
+.task{display:block;width:100%;background:var(--plate);border-radius:10px;padding:11px 13px;margin-bottom:8px;overflow-wrap:anywhere}
+.task small{display:block;color:var(--quiet);font-size:13px;margin-top:3px}
+.task .late{color:var(--second)}
+.done{color:var(--quiet)}
+@media(max-width:430px){#tabs button{padding:0 8px;font-size:14.5px}#bar{padding:0 4px 0 8px}}
+@media(max-width:620px){#board{grid-template-columns:1fr;gap:12px}}
+#month{display:flex;align-items:center;gap:4px;margin-bottom:4px}#month h2{flex:1}
+#days{display:grid;grid-template-columns:repeat(7,1fr)}
+#days i{font-style:normal;font-size:13px;color:var(--quiet);text-align:center;padding:4px 0}
+#days button{height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:10px;gap:4px}
+#days button:hover{background:var(--plate)}
+#days .now{font-weight:700;color:var(--second)}
+#days [aria-pressed=true]{background:var(--plate);box-shadow:inset 0 0 0 2px var(--second)}
+.dots{display:flex;gap:3px;height:6px}.dot{width:6px;height:6px;border-radius:50%;background:var(--second);flex:none}
+.dot.due{background:var(--main);border-radius:1px}.dot.born{background:var(--ink)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--quiet);font-size:13px;margin:8px auto 14px}.key span{display:flex;align-items:center;gap:6px}
+#held .dot{align-self:center;width:8px;height:8px}
+.chart{padding:4px 0 26px}.chart svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
+.chart text{fill:var(--quiet);font:500 13px Jarvis,sans-serif}.chart .grid{stroke:#372a27;stroke-width:1}.chart .value{fill:var(--ink)}
+.figure{font-size:28px;font-weight:700;line-height:1.25}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.head button{color:var(--second);white-space:nowrap;flex:none;min-height:36px;font-size:14px}
+.numbers{border-collapse:collapse;width:100%}.numbers td{padding:6px;border-bottom:1px solid #372a27}.numbers td+td{text-align:right;font-variant-numeric:tabular-nums}
+#tip{position:fixed;z-index:4;pointer-events:none;background:var(--ink);color:#1c0d02;border-radius:8px;padding:5px 10px;font-size:14px;max-width:240px}
+#sheet{position:fixed;inset:auto 0 0;max-height:58%;overflow-y:auto;background:var(--plate);border-radius:18px 18px 0 0;padding:14px 18px 22px;z-index:3;overscroll-behavior:contain}
+@media(min-width:760px){#sheet{inset:calc(var(--bar) + 4px) 12px 12px auto;width:350px;max-height:none;border-radius:16px}}
+#sheet .head{align-items:flex-start}#sheet .icon{margin:-8px -10px 0 0}
+#words{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 10px;user-select:text}
+#sheet h3{margin:14px 0 2px}#sheet .row{padding-inline:0}#sheet .row:hover{background:none;text-decoration:underline}
+#find{width:100%;height:46px;border-radius:12px;border:1px solid var(--edge);background:var(--plate);padding:0 14px;margin-bottom:8px;font-size:16px}
+#find::placeholder{color:var(--quiet)}
+#wait{position:fixed;inset:var(--bar) 0 0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--quiet);pointer-events:none}
+.picture{margin:10px 0}.picture img{display:block;width:100%;border-radius:10px;cursor:zoom-in;background:#fff}.turn{display:flex;align-items:center;gap:6px}.turn .say{flex:1;text-align:center}.turn button:disabled{opacity:.35;cursor:default}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}#grid button{display:flex;flex-direction:column;overflow-wrap:anywhere}#grid small{font-size:13px}
+.thumb{width:100%;height:130px;border-radius:10px;overflow:hidden;background:var(--plate);display:grid;place-items:center;color:var(--quiet);font-size:13px;margin-bottom:6px}.thumb img{width:100%;height:130px;object-fit:cover;object-position:top}
+#over{position:fixed;inset:0;z-index:5;background:var(--ground)}#over div{position:absolute;inset:0;overflow:auto;display:grid;place-items:center}#over img{max-width:100%;max-height:100%;cursor:zoom-in}#over.near div{place-items:start}#over.near img{max-width:none;max-height:none;width:220%;cursor:zoom-out}#over .icon{position:absolute;top:6px;right:6px;background:var(--plate);border-radius:50%}
+.none{padding:18px 6px;color:var(--quiet)}
+</style>
+<canvas id="c"></canvas>
+<div id="names" aria-hidden="true"></div>
+<div id="kinds" role="group" aria-label="Show on the map"></div>
+<p id="wait" role="status">Opening the brain…</p>
+<main id="page" class="page" tabindex="-1" hidden></main>
+<header id="bar"><div id="tabs" role="tablist" aria-label="Views"></div></header>
+<section id="sheet" aria-label="Memory" hidden></section>
+<div id="tip" hidden></div>
+<script src="three.min.js"></script>
+<script src="memory-kit.js"></script>
+<script src="memory-mind.js"></script>
+<script src="brain-host.js"></script>
+<script src="brain.js"></script>
+<script src="memory-stage.js"></script>
+</html>

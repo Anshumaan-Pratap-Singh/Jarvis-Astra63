@@ -44,6 +44,9 @@ internal sealed interface ShelfCommand {
     data object SortAll : ShelfCommand {
         override val sure get() = true
     }
+
+    /** How far that is. Without a word about notes it only counts while the owner waits for it. */
+    data class SortProgress(override val sure: Boolean) : ShelfCommand
 }
 
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
@@ -73,9 +76,17 @@ private val showDoubts = pattern(
 private const val KEPT = "(?:saved |unsorted |new )?(?:notes?|memories|memory|notes and memories|memories and notes|second brain)"
 private const val PLACED = "(?: (?:in|into|by|under|to)(?: the| my| their)?(?: (?:right|correct|proper|own))? (?:categor(?:y|ies)|topics?|groups?|categories and topics))"
 private val sortAll = pattern(
-    "^(?:(?:auto(?:matically)?[- ]?)?(?:re-?)?(?:sort|organi[sz]e|categori[sz]e|classify|group|arrange|tidy|file)(?: (?:out|up|through))? (?:all )?(?:of )?(?:(?:my|the|your|these|those) )?$KEPT(?: (?:in|from) (?:(?:my|your|the) )?(?:memory|second brain))?$PLACED?|" +
-        "(?:put|place|move) (?:all )?(?:of )?(?:my|the|your|these|those) $KEPT$PLACED|(?:sort|organi[sz]e|categori[sz]e) (?:everything|them all|all of them)$PLACED?)(?: (?:now|again|automatically|properly|for me|by yourself))*$",
+    "^(?:(?:auto(?:matically)?[- ]?)?(?:re-?)?(?:sort|organi[sz]e|categori[sz]e|classify|group|arrange|tidy|file)(?: (?:out|up|through))? (?:all )?(?:of )?(?:(?:my|the|your|these|those) )?$KEPT(?: out)?(?: (?:in|from) (?:(?:my|your|the) )?(?:memory|second brain))?$PLACED?|" +
+        "(?:put|place|move) (?:all )?(?:of )?(?:my|the|your|these|those) $KEPT$PLACED|(?:sort|organi[sz]e|categori[sz]e) (?:everything|them all|all of them)$PLACED?|" +
+        "(?:finish|continue|resume|complete|carry on(?: with)?|go on(?: with)?|keep(?: on)?) (?:(?:the|your|that) )?(?:sort|sorting|organi[sz]ing)(?: (?:(?:of )?(?:my|the) )?$KEPT)?)(?: (?:now|again|automatically|properly|for me|by yourself))*$",
 )
+
+private const val SORTING = "(?:sort(?:ing|ed)?|organi[sz](?:ing|ed))"
+private val sortProgress = pattern(
+    "^(?:(?:are|is) (?:(?:all )?(?:of )?(?:my|the) $KEPT|everything) (?:all )?$SORTING(?: yet| now| already)*|(?:have|did|are) you (?:(?:finish(?:ed)?|done|still|completed?) )*$SORTING(?: (?:out )?(?:my|the) $KEPT)?(?: yet| now| already| still)*|" +
+        "(?:is|has) the sort(?:ing)? (?:been )?(?:done|finished|complete(?:d)?|over|still going)(?: yet| now)?|how (?:far|long)(?: \\w+){0,5} (?:the )?$SORTING(?: (?:my|the) $KEPT)?(?: take)?|how(?:'s| is) the sort(?:ing)?(?: (?:going|coming along))?|did it sort (?:my|the) $KEPT)$",
+)
+private val progress = pattern("^(?:(?:is|are) (?:it|that|you|they) (?:all )?(?:done|finished|complete|ready|sorted)(?: yet| now| already)*|(?:have|did) you (?:finish(?:ed)?|done)(?: it| that)?(?: yet| now| already)*|how far (?:are you|is it|along are you)(?: now| yet)?|status|progress|how(?:'s| is) it going|(?:what's|what is) the (?:status|progress))$")
 
 private val itself = pattern("^(?:it|this|that|this note|that note|(?:my|the) (?:last|latest|new) note|them)$")
 private val noteOf = pattern("^(?:my |the |that |this )?notes? (?:about|on|for|with|called|titled|that says?|saying|where|regarding|of) |^(?:my|the) (?=.* note$)| note$")
@@ -92,6 +103,8 @@ internal fun shelfCommand(ownerText: String): ShelfCommand? {
     if (showUnsorted.matches(text)) return ShelfCommand.ShowUnsorted
     if (showDoubts.matches(text)) return ShelfCommand.ShowDoubts
     if (sortAll.matches(text)) return ShelfCommand.SortAll
+    if (sortProgress.matches(text)) return ShelfCommand.SortProgress(true)
+    if (progress.matches(text)) return ShelfCommand.SortProgress(false)
     makeCalled.find(text)?.let { found ->
         val (word, inside, name) = found.destructured
         if (inside.isNotEmpty()) return ShelfCommand.Make(name, plain(word), inside)
@@ -116,7 +129,25 @@ internal fun shelfCommand(ownerText: String): ShelfCommand? {
     }
     showIn.find(text)?.let { found -> return ShelfCommand.Show(found.groupValues[2], found.groupValues[1].isNotEmpty() || found.groupValues[3].isNotEmpty()) }
     showNamed.find(text)?.let { found -> return ShelfCommand.Show(found.groupValues.drop(1).let { it[1] + it[2] + it[4] }, found.groupValues[1].isNotEmpty() || found.groupValues[4].isNotEmpty()) }
-    return null
+    return if (asksToSort(said)) ShelfCommand.SortAll else null
+}
+
+private const val SORT_WORD = "(?:auto[- ]?)?(?:sort|organi[sz]e|categori[sz]e|arrange|group|file|put)"
+private val sortOrder = pattern("(?:^|[,;.:] *|\\b(?:and|then|please|to|you|meant|mean|just|now|again|actually) )$SORT_WORD\\b")
+private val notAnOrder = pattern("^(?:how|what|why|where|which|when|who|did|do|does|don't|is|are|was|should|if|note|remember|remind|add|write|draft|explain|tell|never|stop)\\b")
+private val keptWords = pattern("\\b(?:notes|memories)\\b")
+private val layerWords = pattern("\\b(?:sub-?)?(?:categor(?:y|ies)|topics?)\\b")
+private val sortingWays = pattern("\\b(?:unsorted|not sorted|sorting (?:mechanisms?|system|method|way))\\b")
+
+/**
+ * Whether the owner asks in words of their own for the notes to be sorted, as in "find the unsorted ones and sort them".
+ * Otherwise the language model would answer, which can only make a sort up.
+ */
+internal fun asksToSort(said: String): Boolean {
+    val text = tidy(said.replace('’', '\''))
+    if (text.length > 300 || notAnOrder.containsMatchIn(opening.replace(text, "")) || !sortOrder.containsMatchIn(text)) return false
+    val layers = layerWords.findAll(text).map { it.value.lowercase() }.toSet().size
+    return sortingWays.containsMatchIn(text) || layers > 1 || layers > 0 && keptWords.containsMatchIn(text)
 }
 
 private fun plain(word: String) = word.lowercase().replace("-", "").replace("subcategory", "subtopic")

@@ -49,6 +49,7 @@ class ShelvesTest {
                     "making, building, writing" in prompt.system -> if ("build" in lines[0].lowercase()) "Yes" else "No"
                     "name of a topic" in prompt.system -> if (lines[0].removePrefix("Topic: ").lowercase().split(' ').any { it in lines[1].lowercase() }) "Yes" else "No"
                     "belong together" in prompt.system -> "None"
+                    "in their own life" in prompt.system -> if ("Carter" in lines[1] || "Patel" in lines[1]) "Yes" else "No"
                     "title" in prompt.system -> if ("shed" in prompt.message) "The shed" else "Chess program"
                     else -> "None"
                 },
@@ -70,10 +71,13 @@ class ShelvesTest {
     }
 
     @Test fun sortsEverythingWhenAsked() = runBlocking {
-        for (order in listOf("Now, auto-sort the notes in memory.", "Sort my notes", "Can you organise all my notes into categories please", "sort the memories", "Put my notes into the right categories", "categorise my notes again")) {
+        for (order in listOf("Now, auto-sort the notes in memory.", "Sort my notes", "Can you organise all my notes into categories please", "sort the memories", "Put my notes into the right categories", "categorise my notes again", "Sort my notes out", "Finish the sort", "finish sorting", "Continue sorting my notes", "carry on with the sort", "Auto-sort my unsorted memories",
+            "those aren't in my memories, I mean look they'll my memories, find the unsorted ones and sort them",
+            "I did not mean in a clean sequential list, I meant sort them using our sorting mechanisms such as put it into the category, subcategory, subtopic, and then topic.",
+            "Find the unsorted notes or memories and sort them", "go through my memories and put them in the right topics")) {
             assertEquals(order, ShelfCommand.SortAll, shelfCommand(order))
         }
-        for (other in listOf("sort my notes into Recipes", "sort these numbers: 3, 1, 2", "how do I sort a list", "group the notes about soup under Recipes", "sort my life out")) assertTrue(other, shelfCommand(other) != ShelfCommand.SortAll)
+        for (other in listOf("sort my notes into Recipes", "sort these numbers: 3, 1, 2", "how do I sort a list", "group the notes about soup under Recipes", "sort my life out", "How do you sort notes into categories?", "remember to sort the unsorted post", "put the kettle on", "group these words by topic")) assertTrue(other, shelfCommand(other) != ShelfCommand.SortAll)
         for (text in listOf("I build a shed", "I build a boat", "Rex is a dog")) notes.add(text)
         assertTrue("Not on a computer", say("sort my notes")!!.contains("on your phone"))
         notes.sortsHere = true
@@ -90,6 +94,35 @@ class ShelvesTest {
         organiser.work()
         assertTrue(brain.asked > before)
         Unit
+    }
+
+    @Test fun tellsHowFarTheSortingIsAndGoesOnAfterItWasClosed() = runBlocking {
+        for (question in listOf("Are my notes sorted?", "Did you sort my notes?", "Have you finished sorting?", "Is the sort done yet?", "How far are you with the sorting?", "Are you still sorting?", "How long will the sorting take?", "how's the sorting going")) {
+            assertEquals(question, ShelfCommand.SortProgress(true), shelfCommand(question))
+        }
+        for (other in listOf("Is it raining?", "how far is Leeds", "is the kettle done", "how long does sorting a list take in Python")) assertTrue(other, shelfCommand(other) !is ShelfCommand.SortProgress)
+        for (text in listOf("I build a shed", "I build a boat", "Rex is a dog")) notes.add(text)
+        assertNull("About something else", say("Is it done?"))
+        assertEquals("3 notes have no place yet. Say “sort my notes”, and I’ll go through them.", say("Are my notes sorted?"))
+        notes.sortsHere = true
+        say("sort my notes")
+        assertTrue(say("Is it done?")!!.startsWith("Not yet. I’ve done about 0%"))
+        organiser.work(4)
+        val far = notes.sortedSoFar()
+        assertTrue("$far%", far in 1..99)
+        notes.close()
+        notes = open()
+        notes.sortsHere = true
+        assertTrue("Asked for before it was closed", notes.sortWanted())
+        assertTrue(say("finish the sort")!!.startsWith("I’m still sorting: about $far%"))
+        var steps = 0
+        Organiser(brain, memory, notes).work { steps++ }
+        assertTrue(steps > 1)
+        assertEquals("Your notes are sorted. 2 of 3 have a place, and one has none yet.", notes.sortedAll())
+        assertTrue(say("is it done?")!!.startsWith("One note has no place yet."))
+        notes.close()
+        notes = open()
+        assertTrue(!notes.sortWanted())
     }
 
     @Test fun beginsWithItsCategoriesAndTakesMore() = runBlocking {
@@ -173,6 +206,53 @@ class ShelvesTest {
         organiser.work()
         assertFalse(notes.map().shelves.any { it.name == "Priya" })
         assertEquals(2, notes.map().notes.count { "Priya" in it.text })
+    }
+
+    private suspend fun people() = notes.map().let { map -> map.shelves.inside(map.shelves.first { it.kind == ShelfKind.PEOPLE }).associate { shelf -> shelf.name to map.on(shelf).map { it.text }.toSet() } }
+
+    @Test fun everyPersonHasAPlaceByTheirFullName() = runBlocking {
+        memory.command("Remember that my brother is called Owen James Hart")
+        memory.command("Remember that my name is spelt Rowan Peter Hart")
+        notes.add("Whenever you say my name, use the Welsh pronunciation")
+        memory.command("Remember that my sister Priya lives in Leeds")
+        notes.add("Priya wants to come to the concert")
+        notes.add("My OrbiTrading project has guides to firms such as Optiver, IMC, Jane Street and Goldman Sachs")
+        notes.add("I applied to Jane Street and Goldman Sachs")
+        organiser.work()
+        assertEquals(setOf("Owen James Hart", "Rowan Peter Hart", "Priya"), people().keys)
+        assertEquals(1, people()["Owen James Hart"]!!.size)
+        assertEquals(2, people()["Rowan Peter Hart"]!!.size)
+        assertEquals("Nobody is left over", 2, people()["Priya"]!!.size)
+
+        // Named once, so the model judges.
+        notes.add("I met Daniel Carter at the careers fair, with people from Optiver")
+        organiser.work()
+        assertEquals(setOf("Owen James Hart", "Rowan Peter Hart", "Priya", "Daniel Carter"), people().keys)
+        notes.delete(notes.map().notes.single { "Carter" in it.text }.id)
+
+        // The full name comes later.
+        notes.add("Dinner with Priya Shah on Friday")
+        organiser.work()
+        assertEquals(setOf("Owen James Hart", "Rowan Peter Hart", "Priya Shah"), people().keys)
+        assertEquals(3, people()["Priya Shah"]!!.size)
+
+        // Another one with the same first name.
+        notes.add("My colleague Priya Patel likes tea")
+        organiser.work()
+        assertEquals(setOf("Dinner with Priya Shah on Friday"), people()["Priya Shah"])
+        assertEquals(setOf("My colleague Priya Patel likes tea"), people()["Priya Patel"])
+        val asked = notes.doubt()!!
+        assertTrue(asked, "Priya Shah or Priya Patel" in asked || "Priya Patel or Priya Shah" in asked)
+        val told = say("Priya Shah")!!
+        assertTrue(told, "Priya Shah" in told)
+        organiser.work()
+        assertEquals(2, people()["Priya Shah"]!!.size)
+        assertEquals(1, notes.map().doubts().size)
+        say("neither")
+        val calls = brain.asked
+        organiser.work()
+        assertEquals("Not asked again", 0, notes.map().doubts().size)
+        assertEquals(calls, brain.asked)
     }
 
     @Test fun aNameGoesWithTheLastThatWasSaidAboutThem() = runBlocking {

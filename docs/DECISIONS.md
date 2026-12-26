@@ -1,5 +1,29 @@
 # Decisions
 
+## One page that every AI shows (memory server 3.4)
+
+The owner asked for this on 26 December 2026: "I want the visuals to also be available via other LLMs", "I want it to all be the same. And I want it to be interactive."
+
+- **The server sends the page, and no AI draws its own.** MCP Apps is the standard for this. Claude's help says that it shows such pages on the web, computers and phones. ChatGPT shows them on the web, and users report that its phone app is unreliable (both read on 26 December 2026). `three.min.js` and the scripts of the brain map are copies of the app's, and a test compares them.
+- **An AI that can't show pages gives the owner a link.** It opens the same page in a browser for an hour. What it shows is a copy, encrypted with a key that only stands in the link, and it goes as soon as anything in it is forgotten or changed on the phone.
+- **The page only shows.** It changes nothing, because ticking off a task that repeats is worked out on the phone.
+- **What it shows doesn't go through the AI's reading** where the AI app follows the standard. Tapping a memory tells the AI its name, so that "this one" means something.
+- **Pictures, sketches and PDF pages** (server 3.5, preview 35) are drawn on the phone as JPEGs, because every AI can look at those, while few can open a PDF. So the server needs nothing to read files with. The PC still gets only the words.
+
+## Categories on the memory server (after preview 31)
+
+The owner asked for this on 26 December 2026: "I want it to exist on the brain, on the second brain. So any AI can access, or any LLM can access the categories."
+
+- **The phone's copy stays the real one**, as with memories. It sends all categories, encrypted, whenever they differ from what the server has. An app that doesn't send them yet is left as it is.
+- **What an AI changes is an order.** The server shows the result at once, to every AI, and keeps the order until the phone says that it has dealt with it. So neither copy undoes the other. The phone counts what an AI sorted as placed by the owner, because the owner asked for it, and its own sorting leaves that alone.
+- **Moving a note doesn't take it out of People or Places**, because a note can be in two places and who or where it is about hasn't changed.
+- **No new permission.** A key that may only read sees categories and changes none. Removing a category never deletes a note.
+- **The PC app doesn't show categories yet.**
+
+**Every person has a place of their own.** The owner asked for "subcategories with people's names. Full names." Whoever the owner calls a relative or friend is certain. The language model judges every other name, because capitals mark firms and films too. A first name is used until the whole one is known. When two people share a first name only the owner can tell, so Jarvis asks.
+
+**Sorting goes on by itself.** On the owner's phone "Finish the sort" went to the language model, which made up a list and claimed that it was sorted. So the wish to sort is now kept in the database until it is done, one slow answer no longer ends it, "finish the sort" and "is it done?" are commands, and a reply that claims a sort is corrected.
+
 ## Places, Education, and AIs that may change memories (after preview 30)
 
 **Places** has a country, a city and then a note for each place, as the owner asked on 26 December 2026. Only places that matter go in: where they have been, want to go, or have an opinion on. The note for a place is the one kind that Jarvis writes himself. It holds nothing but the name and where that is, it is linked to every note that names it, and it goes with the last of those. One that the owner deletes is not made again.
@@ -437,7 +461,7 @@ A changed or deleted note's words are overwritten at once (`secure_delete`). The
 
 **The online memory is encrypted with keys that the server doesn't keep.** He asked for end-to-end encryption, as long as other AIs can still use the memory. Those two exclude each other in the strict sense: an AI can't search what nobody may open. So everything in the database is locked (AES-256-GCM), and what opens it comes with each request, from the phone's key or from an AI's own key. The server opens the memories for the moment of an answer and keeps nothing open. A copy of the database, or the company that stores it, shows only how many memories there are, roughly how long, and when they changed. It doesn't protect against someone who changes the running server, or against the AI that he lets in, whose company sees what it finds.
 
-**Files stay on the phone.** A PDF or a picture is kept as the owner gave it, and its text becomes the note. A line that looks like a password or card number is left out of that text. Only the text goes to the online memory, if he switched that on.
+**Files stay on the phone.** A PDF or a picture is kept as the owner gave it, and its text becomes the note. A line that looks like a password or card number is left out of that text. Only the text goes to the online memory, if he switched that on. Since preview 35 smaller copies of pictures, sketches and the first pages of PDFs also go to the owner's server while sharing is on. They show everything that is on them, also a line that was left out of the text.
 
 **Other AIs may use the memory, once the owner switches it on.** He chose this on 23 December 2026, reachable from anywhere, free, and not on Cloudflare, which his website uses. So it is the one part of Jarvis whose data leaves the phone: `shared-memory/` runs on Vercel's free plan, with a Turso database added inside the same account, which he chose for its larger free limits, and stores memories locked (see above). Each AI has its own key, which can be cancelled. The phone's copy is the real one. It sends short fingerprints of everything first and then only the words the server lacks, within seconds of a change, so forgetting reaches it too. The server also searches by meaning, with EmbeddingGemma 2 running inside the function, so no other company sees the memories. What another AI adds becomes a note that names it, never a fact in the profile, and is refused if it looks like a password or card number. It reaches the model's prompt only as a note, so it can't act.
 

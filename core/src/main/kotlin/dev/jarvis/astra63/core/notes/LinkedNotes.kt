@@ -35,6 +35,7 @@ import dev.jarvis.astra63.core.memory.terms
 import dev.jarvis.astra63.core.memory.tidy
 import dev.jarvis.astra63.core.memory.transaction
 import dev.jarvis.astra63.core.memory.withoutDontSave
+import java.time.LocalDate
 import java.time.Clock
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -980,6 +981,8 @@ class LinkedNotes(
             // Links that stand in the text of a note, so that taking them out of it also takes them away.
             sql.run("CREATE TABLE IF NOT EXISTS written(first TEXT NOT NULL, second TEXT NOT NULL, PRIMARY KEY(first, second)) WITHOUT ROWID")
             sql.run("CREATE TABLE IF NOT EXISTS unswept(since INTEGER PRIMARY KEY)")
+            sql.run("CREATE TABLE IF NOT EXISTS wanted(what TEXT PRIMARY KEY) WITHOUT ROWID")
+            sortAsked = sql.read("SELECT 1 FROM wanted WHERE what = '$SORT'") { it.long(0) }.isNotEmpty()
             sql.prepareShelves()
             sql.run("DELETE FROM words WHERE note NOT IN (SELECT id FROM notes)")
             ready = true
@@ -1147,6 +1150,8 @@ class LinkedNotes(
             sql.run("INSERT OR IGNORE INTO gone SELECT id FROM notes")
             for (table in listOf("links", "apart", "written", "sorted", "places", "words", "nearest", "topics", "notes")) sql.run("DELETE FROM $table")
             sql.eraseShelves()
+            sql.run("DELETE FROM wanted")
+            sortAsked = false
         }
         lastSaved = null
         forgetWords(emptyList())
@@ -1332,7 +1337,9 @@ class LinkedNotes(
     }
 
     /** What the owner wants with a project. @param due As "2027-06-01", or null. */
-    suspend fun plan(id: String, goal: String?, nextStep: String?, due: String?) = use { sql ->
+    suspend fun plan(id: String, goal: String?, nextStep: String?, due: String?) = use { sql -> plan(sql, id, goal, nextStep, due) }
+
+    private fun plan(sql: Sql, id: String, goal: String?, nextStep: String?, due: String?) {
         fun kept(words: String?) = words?.let(::tidy)?.take(PLAN)?.ifEmpty { null }
         sql.run("UPDATE shelves SET goal = ?, step = ?, due = ?, made = 0 WHERE id = ?", kept(goal), kept(nextStep), due, id)
     }
@@ -1354,7 +1361,9 @@ class LinkedNotes(
         Unit
     }
 
-    private fun putOn(sql: Sql, id: String, shelf: String) = sql.transaction {
+    private fun putOn(sql: Sql, id: String, shelf: String) = sql.transaction { placeOn(sql, id, shelf) }
+
+    private fun placeOn(sql: Sql, id: String, shelf: String) {
         // A place is in one city only, so it leaves the one where it was.
         val all = sql.shelfNames()
         if (all.any { it.id == shelf && it.kind == ShelfKind.PLACES } && note(sql, id)?.isPlace() == true) for (other in all) if (other.kind == ShelfKind.PLACES) sql.run("DELETE FROM shelved WHERE note = ? AND shelf = ?", id, other.id)
@@ -1366,6 +1375,20 @@ class LinkedNotes(
         sql.transaction { sql.takeOff(note, shelf) }
         tendPlaces(sql)
         Unit
+    }
+
+    /** Does what another AI did to the categories because the owner asked it to. Returns those that could be done. */
+    internal suspend fun arrange(orders: List<LayerOrder>): List<LayerOrder> = use { sql ->
+        val notes = everything(sql)
+        val here = notes.mapTo(HashSet()) { it.id }
+        val done = orders.map { order -> order.copy(ids = order.ids.filter { it in here }) }.filter { order ->
+            sql.transaction {
+                val due = order.due?.takeIf { day -> runCatching { LocalDate.parse(day) }.isSuccess }
+                sql.carryOut(order, notes, { plan(sql, it.shelf, it.goal, it.step, due) }) { note, shelf -> placeOn(sql, note, shelf) }
+            }
+        }
+        if (done.isNotEmpty()) tendPlaces(sql)
+        done
     }
 
     /** Adds the categories of a backup, with what was in them. What is here now stays. Call it after [restore]. */
@@ -1441,7 +1464,9 @@ class LinkedNotes(
                 }
                 sql.shelve(note.id, into.id, byJarvis = true)
             }
-            sql.doubt(note, between)
+            // Who a note is about is another question, and it stays.
+            val aboutPeople = sql.read("SELECT 1 FROM doubts WHERE note = ? AND shelf IN (SELECT id FROM shelves WHERE kind = '${ShelfKind.PEOPLE.name}')", note.id) { it.long(0) }.isNotEmpty()
+            if (between.size > 1 || !aboutPeople) sql.doubt(note, between)
             sql.run("INSERT OR REPLACE INTO filed VALUES(?, ?)", note.id, filedMark(note, open.placesMark()))
         }
     }
@@ -1480,6 +1505,16 @@ class LinkedNotes(
         if (tendPlaces(sql)) return@use true
         sql.transaction { sql.settleShelves(map).also { sql.pruneShelves(map.notes.mapTo(HashSet()) { it.id }) } }
     }
+
+    /** Someone who may be a person that the owner knows, and the newest note that names them. Null when nobody is left to judge. */
+    internal suspend fun unjudged(): Pair<String, Note>? = use { sql ->
+        val map = linked(sql)
+        if (map.shelves.none { it.parent == null && it.kind == ShelfKind.PEOPLE }) return@use null
+        val judged = sql.read("SELECT mark FROM persons") { it.text(0) }.toSet()
+        LastPeople.all(map).all.firstOrNull { !it.sure && placeMark(it.name) !in judged }?.let { it.name to it.notes.last() }
+    }
+
+    internal suspend fun judged(name: String, known: Boolean) = use { sql -> sql.run("INSERT OR REPLACE INTO persons VALUES(?, ?)", placeMark(name), if (known) 1 else 0) }
 
     // ---- Places ----
 
@@ -1668,11 +1703,33 @@ class LinkedNotes(
     @Volatile var sortAsked = false
         private set
 
+    /** The same, after what was asked for before Jarvis was closed has been read. */
+    suspend fun sortWanted(): Boolean = use { sortAsked }
+
+    private var sortedAt = 0L
+
+    /** How much of the sorting is done, in hundredths. Each note is linked first and then put somewhere. */
+    suspend fun sortedSoFar(): Int = use { sql -> sortedSoFar(sql) }
+
+    private suspend fun sortedSoFar(sql: Sql): Int {
+        val map = linked(sql)
+        val all = map.notes.filterNot { it.isPlace() }
+        val open = map.fillable()
+        val (linked, filed) = listOf("SELECT id, words FROM sorted", "SELECT id, mark FROM filed").map { ask -> sql.read(ask) { it.text(0) to it.long(1) }.toMap() }
+        val places = open.placesMark()
+        val byHand = open.flatMapTo(HashSet()) { it.byHand }
+        val done = all.count { linked[it.id] == sortedMark(it) } + if (open.isEmpty()) all.size else all.count { it.id in byHand || filed[it.id] == filedMark(it, places) }
+        // Naming groups and finding places comes after that.
+        return if (all.isEmpty()) 99 else (done * 100 / (all.size * 2)).coerceAtMost(99)
+    }
+
     /** Everything is sorted. Returns what to tell the owner if they asked for it, or null. */
     suspend fun sortedAll(): String? {
         if (!sortAsked) return null
         val map = map()
+        use { sql -> sql.run("DELETE FROM wanted WHERE what = '$SORT'") }
         sortAsked = false
+        sortedAt = now().toInstant().toEpochMilli()
         val left = map.unsorted().size
         val all = map.notes.count { !it.isPlace() }
         val lost = map.lostPlaces().take(MOST_ASKED).joinToString("") { " ${askWhere(it)}" }
@@ -1716,11 +1773,22 @@ class LinkedNotes(
             ShelfCommand.SortAll -> {
                 if (!sortsHere) return Outcome.Answered("Your notes are sorted on your phone. Ask me there.")
                 if (all.none { it.parent == null }) return Outcome.Answered("You have no categories. Say “make a category called Recipes”, and I’ll sort your notes into it.")
+                if (sortAsked) return Outcome.Succeeded("I’m still sorting: about ${sortedSoFar(sql)}% is done. I’ll go on now, and tell you when I’m done.")
                 // What fitted nowhere gets another chance, but nobody is asked the same twice.
                 val left = map.unsorted().filter { it.id !in map.undecided }
-                sql.transaction { for (note in left) sql.run("DELETE FROM filed WHERE id = ?", note.id) }
+                sql.transaction { 
+                    for (note in left) sql.run("DELETE FROM filed WHERE id = ?", note.id)
+                    // Closing Jarvis doesn't end it.
+                    sql.run("INSERT OR IGNORE INTO wanted VALUES('$SORT')")
+                }
                 sortAsked = true
                 return Outcome.Succeeded("I’ll sort your notes now. " + (if (left.isEmpty()) "All of them have a place already, so I’ll only check for changes." else "${if (left.size == 1) "One has" else "${left.size} have"} no place yet.") + " Keep me open, because it can take a few minutes. I’ll tell you when I’m done.")
+            }
+            is ShelfCommand.SortProgress -> {
+                if (sortAsked) return Outcome.Answered("Not yet. I’ve done about ${sortedSoFar(sql)}% of the sorting. I go on whenever I’m open and you’re not talking to me, and I’ll tell you when I’m done.")
+                if (!asked.sure && now().toInstant().toEpochMilli() - sortedAt > SORT_FRESH_MS) return null
+                val left = map.unsorted().size
+                return Outcome.Answered(if (left == 0) "Yes, everything has a place." else "${if (left == 1) "One note has" else "$left notes have"} no place yet. Say “sort my notes”, and I’ll go through ${if (left == 1) "it" else "them"}.")
             }
             is ShelfCommand.Make -> {
                 val inside = asked.inside?.let { name -> all.called(name) ?: return Outcome.Answered("I couldn’t find a category or topic called “$name”.") }
@@ -2098,6 +2166,10 @@ class LinkedNotes(
         private const val MOST_ASKED = 3
         private const val LONG = 160
         private const val QUESTION_LASTS_MS = 2 * 60 * 1000L
+        private const val SORT = "sort"
+
+        /** For so long after a sort, "are you done?" is about it. */
+        private const val SORT_FRESH_MS = 30 * 60 * 1000L
         private const val PLACING_LASTS_MS = 30 * 60 * 1000L
         private val aboutNotes = Regex("\\b(?:my|our|the) notes?\\b|\\bnoted\\b", RegexOption.IGNORE_CASE)
 

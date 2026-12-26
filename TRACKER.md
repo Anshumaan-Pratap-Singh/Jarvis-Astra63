@@ -14,6 +14,11 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
 | Jarvis on a PC, and the phone thinking with it | Built, waiting for the owner's PC and phone |
 
+## The brain in other AIs
+
+- [ ] One interactive page with the brain map, layers, tasks, calendar, charts and search, the same in every AI (memory server 3.4, 26 December 2026). Tested with made-up memories in the reference host for MCP Apps and, with a link, in a browser the size of a phone. Not yet seen inside Claude or ChatGPT
+- [ ] Sketches, pictures and PDF pages in other AIs (server 3.5, preview 35). Core and server tests pass. On the emulator the preview passed writing and drawing in the notes ([run 51991358805](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51991358805)) and the screens, and it passed on the ARM machine ([run 51994066606](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51994066606)). Sending pictures from a real phone, and the page inside the real Claude or ChatGPT, haven't been seen yet
+
 ## Jarvis on a PC
 
 Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESKTOP_PLAN.md).
@@ -365,6 +370,22 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - [ ] 15 more words said right, such as Prague, Reuters, tomb, glacier, whilst, lieu, route and iTunes, so 214 in all. The list of about 800 words that may be wrong has been gone through once
 
+**In preview 34**, asked for on 26 December 2026
+
+- [ ] Every person has a place of their own in People, by their full name, and the owner has one too. With two of the same first name Jarvis asks. The language model judges who is a person that the owner knows, and with the real LFM3 1.7B it got 16 of 16 made-up cases right ([run 51989225644](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51989225644)). The same run put 30 of 30 notes in the right category and 10 of 14 in the right topic, and was right about 59 of 64 places
+
+**In preview 33**, after the owner's screenshots of 17:54 on 26 December 2026
+
+- [ ] "Find the unsorted ones and sort them" and "sort them using our sorting mechanisms such as put it into the category" start the real sort. In preview 32 the language model answered both with made-up categories
+- [ ] A made-up sort without the word "notes" in it is corrected as well
+
+**In preview 32**, asked for on 26 December 2026
+
+- [x] Categories, with the topics in them, are on the memory server as well. The owner's phone sent its own at 17:58, and another AI has sorted two notes there. Any AI that the owner lets in can see them, search inside one, and sort notes or change categories when the owner asks. Tested between the app's own code and the real server on a computer
+- [ ] "Finish the sort" goes on with it, "is it done?" says how far it is, and it goes on after an interruption or after Jarvis was closed. In preview 31 the owner's "Finish the sort" got a made-up list as an answer
+- [ ] Jarvis can't claim that he sorted notes when he didn't
+- [x] Bold words in a reply are bold, without the asterisks. Seen on the owner's phone
+
 **In preview 31**, asked for on 26 December 2026
 
 - [ ] Greetings such as "Hi Brahma" are never kept as a note after "What should I note?", and "note this" no longer takes one. What is said about Jarvis himself is not remembered by itself. When a model claims to have noted something, Jarvis says that nothing was saved. Tested with rules only, without a phone
@@ -502,5 +523,6 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 | [51467874484](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51467874484) | 0.4.6 preview 20 | The debate and pictures by a real model passed. A spoken question and a call by name failed, because the emulator's microphone gave no sound at all |
 | [51471570126](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51471570126) | 0.4.6 preview 21 | Everything passed: questions, graphs, start, a killed download, the loudspeaker, voices |
 | [51471589033](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51471589033) | 0.4.6 preview 21 | Everything passed: an image in 14 seconds, a film of it, and a film with a story while another app was open |
+| [51966631796](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51966631796) | 0.4.6 preview 31, last version | Screens, notes, films, images and ARM passed. Talk was still running when this was written. With the real LFM3 1.7B: categories 30 of 30, university or a project 12 of 12, topics 10 of 14, places 59 of 64 with 2 wrong, contradictions 9 of 10. Of 35 notes among five modules it asked about 23, put 11 in the right one and 1 in a wrong one |
 | [51963276109](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51963276109) | 0.4.6 preview 31, before its last change to modules | Notes on the emulator and questions on the ARM machine passed. With the real LFM3 1.7B: categories 30 of 30, university or a project 12 of 12, topics 10 of 14, places 59 of 64 with 2 wrong, contradictions 9 of 10 |
 | [51956781617](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51956781617) | 0.4.6 preview 31, first version | Screens, films, images and ARM passed. Notes failed, because large scanned writing was read with doubled letters (fixed). Talk failed: a question to Qwen3 1.7B and the debate ran into the time limit on the slow processor, as in every run of this part since 24 December |

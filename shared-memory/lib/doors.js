@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { answer } from "./mcp.js";
-import { Refused } from "./memory.js";
+import { page } from "./page.js";
+import { Refused } from "./refused.js";
 
 // Vercel turns away anything over 4.5 MB.
 const LARGEST_SYNC = 4_400_000;
@@ -27,6 +28,8 @@ export const ownerDoor = (request, memory, code) => open(request, async (hash, k
   const memories = await memory.forPhone(key);
   if (sent?.all) return Response.json(await memories.compare(checkedAll(sent)));
   if (sent?.give) return Response.json(await memories.take(checkedItems(sent.give, true)));
+  if (sent?.pictures) return Response.json(await memories.comparePictures(checkedPictures(sent.pictures)));
+  if (sent?.show) return Response.json(await memories.takePictures(checkedShown(sent.show)));
   if (sent?.place === true) return Response.json(await memories.placeAll());
   if (sent?.news === true) return Response.json(await memories.news());
   if (sent?.wipe !== true) return Response.json(await memories.sync(checkedSync(sent)));
@@ -39,9 +42,40 @@ export const guestDoor = (request, memory) => open(request, async (hash, key) =>
   if (!caller) return refuse();
   // No session and no stream of its own, so only POST means anything.
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
-  const reply = await answer(await body(request, LARGEST_CALL), caller);
+  const reply = await answer(await body(request, LARGEST_CALL), { ...caller, site: siteOf(request) });
   return reply ? Response.json(reply) : new Response(null, { status: 202 });
 });
+
+/** Where this server is, as the AI reached it. Vercel says so in a header. */
+function siteOf(request) {
+  const host = request.headers.get("X-Forwarded-Host");
+  return host && /^[\w.-]+(?::\d+)?$/.test(host) ? `https://${host}` : new URL(request.url).origin;
+}
+
+const CLOSED = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow" };
+
+/**
+ * For the owner's browser, with a link that an AI got for them. The page itself holds nothing, and what it fetches is still
+ * locked: the key stands behind the # in the link, which browsers don't send.
+ */
+export async function seeDoor(request, memory) {
+  if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
+  const asked = new URL(request.url).searchParams;
+  const [id, picture, sheet] = ["box", "picture", "page"].map((name) => asked.get(name));
+  if (id === null) {
+    return new Response(page(), { headers: {
+      ...CLOSED, "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    } });
+  }
+  try {
+    const box = /^[\w-]{22}$/.test(id) ? await memory.behindLink(id, picture, Number(sheet)) : null;
+    return box ? new Response(box, { headers: { ...CLOSED, "Content-Type": "application/octet-stream" } }) : new Response(null, { status: 404, headers: CLOSED });
+  } catch (error) {
+    console.error("Failed:", error?.code ?? error?.name);
+    return new Response(null, { status: 500, headers: CLOSED });
+  }
+}
 
 /** Everyone without the right key gets the same short refusal, whatever they ask for. */
 async function open(request, enter) {
@@ -96,6 +130,21 @@ function expectRest({ links, keys, taken }) {
   expect(list(taken) && taken.every(isId));
 }
 
+const MOST_PICTURES = 5_000;
+const MOST_PAGES = 200;
+
+function checkedPictures(all) {
+  expect(list(all) && all.length <= MOST_PICTURES && all.every((one) => list(one) && isId(one[0]) && isText(one[1], 64) && Number.isInteger(one[2]) && one[2] > 0 && one[2] <= MOST_PAGES));
+  expect(new Set(all.map(([id]) => id)).size === all.length);
+  return all;
+}
+
+/** Only JPEGs, so that nothing else can be put before an AI or in the page. */
+function checkedShown(pictures) {
+  expect(list(pictures) && pictures.every((one) => isId(one?.id) && isText(one.state, 64) && Number.isInteger(one.page) && one.page >= 0 && isText(one.data, LARGEST_SYNC) && /^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(one.data)));
+  return pictures;
+}
+
 function checkedHave(sent) {
   expect((sent.since == null || isText(sent.since, 64)) && list(sent.have) && sent.have.every((item) => list(item) && item.length === 2 && isId(item[0]) && isHash(item[1])));
   return sent;
@@ -109,6 +158,14 @@ function checkedChanges(changes) {
     else expect(isId(drop) || isPair(link ?? unlink));
     return { put, drop, link, unlink, made: made === true || undefined, base: base ?? undefined };
   });
+}
+
+const isWords = (value) => value == null || isText(value, 2_000);
+
+function isLayers({ shelves, undecided = {}, settled = [] }) {
+  return list(shelves) && shelves.every((shelf) => isId(shelf?.id) && isText(shelf.name, 200) && (shelf.parent == null || isId(shelf.parent)) && isText(shelf.kind, 20) &&
+    list(shelf.members) && shelf.members.every(isId) && [shelf.goal, shelf.step, shelf.due].every(isWords)) && new Set(shelves.map((shelf) => shelf.id)).size === shelves.length &&
+    list(settled) && settled.every(isId) && typeof undecided === "object" && undecided !== null && Object.values(undecided).every((between) => list(between) && between.every(isId));
 }
 
 function checkedSync(sent) {
@@ -125,6 +182,7 @@ function checkedAll(sent) {
   expect(list(sent.topics) && sent.topics.every((topic) => isId(topic?.id) && isText(topic.name, 200) && typeof topic.summary === "string" && topic.summary.length <= 2_000 && list(topic.members) && topic.members.every(isId)));
   expect((sent.gone === undefined || (list(sent.gone) && sent.gone.every(isId))) && (sent.made === undefined || (list(sent.made) && sent.made.every(isPair))));
   expect(sent.answered === undefined || (list(sent.answered) && sent.answered.every(isId)));
+  expect(sent.layers === undefined || isLayers(sent.layers));
   expect(sent.settled === undefined || (list(sent.settled) && sent.settled.every(Number.isSafeInteger)));
   expect(new Set(sent.topics.map((topic) => topic.id)).size === sent.topics.length);
   return sent;

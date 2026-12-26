@@ -6,6 +6,7 @@ import dev.jarvis.astra63.core.Topic
 import dev.jarvis.astra63.core.memory.JdbcSql
 import dev.jarvis.astra63.core.memory.LongTermMemory
 import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.core.notes.pathOf
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -69,6 +70,8 @@ class TwoDevicesTest {
     private inner class Device(val name: String) {
         val forgotten = mutableListOf<String?>()
         var files = 0
+        var pictures = emptyList<Picture>()
+        val drawn = mutableListOf<String>()
         lateinit var memory: LongTermMemory
         lateinit var notes: LinkedNotes
         var state: String? = null
@@ -86,7 +89,10 @@ class TwoDevicesTest {
             files++
             memory = LongTermMemory({ JdbcSql(File(folder, "$name$files.memory")) }, clock, onForgotten = { words -> if (words == null) forgotten += null else forgotten += words })
             notes = LinkedNotes({ JdbcSql(File(folder, "$name$files.notes")) }, { memory.search("", 100_000) }, clock)
-            phone = Sharing(notes, store, memory, open = ::open)
+            phone = Sharing(notes, store, memory, open = ::open, pictures = object : Pictures {
+                override suspend fun all(map: dev.jarvis.astra63.core.NoteMap) = pictures
+                override suspend fun page(picture: Picture, number: Int) = byteArrayOf(-1, -40, -1, number.toByte()).also { drawn += "${picture.id} $number" }
+            })
             pc = OnPc(memory, notes, store, ::open)
         }
 
@@ -291,19 +297,50 @@ class TwoDevicesTest {
         assertEquals(1, pc.notes.map().made.size)
     }
 
+    /** Another AI uses the memory. */
+    private fun useWith(key: String, name: String, given: String): String {
+        val asked = URI("http://127.0.0.1:$port/mcp").toURL().openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        asked.requestMethod = "POST"
+        asked.doOutput = true
+        asked.setRequestProperty("Authorization", "Bearer $key")
+        asked.outputStream.use { it.write("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$name","arguments":$given}}""".toByteArray()) }
+        return asked.inputStream.readBytes().toString(Charsets.UTF_8)
+    }
+
+    @Test fun anAiSortsAndThePhoneHasTheSame() = runBlocking {
+        phone.remember("I like tea")
+        val rates = phone.notes.add("Interest rates rose in 1979")
+        val app = phone.notes.add("The app needs a login page")
+        phone.notes.command("add a module called Macroeconomics")
+        connect()
+        val key = phone.phone.allow("Claude", mayAdd = true)
+        fun use(name: String, given: String) = useWith(key, name, given)
+        suspend fun where(id: String) = phone.notes.map().let { map -> map.shelves.filter { id in it.members }.map { map.shelves.pathOf(it) } }
+        assertTrue(use("list_categories", "{}").let { "Macroeconomics" in it && "\\\"notSorted\\\": 3" in it })
+        assertTrue("Sorted" in use("sort_memories", """{"moves":[{"ids":["$rates"],"to":"Education › Macroeconomics › Interest rates"},{"ids":["$app"],"to":"projects"}]}"""))
+        assertTrue("Made" in use("change_category", """{"action":"make","name":"Drinks"}"""))
+        assertTrue("Sorted" in use("sort_memories", """{"moves":[{"ids":["${phone.id("I like tea")}"],"to":"Drinks"}]}"""))
+        val before = use("list_categories", "{}")
+        phone.phone.sync()
+        assertEquals(listOf("Education › Macroeconomics › Interest rates"), where(rates))
+        assertEquals(listOf("Projects I’m currently pursuing"), where(app))
+        assertEquals(listOf("Drinks"), where(phone.id("I like tea")))
+        assertEquals("Claude sorted 3 of your memories and changed your categories, as you asked it to.", phone.phone.news())
+        assertTrue("\\\"changesToCategories\\\": 0" in use("memory_status", "{}"))
+        assertEquals("The phone has what the AI saw", before, use("list_categories", "{}"))
+        // The owner's own changes reach the AI too.
+        phone.notes.command("rename the Drinks category to Tea and coffee")
+        phone.phone.sync()
+        assertTrue("Tea and coffee" in use("list_categories", "{}"))
+        meet()
+    }
+
     @Test fun anAiAsksThePhoneDecidesAndThePcHearsOfIt() = runBlocking {
         phone.remember("I like tea")
         val cake = phone.notes.add("Cake with lemon")
         connect()
         val key = phone.phone.allow("Claude", mayAdd = true)
-        fun use(name: String, given: String): String {
-            val asked = URI("http://127.0.0.1:$port/mcp").toURL().openConnection(Proxy.NO_PROXY) as HttpURLConnection
-            asked.requestMethod = "POST"
-            asked.doOutput = true
-            asked.setRequestProperty("Authorization", "Bearer $key")
-            asked.outputStream.use { it.write("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$name","arguments":$given}}""".toByteArray()) }
-            return asked.inputStream.readBytes().toString(Charsets.UTF_8)
-        }
+        fun use(name: String, given: String) = useWith(key, name, given)
         assertTrue("1 to forget" in use("forget_memories", """{"ids":["${phone.id("I like tea")}"]}"""))
         assertTrue("Passed on" in use("edit_memory", """{"id":"$cake","find":"lemon","with":"plums"}"""))
         both(listOf("I like tea"), listOf("Cake with lemon"))
@@ -363,5 +400,22 @@ class TwoDevicesTest {
         ""
     } catch (failure: PartFailure) {
         failure.message.orEmpty()
+    }
+
+    @Test fun `the real server asks for each picture once, also after a sync that was cut off`() = runBlocking {
+        phone.phone.start("https://example.com")
+        phone.pictures = listOf(Picture("slides", "1", 2), Picture("photo", "1", 1))
+        phone.phone.sync()
+        assertEquals(listOf("slides 0", "slides 1", "photo 0"), phone.drawn)
+        phone.phone.sync()
+        phone.pictures = phone.pictures.drop(1) + Picture("new", "1", 1)
+        cutBefore = 4
+        phone.phone.sync()
+        cutBefore = 0
+        phone.phone.sync()
+        assertTrue("${phone.drawn}", phone.drawn.drop(3).all { it == "new 0" } && phone.drawn.size in 4..5)
+        val before = phone.drawn.size
+        phone.phone.sync()
+        assertEquals(before, phone.drawn.size)
     }
 }

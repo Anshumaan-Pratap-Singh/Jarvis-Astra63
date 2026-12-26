@@ -21,7 +21,7 @@ const val PROJECTS = "Projects I’m currently pursuing"
 /** A category, a topic and a subtopic. */
 const val SHELVES_DEEP = 3
 private const val SHELF_NAME = 60
-private val TABLES = listOf("shelves", "shelved", "unshelved", "unwanted", "filed", "spotted", "doubts")
+private val TABLES = listOf("shelves", "shelved", "unshelved", "unwanted", "filed", "spotted", "doubts", "persons")
 
 internal fun Sql.prepareShelves() {
     val new = read("SELECT 1 FROM sqlite_master WHERE name = 'shelves'") { it.long(0) }.isEmpty()
@@ -42,6 +42,8 @@ internal fun Sql.prepareShelves() {
     // Since preview 31. An owner who removes one of these doesn't get it again.
     run("CREATE TABLE IF NOT EXISTS spotted(id TEXT PRIMARY KEY, mark INTEGER NOT NULL) WITHOUT ROWID")
     run("CREATE TABLE IF NOT EXISTS doubts(note TEXT NOT NULL, shelf TEXT NOT NULL, mark INTEGER NOT NULL, told INTEGER NOT NULL, PRIMARY KEY(note, shelf)) WITHOUT ROWID")
+    // By a mark instead of the name, so that no name outlives what was said about them.
+    run("CREATE TABLE IF NOT EXISTS persons(mark TEXT PRIMARY KEY, known INTEGER NOT NULL) WITHOUT ROWID")
     run("CREATE TABLE IF NOT EXISTS seeded(kind TEXT PRIMARY KEY) WITHOUT ROWID")
     for ((kind, name) in listOf(ShelfKind.EDUCATION to EDUCATION, ShelfKind.PLACES to PLACES)) {
         if (read("SELECT 1 FROM seeded WHERE kind = ?", kind.name) { it.long(0) }.isEmpty()) transaction {
@@ -151,6 +153,7 @@ internal fun Shelf.describedIn(all: List<Shelf>) = "a " + wordFor(all.depthOf(th
 fun wordFor(depth: Int, kind: ShelfKind = ShelfKind.PLAIN): String = when (kind) {
     ShelfKind.EDUCATION -> listOf("category", "module", "topic")
     ShelfKind.PLACES -> listOf("category", "country", "city")
+    ShelfKind.PEOPLE -> listOf("category", "person", "topic")
     else -> listOf("category", "topic", "subtopic")
 }[depth.coerceIn(0, SHELVES_DEEP - 1)]
 
@@ -257,12 +260,27 @@ internal fun Sql.settleShelves(map: NoteMap): Boolean {
     for (people in map.shelves.filter { it.parent == null && it.kind == ShelfKind.PEOPLE }) {
         val topics = map.shelves.inside(people)
         val matched = HashSet<String>()
-        for ((name, notes) in LastPeople.of(map)) {
+        val who = LastPeople.all(map)
+        val theirs = HashMap<String, Shelf>()
+        // Whoever has a place under their whole name keeps it, before another with the same first name can take it.
+        val known = read("SELECT mark FROM persons WHERE known = 1") { it.text(0) }.toSet()
+        val here = who.all.filter { it.sure || placeMark(it.name) in known }.map { it.name to it.notes }
+        // Of two with the same first name the owner may know only one.
+        val told = here.map { (name, notes) -> name to notes + who.unclear.filterValues { some -> some.count { other -> here.any { it.first == other } } == 1 && name in some }.keys }
+        val everyone = (told + listOfNotNull(who.owner)).sortedBy { (name, _) -> if (topics.any { shelfKey(it.name) == shelfKey(name) }) 0 else 1 }
+        for ((name, notes) in everyone) {
             val key = shelfKey(name)
             fun Shelf.isThem() = shelfKey(this.name).let { it == key || it.startsWith("$key ") || key.startsWith("$it ") }
-            if (people.id to key in unwanted) continue
-            val topic = topics.find { it.id !in matched && it.isThem() } ?: if (topics.any { it.isThem() }) continue else addShelf(name, people.id, byJarvis = true).also { changed = true }
+            // Whoever was removed as "Priya" doesn't come back as "Priya Shah".
+            if (unwanted.any { (parent, gone) -> parent == people.id && (gone == key || key.startsWith("$gone ")) }) continue
+            val topic = topics.find { it.id !in matched && shelfKey(it.name) == key } ?: topics.find { it.id !in matched && it.isThem() }
+                ?: if (topics.any { shelfKey(it.name).startsWith("$key ") }) continue else addShelf(name, people.id, byJarvis = true).also { changed = true }
             matched += topic.id
+            theirs[name] = topic
+            if (topic.byJarvis && topic.name != name && key.startsWith(shelfKey(topic.name) + " ")) {
+                run("UPDATE shelves SET name = ? WHERE id = ?", shelfName(name), topic.id)
+                changed = true
+            }
             // Somewhere inside them is fine too, because the owner may have made subtopics.
             val has = map.shelves.withInside(topic).flatMapTo(HashSet()) { it.members }
             for (note in notes) if (note.id !in has && note.id to topic.id !in off) {
@@ -275,6 +293,7 @@ internal fun Sql.settleShelves(map: NoteMap): Boolean {
                 changed = true
             }
         }
+        if (askAbout(who.unclear, theirs, topics)) changed = true
         for (topic in topics) if (topic.byJarvis && topic.id !in matched && topic.members.none { it in topic.byHand } && map.shelves.inside(topic).isEmpty()) {
             removeQuietly(topic.id)
             changed = true
@@ -295,6 +314,26 @@ internal fun Sql.settleShelves(map: NoteMap): Boolean {
                 changed = true
             }
         }
+    }
+    return changed
+}
+
+/** Two people have the same first name, so the owner has to say who of them a note is about. Returns whether that is a new question. */
+private fun Sql.askAbout(unclear: Map<Note, List<String>>, theirs: Map<String, Shelf>, topics: List<Shelf>): Boolean {
+    var changed = false
+    val asked = read("SELECT DISTINCT note, mark FROM doubts") { it.text(0) to it.long(1) }.toSet()
+    val settled = topics.flatMapTo(HashSet()) { it.byHand }
+    for ((note, names) in unclear) {
+        val between = names.mapNotNull(theirs::get)
+        if (between.size < 2 || note.id in settled || note.id to note.text.hashCode().toLong() in asked) continue
+        doubt(note, between)
+        changed = true
+    }
+    // Put by hand meanwhile, or the other one is gone.
+    val waiting = unclear.keys.mapTo(HashSet()) { it.id }
+    for (id in read("SELECT DISTINCT note FROM doubts WHERE shelf IN (SELECT id FROM shelves WHERE kind = '${ShelfKind.PEOPLE.name}')") { it.text(0) }) if (id !in waiting || id in settled) {
+        run("DELETE FROM doubts WHERE note = ?", id)
+        changed = true
     }
     return changed
 }

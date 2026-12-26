@@ -28,6 +28,10 @@ function unlocked(key, about, box) {
   return Buffer.concat([cipher.update(bytes.subarray(12, -16)), cipher.final()]);
 }
 
+/** For something that isn't for whoever has the vault's key, but for whoever has this one. */
+export const closedWith = locked;
+export const openedWith = unlocked;
+
 export class Vault {
   constructor(key) {
     this.key = key;
@@ -56,6 +60,11 @@ export class Vault {
 
   openBytes(about, box) {
     return unlocked(this.key, about, box);
+  }
+
+  /** A key for one picture only, so that a link can open it without opening anything else. */
+  keyFor(picture) {
+    return derived(this.key, `picture ${picture}`);
   }
 
   /** The same text always has the same mark, and nobody without the key can check a guess against it. */

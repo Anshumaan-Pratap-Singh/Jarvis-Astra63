@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { createClient } from "@libsql/client";
-import { guestDoor, ownerDoor } from "../lib/doors.js";
+import { guestDoor, ownerDoor, seeDoor } from "../lib/doors.js";
 import { meaning } from "../lib/meaning.js";
 import { SharedMemory } from "../lib/memory.js";
+import { PAGE, page } from "../lib/page.js";
+import { birthdaysIn, nameOf, tasksIn, tracksIn } from "../lib/seen.js";
 
 // Knocks on both doors as Vercel does, with a real libSQL database in a file. Every memory here is made up.
 const folder = mkdtempSync(join(tmpdir(), "memory-"));
@@ -131,14 +133,14 @@ test("refuses secrets, unknown links and AIs that may only read", async () => {
   assert.ok((await rpc(reader, "tools/call", { name: "remember", arguments: { text: "Hats" } })).error);
   const told = [(await rpc(reader, "initialize")).result.instructions, ...(await rpc(claude, "tools/list")).result.tools.map((tool) => tool.description)];
   for (const text of told) assert.match(text, /[Oo]nly .*when the owner asks for it in this chat/);
-  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "list_topics", "read_topic", "read_memory", "memory_status"]);
+  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "show_brain", "see_picture", "brain_page_data", "list_categories", "read_category", "list_topics", "read_topic", "read_memory", "memory_status"]);
 });
 
 test("speaks the protocol", async () => {
   await sync([]);
   assert.equal((await rpc(claude, "initialize", { protocolVersion: "2025-06-18" })).result.protocolVersion, "2025-06-18");
   assert.equal((await rpc(claude, "initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion, "2025-11-25");
-  assert.equal((await rpc(claude, "resources/list")).error.code, -32601);
+  assert.equal((await rpc(claude, "prompts/list")).error.code, -32601);
   assert.equal((await send("/mcp", claude, { jsonrpc: "2.0", method: "notifications/initialized" })).status, 202);
   assert.equal((await send("/mcp", claude, undefined, "GET")).status, 405);
   assert.equal((await send("/owner", phone, { items: "all" })).status, 400);
@@ -237,7 +239,7 @@ test("an AI is let in once the phone has been there, and at once with a new key"
   const first = (await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result;
   assert.equal(first.isError, true);
   assert.match(first.content[0].text, /open Jarvis/);
-  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 9);
+  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 16);
   await owner({ news: true });
   assert.match((await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result.content[0].text, /lemon/);
 
@@ -268,7 +270,7 @@ test("locks a database from an older release, and asks the phone for everything 
   assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
   assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
   const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).rows.map((row) => row.name);
-  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "pages", "requests", "shelves"]);
+  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "orders", "pages", "pictures", "requests", "shelves", "views"]);
 });
 
 test("starts afresh for a phone with another key", async () => {
@@ -576,7 +578,7 @@ test("refuses changes that make no sense, and from AIs that may only read", asyn
   for (const given of [{ id: "cake" }, { id: "cake", text: " " }, { id: "cake", text: cake.text }, { id: "cake", text: "My password is hunter2" }, { id: "cake", text: "x".repeat(20_001) }, { id: "cake", text: "Hats", find: "Lemon", with: "Lime" }, { id: "cake", find: cake.text, with: "" }, { id: "pdf", text: "Something else" }]) {
     assert.equal((await use(claude, "edit_memory", given)).failed, true, JSON.stringify(given).slice(0, 60));
   }
-  for (const name of ["forget_memories", "edit_memory", "ask_to_forget", "ask_to_correct"]) assert.ok((await rpc(reader, "tools/call", { name, arguments: { id: "cake", text: "Hats" } })).error, name);
+  for (const name of ["forget_memories", "edit_memory", "sort_memories", "change_category", "ask_to_forget", "ask_to_correct"]) assert.ok((await rpc(reader, "tools/call", { name, arguments: { id: "cake", text: "Hats" } })).error, name);
   assert.equal((await owner({ news: true })).requests, undefined);
   assert.equal((await send("/owner", phone, { all: [], links: [], keys, topics: [], taken: [], answered: [7] })).status, 400);
 });
@@ -595,8 +597,259 @@ test("tells whether everything works, without a word of what is remembered", asy
   await use(claude, "forget_memories", { ids: ["cake"] });
   const { text } = await use(reader, "memory_status", {});
   const status = JSON.parse(text);
-  assert.deepEqual([status.memories, status.topics, status.waitingForThePhone], [3, 1, { additions: 1, changesFromThePc: 0, requestsForTheOwner: 1 }]);
+  assert.deepEqual([status.memories, status.topics, status.waitingForThePhone], [3, 1, { additions: 1, changesFromThePc: 0, requestsForTheOwner: 1, changesToCategories: 0 }]);
   assert.ok(Date.now() - Date.parse(status.phoneLastHere) < 60_000);
   assert.match(status.searchByMeaning, /^o(n|ff)/);
   assert.doesNotMatch(text, /cake|Priya|Balloon/i);
+});
+
+// ---- Categories ----
+
+const shelf = (id, name, parent = null, members = [], more = {}) => ({ id, name, parent, kind: "PLAIN", members, ...more });
+const shelved = {
+  shelves: [
+    shelf("people", "People to remember", null, [], { kind: "PEOPLE" }), shelf("p", "Priya", "people", ["priya"], { kind: "PEOPLE", byJarvis: true }),
+    shelf("projects", "Projects I’m currently pursuing", null, ["cake"], { kind: "PROJECTS" }), shelf("app", "Café app", "projects", ["lake"], { kind: "PROJECTS", goal: "Open in May" }),
+    shelf("edu", "Education", null, ["rates"], { kind: "EDUCATION" }), shelf("macro", "Macroeconomics", "edu", [], { kind: "EDUCATION" }), shelf("hist", "Economic History", "edu", [], { kind: "EDUCATION" }),
+  ],
+  undecided: { rates: ["macro", "hist"] }, settled: ["museum"],
+};
+const rates = item("rates", "Interest rates rose in 1979"), hats = item("hats", "I like hats"), museum = item("museum", "British Museum is in London");
+const everyone = [cake, priya, lake, rates, hats, museum];
+const categories = async (key = reader) => JSON.parse((await use(key, "list_categories", {})).text);
+const inside = async (category, more = {}) => JSON.parse((await use(reader, "read_category", { category, ...more })).text);
+const idsIn = (category) => category.memories.map((one) => one.id);
+
+test("shows the categories, what is in them and what isn't sorted", async () => {
+  await update(everyone);
+  assert.match((await use(reader, "list_categories", {})).text, /preview 32/);
+  assert.equal((await search("lemon"))[0].categories, undefined);
+  await update(everyone, { layers: shelved });
+  const { categories: all, notSorted, theOwnerShouldDecide } = await categories();
+  assert.deepEqual(all.map((one) => [one.name, one.is, one.memories]), [["People to remember", "category", 1], ["Projects I’m currently pursuing", "category", 2], ["Education", "category", 1]]);
+  assert.deepEqual(all[1].inside, [{ id: "app", name: "Café app", is: "topic", memories: 1, goal: "Open in May" }]);
+  assert.deepEqual(all[2].inside.map((one) => one.is), ["module", "module"]);
+  assert.equal(notSorted, 1);
+  assert.deepEqual(theOwnerShouldDecide, [{ memory: "rates", couldGoIn: ["Education › Macroeconomics", "Education › Economic History"] }]);
+  assert.deepEqual(idsIn(await inside("not sorted")), ["hats"]);
+  assert.deepEqual(idsIn(await inside("projects")).sort(), ["cake", "lake"]);
+  assert.deepEqual(idsIn(await inside("Projects / café app")), ["lake"]);
+  assert.equal((await inside("projects", { limit: 1 })).goesOnAt, 1);
+  assert.equal((await use(reader, "read_category", { category: "Hats" })).failed, true);
+  assert.deepEqual((await search("lemon"))[0].categories, ["Projects I’m currently pursuing"]);
+  assert.equal(JSON.parse((await use(claude, "search_memory", { query: "café lemon", category: "app" })).text).length, 1);
+  assert.equal((await use(claude, "recent_memories", { category: "Hats" })).failed, true);
+});
+
+test("an AI sorts, everyone sees it at once, and the phone does the same", async () => {
+  await update(everyone, { layers: shelved });
+  const { text, failed } = await use(claude, "sort_memories", { moves: [
+    { ids: ["rates"], to: "Education › Macroeconomics › Interest rates" }, { ids: ["hats", "priya"], to: "projects" }, { ids: ["cake"], to: "app", keep: true },
+  ] });
+  assert.equal(failed, false, text);
+  assert.deepEqual(idsIn(await inside("macroeconomics")), ["rates"]);
+  assert.deepEqual((await categories()).theOwnerShouldDecide, undefined);
+  assert.equal((await categories()).notSorted, 0);
+  const { orders } = await owner({ news: true });
+  assert.deepEqual(orders.map(({ op, shelf, ids }) => [op, orders.some((one) => one.op === "make" && one.shelf === shelf) ? "new" : shelf, ids]), [
+    ["make", "new", undefined], ["off", "edu", ["rates"]], ["put", "new", ["rates"]], ["put", "projects", ["hats", "priya"]], ["put", "app", ["cake"]],
+  ]);
+  assert.ok(orders.every((order) => order.source === "Claude" && order.id));
+  // It stays under Priya, because it is about her.
+  assert.deepEqual((await search("Priya nuts"))[0].categories.sort(), ["People to remember › Priya", "Projects I’m currently pursuing"]);
+  await use(claude, "sort_memories", { moves: [{ ids: ["cake"], from: "projects" }] });
+  assert.deepEqual(idsIn(await inside("not sorted")), ["cake"]);
+  // The phone did it all, and says how it is now.
+  const more = (await owner({ news: true })).orders.map((order) => order.id);
+  const { orders: left } = await update(everyone, { layers: shelved, answered: more });
+  assert.equal(left, undefined);
+  assert.deepEqual(idsIn(await inside("not sorted")), ["hats"]);
+});
+
+test("an AI changes the categories themselves", async () => {
+  await update(everyone, { layers: shelved });
+  const change = async (given) => {
+    const { text, failed } = await use(claude, "change_category", given);
+    return failed ? `No. ${text}` : text;
+  };
+  assert.match(await change({ action: "make", name: "recipes" }), /^Made recipes,/);
+  assert.match(await change({ action: "make", name: "Recipes" }), /^No\. There is already/);
+  assert.match(await change({ action: "make", name: "Baking", inside: "recipes" }), /^Made recipes › Baking/);
+  assert.match(await change({ action: "make", name: "Bread", inside: "recipes › baking" }), /Baking › Bread/);
+  assert.match(await change({ action: "make", name: "Rolls", inside: "bread" }), /^No\. A subtopic/);
+  assert.match(await change({ action: "move", category: "recipes", inside: "education" }), /^No\. That would go deeper/);
+  assert.match(await change({ action: "move", category: "recipes", inside: "bread" }), /^No\. It can't go inside itself/);
+  assert.match(await change({ action: "rename", category: "recipes", name: "Food" }), /^recipes is now Food\./);
+  assert.match(await change({ action: "plan", category: "app", nextStep: "Draw the menu", due: "2027-06-01" }), /^Changed the plan/);
+  const app = (await categories()).categories[1].inside[0];
+  assert.deepEqual([app.goal, app.nextStep, app.due], ["Open in May", "Draw the menu", "2027-06-01"]);
+  assert.match(await change({ action: "remove", category: "projects" }), /all still there/);
+  assert.deepEqual(idsIn(await inside("not sorted")).sort(), ["cake", "hats", "lake"]);
+  for (const given of [{}, { action: "make" }, { action: "burn", category: "Food" }, { action: "remove", category: "Hats" }, { action: "plan", category: "Food" }, { action: "plan", category: "Food", due: "soon" }, { action: "make", name: "My password is hunter2" }]) {
+    assert.match(await change(given), /^No\./, JSON.stringify(given));
+  }
+  await database.execute("PRAGMA wal_checkpoint(TRUNCATE)");
+  const stored = readdirSync(folder).map((name) => readFileSync(join(folder, name)).toString("latin1")).join("\n");
+  for (const word of ["Baking", "Macroeconomics", "Draw the menu"]) assert.ok(!stored.includes(word), word);
+});
+
+test("refuses to sort what makes no sense, and does none of it then", async () => {
+  await update(everyone, { layers: shelved });
+  for (const moves of [undefined, [], [{ ids: [], to: "edu" }], [{ ids: ["hats"] }], [{ ids: ["hats"], to: "edu", from: "app" }], [{ ids: ["hats"], to: "edu" }, { ids: ["nowhere"], to: "edu" }], [{ ids: ["hats"], to: "edu" }, { ids: ["cake"], to: "Hats" }]]) {
+    assert.equal((await use(claude, "sort_memories", { moves })).failed, true, JSON.stringify(moves));
+  }
+  assert.equal((await owner({ news: true })).orders, undefined);
+  for (const layers of [{}, { shelves: [{ id: "x" }] }, { shelves: [shelf("x", "X"), shelf("x", "Y")] }, { shelves: [], settled: [7] }]) {
+    assert.equal((await send("/owner", phone, { all: [], links: [], keys, topics: [], taken: [], layers })).status, 400, JSON.stringify(layers));
+  }
+});
+
+// ---- The page that shows the brain ----
+
+const see = (path) => seeDoor(new Request(`https://example.com/${path}`), memory);
+const board = item("board", "- [ ] Buy **lemons** 📅 2027-01-03 9:30\n- [/] Bake 🔁 every week 📅 2027-01-04\n- [x] Pick a [[cake|cake]] ✅ 2026-12-20");
+const sent = (layers) => ({ links: [["cake", "priya"]], topics: [], layers });
+const homes = { shelves: [{ id: "home", name: "Home", kind: "PLAIN", members: ["cake"], due: "2027-01-09" }] };
+/** What the page does with a link. */
+const openLink = async (link) => {
+  const [, id, key] = /see\?of=([\w-]+)#([\w-]+)$/.exec(link);
+  const reply = await see(`see?box=${id}`);
+  if (!reply.ok) return reply.status;
+  const box = new Uint8Array(await reply.arrayBuffer());
+  const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.subarray(0, 12), additionalData: new TextEncoder().encode(`view ${id}`) }, await crypto.subtle.importKey("raw", Buffer.from(key, "base64url"), "AES-GCM", false, ["decrypt"]), box.subarray(12));
+  return new Response(new Blob([opened]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+};
+const linkIn = (text) => /https:\S+/.exec(text)[0];
+
+test("shows the brain on a page of its own, and in words", async () => {
+  await sync([]);
+  await update([cake, priya, board], sent(homes));
+  await use(claude, "recent_memories", {});
+  const tool = (await rpc(claude, "tools/list")).result.tools.find((one) => one.name === "show_brain");
+  assert.equal(tool._meta.ui.resourceUri, PAGE);
+  const [html] = (await rpc(claude, "resources/read", { uri: PAGE })).result.contents;
+  assert.equal(html.mimeType, "text/html;profile=mcp-app");
+  assert.equal(html.text, page());
+  assert.doesNotMatch(html.text, /<script src=|url\(sans/, "It is complete in itself");
+  assert.equal((await rpc(claude, "resources/read", { uri: "ui://jarvis/other" })).error.code, -32002);
+
+  const { result } = await rpc(claude, "tools/call", { name: "show_brain", arguments: { view: "tasks" } });
+  assert.equal(result.structuredContent.view, "tasks");
+  assert.match(result.content[0].text, /To do:\n- Buy lemons, due 2027-01-03 09:30 .*\nDoing:\n- Bake, due 2027-01-04, every week .*\nDone:\n- Pick a cake/);
+  const brain = result._meta["jarvis/brain"];
+  const at = (id) => brain.memories.findIndex((one) => one.id === id);
+  assert.deepEqual(brain.links, [[at("cake"), at("priya")]]);
+  assert.deepEqual(brain.layers.shelves[0].members, [at("cake")]);
+  assert.deepEqual(brain.tasks.map((task) => [task.words, task.state]), [["Buy lemons", "to do"], ["Bake", "doing"], ["Pick a cake", "done"]]);
+  const words = async (given) => (await use(claude, "show_brain", given)).text;
+  assert.match(await words({}), /3 memories and 1 link\.\n- .* \[(?:cake|priya)] is linked to/);
+  assert.match(await words({ view: "layers" }), /- Home \(category\), due 2027-01-09\n {2}· Birthday cake idea.*\n- Not sorted/);
+  assert.match(await words({ view: "calendar", month: "2027-01" }), /2027-01-03: due: Buy lemons\n- 2027-01-04: due: Bake\n- 2027-01-09: deadline of Home/);
+  assert.match(await words({ view: "charts" }), /Home 1/);
+  assert.deepEqual(Object.keys((await rpc(claude, "tools/call", { name: "brain_page_data", arguments: {} })).result.structuredContent.brain), Object.keys(brain));
+});
+
+test("a link opens the page for an hour, and nobody else can read what is behind it", async () => {
+  await sync([]);
+  await update([cake, priya], sent(homes));
+  const link = linkIn((await use(claude, "show_brain", {})).text);
+  assert.ok(link.startsWith("https://example.com/see?of="));
+  assert.equal((await openLink(link)).memories.find((one) => one.id === "priya").text, priya.text);
+  const shell = await see("see");
+  assert.match(shell.headers.get("Content-Security-Policy"), /default-src 'none'/);
+  assert.doesNotMatch(await shell.text(), /Priya/);
+  const [{ box }] = (await database.execute("SELECT box FROM views")).rows;
+  assert.doesNotMatch(Buffer.from(box).toString("latin1"), /Priya|allergic/);
+  for (const id of ["", "nothing", "x".repeat(22)]) assert.equal((await see(`see?box=${id}`)).status, 404);
+
+  await update([cake], sent(homes));
+  assert.equal(await openLink(link), 404, "What was forgotten can't be opened any more");
+  const later = linkIn((await use(claude, "show_brain", {})).text);
+  await database.execute("UPDATE views SET until = 1");
+  assert.equal(await openLink(later), 404);
+  for (let count = 0; count < 25; count++) await use(claude, "show_brain", {});
+  assert.equal((await database.execute("SELECT count(*) AS n FROM views")).rows[0].n, 20);
+  await send("/owner", phone, { wipe: true });
+  assert.equal((await database.execute("SELECT count(*) AS n FROM views")).rows[0].n, 0);
+});
+
+test("reads tasks, birthdays and numbers as the app does", () => {
+  const note = (text, more) => ({ id: "n", kind: "note", text, created: Date.UTC(2026, 11, 26), ...more });
+  assert.deepEqual(tasksIn(note("```\n- [ ] code\n```\n- [ ] \n* [X] real due: 2027-02-30")).map((task) => [task.words, task.due]), [["real", undefined]]);
+  assert.deepEqual(tasksIn(note("- [ ] said", { kind: "fact" })), []);
+  const born = (text, more) => birthdaysIn([note(text, more)]).map(({ who, day, month, year }) => [who, day, month, year]);
+  assert.deepEqual(born("My sister Anna’s birthday is on 3 May 1999"), [["your sister Anna", 3, 5, 1999]]);
+  assert.deepEqual(born("Likes tea\nBirthday: March 12th", { title: "James" }), [["James", 12, 3, undefined]]);
+  assert.deepEqual(born("Sam was born on 1990-02-30. His birthday is on 4 May"), []);
+  const [weight, ...others] = tracksIn([note("- 2026-12-02: 72 kg\n- 2026-12-01: 73.5 kg\n- 2026-13-01: 9 kg", { title: "Tracking: weight" }), note("Mood: 7 today")]);
+  assert.deepEqual([weight.name, weight.unit, weight.points.map((point) => point.value)], ["Weight", "kg", [73.5, 72]]);
+  assert.deepEqual(others, [], "One number is no track");
+  assert.equal(nameOf(note("## A **bold** plan\nmore")), "A bold plan");
+});
+
+test("draws the same brain map as the app", { skip: !existsSync(new URL("../../app/src/main/assets/look/memory-stage.js", import.meta.url)) && "The app isn't beside this" }, () => {
+  for (const name of ["three.min.js", "memory-kit.js", "memory-mind.js", "memory-stage.js"]) {
+    assert.ok(readFileSync(new URL(`../page/${name}`, import.meta.url)).equals(readFileSync(new URL(`../../app/src/main/assets/look/${name}`, import.meta.url))), name);
+  }
+});
+
+// ---- Pictures, sketches and PDFs ----
+
+const jpeg = (words) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(words)]);
+const album = { ...item("album", "A drawing of the lake"), file: "PICTURE" }, slides = { ...item("slides", "Words from three pages"), title: "Slides", file: "PDF" };
+const plan = item("plan", "The garden\n![Pond](sketch:0a1b2c3d)");
+const shows = [["album", "a1", 1], ["slides", "s1", 3], ["sketch-0a1b2c3d", "k1", 1]];
+const shot = (id, state, page, words = `${id} ${page}`) => ({ id, state, page, data: jpeg(words).toString("base64") });
+const giveAll = () => owner({ show: shows.flatMap(([id, state, pages]) => Array.from({ length: pages }, (_, page) => shot(id, state, page))) });
+const look = async (id, number) => (await rpc(claude, "tools/call", { name: "see_picture", arguments: { id, number } })).result;
+const seenIn = (result) => Buffer.from(result.content.find((one) => one.type === "image").data, "base64").subarray(4).toString();
+
+test("pictures, sketches and pages can be seen, and are locked where they are stored", async () => {
+  await sync([]);
+  await update([album, slides, plan, cake]);
+  await use(claude, "recent_memories", {});
+  assert.deepEqual((await owner({ pictures: shows })).missing, ["album", "slides", "sketch-0a1b2c3d"]);
+  assert.match((await look("album")).content[0].text, /on its way/);
+  await giveAll();
+  assert.deepEqual((await owner({ pictures: shows })).missing, []);
+  assert.equal(seenIn(await look("album")), "album 0");
+  assert.equal(seenIn(await look("slides", 3)), "slides 2");
+  assert.equal(seenIn(await look("plan")), "sketch-0a1b2c3d 0");
+  assert.equal((await look("slides", 4)).isError, true);
+  assert.equal((await look("cake")).isError, true);
+  assert.equal((await look("nothing")).isError, true);
+  assert.match((await use(claude, "read_memory", { id: "slides" })).text, /"pictures": 3/);
+  assert.match((await use(claude, "show_brain", { view: "pictures" })).text, /Slides \[slides]: 3/);
+  for (const { box } of (await database.execute("SELECT box FROM pictures")).rows) assert.doesNotMatch(Buffer.from(box).toString("latin1"), /album|slides|sketch/);
+
+  const link = linkIn((await use(claude, "show_brain", {})).text), brain = await openLink(link), id = new URL(link).searchParams.get("of");
+  const [[, picture, key]] = brain.memories.find((one) => one.id === "album").pictures;
+  const box = new Uint8Array(await (await see(`see?box=${id}&picture=${picture}&page=0`)).arrayBuffer());
+  const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.subarray(0, 12), additionalData: new TextEncoder().encode("picture album 0") }, await crypto.subtle.importKey("raw", Buffer.from(key, "base64url"), "AES-GCM", false, ["decrypt"]), box.subarray(12));
+  assert.equal(Buffer.from(opened).subarray(4).toString(), "album 0");
+  assert.equal((await see(`see?box=${"x".repeat(22)}&picture=album&page=0`)).status, 404, "Not without a link that works");
+  assert.equal((await rpc(claude, "tools/call", { name: "show_brain", arguments: {} })).result._meta["jarvis/brain"].memories.some((one) => one.pictures?.[0][2]), false, "The keys only go where a link does");
+});
+
+test("a picture goes when it changes or its memory is forgotten", async () => {
+  await sync([]);
+  await update([album, slides, plan]);
+  await use(claude, "recent_memories", {});
+  await owner({ pictures: shows });
+  await giveAll();
+  const changed = shows.map(([id, state, pages]) => [id, id.startsWith("sketch") ? "k2" : state, pages]);
+  assert.deepEqual((await owner({ pictures: changed })).missing, ["sketch-0a1b2c3d"]);
+  assert.equal((await look("plan")).isError, true);
+  await owner({ show: [shot("sketch-0a1b2c3d", "k1", 0, "late"), shot("other", "k1", 0)] });
+  assert.equal((await look("plan")).isError, true, "An older one that arrives late isn't taken");
+  await owner({ show: [shot("sketch-0a1b2c3d", "k2", 0, "new")] });
+  assert.equal(seenIn(await look("plan")), "new");
+  await update([slides, plan]);
+  assert.equal((await database.execute("SELECT count(*) AS n FROM pictures WHERE id = 'album'")).rows[0].n, 0);
+  await owner({ pictures: [changed[1]] });
+  assert.equal((await database.execute("SELECT count(*) AS n FROM pictures")).rows[0].n, 3);
+  for (const wrong of [{ pictures: [["a", "b", 0]] }, { pictures: [["a", "b", 1], ["a", "b", 1]] }, { show: [{ id: "a", state: "b", page: 0, data: Buffer.from("<svg>").toString("base64") }] }]) assert.equal((await send("/owner", phone, wrong)).status, 400);
+  assert.equal((await send("/owner", claude, { pictures: [] })).status, 401);
+  await send("/owner", phone, { wipe: true });
+  assert.equal((await database.execute("SELECT count(*) AS n FROM pictures")).rows[0].n, 0);
 });

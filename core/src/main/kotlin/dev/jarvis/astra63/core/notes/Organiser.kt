@@ -23,11 +23,18 @@ import kotlinx.coroutines.withTimeout
  * which are kept apart from what the owner said. Every step is saved, so it can be cancelled at any moment.
  */
 class Organiser(private val brain: Brain, private val memory: LongTermMemory, private val notes: LinkedNotes) {
-    /** Does the next [steps] steps at most, and returns how many there were. Cancel it as soon as the owner wants something. */
-    suspend fun work(steps: Int = Int.MAX_VALUE): Int {
+    /**
+     * Does the next [steps] steps at most, and returns how many there were. Cancel it as soon as the owner wants something.
+     *
+     * @param before Called before each step.
+     */
+    suspend fun work(steps: Int = Int.MAX_VALUE, before: suspend () -> Unit = {}): Int {
         memory.catchUp()
         notes.catchUp()
-        repeat(steps) { if (!step()) return it }
+        repeat(steps) {
+            before()
+            if (!step()) return it
+        }
         return steps
     }
 
@@ -75,8 +82,15 @@ class Organiser(private val brain: Brain, private val memory: LongTermMemory, pr
 
     /** Finds the places that matter in one note. */
     private suspend fun spot(): Boolean {
-        val (note, known) = notes.unspotted() ?: return notes.settle()
+        val (note, known) = notes.unspotted() ?: return judge()
         notes.spotted(note, brain.placesIn(note, known))
+        return true
+    }
+
+    /** Finds out whether a name is somebody that the owner knows. Each of them gets a place of their own. */
+    private suspend fun judge(): Boolean {
+        val (name, note) = notes.unjudged() ?: return notes.settle()
+        notes.judged(name, brain.isKnown(name, note))
         return true
     }
 }
