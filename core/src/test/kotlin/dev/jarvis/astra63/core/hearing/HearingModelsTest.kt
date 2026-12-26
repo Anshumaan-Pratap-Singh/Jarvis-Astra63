@@ -28,7 +28,7 @@ class HearingModelsTest {
     private fun models() = HearingModels(folder.root) { pinned ->
         val content = ByteArray(10 + HearingModels.files.indexOf(pinned)) { pinned.name[0].code.toByte() }
         val hash = MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) }
-        ModelDownload(folder.root, pinned.copy(bytes = content.size.toLong(), sha256 = hash)) { url ->
+        ModelDownload(folder.root, pinned.copy(bytes = content.size.toLong(), sha256 = hash), patience = 0) { url ->
             if (offline) throw IOException("offline")
             requested += pinned.name
             object : HttpURLConnection(url) {
@@ -50,6 +50,14 @@ class HearingModelsTest {
             assertTrue(file.name, Regex("/[0-9a-f]{40}/").containsMatchIn(file.url))
             assertTrue(file.name, file.url.endsWith("/" + file.name))
         }
+    }
+
+    @Test
+    fun theOtherHearingsArePinnedAndShareNoFile() {
+        assertEquals(682_215_356L, WorldHearingModels.totalBytes)
+        val all = HearingModels.files + SecondHearingModels.files + CheckingModels.files + FilterModels.files + WorldHearingModels.files
+        assertEquals(all.size, all.map { it.sha256 }.toSet().size)
+        for (file in all) assertTrue(file.name, Regex("/[0-9a-f]{40}/").containsMatchIn(file.url))
     }
 
     @Test

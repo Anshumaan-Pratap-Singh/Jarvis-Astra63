@@ -1,0 +1,189 @@
+import { createHash } from "node:crypto";
+import { answer } from "./mcp.js";
+import { page } from "./page.js";
+import { Refused } from "./refused.js";
+
+// Vercel turns away anything over 4.5 MB.
+const LARGEST_SYNC = 4_400_000;
+const LARGEST_CALL = 64_000;
+
+/**
+ * For the phone, and for the PC that the phone has given a key.
+ *
+ * @param code The SHA-256 of the phone's key, as 64 hex digits. Without it, nobody gets in.
+ */
+export const ownerDoor = (request, memory, code) => open(request, async (hash, key) => {
+  if (!/^[0-9a-f]{64}$/.test(code ?? "")) return refuse();
+  if (hash !== code) {
+    const memories = await memory.forDevice(key, hash);
+    if (!memories) return refuse();
+    // The PC can't send a whole memory, delete everything or touch the keys. Those are the phone's alone.
+    const sent = await body(request, LARGEST_SYNC);
+    if (sent?.changes) return Response.json(await memories.change(checkedChanges(sent.changes)));
+    if (sent?.have) return Response.json(await memories.mirror(checkedHave(sent)));
+    if (sent?.place === true) return Response.json(await memories.placeAll());
+    throw new Refused("That isn't what a PC sends.");
+  }
+  const sent = await body(request, LARGEST_SYNC);
+  const memories = await memory.forPhone(key);
+  if (sent?.all) return Response.json(await memories.compare(checkedAll(sent)));
+  if (sent?.give) return Response.json(await memories.take(checkedItems(sent.give, true)));
+  if (sent?.pictures) return Response.json(await memories.comparePictures(checkedPictures(sent.pictures)));
+  if (sent?.show) return Response.json(await memories.takePictures(checkedShown(sent.show)));
+  if (sent?.place === true) return Response.json(await memories.placeAll());
+  if (sent?.news === true) return Response.json(await memories.news());
+  if (sent?.wipe !== true) return Response.json(await memories.sync(checkedSync(sent)));
+  await memories.wipe();
+  return Response.json({ added: [], keys: [] });
+});
+
+export const guestDoor = (request, memory) => open(request, async (hash, key) => {
+  const caller = await memory.forGuest(key, hash);
+  if (!caller) return refuse();
+  // No session and no stream of its own, so only POST means anything.
+  if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
+  const reply = await answer(await body(request, LARGEST_CALL), { ...caller, site: siteOf(request) });
+  return reply ? Response.json(reply) : new Response(null, { status: 202 });
+});
+
+/** Where this server is, as the AI reached it. Vercel says so in a header. */
+function siteOf(request) {
+  const host = request.headers.get("X-Forwarded-Host");
+  return host && /^[\w.-]+(?::\d+)?$/.test(host) ? `https://${host}` : new URL(request.url).origin;
+}
+
+const CLOSED = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow" };
+
+/**
+ * For the owner's browser, with a link that an AI got for them. The page itself holds nothing, and what it fetches is still
+ * locked: the key stands behind the # in the link, which browsers don't send.
+ */
+export async function seeDoor(request, memory) {
+  if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
+  const asked = new URL(request.url).searchParams;
+  const [id, picture, sheet] = ["box", "picture", "page"].map((name) => asked.get(name));
+  if (id === null) {
+    return new Response(page(), { headers: {
+      ...CLOSED, "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    } });
+  }
+  try {
+    const box = /^[\w-]{22}$/.test(id) ? await memory.behindLink(id, picture, Number(sheet)) : null;
+    return box ? new Response(box, { headers: { ...CLOSED, "Content-Type": "application/octet-stream" } }) : new Response(null, { status: 404, headers: CLOSED });
+  } catch (error) {
+    console.error("Failed:", error?.code ?? error?.name);
+    return new Response(null, { status: 500, headers: CLOSED });
+  }
+}
+
+/** Everyone without the right key gets the same short refusal, whatever they ask for. */
+async function open(request, enter) {
+  try {
+    const key = /^Bearer ([\w-]{43})$/.exec(request.headers.get("Authorization") ?? "")?.[1];
+    return key ? await enter(hashOf(key), key) : refuse();
+  } catch (error) {
+    if (error instanceof Refused) return Response.json({ error: error.message }, { status: 400 });
+    // Neither the reply nor the log gets the message, which could quote a memory.
+    console.error("Failed:", error?.code ?? error?.name);
+    return Response.json({ error: "Something went wrong." }, { status: 500 });
+  }
+}
+
+const refuse = () => Response.json({ error: "This needs a key from Jarvis." }, { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
+
+/** Keys are 32 random bytes, so their plain hash can't be guessed back. */
+const hashOf = (key) => createHash("sha256").update(key).digest("hex");
+
+async function body(request, most) {
+  const text = await request.text();
+  if (Buffer.byteLength(text) > most) throw new Refused("That is too much at once.");
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Refused("That isn't JSON.");
+  }
+}
+
+const list = Array.isArray;
+const isText = (value, most) => typeof value === "string" && value.length > 0 && value.length <= most;
+const isHash = (value) => isText(value, 64);
+const isPair = (value) => list(value) && value.length === 2 && value.every(isId);
+const isId = (value) => isText(value, 64);
+const LONGEST = 160_000;
+
+function expect(fine) {
+  if (!fine) throw new Refused("That isn't what a phone sends.");
+}
+
+function checkedItems(items, hashed) {
+  expect(list(items) && items.every((item) => isId(item?.id) && ["fact", "note"].includes(item.kind) && isText(item.text, hashed ? LONGEST : 4_000) &&
+    Number.isSafeInteger(item.created) && Number.isSafeInteger(item.updated) && (!hashed || isText(item.hash, 64)) &&
+    (item.title == null || isText(item.title, 200)) && (item.file == null || ["PDF", "PICTURE", "TEXT"].includes(item.file))));
+  expect(new Set(items.map((item) => item.id)).size === items.length);
+  return items;
+}
+
+function expectRest({ links, keys, taken }) {
+  expect(list(links) && links.every(isPair));
+  expect(list(keys) && keys.length <= 20 && keys.every((key) => /^[0-9a-f]{64}$/.test(key?.hash) && isText(key.name, 40)));
+  expect(list(taken) && taken.every(isId));
+}
+
+const MOST_PICTURES = 5_000;
+const MOST_PAGES = 200;
+
+function checkedPictures(all) {
+  expect(list(all) && all.length <= MOST_PICTURES && all.every((one) => list(one) && isId(one[0]) && isText(one[1], 64) && Number.isInteger(one[2]) && one[2] > 0 && one[2] <= MOST_PAGES));
+  expect(new Set(all.map(([id]) => id)).size === all.length);
+  return all;
+}
+
+/** Only JPEGs, so that nothing else can be put before an AI or in the page. */
+function checkedShown(pictures) {
+  expect(list(pictures) && pictures.every((one) => isId(one?.id) && isText(one.state, 64) && Number.isInteger(one.page) && one.page >= 0 && isText(one.data, LARGEST_SYNC) && /^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(one.data)));
+  return pictures;
+}
+
+function checkedHave(sent) {
+  expect((sent.since == null || isText(sent.since, 64)) && list(sent.have) && sent.have.every((item) => list(item) && item.length === 2 && isId(item[0]) && isHash(item[1])));
+  return sent;
+}
+
+function checkedChanges(changes) {
+  expect(list(changes) && changes.length <= 5_000);
+  return changes.map(({ put, drop, link, unlink, made, base }) => {
+    expect([put, drop, link, unlink].filter(Boolean).length === 1 && (base == null || isHash(base)));
+    if (put) checkedItems([put], true);
+    else expect(isId(drop) || isPair(link ?? unlink));
+    return { put, drop, link, unlink, made: made === true || undefined, base: base ?? undefined };
+  });
+}
+
+const isWords = (value) => value == null || isText(value, 2_000);
+
+function isLayers({ shelves, undecided = {}, settled = [] }) {
+  return list(shelves) && shelves.every((shelf) => isId(shelf?.id) && isText(shelf.name, 200) && (shelf.parent == null || isId(shelf.parent)) && isText(shelf.kind, 20) &&
+    list(shelf.members) && shelf.members.every(isId) && [shelf.goal, shelf.step, shelf.due].every(isWords)) && new Set(shelves.map((shelf) => shelf.id)).size === shelves.length &&
+    list(settled) && settled.every(isId) && typeof undecided === "object" && undecided !== null && Object.values(undecided).every((between) => list(between) && between.every(isId));
+}
+
+function checkedSync(sent) {
+  checkedItems(sent?.items, false);
+  expectRest(sent);
+  return sent;
+}
+
+function checkedAll(sent) {
+  expect(list(sent.all) && sent.all.every((item) => list(item) && item.length === 2 && isId(item[0]) && isText(item[1], 64)));
+  expect(new Set(sent.all.map(([id]) => id)).size === sent.all.length);
+  expectRest(sent);
+  expect(sent.fresh === undefined || (/^[\w-]{43}$/.test(sent.fresh?.key) && hashOf(sent.fresh.key) === sent.fresh.hash));
+  expect(list(sent.topics) && sent.topics.every((topic) => isId(topic?.id) && isText(topic.name, 200) && typeof topic.summary === "string" && topic.summary.length <= 2_000 && list(topic.members) && topic.members.every(isId)));
+  expect((sent.gone === undefined || (list(sent.gone) && sent.gone.every(isId))) && (sent.made === undefined || (list(sent.made) && sent.made.every(isPair))));
+  expect(sent.answered === undefined || (list(sent.answered) && sent.answered.every(isId)));
+  expect(sent.layers === undefined || isLayers(sent.layers));
+  expect(sent.settled === undefined || (list(sent.settled) && sent.settled.every(Number.isSafeInteger)));
+  expect(new Set(sent.topics.map((topic) => topic.id)).size === sent.topics.length);
+  return sent;
+}

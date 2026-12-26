@@ -41,7 +41,7 @@ class DrawingTest {
     @Test
     fun `a pole breaks the line`() {
         for (graph in listOf("plot 1/x from -5 to 5", "plot tan(x) from -5 to 5", "plot floor(x) from 0 to 5")) {
-            val strokes = draw(graph).frame(moment(height = 330f)).marks.filterIsInstance<Stroke>().filter { it.width > 4 }
+            val strokes = draw(graph).frame(moment(height = 330f)).marks.filterIsInstance<Stroke>().filter { it.width > 2.2f }
             assertTrue(graph, strokes.size >= 2)
             for (stroke in strokes) for (i in 0 until stroke.points.size / 2 - 1) {
                 assertTrue(graph, abs(stroke.points[2 * i + 3] - stroke.points[2 * i + 1]) < 250)
@@ -139,13 +139,15 @@ class DrawingTest {
                 picture.describe()
                 val height = picture.height(360f, 1.3f)
                 assertTrue(height in 1f..20_000f)
-                for (seconds in listOf(0.0, 2.0, 1e9)) {
-                    val frame = picture.frame(moment(360f, height, picture.sliders.associate { it.name to it.to }, seconds, 1.3f))
+                for (seconds in listOf(0.0, 2.0, 1e9)) for (deep in listOf(false, true)) {
+                    val frame = picture.frame(moment(360f, height, picture.sliders.associate { it.name to it.to }, seconds, 1.3f, deep))
                     assertTrue(frame.marks.size <= 8_000)
                     for (mark in frame.marks) when (mark) {
                         is Stroke -> assertTrue(mark.points.all { it.isFinite() })
                         is Fill -> assertTrue(mark.points.all { it.isFinite() })
                         is Disc -> assertTrue(mark.x.isFinite() && mark.y.isFinite() && mark.radius.isFinite())
+                        is Mesh -> assertTrue(mark.points.all { it.isFinite() })
+                        is Raster -> assertEquals(mark.columns * mark.rows, mark.colours.size)
                         is Words -> assertTrue(mark.x.isFinite() && mark.y.isFinite())
                     }
                     frame.touch(100f, 100f, true)

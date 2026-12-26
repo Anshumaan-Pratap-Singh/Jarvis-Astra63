@@ -1,5 +1,8 @@
 package dev.jarvis.astra63.core.memory
 
+import dev.jarvis.astra63.core.notes.editCommand
+import dev.jarvis.astra63.core.notes.noteCommand
+
 // Understands what the owner wants from memory, without the language model.
 
 internal sealed interface MemoryCommand {
@@ -19,11 +22,11 @@ internal sealed interface MemoryCommand {
 
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 
-private val opening = pattern(
+internal val opening = pattern(
     "^(?:(?:hey|hi|ok|okay|oh|and|so|well|right|please|jarvis|now|actually|also|just|then|" +
         "(?:can|could|would|will) you(?: please| just)?|i(?:'d| would) like you to|i want you to|i need you to|you (?:can|should|need to|must))[ ,]+)+",
 )
-private val closing = pattern("(?:[ ,]+(?:please|jarvis|thanks|thank you|for me|ok|okay|would you|will you|can you))+$")
+internal val closing = pattern("(?:[ ,]+(?:please|jarvis|thanks|thank you|for me|ok|okay|would you|will you|can you))+$")
 
 private val politeOrder = pattern("^(?:(?:hey|hi|ok|okay|so|and|jarvis|please)[ ,]+)*(?:can|could|will|would) you\\b")
 
@@ -70,6 +73,8 @@ private val aboutTopic = pattern(
 
 internal fun memoryCommand(ownerText: String): MemoryCommand? {
     withoutDontSave(ownerText)?.let { return if (it.isEmpty()) MemoryCommand.DontSave else null }
+    // "Note this" keeps a note, which is not the same as a fact about the owner.
+    if (noteCommand(ownerText) != null || editCommand(ownerText) != null) return null
     val text = bare(ownerText)
     if (aboutMe.matches(text)) return MemoryCommand.AboutMe
     aboutTopic.find(text)?.let { match ->
@@ -177,6 +182,67 @@ internal fun needFor(request: String, knows: (String, Boolean) -> Boolean): Need
     return if (mine.containsMatchIn(asked) || aboutOwner.containsMatchIn(asked)) Need.PERSONAL else Need.FACT
 }
 
+/**
+ * Whether a question that [needFor] takes for one about the world may still lean on something the owner told, such as
+ * "What should I order here?". Only search by meaning is precise enough for these.
+ */
+internal fun mayBeOwn(request: String): Boolean {
+    val asked = askingMe.replace(tidy(request), "")
+    return !orders.containsMatchIn(asked) && !toJarvis.containsMatchIn(asked) && !seasonsAndSkies.containsMatchIn(asked.trimEnd('?', '.', '!', ' ')) &&
+        (aboutOwner.containsMatchIn(asked) || mine.containsMatchIn(asked))
+}
+
+/** An order or a word to Jarvis himself. For anything else, something that lies far ahead of the rest may help, such as for "How do you calm an infant?". */
+internal fun needsNothingToldBefore(request: String): Boolean {
+    val asked = askingMe.replace(tidy(request), "")
+    return orders.containsMatchIn(asked) || toJarvis.containsMatchIn(asked) && asked.count { it == ' ' } < 4
+}
+
+private val food = pattern(
+    "\\b(?:eat|eating|cook|cooking|bake|baking|recipes?|meals?|dinner|lunch|breakfast|brunch|supper|tea time|snacks?|dish(?:es)?|food|menus?|restaurants?|caf[eé]s?|takeaways?|take-?away|starters?|desserts?|puddings?|" +
+        "drinks?|smoothies?|cakes?|sandwich(?:es)?|toasties?|curry|curries|pizzas?|soups?|salads?|ingredients?|groceries|shopping list|picnic|barbecue|bbq|hungry|order (?:here|in))\\b",
+)
+private val medicine = pattern("\\b(?:medicines?|medications?|tablets?|pills?|painkillers?|antibiotics?|ibuprofen|paracetamol|aspirin|penicillin|vaccines?|jabs?|prescriptions?|supplements?|vitamins?|antihistamines?|dose)\\b")
+private val choosing = pattern(
+    "^(?:suggest|recommend|give|find|plan|pick|choose|help|make|write|order)\\b|\\b(?:should|could|can|may|shall) (?:i|we)\\b|\\b(?:safe|ideas?|suggestions?|recommend\\w*|suggest)\\b|\\b(?:for me|for us)\\b|\\bwhat(?:'s| is) for\\b",
+)
+
+private val mustAvoid = pattern(
+    "\\b(?:allerg(?:y|ies|ic)|intoleran(?:t|ce)|coeliac|celiac|anaphyla\\w+|ulcers?|diabet(?:es|ic)|pregnant|(?:kidney|liver|heart) (?:disease|condition|failure)|blood thinners?|(?:makes?|made) me (?:ill|sick)|upsets? my stomach)\\b",
+)
+private val diet = pattern("\\b(?:vegetarian|vegan|pescatarian|teetotal|halal|kosher|gluten|dairy|(?:do not|don't|don’t|can't|can’t|cannot|never|gave up|given up|stopped) (?:eat(?:ing)?|drink(?:ing)?|have|having|meat|alcohol|sugar))\\b")
+
+/** Whether [said] must be known to answer [request] safely: what the owner can't or won't have, for anything about food or medicine. No search may miss it, and no model may wave it away. */
+internal fun mustKnow(request: String, said: String): Boolean = when {
+    choosesFood(request) -> mustAvoid.containsMatchIn(said) && !medicine.containsMatchIn(said) || diet.containsMatchIn(said)
+    medicine.containsMatchIn(request) -> mustAvoid.containsMatchIn(said)
+    else -> false
+}
+
+/** Whether [mustKnow] can be true of anything for [request]. */
+internal fun needsCare(request: String): Boolean = choosesFood(request) || medicine.containsMatchIn(request)
+
+private fun choosesFood(request: String) = food.containsMatchIn(request) && choosing.containsMatchIn(askingMe.replace(tidy(request), ""))
+
+private val whichThing = pattern("^(?:what(?:'s|s)?|which|where(?:'s|s)?|when(?:'s|s)?|who(?:'s|s)?|whose|how (?:far|much|many|often|long|old|tall|big|fast|heavy)|did i|do i|have i|had i|was i|were we|did we|have we)\\b")
+
+private val aboutAnyone = pattern("\\b(?:means?|called|bones?|muscles?|teeth|body|blood|organs?|brain|heart)\\b")
+
+/** Whether nobody but the owner can know the answer, as with "Where are my keys?". Without a memory of it, a small model makes one up. */
+fun onlyOwnerKnows(request: String): Boolean {
+    val asked = askingMe.replace(tidy(request), "")
+    return whichThing.containsMatchIn(asked) && !aboutAnyone.containsMatchIn(asked) && !generalAdvice.containsMatchIn(asked) && needFor(request) { _, _ -> false } == Need.PERSONAL
+}
+
+private val wide = pattern(
+    "\\b(?:everything|all (?:of )?(?:my|the|our)|every (?:note|memory|one of my)|overview|summ?ari[sz]e|sum up|summary of my|compare|" +
+        "go through|look through|read through|across my|what (?:have|do) (?:my notes|i have|you have|you know|you remember)|how (?:do|are) (?:my|these|those).{0,40} (?:connect|relate|linked)|" +
+        "connections? between|what links|patterns? in my|themes? in my|in full|in detail)\\b",
+)
+
+/** Whether a request asks about much of what the owner told or noted at once, instead of one thing. */
+fun asksWidely(request: String): Boolean = wide.containsMatchIn(request) && (mine.containsMatchIn(request) || aboutOwner.containsMatchIn(request) || Regex("\\b(?:notes?|memor(?:y|ies))\\b", RegexOption.IGNORE_CASE).containsMatchIn(request))
+
 private val ordinals = listOf(
     "first|1st|number one|1|one", "second|2nd|number two|2|two", "third|3rd|number three|3|three",
     "fourth|4th|number four|4|four", "fifth|5th|number five|5|five",
@@ -190,6 +256,9 @@ internal sealed interface Choice {
     data object All : Choice
     data object None : Choice
 }
+
+/** From so many on, nothing is deleted before the owner has said yes to exactly that, whoever asks for it. */
+const val MANY_DELETED = 5
 
 /** Reads the answer to "which one?". Null when the owner has moved on to something else. */
 internal fun choiceFrom(answer: String, options: List<String>): Choice? {

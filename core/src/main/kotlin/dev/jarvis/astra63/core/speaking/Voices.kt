@@ -5,9 +5,11 @@ import dev.jarvis.astra63.core.FileSet
 import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.ModelFile
 import java.io.File
+import java.io.IOException
 
 /**
- * The voices that the owner can choose from. He picked the four downloaded ones by ear and asked for the names.
+ * The voices that the owner can choose from. He picked four of the downloaded ones by ear and asked for the names.
+ * Marcus came later, as the deepest one, for Brahma.
  *
  * @property manner How it sounds, in the words of the people who made it.
  * @property id Its number in the downloaded model, or null for the voice that is already on the phone.
@@ -17,10 +19,31 @@ enum class Speaker(val manner: String, val id: Int?) {
     Arthur("A warm, soft-spoken man.", 9),
     Clara("A gentle, soothing woman.", 4),
     Iris("A calm woman with a lower voice.", 0),
-    Theo("A soft, youthful man.", 8);
+    Theo("A soft, youthful man.", 8),
+    Marcus("A deep, calm and serious man.", 6);
 
     companion object {
         fun named(name: String?) = entries.find { it.name == name } ?: Jarvis
+    }
+}
+
+/**
+ * How a voice is used.
+ *
+ * @property pitch How high it sounds next to the voice itself. Lower also sounds larger and older.
+ * @property pace How fast it talks next to the speed that the owner chose.
+ * @property hall Whether it echoes a little, as in a temple.
+ */
+data class Manner(val speaker: Speaker, val pitch: Float = 1f, val pace: Float = 1f, val hall: Boolean = false) {
+    companion object {
+        /** A calm woman. */
+        val Iris = Manner(Speaker.Iris)
+
+        /** An old teacher: a warm storyteller, a little lower and in no hurry. Much lower sounded like a machine. */
+        val Plato = Manner(Speaker.Arthur, pitch = 0.95f, pace = 0.93f)
+
+        /** Deep, calm and slow, in a stone hall. */
+        val Brahma = Manner(Speaker.Marcus, pitch = 0.9f, pace = 0.86f, hall = true)
     }
 }
 
@@ -28,7 +51,19 @@ enum class Speaker(val manner: String, val id: Int?) {
 data class VoiceFiles(
     val vectorEstimator: File, val textEncoder: File, val vocoder: File, val durationPredictor: File,
     val voices: File, val characters: File, val settings: File,
-)
+) {
+    /**
+     * The same voices, but the largest file comes from [made], which does the same work faster. It is written the first
+     * time, which takes about a second. Without room for it, they stay as they are.
+     */
+    fun quick(made: File): VoiceFiles = try {
+        made.absoluteFile.parentFile?.mkdirs()
+        QuickVoice.write(vectorEstimator, made)
+        copy(vectorEstimator = made)
+    } catch (_: IOException) {
+        this
+    }
+}
 
 /** Supertonic 3 (OpenRAIL-M), made smaller by the sherpa-onnx project. The files are identical to those in its release. */
 private fun voice(name: String, bytes: Long, sha256: String) = ModelFile(
@@ -39,7 +74,7 @@ private fun voice(name: String, bytes: Long, sha256: String) = ModelFile(
     sha256 = sha256,
 )
 
-/** Everything that the four extra voices download. The largest file comes first, so a lack of space shows at once. */
+/** Everything that the extra voices download. The largest file comes first, so a lack of space shows at once. */
 class VoiceModels(folder: File, download: (ModelFile) -> ModelDownload = { ModelDownload(folder, it) }) {
     private val set = FileSet(files, download)
 

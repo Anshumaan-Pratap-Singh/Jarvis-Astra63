@@ -1,0 +1,166 @@
+package dev.jarvis.astra63.look.figure
+
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Draws with [hand] or with [chip], whichever is chosen. Everything is made for both, so that the next frame can always
+ * come from the other one. Every number that it gives out stands for a pair, and starts at 1.
+ *
+ * The chip takes long to read a shader, so [later] does that on another thread. Until everything is there, [hand] draws.
+ */
+internal class BothGl(private val hand: Gl, private val chip: Gl, private val later: (() -> Unit) -> Unit = { it() }) : Gl {
+    private class Pair(val hand: Int) {
+        @Volatile var chip = 0
+        fun on(onChip: Boolean) = if (onChip) chip else hand
+    }
+
+    private class Pairs {
+        private val all = ArrayList<Pair>()
+        val size get() = all.size
+        fun add(hand: Int) = Pair(hand).also { all += it }
+        fun of(number: Int, onChip: Boolean) = if (number == 0) 0 else all[number - 1].on(onChip)
+        fun at(number: Int) = if (number == 0) null else all[number - 1]
+    }
+
+    /** What the other thread still has to do, and what went wrong there. */
+    private val waiting = AtomicInteger()
+    @Volatile private var fault: IllegalStateException? = null
+
+    /** What only the thread that draws can do for the chip, once the rest is there. */
+    private val last = ArrayList<() -> Unit>()
+
+    /** The newest bytes of buffers that the chip has old ones of. It may not draw for minutes while they go on changing. */
+    private val newer = LinkedHashMap<Int, ByteBuffer>()
+
+    private fun aside(work: () -> Unit) {
+        waiting.incrementAndGet()
+        later {
+            try {
+                if (fault == null) work()
+            } catch (error: IllegalStateException) {
+                fault = error
+            } finally {
+                waiting.decrementAndGet()
+            }
+        }
+    }
+
+    /** The chip has everything that it needs to draw. Throws [IllegalStateException] when it can't read the shaders. */
+    fun ready(): Boolean {
+        if (waiting.get() > 0) return false
+        fault?.let { throw it }
+        for (work in last) work()
+        last.clear()
+        for ((buffer, bytes) in newer) chip.change(buffers.of(buffer, true), bytes)
+        newer.clear()
+        return true
+    }
+
+    private val programs = Pairs()
+    private val places = Pairs()
+    private val buffers = Pairs()
+    private val layouts = Pairs()
+
+    var onChip = false
+    private val now get() = if (onChip) chip else hand
+    override val apart get() = !onChip
+
+    override fun program(name: String, vertex: String, fragment: String, inputs: List<String>): Int {
+        val pair = programs.add(hand.program(name, vertex, fragment, inputs))
+        aside { pair.chip = chip.program(name, vertex, fragment, inputs) }
+        return programs.size
+    }
+
+    override fun place(program: Int, name: String): Int {
+        val pair = places.add(hand.place(programs.of(program, false), name))
+        val owner = programs.at(program)
+        aside { pair.chip = chip.place(owner?.chip ?: 0, name) }
+        return places.size
+    }
+
+    override fun use(program: Int) = now.use(programs.of(program, onChip))
+
+    /** One of the two may not need the number at all. */
+    override fun set(place: Int, values: FloatArray) {
+        val there = places.of(place, onChip)
+        if (there >= 0) now.set(there, values)
+    }
+
+    override fun buffer(bytes: ByteBuffer, corners: Boolean): Int {
+        val pair = buffers.add(hand.buffer(bytes, corners))
+        aside { pair.chip = chip.buffer(bytes, corners) }
+        return buffers.size
+    }
+
+    override fun change(buffer: Int, bytes: ByteBuffer) {
+        hand.change(buffers.of(buffer, false), bytes)
+        newer[buffer] = bytes
+    }
+
+    override fun layout(sources: List<Source>, corners: Int): Int {
+        fun theirs(onChip: Boolean) = sources.map { Source(buffers.of(it.buffer, onChip), it.stride, it.inputs, it.each) }
+        val pair = layouts.add(hand.layout(theirs(false), buffers.of(corners, false)))
+        last += { pair.chip = chip.layout(theirs(true), buffers.of(corners, true)) }
+        return layouts.size
+    }
+
+    override fun draw(shape: Gl.Shape, layout: Int, first: Int, count: Int) = now.draw(shape, layouts.of(layout, onChip), first, count)
+    override fun corners(layout: Int, count: Int, copies: Int) = now.corners(layouts.of(layout, onChip), count, copies)
+    override fun blend(on: Boolean) = now.blend(on)
+    override fun depth(test: Boolean, write: Boolean) = now.depth(test, write)
+    override fun begin(width: Int, height: Int) = now.begin(width, height)
+    override fun end() = now.end()
+}
+
+/**
+ * When the chip draws and when the processor does. The chip only gets him while it is free, and loses him for a while
+ * when it turns out to be slow or draws nothing.
+ */
+internal class Turns {
+    var onChip = false
+        private set
+    private var seen = 0
+    private var spent = 0.0
+    private var refused = 0.0
+    private var blank = 0.0
+    private var patience = FIRST_PATIENCE_MS
+
+    /** Before a frame at [ms]. True when the other one draws from now on. With [always] the chip keeps him however slow it is. */
+    fun choose(ms: Double, free: Boolean, always: Boolean = false): Boolean {
+        val chip = free && ms >= blank && (always || ms >= refused)
+        if (chip == onChip) return false
+        onChip = chip
+        seen = 0
+        spent = 0.0
+        return true
+    }
+
+    /** The last frame took so long, with the wait for the chip. The first ones are always slow. */
+    fun took(ms: Double, now: Double) {
+        if (!onChip) return
+        seen++
+        if (seen <= WARMING) return
+        spent += ms
+        if (seen < WARMING + TRIED) return
+        if (spent / TRIED > MOST_MS) {
+            refused = now + patience
+            patience *= 4
+        }
+        seen = WARMING
+        spent = 0.0
+    }
+
+    /** The chip has left the whole picture empty, without a word. Then it doesn't get him however much the owner wants it. */
+    fun sawNothing(now: Double) {
+        blank = now + patience
+        patience *= 4
+    }
+
+    private companion object {
+        const val WARMING = 5
+        const val TRIED = 15
+        const val MOST_MS = 22
+        const val FIRST_PATIENCE_MS = 60_000.0
+    }
+}

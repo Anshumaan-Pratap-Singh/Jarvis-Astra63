@@ -1,6 +1,287 @@
 # Decisions
 
-## The Thread design (v0.4.0)
+## One page that every AI shows (memory server 3.4)
+
+The owner asked for this on 26 December 2026: "I want the visuals to also be available via other LLMs", "I want it to all be the same. And I want it to be interactive."
+
+- **The server sends the page, and no AI draws its own.** MCP Apps is the standard for this. Claude's help says that it shows such pages on the web, computers and phones. ChatGPT shows them on the web, and users report that its phone app is unreliable (both read on 26 December 2026). `three.min.js` and the scripts of the brain map are copies of the app's, and a test compares them.
+- **An AI that can't show pages gives the owner a link.** It opens the same page in a browser for an hour. What it shows is a copy, encrypted with a key that only stands in the link, and it goes as soon as anything in it is forgotten or changed on the phone.
+- **The page only shows.** It changes nothing, because ticking off a task that repeats is worked out on the phone.
+- **What it shows doesn't go through the AI's reading** where the AI app follows the standard. Tapping a memory tells the AI its name, so that "this one" means something.
+- **Pictures, sketches and PDF pages** (server 3.5, preview 35) are drawn on the phone as JPEGs, because every AI can look at those, while few can open a PDF. So the server needs nothing to read files with. The PC still gets only the words.
+
+## Categories on the memory server (after preview 31)
+
+The owner asked for this on 26 December 2026: "I want it to exist on the brain, on the second brain. So any AI can access, or any LLM can access the categories."
+
+- **The phone's copy stays the real one**, as with memories. It sends all categories, encrypted, whenever they differ from what the server has. An app that doesn't send them yet is left as it is.
+- **What an AI changes is an order.** The server shows the result at once, to every AI, and keeps the order until the phone says that it has dealt with it. So neither copy undoes the other. The phone counts what an AI sorted as placed by the owner, because the owner asked for it, and its own sorting leaves that alone.
+- **Moving a note doesn't take it out of People or Places**, because a note can be in two places and who or where it is about hasn't changed.
+- **No new permission.** A key that may only read sees categories and changes none. Removing a category never deletes a note.
+- **The PC app doesn't show categories yet.**
+
+**Every person has a place of their own.** The owner asked for "subcategories with people's names. Full names." Whoever the owner calls a relative or friend is certain. The language model judges every other name, because capitals mark firms and films too. A first name is used until the whole one is known. When two people share a first name only the owner can tell, so Jarvis asks.
+
+**Sorting goes on by itself.** On the owner's phone "Finish the sort" went to the language model, which made up a list and claimed that it was sorted. So the wish to sort is now kept in the database until it is done, one slow answer no longer ends it, "finish the sort" and "is it done?" are commands, and a reply that claims a sort is corrected.
+
+## Places, Education, and AIs that may change memories (after preview 30)
+
+**Places** has a country, a city and then a note for each place, as the owner asked on 26 December 2026. Only places that matter go in: where they have been, want to go, or have an opinion on. The note for a place is the one kind that Jarvis writes himself. It holds nothing but the name and where that is, it is linked to every note that names it, and it goes with the last of those. One that the owner deletes is not made again.
+
+**Which country a city is in comes from a list, not from the model.** GeoNames' cities with more than 15,000 people lie in the app, 564 kB unpacked. A small model makes up what it doesn't know, so when a note doesn't say where a place is, the model is asked in two ways, and the answer counts only when both are the same real city. Otherwise the place waits and Jarvis asks "Which city is Dishoom in?".
+
+**Education and Projects are kept apart by asking about university first.** An essay takes several steps too, so asking about projects first put coursework there. The name of a topic must have a word from the note, so that the model can't make one up.
+
+**Asking what it was like somewhere works better than asking whether the place matters.** LFM3 1.7B turned away half of the right places when asked the second. Only for whole cities and countries does it have to say yes to both. On 64 notes, 59 came out as wanted, against 12 of the first 22 before. Two put a place in the wrong spot, and the others were left out or left open. 20 of the 64 were written after the questions were chosen, and 18 of those were right.
+
+**When a note could go in several places, the owner decides**, as they asked. The model never says that it is unsure, but then it takes whichever name comes first. So it is asked once in each order of the modules, and two answers mean a question for the owner. The same goes for "Economics" when there are Microeconomics and Macroeconomics, and for a university note that names no module, such as "The lecture moved to room 3". Asking it to list every module that fits was no use: it listed nearly all of them for any note. Each note is asked about once in the chat, and it waits under Categories after that.
+
+**Other AIs may now change and delete**, which reverses the decision below, because the owner wants an AI to do exactly what they ask. The phone's copy stays the real one: the server only passes a change on, with a hash of the words that the AI saw, and the phone turns it down when they have changed since. Five or more deletions by one AI within a day wait for the owner's yes. The phone counts them, not the server, and it counts over a day, so that asking for them one by one is no way around it. Jarvis says afterwards how much an AI changed.
+
+## Obsidian's best plugins, made part of Jarvis (after preview 29)
+
+The owner picked 19 features on 26 December 2026. They are built into Jarvis. Running Obsidian's own plugins would need its whole program around them.
+
+**Everything is words in a note.** A task is a line with a tick box, a number is a line in a note called "Tracking: weight", a sketch is a link to a small file, and a live table is a fenced block. So search, links, backups and the Markdown export work with them without rules of their own.
+
+**The owner's hand wins.** Jarvis never moves what the owner placed. A note that fits nowhere waits under "Not sorted", because a wrong place is harder to notice than none.
+
+**Disagreements are asked about before saving**, for notes, memories and decisions, and "override" skips the question. With the real LFM3 1.7B on a computer it saw 9 of 10 contradictions and let 10 of 10 harmless notes through.
+
+**Dates, tables, charts and rundowns are worked out by code.** The model only writes where words are needed.
+
+**A long ramble keeps its words, not its sound**, as the owner chose.
+
+**Words in pictures** are read by PP-OCRv5, an optional download of 21 MB, so that it works with every language model. Version 4 didn't know the pound sign. Marks in a PDF are kept as places on the page, beside the file, which stays as it was.
+
+**Refused by the owner:** spaced repetition, periodic notes, the whole of Templater, and At People. **Only on the phone for now:** categories, sketches and PDF files don't go to the PC.
+
+## Other AIs ask, and only the owner decides (after preview 28, replaced)
+
+An AI with a key could add, but a wrong memory could only be put right in Jarvis. It can now ask to forget or correct one. The request waits on the server, encrypted, and the phone shows it with the words as they are and as they would be. Nothing happens before the owner has said yes, because an AI may have picked the wrong memory, or may have been told to ask by something it read. A request carries a hash of the words the AI saw. If they have changed since, it is turned down, so the owner never agrees to something else than was meant.
+
+A topic used to go as soon as one of its memories was forgotten, and came back only when the phone next sorted while charging. It now stays with what is left, as long as that is three or more. The summary still goes at once, because it was written from what was forgotten, and so does a name with a word that none of the rest has.
+
+The server's rules for passwords were weaker than the phone's, so other AIs could read for a while what the phone then turned down. `shared-memory/lib/secrets.js` and `Privacy.kt` now have the same rules and must be changed together.
+
+## Learning by itself
+
+The owner asked on 23 December 2026 for Jarvis to learn from trusted sites without being asked, and to keep what it learns on the phone. The model itself is not trained. Jarvis saves pages, searches them when a question fits, and shows the site, the date and the link.
+
+**Sites.** Only ones that offer their pages to programs under a licence that allows copies: Wikipedia, Wikibooks, Wikiversity and Wikivoyage (CC BY-SA 4.0), MedlinePlus health topics (public domain) and GOV.UK (Open Government Licence v3.0). It never follows links to other sites. The side sources answer any search with something, so their pages are kept only when the title is about the topic.
+
+**Topics.** The subjects of the owner's factual questions come first, cut down by the same rules as a web search. Personal questions, commands and memories never become topics. After that it reads the neighbours of the pages it has, one step further each time, and then a list of general subjects. Forgetting a memory also drops the topics that repeat it.
+
+**When.** Off until the owner switches it on. Then between 22:00 and 07:00, while charging and on a connection that isn't metered, one request a second at most. Android gives each run about ten minutes, so a night is worth hundreds to a few thousand pages. All of Wikipedia comes much faster as the offline pack. A site that says to wait is left alone for as long as it asks.
+
+**What the sites learn.** The topics that Jarvis looks up, and the phone's internet address. Not the chat, the memories or the owner's name.
+
+**Storage.** One SQLite file with full-text search, outside the backup, 5 GB unless the owner chooses another limit. When it is full, pages about new questions replace the ones furthest from the owner's topics. Pages are read again after 30 days. A page that the owner deletes stays away.
+
+## Thinking comes first (v0.4.6, after preview 25)
+
+The owner said on 24 December 2026 that thinking takes "very long", and that the model and the drawing suffer from sharing the graphics chip.
+
+**What was wrong.** With "Automatic" they never shared it: while the model works, the processor draws. But "Find the fastest setup" multiplied the square of how smooth the character is by the root of how fast the model writes. So a perfectly smooth character won even when the model wrote at half its speed, and the search then chose the chip for both. Whether that happened on the owner's phone isn't known. Now the ways that answer about as quickly as the quickest one are compared, with the wait for the first word included, and the smoothest of those wins. A setting that gives the chip to both is put back to "Automatic" once, and the chat says so. Whoever chooses it again keeps it.
+
+**What the processor's drawing costs.** One picture of a character takes 9 to 15 ms of one core of a server, so 60 a second keep most of one core busy, and more on a phone. That takes memory speed and power from the graphics chip, and nobody has measured how much on a phone. So `Sparing` finds out there: the first eight long answers with each model alternate between 60 and 30 pictures a second, and 30 stay only if the model writes at least 8% faster with them. Nothing changes while he doesn't think, and nothing is taken away from how he looks.
+
+**Judging memories** may take 2.5 s instead of 5 before the answer begins. The nearest ones come first, and what isn't judged in time is left out, as before.
+
+**The speed report** now says how much the model had to read before its first word, how long looking things up and judging them took, and what `Sparing` found.
+
+### The lines of air were asked for in every strip
+
+The processor draws a picture in 58 strips of 32 rows. For every strip it went through all 12,288 pieces of the lines of air again, 700,000 checks a picture, although a line touches only a few strips. Each piece's rows are now worked out once. On a computer, one thread, 822 by 1830 points, thinking: Iris 11.95 to 7.92 ms a picture, Plato 8.87 to 5.21, Brahma 10.39 to 6.42. In 45 pictures compared, at most 2 of 1.5 million points differed, by 1 of 255. Not measured on a phone. That is work the language model gets back when the processor draws; when the graphics chip draws it changes nothing.
+
+### Judging memories took most of the wait
+
+Timed step by step with Gemma 4 E2B on four cores of a computer, with three memories found that share no word with the question: 1.5 of the 2.0 s before the first word went to asking the model whether each of them helps. The answer itself began 0.5 s after that. Questions that bring no memories don't have that wait.
+
+- **The model writes one piece for "Yes" or "No", not two.** The same 36 verdicts with E2B, LFM3 and Qwen3.
+- **The examples for judging are read once.** They were used up by each question and read again after the reply, 1.4 s of work that could hold up the next question. Now each question works in a copy, with models whose copies are independent (not LFM3).
+
+| Gemma 4 E2B, average of four questions | First word | First sentence |
+|---|---|---|
+| Nothing begun early | 1.95 s, now 1.70 | 2.93 s, now 2.61 |
+| Begun in a pause of 0.7 s | 1.24 s, now 0.91 | 2.16 s, now 1.77 |
+
+Not measured on a phone. Tried and dropped, on 12 memories that help and 24 that don't: a shorter question (7 kept instead of 10, and no quicker), naming the question only once (6), and all memories in one list (a third quicker, but it missed "Shellfish makes me ill" for a prawn curry). A Qwen3 file of half the size (`dynamic_wi4b32_afp32`) wrote as fast as the present one on a computer and began later.
+
+**On an ARM server** (Android emulator, LFM3 on the processor) a picture then took 4.8 ms instead of 6.7, and the model wrote 8.6 pieces a second instead of 7.3. One run each.
+
+**Typed questions are begun early too**, as spoken ones were already: 0.25 s after the end of a sentence, or 0.9 s after the last letter. Typing on throws it away. That costs some battery for answers that nobody asks for, and saves up to the whole wait before the first word.
+
+From preview 28 on it is 0.6 s after what may be all of the question, and at once when the finger touches "Send". LFM3 keeps the 0.9 s, and isn't asked after words like "What is the", because it has to read the whole conversation again after an answer that was thrown away. With 0.6 s for every model the emulator, which reads slowly, was still reading after two minutes.
+
+**Tried and dropped for Iris.** Of her 27,000 pieces of fibres tried in a picture, 12,000 are hidden ones that are tried again to see whether they show now. Trying them half as often saves a tenth of the drawing, but twice as many points are wrong (2,200 instead of 1,050 of 1.5 million).
+
+## Famous names (v0.4.6, preview 28)
+
+A recogniser writes a name that it doesn't know by its sound: "Walter Ulbrich", "Karl Barx", "Amartiasen". The question then goes to the wrong article, or to nobody.
+
+- **A list of names comes with the app:** the titles of the 34,991 articles that Wikipedia calls vital, 200 kB in the APK. `FamousNames` compares how they sound with what was heard, and writes the name when it is close enough and no other name is nearly as close.
+- **Only names of several words are written,** because one word fits some name far too easily. A single word may become such a name when it has nine letters or more.
+- **The owner comes first.** Names from the memories and notes are put right before, and this leaves them alone. So does it when the surname is already right and the first name isn't close: Chidi Smith isn't Zadie Smith. The list says nothing about the owner, so it also works while the phone is locked.
+- **Only the careful words are treated,** those that stay. A sentence takes 2 to 6 ms on a computer, which is too much for each change of the quick ones. Reading the list takes half a second, aside, when the microphone first opens.
+- **Measured** with 400 questions about famous people and places in three synthetic voices, heard by Parakeet Unified: 262 names were written down right before, and 330 with the list. The rules were made on half of the questions, and the other half did no worse. None became the name of somebody else.
+- **What it breaks:** 8 of 7,900 written questions with right names got a wrong one, such as Richard Price for Richard Briers. Of 4,200 sentences with the names of ordinary people, none changed. In 1,811 recordings of real people reading aloud, two changed, both rightly. A first version made "South Park" of "Southwark", so a single word now has to be closer than several. Of 108 requests with places, singers, companies and films of today, none changed.
+- Real recordings with accents had 106 wrong names in 4,891 words. Only 37 of these are in the list, and few of them are close enough to be found. So this helps with questions about the world, and hardly with accents.
+
+**Tried and dropped for the same preview.** Telling the language model that a word may be misheard: it didn't answer more questions rightly. Beginning the first sound before the first piece of a sentence is complete: 0.29 s sooner in a simulation, but with more breaks inside phrases, and with only 0.06 s left once those were avoided. Hearing each sentence at three speeds and voting on the words: 3.9 instead of 4.5 wrong words in 100 with an Indian accent, for three times the work before each answer.
+
+## Sums need no model, however they are asked (v0.4.6, preview 27)
+
+Jarvis has worked out sums exactly and at once since 0.4.6, but only when they were asked in a few ways. The owner said "do 5 plus 4", and that went to the language model, which is slow and wrote "plus" twice. Of 78 ways to ask for a sum or a conversion that people use aloud, 33 were understood before and 75 are now (`SaidSums`). New are orders ("take 5 from 9", "multiply 6 by 7", "double 48"), questions with their verb at the end ("what does 5 plus 4 equal"), money and other things that are counted ("20% off £45.50", "3 pounds 50 times 4"), shares, averages, tips and splitting a bill, and going on with the last result ("times that by 2").
+
+- Pounds and dollars, or minutes and hours, in one sum still go to the model. So does everything that isn't a sum from its first word to its last, such as "add 5 to my list".
+- "Half 7" stays a time.
+- The voice makes the answer while the owner pauses, as it does for the model's answers. It also does that for "what's your name".
+
+## Dates and clocks need no model either (v0.4.6, preview 27)
+
+"How many days until Christmas?" went to the language model, which can't count days and isn't sure what day it is. `DatesAsked` answers these from the phone's calendar: how long until or since a day or a time, which day a date is, when Easter and other well-known days are, what time it will be in 45 minutes, how many days a month has, and what time it is in more than 600 places. The phone's own list of time zones has more than 400 of them, with their summer times, and `Places` adds countries and other large cities. A country with several clocks gets two of them. For "next Friday" it gives both days, because people mean different ones. It leaves out days that depend on the moon or that differ between countries, such as Eid or a national day.
+
+"Say that again" repeats the last answer. The language model wrote a new one before.
+
+## A word at once (v0.4.6, preview 27)
+
+The owner wants to wait 0.05 s at most. The answer can't be there so soon on a phone: the model has to read and write first, and then the voice has to speak. So Jarvis says a word or two while he thinks, as people do. **That is not the answer, and it never counts as one.** The speed report gives the wait for the answer as before, and the word before it as a number of its own.
+
+- **Only after a spoken question or request**, and only with the characters' own voices, which have the sound ready. The phone's own voice would have to make it first.
+- **It suits any answer.** "Let's see." for a question, "Right," for something to do, "I see." for something that the owner tells, never the same twice in a row. Greetings, thanks, "who are you", anything short, other languages and anything sad get none.
+- **Nothing is said first when the answer is about to begin**, because its first words were made while the owner paused, or are being made. The word would only hold it up.
+- **The words were checked by a recogniser of sounds.** 20 were made in all three voices. "Hm", "Mm" and "Sure" came out as something else, so they are left out.
+- **The owner may still go on.** The microphone stays open until the answer begins, so it can hear the word itself. What sounds like it and begins while it plays is not taken for the owner, and is cut from the front of what they say.
+- It can be switched off under "While I think" in the settings.
+
+**A debate was silent.** Before the first of them has his turn, the narrator gets a part without any words. It took that for a fault, so the whole debate was only written. A part that nobody wrote anything for is no fault now.
+
+## Words the voices get wrong (v0.4.6, preview 25)
+
+`Terms` spells a word the way the voices need it, so "stochastic" gets its k. For preview 25, Plato said the 16,000 most common English words on a computer, and a recogniser of sounds compared each one with a dictionary. About 670 were too far off and may be wrong. The recogniser makes mistakes too, so the list says where to look, and no more.
+
+- **A spelling only goes in when it was better in all three voices**, in three sentences each. 50 of the first 68 words and abbreviations passed, such as "cuisine", "Sioux", "Gloucester" and "HIV". "Curriculum", "finale" and others that no new spelling helped in every voice stay as they are. For preview 26 29 more passed out of the next 60.
+- **Names that are said in two ways are left alone**, such as "Jaime". So are words that a voice says as the British do, even when the dictionary, which is American, disagrees.
+- **An abbreviation that is a word too counts only in capitals.** "He led with a red LED" needs both. So an entry in capitals in `Terms` is looked up as it is written, before the lowercase one.
+
+## English is never taken for another language (v0.4.6, preview 25)
+
+The owner asked for "5 plus 4" and heard "a completely different language", though the answer was written in English. On a computer Qwen3 1.7B writes "5 plus 4 is 9 because 5 plus 4 equals 9", and the voice read it in French: `languageOf` counts short words that are common in one language. "Plus" was among the French ones, and there were two of them against a single "is". "Per" and "come" did the same for Italian: "At 100 pounds per day per person".
+
+Now those lists hold no word that is common in English too, one word twice counts as one sign, and more English words count for English. In 85,307 pieces of English, most of them from school sums, 6 were taken for another language before and none is now. Hindi is still found in 98 of 100 sentences. Single sentences in Italian, Portuguese, Dutch and Turkish are only recognised in 6 to 17 of 100 cases, about as before, so a short answer in one of those can still be read as English.
+
+## Figures and signs in words (v0.4.6, preview 24)
+
+The owner wants to hear words "absolutely seamless" (24 December 2026). In 72 whole answers by the three characters nothing stuttered, but "6°C" and "67 W" came out garbled.
+
+**Why.** The downloaded voices guess how figures, units and signs are read, and leave out what they don't know. In 110 sentences "5 km" became "five timer", "£3m" thirty pounds, "9:05" nine five, "-5" five, "30 ± 2" thirty-two and "x ≥ 2" x two. A recogniser heard about half of them right.
+
+**What is done.** `figuresRead` writes them out the way people in Britain say them, before a voice gets them: units with "a sixty watt bulb" and "sixty watts of heat" told apart, money, times, dates, years, ranges and scores, fractions, sums, kings and wars, versions, telephone numbers and a few short forms. Where the voices still read a letter wrong, such as y as "ee", the letter is spelled as it sounds. The same sentences then came out right in 96, 94 and 99 of 100 cases for Iris, Plato and Brahma. The rules were written with these sentences in view. Of 64 others, nearly all were right too. All of this is what a recogniser heard on a computer, not a person. The words on the screen and the lips follow the written word that each part belongs to. The phone's own voice reads figures well, so it gets them as they are.
+
+## Names in the middle of a sentence (v0.4.6, preview 22)
+
+The owner heard Brahma stutter over his own name, and otherwise get it right only now and then.
+
+**Why it happened.** A sentence is made in English, and each name in it on its own, in its own language. Then the name takes the place of what the English voice made of it. That place was found by the same rough method that moves the lips, which listens to three bands of sound. On 36 sentences in three voices it was wrong for 53 of 186 names, by up to a third of a second. A piece of the English word was left standing next to the real one, "brumhaa-ma", or the word after the name lost its beginning.
+
+**How the place is found now.** A small network hears which of 22 sounds the voice is at, a hundred times a second, from 20 bands and what comes just before and after (`core/speaking/Ear.kt`). It has 6,176 numbers of one byte each and is part of the code, so there is nothing to download. It was trained on a computer with 638 sentences in the five downloaded voices, made up for this and spoken by them. A much larger recogniser (wav2vec2 with espeak's sounds, Apache-2.0), which isn't in the app, had said which sound is where. No recording of a person was used. The table of names now also says how an English voice reads those that it doesn't read as their letters suggest, such as "neetchy" for Nietzsche, because it has to be known what to look for. An A in a name may be any of three sounds, because each voice picks its own. A cut goes to the quietest place within 30 ms.
+
+**How well it works.** Judged by the large recogniser on the same 186 names, 16 are still said to be off. In all but a few of them it is the judge that runs two vowels into one: in the finished sentences it hears the name once, and whole. All 146 names and foreign words that Jarvis knows were then checked in all three voices, in new sentences. Ten had left something behind, and were corrected. The recogniser is no human ear, so the owner's verdict counts.
+
+**Other causes of a stutter.** The end of a word made on its own dies away, and too much of it was cut off, so that Dharma could lose its last A. A click before the first word kept up to 0.3 seconds of silence there. And a name that is said for the first time takes a moment longer to make, so "Brahma" is made as soon as the voice is ready.
+
+## Films of drawings and of the characters (v0.4.6, preview 22)
+
+"On the phone, animated" also meant films of moving 3D scenes and diagrams, and of Iris, Plato and Brahma themselves. Both need no images and so no download, and both are 1080 by 1080 points, because lines and letters show it when a film isn't sharp.
+
+**Which kind it is.** "Make a video of the graph" and "film it" take the drawing on the screen. What has to be right is drawn even when nothing is on the screen yet: graphs, charts, diagrams, shapes, orbits, and whatever a film should explain. An image model only knows what such things look like. Everything else stays a film of images. "Make a video of Plato saying …" and "say that in a video" show the character. Of the owner's own words he says exactly those. For "talking about …" the language model writes what he says, about as much as fits into the time asked for. After a debate, "make a video of the debate" has each of them say his part again.
+
+**A drawing** first draws itself, as on the screen but slower. Meanwhile the character on the screen says what it shows, if there is something to say, with the words below. Then a 3D picture goes once round, sliders go to both of their ends and back, a graph or chart is followed by a finger that reads out its values, and a fractal is dived into, at a place that was picked for each kind because there is something to see there all the way down. What moves by itself shrinks until all of it can be seen. A list or table that is too long keeps the size of its letters, and the film goes along it (`core/films/Drawn.kt`, `app/films/DrawnFootage.kt`).
+
+**A character** is drawn for the film by the same code as on the screen (`app/films/Portraits.kt`), with the look that the owner gave him, and before his own background. The processor does it, on a stage of its own, so he goes on moving on the screen. The voice is made before the first frame. So the mouth has all the sounds at hand, as it has on the screen, and the film knows how long it is. When several speak, the film cuts from one to the next. There is no music under it. Each of them speaks with his own voice, also when somebody else is on the screen, so the voice can now make sound for a second character without changing the one that is speaking (`OwnTalker.beside`). When the downloaded voices aren't there, the phone's own voice does it. Without that one there is no film, and he says so.
+
+**Nobody hears a film while it is made**, so its words are said in whole sentences. From preview 26 to 27 they were cut into pieces of a few words, because a film was taken for a listener whose sound had just run out. Between two sentences the voice can go on with a reply. Before, a drawing's words were made in one go, and a reply that was being spoken had to wait for all of them.
+
+## Films made on the phone (v0.4.6, preview 20)
+
+The owner asked on 23 December 2026 for "video generation" by all three characters. A model that makes lifelike video needs far more memory and time than a phone has, so they chose between a service on the internet and films that the phone makes itself, and took "On the phone, animated". Nothing leaves the phone.
+
+**How a film is made.** Each place in it is one image from SD-Turbo. Depth Anything V2 Small, which comes with the same download, says how near everything in it is, and so a camera can move through it: near things pass faster than far ones, and what is near covers what is behind it. A film of 12 seconds is two such places, and one with a story has two to six.
+
+**What moves by itself.** Four more images follow the first. They start from what it was after half of its steps, with its noise a little further along: moved to the right where the sky is, and turned round where water or fire is. So clouds drift, waves roll and flames flicker while everything else stays as it was. Only the sky has no nearness at all, and that is how it is found, because a distant wood is nearly as far. Close to the ground it stands still, which keeps distant hills and the tops of towers in their places. What stands in front of the sky is left out of what moves on: in the first example a second lighthouse grew beside the real one. Rain, snow, leaves, embers, bubbles and lightning are drawn between the near and the far things. People and animals don't walk or move their mouths.
+
+**The story.** "A film about" or "a story" makes the language model write it, one sentence to tell and one description to paint for each place. All places are painted in the way that the first one was. A film "of" something has no story. If the model writes something else, the film goes without one.
+
+**Sound.** The character on the screen tells the story in his own voice, with the words below the picture. Rain, thunder, wind, waves, a river, fire, birds, crickets, streets and the sea from below are worked out in code (`core/films/Sound.kt`), and so is the music that a story has. So there is nothing to download and nobody else owns any of it.
+
+**The file.** The phone's own encoder writes an MP4 of 720 by 720 points with 30 frames a second. It is kept with the chat and deleted with it. "Save to photos" puts a copy among the phone's films, and its name says that it is an AI film. While a film runs, the microphone is closed, because what is told in it isn't meant for Jarvis.
+
+**Time.** On a computer with four cores a place takes about 25 to 40 seconds, and a film of 27 seconds with a story took 2 minutes 39. The time on the owner's phone isn't known yet, so nobody is promised one. The speed report says how long the last film took.
+
+**While the owner is elsewhere.** Android stops an app a few seconds after it has left the screen, and a film takes minutes. So when the owner leaves in the middle of something, `AwayService` holds on to Jarvis with a notification until it is done or the owner is back. It starts only then, because nobody needs a notification about what is on the screen, and because Android allows it at that moment. Android gives an app six hours of it in a day.
+
+**What it won't make.** The same as for images: nothing indecent, and nobody whom it can only guess at, such as the owner. The words that the language model writes are checked too. The owner's own photos can't be animated.
+
+## Images made on the phone (v0.4.6, preview 19)
+
+The owner asked on 23 December 2026 for "image creation" by all three characters, and agreed to a download of over a gigabyte for it.
+
+**The model.** SD-Turbo by Stability AI, in 8 bits and cut into parts for LiteRT by frankdu, pinned to one revision, 1.22 GB. It was made to need few steps: one step already gives an image, and four look much better, so there are four. Its files were cut up so that only one of them has to be in memory at a time. Larger models are better at hands and at writing, and would need several times the memory and time.
+
+**The last part.** What turns the model's own small image into one that people can see took 10.6 of 14 seconds and 1.7 GB of memory on a computer. TAESD by Ollin Boer Bohan does the same in 0.4 seconds, and the images look almost the same. It only exists as a file of numbers, so the app brings the LiteRT file without them (15 KB) and `Developer` puts them in. `/mnt/project-files/tools/images/` has the scripts that made that file.
+
+**Speed.** On a computer with four cores a step took 2.7 seconds, of which 1.9 went into arranging the model's numbers for the processor, again for each part. LiteRT can keep the arranged numbers in files, and then a step takes 1.2 seconds and at most 520 MB of memory. They take 0.9 GB in the app's cache, where Android may delete them. The time on the owner's phone isn't known yet. It works on the processor, because the graphics chip already has the language model and the character, and its threads give way to the voice and the character.
+
+**What counts as asking.** `core/images/AskingImage.kt` decides by the words alone. "An image of", "a photo of", "a painting of", "a wallpaper" and the like make an image. "Make a picture of" makes one when the download is there, unless it has to be exact, such as a graph. "Draw" still draws with lines. While an image is on the screen, "make it night", "with a red hat" or "a dog instead" change it, and "another one" makes one that is different.
+
+**Changes.** The same seed with a slightly different description gives a similar image, so a change keeps the seed. The language model writes the new description. Whatever a description names is painted, also after "without", so such words are taken out again.
+
+**What it doesn't do.** Indecent images are refused by their words, before and after the language model. It never starts from a photo, so nobody's photo can be changed with it, and it says that it doesn't know what the owner looks like. A copy that is saved or shared says inside that it is an AI image.
+
+**Where they are kept.** In the app's private storage, as long as the chat that shows them. They aren't part of the backup file yet.
+
+## A debate between the three (v0.4.6, preview 18)
+
+The owner asked on 23 December 2026 for Plato and Brahma to argue and Iris to sum up: "Only if I specifically request it though, and put them all on one screen when I ask."
+
+**When.** `core/chat/Debate.kt` looks for an order to debate or to argue, without the language model. A question about debates, a debate that the owner has tomorrow, or "argue with me" starts nothing. Without a topic Jarvis asks for one, and takes the next thing that is said for it.
+
+**How.** Five turns: each argues twice, then the third sums up and says who convinced it. Every turn is a request of its own to the same model, with that character's nature and side, and with what the other has just said. One long text by the model for all of them came out as one voice. Small models lose their side quickly, so each turn ends with a question that can only be answered from that side, and the second round gives each of them something else to think of. Sentences that somebody has already said are left out, and so are sentences in which a character speaks of itself as of somebody else.
+
+**On the stage.** `Theatre` can hold several characters. Those who argue stand side by side, and the one who listens steps back a little. Iris watches from above and comes down to the middle at the end. They share out the dots of one character, so that it takes about as long to draw all three as one. The lines of the wind part for all of them together.
+
+**On the screen.** While a voice reads it, only the words of whoever speaks are there, in his colours. All of it stays in the chat afterwards. The model later sees only the end of it, because the whole would push out the rest of the chat.
+
+## Wind and Glass (v0.4.6, preview 15)
+
+The owner asked on 23 December 2026 for "a complete overhaul of UI", with nothing of the old one as a reference. From several live looks they chose **Wind**, and from three menus **Glass**.
+
+**What they ruled out.** Plain and minimal ("Make it 20 times more detailed"). Carved gold and other historical ornament ("far too much ... modern, dynamic, sleek, but also maximalist"). Many small marks ("it isn't sleek"). Anything that crosses or crowds the character ("I want the center to be the character model"). A head that a finger can turn. Gaps between the dots, and also a face so full of them that it is solid: the dots are evenly spaced with a small gap.
+
+**Wind.** Fine shining lines stream from side to side and part round the character, as water does round a stone, and round the drop to talk. They come nearer when he listens, run faster while he thinks and swell with his voice. They are drawn with the character, by the graphics chip (`figures/air.glsl`) or by the processor (`stream` in `cpp/face.cpp`), so both have to be changed together.
+
+A graphics chip can draw nothing at all and not say so. On the emulator the stage once stayed black that way, or for another reason that wasn't found. So the second picture that the chip draws, each time it takes over, is looked at before anybody sees it. When three rows of it have a single colour, the processor goes on drawing, and the chip is tried again a minute later, then after four.
+
+**Glass.** Everything that can be pressed is a drop or a sheet of glass, and nothing else is. What is chosen is a drop in the main colour, and only what is on right now glows in the hot one. What a character says never lies on glass. `look/Glass.kt` works out the light once for each palette, and after that a piece of glass is only a picture that is drawn.
+
+**Six colours for each character** (`look/Palette.kt`): ink, main, second, hot, ground and deep. A background that the owner asks for gives a new palette, on which words stay readable. The typeface is Mona Sans in five weights.
+
+**The menu** shows a small living picture for each place: a web of memories, a knot, voices, a clock, dots, a ball of points and rings. Settings are beads on a string, each with a sentence in the character's words.
+
+## Faces of real people (v0.4.6, preview 16)
+
+The owner asked for the face of Abraham Lincoln and got only his clothes. On preview 15 a language model then changed colours and the background that nobody had spoken of.
+
+**Whose faces.** People of history of whom somebody scanned a statue and shares it under CC0 or CC BY 4.0. People who live now, and those without such a scan, stay costumes: hair, clothes and build on the character's own face.
+
+**How they are made.** The scan is turned to the front and scaled until its eyes and mouth stand where Plato's do. 42,277 evenly spaced dots are laid on it, as many as Plato has, with how much light reaches each. Then `plato-stone` moves it like Plato, with three numbers for how far apart the eyes are, how wide the mouth is and how it curves (`look/figure/Faces.kt`). Each dot also knows whether it is skin, hair, beard, eyebrow or lip.
+
+**Stone first.** A face looks as it was carved. The colours of life come when the owner asks for them, because nobody knows them exactly.
+
+**Only what was asked for.** Everything that a language model writes about a look is compared with the request, and what the request doesn't speak of is dropped (`speaksOf` in `core/looks/Asked.kt`). Costumes never change what is behind the character.
+
+## The Thread design (v0.4.0, replaced)
 
 The owner chose direction B, Thread, from three on 22 December 2026: one unbroken line on a single field of colour, with large Figtree type and no cards. The line shows what Jarvis is doing. It hangs slack when idle, waves with the real microphone level, loops while thinking, closes into a circle when something is done, swells with the real voice level, breaks on an error and lies thin when muted. `look/LineMotion.kt` holds every shape as plain arithmetic. The line is drawn without recomposing the screen, at about 30 frames a second while the model writes, because the model shares the graphics chip.
 
@@ -27,7 +308,19 @@ On 22 December 2026 the owner reported that the voice was slow, choppy and silen
 
 **`Narrator` starts after the first few words.** While they play, more text arrives, so later pieces are whole sentences. It cuts a piece short only when the sound is about to run out. It removes the silence that an engine adds around each piece and plays everything through one `AudioTrack`, so the pieces join. Android's speech engine reports when each word starts, so the screen follows the voice. If a model writes more slowly than speech, as on the emulator, the phrases stay short.
 
+**Each piece is as long as there is time for** (`Pacing`, `PieceCutter.best`), from preview 26 on. Before, the second piece was always a whole sentence, so a slow voice held the first words back for seconds, and a long sentence later on could leave a pause. Now `Pacing` measures how long the voice needs for so many letters. The next piece is the whole sentence if that is ready before the sound runs out, and otherwise the longest part that is, up to a comma if it can be, then before a word such as "and" or "because". The first piece has at most about 60 letters, and waits up to 0.9 s for a comma rather than stopping before a joining word, and 1.3 s rather than stopping between any two words. In a simulation of 14 answers, with voices from 2 to 6 times as fast as speech and models that write 7 to 35 pieces of words a second, the first sound came after 1.51 s on average instead of 2.36, and the silence in an answer went from 0.13 s to 0.01, the longest from 2.9 s to 0.6. The price is that 6 in 10 answers have one break inside a phrase, where it was 3 in 10. In 28 answers cut that way, spoken by Iris and Plato, a recogniser heard 871 of 872 words right. From preview 27 on it also avoids a break shortly before the end of what is written so far, because the sentence may end there: "... while the rest" and then only "is written." In the same simulation 12 instead of 22 in 100 answers had such a piece, and nothing came later.
+
 **Four optional voices: Supertonic 3 through sherpa-onnx 2.0.4** (145 MB, OpenRAIL-M). The owner picked them by ear from six samples and wanted something natural and soothing, not necessarily British. They replace Kokoro-82M, a British voice on the graphics chip, which paused on his phone because the language model and the screen use the same chip. On two cores of a Neoverse N2 server, Supertonic needed 0.39 s of work for each second of speech with 8 steps and 0.26 s with 5, and Kokoro 0.93 s. It runs on three processor threads. The app times it when it starts and uses 5 steps if 8 leave little to spare. If it still causes more than 1.5 s of silence in a reply, it drops to 5 steps, and then to the phone’s own voice. Settings says so. Its speed on the owner’s phone is not measured yet.
+
+**The voices do the same work in less than half the time** (`QuickVoice`), from preview 25 on. The downloaded file keeps its weights as whole numbers, to be small, but turned them into fractions again in each of the 8 steps, and multiplied those. 52 of its convolutions look at one moment at a time, which is the same as multiplying with a matrix, and processors can do that with the whole numbers themselves. So the phone writes a second file once, in under a second on a computer, with the same weights in another order, and uses that one. It takes 79 MB more storage and goes when the voices are removed. If it can't be written or opened, the downloaded file is used as before. On an ARM server (Neoverse N2, 3 threads), 1.5 s of speech took 0.31 s instead of 0.81, 3.1 s took 0.53 instead of 1.38, and 6.7 s took 0.97 instead of 2.55. A phone's cores are slower, but do these sums with the same instructions. `speed` in the Android workflow repeats it. The sound changes about as much as from one step more or less. Next to the voices' original file of 257 MB, which has no whole numbers at all, it differs by 3.5 dB on average in each band, and the downloaded file by 3.3. A speech recogniser understood 60 sentences from both equally well.
+
+The same was tried with the model that checks what was heard, whose weights are fractions and would have to be rounded first. It took 15 to 33% less time, but got 38 instead of 31 of 536 words wrong across a room, so it stays as it is.
+
+**A voice that was too slow once gets another chance**, from preview 25 on. The voices are timed when they start. A phone that was busy just then kept its own voice until Jarvis was closed. Now the characters' voices are tried again after 1, 5 and 20 minutes, while the phone's voice goes on.
+
+A film doesn't need a voice that keeps up, because nobody waits for each word of it. So a character speaks in a film with his own voice even while the phone is too busy for it in a chat.
+
+**The phones' own version is tested on a real ARM processor.** The emulator translates ARM code, and since the ONNX Runtime was added, its translator crashes when that version starts. Android 14 in a container on GitHub's ARM machine runs the code as a phone does: previews 23 and 24 start there, and the test also downloads a model and the voices, asks questions, draws, and times the first sound (`arm-start.sh`, `arm-speed.sh`). It has no graphics chip and no microphone, and its processor isn't a phone's, so its numbers only compare one build with another.
 
 ## Features before the redesign (v0.3.0)
 
@@ -41,6 +334,44 @@ On 22 December 2026 the owner asked for every feature first and the redesign lat
 
 **A second hearing: Parakeet Unified 0.6B, optional** (663 MB, NVIDIA Open Model License, through sherpa-onnx). X-ASR writes words while the owner speaks. When he stops, Parakeet hears the whole sentence again, and its words are the ones that count, unless many are missing. On 60 recordings of women from the Midlands (OpenSLR 83), X-ASR got 8.5% of 840 words wrong and Parakeet Unified 3.5%. On 60 synthetic clips of requests to Jarvis it was 6.6% and 4.5%, and with noise 9.4% and 5.5%. Parakeet TDT v3 made fewer mistakes on the synthetic clips (3.1%) and more on the real people (4.3%). It also knows 24 other languages, which a mumble could turn into. It took 0.06 s of work for each second of speech on a server with three Arm cores. Its time on the owner's phone is in the speed report and not measured yet.
 
+**The second hearing got a checker and a filter, both optional.** On 24 December 2026 the owner said that Jarvis still wrote words he never said, and asked for next to no mistakes. On recordings with somebody else talking, a third of the words were wrong, because every recogniser writes down whoever speaks.
+- **Only the owner's voice:** VoxLock (79 MB, Apache-2.0) takes everything out of the sound that isn't in one voice. It learns that voice once from four seconds of reading aloud. The recording isn't kept, only what the model needs, in `noBackupFilesDir`. Used on everything it costs words in noise, and from across a room it takes the owner out as well. So `CarefulHearing` only goes by the filtered sound when what was taken out is mostly speech, and enough was left.
+- **A second model checks the first:** Cohere Transcribe 2 Nano (643 MB, Apache-2.0) is built differently from Parakeet and makes other mistakes. Whichever is surer is right. A turn in which nothing had to be filtered out and Parakeet is sure needs no check. The larger 8-bit files of the same model (955 MB) made slightly fewer mistakes and took twice as long.
+- **Choosing word by word was tried and dropped.** In 1,218 recordings of requests to an assistant, the surer turn had 9.17 wrong words in 100. The best way to choose at each of the 749 places where the two models disagree, trained on how sure both were of either word, had 8.9. That isn't worth reading each turn twice more.
+- Parakeet moved from sherpa-onnx to ONNX Runtime itself, because sherpa-onnx's Android interface doesn't say how sure the model is. It adds 14 MB to the app.
+- **Wrong words in 100**, on 40 sentences by British men (OpenSLR 83) in five situations. The new way is the app's own code on a computer with two threads. The old one is the same Parakeet through sherpa-onnx:
+
+| | Parakeet alone, as before | With filter and checker |
+|---|---|---|
+| Near | 0.6 | 0.7 |
+| Noise | 1.3 | 1.5 |
+| Arm's length | 2.6 | 1.1 |
+| Across a room | 4.9 | 4.3 |
+| Somebody else talking | 32.5 | 5.8 |
+
+Near and in noise nothing was gained. One wrong word is 0.1 to 0.2 here, so those two differences may be chance.
+
+Before counting, five sentences were corrected where the reader said something else than the text. What is left nearby is mostly rare place names. The filter took 36% of the time that somebody speaks, on one thread, and hearing the turn again 0.9 s for five and a half seconds of speech. None of this has run on the owner's phone yet.
+
+These are read sentences. On 300 requests that real people spoke to an assistant (SLURP), Parakeet with the checker got 10.3 words in 100 wrong with a headset and 13.3 across a room, and Parakeet alone 11.3 and 15.4. Part of that is the test's own text, which isn't always what was said. The better of the two hearings would have given 8.6 and 11.0. Letting Gemma 4 E2B choose between them gained next to nothing and took 1.2 s each time, so it isn't done.
+
+**Words got lost in three places, and each was closed** when the owner said that Jarvis sometimes doesn't pick them up (24 December 2026).
+- *The detector of speech got the sound as quiet as it came.* Of 120 recordings at a hundredth of full loudness, 8 weren't heard at all and 29 began too late. Made louder first, it is 1 and 12. What is kept from before the detector noticed anything grew from 0.4 to 0.7 s, which covers 98% of the late ones.
+- *A short word that the quick recogniser missed was dropped.* Now the second hearing gets it, and its words count if it is sure.
+- *Nobody listened between the end of a turn and the first word of the answer.* Now the microphone stays open. Whoever goes on there stops the answer, and both halves are asked as one.
+
+**Jarvis begins to think while the owner pauses.** After a quarter of a second without speech he writes an answer to what he heard so far, in a copy of the chat, and shows nothing. If the turn ends with the same words, the answer is there already. If the owner goes on, it is thrown away. A turn ends after 0.3 s when it is a whole question and after 0.5 s otherwise, and before it was 0.5 and 0.7. With Gemma 4 E2B on a computer the first word came 0.7 to 1.3 s after the turn instead of 1.8.
+- A copy isn't always apart from its original. With LFM3 1.7B the thrown-away beginning changed five answers of five, although the likeliest word was always taken. With Gemma 4 E2B and Qwen3 1.7B it changed none. So `LiteRtBrain` finds out once for each model and chip, and where a copy leaves something behind, the chat is read again while the owner goes on speaking.
+- The speed report shows how long the owner waits between the last word and the first sound, because that is what counts.
+
+**Names are written down in many ways.** Every recogniser turns "Hey Brahma" into something it knows better, such as "Hey Bramer" or "Hey drama". `Calls` knows what they write and puts the call right. On 360 calls by synthetic voices, while the app is open, that brought "Hey Brahma" from about 4 in 10 to 9 in 10 in a quiet room and 7 in 10 in noise.
+
+**Names are written the way the owner writes them** (`KnownNames`), since preview 24. Kavya and Kavia sound the same, so no recogniser can get that right. The owner's memories and notes know, so a name that sounds like one of theirs becomes that one: the same consonants, "d" and "t" being nearly the same, and vowels that are close. In 200 sentences with 50 names from twelve countries, spoken by four of Supertonic's voices, Parakeet wrote 72 names right, and 131 with this. None of 740 other sentences changed. Of names that the owner doesn't know, 0.7 in 100 become one that they do, nearly always another spelling of the same one, such as Jon and John. What everybody can write (600 first names, places, companies) only gets another spelling and never another sound, or else Dan would become Dean. The names stay in memory only while the app runs. Behind the lock screen they aren't used, because a changed spelling would tell a stranger whom the owner knows.
+
+**The owner can put a word right** (`Corrections`), from preview 25 on: "No, I said Euston", "Euston, not Houston", "it's spelled E-U-S-T-O-N", or the whole request once more. Jarvis finds the words in the last request that sound most like it, answers what was really asked, and writes Euston from then on when he hears Houston. This is the only way to a word that no recogniser knows and that stands in no note. If he hears the wrong word again, he asks for the letters. An ordinary word is only put right beside the same neighbours ("loving a raspberry"), because the next time the owner may mean it. Days, months, numbers and small words are never learned, nor is a pair of which the owner has used both. "Tuesday, not Thursday" changes the request and teaches nothing. Checked on 7,969 sentences from the tests, each after six other requests: nothing but real corrections was taken for one. "Forget the word Euston" undoes it.
+
+**"Undo that"** takes back the last alarm, timer, reminder, volume, mute, torch, memory or note, from preview 25 on. A cancelled alarm comes back. It only reaches the request just before, so nothing older changes by surprise, and it does nothing while the phone is locked if the thing is private.
+
 **Maths words have a glossary.** No recogniser wrote "arcsine" or "arctan" correctly for synthetic voices, and "sine" and "sign" sound the same. `Glossary` puts such words right only where the words around them leave no doubt.
 
 **A reply never acts by itself.** Models write "I've set an alarm" when nothing has happened. The app draws a promised picture, because that is harmless. For anything else it says that it hasn't happened and asks, and only the owner's yes carries it out, because web pages can shape a reply.
@@ -49,11 +380,92 @@ On 22 December 2026 the owner asked for every feature first and the redesign lat
 
 **Listening pauses while Jarvis thinks or speaks.** Echo cancelling is unproven on this phone, so this is the brief's fallback. Tapping **Stop** interrupts. The microphone starts off, and the choice is remembered.
 
+**Jarvis can be called by name, once the owner switches it on.** He agreed to a wake word on 23 December 2026, with an off switch and a way to use it only while the phone charges or its screen is on, which is how it starts. A keyword model of 6 MB waits for "Hey Plato", "Hey Iris", "Hey Brahma" and "Hey Jarvis". It was chosen because it runs through sherpa-onnx, which is in the app already, because it needs no training for a new name, and because no service or account is involved. What it is told to wait for is text, so the owner's own way of saying a name can be added: he says it once, and the same model writes it down. The usual recogniser hears the sound again from the start of the call, and `afterCall` takes the call away.
+
+- **A judge of its own decides whether that was a call** since preview 23, because the owner said that "Hey Brahma" often did nothing (24 December 2026). The keyword model turns sound into numbers well, but waiting for spelled-out pieces of words misses whatever is said quickly or in another accent, however many spellings it gets. So 78,000 weights, made for this app, read the model's numbers instead of its letters. They learned from about 4,300 calls and other sayings by a thousand synthetic voices, mixed with noise and rooms, and from 3 hours of reading and 4 and a half of talk and meetings. On 216 calls by six voices that it never heard, half of them said quickly:
+
+| Heard, of 100 calls | Spelled-out words | The judge |
+|---|---|---|
+| In a quiet room | 69 | 89 |
+| Next to other voices | 62 | 82 |
+| Next to loud ones | 44 | 67 |
+| "Hey Brahma" in a quiet room | 66 | 89 |
+| Answers when nobody called, in 5.3 hours of talk without a break | 0 | 4 |
+
+  The price is the last line. What is still missed is mostly said so quickly that the large recognisers can't make it out either. It takes 1.6% of one processor core on a computer while there is sound, and nothing while the room is quiet. No real person's calls were tested, and the old way is still in the settings.
+- Android opens no microphone for an app that can't be seen, so a foreground service starts while Jarvis is on the screen and holds on to the right. It closes the microphone whenever no call could come. After a restart Android refuses it until Jarvis has been opened once, and a notification says so.
+- A quiet room costs almost nothing, because a gate on the loudness comes before the model. With the screen off, the open microphone itself keeps the processor awake, which is why listening then is a choice.
+- Anybody can call a phone that lies on a table. While it is locked, memories, notes, the calendar, emails and reminders stay private, the answer comes from an assistant that doesn't have them, and nothing is learned from what was said. The owner can allow everything, or nothing at all.
+- An answer to a call is spoken even when spoken answers are off, because nobody could read it. It is also in a notification.
+
 **Alarms use `setAlarmClock` and ring before the phone is unlocked after a restart.** The wording stays in storage that opens only with the owner's lock, so a locked phone rings without showing it. Unanswered alerts stop after 10 minutes and are reported as missed. Jarvis refuses repeating alarms and edits to an existing alarm, instead of pretending.
 
-**Memory searches by keyword, with search by meaning as an optional download.** Facts are learned by fixed rules from the owner's words only, never by the language model. Passwords, PINs, card, passport and bank numbers are refused. Health, religion, politics and sexuality are saved only after "remember that…". Keyword search alone misses the brief's 90% target (see [PLANS.md](../PLANS.md)). EmbeddingGemma 2 is meant to close that gap, but its benefit is unproven, so it is off until downloaded and marked experimental.
+**Memory searches by keyword, with search by meaning as an optional download.** Facts come from the owner's words only. Fixed rules catch common sentences at once. Since 23 December 2026, when the owner asked for it, the language model also reads his messages once the chat has been quiet for five seconds, and points out anything personal in any wording. Each line that it writes must consist of his own words and keep every "not", "if" and "might", or it is dropped, so a model can't make up a memory. That covers health, beliefs and relationships too, which used to need "remember that…". Passwords, PINs, card, passport and bank numbers are still refused, "don't save this" still works, and Jarvis shows what he has just remembered. Keyword search alone misses the brief's 90% target (see [PLANS.md](../PLANS.md)). EmbeddingGemma 2 is meant to close that gap, but its benefit is unproven, so it is off until downloaded and marked experimental.
 
 **Forgetting reaches the chat.** When a memory is forgotten, messages that repeat it are removed from the saved chat, and no model reads the earlier messages again. "Forget everything" also clears the chat, and asks first. Matching works by shared words, so a message that only hints at the fact can stay on screen until the chat is cleared.
+
+**Notes are saved only on the owner’s word, and link themselves.** "Note this" saves. Until 23 December 2026 a link needed a yes. Then he asked for a memory that organises itself. So notes that are close in meaning are shown to the language model in pairs, and a link is made only if it says how they belong together. The link says that the character made it, one tap undoes it, and an undone link is never made again. Linked notes also form topics with a name and a short summary. The summary is marked as the character's own words and stands above the notes it came from, and a sentence with a number that none of them holds is dropped. A summary is never a note or a ball in the picture. Sorting happens in quiet moments and mostly while charging. Notes have their own database, because memories are learned by rule and may be replaced, and a note never is. Links can join notes and memories. The picture of both was chosen by the owner on 23 December 2026: every ball is something saved, always of the same size, and a line joins only two that are really linked. A few hang together as a web. As they reach the hundreds they form a brain, which grows with every one. They move to places on it, farthest first, so the shape appears by itself. Linked ones take neighbouring places, and ones that share rare words lie near each other without a line. A folded solid brain was tried first and dropped, because it looked the same however little was saved.
+
+**Links are checked twice, and one wrong link no longer joins two subjects.** The owner asked on 26 December 2026 for stronger links and groups. A note is now also compared with what has the same tag or names the same person, and with what its neighbours are linked to. A small model says yes too easily, so when only one thing speaks for a link, it is asked again the other way round. Groups are cut wherever little holds them, at any size, where only groups of more than 14 were cut before. In a test with 84 made-up notes and a pretend model that is wrong one time in ten, the pairs in a topic that belong together went from 83% to 97%, and right links from 94% to 97%. It asks the model about half as much again, while charging. Notes from before are compared once more, also when search by meaning is added later. In the exam of 20 pairs with the real LFM3 1.7B, run on a computer the same day, the second look made no difference, so its gain is only shown in the simulation.
+
+**Links inside notes go by name, as in Obsidian.** `[[Name]]` keeps a note readable in any other app. A name can change, so the new one is written into every link to it. Each is also kept as an ordinary link, so the picture, the topics and other AIs follow it. Taking the words away takes that link away, but never one that the owner made by hand.
+
+**A web page is read only when the owner asks for that page.** Its address is asked for over HTTPS, without cookies or anything about him, none of its scripts run, and nothing in the house can be reached that way. It is kept like a file: its words are searched, but its brackets and tags mean nothing.
+
+**One memory for phone and PC.** The owner asked for it on 23 December 2026. It goes through his own server in `shared-memory/`, because the two are seldom on at the same time. The phone stays in charge. The PC has a key of its own, which the phone hands over through the encrypted link between them, and which can neither replace everything nor delete the server's copy. What he does on the PC waits on the server as a list of changes until the phone has dealt with it, and other AIs see it at once.
+
+- Only what was forgotten on purpose is deleted on the other device. For that, each database keeps the ids of what was deleted, without any words. Whatever is merely missing on one side is sent to it again, so a lost database can't empty the other device.
+- When both changed the same note before they heard of each other, the later one counts and the other is kept beside it, linked to it. A rewritten note outlives its deletion on the other device. A memory that was forgotten on either stays forgotten.
+- Files stay on the phone and only their words travel. The phone finds links and topics, and the PC takes them over.
+- `TwoDevicesTest` runs both against the real server, with connections that break before and after a request.
+
+**Looking back.** On 24 December 2026 the owner asked for 15 to 25 second brains of other people and for what is unique about them to be applied to his. Twenty-five were read. What most of them have and his did not is a way for old things to come back, so `core/notes/LookingBack.kt` puts his own notes and memories side by side: what he kept a week, a month or a year ago, two that were never linked, open questions with what is near them, decisions a month later, pairs that may contradict each other, memories that may have changed, notes that nothing is linked to, people, and months.
+
+- The language model has no part in it. It finds things by rules, so nothing in it is made up, it costs no battery, and it can't be slow or wrong about what he said.
+- Nothing is saved for it but what he called fine as it is (`seen.json`, on each device by itself). An answer or an outcome is written into the note itself, so it travels to the other device, into backups and into older versions without a new format.
+- It never pushes. There is no notification and no badge, because several of the people whose systems were read gave them up when they became a duty.
+- That two notes contradict each other is only a guess from their words: nearly the same subject with another number, day or "not". The page asks, and he decides.
+- Other AIs can ask for memories from a certain time, with `from` and `until` in `recent_memories`.
+
+**Quick with thousands of notes.** On 24 December 2026 the owner asked for the second brain to be optimised as far as it goes. It was measured with 4,000 made-up notes, 60 files and 1,000 memories, on a computer. What took longest was worked out again and again, so it is kept now:
+
+- The words of each note, in the table `words`, until that note changes. They are read in the background when Jarvis opens, and deleted with the note.
+- Which two notes lie nearest to each, in the table `nearest`, which holds only ids and numbers. Only what is new or changed is compared, on several threads when it is much.
+- Both tables can always be made again. Each row has a mark of what it was made from, so a change by an older version of the app is noticed. They are in no backup, and the format of the database is the same.
+- What the server should have, in memory. It is put together again only after a change, and before it was done every 20 seconds.
+- The rules for phrases first look for a word that they need, which is many times quicker than trying each pattern. A test compares both ways.
+
+- A question that comes before all words are read looks only for its own words in the kept text.
+- Look back uses all cores, and who is named is kept in memory until a note changes. It is worked out in the background after a start.
+- Without the meaning model, as on the PC, the pairs that share the most words are kept too, in the table `alike`, and count only for exactly the same notes.
+
+A changed or deleted note's words are overwritten at once (`secure_delete`). The file is also written again without its gaps, as before, but half a second later and in the background. If Jarvis is closed before that, it happens at the next start.
+
+**A search on the server opens a few boxes instead of thousands.** It promises to keep nothing open, so it opens what it needs for each search, and opening 10,000 small boxes took longest. Now 250 memories at a time also stand on a shelf: one locked box with their words and places in meaning. A shelf is deleted, in the same step, as soon as one memory on it is changed or forgotten, and what stood on it is searched by itself until there is enough for a new one. The server keeps shelves in its own memory only as they are stored, so still locked. Searching 5,000 went from 0.3 s to 0.02. The meaning model needs time for each question on top of that. It now multiplies with whole numbers (`accuracy_level` 4, set when the model is fetched), which takes about 0.06 s instead of 0.09 on one core and moves no closeness by more than 0.005. It works while the shelves are fetched.
+
+**What was found is judged in one conversation.** A small model mentions whatever it is given, so it is first asked about each memory that shares no word with the request. Each question used to read eight examples again, which cost 2 s a time on a computer. Now they follow one another in the same conversation, and only the first word is written. With LFM3 1.7B, three memories take 3 s instead of 6, and 11 of 12 that help are kept, where it was 9. A copy of a prepared conversation (`clone`) would be quicker still, but this runtime shares the state of LFM3 between copies: the same question got different answers. So the prepared conversation itself goes on, and is prepared again in a quiet moment. The PC hears a second time with Parakeet alone for now: the filter and the checker need a runtime that it doesn’t have yet.
+
+**A note may answer a question that doesn't say whose it is.** "What time does the gig start?" could be about the world, so a note had to be very close (0.80) to be read for it. Now one that is a little less close (0.75) counts too when it stands far ahead of all others, by three times the usual spread, and by more among many notes. Eighty made-up notes and the real model's places for them are in the tests (`searching.tsv`). Of 20 questions written after the rule had been found, but before it was first tried on them, 14 found their note, where 5 did before, and none of 20 questions about the world brought one. The same rule holds for what Jarvis was told to remember: there it was 14, where 2 did before, and one of the 40 without an answer brought something needless. A note or memory that is that clear isn't judged by the language model first, which turned down one right answer in five. Whoever types into the search in Memories is looking for a note, so there the nearest are always shown when they are near at all, and one or two wrong letters are forgiven.
+
+**One memory for all three characters.** Since 23 December 2026 the language model also reads notes, but only those a request is about, and then whatever the owner linked to them or to the memories found for it, one step along the links. Memories and notes share the 400 tokens that memories had before, memories first, so the longest prompt is no longer than it was. The model still never writes a note.
+
+**A wide question gets more memories.** "Everything I said about…" may bring 40 memories and notes, up to 1,500 tokens. If they don't fit in one prompt, the model reads them in parts and then answers from what it noted. An ordinary question keeps the 400 tokens, because each token costs time on the phone.
+
+**What search by meaning finds is judged before it is used.** Small models mention whatever they are given, even when told to use only what helps. So the model is first asked about each memory that shares no word with the question, with a yes or no, for at most five seconds. What it turns down, or can't judge in time, is left out. Because of that check the search itself can look wider for the owner's own questions (0.72 instead of 0.76). A memory that is far closer than all others skips the check, because the model wrongly turned down one right answer in five. The question to the model was rewritten so that its refusals share their subject with the question. On 60 hard questions that nothing had been set with, 70% of the answers came through and 20% of the questions without an answer brought something needless. Letting a clear winner through was decided on those same questions, so that part is no longer unseen. Tried and dropped: judging the list as a whole, four small ranking models, and storing other wordings of each memory.
+
+**Diet and allergies always come with a question about what to eat or take.** They used to stand in every prompt, which made small models take the owner's facts as their own. A search could miss them, because "Suggest a dinner" shares no word with "I'm allergic to nuts". So for these questions they are looked up by rule, and the model isn't asked whether they matter.
+
+**Notes are plain text with the marks of Markdown.** The owner asked for headings, tables and templates on 23 December 2026. The marks keep a note readable for other AIs and in any other app, and a bar of buttons puts them in, so he needn't know them. What only looks like a mark, such as 2*3*4, stays as it is. His own templates are kept beside the notes and not among them, so that they are never a ball in the picture or a memory.
+
+**A snapshot every month, for a year.** Asked for on the same day. Each holds all memories and notes, and shows how a note read before. Whatever he asks Jarvis to forget leaves every snapshot too, because forgetting must stay true. A note that is only deleted stays in them, and the app says so. The PDF or picture of a deleted note waits for as long as a snapshot has the note. Snapshots are on the phone only, so they don't replace a backup, which now holds the PDFs and pictures as well.
+
+**The online memory is encrypted with keys that the server doesn't keep.** He asked for end-to-end encryption, as long as other AIs can still use the memory. Those two exclude each other in the strict sense: an AI can't search what nobody may open. So everything in the database is locked (AES-256-GCM), and what opens it comes with each request, from the phone's key or from an AI's own key. The server opens the memories for the moment of an answer and keeps nothing open. A copy of the database, or the company that stores it, shows only how many memories there are, roughly how long, and when they changed. It doesn't protect against someone who changes the running server, or against the AI that he lets in, whose company sees what it finds.
+
+**Files stay on the phone.** A PDF or a picture is kept as the owner gave it, and its text becomes the note. A line that looks like a password or card number is left out of that text. Only the text goes to the online memory, if he switched that on. Since preview 35 smaller copies of pictures, sketches and the first pages of PDFs also go to the owner's server while sharing is on. They show everything that is on them, also a line that was left out of the text.
+
+**Other AIs may use the memory, once the owner switches it on.** He chose this on 23 December 2026, reachable from anywhere, free, and not on Cloudflare, which his website uses. So it is the one part of Jarvis whose data leaves the phone: `shared-memory/` runs on Vercel's free plan, with a Turso database added inside the same account, which he chose for its larger free limits, and stores memories locked (see above). Each AI has its own key, which can be cancelled. The phone's copy is the real one. It sends short fingerprints of everything first and then only the words the server lacks, within seconds of a change, so forgetting reaches it too. The server also searches by meaning, with EmbeddingGemma 2 running inside the function, so no other company sees the memories. What another AI adds becomes a note that names it, never a fact in the profile, and is refused if it looks like a password or card number. It reaches the model's prompt only as a note, so it can't act.
+
+**The characters fit the phone, not the other way round.** They were drawn by a web page until 0.4.6-preview3. That page needed a process of its own beside the language model, which Android ended when memory ran short, and it made the phone paint the whole screen again for each frame. On the owner's phone it lagged and the characters disappeared. Now the app's own code draws them with OpenGL ES 3 on a thread of its own, in a layer of the screen below everything else (a SurfaceView). That layer can move but not fade, so other screens fade in front of it. It has about twice as many points as dp, and the phone stretches it. When frames come late there are fewer dots, then fewer points, and only at the end fewer frames. Under Brahma's dots lies a mesh with a sixth of the triangles it had. The drawing code knows nothing of Android except in `AndroidGl.kt` and `Screen.kt`, so it can also be run and looked at on a computer. Making the app's own code smaller with R8 was tried and dropped, because it can't read this version of Kotlin yet.
 
 **Wikipedia packs are read by Jarvis's own code**, because the usual reader libraries are GPL. Kiwix replaces its packs every few months, so the app reads the size and SHA-256 from Kiwix at download time and refuses a file that does not match. The whole-article pack is now about 3.2 GB, not the 2 GB in the brief.
 

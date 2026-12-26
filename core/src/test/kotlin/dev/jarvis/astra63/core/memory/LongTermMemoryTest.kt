@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.core.memory
 
+import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,25 @@ class LongTermMemoryTest {
         store.close()
         File(file.parentFile, file.name).delete()
         Unit
+    }
+
+    @Test
+    fun restoresABackupWithoutLosingAnythingNewer() = runBlocking {
+        learnAll("My sister is called Priya", "I live in Leeds")
+        val saved = store.search("", 1000)
+        store.deleteAll()
+        clock.now = clock.now.plusSeconds(60)
+        learnAll("I live in York")
+        assertEquals(1, store.restore(saved + Memory("x", "My PIN is 4921", 0, 0)))
+        assertEquals(2, texts().size)
+        assertTrue(texts().any { "York" in it } && texts().none { "Leeds" in it || "PIN" in it })
+        assertEquals(saved.first { "Priya" in it.text }, store.search("sister").single())
+        assertEquals(0, store.restore(saved))
+        // A restored fact gives way to a newer one like any other.
+        store.delete(store.search("York").single().id)
+        assertEquals(1, store.restore(saved))
+        learnAll("I live in Bath")
+        assertTrue(texts().none { "Leeds" in it })
     }
 
     @Test
@@ -250,7 +270,7 @@ class LongTermMemoryTest {
             assertTrue(store.command("No") is Outcome.Cancelled)
             assertEquals(2, texts().size)
             store.command(words)
-            assertEquals(Outcome.Succeeded("I’ve forgotten everything you told me, and cleared the chat."), store.command("Yes please"))
+            assertEquals(Outcome.Succeeded("I’ve deleted every memory and cleared the chat. Any notes you saved are still in your notes."), store.command("Yes please"))
             assertTrue(texts().isEmpty())
         }
     }
@@ -313,13 +333,10 @@ class LongTermMemoryTest {
     }
 
     @Test
-    fun profileHoldsTheMostLastingFactsWithinItsLimit() = runBlocking {
+    fun profileSaysOnlyWhatTheOwnerIsCalled() = runBlocking {
         learnAll("I love olives", "I'm flying to Lisbon on 3 May", "My name is Rowan", "I live in Leeds")
         for (i in 1..200) store.command("Remember that I like snack number $i from the corner shop")
-        val profile = store.profile()
-        assertTrue(profile, profile.startsWith("As you would say it to the owner:\nYour name is Rowan.\nYou live in Leeds."))
-        assertFalse(profile.contains("Lisbon"))
-        assertTrue(estimateTokens(profile) <= 150)
+        assertEquals("The owner's name is Rowan.", store.profile())
     }
 
     @Test
@@ -406,7 +423,7 @@ class LongTermMemoryTest {
         for (question in listOf("What does Zephyrine do?", "Where does Zephyrine keep her kiln?", "What does my sister do for work?", "Who do I know in Todmorden?", "where is zefirine's kiln")) {
             assertTrue(question, store.recall(question).none { it.text != kept })
         }
-        assertEquals("As you would say it to the owner:\n${toldToOwner(kept)}", store.profile())
+        assertEquals("", store.profile())
         assertFalse(store.exportJson().contains("Zephyrine"))
         assertTrue(doomed.none { it.id in store.exportJson() })
         assertTrue(store.command("Forget about Zephyrine") is Outcome.Failed)
@@ -415,9 +432,11 @@ class LongTermMemoryTest {
         store.learn("Zephyrine lives in Leeds")
         assertEquals(listOf(kept), texts())
 
-        assertNothingLeft(doomed.map { it.id } + traces)
+        // Only their ids stay, which say nothing, so that the owner's other device can be told.
+        assertEquals(doomed.map { it.id }.toSet(), store.gone())
+        assertNothingLeft(traces)
         reopen()
-        assertNothingLeft(doomed.map { it.id } + traces)
+        assertNothingLeft(traces)
         JdbcSql(file).use { sql ->
             for (table in listOf("memories", "vectors", "memory_index")) {
                 assertEquals(table, 1L, sql.read("SELECT count(*) FROM $table") { it.long(0) }.single())
@@ -425,6 +444,18 @@ class LongTermMemoryTest {
             assertEquals(1L, sql.read("SELECT count(DISTINCT memory) FROM people") { it.long(0) }.single())
             assertEquals(listOf("ok"), sql.read("PRAGMA integrity_check") { it.text(0) })
         }
+    }
+
+    @Test
+    fun whatTheOwnerCannotHaveComesWithFoodAndMedicine() = runBlocking {
+        for (text in listOf("I'm allergic to penicillin", "I'm vegetarian", "I'm allergic to walnuts", "I have a stomach ulcer", "My sofa is green")) store.command("Remember that $text")
+        for (asked in listOf("Suggest a quick dinner", "What should I cook tonight?", "Give me a recipe for two")) {
+            val found = store.recall(asked).map { it.text }
+            assertTrue("$asked $found", found.any { "vegetarian" in it } && found.any { "walnuts" in it } && found.none { "sofa" in it || "penicillin" in it })
+        }
+        val found = store.recall("Is it safe to take ibuprofen?").map { it.text }
+        assertTrue("$found", found.any { "ulcer" in it } && found.none { "vegetarian" in it })
+        for (asked in listOf("How tall is Everest?", "How long does pasta take to cook?")) assertTrue(asked, store.recall(asked).isEmpty())
     }
 
     @Test
@@ -479,12 +510,32 @@ class LongTermMemoryTest {
         assertTrue(store.recall("What's my blood group?").isEmpty())
         val asked = meanings.questions
         assertEquals(listOf("I love olives"), store.recall("Do I love olives?").map { it.text })
-        store.recall("What's the capital of Peru?")
+        store.recall("How are you?")
         store.recall("Set a timer for ten minutes")
         assertEquals("Meaning search ran when it was not needed", asked, meanings.questions)
 
         store.delete(store.search("plumber").single().id)
         assertTrue(store.recall("Who fixes our pipes?").isEmpty())
+    }
+
+    @Test
+    fun knowsWhenOneMemoryStandsOut() = runBlocking {
+        store.embedder = object : Embedder {
+            override val id = "angles"
+            private fun at(close: Double) = floatArrayOf(close.toFloat(), kotlin.math.sqrt(1 - close * close).toFloat())
+            override suspend fun embed(text: String, isQuestion: Boolean) = at(if (isQuestion) 1.0 else if ("plumber" in text) 0.82 else if ("dentist" in text) 0.79 else 0.7)
+        }
+        store.command("Remember that the plumber is called Stan")
+        store.command("Remember that my bike is green")
+        val asked = "Who fixes my pipes?"
+        store.catchUp()
+        store.recall(asked)
+        assertEquals(store.search("plumber").single().id, store.standsOut(asked))
+        assertNull("Only for the request that was looked up", store.standsOut("Who else?"))
+        store.command("Remember that my dentist is Ana")
+        store.catchUp()
+        store.recall(asked)
+        assertNull("Two are about as near", store.standsOut(asked))
     }
 
     @Test

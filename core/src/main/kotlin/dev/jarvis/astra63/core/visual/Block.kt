@@ -10,14 +10,23 @@ internal abstract class Block {
     /** Whether it can be any height, as a graph can and a list cannot. */
     open val bends = false
 
+    /** Whether a finger can turn it, when it is drawn deep. */
+    open val turns = false
+
     /** The height it would like, whatever the time is. */
     abstract fun height(width: Float, type: Lettering): Float
 
     abstract fun draw(sheet: Sheet, top: Float, height: Float)
 
+    /** See [Picture.tour]. */
+    open fun tour(share: Double): Map<String, Double> = emptyMap()
+
     /** What it shows, in sentences. */
     abstract fun describe(slots: DoubleArray): String
 }
+
+/** From 0 to 1 while [share] does the same, but it sets out and arrives gently. */
+internal fun gently(share: Double) = share.coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
 
 /** The lowest and highest of some numbers. */
 internal class Range(var low: Double = Double.POSITIVE_INFINITY, var high: Double = Double.NEGATIVE_INFINITY) {

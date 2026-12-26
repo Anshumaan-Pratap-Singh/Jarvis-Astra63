@@ -17,7 +17,7 @@ const val PICTURE_PROMPT_TOKENS = 1_250
 
 internal val pictureSystem = """
 You are Jarvis, and you draw pictures for your owner. Answer only with lines of the picture language below, one command on each line, and no other text.
-Line 1 is say, then one or two short sentences in British English that explain the picture. Line 2 is title and a short title. Then draw exactly what was asked for.
+Line 1 is say, then one or two short sentences in British English that explain the picture. Line 2 is title and a short title. Then draw exactly what was asked for, with its main parts, each with its name. Leave out anything you are not sure is true.
 
 Use the kind that fits the request:
 How something works, or what causes or connects to what: link "Cause" -> "Effect" "how"
@@ -39,6 +39,12 @@ text x, y "words"
 curve formula, formula for s from 0 to 10
 repeat i from 1 to 8: circle 2*i, 0, 1
 tree x, y, height, and in the same way person house car bus train bicycle boat plane rocket fish bird cat dog flower mountain cloud sun moon robot apple cup bulb computer
+
+In 3D: the first line is space. Then z points up, and y points away.
+ball x, y, z, radius blue "Label", and in the same way ring, cylinder and cone
+rod x1, y1, z1, x2, y2, z2
+box x, y, z, width, depth, height
+note x, y, z "words"
 
 Movement: t is the time in seconds, so any formula with t in it moves.
 Control: slider name 1 to 10 start 5 "Label" "unit" makes a number to use in formulas. Also let name = formula, and readout "Label" formula "unit"
@@ -81,6 +87,7 @@ private val kinds = listOf(
     "plot" to """\bplot\b|\bgraph\b|\bcurves?\b|\bover time\b|\bslope\b|\btangent\b|\bderivative\b|\bintegral\b|\bfunction\b|\bwaves?\b|\bdistribution\b|\bdeviation\b|\bvariance\b|\bchances?\b|\bprobability\b|\binterest\b|\bdecay\b|\bgrowth\b|\bx (?:squared|cubed)\b|\bsine\b""",
     "link" to """\bdiagram\b|\bexplain\b|\bfood (?:chain|web)\b|\bfamily tree\b|\bmind ?map\b|\b(?:how|why) .+ (?:works?|connects?|happens?|pumps?|powers?|causes?|spreads?|gets?|travels?|affects?|helps?|makes?|knows?)\b""",
 ).map { (kind, words) -> kind to Regex(words, RegexOption.IGNORE_CASE) }
+private val solid = Regex("""\b(?:3|three)[- ]?d\b|\bthree[- ]dimension|\bmolecules?\b|\batoms?\b|\borbit|\bplanets?\b|\bmoons?\b|\bcrystal|\blattice\b|\bcells?\b|\bsolids?\b|\bspheres?\b|\bcubes?\b|\bglobe\b|\bnucleus\b|\bcompounds?\b""", RegexOption.IGNORE_CASE)
 private val moving = Regex("""\b(?:animat|mov(?!i)|turn|roll|driv|bounc|spin|swing|fly|fall|going round|goes round|swim|thrown?|simulat|rotat|orbit|spread|run(?:s|ning)\b|blink|puls|beat)""", RegexOption.IGNORE_CASE)
 private val slid = Regex("""\bsliders?\b|\blet me (?:change|move|control|set|pick|vary)\b|\b(?:when|as|if) i (?:change|move|vary|increase)\b|\bi can (?:move|change|drag|control)\b""", RegexOption.IGNORE_CASE)
 
@@ -88,13 +95,13 @@ private val slid = Regex("""\bsliders?\b|\blet me (?:change|move|control|set|pic
 internal fun hint(request: String): String {
     val kind = kinds.firstOrNull { it.second.containsMatchIn(request) }?.first
     val things = Regex("""\p{L}+""").findAll(request.lowercase()).map { it.value.removeSuffix("s") }.filter { standing(it) != null }.distinct().take(3).toList()
-    return hint(kind ?: if (things.isEmpty()) "shapes" else things.listed() + " and shapes", moving.containsMatchIn(request) && kind !in setOf("link", "steps", "cycle", "bars", "timeline"), slid.containsMatchIn(request))
+    return hint(kind ?: if (solid.containsMatchIn(request) && !wantsFlat(request)) "space and ball" else if (things.isEmpty()) "shapes" else things.listed() + " and shapes", moving.containsMatchIn(request) && kind !in setOf("link", "steps", "cycle", "bars", "timeline"), slid.containsMatchIn(request))
 }
 
 /** The same for a picture that is there, so that the examples show what a hint means. */
 private fun hintOf(source: String): String {
     val commands = source.lines().map { it.substringBefore(' ') }.toSet()
-    val kind = listOf("link", "steps", "cycle", "timeline", "bars", "trend", "pie", "plot").firstOrNull { it in commands } ?: if ("compare" in commands) "compare and row"
+    val kind = listOf("link", "steps", "cycle", "timeline", "bars", "trend", "pie", "plot").firstOrNull { it in commands } ?: if ("compare" in commands) "compare and row" else if ("space" in commands) "space and ball"
         else commands.filter { standing(it) != null }.take(3).let { if (it.isEmpty()) "shapes" else it.listed() + " and shapes" }
     return hint(kind, time.containsMatchIn(source.lines().filterNot { it.startsWith("say") || it.startsWith("title") }.joinToString("\n")), "slider" in commands)
 }
@@ -196,10 +203,26 @@ internal fun settled(source: String, before: String?, request: String): String {
     return lines.sortedBy { listOf("say", "title", "slider", "let").indexOf(it.command()).let { rank -> if (rank < 0) 9 else rank } }.joinToString("\n")
 }
 
-/** Whether the picture is about facts that a reference could supply, such as dates or sizes. */
+/** Whether the picture is about facts that a reference could supply, such as dates, sizes or the parts of something. */
 internal fun needsFacts(request: String): Boolean {
     val words = Regex("""\p{L}+""").findAll(request.lowercase()).map { stem(it.value) }.toSet()
-    return listOf(Form.Bars, Form.Trend, Form.Share, Form.Dates, Form.Ring, Form.Table).any { form -> words.any { it in form.words } }
+    return listOf(Form.Bars, Form.Trend, Form.Share, Form.Dates, Form.Ring, Form.Table, Form.Links, Form.Steps).any { form -> words.any { it in form.words } } ||
+        solid.containsMatchIn(request) || howSomething.containsMatchIn(request)
+}
+
+private val howSomething = Regex("""\b(?:how|why|what)\b|\b(?:structure|anatomy|parts|inside|layers|life|labell?ed|detailed)\b""", RegexOption.IGNORE_CASE)
+private val figure = Regex("""\d+(?:[.,]\d+)*""")
+private val withFigures = Regex("""^\s*(?:bars?|trend|pie|points|timeline|row)\b.*""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+
+/**
+ * Whether [source] shows several figures that are neither in what the owner said nor in what was looked up. The model
+ * may remember them well or make them up, and nobody can tell which by looking.
+ */
+internal fun figuresFromMemory(source: String, known: String): Boolean {
+    val given = figure.findAll(known).map { it.value.replace(",", "") }.toSet()
+    // A chart made from a formula or a slider is not a claim about the world.
+    val shown = withFigures.findAll(source).filterNot { Regex("""\bfor \w+ from\b""").containsMatchIn(it.value) }.flatMap { figure.findAll(it.value) }.map { it.value.replace(",", "") }.toList()
+    return shown.count { it !in given } >= 3 && "\nslider" !in "\n$source"
 }
 
 private val notDrawn = Regex("""^\s*(?:say|title)\b.*$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))

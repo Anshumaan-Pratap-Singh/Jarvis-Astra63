@@ -42,7 +42,7 @@ class WebSearch(
 
     override suspend fun lookUp(request: String): List<Passage> {
         val question = Question.of(request)
-        if (question.need == Need.None || question.need == Need.Fact) return emptyList()
+        if (!question.need.isForTheWeb) return emptyList()
         val token = key()
         if (token != null && !looksLikeTavilyKey(token)) throw PartFailure(BAD_KEY)
         val weather = WeatherQuestion.of(question.topic)
@@ -52,6 +52,10 @@ class WebSearch(
         val engines = listOf(TavilySearch(web, token), FirecrawlSearch(web))
         return firstAnswer(query, if (weather == null) engines + LiveWikipedia(web) else listOf(OpenMeteo(web, weather)) + engines)
     }
+
+    override suspend fun known(request: String): List<Passage>? = if (Question.of(request).need.isForTheWeb) null else emptyList()
+
+    private val Need.isForTheWeb get() = this != Need.None && this != Need.Fact
 
     private suspend fun firstAnswer(query: String, sources: List<WebSource>): List<Passage> {
         val start = TimeSource.Monotonic.markNow()

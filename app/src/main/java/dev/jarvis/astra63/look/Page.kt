@@ -1,22 +1,22 @@
 package dev.jarvis.astra63.look
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -24,101 +24,129 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
- * Every screen but the main one: a way back that stays in place, and a page that scrolls beneath it.
+ * A place with something to read or to set. He is at the top with the wind around him, and the name of the place below him.
+ * Both give way while the owner reads on. What to go on with lies under the thumb, and only what is between them moves.
  *
- * @param covered A sheet from [sheets] is open, so a screen reader must not reach the page.
- * @param body Gets the space to leave at its end for the navigation bar.
+ * @param key What its name is called on the way from another place. See [travels].
+ * @param plates Beside the way back.
+ * @param above Lies right above those plates.
+ * @param under Fills the whole room behind all of this, and moves too, so he holds still meanwhile.
  */
 @Composable
-internal fun Page(back: () -> Unit, canLeave: Boolean = true, covered: Boolean = false, sheets: @Composable BoxScope.() -> Unit = {}, body: @Composable (PaddingValues) -> Unit) {
-    Box(Modifier.fillMaxSize().background(Look.ground)) {
-        Column(
-            (if (covered) Modifier.clearAndSetSemantics {} else Modifier).fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 12.dp, top = 4.dp)) {
-                RoundButton(Glyph.Back, "Back", back, size = 48.dp, look = RoundLook.Bare, enabled = canLeave)
+internal fun Page(
+    title: String, key: String, back: () -> Unit, covered: Boolean = false, canLeave: Boolean = true,
+    plates: (@Composable PlatesScope.() -> Unit)? = null, above: (@Composable () -> Unit)? = null, under: (@Composable BoxScope.() -> Unit)? = null, over: @Composable BoxScope.() -> Unit = {},
+    content: @Composable () -> Unit,
+) = Box(Modifier.fillMaxSize()) {
+    HisPart("idle", Mood.Idle, aside = true, rests = under != null)
+    Behind(covered) {
+        under?.invoke(this)
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            val deck: @Composable (Modifier) -> Unit = { modifier ->
+                Column(modifier.padding(horizontal = Look.rim).padding(bottom = Look.rim, top = Look.gap), Arrangement.spacedBy(Look.gap)) {
+                    // The way back is always there, however large the letters are. What lies above it takes what is left.
+                    if (above != null) Box(Modifier.weight(1f, fill = false)) { above() }
+                    Plates {
+                        Word("Back", back, enabled = canLeave)
+                        if (plates != null) plates(this) else Nothing(2f)
+                    }
+                }
             }
-            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().weight(1f)) {
-                body(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues())
+            // Large letters and small screens need the room more than he does.
+            val his = if (LocalDensity.current.fontScale > 1.45f) 0.dp else minOf(maxHeight * 0.185f, 172.dp).takeIf { it > 96.dp } ?: 0.dp
+            // A low and wide screen has no height to give away, so there he stands beside the page.
+            if (maxWidth > maxHeight * 1.2f && maxHeight < 520.dp) Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    HisPlace(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
+                    PageName(title, key, Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                    deck(Modifier)
+                }
+                Box(Modifier.weight(1.35f).fillMaxHeight()) { content() }
+            } else Column(Modifier.widthIn(max = 640.dp).fillMaxSize().align(Alignment.TopCenter)) {
+                val fold = with(LocalDensity.current) { remember(his) { Fold((his * 0.62f).toPx()) } }
+                Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(fold)) {
+                    if (his > 0.dp) HisPlace(
+                        Modifier.fillMaxWidth().padding(top = 4.dp).layout { place, limits ->
+                            val tall = (his.toPx() - fold.by).roundToInt()
+                            val placed = place.measure(limits.copy(minHeight = tall, maxHeight = tall))
+                            layout(placed.width, tall) { placed.place(0, 0) }
+                        },
+                    ) { _, high -> high * 0.44f } else NoPlace()
+                    PageName(title, key, Modifier.fillMaxWidth().padding(top = if (his > 0.dp) 2.dp else 14.dp, bottom = 10.dp))
+                    Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                }
+                deck(Modifier)
             }
         }
-        sheets()
+    }
+    over()
+}
+
+/** The top of a page, which gives way before anything below it moves, and comes back after everything has. */
+private class Fold(private val most: Float) : NestedScrollConnection {
+    var by by mutableFloatStateOf(0f)
+        private set
+
+    private fun move(way: Float): Offset {
+        val before = by
+        by = (before - way).coerceIn(0f, most)
+        return Offset(0f, before - by)
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (available.y < 0) move(available.y) else Offset.Zero
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (available.y > 0) move(available.y) else Offset.Zero
+}
+
+@Composable
+private fun PageName(title: String, key: String, modifier: Modifier) = Box(modifier, Alignment.Center) {
+    Text(title, Modifier.travels(key).semantics { heading() }, Look.line, style = MaterialTheme.typography.displaySmall)
+}
+
+/** The part of a page that moves. */
+@Composable
+internal fun Scrolling(scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxSize().edges({ scroll.value > 0 }, { scroll.canScrollForward }).verticalScroll(scroll).padding(horizontal = Look.rim),
+) {
+    content()
+    Spacer(Modifier.height(28.dp))
+}
+
+/** Words begin a little further in than plates. */
+internal fun Modifier.asWords() = padding(horizontal = Look.inset)
+
+/** Words fade at an edge that they can move past. The room shows through. */
+internal fun Modifier.edges(up: () -> Boolean, down: () -> Boolean, fade: Dp = 18.dp) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val long = fade.toPx()
+    if (up()) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, long), size = Size(size.width, long), blendMode = BlendMode.DstIn)
+    if (down()) {
+        val top = size.height - long
+        drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), top, size.height), Offset(0f, top), Size(size.width, long), blendMode = BlendMode.DstIn)
     }
 }
-
-/** A page of ordinary content, one thing below the other. */
-@Composable
-internal fun ScrollingPage(
-    title: String,
-    back: () -> Unit,
-    canLeave: Boolean = true,
-    covered: Boolean = false,
-    sheets: @Composable BoxScope.() -> Unit = {},
-    scroll: ScrollState = rememberScrollState(),
-    content: @Composable ColumnScope.() -> Unit,
-) = Page(back, canLeave, covered, sheets) { end ->
-    Column(
-        Modifier.fillMaxSize().underEdge { scroll.value.toFloat() }.verticalScroll(scroll).padding(horizontal = Look.edge).padding(end),
-    ) {
-        Title(title)
-        content()
-        Box(Modifier.padding(bottom = 32.dp))
-    }
-}
-
-@Composable
-internal fun Title(text: String) = Heading(text, Modifier.padding(top = 16.dp, bottom = 8.dp), MaterialTheme.typography.displaySmall)
-
-/** Softens the top edge once something has scrolled under it. */
-@Composable
-internal fun Modifier.underEdge(scrolled: () -> Float): Modifier {
-    val ground = Look.ground
-    return drawWithContent {
-        drawContent()
-        val tall = 24.dp.toPx()
-        val under = (scrolled() / tall).coerceIn(0f, 1f)
-        if (under > 0f) drawRect(Brush.verticalGradient(listOf(ground, ground.copy(alpha = 0f)), 0f, tall), size = Size(size.width, tall), alpha = under)
-    }
-}
-
-/** A part of a page, below a line unless it is the [first]. */
-@Composable
-internal fun Part(title: String, first: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    if (!first) Divide(Modifier.padding(top = 32.dp))
-    Heading(title, Modifier.padding(top = 20.dp, bottom = 10.dp))
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), content = content)
-}
-
-/** News about what is happening, read aloud once by a screen reader. */
-@Composable
-internal fun News(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
-
-/** A download: how far it is in words and on the line, and a way to pause. */
-@Composable
-internal fun Downloading(done: Long, total: Long, pause: () -> Unit) {
-    val part = if (total > 0) (done.toDouble() / total).toFloat().coerceIn(0f, 1f) else 0f
-    Column(Modifier.fillMaxWidth()) {
-        Text("${(part * 100).toInt()}%", style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"))
-        Quiet("${bytesName(done)} of ${bytesName(total)}", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
-        ProgressLine(part, Modifier.padding(top = 14.dp))
-        Pill("Pause download", pause, Modifier.padding(top = 6.dp), filled = false)
-    }
-}
-
-internal fun bytesName(bytes: Long) =
-    if (bytes >= 1_000_000_000) String.format(java.util.Locale.UK, "%.2f\u00A0GB", bytes / 1e9) else "${bytes / 1_000_000}\u00A0MB"

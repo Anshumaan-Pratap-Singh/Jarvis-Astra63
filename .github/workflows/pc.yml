@@ -1,0 +1,115 @@
+# Builds Jarvis for a Windows PC, because that can't be done on another system, and tries it there: the link with a phone,
+# the window, the finished app, and a real language model. A version that has no release yet is then published as one, because
+# the owner asked for that. docs/PC.md holds its notes.
+name: PC
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: [desktop/**, link/**, core/**, app/src/main/cpp/**, app/src/main/java/dev/jarvis/astra63/look/**, app/src/main/java/dev/jarvis/astra63/chat/**, build.gradle.kts, settings.gradle.kts, docs/PC.md, .github/workflows/pc.yml, '.github/scripts/*-pc-app.ps1', .github/scripts/compare-shells.py]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+      - name: The memory's server, for the test with two devices
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: shared-memory
+      - name: Build and test
+        run: ./gradlew --no-daemon :link:test :desktop:test :desktop:createDistributable --continue
+      - name: Where it crashed
+        if: failure()
+        run: for f in desktop/hs_err*.log; do sed -n '/^# Problematic/,/^Registers/p;/^siginfo/p' "$f" | head -80; grep -A24 "^Registers" "$f"; grep -A12 "^Instructions" "$f"; done
+      - name: Build the installer
+        if: ${{ !cancelled() }}
+        run: ./gradlew --no-daemon :desktop:packageExe
+      - name: Ask a real language model, over the link too
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        env:
+          JARVIS_MODEL: ${{ runner.temp }}\LFM3-1.7B_int4_gpu_ekv2048.litertlm
+        run: |
+          curl -fsSL --max-time 240 -o "$RUNNER_TEMP/LFM3-1.7B_int4_gpu_ekv2048.litertlm" "https://huggingface.co/litert-community/LFM3-1.7B-LiteRT/resolve/b14a9e8a2b47554364a7b510fb7783590c83805e/LFM3-1.7B_int4_gpu_ekv2048.litertlm"
+          echo "b78c1171786072fe6a820df196392b7823822ab6206bb8df4113051642ecf7a0 *$RUNNER_TEMP/LFM3-1.7B_int4_gpu_ekv2048.litertlm" | sha256sum -c
+          ./gradlew --no-daemon :desktop:test --tests '*WholeWayTest*' -i | grep -vE "^(INFO|ERROR|W0|I0)" | tail -60
+      - name: Say three sentences with the real voices, and understand them again
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: |
+          app="$(cygpath -m "$PWD")/desktop/build/compose/binaries/main/app/Jarvis/app"
+          "$JAVA_HOME_25_X64/bin/java" --enable-native-access=ALL-UNNAMED "-Dcompose.application.resources.dir=$app/resources" -cp "$app/*" dev.jarvis.astra63.desktop.MainKt check voice "$RUNNER_TEMP/speech" 2>&1 | tail -30
+      - name: Open the finished app
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: .github/scripts/open-pc-app.ps1
+      - name: Compare the unsigned programs with Java's own
+        if: ${{ !cancelled() }}
+        run: python .github/scripts/compare-shells.py "$JAVA_HOME_25_X64" desktop/build/compose/binaries/main/app/Jarvis/Jarvis.exe desktop/build/compose/binaries/main/exe/*.exe
+      - name: Let Defender look at it
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: .github/scripts/scan-pc-app.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: jarvis-pc
+          path: |
+            desktop/build/compose/binaries/main/exe/*.exe
+            desktop/build/screens
+            desktop/build/opened
+          retention-days: 14
+
+  publish:
+    needs: windows
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Publish a version that isn't yet
+        run: |
+          version=$(sed -n 's/^ *packageVersion = "\([0-9.]*\)"$/\1/p' desktop/build.gradle.kts | head -1)
+          [ -n "$version" ] || { echo "::error::There is no version in desktop/build.gradle.kts."; exit 1; }
+          title="Jarvis for PC $version"
+          if gh api "repos/$GH_REPO/releases/tags/pc-v$version" > /dev/null 2>&1; then echo "::notice::$title is published already."; exit 0; fi
+          if [ "$(head -1 docs/PC.md)" != "# $title" ]; then echo "::error::docs/PC.md must start with \"# $title\"."; exit 1; fi
+          gh run download "$GITHUB_RUN_ID" --name jarvis-pc --dir built
+          exe="Jarvis-PC-$version.exe"
+          mv "built/compose/binaries/main/exe/Jarvis-$version.exe" "$exe"
+          sha256sum "$exe" > "$exe.sha256"
+          { tail -n +2 docs/PC.md; printf '\nSHA-256: `%s`\n' "$(cut -d ' ' -f 1 "$exe.sha256")"; } > notes.md
+          # GitHub sometimes answers 404 to an upload into a release it has only just made. gh then removes the release.
+          for pause in 10 30 60 0; do
+            gh release create "pc-v$version" "$exe" "$exe.sha256" --target "$GITHUB_SHA" --prerelease --title "$title" --notes-file notes.md && exit 0
+            sleep "$pause"
+          done
+          exit 1

@@ -31,6 +31,19 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 - **Talk or type.** Jarvis listens only while the chat is on screen. It stops listening while it thinks or speaks, so tap **Stop** to interrupt.
 - **Commands** work without waiting for the language model: "set a timer for ten minutes", "remind me to call Mum at six", "what alarms do I have?", "torch on", "volume 40 per cent", "open Spotify".
 - **Memory:** "remember that my sister is called Priya", "what do you know about me?", "forget my old address", "don't save this". **Settings** has a screen to search, edit, export and delete memories.
+- **Linked notes:** "note this: …" saves a note, and Jarvis offers to link it to related ones. **Memories and notes** shows everything as balls, one for each, with a line between linked ones. A few make a web, and hundreds make a brain. A list beside it can be searched, edited and exported.
+- **Links inside notes:** write `[[` and pick a note. Pressing the link opens it. **Save as Markdown files** gives you everything in a ZIP that any app, and Obsidian, can open.
+- **Keep a web page:** share it to **Save to Jarvis**, or paste its address into a new note.
+- **Shape your notes:** headings, bold, lists, checklists you can tick, tables and quotes, from a bar above the keyboard. Begin with a template (meeting, lecture, book, person, decision, day) or keep a note as a template of your own.
+- **Categories and topics:** notes sit in topics, subtopics and categories, such as "People to remember" and "Projects I'm currently pursuing". Jarvis sorts them, you can sort them by hand, and a note can be in two places. What you place stays there. "Sort my notes" sorts everything now, and "how far are you with sorting?" tells you how much is done. Other AIs that you let in see the same categories, and can sort notes into them when you ask.
+- **People:** everyone has a place of their own, by their full name. If two share a first name, Jarvis asks whom a note is about.
+- **Places and Education:** places that you visited, want to visit or liked are kept by country and city. University work goes into modules and topics, and Jarvis asks you when a note could belong to several. If Jarvis isn't sure where a place is, tell him, as in "Dishoom is in London".
+- **Change what is kept:** "in my note about the party, change Friday to Monday", "add eggs to my shopping note". Other AIs that you let in can change and delete memories when you ask them to, and five or more deletions always need your yes.
+- **Disagreements:** before a note, memory or decision is saved, Jarvis tells you if a note says otherwise. Say "override" to save it anyway.
+- **Tasks and dates:** ticks from all notes in one list, on a board and in a calendar, with due dates that ring, repeats, birthdays, and a page for each project. Try "add a task to call the bank tomorrow".
+- **Ask your notes:** "make a table of my open tasks", "log my weight as 72 kg", "show me a chart of my weight", "give me a rundown of my week".
+- **Long talk, pictures and PDFs:** talk at length and get a tidy note, split a long note, read the words in a picture (an optional 21 MB download), and mark passages in a PDF that become linked notes. A quick sketch can go inside any note.
+- **Snapshots:** once a month Jarvis keeps how your memories and notes are, for a year. **Settings, Backup** brings back what is missing, and a note shows its earlier versions.
 - **Better memory search** is an optional, experimental 165 MB download that looks for meaning as well as words.
 - **Offline Wikipedia** is optional: about 283 MB for introductions, or about 3.2 GB for whole articles.
 - **Web search** is free and needs no account, but it is off until you turn it on in **Settings**.
@@ -38,9 +51,10 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 ## Privacy
 
 - Chats, memories and speech are processed on the phone. There is no account and no analytics.
-- Jarvis connects to the internet only to download files you ask for (from Hugging Face, GitHub and Kiwix) and to search the web if you turned that on (with Tavily, Firecrawl, Wikipedia and Open-Meteo).
+- Jarvis connects to the internet only to download files you ask for (from Hugging Face, GitHub and Kiwix), to search the web if you turned that on (with Tavily, Firecrawl, Wikipedia and Open-Meteo), to read your Gmail if you signed in, and to reach your own PC if you connected one. What goes to the PC is encrypted from one end to the other, also when it passes through one of iroh's relays.
+- Your calendar and emails can only be read. Android and Google refuse Jarvis anything else. An email goes from Google to the phone, never to another service, and questions about them are left out of what Jarvis learns about online.
 - A web search sends only the words of the question, after removing emails, long numbers, postcodes, street addresses and "my …" phrases. It cannot recognise a friend's name, so take care what you ask it to search for.
-- Audio is never stored. The microphone closes when you leave the chat.
+- Audio is never stored. The microphone closes when you leave the chat, unless you switch on **Being called** in Settings. Then a small model on the phone waits for "Hey Plato", "Hey Iris", "Hey Brahma" or "Hey Jarvis" and understands nothing else.
 - Chats and memories are left out of Android's backup. Deleting the app deletes them, so export your memories first if you want to keep them.
 - Text from Wikipedia and the web can never trigger an action or become a memory.
 - Reminders appear in full over the lock screen when they ring.

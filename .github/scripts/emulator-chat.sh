@@ -8,7 +8,7 @@ out=$3
 voice=$4
 mkdir -p "$out"
 . "$(dirname "$0")/emulator-lib.sh"
-trap 'cp speak.log "$out/" 2> /dev/null || true; adb logcat -d -t 400 > "$out/logcat.txt" || true' EXIT
+trap 'adb logcat -d -t 400 > "$out/logcat.txt" || true' EXIT
 
 open_app() { adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"; }
 adb uninstall "$package" > /dev/null 2>&1 || true
@@ -20,7 +20,7 @@ adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell cmd uimode night no
 open_app
-wait_for 'text="Hello, I’m Jarvis\."' 60
+wait_for 'text="Hello, I’m Iris\."' 60
 tap 'Choose a model'
 
 here=0
@@ -40,25 +40,28 @@ for model in 'LFM3 1.7B' 'Qwen3 1.7B'; do
   echo "Downloaded: $model"
 done
 shot 4a-models
-tap 'Talk to Jarvis'
+tap 'Talk to Iris'
 wait_free 120
 open_menu
-tap 'Settings'
-wait_for 'text="Download speech recognition \(171.MB\)"'
+open_page 'Settings'
 shot 4b-settings
-tap 'Download speech recognition \(171.MB\)'
-wait_for 'text="Remove speech recognition"' 300
-close_message
+open_part 'I can’t hear you yet\.'
+wait_for 'text="Download speech recognition \([0-9.]*.[GM]B\)"'
+tap 'Download speech recognition \([0-9.]*.[GM]B\)'
+wait_for 'text="Remove speech recognition"' 900
+# Sharper hearing comes with it. Until that is here too, the other downloads wait.
+close_message 900
+go_back
+open_part 'I find memories by their words\.'
 scroll_to 'Download better memory search \(164.MB\)'
 nudge
 tap 'Download better memory search \(164.MB\)'
 wait_for 'text="Better memory search is on' 300
 shot 4c-memory-search
-adb shell input keyevent KEYCODE_BACK
+to_chat
 
 # Everything after this must work without a connection.
 adb shell cmd connectivity airplane-mode enable
-wait_for 'content-desc="Model: LFM3 1.7B\. Change model"' 30
 wait_free 120
 type_message 'Remember that my cat is called Biscuit'
 wait_for 'text="I’ll remember that your cat is called Biscuit' 60
@@ -94,12 +97,15 @@ PY
 if adb logcat -d -s JarvisVoice:W | grep -A3 'The voice stopped'; then echo "The voice failed." >&2; exit 1; fi
 
 # The follow-up only makes sense if the new model has read the earlier exchange.
-tap 'Model: LFM3 1.7B\. Change model'
+open_menu
+open_page 'Models'
 wait_for 'text="Qwen3 1.7B"'
 sleep 1
-shot 7-model-menu
+shot 7-models
 tap 'Qwen3 1.7B'
-wait_for 'content-desc="Model: Qwen3 1.7B\. Change model"'
+sleep 1
+tap 'Talk to Iris'
+wait_free 120
 type_message 'And of Spain?'
 # The emulator has only a slow processor, where the first try can reach Jarvis's limit. The second starts further on.
 if ! wait_for 'text="([^"]*Madrid|That took too long)' 420 || dump | grep -q 'That took too long'; then
@@ -123,35 +129,24 @@ wait_free 60
 
 # Speak into the emulator's microphone.
 adb shell pm grant "$package" android.permission.RECORD_AUDIO
-espeak-ng -v en-gb -s 145 -w question.wav 'What is the capital of Italy?'
-rm -f speak-now
-"$RUNNER_TEMP/speak/bin/python" .github/scripts/speak.py "$ANDROID_HOME/emulator/lib" question.wav speak-now > speak.log 2>&1 &
-speaker=$!
-sleep 5
-adb shell input keyevent KEYCODE_ESCAPE
+# The sound reaches a busy emulator with gaps. "What is the" sounds like a whole question before one, and this doesn't.
+espeak-ng -v en-gb -s 145 -w question.wav 'Name the capital of Italy.'
+restart_microphone
 tap 'Talk'
 wait_for 'text="Listening"' 120
 shot 8d-listening
 sleep 2
-if kill -0 "$speaker" 2> /dev/null; then
-  touch speak-now
-  if wait_for 'text="[^"]*[Cc]apital of Italy' 60; then
-    shot 8e-heard
-    wait_for 'text="[^"]*Rome' 420
-    wait_free 120
-    shot 8f-spoken-question-answered
-  else
-    cat speak.log
-    echo "NOT TESTED: a spoken question. The emulator's microphone gave Jarvis no speech."
-  fi
-  tap 'Mute'
-  kill "$speaker" || true
-else
-  # Without injected sound the microphone is silent, and Jarvis must say so in plain words.
-  cat speak.log
-  echo "NOT TESTED: a spoken question."
-  wait_for 'text="Jarvis can’t hear anything' 60
-fi
+heard=
+for _ in 1 2 3; do
+  play question.wav
+  if wait_for 'text="[^"]*[Cc]apital o[fn] Italy' 25; then heard=yes; break; fi
+done
+[ -n "$heard" ] || { echo "Jarvis never heard the question." >&2; exit 1; }
+shot 8e-heard
+wait_for 'text="[^"]*Rome' 420
+wait_free 120
+shot 8f-spoken-question-answered
+tap 'Mute'
 wait_for 'text="Talk"'
 
 type_message 'Tell me a long story about a lighthouse.'
@@ -164,7 +159,7 @@ adb shell am force-stop "$package"
 open_app
 wait_free 120
 open_menu
-tap 'Earlier'
+open_page 'Earlier'
 # A short exchange fits on the screen with the newest one, so go further up before looking for the way back.
 adb shell input swipe 500 900 500 1900 400
 sleep 1
@@ -178,19 +173,24 @@ done
 wait_for 'text="[^"]*Madrid' 10
 tap 'Back to now'
 open_menu
-wait_for 'text="Clear chat"'
-tap 'Clear chat'
+open_page 'Settings'
+open_part 'This phone keeps [^"]*'
+scroll_to 'Clear this chat'
+nudge
+tap 'Clear this chat'
 wait_for 'text="Clear this chat\?"'
 sleep 1
 tap 'Clear chat'
+sleep 2
+to_chat
 wait_for 'text="(The microphone is off|Ready when you are)\."'
 
 # The chat is empty, so the name can only come from memory, after a restart.
 type_message 'What is my cat called?'
-# "Your", because the cat is not Jarvis's.
-if ! wait_for 'text="([^"]*Your cat[^"]*Biscuit|That took too long)' 420 || dump | grep -q 'That took too long'; then
+# "Your", because the cat is not Jarvis's. An answer that starts with the name is right too.
+if ! wait_for 'text="([^"]*Your cat[^"]*Biscuit|Biscuit|That took too long)' 420 || dump | grep -q 'That took too long'; then
   type_message 'What is my cat called?'
-  wait_for 'text="[^"]*Your cat[^"]*Biscuit' 420
+  wait_for 'text="([^"]*Your cat[^"]*Biscuit|Biscuit)' 420
 fi
 wait_free 120
 shot 9b-remembered
@@ -199,8 +199,8 @@ wait_for 'text="I’ve forgotten that your cat is called Biscuit' 60
 wait_for 'text="\(removed\)"'
 shot 9c-forgotten
 open_menu
-tap 'Memories'
-wait_for 'text="Nothing yet'
+open_page 'Memories'
+wait_for 'text="Nothing saved yet'
 shot 9d-memories
 no_crash "$package"
 echo "Emulator chat test passed."

@@ -1,18 +1,33 @@
 package dev.jarvis.astra63.core.speaking
 
+import kotlin.math.min
+
 /** A clause may be spoken on its own once it is this long. */
 private const val LONG_CLAUSE = 80
 
 /** The most text to wait for when nothing marks a place to pause. */
 private const val LONGEST_WAIT = 240
 
+/** Nobody says the last few letters of a sentence on their own. */
+private const val LEAST_LEFT = 16
+
+/** While nobody knows whether the sentence ends right after that, such a place is worth so many letters less. */
+private const val MAY_END = 20
+
+/** A sentence that is said with the next one, and how long the two may be together. */
+private const val SHORT_SENTENCE = 25
+private const val LONGEST_JOINED = 120
+
 /** Give up on closing a link after this much text: the bracket was probably only a bracket. */
 private const val LONGEST_LINK = 300
 
 private const val FENCE = "```"
-private const val ENDS = ".!?…"
+private const val ENDS = ".!?…।。！？؟"
+
+/** No space follows these in the languages that use them. */
+private const val WIDE_ENDS = "。！？"
 private const val CLOSERS = "\"'”’)]*_`~"
-private const val PAUSES = ",;:–—"
+private const val PAUSES = ",;:–—،、，"
 
 /** Short forms that a name, number or explanation always follows. */
 private val LEADS_ON = setOf(
@@ -39,6 +54,7 @@ private val HOLDS_ON = JOINING + setOf(
     "the", "a", "an", "of", "be", "been", "has", "have", "had", "will", "can", "could", "would", "should", "do", "does",
     "this", "these", "those", "my", "your", "his", "her", "its", "our", "their", "no", "not", "very", "more", "most",
     "about", "around", "over", "under", "between", "into", "i", "you", "he", "she", "it", "we", "they", "it's", "it’s",
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "hundred", "thousand", "million", "billion", "every", "each", "many", "some", "such",
 )
 
 /**
@@ -49,40 +65,72 @@ private val HOLDS_ON = JOINING + setOf(
  */
 class Piece(val text: String, val raw: String, val from: Int, val pauseMs: Int)
 
-/** Cuts a reply into pieces to say while it is still being written. */
-class PieceCutter {
+/**
+ * Where a reply can be broken, from the worst place to the best: between two words, before a joining word, after a comma,
+ * or after a sentence. A piece may be [worth] so many letters shorter to end there, because every piece begins anew.
+ */
+enum class Break(internal val worth: Int) { Word(-25), Phrase(0), Clause(40), Sentence(1_000) }
+
+/**
+ * A piece that could be said next.
+ *
+ * @param end Where it ends in what waits to be said.
+ * @param letters How long it is.
+ * @param rests Whether nothing is gained by waiting for more.
+ */
+class Cut(internal val end: Int, val letters: Int, val at: Break, val rests: Boolean) {
+    /** How long the first piece of a reply waits for a better place than this, where a comma counts as good, in ms. */
+    val patienceMs: Long get() = when (at) {
+        Break.Sentence, Break.Clause -> 0
+        Break.Phrase -> 900
+        Break.Word -> 1_300
+    }
+}
+
+/** Cuts a reply into pieces to say while it is still being written. [joins] puts a very short sentence together with the next. */
+class PieceCutter(private val joins: Boolean = false) {
     private val pending = StringBuilder()
     private var position = 0
     private var inCode = false
+
+    /** How much text there is that isn't part of a piece yet. */
+    val waiting get() = pending.length
 
     fun add(chunk: String) {
         pending.append(chunk)
     }
 
     /**
-     * The next piece, or null when more text is needed. Usually a whole sentence, because a voice reads those best.
-     * In a [hurry], the best phrase so far, because silence would sound worse.
+     * The best piece of about [room] letters at most: a whole sentence, because a voice reads those best, or else as much of
+     * it as ends in a good place. When nothing is that short, the shortest there is. Null when more text is needed.
      */
-    fun next(hurry: Boolean): Piece? {
+    fun best(room: Int = Int.MAX_VALUE): Cut? {
         while (true) {
             if (inCode && !skipCode()) return null
             val start = pending.indexOfFirst { !it.isWhitespace() }
             if (start < 0) return null
-            val piece = if (pending.startsWith(FENCE, start)) {
-                inCode = true
-                take(start + FENCE.length, SENTENCE_PAUSE_MS)
-            } else {
-                val sentence = sentenceEnd(start)
-                if (sentence != null) {
-                    take(sentence, SENTENCE_PAUSE_MS)
-                } else {
-                    val end = clauseEnd(start) ?: (if (hurry) phraseEnd(start) else null) ?: return null
-                    take(end, if (pending[end - 1] in PAUSES) CLAUSE_PAUSE_MS else 0)
-                }
-            }
-            if (piece.text.isNotEmpty()) return piece
+            if (!pending.startsWith(FENCE, start)) return best(start, room)
+            return Cut(start + FENCE.length, 0, Break.Sentence, rests = true)
         }
     }
+
+    /** What ends at [cut], which comes from the last call of [best]. Its text is empty when there is nothing in it to say. */
+    fun take(cut: Cut): Piece = take(cut.end, when (cut.at) {
+        Break.Sentence -> SENTENCE_PAUSE_MS
+        Break.Clause -> CLAUSE_PAUSE_MS
+        else -> 0
+    })
+
+    /** Takes the same [piece] that another cutter took from this reply. False when something else comes next. */
+    fun take(piece: Piece): Boolean {
+        if (inCode && !skipCode() || position != piece.from || !pending.startsWith(piece.raw)) return false
+        take(piece.raw.length, piece.pauseMs)
+        return true
+    }
+
+    /** Whether [piece] may be what comes next, once more has arrived. */
+    fun awaits(piece: Piece) =
+        if (inCode) position <= piece.from else position == piece.from && piece.raw.length > pending.length && piece.raw.startsWith(pending)
 
     /** Whatever is left once the reply is complete, or null. */
     fun finish(): Piece? = if (inCode) null else take(pending.length, SENTENCE_PAUSE_MS).takeIf { it.text.isNotEmpty() }
@@ -92,6 +140,7 @@ class PieceCutter {
         val piece = Piece(speakable(raw), raw, position, pauseMs)
         pending.delete(0, end)
         position += end
+        if (raw.trimStart() == FENCE) inCode = true
         return piece
     }
 
@@ -106,28 +155,41 @@ class PieceCutter {
         return close >= 0
     }
 
-    /** The best place to break an unfinished sentence: after a comma, before a joining word, or between words. */
-    private fun phraseEnd(start: Int): Int? {
-        var words = 0
-        var bestRank = 1
-        var best: Int? = null
-        for (i in start + 1 until pending.length) {
-            if (!pending[i].isWhitespace() || pending[i - 1].isWhitespace()) continue
-            words++
-            if (words < FEWEST_WORDS || insideLink(start, i)) continue
-            val word = pending.substring(start, i).takeLastWhile { !it.isWhitespace() }.lowercase()
-            val rank = when {
-                word.last() in PAUSES -> 3
-                word in HOLDS_ON || word.any(Char::isDigit) || word in LEADS_ON.map { "$it." } -> 0
-                wordAt(i) in JOINING -> 2
-                else -> 1
-            }
-            if (rank >= bestRank) {
-                bestRank = rank
-                best = i
-            }
+    private fun best(start: Int, room: Int): Cut? {
+        val sentence = sentenceEnd(start)
+        if (sentence != null) {
+            for (end in listOf(joined(start, sentence), sentence)) if (end - start <= room) return Cut(end, end - start, Break.Sentence, rests = true)
         }
-        return best
+        val long = pending.length - start > LONGEST_WAIT
+        var best: Cut? = null
+        var worth = 0
+        var words = 0
+        for (i in start + 1 until (sentence?.minus(LEAST_LEFT) ?: pending.length)) {
+            if (!pending[i].isWhitespace() || pending[i - 1].isWhitespace()) continue
+            val letters = i - start
+            if (best != null && letters > min(room, LONGEST_WAIT)) break
+            if (++words < FEWEST_WORDS || insideLink(start, i)) continue
+            val at = breakAt(start, i) ?: continue
+            val its = letters + at.worth - if (sentence == null && at < Break.Clause && pending.length - i < LEAST_LEFT) MAY_END else 0
+            if (best != null && its < worth) continue
+            best = Cut(i, letters, at, sentence != null || long || at == Break.Clause && letters >= LONG_CLAUSE)
+            worth = its
+        }
+        if (sentence != null) return best?.takeIf { it.letters <= room || it.at > Break.Word } ?: Cut(sentence, sentence - start, Break.Sentence, rests = true)
+        if (best != null || !long) return best
+        val end = (start + LONGEST_WAIT downTo start + LONG_CLAUSE).firstOrNull { pending[it].isWhitespace() && !insideLink(start, it) } ?: return null
+        return Cut(end, end - start, Break.Word, rests = true)
+    }
+
+    /** How good a place the space at [i] is to break a sentence, or null when a voice must not stop there. */
+    private fun breakAt(start: Int, i: Int): Break? {
+        val word = pending.substring(start, i).takeLastWhile { !it.isWhitespace() }.lowercase()
+        return when {
+            word.last() in PAUSES -> Break.Clause
+            word in HOLDS_ON || word.any(Char::isDigit) || word.removeSuffix(".") in LEADS_ON -> null
+            wordAt(i) in JOINING -> Break.Phrase
+            else -> Break.Word
+        }
     }
 
     /** The word after [space], or null when it may still be growing. */
@@ -143,12 +205,20 @@ class PieceCutter {
             if (newLine && lastVisible(start, i) in "$ENDS:") return i + 1
             if (!newLine && pending[i] !in ENDS) continue
             val end = if (newLine) i + 1 else afterClosers(i + 1)
-            if (!newLine && (end == pending.length || !pending[end].isWhitespace() || leadsOn(start, i))) continue
+            if (!newLine && (end == pending.length || !pending[end].isWhitespace() && pending[i] !in WIDE_ENDS || leadsOn(start, i))) continue
             // A small letter next means that the sentence, or a wrapped line, carries on.
             val following = nextVisible(end) ?: continue
             if (!following.isLowerCase() && !insideLink(start, end)) return end
         }
         return null
+    }
+
+    /** A short sentence takes a voice nearly as long as a longer one, so it goes together with the next if that is here. */
+    private fun joined(start: Int, end: Int): Int {
+        if (!joins || end - start > SHORT_SENTENCE || pending[end - 1] == '\n') return end
+        val from = (end until pending.length).firstOrNull { !pending[it].isWhitespace() } ?: return end
+        if (pending.substring(end, from).contains('\n')) return end
+        return sentenceEnd(from)?.takeIf { it - start <= LONGEST_JOINED } ?: end
     }
 
     /** Whether the full stop at [stop] belongs to a short form, an initial or a list number. */
@@ -158,15 +228,6 @@ class PieceCutter {
         val number = word.equals("no", ignoreCase = true) && nextVisible(stop + 1)?.isDigit() == true
         return number || word.lowercase() in LEADS_ON || INITIALS.matches(word) ||
             NUMBERED_MARKER.matches(pending.substring(start, stop))
-    }
-
-    private fun clauseEnd(start: Int): Int? {
-        val from = start + LONG_CLAUSE
-        for (i in from until pending.length - 1) {
-            if (pending[i] in PAUSES && pending[i + 1].isWhitespace() && !insideLink(start, i)) return i + 1
-        }
-        if (pending.length - start <= LONGEST_WAIT) return null
-        return (start + LONGEST_WAIT downTo from).firstOrNull { pending[it].isWhitespace() && !insideLink(start, it) }
     }
 
     /** Whether [end] falls inside a Markdown link that is still arriving. */

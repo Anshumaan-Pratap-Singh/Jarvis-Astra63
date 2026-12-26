@@ -1,5 +1,7 @@
 package dev.jarvis.astra63.core.memory
 
+import dev.jarvis.astra63.core.notes.withoutLinks
+
 private fun phrase(text: String) = Regex("\\b(?:$text)\\b", RegexOption.IGNORE_CASE)
 
 private val secretWords = phrase(
@@ -16,12 +18,24 @@ private val spokenDigits = phrase("(?:(?:oh|zero|one|two|three|four|five|six|sev
 
 /** Eight or more characters mixing letters, digits and symbols, such as "Tr0ub4dor&3". */
 private val generatedPassword = Regex("(?<!\\S)(?=\\S*[A-Za-z])(?=\\S*\\d)(?=\\S*[!#$%^&*_=+?~|\\\\<>{}\\[\\]])\\S{8,}(?!\\S)")
+/** A key that says whose it is, such as "sk-…" or "ghp_…". The same rules are in `shared-memory/lib/secrets.js`. */
+private val namedKey = Regex("\\b(?:sk|pk|rk|xox[a-z]|gh[a-z]|github|glpat)[-_](?=[\\w-]*\\d)[\\w-]{12,}", RegexOption.IGNORE_CASE)
 private val longToken = Regex("\\b(?=\\w*[A-Za-z])(?=\\w*\\d)\\w{20,}\\b")
 
 /** Passwords, PINs, card numbers and the like. These are never stored, even when the owner asks. */
 internal fun holdsSecret(text: String): Boolean {
     val plain = tidy(text)
-    return listOf(secretWords, cardDigits, spokenDigits, generatedPassword, longToken).any { it.containsMatchIn(plain) }
+    return listOf(secretWords, cardDigits, spokenDigits, generatedPassword, namedKey, longToken).any { it.containsMatchIn(plain) }
+}
+
+private val notSecret = phrase("(?:linear |convex |affine |good |best )?combination of")
+private val formula = Regex("\\S*[()=^{}<>|\\\\]\\S*")
+
+/** [holdsSecret] for notes, where "P(A|B)=0.5" and "a linear combination of vectors" are mathematics. */
+internal fun noteHoldsSecret(text: String): Boolean {
+    // The brackets of a link would make "[[Exam 2026]]" look like a password.
+    val plain = notSecret.replace(tidy(withoutLinks(text)), "")
+    return holdsSecret(plain) && holdsSecret(formula.replace(plain, "x"))
 }
 
 private val dontSave = Regex(

@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,11 +28,24 @@ sealed interface DownloadProgress {
     data object Verifying : DownloadProgress
 }
 
-class DownloadFailure(message: String) : IOException(message)
+open class DownloadFailure(message: String) : IOException(message)
 
+/** Only the connection was to blame, so it is worth trying again later. Everything that arrived is kept. */
+class ConnectionLost(message: String) : DownloadFailure(message)
+
+/** The connection broke or the server was busy, so trying again soon may work. */
+private class Interrupted(message: String) : IOException(message)
+
+/**
+ * Downloads one pinned file, and carries on by itself when the connection breaks.
+ *
+ * @param patience How many times in a row to try again without a single new byte. The waits add up to about four minutes.
+ */
 class ModelDownload(
     directory: File,
     private val model: ModelFile,
+    private val patience: Int = 12,
+    private val wait: suspend (Long) -> Unit = { delay(it) },
     private val open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
 ) {
     private val folder = directory
@@ -60,16 +74,37 @@ class ModelDownload(
             if (partial.length() > model.bytes && !partial.delete()) {
                 throw DownloadFailure("Jarvis couldn’t clear the incomplete download.")
             }
-            val offset = partial.length()
-            if (folder.usableSpace < model.bytes - offset) {
-                throw DownloadFailure("Free more space on your phone and try again.")
-            }
-            if (offset < model.bytes) transfer(offset, progress)
+            carryOn(progress)
             verify(progress)
             if (!partial.renameTo(finalFile)) {
                 throw DownloadFailure("Jarvis couldn’t save the verified model.")
             }
             finalFile
+        }
+    }
+
+    /** Resumes until every byte is here. Any progress makes it patient again. */
+    private suspend fun carryOn(progress: (DownloadProgress) -> Unit) {
+        var furthest = partial.length()
+        var failures = 0
+        while (true) {
+            val offset = partial.length()
+            if (folder.usableSpace < model.bytes - offset) throw DownloadFailure("Free more space on your phone and try again.")
+            if (offset == model.bytes) return
+            try {
+                return transfer(offset, progress)
+            } catch (fatal: DownloadFailure) {
+                throw fatal
+            } catch (_: IOException) {
+                // Also what Android throws when the Wi-Fi goes, or when nothing has arrived for a while.
+                coroutineContext.ensureActive()
+            }
+            if (partial.length() > furthest) {
+                furthest = partial.length()
+                failures = 0
+            }
+            if (failures++ >= patience) throw ConnectionLost("The connection keeps breaking. Nothing is lost, and Jarvis tries again by itself.")
+            wait((1_000L shl minOf(failures - 1, 5)).coerceAtMost(25_000))
         }
     }
 
@@ -85,6 +120,7 @@ class ModelDownload(
                     }
                     offset
                 }
+                408, 429, in 500..599 -> throw Interrupted("HTTP $status")
                 else -> throw DownloadFailure("The model server returned HTTP $status. Try again later.")
             }
             val expected = model.bytes - start
@@ -112,7 +148,7 @@ class ModelDownload(
                             lastUpdate = System.nanoTime()
                         }
                     }
-                    if (total != model.bytes) throw DownloadFailure("The download was interrupted. You can resume it.")
+                    if (total != model.bytes) throw Interrupted("The connection closed early")
                     output.fd.sync()
                 }
             }

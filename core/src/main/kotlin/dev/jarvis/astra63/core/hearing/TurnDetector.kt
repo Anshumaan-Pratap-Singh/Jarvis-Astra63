@@ -17,14 +17,25 @@ enum class TurnChange { None, Started, Ended }
  * held between 0.5 and 5 seconds: any less cuts people off and clips the recogniser's last word.
  */
 class TurnDetector(silenceMs: Int, maxTurnMs: Int = 30_000) {
-    private val quietLimit = windows(silenceMs.coerceIn(500, 5_000))
+    private val quietLimit = windows(silenceMs.coerceIn(LEAST_MS, 5_000))
+    private val patientLimit = maxOf(quietLimit, windows(PATIENT_MS))
     private val turnLimit = windows(maxTurnMs)
     private var speaking = false
     private var onset = 0
     private var quiet = 0
     private var length = 0
 
-    fun accept(probability: Float): TurnChange {
+    /** For how long nobody has spoken within the turn. */
+    val quietMs get() = quiet * WINDOW_MS
+
+    /** How long the turn has been so far, up to the last sound of somebody's voice. */
+    val spokenMs get() = (length - quiet) * WINDOW_MS
+
+    /**
+     * @param patient The words so far sound unfinished, so wait longer for the rest of them.
+     * @param complete They are a whole question, so there is little to wait for.
+     */
+    fun accept(probability: Float, patient: Boolean = false, complete: Boolean = false): TurnChange {
         if (!speaking) {
             onset = if (probability >= START) onset + 1 else (onset - 1).coerceAtLeast(0)
             if (onset < ONSET_WINDOWS) return TurnChange.None
@@ -35,7 +46,8 @@ class TurnDetector(silenceMs: Int, maxTurnMs: Int = 30_000) {
         }
         length++
         quiet = if (probability >= CONTINUE) 0 else quiet + 1
-        if (quiet < quietLimit && length < turnLimit) return TurnChange.None
+        val limit = if (patient) patientLimit else if (complete) minOf(quietLimit, windows(COMPLETE_MS)) else quietLimit
+        if (quiet < limit && length < turnLimit) return TurnChange.None
         speaking = false
         onset = 0
         return TurnChange.Ended
@@ -48,5 +60,13 @@ class TurnDetector(silenceMs: Int, maxTurnMs: Int = 30_000) {
         private const val START = 0.5f
         private const val CONTINUE = 0.35f
         private const val ONSET_WINDOWS = 3
+
+        private const val LEAST_MS = 500
+
+        /** After a whole question. Whoever goes on after all is still heard, see [goneOn]. */
+        private const val COMPLETE_MS = 320
+
+        /** About as long as people pause for a word. */
+        private const val PATIENT_MS = 1_900
     }
 }

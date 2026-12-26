@@ -35,7 +35,7 @@ internal class AxisName(words: String) {
 /** Shapes and graphs, which share one plane. */
 internal class Plane(
     private val things: List<Thing>, private val view: ((DoubleArray) -> World)?, axes: AxesItem?, private val sliders: List<Slider>,
-    private val moves: Boolean, private val setting: Setting,
+    private val moves: Boolean, private val solid: Boolean, private val setting: Setting,
 ) : Block() {
     override val bends get() = true
     private val shapes = things.filterIsInstance<ShapeThing>()
@@ -43,6 +43,8 @@ internal class Plane(
     private val curves = plots.filter { !it.shade }
     private val parts = things.mapTo(HashSet()) { it.part }
     private val graph = axes != null || plots.isNotEmpty() || things.any { it is PointsThing }
+    override val turns get() = solid && !graph && things.all { it is ShapeThing || it is CurveThing }
+    override fun tour(share: Double) = if (turns) swayed(share) else emptyMap()
     private val across = AxisName(axes?.x.orEmpty())
     private val up = AxisName(axes?.y.orEmpty())
     private val start = setting.at(emptyMap(), 0.0)
@@ -467,7 +469,9 @@ internal class Plane(
 
     // Drawing
 
-    override fun draw(sheet: Sheet, top: Float, height: Float) {
+    override fun draw(sheet: Sheet, top: Float, height: Float) = if (sheet.deep && turns) raised(sheet, top, height) { drawFlat(it, top, height) } else drawFlat(sheet, top, height)
+
+    private fun drawFlat(sheet: Sheet, top: Float, height: Float) {
         val plan = plan(sheet.width, height, sheet.type)
         val world = world(sheet.values)
         val lens = lens(world, if (graph) margins(sheet.type, sheet.width, world) else plan.margins, sheet.width, top, height)
@@ -540,10 +544,10 @@ internal class Plane(
             val y = lens.py(value)
             if (y < area.top - 1 || y > area.bottom + 1) continue
             val nought = value == 0.0
-            sheet.add(Stroke(part, Ink.Line, floatArrayOf(area.left, y, sheet.width + sheet.bleed, y), if (nought) 1.6f else 1.2f, alpha = if (nought) 0.45f else 0.14f))
+            sheet.add(Stroke(part, Ink.Line, floatArrayOf(area.left, y, sheet.width + sheet.bleed, y), GRID_LINE, alpha = if (nought) NOUGHT_ALPHA else GRID_ALPHA))
             sheet.words(part, Ink.Quiet, area.left - 8, y, axisNumber(value, places), SMALL, align = 1)
         }
-        if (lens.x.low < 0 && lens.x.high > 0) lens.px(0.0).let { sheet.add(Stroke(part, Ink.Line, floatArrayOf(it, area.top, it, area.bottom), 1.6f, alpha = 0.45f)) }
+        if (lens.x.low < 0 && lens.x.high > 0) lens.px(0.0).let { sheet.add(Stroke(part, Ink.Line, floatArrayOf(it, area.top, it, area.bottom), GRID_LINE, alpha = NOUGHT_ALPHA)) }
         val y = area.bottom + 6 + line / 2
         var last = -100f
         val labels = columns(lens, type)
@@ -593,7 +597,7 @@ internal class Plane(
         val thread = alpha * if (style.ink == Ink.Quiet && !style.dashed) 0.45f else 1f
         val x = lens.px(of[0])
         val y = lens.py(of[1])
-        val width = (if (many) 2.4f else 4f) * style.weight
+        val width = (if (many) 1.8f else 3f) * style.weight
         val text = style.label?.at(slots).orEmpty().trim()
         val by = style.turn?.at(slots) ?: 0.0
         val type = sheet.type
@@ -628,7 +632,7 @@ internal class Plane(
             }
             val fits = places.isNotEmpty()
             around(scene, text, size, box, places)
-            scene.tag(part, turn, style.ink ?: Ink.Line, fits && !style.hollow, alpha, places)
+            scene.tag(part, turn, style.words, fits && !style.hollow, alpha, places)
         }
 
         when (thing.shape) {
@@ -660,7 +664,7 @@ internal class Plane(
                     val far = hypot(dx, dy)
                     if (far > 1) places += scene.beside(x + dx / far * radius, y + dy / far * radius, dx / far, dy / far, 4f, listOf(text), size, false, if (far < 14) 40f else 0f)
                 }
-                scene.tag(part, turn, style.ink ?: Ink.Line, !hollow && places.first().inside, alpha, places)
+                scene.tag(part, turn, style.words, !hollow && places.first().inside, alpha, places)
             }
             Shape.Ellipse -> {
                 val rx = (abs(of[2]) * lens.sx).toFloat()
@@ -803,7 +807,7 @@ internal class Plane(
         var size = 0
         val alpha = strength(sheet, thing.part, turn) * if (thing.style.faint) 0.28f else 1f
         val ink = thing.style.ink ?: Ink.Line
-        val width = (if (thing.loops.isEmpty()) 4f else 2.6f) * thing.style.weight
+        val width = (if (thing.loops.isEmpty()) 3f else 1.8f) * thing.style.weight
         var last: FloatArray? = null
         fun end() {
             if (size >= 4) for (piece in clipLine(points.copyOf(size), lens.area.grown(3f))) { sheet.stroke(thing.part, ink, piece, width, thing.style.dashed, alpha = alpha); scene.lines += piece; last = piece }
@@ -867,7 +871,7 @@ internal class Plane(
             if (!(to > from)) return@everyTurn
             val own = slots.copyOf()
             val ink = inks.getValue(plot)
-            val width = (if (family) 2.6f else if (curves.size > 1) 4f else 5f) * plot.style.weight
+            val width = (if (family) 1.6f else if (curves.size > 1) DATA_LINE else 3f) * plot.style.weight
             val alpha = strength(sheet, plot.part, plot.item + turn) * if (plot.style.faint) 0.35f else 1f
             var longest: FloatArray? = null
             for (run in runs(plot.y, plot.slot, from, to, own, lens)) for (piece in clipLine(run, lens.area.grown(2f))) {
@@ -888,7 +892,7 @@ internal class Plane(
     private fun busy(points: FloatArray, lens: Lens): Float {
         var long = 0f
         for (i in 0 until points.size / 2 - 1) long += abs(points[2 * i + 3] - points[2 * i + 1])
-        return (5f - (long / lens.area.height - 6) * 0.25f).coerceIn(2.4f, 9f)
+        return (3f - (long / lens.area.height - 6) * 0.12f).coerceIn(1.6f, 9f)
     }
 
     /** Every graph's colour. The first one without a colour takes the line's own. */
@@ -1072,7 +1076,7 @@ internal class Plane(
             if (slope.isFinite() && !(waiting && !alone) && !named) {
                 val lean = (slope * lens.sy / lens.sx).toFloat()
                 val run = 74 / sqrt(1 + lean * lean)
-                for (piece in clipLine(floatArrayOf(px - run, py + lean * run, px + run, py - lean * run), lens.area)) sheet.add(Stroke(plot.part, Ink.Line, piece, 2.5f, dashed = true))
+                for (piece in clipLine(floatArrayOf(px - run, py + lean * run, px + run, py - lean * run), lens.area)) sheet.add(Stroke(plot.part, Ink.Line, piece, LINK_LINE, dashed = true))
             }
             sheet.disc(plot.part, ink, px, py, 11f, handle = true)
         }

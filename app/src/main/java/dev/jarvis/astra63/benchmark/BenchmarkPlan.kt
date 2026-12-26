@@ -48,9 +48,10 @@ internal data class Attempt(val backend: String, val drafting: Boolean) {
     val label get() = if (drafting) "$backend with drafting" else backend
 }
 
-internal fun attempts(drafts: Boolean): List<Attempt> = listOfNotNull(
-    Attempt("GPU", drafting = true).takeIf { drafts },
-    Attempt("GPU", drafting = false),
+/** With [chip] off only the processor is tried. */
+internal fun attempts(drafts: Boolean, chip: Boolean = true): List<Attempt> = listOfNotNull(
+    Attempt("GPU", drafting = true).takeIf { drafts && chip },
+    Attempt("GPU", drafting = false).takeIf { chip },
     Attempt("CPU", drafting = false),
 )
 

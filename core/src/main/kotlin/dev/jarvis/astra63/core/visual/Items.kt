@@ -44,7 +44,43 @@ internal class SayItem(val text: String) : Item
 internal class SliderItem(val slider: Slider) : Item
 internal class LetItem(val let: Binder.Let) : Item
 internal class ViewItem(val x: Pair<Node, Node>?, val y: Pair<Node, Node>?) : Item
-internal class AxesItem(val x: String, val y: String) : Item
+internal class AxesItem(val x: String, val y: String, val z: String = "") : Item
+
+/** Everything is in three dimensions. Where the owner looks from at first is in radians, and [spins] turns it slowly by itself. */
+internal class SpaceItem(val turn: Node? = null, val tilt: Node? = null, val zoom: Node? = null, val spins: Boolean = false) : Item
+
+/** Drawn shapes stay flat. */
+internal object FlatItem : Item
+
+internal enum class Solid(val least: Int, val most: Int, val said: String, val help: String) {
+    Ball(3, 4, "balls", "ball needs x, y, z and a radius, such as ball 0, 0, 0, 2 blue \"Sun\""),
+    Block(4, 6, "blocks", "block needs x, y, z, width, depth and height, such as block 0, 0, 0, 4, 2, 1"),
+    Rod(6, 200, "rods", "rod needs x1, y1, z1, x2, y2, z2, such as rod 0, 0, 0, 3, 4, 5"),
+    Arrow(6, 200, "arrows", "vector needs x1, y1, z1, x2, y2, z2, such as vector 0, 0, 0, 3, 4, 5"),
+    Cylinder(5, 5, "a cylinder", "cylinder needs x, y, z, a radius and a height, such as cylinder 0, 0, 0, 2, 5"),
+    Cone(5, 5, "a cone", "cone needs x, y, z of the middle of its foot, a radius and a height, such as cone 0, 0, 0, 2, 5"),
+    Torus(4, 5, "a ring", "torus needs x, y, z and two radii, such as torus 0, 0, 0, 3, 1"),
+    Pyramid(5, 5, "a pyramid", "pyramid needs x, y, z of the middle of its foot, a width and a height, such as pyramid 0, 0, 0, 4, 5"),
+    Ring(4, 4, "a ring", "ring needs x, y, z and a radius, such as ring 0, 0, 0, 5"),
+    Disc(4, 4, "a disc", "disc needs x, y, z and a radius, such as disc 0, 0, 0, 5"),
+    Patch(9, 200, "faces", "face needs at least three corners, such as face 0, 0, 0, 4, 0, 0, 2, 3, 1"),
+    Note(3, 3, "words", "note needs x, y, z and words, such as note 0, 0, 3 \"Hello\""),
+}
+
+internal class SolidItem(val solid: Solid, val of: List<Node>, val look: Look, val loops: List<Loop>) : Item
+
+/** z over a square of ground. */
+internal class SurfaceItem(val z: Node, val x: Pair<Node, Node>?, val y: Pair<Node, Node>?, val look: Look, val loops: List<Loop>, val written: String) : Item
+
+/** A well-known shape, solid or flat, that has a name instead of numbers. */
+internal class SculptureItem(val sculpture: Sculpture, val look: Look) : Item
+internal class FractalItem(val kind: FractalKind) : Item
+
+/** An image that the phone has made of what [shows] says. */
+/** A line that is only kept with the picture. */
+internal data object KeptItem : Item
+
+internal class PaintingItem(val pixels: Pixels, val shows: String) : Item
 
 internal enum class Shape(val least: Int, val most: Int, val help: String) {
     Circle(2, 3, "circle needs x, y and a radius, such as circle 0, 0, 2 blue \"Sun\""),
@@ -67,8 +103,8 @@ internal enum class Shape(val least: Int, val most: Int, val help: String) {
 /** @property sides How many sides a [Shape.Sides] has. */
 internal class ShapeItem(val shape: Shape, val of: List<Node>, val look: Look, val loops: List<Loop>, val sides: Int = 0) : Item
 
-/** A path given by formulas. [name] is null when the line does not say what they work on. */
-internal class CurveItem(val x: Node, val y: Node, val name: String?, val from: Node?, val to: Node?, val look: Look, val loops: List<Loop>) : Item
+/** A path given by formulas, in space when there is a [z]. [name] is null when the line does not say what they work on. */
+internal class CurveItem(val x: Node, val y: Node, val name: String?, val from: Node?, val to: Node?, val look: Look, val loops: List<Loop>, val z: Node? = null) : Item
 
 /** A graph, or the area under it, or between it and [other]. */
 internal class PlotItem(

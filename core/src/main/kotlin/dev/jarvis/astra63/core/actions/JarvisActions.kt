@@ -33,6 +33,9 @@ class JarvisActions(
     private val oneAtATime = Mutex()
     private var pending: Pending? = null
 
+    /** How to take back what was done last, as long as nothing else was said since. */
+    private var undo: (suspend (ZonedDateTime) -> Outcome)? = null
+
     override suspend fun handle(ownerText: String): Outcome? = oneAtATime.withLock {
         withContext(background) {
             try {
@@ -47,9 +50,14 @@ class JarvisActions(
         }
     }
 
+    override suspend fun movedOn() = oneAtATime.withLock { undo = null }
+
     private suspend fun answer(ownerText: String): Outcome? {
         val moment = clock.now()
         val now = moment.local
+        val back = undo
+        undo = null
+        if (back != null && asksToUndo(ownerText)) return back(now)
         val open = pending?.takeIf { moment.elapsedMs - it.askedAtMs in 0..ANSWER_WITHIN_MS }?.question
         pending = null
         if (open != null) {
@@ -96,6 +104,7 @@ class JarvisActions(
             is Due.After -> alerts.setCountdown(command.kind, due.length, command.label)
             is Due.At -> alerts.setAt(command.kind, due.time, command.label)
         }
+        undo = { cancelled(alerts.cancel(listOf(alert.id)), it) }
         val at = momentName(alert.time(now), now)
         val text = when (due) {
             is Due.After -> when (command.kind) {
@@ -135,10 +144,24 @@ class JarvisActions(
         }
     }
 
-    private fun cancelled(gone: List<Alert>, now: ZonedDateTime): Outcome = when (gone.size) {
-        0 -> Outcome.Failed("That one has already gone.")
-        1 -> Outcome.Succeeded("Cancelled your ${gone.single().describe(now)}.")
-        else -> Outcome.Succeeded("Cancelled ${gone.size} ${plural(gone.map { it.kind }.distinct().singleOrNull())}.")
+    private fun cancelled(gone: List<Alert>, now: ZonedDateTime): Outcome {
+        if (gone.isNotEmpty()) undo = { putBack(gone, it) }
+        return when (gone.size) {
+            0 -> Outcome.Failed("That one has already gone.")
+            1 -> Outcome.Succeeded("Cancelled your ${gone.single().describe(now)}.")
+            else -> Outcome.Succeeded("Cancelled ${gone.size} ${plural(gone.map { it.kind }.distinct().singleOrNull())}.")
+        }
+    }
+
+    private fun putBack(gone: List<Alert>, now: ZonedDateTime): Outcome {
+        scheduler.blocked()?.let { return Outcome.Failed(it) }
+        val back = alerts.putBack(gone)
+        if (back.isNotEmpty()) undo = { cancelled(alerts.cancel(back.map { it.id }), it) }
+        return when (back.size) {
+            0 -> Outcome.Failed("Its time has passed, so I can’t set it again.")
+            1 -> Outcome.Succeeded("Your ${back.single().describe(now)} is set again.")
+            else -> Outcome.Succeeded("${back.size} ${plural(back.map { it.kind }.distinct().singleOrNull())} are set again.")
+        }
     }
 
     private fun List<Alert>.choose(reply: Spoken, now: ZonedDateTime): Meaning? {
@@ -288,7 +311,7 @@ class JarvisActions(
     }
 
     private suspend fun torch(on: Boolean): Outcome =
-        if (phone.setTorch(on) == on) Outcome.Succeeded("The torch is ${if (on) "on" else "off"}.")
+        if (phone.setTorch(on) == on) Outcome.Succeeded("The torch is ${if (on) "on" else "off"}.").also { undo = { torch(!on) } }
         else Outcome.Failed("The torch didn’t turn ${if (on) "on" else "off"}. Another app may be using the camera.")
 
     private fun volume(percent: Int): Outcome {
@@ -299,8 +322,14 @@ class JarvisActions(
             // Phones have a limited number of steps, so the level may be a little off.
             after.percent == before.percent && kotlin.math.abs(after.percent - percent) > 10 ->
                 Outcome.Failed("Android didn’t change the volume. It’s still at ${after.percent} per cent.")
-            else -> Outcome.Succeeded(volumeText(after))
+            else -> Outcome.Succeeded(volumeText(after)).also { undo = { volumeBack(before) } }
         }
+    }
+
+    private fun volumeBack(before: MediaVolume): Outcome {
+        phone.setVolume(before.percent)
+        val after = phone.setMuted(before.muted)
+        return Outcome.Succeeded(if (after.muted) "Media is muted again." else volumeText(after))
     }
 
     private fun changeVolume(by: Int): Outcome {
@@ -309,6 +338,7 @@ class JarvisActions(
         if (by < 0 && before.percent == 0) return Outcome.Succeeded("The media volume is already at zero.")
         val after = phone.setVolume((before.percent + by).coerceIn(0, 100))
         val moved = if (by > 0) after.percent > before.percent || before.muted && !after.muted else after.percent < before.percent
+        if (moved) undo = { volumeBack(before) }
         return if (moved) Outcome.Succeeded(volumeText(after)) else Outcome.Failed("Android didn’t change the volume. It’s at ${after.percent} per cent.")
     }
 
@@ -316,7 +346,9 @@ class JarvisActions(
         if (volume.percent >= 100) "Media volume is at full." else "Media volume is at ${volume.percent} per cent."
 
     private fun mute(on: Boolean): Outcome {
+        val before = phone.volume()
         val after = phone.setMuted(on)
+        if (after.muted != before.muted) undo = { volumeBack(before) }
         return when {
             after.muted != on -> Outcome.Failed("Android didn’t ${if (on) "mute" else "unmute"} the media volume.")
             on -> Outcome.Succeeded("Media is muted.")

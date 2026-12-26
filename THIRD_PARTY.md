@@ -8,24 +8,49 @@
 | LiteRT GPU and YNNPACK runtime libraries | [Apache-2.0](https://github.com/google-ai-edge/LiteRT/blob/main/LICENSE) |
 | Gemma 4 E4B instruction-tuned, LiteRT-LM conversion, downloaded separately | [Apache-2.0](https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/blob/b36a48015f01c40eb6f973fc4dd3b7e67d1f734e/README.md) |
 | Gemma 4 E2B instruction-tuned, LiteRT-LM conversion, downloaded separately | [Apache-2.0](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/blob/c6a1202a829ddd234650c1adaebfa7215c935c8b/README.md) |
+| Gemma 4 12B instruction-tuned, LiteRT-LM conversion, downloaded separately, on a computer only | [Apache-2.0](https://huggingface.co/litert-community/gemma-4-12B-it-litert-lm/blob/605165c0f60f56592983fdf2a4a46af608ff37a0/README.md) |
+| Gemma 4 26B A4B instruction-tuned, LiteRT-LM conversion, downloaded separately, on a computer only | [Apache-2.0](https://huggingface.co/litert-community/gemma-4-26B-A4B-it-litert-lm/blob/788bd329d7d49457da2750fc83897fb99abce641/README.md) |
+| Ternary Bonsai 2 9B by Prism ML, made from Qwen3.5 9B, LiteRT-LM conversion, downloaded separately, on a computer only. Created using Bonsai by Prism ML | [Apache-2.0](https://huggingface.co/litert-community/Ternary-Bonsai-2-9B/blob/8f7c53985c9243279b6c4f0f82e0ecc8fd4d1eaf/README.md) |
 | Qwen3 1.7B, LiteRT-LM conversion, downloaded separately | [Apache-2.0](https://huggingface.co/litert-community/Qwen3-1.7B/blob/3e71fdc616e563401dead2e0992fbf39c79390f6/README.md) |
 | LFM3 1.7B, LiteRT-LM conversion, downloaded separately | [LFM Open License v1.0](https://huggingface.co/litert-community/LFM3-1.7B-LiteRT/blob/b14a9e8a2b47554364a7b510fb7783590c83805e/LICENSE) |
 | Gson | [Apache-2.0](https://github.com/google/gson/blob/main/LICENSE) |
 | AndroidX SQLite 2.7.1, with SQLite inside it | [Apache-2.0](https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt) and [public domain](https://www.sqlite.org/copyright.html) |
 | EmbeddingGemma 2 text 270M, LiteRT-LM conversion, an optional download | [Apache-2.0](https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm) |
 | sherpa-onnx 2.0.4 | [Apache-2.0](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE) |
-| ONNX Runtime, inside the sherpa-onnx library | [MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) |
+| ONNX Runtime 1.32.0, and another copy inside the sherpa-onnx library | [MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) |
 | X-ASR streaming speech recognition, 480 ms int8, downloaded separately | [Apache-2.0](https://github.com/Gilgamesh-J/X-ASR/blob/838297cd47fed858e6cf72eaf5a52f948a3edd73/LICENSE). See the note below |
+| The listener for the characters' names: a [keyword model of 3.3 million weights](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models) trained on GigaSpeech by the icefall project, 8-bit files, an optional download | [Apache-2.0](https://github.com/k2-fsa/icefall/blob/master/LICENSE) |
+| The judge of calls (`app/src/main/assets/calls/judge.bin`, 0.15 MB), made for this app. It learned from synthetic voices: Piper's [VCTK](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/vctk) and [LibriTTS-R](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/libritts_r) voices and Supertonic 3. And from other people's talk: [LibriSpeech](https://www.openslr.org/12), [People's Speech](https://huggingface.co/datasets/MLCommons/peoples_speech) and the [AMI meetings](https://groups.inf.ed.ac.uk/ami/corpus/) | The voices' and the talk's recordings: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). None of them is in the app |
 | Silero VAD v6.3, downloaded separately | [MIT](https://github.com/snakers4/silero-vad/blob/v6.3/LICENSE) |
 | zstd-jni and the Zstandard library inside it | [BSD-2-Clause](https://github.com/luben/zstd-jni/blob/master/LICENSE) and [BSD-3-Clause](https://github.com/facebook/zstd/blob/dev/LICENSE) |
 | Parakeet Unified 0.6B for English, 8-bit files from the sherpa-onnx project, an optional download | [NVIDIA Open Model License](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) |
+| Cohere Transcribe 2 Nano, [8-bit ONNX files by Masterx](https://huggingface.co/Masterx/cohere-transcribe-2.0-nano-ONNX), an optional download | [Apache-2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) |
+| VoxLock 1.1.1 by Arbaz Siddiqui, an optional download | [Apache-2.0](https://huggingface.co/arbazsiddiqui/voxlock) |
+| Nemotron 3.5 ASR Streaming 0.6B, 8-bit files from the sherpa-onnx project, an optional download | [OpenMDW-1.1](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) |
 | Supertonic 3, 8-bit files from the sherpa-onnx project, an optional download | Weights: [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3), see the note below. Conversion: MIT |
+| PP-OCRv5 by PaddlePaddle, ONNX files from the npm package `pdfmarkdown-ppocrv5-models` 1.0.0, an optional download | [Apache-2.0](https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE) |
+| SD-Turbo by Stability AI, [8-bit LiteRT files by frankdu](https://huggingface.co/frankdu/SD-Turbo-Mobile-INT8-LiteRT), an optional download | [Stability AI Community License](https://huggingface.co/stabilityai/sd-turbo/blob/main/LICENSE.md), see the note below |
+| TAESD by Ollin Boer Bohan: its [weights](https://huggingface.co/madebyollin/taesd) come with that download, and its structure as a LiteRT file is in the app | [MIT](https://github.com/madebyollin/taesd/blob/main/LICENSE) |
+| Depth Anything V2 Small, [LiteRT file by Google](https://huggingface.co/litert-community/depth-anything-v2-small), comes with that download | [Apache-2.0](https://huggingface.co/depth-anything/Depth-Anything-V2-Small/blob/main/README.md) |
+| LiteRT 2.5.0 | [Apache-2.0](https://github.com/google-ai-edge/LiteRT/blob/main/LICENSE) |
 | three.js r128, included in the app | [MIT](https://github.com/mrdoob/three.js/blob/r128/LICENSE) |
 | Shape of Plato: [“Plato” by the Fitzwilliam Museum](https://sketchfab.com/3d-models/plato-1df8376b55e347fb9bb4cf49375d6e5a), refitted and turned into dots | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The settings name the museum, as the licence asks |
+| Famous faces, refitted and turned into dots: [“Abraham Lincoln Bust” by Brad Short](https://sketchfab.com/3d-models/9de8ac4a7ee546ee92a3b6f6b9b123d9), [“Albert Einstein - stone bust” by ewa_podermanska](https://sketchfab.com/3d-models/71b53c77266648bc90c4fb7231ccf149), [“Darwin bust” by Manun](https://sketchfab.com/3d-models/f684af09099449978b2aa0e677a5db04), [“Bust of Benjamin Franklin” by Wes Bedrosian](https://sketchfab.com/3d-models/f5cf2007e6f04cf9b48bc43319239301), [“Da Vinci Bust” by Mario Stocco](https://sketchfab.com/3d-models/e0b7ecf8a49b4eaeb8df289ca486848c), [“Shakespeare Bust” by Huuxloc](https://sketchfab.com/3d-models/82c3a8c2c84842449f80754761ee9f89), [“Mozart Bust” by pixelsound](https://sketchfab.com/3d-models/0357e51daabf4a16a31268473e6757e2), [“Beethoven - Photocatch” by Moshe Caine](https://sketchfab.com/3d-models/4cb7eab775954d2081a3fc0d955c71e8), [“The bust of Napoleon Bonaparte” by Virtual Museums of Małopolska](https://sketchfab.com/3d-models/a177bf0e121641bea6cf1d58ad3efc5b), [“Bust of the Ancient Greek Philosopher Socrates” by nikolettarok](https://sketchfab.com/3d-models/34d7fd9ffa954e2e81a8f14a9bb51c91), [“Marcus Aurelius” by Geoffrey Marchal](https://sketchfab.com/3d-models/03d7639ecbe943bba20b22ba1f9746d3), [“The Emperor Augustus” by Geoffrey Marchal](https://sketchfab.com/3d-models/63a44fbcb9394b8999a92cc751525dc9) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The settings name everyone, as the licence asks |
+| Face of George Washington: [“George Washington Bust” by The Smithsonian Institution](https://sketchfab.com/3d-models/23630d35f855409e9c00c810b1416c71), refitted and turned into dots | CC0 1.0 |
 | Photograph [KAS2111](https://open.smk.dk/en/artwork/image/KAS2111), National Gallery of Denmark, which Plato was fitted to | Public domain |
 | Face of Brahma: the [MakeHuman](http://www.makehumancommunity.org/) base mesh, age shapes, expressions and skin photographs, reshaped and turned into dots | [CC0 1.0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md) |
-| Figtree typeface | [OFL-1.1](app/src/main/assets/licences/Figtree-OFL.txt), included in the app |
+| [pdfbox-android](https://github.com/TomRoush/PdfBox-Android) 2.0.27.0, which reads PDF files | [Apache-2.0](https://github.com/TomRoush/PdfBox-Android/blob/master/LICENSE.txt) |
+| [Bouncy Castle](https://www.bouncycastle.org/), which pdfbox-android uses | [Bouncy Castle licence](https://www.bouncycastle.org/licence.html), an MIT licence |
+| [iroh](https://github.com/n0-computer/iroh) 2.0.0, the way between the phone and a PC | [MIT](https://github.com/n0-computer/iroh/blob/main/LICENSE-MIT) or [Apache-2.0](https://github.com/n0-computer/iroh/blob/main/LICENSE-APACHE) |
+| ZXing 3.5.3 and JNA | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| PC app only: Compose Multiplatform and Skiko | [Apache-2.0](https://github.com/JetBrains/compose-multiplatform/blob/master/LICENSE.txt) |
+| PC app only: OpenJDK 25, inside the installer | [GPL-2.0 with the Classpath Exception](https://openjdk.org/legal/gplv2+ce.html) |
+| PC app only: Apache PDFBox 2.0.35 | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| PC app only: Microsoft's DirectX shader compiler, dxcompiler.dll and dxil.dll | [Its licences](https://github.com/microsoft/DirectXShaderCompiler/blob/main/LICENSE.TXT) |
+| [Mona Sans](https://github.com/github/mona-sans) typeface by GitHub, cut to five weights | [OFL-1.1](app/src/main/assets/licences/Mona-Sans-OFL.txt), included in the app |
 | Wikipedia text packaged by [Kiwix](https://kiwix.org), an optional download | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Jarvis shows the article title, link and pack date with each answer |
+| Famous names, the titles of the [articles that Wikipedia calls vital](https://en.wikipedia.org/wiki/Wikipedia:Vital_articles), included in the app | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Titles with brackets or in other scripts are left out |
+| Names of cities and countries from [GeoNames](https://www.geonames.org), taken from [geonamescache](https://github.com/yaph/geonamescache) 3.0.2 (MIT) and included in the app | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Only the name, the country and the rounded number of people are kept. A few cities have their English names, and a few that share a name with another count as larger |
 | Gradle Wrapper (build only) | [Apache-2.0](https://github.com/gradle/gradle/blob/v8.13.0/LICENSE) |
 | sqlite-jdbc (test only) | [Apache-2.0](https://github.com/xerial/sqlite-jdbc/blob/master/LICENSE) |
 | Robolectric (test only) | [MIT](https://github.com/robolectric/robolectric/blob/master/LICENSE) |
@@ -36,6 +61,8 @@ The LFM licence does not grant commercial use to organisations with annual reven
 **Speech recognition.** The model's author publishes it under Apache-2.0. The phone downloads the smaller int8 files from a Hugging Face mirror that carries no licence tag. Their SHA-256 hashes match the files in sherpa-onnx's own release, which were converted from the author's model.
 
 **Supertonic.** The app does not bundle the voices: the phone downloads them from Hugging Face. OpenRAIL-M limits some uses, so read it before you share anything made with them.
+
+**SD-Turbo.** This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved. Powered by Stability AI. The licence is free for research, non-commercial use, and commercial use by people or organisations with less than US$1 million of annual revenue, who then have to register with Stability AI. The app carries a copy of it, but not the model: the phone downloads that from Hugging Face.
 
 **eSpeak NG (GPL-3.0-or-later) is not included.** sherpa-onnx removed it in version 2.0.0, and Supertonic reads letters directly.
 
@@ -48,3 +75,5 @@ The LFM licence does not grant commercial use to organisations with annual reven
 **Wikipedia** is also searched online when neither service answers. Its text is under CC BY-SA 4.0.
 
 **Open-Meteo** supplies the weather without an account, for non-commercial use only. Its data is under CC BY 4.0, and each answer names it as the source.
+
+**Sites that Jarvis learns from by itself**, only while the owner has that switched on. Every answer names the site and links to the page. Wikipedia, Wikibooks, Wikiversity and Wikivoyage: text by their contributors, CC BY-SA 4.0. GOV.UK: contains public sector information licensed under the Open Government Licence v3.0. MedlinePlus: health topic summaries from MedlinePlus.gov, National Library of Medicine, which doesn't endorse this app.

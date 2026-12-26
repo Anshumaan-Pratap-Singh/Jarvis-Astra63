@@ -1,0 +1,28 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "regions": [
+    "lhr1"
+  ],
+  "rewrites": [
+    {
+      "source": "/owner",
+      "destination": "/api/owner"
+    },
+    {
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    },
+    {
+      "source": "/see",
+      "destination": "/api/see"
+    }
+  ],
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 60,
+      "includeFiles": "{model/*,page/*,node_modules/onnxruntime-node/bin/napi-v6/linux/x64/*}",
+      "excludeFiles": "node_modules/onnxruntime-node/bin/napi-v6/{darwin,win32}/**"
+    }
+  }
+}

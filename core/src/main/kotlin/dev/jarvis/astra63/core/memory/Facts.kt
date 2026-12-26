@@ -68,7 +68,7 @@ private const val VERB =
         "turns?|retires?|retired|comes?|starts?|visits?|calls?|walks?|cycles?|swims?|rides?|wears?|teach(?:es)?|keeps?|sees?|meets?|sleeps?|cooks?|bakes?|" +
         "reads?|watch(?:es)?|practi[sc]es?|trains?|volunteers?|attends?|really|absolutely|quite|also|just|still|now|currently|recently"
 
-private val expansions = listOf(
+internal val expansions = listOf(
     "\\bi'?m\\b" to "I am", "\\bi've\\b" to "I have", "\\bwe're\\b" to "we are", "\\bwe've\\b" to "we have",
     "\\bthey're\\b" to "they are", "\\bthey've\\b" to "they have", "\\b(is|are|was|do|does|did|have|has)n't\\b" to "$1 not",
     "\\bcan'?t\\b" to "cannot", "\\b(he|she)'s (got|been|just|recently|moved)\\b" to "$1 has $2", "\\b(he|she)'s\\b" to "$1 is",
@@ -78,15 +78,15 @@ private val expansions = listOf(
     "'s (a|an|the|called|named|allergic|vegetarian|vegan|retired|married|engaged|from|into|not|no longer|scared|afraid|\\w+ing)\\b" to " is $1",
 ).map { (from, to) -> pattern(from) to to }
 
-private val fillers = pattern(
+internal val fillers = pattern(
     "^(?:(?:and|but|so|well|oh|um|uh|er|erm|ok|okay|yeah|yes|no|right|actually|anyway|also|plus|basically|honestly|listen|look|" +
-        "you know(?: what)?|by the way|btw|just so you know|for your information|fyi|hey|hi|hello|jarvis|hey jarvis|to be honest|guess what)[ ,]+)+",
+        "you know(?: what)?|by the way|btw|just so you know|for your information|fyi|hey|hi|hello|jarvis|hey jarvis|to be honest|to be fair|between you and me|frankly|personally|i mean|guess what)[ ,]+)+",
 )
 private val trailers = pattern(
     "[ ,]+(?:by the way|actually|you know|to be honest|as well|too|now|these days|though|jarvis|please|at the minute|of course|obviously|so yeah|yeah)$",
 )
 
-private val question = pattern(
+internal val question = pattern(
     "^(?:who|what|when|where|why|how|which|whose|is|are|am|was|were|do|does|did|can|could|would|will|should|shall|may|might|must|" +
         "have (?:i|you|we|they)|has (?:he|she|it|anyone)|had (?:i|you|we)|isn't|aren't|don't you|didn't|haven't|won't|tell me|any idea)\\b",
 )
@@ -97,16 +97,16 @@ private val unsure = pattern(
         "used to|almost|nearly|practically|feel like|dreamt|dreamed|a dream|thinking (?:of|about)|considering|want to|wants to|" +
         "i'd|we'd|he'd|she'd|they'd)\\b",
 )
-private val reported = pattern(
+internal val reported = pattern(
     "[\"“”]|\\b(?:said|says|saying|told|tells|asked|asks|reckons|claims|claimed|thinks|according to|quote|unquote|lyrics?|" +
         "(?:in|from) (?:the|a|this|that) (?:film|movie|book|novel|show|series|song|game|play|story|poem)|my character|the character|" +
         "it says|the line|goes like)\\b",
 )
-private val joking = pattern(
+internal val joking = pattern(
     "\\b(?:(?:just |only |i'm |was )*(?:joking|kidding|messing(?: about| around| with you)?|pulling your leg)|as a joke|jk|ha ?ha(?: ?ha)*|lol|" +
         "not really|april fools?|yeah right|in my dreams|sarcas\\w+|roleplay|role play|let's pretend)\\b",
 )
-private val passing = pattern(
+internal val passing = pattern(
     "\\b(?:today|tonight|right now|at the moment|just now|this (?:morning|afternoon|evening|minute|second)|in a (?:minute|bit|sec|second|moment)|" +
         "yesterday|last night|for now|later|earlier)\\b",
 )
@@ -114,7 +114,7 @@ private val vagueStart = pattern(
     "^(?:it|that|this|these|those|them|him|her|you|your|he|she|they|when|how|what|where|who|why|the way|the idea|to know|to say|to think|to ask|to see (?:you|that|it)|" +
         "being able|everything|everyone|nothing|something|anything|all of|both|one|another|any more|any|not|so|working with you|talking to you)\\b",
 )
-private val breaks = pattern(
+internal val breaks = pattern(
     "[,;:] *|(?<=\\w) (?:and|but|so|because|plus|then|although|though|while) (?=(?:i|i'm|i've|my|our|we|we're|we've|he|he's|she|she's|they|they're)\\b)|" +
         " and (?=(?:$VERB)\\b)",
 )
@@ -439,15 +439,39 @@ private fun monthAndDayWords() = setOf(
 private const val NAME = "(?-i:\\p{Lu}[\\p{L}-]+)"
 
 /** Capitals alone also mark places, films and brands, so a name needs a word beside it that people attract. */
+private const val NAME_FIRST = "^($NAME)(?='s |(?: $NAME)* (?:$VERB|and|wants?|sent|gave|borrowed|owes|recommended|cooked|makes?|needs?|said|lent|helped|told)\\b)"
+private val nameFirst = pattern(NAME_FIRST)
 private val nameInText = pattern(
-    "^($NAME)(?='s |(?: $NAME)* (?:$VERB|and|wants?|sent|gave|borrowed|owes|recommended|cooked|makes?|needs?|said|lent|helped|told)\\b)|" +
+    "$NAME_FIRST|" +
         "\\b(?:with|and|called|named|by|for|told|asked|met|saw|meeting|seeing|visit|visiting|helped?|lent|owe|gave|promised|through|into|watched|like|" +
         "(?:engaged|married|related|close|talked|spoke|lent .{1,30}|gave .{1,30}|sold .{1,30}) to) ($NAME)|\\b($NAME)(?='s\\b)",
 )
 private val relationThenName = Regex("\\b(?:[Mm]y|[Oo]ur) (?:$DESCRIBED)($RELATION) (\\p{Lu}[\\p{L}-]+)")
 
+/** The words that [nameInText] wants right before a name. */
+private val beforeNames = ("with and called named by for told asked met saw meeting seeing visit visiting help helped lent owe gave promised through into " +
+    "watched like to").split(' ').toSet()
+
+/** Whether [nameInText] or [relationThenName] can find a name after the first word of [text]. It is much quicker than they are. */
+internal fun mayName(text: String): Boolean {
+    var mine: Boolean? = null
+    for (i in 1 until text.length) {
+        if (!text[i].isUpperCase() || text[i - 1].isLetterOrDigit()) continue
+        var end = i + 1
+        while (end < text.length && (text[end].isLetter() || text[end] == '-')) end++
+        if (end < text.length && (text[end] == '\'' || text[end] == '’')) return true
+        if (text[i - 1] != ' ') continue
+        var from = i - 1
+        while (from > 0 && text[from - 1].isLetter()) from--
+        if (text.substring(from, i - 1).lowercase() in beforeNames) return true
+        if (mine ?: (text.contains("my ", ignoreCase = true) || text.contains("our ", ignoreCase = true)).also { mine = it }) return true
+    }
+    return false
+}
+
 /** People a sentence names, judged by capitals and by the words before them. */
 internal fun namesIn(text: String): List<Person> {
+    if (!mayName(text) && (text.firstOrNull()?.isUpperCase() != true || !nameFirst.containsMatchIn(text))) return emptyList()
     val relations = relationThenName.findAll(text).associate { it.groupValues[2] to term(it.groupValues[1].lowercase()) }
     val found = relations.map { (name, relation) -> Person(name, relation) } + nameInText.findAll(text).mapNotNull { match ->
         val name = match.groupValues.drop(1).first { it.isNotEmpty() }
@@ -458,6 +482,38 @@ internal fun namesIn(text: String): List<Person> {
     }
     return found.distinctBy { it.name }
 }
+
+private const val PART = "\\p{Lu}[\\p{L}'’-]*\\p{L}"
+private const val WHOLE = "$PART(?: $PART){0,3}"
+private val relationIsCalled = Regex("\\b(?:[Mm]y|[Oo]ur) (?:$DESCRIBED)(?:$RELATION)(?:['’]s (?:full )?name)?(?:(?: is|['’]s| was)(?: called| named)?|,| called| named)? ($WHOLE)")
+private val theyAreMy = Regex("(?<![\\p{L}] )\\b($WHOLE) (?:is|was) (?:my|our) (?:$DESCRIBED)(?:$RELATION)\\b")
+private val ownerIsCalled = Regex("\\b(?:[Mm]y (?:full )?name(?: is|['’]s)(?: (?:spelt|spelled|written|called))?|I(?: am|['’]m) called) ($WHOLE)")
+private val animals = Regex("\\b(?:dog|cat|puppy|kitten|rabbit|hamster|horse|pony|parrot|tortoise|budgie|goldfish)\\b")
+
+/** What comes after a first name in capitals, but is a firm, a place or a day. */
+private val notSurnames = ("street road avenue lane square park bank group capital trading securities partners holdings ltd inc plc llp sachs stanley morgan university college school hospital " +
+    "birthday party app project").split(' ').toSet()
+
+/** A name without what only follows it with a capital letter: "Priya Shah Monday" is Priya Shah. */
+private fun nameOnly(words: String): String = words.split(' ').let { all -> all.take(1) + all.drop(1).takeWhile { it.lowercase() !in notNames && it.lowercase() !in emptyWords } }.joinToString(" ")
+
+/** Everyone in [text] of whom the owner says who they are, by the whole name that it gives. Pets are none. */
+internal fun relativesIn(text: String): List<String> = (relationIsCalled.findAll(text) + theyAreMy.findAll(text)).filterNot { animals.containsMatchIn(it.value) }
+    .map { nameOnly(it.groupValues[1]) }.filter { name -> name.substringBefore(' ').lowercase().let { it !in notNames && it !in emptyWords } }.distinct().toList()
+
+/** The whole names that begin with [first] in [text]. */
+internal fun fullNamesOf(first: String, text: String): List<String> {
+    if (first !in text) return emptyList()
+    return Regex("(?<![\\p{L}\\p{N}])${Regex.escape(first)}(?: $PART){1,3}").findAll(text).map { nameOnly(it.value.replace(Regex("['’]s$"), "")) }
+        .filter { name -> ' ' in name && name.split(' ').drop(1).none { it.lowercase() in notSurnames } }.distinct().toList()
+}
+
+/** Whether [first] begins the name of a firm, a place or an app in [text]. */
+internal fun isFirm(first: String, text: String): Boolean =
+    first in text && Regex("(?<![\\p{L}\\p{N}])${Regex.escape(first)}(?: $PART){1,3}").findAll(text).any { found -> found.value.split(' ').drop(1).any { it.lowercase() in notSurnames } }
+
+/** What the owner says they are called themselves, when it is a whole name or a first one. */
+internal fun ownerNameIn(text: String): String? = ownerIsCalled.find(text)?.let { nameOnly(it.groupValues[1]) }
 
 private val swaps = listOf(
     "I am" to "you are", "I'm" to "you're", "I've" to "you've", "I'd" to "you'd", "I'll" to "you'll", "I was" to "you were",
@@ -483,3 +539,12 @@ internal fun spokenBack(text: String): String {
  * are given, so "My cat is called Biscuit" would come back as if the cat were Jarvis's.
  */
 internal fun toldToOwner(text: String): String = spokenBack(text).trimEnd('.').replaceFirstChar { it.uppercase() } + "."
+
+private val ownerNamed = pattern("^(?:Your (?:\\w+ )?name(?: is|['’]s)|You(?: are|['’]re) (?:called|named|known as)|You go by|(?:[\\p{L}' ]+ )?calls? you) ")
+
+/** Whether [told], worded as Jarvis would say it, is about what the owner is called. */
+internal fun namesOwner(told: String) = ownerNamed.containsMatchIn(told)
+
+/** [told], which names the owner, as a sentence about the owner. A small model takes "Your name is Rowan" for its own name. */
+internal fun aboutOwner(told: String): String =
+    told.replace(pattern("\\byou(?: are|['’]re)\\b"), "the owner is").replace(pattern("\\byou go\\b"), "the owner goes").replace(pattern("\\byour\\b"), "the owner's").replace(pattern("\\byou\\b"), "the owner").replaceFirstChar { it.uppercase() }

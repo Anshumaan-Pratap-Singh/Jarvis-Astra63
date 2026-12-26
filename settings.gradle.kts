@@ -1,6 +1,8 @@
 pluginManagement {
     repositories {
         google()
+        // Google's copy of Maven Central, which itself often answers GitHub's machines with "too many requests".
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -10,6 +12,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         // sherpa-onnx publishes its Android library only as a GitHub release file.
         // gradle/verification-metadata.xml pins its SHA-256.
@@ -23,4 +26,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Jarvis-Astra63"
-include(":app", ":core", ":testvoice", ":measure")
+include(":app", ":core", ":link", ":desktop", ":testvoice", ":measure")

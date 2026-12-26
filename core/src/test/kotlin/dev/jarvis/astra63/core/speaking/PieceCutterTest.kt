@@ -10,6 +10,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
+/** The next piece with something to say: one that nothing is gained by waiting for, or in a [hurry] the best that is here. */
+private fun PieceCutter.next(hurry: Boolean): Piece? {
+    while (true) {
+        val cut = best()?.takeIf { hurry || it.rests } ?: return null
+        take(cut).let { if (it.text.isNotEmpty()) return it }
+    }
+}
+
 /** Every piece that is ready after each chunk, as when the voice always has plenty left to say. */
 private fun Flow<String>.sentences(): Flow<String> = flow {
     val cutter = PieceCutter()
@@ -186,5 +194,52 @@ class PieceCutterTest {
             }
             assertEquals(whole, cut(*chunks.toTypedArray()).joinToString(" "))
         }
+    }
+
+    @Test fun `other languages end their sentences too`() {
+        assertEquals(listOf("आज मौसम अच्छा है।", "कल बारिश होगी।"), cut("आज मौसम अच्छा है। ", "कल बारिश होगी।"))
+        assertEquals(listOf("今日は晴れです。", "明日は雨です。"), cut("今日は晴れです。明日は雨です。"))
+    }
+
+    @Test fun `a short sentence is said with the next one when that is here`() {
+        fun all(vararg chunks: String) = PieceCutter(joins = true).run { chunks.flatMap { add(it); generateSequence { next(hurry = false) } } + listOfNotNull(finish()) }.map { it.text }
+        assertEquals(listOf("Hello there! How can I help you today?", "I know a lot about the history of tea."), all("Hello there! How can I help you today? I know a lot about the history of tea."))
+        assertEquals(listOf("Hello there!", "How can I help?"), all("Hello there! How", " can I help?"))
+    }
+
+    @Test fun `a sentence that takes too long to make is broken in a good place`() {
+        fun first(text: String, room: Int) = PieceCutter().run { add(text); take(checkNotNull(best(room))).text }
+        val text = "Sunlight is scattered by the air, and blue light is scattered far more than red because its waves are shorter. So it"
+        assertEquals(text.dropLast(6), first(text, 200))
+        assertEquals("Sunlight is scattered by the air,", first(text, 60))
+        assertEquals("before a joining word", "He came home", first("He came home so very late in the evening. Then", 20))
+        assertEquals("not after a small word", "The heart pushes the blood", first("The heart pushes the blood through the body. It", 30))
+        assertEquals("nothing is that short", "Sunlight is scattered", first(text, 5))
+        assertEquals("the last word isn't left alone", "He came home late.", first("He came home late. Then", 12))
+    }
+
+    @Test fun `a comma is worth more than the end of what is here`() {
+        val cut = PieceCutter().apply { add("Yes it does, although the effect is quite sm") }.best(60)!!
+        assertEquals(Break.Clause, cut.at)
+        assertEquals("the sentence may still end soon", false, cut.rests)
+    }
+
+    @Test fun `the last words of a sentence aren't left alone`() {
+        val cutter = PieceCutter().apply { add("I start speaking after the first few words, and carry on while the rest is ") }
+        assertEquals("I start speaking after the first few words,", cutter.take(checkNotNull(cutter.best(100))).text)
+        cutter.add("written.")
+        assertEquals("and carry on while the rest is written.", checkNotNull(cutter.finish()).text)
+    }
+
+    @Test fun `a piece that another cutter took is taken again`() {
+        val text = "Hello there! How can I help? Try this:\n```\nx\n```\nGood luck."
+        val other = PieceCutter(joins = true).apply { add(text) }
+        val pieces = generateSequence { other.best()?.let(other::take) }.toList() + listOfNotNull(other.finish())
+        val cutter = PieceCutter(joins = true).apply { add(text.take(7)) }
+        assertTrue(cutter.awaits(pieces.first()) && !cutter.take(pieces.first()))
+        cutter.add(text.drop(7))
+        assertTrue(pieces.all(cutter::take))
+        assertEquals(null, cutter.finish())
+        assertTrue("another reply", PieceCutter().apply { add("Good morning to you.") }.run { !take(pieces.first()) && !awaits(pieces.first()) })
     }
 }

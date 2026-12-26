@@ -4,16 +4,40 @@ on:
   push:
     branches: [main]
   pull_request:
+  # preview.yml builds with it.
+  workflow_call:
   workflow_dispatch:
     inputs:
       emulator:
-        description: Also test on an emulator, which takes about 25 minutes
+        description: Also test on emulators, which takes about an hour
         type: boolean
         default: true
+      part:
+        description: Which of the five emulators, or only the ARM machine
+        type: choice
+        options: [all, screens, films, talk, images, notes, arm]
+        default: all
       measure:
         description: Also ask the four real models to draw, which takes about an hour
         type: boolean
         default: false
+      remember:
+        description: Also ask real models what they would remember, which takes about 5 to 25 minutes, or only LFM3 how it files notes
+        type: choice
+        options: ['no', filing, lfm3-1.7b, all]
+        default: 'no'
+      speed:
+        description: Also time the characters' voices on an ARM processor, which takes about 5 minutes
+        type: boolean
+        default: false
+      apk:
+        description: The number of an earlier run whose app the emulators use, so that nothing is built again
+        type: string
+        default: ''
+      arm:
+        description: Published previews to start on an ARM processor as well, as tags with spaces between them
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -21,6 +45,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !inputs.apk }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -45,6 +70,9 @@ jobs:
         run: |
           test -f "$ANDROID_HOME/platforms/android-36/android.jar"
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: The memory's server, for the test with two devices
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: shared-memory
       # Builds outside main install as "Jarvis Test" beside the released app.
       - name: Test, lint and build
         env:
@@ -129,26 +157,30 @@ jobs:
           retention-days: 3
 
   emulator:
-    if: inputs.emulator && github.ref != 'refs/heads/main'
+    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.apk) && inputs.emulator && inputs.part != 'arm' && github.ref != 'refs/heads/main' }}
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.part == 'all' && '["screens", "films", "talk", "images", "notes"]' || format('["{0}"]', inputs.part)) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - name: Fetch the APK from this run
+      - name: Fetch the APK
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.apk || github.run_id }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Jarvis-Astra63-debug --dir dist
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Jarvis-emulator --dir dist
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name Jarvis-Astra63-debug --dir dist
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name Jarvis-emulator --dir dist
       - name: Start an emulator
         timeout-minutes: 12
         run: |
-          # The test speaks into the emulator's microphone through its control port.
           sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng > /dev/null
-          python3 -m venv "$RUNNER_TEMP/speak" && "$RUNNER_TEMP/speak/bin/pip" install -q grpcio-tools==1.86.1
+          python3 -m venv "$RUNNER_TEMP/python" && "$RUNNER_TEMP/python/bin/pip" install -q 'grpcio-tools==1.86.1'
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -159,31 +191,75 @@ jobs:
           yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -grpc 8554 -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -memory 6144 -cores 4 -partition-size 12000 > emulator.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -allow-host-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -grpc 8554 -memory 6144 -cores 4 -partition-size 12000 > emulator.log 2>&1 &
           timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device
           timeout 300 bash -c "until [ \"\$('$ANDROID_HOME/platform-tools/adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+          # Its microphone starts only while something listens, which is Android's own recorder here.
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export MICROPHONE="$RUNNER_TEMP/microphone"
+          echo "MICROPHONE=$MICROPHONE" >> "$GITHUB_ENV"
+          mkdir "$MICROPHONE"
+          "$adb" root && "$adb" wait-for-device
+          "$adb" shell tinycap /data/local/tmp/room.wav -D 0 -d 0 -c 1 -r 16000 -b 16 -T 8 &
+          recorder=$!
+          sleep 2
+          nohup "$RUNNER_TEMP/python/bin/python" .github/scripts/microphone.py "$ANDROID_HOME/emulator/lib/emulator_controller.proto" "$MICROPHONE" > microphone.log 2>&1 &
+          wait "$recorder"
+          "$adb" pull /data/local/tmp/room.wav . > /dev/null
+          python3 -c "import wave; file = wave.open('room.wav'); print('The microphone hears', 'the room.' if any(file.readframes(file.getnframes())) else 'nothing.')"
+          "$adb" unroot && "$adb" wait-for-device
+      # Each step says something of its own, so one that fails doesn't hide the others.
       - name: Ask questions and draw pictures
+        if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-ask.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
+      - name: Write, draw and mark in the notes
+        if: ${{ !cancelled() && matrix.part == 'notes' }}
+        run: .github/scripts/emulator-notes.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
+      - name: Make images with the real model
+        if: ${{ !cancelled() && matrix.part == 'images' }}
+        run: .github/scripts/emulator-images.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
+      - name: Make films with the real models
+        if: ${{ !cancelled() && matrix.part == 'images' }}
+        run: .github/scripts/emulator-films.sh dev.jarvis.astra63.compare screenshots
       - name: Launch the app and use the picker
-        run: .github/scripts/emulator-smoke.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
+        if: ${{ !cancelled() && matrix.part == 'screens' }}
+        run: .github/scripts/emulator-smoke.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
+      - name: Close the app while it downloads
+        if: ${{ !cancelled() && matrix.part == 'screens' }}
+        run: .github/scripts/emulator-downloads.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Speak through the loudspeaker
+        if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-voice.sh dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
       - name: Download more voices and switch between them
+        if: ${{ !cancelled() && (matrix.part == 'screens' || matrix.part == 'films') }}
         run: .github/scripts/emulator-voices.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
+      - name: Film drawings and the characters
+        if: ${{ !cancelled() && matrix.part == 'films' }}
+        run: .github/scripts/emulator-portraits.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Hold a conversation with two real models
+        if: ${{ !cancelled() && matrix.part == 'talk' }}
         run: .github/scripts/emulator-chat.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots dist/TestVoice.apk
-      # Worth knowing even when the conversation stopped half-way, because the models are there by then.
       - name: Ask for pictures and change them
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'talk' }}
         run: .github/scripts/emulator-picture.sh dev.jarvis.astra63.compare screenshots
+      - name: Call Jarvis by name from another app
+        if: ${{ !cancelled() && matrix.part == 'talk' }}
+        run: .github/scripts/emulator-call.sh dev.jarvis.astra63.compare screenshots
+      - name: Let the characters argue
+        if: ${{ !cancelled() && matrix.part == 'talk' }}
+        run: .github/scripts/emulator-debate.sh dev.jarvis.astra63.compare screenshots
+      - name: Say a word at once after a spoken question
+        if: ${{ !cancelled() && matrix.part == 'talk' }}
+        run: .github/scripts/emulator-open.sh dev.jarvis.astra63.compare screenshots
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: emulator-screenshots
+          name: emulator-screenshots-${{ matrix.part }}
           path: |
             screenshots/
             emulator.log
+            microphone.log
 
   # The app's own models, prompts and settings, on a computer's CPU. It shows how well they draw, not how fast a phone is.
   measure:
@@ -227,3 +303,108 @@ jobs:
           path: measured/
           if-no-files-found: ignore
           retention-days: 14
+
+  remember:
+    if: inputs.remember && inputs.remember != 'no'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.remember == 'all' && '["gemma-4-e2b", "lfm3-1.7b", "qwen3-1.7b", "gemma-4-e4b"]' || '["lfm3-1.7b"]') }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          # Gradle needs 21, and the desktop runtime needs 25.
+          java-version: |
+            25
+            21
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/**') }}-${{ github.run_id }}
+          restore-keys: gradle-
+      - run: ./gradlew --no-daemon -q :measure:installDist
+      - name: Ask it how it files notes
+        if: inputs.remember == 'filing'
+        run: |
+          JAVA_HOME="$JAVA_HOME_25_X64" measure/build/install/measure/bin/measure ${{ matrix.model }} filing "$RUNNER_TEMP/models" filed 2> native.log || { tail -50 native.log; exit 1; }
+          cat filed/*-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Ask ${{ matrix.model }} what it would remember
+        if: inputs.remember != 'filing'
+        run: |
+          JAVA_HOME="$JAVA_HOME_25_X64" measure/build/install/measure/bin/measure ${{ matrix.model }} remember "$RUNNER_TEMP/models" measured 2> native.log || { tail -50 native.log; exit 1; }
+          cat measured/*-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Ask it which notes belong together
+        if: inputs.remember != 'filing'
+        run: |
+          JAVA_HOME="$JAVA_HOME_25_X64" measure/build/install/measure/bin/measure ${{ matrix.model }} sort "$RUNNER_TEMP/models" sorted 2> native.log || { tail -50 native.log; exit 1; }
+          cat sorted/*-summary.md | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # A phone's processor is an ARM too. This one is faster, but it does the sums in the same way.
+  speed:
+    if: inputs.speed
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Time the characters' voices
+        run: |
+          ./gradlew --no-daemon -q --configure-on-demand :measure:installDist
+          measure/build/install/measure/bin/measure voices "$RUNNER_TEMP/voices"
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install -q 'sherpa-onnx==2.0.4' 'onnxruntime==1.32.0' 'numpy<3'
+          "$RUNNER_TEMP/python/bin/python" .github/scripts/voice-speed.py "$RUNNER_TEMP/voices" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The APK that phones get, on the kind of processor they have.
+  arm:
+    needs: build
+    if: inputs.emulator && contains(fromJSON('["all", "screens", "arm"]'), inputs.part)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Fetch the APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ inputs.arm }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name Jarvis-Astra63-debug --dir dist
+          mkdir published
+          for tag in $TAGS; do gh release download "$tag" --pattern '*.apk' --output "published/$tag.apk"; done
+      - name: Start Android
+        run: .github/scripts/arm-android.sh
+      - name: Start the app for the first time
+        run: .github/scripts/arm-start.sh dev.jarvis.astra63.compare $(ls published/*.apk 2> /dev/null) dist/Jarvis-Astra63-debug.apk
+      - name: Launch the app and use the picker
+        if: ${{ !cancelled() }}
+        run: .github/scripts/emulator-smoke.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
+      - name: Download and use the extra voices
+        if: ${{ !cancelled() }}
+        run: .github/scripts/emulator-voices.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
+      - name: Ask questions and draw pictures
+        if: ${{ !cancelled() }}
+        run: .github/scripts/emulator-ask.sh dist/Jarvis-Astra63-debug.apk dev.jarvis.astra63.compare screenshots
+      - name: See how long answers take
+        if: ${{ !cancelled() }}
+        run: .github/scripts/arm-speed.sh dev.jarvis.astra63.compare screenshots
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: arm-screenshots
+          path: screenshots/
+          if-no-files-found: ignore

@@ -716,3 +716,13 @@ private fun Spoken.open(): Command? {
     val sure = (clear && name.tokens.none { it in notApps }) || match.groupValues[3].isNotEmpty()
     return Command.OpenApp(name.original().lowercase(Locale.UK).takeIf { "'" !in it && "’" !in it } ?: name.text, sure)
 }
+
+private val UNDO = Regex(
+    "^(?:(?:no|oh|wait|sorry|oops|actually|hey|okay|ok|please|jarvis|iris|plato|brahma)[,.! ]+)*(?:(?:can|could) you )?(?:please )?" +
+        "(?:undo(?: (?:it|that|this|the last (?:one|thing)))?|take (?:it|that) back|(?:put|change|set|turn) (?:it|that) back(?: (?:how|to what|as|the way) it was)?|i did(?:n['’]t| not) (?:mean|want) (?:to do )?that)" +
+        "(?: please)?[.!? ]*$",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Whether the owner wants to take back what Jarvis has just done, whatever that was. */
+internal fun asksToUndo(request: String) = UNDO.matches(request.trim())

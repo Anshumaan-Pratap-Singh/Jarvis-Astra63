@@ -1,0 +1,16 @@
+{
+  "name": "jarvis-shared-memory",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "postinstall": "node lib/fetch-model.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@libsql/client": "0.18.0",
+    "onnxruntime-node": "1.30.0"
+  }
+}

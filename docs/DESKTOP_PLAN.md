@@ -1,35 +1,47 @@
-# Desktop plan
+# Jarvis on a PC
 
-Not started. Work begins only after the owner approves the Android app.
+The owner asked for it on 23 December 2026, for Windows first and the Mac after that. What works and what doesn't yet is in [TRACKER.md](../TRACKER.md).
 
-## What can be reused
+## How it is made
 
-`core/` has no Android imports, so a desktop app can use it as it is: one outcome per request, prompt building, model downloads with checksums, turn detection, sentence splitting, command parsing, memory rules, and the Wikipedia reader.
+`desktop/` holds the PC app. It copies the files that draw the characters, the glass, the pictures and the chat's storage out of `app/` while it is built, and puts small stand-ins from its package `droid` where they use Android. So a change to the phone's look reaches the PC with the next build. A new file that one of them needs must be added to the list in `desktop/build.gradle.kts`.
 
-## What needs a desktop version
+`core/link` holds what the phone and the PC say to each other, and `link/` the way between them, over iroh.
 
-| Seam in `Contracts.kt` | Android today | Desktop needs |
-| --- | --- | --- |
-| `Brain` | LiteRT-LM for Android | LiteRT-LM for the JVM, which already ran the CPU path on Linux. GPU support must be measured on the owner's PC |
-| `Ears` | `AudioRecord` and sherpa-onnx | `javax.sound.sampled` or the system's own audio, with sherpa-onnx's desktop library |
-| `Voice` | The phone's offline voice | An offline voice with a clear licence. Android's is not available |
-| `Actions` | Android alarms, torch and media | A smaller set: timers, reminders, opening apps, volume |
-| `MemoryStore` | Bundled SQLite | The same schema through a JDBC driver, which the tests already use |
-| Web search key | Android Keystore | The system's credential store |
+- The PC shows a code once. It holds where the PC is, its public key, and a secret that is good for ten minutes, one phone and five tries.
+- After that both sides know each other by their keys. The owner can remove a phone on the PC, or forget the PC on the phone.
+- The phone asks the PC's language model first and its own when the PC doesn't answer. If the way breaks in the middle of an answer, the phone's own model carries on with it.
+- Photos go along with the question. Files are read on the phone, and their text goes along.
+- The PC app isn't on the network at all until the owner asks for a code.
 
-## Order of work
+**The PC app never controls the PC.** The owner's words: "Jarvis should not gain control of my PC." It opens only what the owner hands it and what is in its own folder. A phone can ask its language model and nothing else.
 
-1. A Compose Multiplatform window with typed chat, using the existing `Assistant`.
-2. Measure the four models on the owner's PC and choose a default. A PC may run a larger one.
-3. Listening and speaking.
-4. Timers and reminders that survive closing the app.
-5. Sync, only if the owner wants it.
+## Building
 
-## Sync
+`.github/workflows/pc.yml` builds the Windows installer, which only a Windows machine can do, and tries it there. LiteRT-LM for a PC needs Java 25, which the installer brings. Everything is compiled with Java 21, so both are needed: `gradle :desktop:run -Pjava25=<folder of JDK 25>`.
 
-Memories have stable IDs and a schema version so that they can be merged later. Until sync exists, the export file is the way to move them. Sync would stay on the home network, encrypted, with both devices confirmed by the owner. A deletion must reach the other device before the memory can come back from it. No cloud service is planned.
+`Jarvis check <model id> <file> [Processor|Chip] [photo]` tries a language model without the window. Technical problems are in `problems.txt` in Jarvis's folder, `%LOCALAPPDATA%\Jarvis Data` on Windows. The app itself is in `%LOCALAPPDATA%\Jarvis`, which the installer empties before each new version. Nothing that the owner says is in it.
 
-## Decisions for the owner
+Everything that isn't Java (the drawing, LiteRT-LM, iroh, SQLite, the shader compiler) lies in `app/resources` of the installed app, put there by the Gradle task `libraries` and found by `Libraries.kt`. Nothing is unpacked into the temporary folder, and the Windows build fails if something is.
 
-- Which PC, and its GPU and memory.
-- Whether the two devices should share memories at all.
+`Start.kt` notes whether a start got to an open window. After one that didn't, the next does without the graphics card for the window, and the one after that without the character as well. A new version tries everything again.
+
+The drawing is built twice, `face` with AVX2 and FMA and `face_old` with AVX only. Java's own look at the processor decides. To try an old one: on Windows Intel's SDE (`sde.exe -snb -- Jarvis.exe`, the start takes about a minute and a half), on Linux `qemu-x86_64 -cpu SandyBridge java -Xint -XX:+UseSerialGC`, since that emulator doesn't get along with Java's compilers and is too slow for a language model.
+
+## Models
+
+The PC offers the phone's four and two larger ones (`ComputerModels`). The phone's list stays as it is.
+
+- **Gemma 4 12B**: its makers measured about 7.3 GB on a graphics card in Windows, so 8 GB is tight. When it can't load there, the processor takes over.
+- **Gemma 4 26B**: about 15 GB on a graphics card. Automatic therefore uses the processor and the PC's own memory. Its makers only describe graphics cards, but the same file answered on a processor here.
+
+Gemma 4 E4B stays the one that is chosen by itself when several are there.
+
+## Left
+
+1. Measure the six models on the owner's graphics card.
+2. Listening while he speaks, and being called by name, on the PC. Speaking and listening came with 0.5.6: the phone's voices and ears through sherpa-onnx, with Java's own sound for the loudspeaker and the microphone. A PC has nothing that takes his voice out of what the microphone hears, so it is closed while he answers.
+3. Wikipedia and web search on the PC.
+4. A build for the Mac, tried on one.
+5. Decided on 23 December 2026: the phone and the PC share one memory, see "One memory for phone and PC" in [DECISIONS.md](DECISIONS.md).
+6. Sending a file to keep on the PC, if the owner wants that.

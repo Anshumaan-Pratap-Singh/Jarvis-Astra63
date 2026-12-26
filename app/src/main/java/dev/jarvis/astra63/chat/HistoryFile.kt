@@ -3,6 +3,7 @@ package dev.jarvis.astra63.chat
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.google.gson.reflect.TypeToken
+import dev.jarvis.astra63.benchmark.toJson
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Source
 import dev.jarvis.astra63.core.memory.repeats
@@ -13,6 +14,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /** A finished request as the owner sees it. */
@@ -32,8 +34,10 @@ internal data class ChatEntry(
 /**
  * The shared conversation, kept only in the app's private storage.
  * The oldest entries are dropped once there are more than [limit].
+ *
+ * @param saved Gets all that is left each time it was saved or cleared, so that what belongs to the rest can go as well.
  */
-internal class HistoryFile(private val file: File, private val limit: Int = 500) {
+internal class HistoryFile(private val file: File, private val limit: Int = 500, private val saved: (List<ChatEntry>) -> Unit = {}) {
     private val current = MutableStateFlow<List<ChatEntry>>(emptyList())
     val entries = current.asStateFlow()
     private var loaded = false
@@ -46,8 +50,8 @@ internal class HistoryFile(private val file: File, private val limit: Int = 500)
         if (loaded) return
         try {
             if (file.isFile) {
-                val saved: List<ChatEntry>? = Gson().fromJson(file.readText(), object : TypeToken<List<ChatEntry>>() {}.type)
-                current.update { saved.orEmpty() + it }
+                val before: List<ChatEntry>? = Gson().fromJson(file.readText(), object : TypeToken<List<ChatEntry>>() {}.type)
+                current.update { before.orEmpty() + it }
             }
         } catch (_: JsonParseException) {
             // Keep the damaged file for recovery and start again.
@@ -69,6 +73,7 @@ internal class HistoryFile(private val file: File, private val limit: Int = 500)
             output.fd.sync()
         }
         Files.move(next.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        saved(current.value)
     }
 
     /**
@@ -91,10 +96,28 @@ internal class HistoryFile(private val file: File, private val limit: Int = 500)
         }
     }
 
+    /** Adds entries from a backup among those that are here, oldest first, saves them, and returns how many were new. */
+    @Synchronized fun restore(entries: List<ChatEntry>): Int {
+        load()
+        val before = current.value
+        val here = before.mapTo(HashSet()) { it.id }
+        val after = (before + entries.filter { here.add(it.id) }).sortedBy { it.id }.takeLast(limit)
+        val added = after.count { entry -> before.none { it.id == entry.id } }
+        current.value = after
+        try {
+            if (added > 0) save()
+        } catch (_: IOException) {
+            current.value = before
+            throw PartFailure("Jarvis couldn’t save the restored chat. Free some storage, then try again.")
+        }
+        return added
+    }
+
     @Synchronized fun clear() {
         loaded = true
         current.value = emptyList()
         for (path in listOf(file, next, damaged)) path.delete()
+        saved(emptyList())
     }
 
     private val next get() = File("${file.path}.new")

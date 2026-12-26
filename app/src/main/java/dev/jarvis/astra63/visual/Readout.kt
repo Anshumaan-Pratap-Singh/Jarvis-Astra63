@@ -45,6 +45,12 @@ internal class Readout {
     /** Whether the owner has touched the picture or moved a slider, so that this is what they want to read. */
     val touched: Boolean by derivedStateOf { words != null && scene?.values?.isNotEmpty() == true }
 
+    /** Keeps the picture still while something is on its way into it. */
+    internal fun hold(on: Boolean) { scene?.held = on }
+
+    /** See [Scene.dots]. */
+    suspend fun dots(count: Int): ByteArray = scene?.dots(count) ?: ByteArray(0)
+
     /** It changes by itself, too often to be read out. */
     internal val runs get() = scene?.runs == true
 }
@@ -54,7 +60,7 @@ internal class Readout {
 internal fun ReadoutText(readout: Readout, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.headlineMedium) {
     val words = readout.words
     if (words == null && readout.examples.isEmpty()) return
-    val figures = style.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    val figures = style.copy(fontWeight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer(0)
     val density = LocalDensity.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
