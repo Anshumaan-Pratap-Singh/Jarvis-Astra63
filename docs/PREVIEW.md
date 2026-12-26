@@ -1,8 +1,13 @@
-# Jarvis Test 0.4.6, preview 32
+# Jarvis Test 0.4.6, preview 33
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
+
+- **Jarvis understands more ways of asking for a sort**, such as "find the unsorted ones and sort them" and "put them into the right category and topic".
+- **A made-up sort is caught** when Jarvis answers with a list of categories of his own.
+
+## New in preview 32
 
 - **Your categories are in the second brain too.** Any AI that you let in can see them, with their topics and what is in each. If its key may change things, you can ask it to sort notes, or to make, rename, move or remove categories. Your phone takes that over at its next sync and tells you.
 - **"Finish the sort" works**, and so does "continue sorting my notes".

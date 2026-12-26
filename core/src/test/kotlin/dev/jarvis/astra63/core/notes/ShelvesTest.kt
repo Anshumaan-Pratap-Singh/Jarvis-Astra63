@@ -70,10 +70,13 @@ class ShelvesTest {
     }
 
     @Test fun sortsEverythingWhenAsked() = runBlocking {
-        for (order in listOf("Now, auto-sort the notes in memory.", "Sort my notes", "Can you organise all my notes into categories please", "sort the memories", "Put my notes into the right categories", "categorise my notes again", "Sort my notes out", "Finish the sort", "finish sorting", "Continue sorting my notes", "carry on with the sort", "Auto-sort my unsorted memories")) {
+        for (order in listOf("Now, auto-sort the notes in memory.", "Sort my notes", "Can you organise all my notes into categories please", "sort the memories", "Put my notes into the right categories", "categorise my notes again", "Sort my notes out", "Finish the sort", "finish sorting", "Continue sorting my notes", "carry on with the sort", "Auto-sort my unsorted memories",
+            "those aren't in my memories, I mean look they'll my memories, find the unsorted ones and sort them",
+            "I did not mean in a clean sequential list, I meant sort them using our sorting mechanisms such as put it into the category, subcategory, subtopic, and then topic.",
+            "Find the unsorted notes or memories and sort them", "go through my memories and put them in the right topics")) {
             assertEquals(order, ShelfCommand.SortAll, shelfCommand(order))
         }
-        for (other in listOf("sort my notes into Recipes", "sort these numbers: 3, 1, 2", "how do I sort a list", "group the notes about soup under Recipes", "sort my life out")) assertTrue(other, shelfCommand(other) != ShelfCommand.SortAll)
+        for (other in listOf("sort my notes into Recipes", "sort these numbers: 3, 1, 2", "how do I sort a list", "group the notes about soup under Recipes", "sort my life out", "How do you sort notes into categories?", "remember to sort the unsorted post", "put the kettle on", "group these words by topic")) assertTrue(other, shelfCommand(other) != ShelfCommand.SortAll)
         for (text in listOf("I build a shed", "I build a boat", "Rex is a dog")) notes.add(text)
         assertTrue("Not on a computer", say("sort my notes")!!.contains("on your phone"))
         notes.sortsHere = true

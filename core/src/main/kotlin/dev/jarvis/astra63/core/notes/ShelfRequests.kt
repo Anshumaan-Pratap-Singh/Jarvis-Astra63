@@ -129,7 +129,25 @@ internal fun shelfCommand(ownerText: String): ShelfCommand? {
     }
     showIn.find(text)?.let { found -> return ShelfCommand.Show(found.groupValues[2], found.groupValues[1].isNotEmpty() || found.groupValues[3].isNotEmpty()) }
     showNamed.find(text)?.let { found -> return ShelfCommand.Show(found.groupValues.drop(1).let { it[1] + it[2] + it[4] }, found.groupValues[1].isNotEmpty() || found.groupValues[4].isNotEmpty()) }
-    return null
+    return if (asksToSort(said)) ShelfCommand.SortAll else null
+}
+
+private const val SORT_WORD = "(?:auto[- ]?)?(?:sort|organi[sz]e|categori[sz]e|arrange|group|file|put)"
+private val sortOrder = pattern("(?:^|[,;.:] *|\\b(?:and|then|please|to|you|meant|mean|just|now|again|actually) )$SORT_WORD\\b")
+private val notAnOrder = pattern("^(?:how|what|why|where|which|when|who|did|do|does|don't|is|are|was|should|if|note|remember|remind|add|write|draft|explain|tell|never|stop)\\b")
+private val keptWords = pattern("\\b(?:notes|memories)\\b")
+private val layerWords = pattern("\\b(?:sub-?)?(?:categor(?:y|ies)|topics?)\\b")
+private val sortingWays = pattern("\\b(?:unsorted|not sorted|sorting (?:mechanisms?|system|method|way))\\b")
+
+/**
+ * Whether the owner asks in words of their own for the notes to be sorted, as in "find the unsorted ones and sort them".
+ * Otherwise the language model would answer, which can only make a sort up.
+ */
+internal fun asksToSort(said: String): Boolean {
+    val text = tidy(said.replace('’', '\''))
+    if (text.length > 300 || notAnOrder.containsMatchIn(opening.replace(text, "")) || !sortOrder.containsMatchIn(text)) return false
+    val layers = layerWords.findAll(text).map { it.value.lowercase() }.toSet().size
+    return sortingWays.containsMatchIn(text) || layers > 1 || layers > 0 && keptWords.containsMatchIn(text)
 }
 
 private fun plain(word: String) = word.lowercase().replace("-", "").replace("subcategory", "subtopic")

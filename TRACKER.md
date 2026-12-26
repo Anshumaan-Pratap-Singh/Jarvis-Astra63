@@ -365,12 +365,17 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - [ ] 15 more words said right, such as Prague, Reuters, tomb, glacier, whilst, lieu, route and iTunes, so 214 in all. The list of about 800 words that may be wrong has been gone through once
 
+**In preview 33**, after the owner's screenshots of 17:54 on 26 December 2026
+
+- [ ] "Find the unsorted ones and sort them" and "sort them using our sorting mechanisms such as put it into the category" start the real sort. In preview 32 the language model answered both with made-up categories
+- [ ] A made-up sort without the word "notes" in it is corrected as well
+
 **In preview 32**, asked for on 26 December 2026
 
-- [ ] Categories, with the topics in them, are on the memory server as well. Any AI that the owner lets in can see them, search inside one, and sort notes or change categories when the owner asks. Tested between the app's own code and the real server on a computer
+- [x] Categories, with the topics in them, are on the memory server as well. The owner's phone sent its own at 17:58, and another AI has sorted two notes there. Any AI that the owner lets in can see them, search inside one, and sort notes or change categories when the owner asks. Tested between the app's own code and the real server on a computer
 - [ ] "Finish the sort" goes on with it, "is it done?" says how far it is, and it goes on after an interruption or after Jarvis was closed. In preview 31 the owner's "Finish the sort" got a made-up list as an answer
 - [ ] Jarvis can't claim that he sorted notes when he didn't
-- [ ] Bold words in a reply are bold, without the asterisks. Not seen on a screen yet
+- [x] Bold words in a reply are bold, without the asterisks. Seen on the owner's phone
 
 **In preview 31**, asked for on 26 December 2026
 
