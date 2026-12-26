@@ -8,6 +8,10 @@
 
 **Education and Projects are kept apart by asking about university first.** An essay takes several steps too, so asking about projects first put coursework there. The name of a topic must have a word from the note, so that the model can't make one up.
 
+**Asking what it was like somewhere works better than asking whether the place matters.** LFM3 1.7B turned away half of the right places when asked the second. Only for whole cities and countries does it have to say yes to both. On 64 notes, 59 came out as wanted, against 12 of the first 22 before. Two put a place in the wrong spot, and the others were left out or left open. 20 of the 64 were written after the questions were chosen, and 18 of those were right.
+
+**When a note could go in several places, the owner decides**, as they asked. The model never says that it is unsure, but then it takes whichever name comes first. So it is asked once in each order of the modules, and two answers mean a question for the owner. The same goes for "Economics" when there are Microeconomics and Macroeconomics, and for a university note that names no module, such as "The lecture moved to room 3". Asking it to list every module that fits was no use: it listed nearly all of them for any note. Each note is asked about once in the chat, and it waits under Categories after that.
+
 **Other AIs may now change and delete**, which reverses the decision below, because the owner wants an AI to do exactly what they ask. The phone's copy stays the real one: the server only passes a change on, with a hash of the words that the AI saw, and the phone turns it down when they have changed since. Five or more deletions by one AI within a day wait for the owner's yes. The phone counts them, not the server, and it counts over a day, so that asking for them one by one is no way around it. Jarvis says afterwards how much an AI changed.
 
 ## Obsidian's best plugins, made part of Jarvis (after preview 29)

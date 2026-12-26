@@ -365,7 +365,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - [ ] 15 more words said right, such as Prague, Reuters, tomb, glacier, whilst, lieu, route and iTunes, so 214 in all. The list of about 800 words that may be wrong has been gone through once
 
-**After preview 30**, asked for on 26 December 2026 and not yet in a preview
+**In preview 31**, asked for on 26 December 2026
 
 - [ ] Greetings such as "Hi Brahma" are never kept as a note after "What should I note?", and "note this" no longer takes one. What is said about Jarvis himself is not remembered by itself. When a model claims to have noted something, Jarvis says that nothing was saved. Tested with rules only, without a phone
 - [ ] "Sort my notes" sorts everything at once and says when it is done. Until now a request like that went to the language model, which said that it couldn't. Tested with a pretend model, without a phone
@@ -502,3 +502,5 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 | [51467874484](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51467874484) | 0.4.6 preview 20 | The debate and pictures by a real model passed. A spoken question and a call by name failed, because the emulator's microphone gave no sound at all |
 | [51471570126](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51471570126) | 0.4.6 preview 21 | Everything passed: questions, graphs, start, a killed download, the loudspeaker, voices |
 | [51471589033](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51471589033) | 0.4.6 preview 21 | Everything passed: an image in 14 seconds, a film of it, and a film with a story while another app was open |
+| [51963276109](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51963276109) | 0.4.6 preview 31, before its last change to modules | Notes on the emulator and questions on the ARM machine passed. With the real LFM3 1.7B: categories 30 of 30, university or a project 12 of 12, topics 10 of 14, places 59 of 64 with 2 wrong, contradictions 9 of 10 |
+| [51956781617](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51956781617) | 0.4.6 preview 31, first version | Screens, films, images and ARM passed. Notes failed, because large scanned writing was read with doubled letters (fixed). Talk failed: a question to Qwen3 1.7B and the debate ran into the time limit on the slow processor, as in every run of this part since 24 December |
