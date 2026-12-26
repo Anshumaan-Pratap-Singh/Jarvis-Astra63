@@ -26,7 +26,7 @@ val TEMPLATES = listOf(
     Template("Day", "# {date}\n\n## To do\n- [ ] \n\n## What happened\n- \n\n## Good today\n- "),
 )
 
-private val asks = Regex("\\{ask[: ]+([^{}\\n]{1,80})}", RegexOption.IGNORE_CASE)
+private val asks = Regex("\\{ask[: ]+([^{}\\n]{1,80})\\}", RegexOption.IGNORE_CASE)
 private val empty = Regex("(?m)^(?:\\*\\*([^*\\n]{1,40}?):\\*\\*|(#{1,6} [^\\n:]{1,40}):)[ \\t]*$")
 
 /** What a note with [template] has open at the top: its questions, and fields such as "**With:**" with nothing after them. */
