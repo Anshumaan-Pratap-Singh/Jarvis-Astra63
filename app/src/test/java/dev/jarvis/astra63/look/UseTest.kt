@@ -13,19 +13,21 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.text.LinkAnnotation
 import dev.jarvis.astra63.ModelState
 import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.SetupState
@@ -47,6 +49,7 @@ import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.learning.Progress
+import dev.jarvis.astra63.core.notes.mentionsOf
 import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.hearing.CallChoices
 import dev.jarvis.astra63.settings.AlarmNeeds
@@ -326,6 +329,39 @@ class UseTest : ScreenTest() {
         for (box in listOf("tea", "milk")) compose.onNodeWithText(box).performClick()
         checkEverything()
         assertEquals(listOf(1, 2), ticked)
+    }
+
+    private val woven = NoteMap(
+        listOf(Note("r", "# Rome\nIn May", 1, 1), Note("p", "Pack for [[rome|the trip]] and [[Oslo]]", 2, 2), Note("f", "We fly to Rome at nine", 3, 3)), listOf("p" to "r"),
+    )
+
+    @Test fun linksInsideANoteLeadToItOrBeginIt() {
+        val linked = mutableListOf<String>()
+        val state = MemoryState(woven, view = MemoryView.List)
+        open { MemoryScreen(state.copy(mentions = "r" to woven.mentionsOf(woven.notes[0])), MemoryCalls(add = { done += it }, linkMention = { note, other -> linked += "${note.id} ${other.id}" }), opened = "p") }
+        checkEverything()
+        fun press(link: String) {
+            compose.onNodeWithText("Pack for", substring = true).performFirstLinkClick { (it.item as LinkAnnotation.Clickable).tag == link }
+            Snapshot.sendApplyNotifications()
+            pass(900)
+        }
+        press("rome")
+        compose.onNodeWithText("Rome").assertIsDisplayed()
+        for (name in listOf("Mentioned in 1 more", "Link it")) {
+            compose.onNodeWithText(name).performSemanticsAction(SemanticsActions.OnClick)
+            Snapshot.sendApplyNotifications()
+            pass(900)
+        }
+        assertEquals(listOf("r f"), linked)
+    }
+
+    @Test fun aLinkToNothingBeginsThatNote() {
+        open { MemoryScreen(MemoryState(woven, view = MemoryView.List), MemoryCalls(add = { done += it }), opened = "p") }
+        compose.onNodeWithText("Pack for", substring = true).performFirstLinkClick { (it.item as LinkAnnotation.Clickable).tag == "Oslo" }
+        Snapshot.sendApplyNotifications()
+        pass(900)
+        compose.onNodeWithText("Save note").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("# Oslo\n"), done)
     }
 
     @Test fun followsALinkAndGoesBack() {

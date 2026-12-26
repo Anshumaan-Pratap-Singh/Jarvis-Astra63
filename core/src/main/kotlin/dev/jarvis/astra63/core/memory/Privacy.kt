@@ -1,5 +1,7 @@
 package dev.jarvis.astra63.core.memory
 
+import dev.jarvis.astra63.core.notes.withoutLinks
+
 private fun phrase(text: String) = Regex("\\b(?:$text)\\b", RegexOption.IGNORE_CASE)
 
 private val secretWords = phrase(
@@ -31,7 +33,8 @@ private val formula = Regex("\\S*[()=^{}<>|\\\\]\\S*")
 
 /** [holdsSecret] for notes, where "P(A|B)=0.5" and "a linear combination of vectors" are mathematics. */
 internal fun noteHoldsSecret(text: String): Boolean {
-    val plain = notSecret.replace(tidy(text), "")
+    // The brackets of a link would make "[[Exam 2026]]" look like a password.
+    val plain = notSecret.replace(tidy(withoutLinks(text)), "")
     return holdsSecret(plain) && holdsSecret(formula.replace(plain, "x"))
 }
 

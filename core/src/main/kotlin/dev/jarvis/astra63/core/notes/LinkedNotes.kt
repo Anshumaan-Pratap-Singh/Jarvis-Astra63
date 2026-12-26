@@ -10,6 +10,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Topic
 import dev.jarvis.astra63.core.memory.Asking
 import dev.jarvis.astra63.core.memory.Choice
+import dev.jarvis.astra63.core.knowledge.WebPage
 import dev.jarvis.astra63.core.memory.Embedder
 import dev.jarvis.astra63.core.memory.GONE
 import dev.jarvis.astra63.core.memory.Placed
@@ -556,17 +557,30 @@ class LinkedNotes(
 
     override suspend fun add(text: String, title: String?, file: NoteFile?): String = use { sql -> insert(sql, checked(if (file == null) text else withoutSecrets(text), file), false, title?.let(::tidy)?.take(TITLE)?.ifEmpty { null }, file).id }
 
+    /** Keeps the words of a web page, below its address. Throws [PartFailure] when it is here already. */
+    suspend fun addPage(page: WebPage): String = use { sql ->
+        val title = tidy(page.title).take(TITLE).ifEmpty { null }
+        notes(sql, "WHERE file = ? AND substr(text, 1, ?) = ?", NoteFile.TEXT.name, page.address.length + 1, page.address + "\n").firstOrNull()?.let { throw PartFailure("You already saved that page, as ${it.quoted()}.") }
+        // The address stays whole, because it is what opens the page again.
+        val words = withoutSecrets(page.text).take(MAX_FILE - page.address.length - 2)
+        insert(sql, checked("${page.address}\n\n$words", NoteFile.TEXT), false, title, NoteFile.TEXT).id
+    }
+
     override suspend fun edit(id: String, text: String) = use { sql -> reword(sql, id, text) }
 
     private suspend fun reword(sql: Sql, id: String, text: String) {
         val old = note(sql, id) ?: throw PartFailure("That note no longer exists.")
         val words = checked(text, old.file)
         if (words == old.text) return
+        var renamed = emptyList<Note>()
+        val facts = factsFor(sql, old.text + text)
         sql.transaction {
             sql.run("UPDATE notes SET text = ?, updated = ? WHERE id = ?", words, clock.millis(), id)
             reworded(sql, id)
+            renamed = rename(sql, old, old.copy(text = words), facts)
+            weave(sql, old.copy(text = words), old, facts)
         }
-        tidied(sql, listOf(old))
+        tidied(sql, listOf(old) + renamed)
     }
 
     private fun reworded(sql: Sql, id: String) {
@@ -623,6 +637,7 @@ class LinkedNotes(
         val ids = everything(sql).map { it.id }
         if (first !in ids || second !in ids) throw PartFailure("One of those no longer exists.")
         join(sql, first, second)
+        sql.run("DELETE FROM written WHERE first = ? AND second = ?", minOf(first, second), maxOf(first, second))
     }
 
     override suspend fun unlink(first: String, second: String) = use { sql -> part(sql, first, second) }
@@ -806,6 +821,8 @@ class LinkedNotes(
             sql.run("CREATE TABLE IF NOT EXISTS words(note TEXT PRIMARY KEY, mark INTEGER NOT NULL, words TEXT NOT NULL) WITHOUT ROWID")
             sql.run("CREATE TABLE IF NOT EXISTS nearest(id TEXT PRIMARY KEY, model TEXT NOT NULL, mark INTEGER NOT NULL, first TEXT, first_close INTEGER NOT NULL, second TEXT, second_close INTEGER NOT NULL) WITHOUT ROWID")
             sql.run("CREATE TABLE IF NOT EXISTS alike(mark INTEGER PRIMARY KEY, pairs TEXT NOT NULL)")
+            // Links that stand in the text of a note, so that taking them out of it also takes them away.
+            sql.run("CREATE TABLE IF NOT EXISTS written(first TEXT NOT NULL, second TEXT NOT NULL, PRIMARY KEY(first, second)) WITHOUT ROWID")
             sql.run("CREATE TABLE IF NOT EXISTS unswept(since INTEGER PRIMARY KEY)")
             sql.run("DELETE FROM words WHERE note NOT IN (SELECT id FROM notes)")
             ready = true
@@ -841,13 +858,17 @@ class LinkedNotes(
 
     private suspend fun everything(sql: Sql, remembered: List<Memory>? = null): List<Note> {
         val facts = remembered ?: readFacts()
-        return (ready(sql).notes + facts.map { Note(it.id, it.text, it.createdAtMs, it.updatedAtMs, fact = true) }).sortedBy { it.createdAtMs }
+        return (ready(sql).notes + facts.map(::asNote)).sortedBy { it.createdAtMs }
     }
 
-    private fun insert(sql: Sql, text: String, byJarvis: Boolean, title: String? = null, file: NoteFile? = null): Note {
+    private suspend fun insert(sql: Sql, text: String, byJarvis: Boolean, title: String? = null, file: NoteFile? = null): Note {
         val now = clock.millis()
         val note = Note(UUID.randomUUID().toString(), text, now, now, byJarvis = byJarvis, title = title, file = file)
-        insert(sql, note)
+        val facts = factsFor(sql, text)
+        sql.transaction {
+            insert(sql, note)
+            weave(sql, note, before = null, facts)
+        }
         lastSaved = note.id
         return note
     }
@@ -856,6 +877,78 @@ class LinkedNotes(
         sql.run("INSERT INTO notes(id, text, by_jarvis, source, created, updated, title, file) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
             note.id, note.text, if (note.byJarvis) 1 else 0, note.from, note.createdAtMs, note.updatedAtMs, note.title, note.file?.name)
         sql.run("DELETE FROM gone WHERE id = ?", note.id)
+    }
+
+    // ---- Links inside the notes ----
+
+    /** The owner changed a memory. Its new name goes into the links to it. */
+    suspend fun reworded(old: Note, new: Note) = use { sql ->
+        val facts = factsFor(sql, "")
+        val changed = sql.transaction { rename(sql, old, new, facts) }
+        if (changed.isNotEmpty()) tidied(sql, changed)
+    }
+
+    /** Everything whose text could have a link, but for files and web pages, where brackets mean something else. */
+    private fun withLinks(sql: Sql, limit: String = "") = notes(sql, "WHERE file IS NULL AND text LIKE '%[[%' ORDER BY row $limit")
+
+    /** The memories, which a link may lead to as well. Empty when neither [text] nor any note has a link. */
+    private suspend fun factsFor(sql: Sql, text: String): List<Note> =
+        if ("[[" !in text && withLinks(sql, "LIMIT 1").isEmpty()) emptyList() else readFacts().map(::asNote)
+
+    private fun asNote(it: Memory) = Note(it.id, it.text, it.createdAtMs, it.updatedAtMs, fact = true)
+
+    /**
+     * Makes links of what [note] names in brackets, and of the brackets elsewhere that waited for a note with its name. One
+     * that the owner has undone stays undone while the words stay.
+     *
+     * @param before How it was, or null when it is new.
+     */
+    private fun weave(sql: Sql, note: Note, before: Note?, facts: List<Note>) {
+        val now = if (note.file == null) linkedIn(note.text) else emptySet()
+        val earlier = before?.takeIf { it.file == null }?.let { linkedIn(it.text) }.orEmpty()
+        val name = linkKey(linkName(note))
+        val isNew = before == null || linkKey(linkName(before)) != name
+        val waiting = if (isNew && name.isNotEmpty()) withLinks(sql).filter { it.id != note.id && name in linkedIn(it.text) } else emptyList()
+        if (now == earlier && waiting.isEmpty()) return
+        val names = NoteNames(notes(sql) + facts)
+        fun written(one: String, other: String) {
+            if (one == other) return
+            val (first, second) = minOf(one, other) to maxOf(one, other)
+            // A link that the owner made by hand doesn't go with the words.
+            val byHand = sql.read("SELECT 1 FROM links WHERE first = ? AND second = ? AND made = 0", first, second) { it.long(0) }.isNotEmpty()
+            join(sql, first, second)
+            if (!byHand) sql.run("INSERT OR IGNORE INTO written VALUES(?, ?)", first, second)
+        }
+        for (new in now - earlier) names.find(new)?.let { written(note.id, it.id) }
+        if (names.find(name)?.id == note.id) for (other in waiting) written(other.id, note.id)
+        for (gone in earlier - now) {
+            val other = names.find(gone) ?: continue
+            // The other one may still name this one.
+            if (other.file == null && !other.fact && name in linkedIn(other.text)) continue
+            val (first, second) = minOf(note.id, other.id) to maxOf(note.id, other.id)
+            if (sql.read("SELECT 1 FROM written WHERE first = ? AND second = ?", first, second) { it.long(0) }.isEmpty()) continue
+            sql.run("DELETE FROM links WHERE first = ? AND second = ?", first, second)
+            sql.run("DELETE FROM written WHERE first = ? AND second = ?", first, second)
+        }
+    }
+
+    /** Writes the new name of a note into the links to it, and returns those notes as they were. */
+    private fun rename(sql: Sql, old: Note, new: Note, facts: List<Note>): List<Note> {
+        val from = linkKey(linkName(old))
+        val to = linkName(new)
+        if (from.isEmpty() || to.isEmpty() || from == linkKey(to)) return emptyList()
+        val naming = withLinks(sql).filter { from in linkedIn(it.text) && it.id != old.id }.ifEmpty { return emptyList() }
+        // The links may lead to another note with that name.
+        val others = (notes(sql) + facts).filter { it.id != old.id } + old
+        if (NoteNames(others).find(from)?.id != old.id) return emptyList()
+        return naming.filter { note ->
+            val words = renamed(note.text, from, to)
+            (words.length <= MAX_LENGTH).also { fits ->
+                if (!fits) return@also
+                sql.run("UPDATE notes SET text = ?, updated = ? WHERE id = ?", words, clock.millis(), note.id)
+                reworded(sql, note.id)
+            }
+        }
     }
 
     private fun join(sql: Sql, one: String, other: String, byJarvis: Boolean = false) {
@@ -877,6 +970,7 @@ class LinkedNotes(
             for (id in ids) {
                 sql.run("DELETE FROM links WHERE first = ? OR second = ?", id, id)
                 sql.run("DELETE FROM apart WHERE first = ? OR second = ?", id, id)
+                sql.run("DELETE FROM written WHERE first = ? OR second = ?", id, id)
                 sql.run("DELETE FROM sorted WHERE id = ?", id)
                 sql.run("DELETE FROM places WHERE note = ?", id)
                 sql.run("DELETE FROM words WHERE note = ?", id)
@@ -891,7 +985,7 @@ class LinkedNotes(
     private fun eraseAll(sql: Sql) {
         sql.transaction {
             sql.run("INSERT OR IGNORE INTO gone SELECT id FROM notes")
-            for (table in listOf("links", "apart", "sorted", "places", "words", "nearest", "topics", "notes")) sql.run("DELETE FROM $table")
+            for (table in listOf("links", "apart", "written", "sorted", "places", "words", "nearest", "topics", "notes")) sql.run("DELETE FROM $table")
         }
         lastSaved = null
         forgetWords(emptyList())
