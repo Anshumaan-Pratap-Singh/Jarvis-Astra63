@@ -731,7 +731,7 @@ test("shows the brain on a page of its own, and in words", async () => {
   const [html] = (await rpc(claude, "resources/read", { uri: PAGE })).result.contents;
   assert.equal(html.mimeType, "text/html;profile=mcp-app");
   assert.equal(html.text, page());
-  assert.doesNotMatch(html.text, /<script src=|url\(sans/, "It is complete in itself");
+  assert.doesNotMatch(html.text, /<script src=|\.woff2\)/, "It is complete in itself");
   assert.equal((await rpc(claude, "resources/read", { uri: "ui://jarvis/other" })).error.code, -32002);
 
   const { result } = await rpc(claude, "tools/call", { name: "show_brain", arguments: { view: "tasks" } });
@@ -903,8 +903,8 @@ test("reads tasks, birthdays and numbers as the app does", () => {
   assert.equal(nameOf(note("## A **bold** plan\nmore")), "A bold plan");
 });
 
-test("draws the same brain map as the app", { skip: !existsSync(new URL("../../app/src/main/assets/look/memory-stage.js", import.meta.url)) && "The app isn't beside this" }, () => {
-  for (const name of ["three.min.js", "memory-kit.js", "memory-mind.js", "memory-stage.js"]) {
+test("lets the web become a brain in the same way as the app", { skip: !existsSync(new URL("../../app/src/main/assets/look/memory-mind.js", import.meta.url)) && "The app isn't beside this" }, () => {
+  for (const name of ["three.min.js", "memory-kit.js", "memory-mind.js"]) {
     assert.ok(readFileSync(new URL(`../page/${name}`, import.meta.url)).equals(readFileSync(new URL(`../../app/src/main/assets/look/${name}`, import.meta.url))), name);
   }
 });

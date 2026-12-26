@@ -19,7 +19,9 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 - [ ] One interactive page with the brain map, layers, tasks, calendar, charts and search, the same in every AI (memory server 3.4, 26 December 2026). Tested with made-up memories in the reference host for MCP Apps and, with a link, in a browser the size of a phone. Not yet seen inside Claude or ChatGPT
 - [ ] Sketches, pictures and PDF pages in other AIs (server 3.5, preview 35). Core and server tests pass. On the emulator the preview passed writing and drawing in the notes ([run 51991358805](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51991358805)) and the screens, and it passed on the ARM machine ([run 51994066606](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51994066606)). Sending pictures from a real phone, and the page inside the real Claude or ChatGPT, haven't been seen yet
 
-- [ ] The page at an address that lasts, `/brain`, behind a link and a 6-digit code from an authenticator app, and kept up to date (server 3.6). Server tests pass, and in a browser with made-up memories setting it up, signing in, wrong codes, signing out, cancelling the key and changes that arrive while it is open all worked. Not yet used by the owner
+- [ ] The page at an address that lasts, `/brain`, behind a link and a 6-digit code from an authenticator app, and kept up to date (server 3.6). Server tests pass, and in a browser with made-up memories setting it up, signing in, wrong codes, signing out, cancelling the key and changes that arrive while it is open all worked. Used by the owner on 26 December 2026
+
+- [ ] The page as nerve cells, the look that the owner chose, with the key out of the address and a button that copies the link (server 3.7). Server tests pass. In a browser with made-up memories every view, signing in and out, tapping a cell, a chat's frame, a screen 360 dots wide, 0 to 1,000 memories and a browser without 3D worked. With the same software drawing it shows about four times as many frames as the preview that lagged on the owner's phone. Not yet seen on a real phone
 
 ## Jarvis on a PC
 
