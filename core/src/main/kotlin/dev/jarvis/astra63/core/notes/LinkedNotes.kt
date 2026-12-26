@@ -7,11 +7,15 @@ import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.Notes
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.Shelf
+import dev.jarvis.astra63.core.ShelfKind
 import dev.jarvis.astra63.core.Topic
 import dev.jarvis.astra63.core.memory.Asking
 import dev.jarvis.astra63.core.memory.Choice
 import dev.jarvis.astra63.core.knowledge.WebPage
 import dev.jarvis.astra63.core.memory.Embedder
+import dev.jarvis.astra63.core.memory.MemoryCommand
+import dev.jarvis.astra63.core.memory.memoryCommand
 import dev.jarvis.astra63.core.memory.GONE
 import dev.jarvis.astra63.core.memory.Placed
 import dev.jarvis.astra63.core.memory.Sql
@@ -45,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Bump with a migration in [LinkedNotes.connect]. Exports carry it too. */
 const val NOTES_SCHEMA = 3
@@ -73,6 +78,17 @@ class LinkedNotes(
     @Volatile
     var seen: () -> Map<String, Long> = { emptyMap() }
     private var sparks = 0
+
+    /** Asks the language model whether two things that the owner wrote can't both be true. Without it only their words are compared. */
+    @Volatile
+    var contradicts: (suspend (old: String, new: String) -> Boolean)? = null
+
+    /** Changes what is remembered, because a memory lives elsewhere: keeps a statement, or rewords the memory with that id. */
+    @Volatile
+    var keepFact: (suspend (statement: String) -> Outcome?)? = null
+
+    @Volatile
+    var changeFact: (suspend (id: String, text: String) -> Unit)? = null
 
     private val asking = Asking()
     private val meaningLock = Mutex()
@@ -120,24 +136,56 @@ class LinkedNotes(
 
         /** @property notes Empty means every note. */
         class Deleting(val notes: List<String>, askedAt: Long) : Question(askedAt)
+
+        /** @property against What [new] disagrees with. */
+        class Disagreeing(val new: New, val against: List<Against>, askedAt: Long) : Question(askedAt)
+
+        /** The owner wants [new] to say something else. */
+        class Rewording(val new: New, askedAt: Long) : Question(askedAt)
     }
 
-    override suspend fun command(ownerText: String, lastRequest: String?, lastReply: String?): Outcome? = use { sql ->
+    private enum class Kind { NOTE, FACT, DECISION }
+
+    /** Something that the owner wants to keep. @property on What it should be put on, or null. */
+    private data class New(val words: String, val kind: Kind = Kind.NOTE, val byJarvis: Boolean = false, val on: String? = null)
+
+    /** Takes what still has to be compared with everything else, which mustn't hold up the database. */
+    private class Held(var new: New? = null)
+
+    /** Tasks, projects and birthdays. */
+    val tasks = TaskDesk(this)
+
+    /** Numbers from day to day. */
+    val trackers = TrackerDesk(this)
+    private val desks: List<Desk> = listOf(tasks, TableDesk(this), trackers, RundownDesk(this), SplitDesk(this))
+
+    override suspend fun command(ownerText: String, lastRequest: String?, lastReply: String?): Outcome? {
+        for (desk in desks) desk.command(ownerText)?.let { outcome ->
+            movedOn()
+            return outcome
+        }
+        val held = Held()
+        val outcome = use { sql -> understood(sql, ownerText, lastRequest, lastReply, held) }
+        return held.new?.let { checkedSave(it) } ?: outcome
+    }
+
+    private suspend fun understood(sql: Sql, ownerText: String, lastRequest: String?, lastReply: String?, held: Held): Outcome? {
         val said = lastSaid
         lastSaid = null
         question?.let { asked ->
             question = null
-            if (clock.millis() - asked.askedAt <= QUESTION_LASTS_MS) answer(sql, asked, ownerText)?.let { return@use it }
+            if (clock.millis() - asked.askedAt <= QUESTION_LASTS_MS) answer(sql, asked, ownerText, held)?.let { return it }
         }
-        when (val command = noteCommand(ownerText, loose = true)) {
+        shelfCommand(ownerText)?.let { asked -> onShelves(sql, asked, held)?.let { return it } }
+        return when (val command = noteCommand(ownerText, loose = true)) {
             null -> {
                 lastSaid = ownerText
                 null
             }
-            is NoteCommand.Save -> save(sql, command.text)
-            NoteCommand.SaveLast -> if (said != null && withoutDontSave(said) == null && !turnsElsewhere(said)) save(sql, written(said)) else askForWords()
+            is NoteCommand.Save -> save(sql, New(command.text), held)
+            NoteCommand.SaveLast -> if (said != null && withoutDontSave(said) == null && !turnsElsewhere(said)) save(sql, New(written(said)), held) else askForWords()
             // A reply that failed is not in the chat's history, so the newest one there may answer something older.
-            NoteCommand.SaveReply -> if (lastReply != null && (said == null || said == lastRequest)) save(sql, lastReply, byJarvis = true) else askForWords()
+            NoteCommand.SaveReply -> if (lastReply != null && (said == null || said == lastRequest)) save(sql, New(lastReply, byJarvis = true), held) else askForWords()
             NoteCommand.SaveNext -> askForWords()
             is NoteCommand.Find -> find(sql, command)
             NoteCommand.Latest -> latest(sql)
@@ -427,7 +475,7 @@ class LinkedNotes(
         // A fact may have been forgotten since it was linked.
         val links = links(sql).filter { (first, second) -> first in ids && second in ids }
         val made = sql.read("SELECT first, second FROM links WHERE made = 1") { it.text(0) to it.text(1) }.toSet()
-        return NoteMap(everything, links, made = links.filterTo(HashSet()) { it in made }, topics = topics(sql, everything))
+        return NoteMap(everything, links, made = links.filterTo(HashSet()) { it in made }, topics = topics(sql, everything), shelves = sql.shelves(ids))
     }
 
     /** Works ahead, so that the owner needn't wait: reads every new note, also for search by meaning when there is a model, and compares them. Call it in the background after a change and when the app opens. */
@@ -596,6 +644,7 @@ class LinkedNotes(
             sql.read("SELECT first, second FROM apart") { it.text(0) to it.text(1) }
                 .filter { it.first !in ids || it.second !in ids }.forEach { (first, second) -> sql.run("DELETE FROM apart WHERE first = ? AND second = ?", first, second) }
             sql.read("SELECT id FROM sorted") { it.text(0) }.filter { it !in ids }.forEach { sql.run("DELETE FROM sorted WHERE id = ?", it) }
+            sql.transaction { sql.pruneShelves(ids) }
             forgetWords(everything(sql))
             sql.run("VACUUM")
         }
@@ -614,9 +663,50 @@ class LinkedNotes(
 
     override suspend fun edit(id: String, text: String) = use { sql -> reword(sql, id, text) }
 
+    /** Rewords a note from what it says now. False when [words] gives null, because it no longer says what it should. */
+    internal suspend fun change(id: String, words: (String) -> String?): Boolean = use { sql ->
+        val now = note(sql, id)?.text ?: return@use false
+        val next = words(now) ?: return@use false
+        // A list without anything on it is of no use.
+        if (next.isBlank()) erase(sql, listOf(id)) else reword(sql, id, next)
+        true
+    }
+
+    /**
+     * Makes a note of each of the [parts] of a [note], and leaves a link where it was. They stand under the same categories.
+     * All of it happens, or none. Throws [PartFailure] when the note no longer says the same.
+     *
+     * @return What the new ones are called.
+     */
+    suspend fun split(note: Note, parts: List<Section>): List<String> = use { sql ->
+        if (parts.isEmpty()) return@use emptyList()
+        if (note(sql, note.id)?.text != note.text) throw PartFailure("That note has just changed. Please try again.")
+        val facts = readFacts()
+        val taken = everything(sql, facts).mapTo(HashSet()) { linkKey(nameOf(it)) }
+        val names = parts.map { part ->
+            // Two notes with one name could not both be linked to.
+            generateSequence(1) { it + 1 }.map { if (it == 1) part.title else "${part.title} ($it)" }.first { taken.add(linkKey(it)) }
+        }
+        sql.transaction {
+            for ((part, name) in parts.zip(names)) {
+                val now = clock.millis()
+                val new = Note(UUID.randomUUID().toString(), checked(part.text), now, now, byJarvis = note.byJarvis, title = name)
+                insert(sql, new)
+                weave(sql, new, before = null, emptyList())
+                sql.run("INSERT OR IGNORE INTO shelved SELECT ?, shelf, made FROM shelved WHERE note = ?", new.id, note.id)
+            }
+            val left = checked(leftOf(note.text, parts, names))
+            sql.run("UPDATE notes SET text = ?, updated = ? WHERE id = ?", left, clock.millis(), note.id)
+            reworded(sql, note.id)
+            weave(sql, note.copy(text = left), note, emptyList())
+        }
+        tidied(sql, listOf(note))
+        names
+    }
+
     private suspend fun reword(sql: Sql, id: String, text: String) {
         val old = note(sql, id) ?: throw PartFailure("That note no longer exists.")
-        val words = checked(text, old.file)
+        val words = checked(text, old.file).let { if (old.file == null) pinTasks(it, old.text, now()) else it }
         if (words == old.text) return
         var renamed = emptyList<Note>()
         val facts = factsFor(sql, old.text + text)
@@ -693,7 +783,12 @@ class LinkedNotes(
             "{\"id\":${json(it.id)},\"text\":${json(it.text)},\"title\":${it.title?.let(::json)},\"file\":${it.file?.let { file -> json(file.name) }},\"byJarvis\":${it.byJarvis},\"from\":${it.from?.let(::json)},\"createdAtMs\":${it.createdAtMs},\"updatedAtMs\":${it.updatedAtMs}}"
         }
         val links = links(sql).joinToString(",") { (first, second) -> "[${json(first)},${json(second)}]" }
-        "{\"schema\":$NOTES_SCHEMA,\"exportedAtMs\":${clock.millis()},\"notes\":[\n$notes\n],\"links\":[$links]}\n"
+        fun text(words: String?) = words?.let(::json).toString()
+        val shelves = sql.shelves(everything(sql).mapTo(HashSet()) { it.id }).joinToString(",\n") {
+            "{\"id\":${json(it.id)},\"name\":${json(it.name)},\"parent\":${text(it.parent)},\"byJarvis\":${it.byJarvis},\"members\":[${it.members.joinToString(",", transform = ::json)}]," +
+                "\"byHand\":[${it.byHand.joinToString(",", transform = ::json)}],\"kind\":${json(it.kind.name)},\"goal\":${text(it.goal)},\"nextStep\":${text(it.nextStep)},\"due\":${text(it.due)}}"
+        }
+        "{\"schema\":$NOTES_SCHEMA,\"exportedAtMs\":${clock.millis()},\"notes\":[\n$notes\n],\"links\":[$links],\"shelves\":[\n$shelves\n]}\n"
     }
 
     /** Adds notes and links from a backup, with their own dates, and returns how many notes were new. What is here now stays. */
@@ -870,6 +965,7 @@ class LinkedNotes(
             // Links that stand in the text of a note, so that taking them out of it also takes them away.
             sql.run("CREATE TABLE IF NOT EXISTS written(first TEXT NOT NULL, second TEXT NOT NULL, PRIMARY KEY(first, second)) WITHOUT ROWID")
             sql.run("CREATE TABLE IF NOT EXISTS unswept(since INTEGER PRIMARY KEY)")
+            sql.prepareShelves()
             sql.run("DELETE FROM words WHERE note NOT IN (SELECT id FROM notes)")
             ready = true
             return sql.also { database = it }
@@ -909,7 +1005,7 @@ class LinkedNotes(
 
     private suspend fun insert(sql: Sql, text: String, byJarvis: Boolean, title: String? = null, file: NoteFile? = null): Note {
         val now = clock.millis()
-        val note = Note(UUID.randomUUID().toString(), text, now, now, byJarvis = byJarvis, title = title, file = file)
+        val note = Note(UUID.randomUUID().toString(), if (file == null) pinTasks(text, null, now()) else text, now, now, byJarvis = byJarvis, title = title, file = file)
         val facts = factsFor(sql, text)
         sql.transaction {
             insert(sql, note)
@@ -1018,6 +1114,7 @@ class LinkedNotes(
                 sql.run("DELETE FROM apart WHERE first = ? OR second = ?", id, id)
                 sql.run("DELETE FROM written WHERE first = ? OR second = ?", id, id)
                 sql.run("DELETE FROM sorted WHERE id = ?", id)
+                sql.unshelve(id)
                 sql.run("DELETE FROM places WHERE note = ?", id)
                 sql.run("DELETE FROM words WHERE note = ?", id)
                 sql.run("DELETE FROM notes WHERE id = ?", id)
@@ -1032,6 +1129,7 @@ class LinkedNotes(
         sql.transaction {
             sql.run("INSERT OR IGNORE INTO gone SELECT id FROM notes")
             for (table in listOf("links", "apart", "written", "sorted", "places", "words", "nearest", "topics", "notes")) sql.run("DELETE FROM $table")
+            sql.eraseShelves()
         }
         lastSaved = null
         forgetWords(emptyList())
@@ -1054,15 +1152,341 @@ class LinkedNotes(
         return words
     }
 
-    private suspend fun save(sql: Sql, text: String, byJarvis: Boolean = false): Outcome {
-        val words = text.trim()
-        problem(words)?.let { return Outcome.Failed(it) }
-        notes(sql, "WHERE text = ? COLLATE NOCASE", words).firstOrNull()?.let {
-            lastSaved = it.id
-            return Outcome.Succeeded("You already have that note.")
+    /** Keeps it at once when the owner said to override, and otherwise leaves it in [held], to be compared first. */
+    private suspend fun save(sql: Sql, new: New, held: Held): Outcome {
+        val override = if (new.byJarvis) null else withoutOverride(new.words)
+        val words = (override ?: new.words).trim()
+        if (new.kind != Kind.FACT) {
+            problem(words)?.let { return Outcome.Failed(it) }
+            notes(sql, "WHERE text = ? COLLATE NOCASE", words).firstOrNull()?.let {
+                lastSaved = it.id
+                if (new.on != null) sql.shelve(it.id, new.on, byJarvis = false)
+                return Outcome.Succeeded("You already have that note.")
+            }
         }
-        val note = insert(sql, words, byJarvis)
-        return Outcome.Succeeded("Noted: ${note.quoted(LONG)}.")
+        if (override != null) return keepNew(sql, new.copy(words = words))
+        held.new = new.copy(words = words)
+        return Outcome.Cancelled("")
+    }
+
+    private suspend fun keepNew(sql: Sql, new: New): Outcome {
+        if (new.kind == Kind.FACT) return keepFact?.invoke(new.words) ?: Outcome.Failed("I couldn’t remember that just now.")
+        val note = insert(sql, new.words, new.byJarvis)
+        val on = new.on?.let { id -> sql.shelfNames().find { it.id == id } } ?: return Outcome.Succeeded("Noted: ${note.quoted(LONG)}.")
+        sql.shelve(note.id, on.id, byJarvis = false)
+        return Outcome.Succeeded("Noted under ${on.name}: ${note.quoted(LONG)}.")
+    }
+
+    // ---- What disagrees ----
+
+    /**
+     * Something kept that can't be true together with something new.
+     *
+     * @property passage The part of [note] that says so. All of it, for a short one.
+     */
+    data class Against(val note: Note, val passage: String)
+
+    private suspend fun checkedSave(new: New): Outcome {
+        val against = against(new.words)
+        return use { sql -> if (against.isEmpty()) keepNew(sql, new) else ask(new, against) }
+    }
+
+    private fun ask(new: New, against: List<Against>): Outcome {
+        question = Question.Disagreeing(new, against, clock.millis())
+        fun Against.told() = "${ago(note.createdAtMs, now())} you ${if (note.fact) "told me" else if (note.isDecision()) "decided" else "noted"} “${brief(if (note.fact) spokenBack(passage) else passage, LONG)}”"
+        val first = if (new.kind == Kind.DECISION) "Before you settle on that" else "Before I save that"
+        val what = if (against.size == 1) "it doesn’t agree with something. ${against[0].told().replaceFirstChar(Char::uppercase)}." else "it doesn’t agree with ${against.size} things.\n\n${against.joinToString("\n") { "- ${it.told().replaceFirstChar(Char::uppercase)}." }}\n\n"
+        return Outcome.NeedsClarification("$first, $what${if (against.size == 1) " " else ""}Should I save the new one anyway, replace the old ${if (against.size == 1) "one" else "ones"}, change the new one, or leave it?")
+    }
+
+    private suspend fun decided(sql: Sql, asked: Question.Disagreeing, reply: String, held: Held): Outcome? = when (val verdict = verdict(reply)) {
+        null -> null
+        Verdict.Leave -> Outcome.Cancelled("OK, I haven’t saved ${if (asked.new.kind == Kind.DECISION) "that decision" else "it"}. ${if (asked.against.size == 1) "The old one stays" else "The old ones stay"} as ${if (asked.against.size == 1) "it is" else "they are"}.")
+        Verdict.KeepBoth -> keepNew(sql, asked.new)
+        Verdict.Replace -> replaced(sql, asked.new, asked.against)
+        is Verdict.Instead -> if (verdict.words == null) {
+            question = Question.Rewording(asked.new, clock.millis())
+            Outcome.NeedsClarification("What should it say instead?")
+        } else save(sql, asked.new.copy(words = instead(asked.new.words, verdict.words)), held)
+    }
+
+    /**
+     * Puts the new words where the first of the old ones were, so that its links stay. Of a long note only the passage that
+     * disagreed is changed.
+     */
+    private suspend fun replaced(sql: Sql, new: New, against: List<Against>): Outcome {
+        val here = against.mapNotNull { old -> (if (old.note.fact) old.note else note(sql, old.note.id))?.let { old.copy(note = it) } }
+        var kept: Note? = null
+        for (old in here) when {
+            old.note.fact -> changeFact?.invoke(old.note.id, new.words)?.also { if (kept == null) kept = old.note }
+            old.passage == old.note.text -> if (kept == null) reword(sql, old.note.id, new.words).also { kept = old.note } else erase(sql, listOf(old.note.id))
+            else -> reword(sql, old.note.id, old.note.text.replaceFirst(old.passage, if (kept == null) new.words else "").replace(Regex(" {2,}"), " ").trim()).also { kept = old.note }
+        }
+        val into = kept ?: return keepNew(sql, new)
+        if (!into.fact) {
+            lastSaved = into.id
+            if (new.on != null) sql.shelve(into.id, new.on, byJarvis = false)
+        }
+        return Outcome.Succeeded("Replaced. It now says “${brief(new.words, LONG)}”.")
+    }
+
+    /** The owner chose [text] over what it disagrees with. */
+    suspend fun replace(text: String, against: List<Against>) {
+        use { sql -> replaced(sql, New(checked(text)), against) }
+    }
+
+    override suspend fun objection(ownerText: String): Outcome? {
+        if (withoutOverride(ownerText) != null) return null
+        val command = memoryCommand(ownerText)
+        val new = when {
+            command is MemoryCommand.Remember -> New(command.statement, Kind.FACT)
+            command == null && !tidy(ownerText).endsWith("?") && noteCommand(ownerText, loose = true) == null && isDecided(ownerText) -> New(written(ownerText), Kind.DECISION)
+            else -> return null
+        }
+        if (new.kind == Kind.FACT && keepFact == null || noteHoldsSecret(new.words)) return null
+        val against = against(new.words).ifEmpty { return null }
+        return use { ask(new, against) }
+    }
+
+    /**
+     * What is kept already and can't be true together with [text]. The few that are about the same thing are compared by the
+     * language model, for as long as the owner can be expected to wait, and by their words when it can't say.
+     */
+    suspend fun against(text: String): List<Against> {
+        val new = Note("", text.trim(), clock.millis(), clock.millis())
+        if (new.text.isEmpty() || new.text.length > MOST_CHECKED || new.isOpenQuestion()) return emptyList()
+        val model = embedder
+        val placed = try {
+            model?.embed(new.text, isQuestion = false)?.let(::pack)?.let(::Place)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+        val near = use { sql ->
+            val everything = everything(sql).filter { it.file == null && !it.byJarvis && !it.isOpenQuestion() && !it.text.equals(new.text, ignoreCase = true) }
+            val byId = everything.associateBy { it.id }
+            val byWord = words.inOpenings(everything(sql)).to(new, AGAINST * 4, FAINT).mapNotNull { byId[it.id] }
+            val byMeaning = if (model == null || placed == null) emptyList() else firstPlaces(sql, model).mapNotNull { (id, place) -> byId[id]?.let { it to placed.closeness(place) } }
+                .filter { it.second >= model.alike }.sortedByDescending { it.second }.take(AGAINST).map { it.first }
+            (byMeaning + byWord).distinctBy { it.id }
+        }
+        val mine = subjectTerms(new.text).toSet()
+        val passages = near.map { Against(it, passageOf(it, mine)) }
+        val plain = passages.filter { disagree(new, it.note.copy(text = it.passage)) }
+        val judge = contradicts ?: return plain.take(AGAINST)
+        val found = ArrayList<Against>()
+        val judged = HashSet<Against>()
+        withTimeoutOrNull(JUDGED_MS) {
+            for (old in (plain + passages).distinct().take(AGAINST)) {
+                val no = try {
+                    judge(old.passage, new.text)
+                } catch (_: PartFailure) {
+                    break
+                }
+                judged += old
+                if (no) found += old
+            }
+        }
+        // What there was no time for still counts when its words say so.
+        return found + plain.filter { it !in judged }.take(AGAINST)
+    }
+
+    /** The sentence or line of a long note that shares the most with what is new. */
+    private fun passageOf(note: Note, mine: Set<String>): String {
+        if (note.text.length <= PASSAGE) return note.text
+        val sentences = Regex("[^.!?\\n]+(?:[.!?](?=\\S)[^.!?\\n]+)*[.!?]*").findAll(note.text).map { it.value.trim() }.filter { it.length > 3 }.toList()
+        return sentences.maxByOrNull { sharedWords(mine, it) } ?: note.text
+    }
+
+    // ---- Categories ----
+
+    /** Returns the id of the new one. */
+    suspend fun addShelf(name: String, parent: String?): String = use { sql -> sql.transaction { sql.addShelf(name, parent, byJarvis = false).id } }
+    suspend fun renameShelf(id: String, name: String) = use { sql -> sql.transaction { sql.renameShelf(id, name) } }
+    suspend fun moveShelf(id: String, parent: String?) = use { sql -> sql.transaction { sql.moveShelf(id, parent) } }
+
+    /** What the owner wants with a project. @param due As "2027-06-01", or null. */
+    suspend fun plan(id: String, goal: String?, nextStep: String?, due: String?) = use { sql ->
+        fun kept(words: String?) = words?.let(::tidy)?.take(PLAN)?.ifEmpty { null }
+        sql.run("UPDATE shelves SET goal = ?, step = ?, due = ?, made = 0 WHERE id = ?", kept(goal), kept(nextStep), due, id)
+    }
+
+    /** Everything that is due, for reminders. Throws [PartFailure] when the memories can't be read, so that no reminder goes missing. */
+    suspend fun bells(): List<Bell> = whole().bells(now().toLocalDate())
+
+    /** What is on it stays, and is sorted again when it is nowhere else. */
+    suspend fun removeShelf(id: String) = use { sql -> sql.transaction { sql.removeShelf(id) } }
+
+    /** The owner puts a note or memory somewhere, where it stays. It can be in several places. */
+    suspend fun putOn(note: String, shelf: String) = use { sql -> sql.transaction { sql.shelve(note, shelf, byJarvis = false) } }
+
+    /** Jarvis doesn't put it there again. */
+    suspend fun takeOff(note: String, shelf: String) = use { sql -> sql.transaction { sql.takeOff(note, shelf) } }
+
+    /** Adds the categories of a backup, with what was in them. What is here now stays. Call it after [restore]. */
+    suspend fun restoreShelves(old: List<Shelf>, sameAs: Map<String, String> = emptyMap()) = use { sql ->
+        val ids = everything(sql).mapTo(HashSet()) { it.id }
+        sql.transaction {
+            val here = HashMap<String, String>()
+            for (shelf in old) {
+                val parent = shelf.parent?.let { here[it] ?: return@let null }
+                if (shelf.parent != null && parent == null) continue
+                val all = sql.shelfNames()
+                val known = all.find { it.id == shelf.id } ?: all.find { it.parent == parent && (shelfKey(it.name) == shelfKey(shelf.name) || parent == null && shelf.kind != ShelfKind.PLAIN && it.kind == shelf.kind) }
+                val id = try {
+                    known?.id ?: sql.addShelf(shelf.name, parent, shelf.byJarvis, shelf.kind, shelf.id).id
+                } catch (_: PartFailure) {
+                    continue
+                }
+                here[shelf.id] = id
+                sql.run("UPDATE shelves SET goal = coalesce(goal, ?), step = coalesce(step, ?), due = coalesce(due, ?) WHERE id = ?", shelf.goal, shelf.nextStep, shelf.due, id)
+                for (member in shelf.members) (sameAs[member] ?: member).let { if (it in ids) sql.shelve(it, id, byJarvis = member !in shelf.byHand) }
+            }
+        }
+    }
+
+    /**
+     * Something that Jarvis hasn't put anywhere yet.
+     *
+     * @property shelves Where it may go. People are left out, because names say enough.
+     * @property group What the group of linked notes that it belongs to is called, or null.
+     */
+    internal data class Unfiled(val note: Note, val shelves: List<Shelf>, val group: String?)
+
+    /** The newest that has not been sorted into the categories as they are now. Null when nothing is left. */
+    internal suspend fun unfiled(): Unfiled? = use { sql ->
+        val map = linked(sql)
+        val open = map.shelves.filter { it.parent == null && it.kind != ShelfKind.PEOPLE }.flatMap { map.shelves.withInside(it) }.ifEmpty { return@use null }
+        val places = open.placesMark()
+        val seen = sql.read("SELECT id, mark FROM filed") { it.text(0) to it.long(1) }.toMap()
+        val byHand = open.flatMapTo(HashSet()) { it.byHand }
+        val waiting = map.notes.asReversed().filter { seen[it.id] != filedMark(it, places) }
+        val (settled, left) = waiting.partition { it.id in byHand }
+        // The owner has put these somewhere, so there is nothing to find out.
+        if (settled.isNotEmpty()) sql.transaction { for (note in settled) sql.run("INSERT OR REPLACE INTO filed VALUES(?, ?)", note.id, filedMark(note, places)) }
+        val next = left.firstOrNull() ?: return@use null
+        val off = sql.read("SELECT shelf FROM unshelved WHERE note = ?", next.id) { it.text(0) }.toSet()
+        val closed = open.filter { it.id in off }.mapTo(HashSet()) { open.categoryOf(it).id }
+        Unfiled(next, open.filter { open.categoryOf(it).id !in closed }, map.topics.firstOrNull { next.id in it.members && it.name != UNNAMED }?.name)
+    }
+
+    private fun filedMark(note: Note, places: Long): Long = note.text.hashCode() * 31L + places
+
+    /**
+     * Puts [note] on [shelf], or on a new topic in it. Null means that it fits nowhere.
+     *
+     * @param offered What there was to choose from. Nothing happens when that has changed meanwhile.
+     */
+    internal suspend fun file(note: Note, offered: List<Shelf>, shelf: Shelf?, topic: String? = null) = use { sql ->
+        val map = linked(sql)
+        val open = map.shelves.filter { it.parent == null && it.kind != ShelfKind.PEOPLE }.flatMap { map.shelves.withInside(it) }
+        if (map.notes.none { it.id == note.id && it.text == note.text } || shelf != null && open.none { it.id == shelf.id && it.name == shelf.name } || offered.any { now -> open.none { it.id == now.id } }) return@use
+        sql.transaction {
+            for (one in open) sql.run("DELETE FROM shelved WHERE note = ? AND shelf = ? AND made = 1", note.id, one.id)
+            if (shelf != null) {
+                val wanted = sql.read("SELECT name FROM unwanted WHERE parent = ?", shelf.id) { it.text(0) }
+                val into = if (topic == null || shelfKey(topic) in wanted || shelfName(topic).isEmpty()) shelf
+                else open.find { it.parent == shelf.id && shelfKey(it.name) == shelfKey(topic) } ?: sql.addShelf(topic, shelf.id, byJarvis = true)
+                sql.shelve(note.id, into.id, byJarvis = true)
+            }
+            sql.run("INSERT OR REPLACE INTO filed VALUES(?, ?)", note.id, filedMark(note, open.placesMark()))
+        }
+    }
+
+    /** Sorts what needs no language model, and returns whether there was any. */
+    internal suspend fun settle(): Boolean = use { sql ->
+        val map = linked(sql)
+        if (!factsRead) return@use false
+        sql.transaction { sql.settleShelves(map).also { sql.pruneShelves(map.notes.mapTo(HashSet()) { it.id }) } }
+    }
+
+    private suspend fun onShelves(sql: Sql, asked: ShelfCommand, held: Held): Outcome? = try {
+        shelves(sql, asked, held)
+    } catch (failure: PartFailure) {
+        Outcome.Failed(failure.message.orEmpty())
+    }
+
+    private suspend fun shelves(sql: Sql, asked: ShelfCommand, held: Held): Outcome? {
+        val map = linked(sql)
+        val all = sql.shelfNames().let { names -> names.map { bare -> map.shelves.find { it.id == bare.id } ?: bare } }
+        fun nowhere(name: String) = if (asked.sure) Outcome.Answered("I couldn’t find a category or topic called “$name”.") else null
+        /** The note that the owner means, or a list to say why there is none. */
+        suspend fun noteFor(what: String?): Note? = if (what == null) lastSaved?.let { note(sql, it) } else words.inOpenings(map.notes).about(what, 1).firstOrNull()?.let { found -> map.notes.find { it.id == found.id } }
+        when (asked) {
+            ShelfCommand.ShowAll -> {
+                val lines = all.inside(null).map { category ->
+                    val inside = all.inside(category).map { it.name }
+                    val count = map.on(category).size
+                    "- **${category.name}** (${if (count == 1) "1 note" else "$count notes"})" + if (inside.isEmpty()) "" else ": ${inside.take(MOST_LINES).joinToString(", ")}${if (inside.size > MOST_LINES) " and ${inside.size - MOST_LINES} more" else ""}"
+                }
+                val left = map.unsorted().size
+                if (lines.isEmpty()) return Outcome.Answered("You have no categories. Say “make a category called Recipes”, and I’ll sort your notes into it.")
+                return Outcome.Answered("Your categories:\n\n${lines.joinToString("\n")}" + if (left == 0) "" else "\n\n${if (left == 1) "1 note is" else "$left notes are"} not sorted.")
+            }
+            ShelfCommand.ShowUnsorted -> {
+                val left = map.unsorted().asReversed()
+                return Outcome.Answered(if (left.isEmpty()) "Everything is sorted." else "${if (left.size == 1) "One is" else "${left.size} are"} not sorted.\n\n${lines(left.take(MOST_LINES))}")
+            }
+            is ShelfCommand.Make -> {
+                val inside = asked.inside?.let { name -> all.called(name) ?: return Outcome.Answered("I couldn’t find a category or topic called “$name”.") }
+                val parent = inside ?: if (asked.word == "project") all.firstOrNull { it.parent == null && it.kind == ShelfKind.PROJECTS } ?: sql.addShelf(PROJECTS, null, byJarvis = false, ShelfKind.PROJECTS)
+                else if (asked.word != "category") return Outcome.NeedsClarification("In which category should that ${asked.word} be? Say, for example, “make a ${asked.word} called ${shelfName(asked.name)} in Projects”.") else null
+                val made = sql.transaction { sql.addShelf(asked.name.replaceFirstChar(Char::uppercase), parent?.id, byJarvis = false) }
+                return Outcome.Succeeded(if (parent == null) "I made the category “${made.name}”, and I’ll sort your notes into it." else "I made “${made.name}” in ${parent.name}.")
+            }
+            is ShelfCommand.Rename -> {
+                val shelf = all.called(asked.name) ?: return nowhere(asked.name)
+                sql.transaction { sql.renameShelf(shelf.id, asked.to.replaceFirstChar(Char::uppercase)) }
+                return Outcome.Succeeded("“${shelf.name}” is now called “${shelfName(asked.to).replaceFirstChar(Char::uppercase)}”.")
+            }
+            is ShelfCommand.Remove -> {
+                val shelf = all.called(asked.name) ?: return nowhere(asked.name)
+                sql.transaction { sql.removeShelf(shelf.id) }
+                return Outcome.Succeeded("I removed the ${wordFor(all.depthOf(shelf))} “${shelf.name}”. Its notes are all still here.")
+            }
+            is ShelfCommand.Save -> {
+                val shelf = all.called(asked.on) ?: return null
+                return save(sql, New(asked.text, on = shelf.id), held)
+            }
+            is ShelfCommand.Put -> {
+                val shelf = all.called(asked.on) ?: return if (asked.sure && asked.what == null) nowhere(asked.on) else null
+                // Moving a topic takes everything in it along.
+                asked.what?.let { what -> all.find { shelfKey(it.name) == shelfKey(what.replace(Regex(" (?:topic|subtopic|category|project)$", RegexOption.IGNORE_CASE), "")) } }?.takeIf { it.id != shelf.id }?.let { moved ->
+                    sql.transaction { sql.moveShelf(moved.id, shelf.id) }
+                    return Outcome.Succeeded("“${moved.name}” is now in ${shelf.name}.")
+                }
+                val note = noteFor(asked.what) ?: return if (asked.what == null) Outcome.NeedsClarification("Which note should I put there?") else if (asked.sure) none(asked.what) else null
+                sql.transaction {
+                    if (asked.only) for (old in all) if (note.id in old.members) sql.takeOff(note.id, old.id)
+                    sql.shelve(note.id, shelf.id, byJarvis = false)
+                }
+                return Outcome.Succeeded("${note.quoted()} is now in ${all.pathOf(shelf)}.")
+            }
+            is ShelfCommand.TakeOff -> {
+                val shelf = all.called(asked.from) ?: return null
+                val note = (if (asked.what == null) noteFor(null) else words.inOpenings(map.notes).about(asked.what).firstOrNull { found -> all.withInside(shelf).any { found.id in it.members } }?.let { found -> map.notes.find { it.id == found.id } })
+                    ?: return if (asked.what == null) Outcome.NeedsClarification("Which note do you mean?") else Outcome.Answered("I couldn’t find a note about “${asked.what}” in ${shelf.name}.")
+                sql.transaction { for (one in all.withInside(shelf)) if (note.id in one.members) sql.takeOff(note.id, one.id) }
+                return Outcome.Succeeded("${note.quoted()} is no longer in ${shelf.name}.")
+            }
+            is ShelfCommand.Show -> {
+                val shelf = all.called(asked.name) ?: return nowhere(asked.name)
+                // "Show me Priya" may want a picture, and "what's in Paris" the world.
+                if (!asked.sure && all.depthOf(shelf) > 0 && shelfKey(shelf.name) != shelfKey(asked.name)) return null
+                return shown(map, all, shelf)
+            }
+        }
+    }
+
+    private fun shown(map: NoteMap, all: List<Shelf>, shelf: Shelf): Outcome {
+        val inside = all.inside(shelf)
+        val own = map.notes.filter { it.id in shelf.members }.asReversed()
+        if (inside.isEmpty() && own.isEmpty()) return Outcome.Answered("There is nothing in ${shelf.name} yet.")
+        val topics = inside.take(MOST_LINES).joinToString("\n") { topic -> map.on(topic).size.let { "- **${topic.name}** (${if (it == 1) "1 note" else "$it notes"})" } } +
+            if (inside.size > MOST_LINES) "\n- and ${inside.size - MOST_LINES} more" else ""
+        val notes = lines(own.take(MOST_LINES)) + if (own.size > MOST_LINES) "\n\nThere are ${own.size - MOST_LINES} more in Memories." else ""
+        return Outcome.Answered("In ${all.pathOf(shelf)}:\n\n" + listOf(topics, notes).filter { it.isNotEmpty() }.joinToString("\n"))
     }
 
     private fun askForWords(): Outcome {
@@ -1070,11 +1494,17 @@ class LinkedNotes(
         return Outcome.NeedsClarification("What should I note?")
     }
 
-    private suspend fun answer(sql: Sql, asked: Question, reply: String): Outcome? = when (asked) {
+    private suspend fun answer(sql: Sql, asked: Question, reply: String, held: Held): Outcome? = when (asked) {
+        is Question.Disagreeing -> decided(sql, asked, reply, held)
+        is Question.Rewording -> when {
+            choiceFrom(reply, emptyList()) == Choice.None -> Outcome.Cancelled("OK, I haven’t saved it.")
+            turnsElsewhere(reply) -> null
+            else -> save(sql, asked.new.copy(words = instead(asked.new.words, reply)), held)
+        }
         is Question.Words -> when {
             choiceFrom(reply, emptyList()) == Choice.None -> Outcome.Cancelled("OK, I haven’t noted anything.")
             noteCommand(reply, loose = true) != null || turnsElsewhere(reply) || withoutDontSave(reply) != null -> null
-            else -> save(sql, written(reply))
+            else -> save(sql, New(written(reply)), held)
         }
         is Question.Deleting -> if (asked.notes.isEmpty()) when (choiceFrom(reply, listOf(""))) {
             Choice.None -> Outcome.Cancelled("OK, I’ve kept your notes.")
@@ -1159,7 +1589,7 @@ class LinkedNotes(
         map.copy(related = related(map.notes, model, if (model == null) emptyMap() else firstPlaces(sql, model), sql)).lookBack(now(), seen(), sparks, people = false)
     }
 
-    private fun now() = ZonedDateTime.now(clock)
+    internal fun now(): ZonedDateTime = ZonedDateTime.now(clock)
     private fun Note.dated() = "${ago(createdAtMs, now())}, ${quoted(LONG)}"
     private fun lines(notes: List<Note>) = notes.joinToString("\n") { "- ${it.dated().replaceFirstChar(Char::uppercase)}" }
 
@@ -1267,6 +1697,13 @@ class LinkedNotes(
         private const val MAX_LENGTH = 20_000
         private const val TITLE = 100
         private const val OFFERED = 3
+
+        /** So many are compared with something new before it is saved, for at most so long. */
+        private const val AGAINST = 3
+        private const val JUDGED_MS = 6_000L
+        private const val MOST_CHECKED = 1_500
+        private const val PASSAGE = 300
+        private const val PLAN = 300
 
         /** A note with so many links needs no more of them to stay in its group. */
         private const val HELD = 3

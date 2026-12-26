@@ -1,5 +1,23 @@
 # Decisions
 
+## Obsidian's best plugins, made part of Jarvis (after preview 29)
+
+The owner picked 19 features on 26 December 2026. They are built into Jarvis. Running Obsidian's own plugins would need its whole program around them.
+
+**Everything is words in a note.** A task is a line with a tick box, a number is a line in a note called "Tracking: weight", a sketch is a link to a small file, and a live table is a fenced block. So search, links, backups and the Markdown export work with them without rules of their own.
+
+**The owner's hand wins.** Jarvis never moves what the owner placed. A note that fits nowhere waits under "Not sorted", because a wrong place is harder to notice than none.
+
+**Disagreements are asked about before saving**, for notes, memories and decisions, and "override" skips the question. With the real LFM3 1.7B on a computer it saw 9 of 10 contradictions and let 10 of 10 harmless notes through.
+
+**Dates, tables, charts and rundowns are worked out by code.** The model only writes where words are needed.
+
+**A long ramble keeps its words, not its sound**, as the owner chose.
+
+**Words in pictures** are read by PP-OCRv5, an optional download of 21 MB, so that it works with every language model. Version 4 didn't know the pound sign. Marks in a PDF are kept as places on the page, beside the file, which stays as it was.
+
+**Refused by the owner:** spaced repetition, periodic notes, the whole of Templater, and At People. **Only on the phone for now:** categories, sketches and PDF files don't go to the PC.
+
 ## Other AIs ask, and only the owner decides (after preview 28)
 
 An AI with a key could add, but a wrong memory could only be put right in Jarvis. It can now ask to forget or correct one. The request waits on the server, encrypted, and the phone shows it with the words as they are and as they would be. Nothing happens before the owner has said yes, because an AI may have picked the wrong memory, or may have been told to ask by something it read. A request carries a hash of the words the AI saw. If they have changed since, it is turned down, so the owner never agrees to something else than was meant.

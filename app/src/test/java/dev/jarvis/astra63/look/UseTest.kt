@@ -1,5 +1,16 @@
 package dev.jarvis.astra63.look
 
+import dev.jarvis.astra63.settings.SketchCalls
+import dev.jarvis.astra63.core.notes.SketchMark
+import dev.jarvis.astra63.core.notes.Sketch
+import dev.jarvis.astra63.settings.PdfCalls
+import dev.jarvis.astra63.memory.Leaves
+import dev.jarvis.astra63.core.notes.Spot
+import dev.jarvis.astra63.core.notes.PageWord
+import dev.jarvis.astra63.core.NoteFile
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
+import android.graphics.Bitmap
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +36,8 @@ import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.LinkAnnotation
@@ -45,21 +58,32 @@ import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.Shelf
+import dev.jarvis.astra63.core.ShelfKind
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.learning.Progress
+import dev.jarvis.astra63.core.notes.Due
+import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.core.notes.dayTitle
 import dev.jarvis.astra63.core.notes.mentionsOf
 import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.hearing.CallChoices
+import dev.jarvis.astra63.settings.Scribing
+import dev.jarvis.astra63.settings.ScribeCalls
 import dev.jarvis.astra63.settings.AlarmNeeds
+import dev.jarvis.astra63.settings.Disputed
+import dev.jarvis.astra63.settings.KEEP
 import dev.jarvis.astra63.settings.MemoryCalls
+import dev.jarvis.astra63.settings.TaskCalls
 import dev.jarvis.astra63.settings.MemoryScreen
 import dev.jarvis.astra63.settings.MemoryState
 import dev.jarvis.astra63.settings.MemoryView
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.SettingsCalls
+import dev.jarvis.astra63.settings.ShelfCalls
 import dev.jarvis.astra63.settings.SettingsScreen
 import dev.jarvis.astra63.settings.SettingsState
 import dev.jarvis.astra63.settings.Topic
@@ -320,9 +344,253 @@ class UseTest : ScreenTest() {
     @Test fun theBrainIsEasyToPress() { memory(MemoryView.Brain, "a"); checkEverything() }
     @Test fun theMemoryListIsEasyToPress() { memory(MemoryView.List); checkEverything() }
 
+    private val shelves = listOf(Shelf("r", "Recipes"), Shelf("b", "Baking", "r", members = listOf("a")))
+    private fun press(vararg names: String) = names.forEach { name ->
+        compose.onNodeWithText(name).performSemanticsAction(SemanticsActions.OnClick)
+        Snapshot.sendApplyNotifications()
+        pass(900)
+    }
+
+    /** Lets the screen catch up with what a finger did. */
+    private fun settle() { Snapshot.sendApplyNotifications(); pass(900) }
+
+    /** Waits for something that is worked out beside the screen. */
+    private fun await(name: String) {
+        repeat(100) {
+            settle()
+            if (compose.onAllNodes(hasText(name)).fetchSemanticsNodes().isNotEmpty()) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("Never saw $name")
+    }
+
+    @Test fun sortsByHand() {
+        open {
+            MemoryScreen(
+                MemoryState(kept.copy(shelves = shelves), view = MemoryView.List),
+                MemoryCalls(shelves = ShelfCalls(add = { name, parent -> done += "add $name $parent" }, remove = { done += "remove ${it.id}" }, put = { note, shelf, on -> done += "put ${note.id} ${shelf.id} $on" })),
+            )
+        }
+        press("Categories")
+        checkEverything()
+        press("Recipes")
+        checkEverything()
+        press("Baking", "Remove", "Keep it", "Remove", "Remove it", "New topic")
+        compose.onNode(hasSetTextAction()).performTextInput("Bread")
+        pass()
+        press("Make it", "Add notes", "You live in Leeds")
+        checkEverything()
+        assertEquals(listOf("remove b", "add Bread r", "put b r true"), done)
+    }
+
+    private val day = java.time.LocalDate.now()
+    private val planned = NoteMap(
+        listOf(Note("t", "- [ ] Call the dentist 📅 $day 17:00\n- [/] Dig the pond\n- [x] Buy seeds", 1, 1, title = "To do"), Note("n", "Anna's birthday is on 3 May", 2, 2)),
+        shelves = listOf(Shelf("p", "Projects", kind = ShelfKind.PROJECTS), Shelf("g", "Garden", "p", members = listOf("t"), kind = ShelfKind.PROJECTS, goal = "A pond")),
+    )
+
+    private fun tasks() = open {
+        MemoryScreen(
+            MemoryState(planned, view = MemoryView.List),
+            MemoryCalls(
+                add = { done += "note $it" },
+                tasks = TaskCalls(
+                    { words, project -> done += "add $words $project" }, { task, to -> done += "${task.words} $to" }, { task, words, due, repeat -> done += "change ${task.words} $words ${if (due == KEEP) "same" else due} $repeat" },
+                    { done += "remove ${it.words}" }, { shelf, goal, next, due -> done += "plan ${shelf.id} $goal $next $due" }, { if (it == "Friday") Due(day.plusDays(1)) else null },
+                ),
+            ),
+        )
+    }
+
+    @Test fun keepsTasks() {
+        tasks()
+        press("Tasks")
+        checkEverything()
+        compose.onNodeWithContentDescription("Call the dentist").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription("New task").performTextInput("Buy milk")
+        pass()
+        press("Add the task", "Show 1 that is done", "Call the dentist")
+        checkEverything()
+        compose.onNodeWithContentDescription("When it is due").performTextReplacement("Friday")
+        pass()
+        press("Save")
+        assertEquals(listOf("Call the dentist DONE", "add Buy milk null", "change Call the dentist Call the dentist Friday "), done)
+    }
+
+    @Test fun movesCardsOnTheBoard() {
+        tasks()
+        press("Tasks", "Board")
+        checkEverything()
+        val from = compose.onNodeWithText("Call the dentist").fetchSemanticsNode().boundsInRoot
+        val to = compose.onNodeWithText("Dig the pond").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Call the dentist").performTouchInput {
+            down(center)
+            advanceEventTime(900)
+            repeat(10) { moveBy((to.center - from.center) / 10f) }
+            up()
+        }
+        pass()
+        assertEquals(listOf("Call the dentist DOING"), done)
+    }
+
+    @Test fun opensADayAndWritesItsNote() {
+        tasks()
+        press("Calendar")
+        checkEverything()
+        compose.onNode(hasContentDescription(dayTitle(day), substring = true)).performSemanticsAction(SemanticsActions.OnClick)
+        Snapshot.sendApplyNotifications()
+        pass(900)
+        checkEverything()
+        press("Write the note of this day", "Save note")
+        assertTrue(done.toString(), done.single().startsWith("note # ${dayTitle(day)}\n\n## To do"))
+    }
+
+    @Test fun plansAProject() {
+        tasks()
+        press("Projects", "Garden")
+        checkEverything()
+        press("Change the plan")
+        checkEverything()
+        compose.onNodeWithContentDescription("Next step").performTextInput("Ring the builder")
+        compose.onNodeWithContentDescription("Deadline").performTextInput("Friday")
+        pass()
+        press("Save the plan")
+        assertEquals(listOf("plan g A pond Ring the builder Friday"), done)
+    }
+
+    @Test fun logsANumber() {
+        open { MemoryScreen(MemoryState(NoteMap(listOf(Note("w", "- 2026-12-01: 74 kg\n- 2026-12-05: 73 kg", 1, 1, title = "Tracking: weight"))), view = MemoryView.List), MemoryCalls(log = { name, amount -> done += "$name $amount" })) }
+        press("Numbers")
+        await("Weight")
+        checkEverything()
+        press("Weight")
+        checkEverything()
+        compose.onNodeWithContentDescription("Today’s number").performTextInput("72.4")
+        pass()
+        press("Log it")
+        assertEquals(listOf("Weight 72.4 kg"), done)
+    }
+
+    @Test fun asksForTheBlanksOfATemplate() {
+        open { MemoryScreen(MemoryState(kept, view = MemoryView.List), MemoryCalls(add = { done += it })) }
+        press("Write a note", "Meeting")
+        checkEverything()
+        compose.onNodeWithContentDescription("With").performTextInput("Ann")
+        pass()
+        press("Begin the note", "Save note")
+        assertTrue(done.toString(), "**With:** Ann\n**About:** \n" in done.single())
+    }
+
+    @Test fun splitsANote() {
+        open { MemoryScreen(MemoryState(NoteMap(listOf(Note("s", "# Trip\n\n## Flights\nAt nine\n\n## Hotel\nNear the sea", 1, 1)))), MemoryCalls(split = { note, parts -> done += "${note.id} ${parts.map { it.title }}" }), opened = "s") }
+        press("Change", "Split into several notes")
+        checkEverything()
+        press("Hotel", "Make one note")
+        assertEquals(listOf("s [Flights]"), done)
+    }
+
+    /** Two pages. The first has two lines of words, and the second is only a picture. */
+    private val leaves = object : Leaves {
+        override val count = 2
+        override suspend fun picture(page: Int, width: Int): Bitmap = Bitmap.createBitmap(width, width, Bitmap.Config.ARGB_8888)
+        override suspend fun words(page: Int) = if (page == 1) emptyList() else listOf(PageWord("Limits", Spot(0.1f, 0.4f, 0.4f, 0.45f)), PageWord("are", Spot(0.5f, 0.4f, 0.8f, 0.45f)), PageWord("unique", Spot(0.1f, 0.5f, 0.5f, 0.55f)))
+        override suspend fun read(page: Int, box: Spot, fetch: Boolean, fetched: (Float) -> Unit) = if (fetch) "Read" else null
+        override fun close() { done += "closed" }
+    }
+
+    @Test fun marksAPassageInAPdf() {
+        val paper = Note("p", "Limits are unique. ".repeat(20), 1, 1, title = "Paper", file = NoteFile.PDF)
+        open { MemoryScreen(MemoryState(NoteMap(listOf(paper))), MemoryCalls(pdf = PdfCalls({ leaves }) { pdf, place, passage, thought -> done += "${pdf.id} ${place.page} $passage $thought" }), opened = "p") }
+        press("Read and mark it")
+        checkEverything()
+        compose.onNodeWithContentDescription("Page 1 of 2").performTouchInput {
+            // The page is as wide as the screen, and lies in the middle.
+            val top = (height - width) / 2f
+            down(Offset(width * 0.55f, top + width * 0.42f)); moveTo(Offset(width * 0.45f, top + width * 0.48f)); moveTo(Offset(width * 0.3f, top + width * 0.52f)); up()
+        }
+        settle()
+        compose.onNodeWithText("are unique").assertExists()
+        checkEverything()
+        compose.onNodeWithContentDescription("What you think of it").performTextInput("True")
+        pass()
+        press("Keep this passage", "Next page")
+        compose.onNodeWithContentDescription("Page 2 of 2").performTouchInput { swipe(Offset(width * 0.2f, height * 0.4f), Offset(width * 0.8f, height * 0.6f)) }
+        settle()
+        compose.onNodeWithText("Read the words in it", substring = true).performSemanticsAction(SemanticsActions.OnClick)
+        await("Read")
+        press("Keep this passage", "Back")
+        assertEquals(listOf("p 1 are unique True", "p 2 Read ", "closed"), done)
+    }
+
+    @Test fun drawsASketchInANote() {
+        val kept = HashMap<String, Sketch>()
+        val calls = MemoryCalls(add = { done += it }, sketches = SketchCalls({ kept[it] }) { id, sketch -> kept[id] = sketch })
+        open { MemoryScreen(MemoryState(this.kept, view = MemoryView.List), calls) }
+        press("Write a note", "Sketch")
+        checkEverything()
+        fun draw(from: Offset, to: Offset) { compose.onNodeWithContentDescription("Drawing area").performTouchInput { swipe(Offset(width * from.x, height * from.y), Offset(width * to.x, height * to.y)) }; settle() }
+        draw(Offset(0.1f, 0.1f), Offset(0.5f, 0.3f))
+        press("Arrow"); draw(Offset(0.2f, 0.5f), Offset(0.8f, 0.5f))
+        press("Box"); draw(Offset(0.2f, 0.6f), Offset(0.8f, 0.9f))
+        press("Undo", "Text")
+        compose.onNodeWithContentDescription("Drawing area").performTouchInput { down(Offset(width * 0.3f, height * 0.2f)); up() }
+        settle()
+        compose.onNodeWithContentDescription("What to write").performTextInput("Supply")
+        pass()
+        press("Write it", "Eraser")
+        checkEverything()
+        draw(Offset(0.5f, 0.4f), Offset(0.5f, 0.6f))
+        press("Save sketch")
+        checkEverything()
+        press("Save note")
+        val sketch = kept.values.single()
+        assertEquals(sketch.toString(), listOf(SketchMark.Pen::class, SketchMark.Words::class), sketch.marks.map { it::class })
+        assertEquals(listOf("![Supply](sketch:${kept.keys.single()})\n"), done)
+    }
+
+    @Test fun talksAtLength() {
+        var scribe by mutableStateOf(Scribing())
+        val calls = ScribeCalls({ on -> scribe = if (on) scribe.copy(listens = true) else scribe.copy(listens = false, said = "I need to call Ann") }, { scribe = scribe.copy(said = it, tidy = null) }, { scribe = scribe.copy(tidy = "# Ann\n\n## To do\n- [ ] Call Ann") }, {}, {}) { done += it }
+        open { MemoryScreen(MemoryState(kept, view = MemoryView.List, scribe = scribe), MemoryCalls(scribe = calls)) }
+        press("Write a note", "Talk, and let it be tidied up")
+        checkEverything()
+        press("Start talking")
+        checkEverything()
+        press("Stop listening", "Tidy it up")
+        checkEverything()
+        press("Save note")
+        assertEquals(listOf("# Ann\n\n## To do\n- [ ] Call Ann"), done)
+    }
+
+    @Test fun foldsAList() {
+        open { MemoryScreen(MemoryState(NoteMap(listOf(Note("s", "Plan\n- Shed\n  - Roof\n  - Door\n- Pond", 1, 1)))), MemoryCalls(), opened = "s") }
+        checkEverything()
+        compose.onNodeWithContentDescription("Fold Shed").performSemanticsAction(SemanticsActions.OnClick)
+        Snapshot.sendApplyNotifications()
+        pass()
+        compose.onNodeWithText("Roof").assertDoesNotExist()
+        compose.onNodeWithText("Pond").assertExists()
+        compose.onNodeWithContentDescription("Show the 2 under Shed").assertExists()
+    }
+
+    @Test fun asksWhatToDoWhenNotesDisagree() {
+        val against = Disputed("Limits are not unique", listOf(LinkedNotes.Against(kept.notes[0], "Limits are unique")))
+        var disputed by mutableStateOf<Disputed?>(against)
+        open { MemoryScreen(MemoryState(kept, view = MemoryView.List, disputed = disputed), MemoryCalls(settle = { save, replace -> done += "$save $replace"; disputed = null })) }
+        checkEverything()
+        for (name in listOf("Save it anyway", "Replace the old", "Don’t save it", "Change the new")) {
+            disputed = against
+            Snapshot.sendApplyNotifications()
+            pass(900)
+            press(name)
+        }
+        assertEquals(listOf("true false", "true true", "false false", "false false"), done)
+        assertEquals("It can be changed at once", "Limits are not unique", compose.onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
     @Test fun writesANoteFromATemplate() {
         memory(MemoryView.List)
-        for (name in listOf("Write a note", "Meeting", "Table", "Save note")) {
+        for (name in listOf("Write a note", "Meeting", "Begin the note", "Table", "Save note")) {
             compose.onNodeWithText(name).performSemanticsAction(SemanticsActions.OnClick)
             Snapshot.sendApplyNotifications()
             pass(900)

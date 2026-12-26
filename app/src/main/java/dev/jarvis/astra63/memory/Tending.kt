@@ -10,7 +10,9 @@ import android.os.BatteryManager
 import android.os.SystemClock
 import android.util.Log
 import dev.jarvis.astra63.JarvisApp
+import dev.jarvis.astra63.actions.JarvisAlerts
 import dev.jarvis.astra63.core.PartFailure
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +56,7 @@ internal class Tending(private val app: JarvisApp) {
                         if (now != known) {
                             app.parts.memory.catchUp()
                             app.parts.notes.catchUp()
+                            ring()
                         }
                         app.parts.sharing.sync()
                         // Placing and taking over are changes too, but there is nothing in them to send.
@@ -65,9 +68,13 @@ internal class Tending(private val app: JarvisApp) {
         }
     }
 
+    /** Sets a reminder for every task, birthday and deadline that is due next, and takes away those that no longer are. */
+    suspend fun ring() = attempt { app.parts.bells.sync(app.parts.notes.bells(), JarvisAlerts.book(app), ZonedDateTime.now()) }
+
     /** Jarvis left the screen. What changed in the last few seconds still goes out. */
     fun disappear() {
         watching?.cancel()
+        scope.launch { ring() }
         update()
     }
 
@@ -84,13 +91,17 @@ internal class Tending(private val app: JarvisApp) {
         scope.launch { shareOnce() }
     }
 
-    suspend fun shareOnce() = attempt { app.parts.sharing.sync() }
+    suspend fun shareOnce() {
+        attempt { app.parts.sharing.sync() }
+        ring()
+    }
 
     private suspend fun snapshot() = app.parts.backup.snapshot(app.parts.snapshots)
 
     /** Links and groups what is new, for as long as Android allows and the owner stays away. */
     suspend fun sort() {
         attempt { snapshot() }
+        ring()
         if (app.visible) return
         val job = scope.launch {
             attempt {

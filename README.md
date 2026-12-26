@@ -35,6 +35,11 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 - **Links inside notes:** write `[[` and pick a note. Pressing the link opens it. **Save as Markdown files** gives you everything in a ZIP that any app, and Obsidian, can open.
 - **Keep a web page:** share it to **Save to Jarvis**, or paste its address into a new note.
 - **Shape your notes:** headings, bold, lists, checklists you can tick, tables and quotes, from a bar above the keyboard. Begin with a template (meeting, lecture, book, person, decision, day) or keep a note as a template of your own.
+- **Categories and topics:** notes sit in topics, subtopics and categories, such as "People to remember" and "Projects I'm currently pursuing". Jarvis sorts them, you can sort them by hand, and a note can be in two places. What you place stays there.
+- **Disagreements:** before a note, memory or decision is saved, Jarvis tells you if a note says otherwise. Say "override" to save it anyway.
+- **Tasks and dates:** ticks from all notes in one list, on a board and in a calendar, with due dates that ring, repeats, birthdays, and a page for each project. Try "add a task to call the bank tomorrow".
+- **Ask your notes:** "make a table of my open tasks", "log my weight as 72 kg", "show me a chart of my weight", "give me a rundown of my week".
+- **Long talk, pictures and PDFs:** talk at length and get a tidy note, split a long note, read the words in a picture (an optional 21 MB download), and mark passages in a PDF that become linked notes. A quick sketch can go inside any note.
 - **Snapshots:** once a month Jarvis keeps how your memories and notes are, for a year. **Settings, Backup** brings back what is missing, and a note shows its earlier versions.
 - **Better memory search** is an optional, experimental 165 MB download that looks for meaning as well as words.
 - **Offline Wikipedia** is optional: about 283 MB for introductions, or about 3.2 GB for whole articles.

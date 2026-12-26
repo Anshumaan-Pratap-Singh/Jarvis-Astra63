@@ -1,5 +1,8 @@
 package dev.jarvis.astra63.settings
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -29,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,8 +66,15 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.notes.Draft
+import dev.jarvis.astra63.core.notes.LiveTable
+import dev.jarvis.astra63.core.notes.sketchMark
+import dev.jarvis.astra63.core.notes.sketchesIn
+import dev.jarvis.astra63.core.notes.table
+import dev.jarvis.astra63.core.notes.withSketchWords
 import dev.jarvis.astra63.core.notes.Format
+import dev.jarvis.astra63.core.notes.Move
 import dev.jarvis.astra63.core.notes.NoteNames
 import dev.jarvis.astra63.core.notes.Run
 import dev.jarvis.astra63.core.notes.Shape
@@ -71,8 +82,11 @@ import dev.jarvis.astra63.core.notes.TEMPLATES
 import dev.jarvis.astra63.core.notes.Template
 import dev.jarvis.astra63.core.notes.afterReturn
 import dev.jarvis.astra63.core.notes.begun
+import dev.jarvis.astra63.core.notes.foldable
+import dev.jarvis.astra63.core.notes.inList
 import dev.jarvis.astra63.core.notes.linkedTo
 import dev.jarvis.astra63.core.notes.linking
+import dev.jarvis.astra63.core.notes.moved
 import dev.jarvis.astra63.core.notes.plain
 import dev.jarvis.astra63.core.notes.shapesOf
 import dev.jarvis.astra63.core.notes.with
@@ -87,6 +101,9 @@ import dev.jarvis.astra63.look.WritingPlate
 import dev.jarvis.astra63.look.rememberGlass
 import dev.jarvis.astra63.look.title
 import java.time.LocalDate
+import java.time.ZonedDateTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Where the links inside a note lead. */
 private class Ways(val names: NoteNames, val follow: (String) -> Unit)
@@ -110,7 +127,12 @@ internal fun Shapes(shapes: List<Shape>, names: NoteNames? = null, follow: (Stri
 @Composable
 private fun AllShapes(shapes: List<Shape>, tick: ((Int) -> Unit)?) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
     val type = MaterialTheme.typography
-    for ((index, shape) in shapes.withIndex()) when (shape) {
+    val under = remember(shapes) { shapes.foldable() }
+    // By their words, so that they stay folded when a box is ticked elsewhere.
+    var folded by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val hidden = HashSet<Int>()
+    for ((index, many) in under) if (shapes[index].called() in folded) for (line in 1..many) hidden += index + line
+    for ((index, shape) in shapes.withIndex()) if (index !in hidden) Folding(shape.called(), under[index], shape.called() in folded, { name -> folded = if (name in folded) folded - name else folded + name }) { when (shape) {
         is Shape.Heading -> Heading(
             shape.words.plain(), Modifier.padding(top = if (index == 0) 0.dp else 8.dp),
             when (shape.level) { 1 -> type.headlineMedium; 2 -> type.titleLarge; else -> type.titleMedium },
@@ -128,7 +150,29 @@ private fun AllShapes(shapes: List<Shape>, tick: ((Int) -> Unit)?) = Column(Modi
         }
         is Shape.Code -> Text(shape.text, Modifier.horizontalScroll(rememberScrollState()), Look.line, style = type.bodyMedium.copy(fontFamily = FontFamily.Monospace), softWrap = false)
         is Shape.Table -> Table(shape)
+        is Shape.Live -> Live(shape.words)
+        is Shape.Drawing -> SketchCard(shape.id, shape.words)
         Shape.Rule -> Spacer(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(Look.quiet.copy(alpha = 0.35f)))
+    } }
+}
+
+private fun Shape.called() = when (this) {
+    is Shape.Heading -> words.plain()
+    is Shape.Item -> words.plain()
+    is Shape.Tick -> words.plain()
+    else -> ""
+}
+
+/** Has a button beside it that hides what is [under] it. */
+@Composable
+private fun Folding(name: String, under: Int?, folded: Boolean, fold: (String) -> Unit, content: @Composable () -> Unit) {
+    if (under == null || name.isEmpty()) return content()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { content() }
+        Box(
+            Modifier.size(48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { fold(name) }.semantics { contentDescription = if (folded) "Show the $under under $name" else "Fold $name" },
+            Alignment.Center,
+        ) { Text(if (folded) "+$under" else "–", Modifier.clearAndSetSemantics {}, Look.quiet, style = MaterialTheme.typography.titleSmall) }
     }
 }
 
@@ -146,6 +190,24 @@ private fun Box(shape: Shape.Tick, tick: ((Int) -> Unit)?) {
         Lines(if (shape.done) shape.words.map { it.copy(struck = true) } else shape.words, Modifier.weight(1f), if (shape.done) Look.quiet else Look.line)
     }
 }
+
+/** Everything that Jarvis keeps, for tables that are made from it. */
+internal val LocalKept = compositionLocalOf<NoteMap?> { null }
+
+/** A table that is worked out from the notes as they are now. */
+@Composable
+private fun Live(words: String) {
+    val map = LocalKept.current
+    // Reading every note takes a moment, and the rest of the note needn't wait for it.
+    val found by produceState<Result<LiveTable?>?>(null, map, words) { value = withContext(Dispatchers.Default) { runCatching { map?.table(words, ZonedDateTime.now(), sure = true) } } }
+    val table = found?.getOrNull()
+    if (found == null || map == null) return Quiet("Table: $words")
+    if (table == null) return Quiet("Jarvis found nothing for “$words”. Try “my books with author and rating”, or “open tasks due this week”.")
+    if (table.rows.isEmpty()) Quiet("Nothing fits “$words” now.") else Table(Shape.Table((listOf(table.columns) + table.rows.take(MOST_ROWS)).map { row -> row.map { listOf(Run(it)) } }))
+    Quiet(if (table.rows.size > MOST_ROWS) "The first $MOST_ROWS of ${table.rows.size}. It stays up to date by itself." else "It stays up to date by itself.", style = MaterialTheme.typography.bodySmall)
+}
+
+private const val MOST_ROWS = 50
 
 /** Few columns share the width by how long their words are. More of them can be pushed sideways. */
 @Composable
@@ -219,6 +281,7 @@ internal fun NoteField(value: TextFieldValue, hint: String, formats: Boolean = t
             }
         },
     )
+    if (formats) for (id in remember(value.text) { sketchesIn(value.text) }) SketchCard(id, "") { saved, words -> change(withSketchWords(value.text, saved, words).let { TextFieldValue(it, TextRange(it.length)) }) }
     val typed = if (formats && names != null) value.draft().linking() else null
     val offered = remember(typed, names, own) { if (typed == null) emptyList() else names?.like(typed, except = own).orEmpty() }
     if (typed != null) {
@@ -228,10 +291,24 @@ internal fun NoteField(value: TextFieldValue, hint: String, formats: Boolean = t
         }
     }
     if (formats) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(Look.gap)) {
+        if (value.draft().inList()) for (move in Move.entries) Plate(move.words, { change(value.draft().moved(move).value()) })
         for (format in Format.entries) Plate(format.words, { change(value.draft().with(format).value()) })
+        val pads = LocalPads.current
+        val latest by rememberUpdatedState(value)
+        val put by rememberUpdatedState(change)
+        Plate("Sketch", { pads.open(null) { id, words -> put(latest.draft().withBlock(sketchMark(id, words)).value()) } })
+        // The owner writes over the example, so it is chosen already.
+        Plate("Table from notes", { change(value.draft().let { now -> val head = now.text.take(now.start).trimEnd().let { if (it.isEmpty()) "" else "$it\n\n" } + "```table\n"; Draft("$head$EXAMPLE\n```\n" + now.text.drop(now.end).trimStart(), head.length, head.length + EXAMPLE.length) }.value()) })
     }
 }
 
+/** With [block] on lines of its own where the cursor is. */
+private fun Draft.withBlock(block: String): Draft {
+    val head = text.take(end).trimEnd().let { if (it.isEmpty()) "" else "$it\n\n" } + block + "\n"
+    return Draft(head + text.drop(end).trimStart(), head.length, head.length)
+}
+
+private const val EXAMPLE = "open tasks sorted by due"
 private fun TextFieldValue.draft() = Draft(text, selection.min, selection.max)
 private fun Draft.value() = TextFieldValue(text, TextRange(start, end))
 
@@ -258,7 +335,7 @@ private data class MarksInColour(val colour: Color) : VisualTransformation {
     }
 
     private companion object {
-        val begins = Regex("(?m)^[ \\t]*(?:#{1,6} |> ?|[-*+] \\[[ xX]] ?|[-*+] |\\d{1,3}[.)] )|\\|")
+        val begins = Regex("(?m)^[ \\t]*(?:#{1,6} |> ?|[-*+] \\[[ xX/]] ?|[-*+] |\\d{1,3}[.)] )|\\|")
         val headings = Regex("(?m)^#{1,6} .*$")
         val links = Regex("\\[\\[[^\\[\\]\\n]*(?:]])?")
         val bold = Regex("\\*\\*(?=\\S)[^*\\n]+(?<=\\S)\\*\\*")
@@ -267,11 +344,11 @@ private data class MarksInColour(val colour: Color) : VisualTransformation {
 
 /** What a new note can begin with. The owner's own come first. */
 @Composable
-internal fun TemplateRow(own: List<Template>, begin: (TextFieldValue) -> Unit, change: () -> Unit) {
+internal fun TemplateRow(own: List<Template>, begin: (Template) -> Unit, change: () -> Unit) {
     Quiet("Begin with a template, or just write.")
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(Look.gap)) {
         for (template in own + TEMPLATES.filter { standard -> own.none { it.name.equals(standard.name, ignoreCase = true) } }) {
-            Plate(template.name, { begun(template, LocalDate.now()).let { begin(TextFieldValue(it, TextRange(it.length))) } })
+            Plate(template.name, { begin(template) })
         }
         if (own.isNotEmpty()) Plate("Change yours", change)
     }
@@ -280,7 +357,7 @@ internal fun TemplateRow(own: List<Template>, begin: (TextFieldValue) -> Unit, c
 @Composable
 internal fun NewTemplate(sheet: MemorySheet.NewTemplate, calls: MemoryCalls, done: () -> Unit) {
     var name by remember(sheet) { mutableStateOf(sheet.name) }
-    ReadingPlate { Quiet("It appears when you write a new note. Write {date} where the day should go. Boxes that are ticked begin empty.") }
+    ReadingPlate { Quiet("It appears when you write a new note. {date}, {day} and {time} are filled in by themselves. Write {ask Who was there?} for something that you want to be asked. Boxes that are ticked begin empty.") }
     WritingPlate(name, { name = it }, "Its name", singleLine = true)
     Plate("Keep this template", { done(); calls.keepTemplate(name, sheet.text) }, Modifier.fillMaxWidth(), Stuff.Live, name.isNotBlank(), tall = 64.dp)
 }

@@ -5,6 +5,7 @@ import com.google.gson.JsonParseException
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.Shelf
 import java.io.File
 import java.io.IOException
 import java.time.Clock
@@ -29,7 +30,7 @@ data class Earlier(val takenAtMs: Long, val title: String?, val text: String)
  */
 class Snapshots(private val folder: File, private val clock: Clock = Clock.systemDefaultZone()) {
     // Gson fills these in without a constructor, so a field that a damaged file leaves out is null whatever its type says.
-    private class Kept(val takenAtMs: Long, val notes: List<Note>?, val memories: List<Memory>?, val links: List<List<String>>?, val made: List<List<String>>?)
+    private class Kept(val takenAtMs: Long, val notes: List<Note>?, val memories: List<Memory>?, val links: List<List<String>>?, val made: List<List<String>>?, val shelves: List<Shelf>? = null)
 
     private val gson = Gson()
     private val waiting = File(folder, "files")
@@ -47,7 +48,7 @@ class Snapshots(private val folder: File, private val clock: Clock = Clock.syste
         val own = notes.notes.filterNot { it.fact }
         if (own.isEmpty() && memories.isEmpty()) return
         val now = clock.millis()
-        write(File(folder, "$now.json.gz"), Kept(now, own, memories, notes.links.map { it.toList() }, notes.made.map { it.toList() }))
+        write(File(folder, "$now.json.gz"), Kept(now, own, memories, notes.links.map { it.toList() }, notes.made.map { it.toList() }, notes.shelves))
         files().drop(MOST).forEach(File::delete)
         tidy()
     }
@@ -55,7 +56,7 @@ class Snapshots(private val folder: File, private val clock: Clock = Clock.syste
     /** Everything in the snapshot of [takenAtMs], or null when it is gone. */
     @Synchronized fun open(takenAtMs: Long): Pair<NoteMap, List<Memory>>? = read(File(folder, "$takenAtMs.json.gz"))?.let { kept ->
         fun pairs(links: List<List<String>>?) = links.orEmpty().filter { it.size == 2 }.map { (first, second) -> first to second }
-        NoteMap(kept.notes.orEmpty(), pairs(kept.links), made = pairs(kept.made).toSet()) to kept.memories.orEmpty()
+        NoteMap(kept.notes.orEmpty(), pairs(kept.links), made = pairs(kept.made).toSet(), shelves = kept.shelves.orEmpty()) to kept.memories.orEmpty()
     }
 
     /** How [note] read before, newest first, without what it says now or said twice. */
@@ -81,7 +82,7 @@ class Snapshots(private val folder: File, private val clock: Clock = Clock.syste
             if (left.size == kept.memories.orEmpty().size) continue
             val gone = kept.memories.orEmpty().mapTo(HashSet()) { it.id } - left.map { it.id }.toSet()
             fun without(links: List<List<String>>?) = links.orEmpty().filter { link -> link.none { it in gone } }
-            write(file, Kept(kept.takenAtMs, kept.notes, left, without(kept.links), without(kept.made)))
+            write(file, Kept(kept.takenAtMs, kept.notes, left, without(kept.links), without(kept.made), kept.shelves?.map { it.copy(members = it.members - gone, byHand = it.byHand - gone) }))
         }
     }
 

@@ -27,10 +27,16 @@ sealed interface Shape {
     data class Item(val depth: Int, val mark: String?, val words: List<Run>) : Shape
 
     /** @property line The line of the note that it is on, for [ticked]. */
-    data class Tick(val depth: Int, val done: Boolean, val line: Int, val words: List<Run>) : Shape
+    data class Tick(val depth: Int, val done: Boolean, val line: Int, val words: List<Run>, val doing: Boolean = false) : Shape
 
     data class Quote(val words: List<Run>) : Shape
     data class Code(val text: String) : Shape
+
+    /** A table that is made from the other notes whenever it is looked at. @property words What it asks for. */
+    data class Live(val words: String) : Shape
+
+    /** Something that the owner drew. @property words What is written in it. */
+    data class Drawing(val id: String, val words: String) : Shape
 
     /** The first row names the columns. Every row is as long as the first. */
     data class Table(val rows: List<List<List<Run>>>) : Shape
@@ -39,13 +45,14 @@ sealed interface Shape {
 }
 
 private val heading = Regex("^ {0,3}(#{1,6})\\s+(.+?)(?:\\s+#+)?\\s*$")
-internal val tick = Regex("^(\\s*)([-*+])\\s+\\[([ xX])]\\s*(.*)$")
+internal val tick = Regex("^(\\s*)([-*+])\\s+\\[([ xX/])]\\s*(.*)$")
 internal val bullet = Regex("^(\\s*)([-*+•])\\s+(.*)$")
 internal val numbered = Regex("^(\\s*)(\\d{1,3})([.)])\\s+(.*)$")
 private val quote = Regex("^\\s*>\\s?(.*)$")
 private val rule = Regex("^\\s*([-*_])(?:\\s*\\1){2,}\\s*$")
 /** A backslash before a mark says that it is none. */
 private val escaped = Regex("^\\\\(?:#{1,6} |> |[-*+] |\\|)")
+private val live = Regex("^\\s*```\\s*(?:table|dataview)\\s*$")
 private val fence = Regex("^\\s*```.*$")
 private val columns = Regex("^\\s*\\|?\\s*:?-{1,}:?\\s*(?:\\|\\s*:?-{1,}:?\\s*)*\\|?\\s*$")
 
@@ -70,7 +77,8 @@ fun shapesOf(text: String): List<Shape> = buildList {
         when {
             end != null -> {
                 finish()
-                add(Shape.Code(lines.subList(at + 1, end).joinToString("\n")))
+                val inside = lines.subList(at + 1, end).joinToString("\n")
+                add(if (live.matches(line) && inside.isNotBlank()) Shape.Live(inside.trim()) else Shape.Code(inside))
                 at = end
             }
             table != null -> {
@@ -98,7 +106,8 @@ fun shapesOf(text: String): List<Shape> = buildList {
 private fun one(line: String, at: Int): Shape? {
     heading.matchEntire(line)?.let { return Shape.Heading(it.groupValues[1].length.coerceAtMost(3), runs(it.groupValues[2])) }
     if (rule.matches(line)) return Shape.Rule
-    tick.matchEntire(line)?.let { return Shape.Tick(depth(it.groupValues[1]), it.groupValues[3] != " ", at, runs(it.groupValues[4])) }
+    if ("(sketch:" in line) sketchLine.matchEntire(line)?.let { return Shape.Drawing(it.groupValues[2], it.groupValues[1]) }
+    tick.matchEntire(line)?.let { return Shape.Tick(depth(it.groupValues[1]), it.groupValues[3] in "xX", at, runs(readableTask(it.groupValues[4])), it.groupValues[3] == "/") }
     bullet.matchEntire(line)?.let { return Shape.Item(depth(it.groupValues[1]), null, runs(it.groupValues[3])) }
     numbered.matchEntire(line)?.let { return Shape.Item(depth(it.groupValues[1]), it.groupValues[2] + it.groupValues[3], runs(it.groupValues[4])) }
     return null
@@ -147,6 +156,8 @@ private fun runs(text: String, look: Run, from: Int): List<Run> {
 /** [text] as it reads without its marks, for titles, lists and the voice. */
 fun withoutMarks(text: String): String = shapesOf(text).joinToString("\n") { shape ->
     when (shape) {
+        is Shape.Drawing -> shape.words.ifEmpty { "Sketch" }
+        is Shape.Live -> "Table: ${shape.words}"
         is Shape.Heading -> shape.words.plain()
         is Shape.Words -> shape.words.plain()
         is Shape.Item -> listOfNotNull(shape.mark, shape.words.plain()).joinToString(" ")
@@ -177,6 +188,6 @@ fun ticked(text: String, line: Int): String {
     val lines = text.lines().toMutableList()
     val found = lines.getOrNull(line)?.let(tick::matchEntire) ?: return text
     val box = found.groups[3]!!.range.first
-    lines[line] = lines[line].replaceRange(box, box + 1, if (found.groupValues[3] == " ") "x" else " ")
+    lines[line] = lines[line].replaceRange(box, box + 1, if (found.groupValues[3] in "xX") " " else "x")
     return lines.joinToString("\n")
 }

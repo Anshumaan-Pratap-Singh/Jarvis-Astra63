@@ -2,15 +2,22 @@ package dev.jarvis.astra63.measure
 
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.Shelf
+import dev.jarvis.astra63.core.ShelfKind
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Prompt
 import dev.jarvis.astra63.core.chat.Judge
 import dev.jarvis.astra63.core.chat.messageText
 import dev.jarvis.astra63.core.chat.systemText
 import dev.jarvis.astra63.core.chat.unknownNote
+import dev.jarvis.astra63.core.notes.PROJECTS
 import dev.jarvis.astra63.core.notes.belongTogether
+import dev.jarvis.astra63.core.notes.categoryFor
+import dev.jarvis.astra63.core.notes.contradicts
 import dev.jarvis.astra63.core.notes.nameOf
+import dev.jarvis.astra63.core.notes.scribe
 import dev.jarvis.astra63.core.notes.summaryOf
+import dev.jarvis.astra63.core.notes.topicFor
 
 /** Pairs that closeness could suggest, written before they were tried. The first belong together, and the others only sound alike. */
 private val together = listOf(
@@ -63,10 +70,82 @@ private val strays = listOf(
     "Can I freeze cooked rice?" to "My feet are always cold",
 )
 
+private val categories = listOf(Shelf("projects", PROJECTS, kind = ShelfKind.PROJECTS), Shelf("recipes", "Recipes"), Shelf("university", "University"), Shelf("health", "Health"))
+
+/** What belongs in which category, written before it was tried. Null means in none of them. */
+private val filed = listOf(
+    "I'm writing a game in Godot and the jumping feels too slow" to "projects", "The shelf in the hall still needs a second coat of paint before Sunday" to "projects", "I want to launch my photo website by March" to "projects",
+    "Next step for the robot arm: solder the motor driver" to "projects", "Dal: fry the cumin first, then add the lentils" to "recipes", "Grandma puts orange peel in her brownies" to "recipes",
+    "The analysis lecture moved to room 3 on Thursday" to "university", "The probability problem sheet is due on 4 March" to "university", "A series can only converge if its terms go to zero" to "university",
+    "My knee hurts after ten kilometres" to "health", "The dentist wants to see me again in June" to "health", "I'm allergic to penicillin" to "health",
+    "The bins go out on Monday" to null, "I love the sea" to null, "The neighbour's cat is called Miso" to null, "I park my bike behind the library" to null, "I owe Sam forty pounds" to null, "My favourite film is Paddington 2" to null,
+)
+private val topics = listOf(Shelf("game", "Godot game"), Shelf("site", "Photo website"), Shelf("arm", "Robot arm"), Shelf("shelf", "Hall shelf"))
+private val about = listOf(
+    "The jumping feels too slow and enemies fall through the floor" to "game", "I need a domain name for my pictures" to "site", "Solder the motor driver" to "arm", "The paint needs a second coat" to "shelf",
+    "I want to learn to sail" to null, "Compress the photos so the page loads faster" to "site", "The elbow joint shakes when it lifts a cup" to "arm", "Write a short story for Priya" to null,
+)
+
+/** Written after the first questions had failed, and before the ones that replaced them were tried. */
+private val filedLater = listOf(
+    "The second verse of my song still needs a melody" to "projects", "Order the hinges for the greenhouse I'm putting up" to "projects", "Marinate the tofu overnight in soy and ginger" to "recipes", "Use half the sugar in the banana bread" to "recipes",
+    "Ask Dr Lane whether the coursework counts for a third" to "university", "A group has an identity and inverses" to "university", "Blood test results come back next Wednesday" to "health", "I sleep badly after coffee in the evening" to "health",
+    "Tom borrowed my drill" to null, "The train to York takes two hours" to null, "Our wifi box is in the cupboard" to null, "I'd like to see the northern lights one day" to null,
+)
+private val aboutLater = listOf(
+    "Draw a new sprite for the second boss" to "game", "The contact form sends no email" to "site", "The gripper drops anything heavier than an apple" to "arm", "Buy longer screws, the wall is hollow" to "shelf",
+    "Mum's birthday cake needs to be ordered" to null, "The bus pass runs out on Friday" to null,
+)
+
+/** Pairs that can't both be true now, and pairs that can. */
+private val against = listOf(
+    "The dentist appointment is on Friday" to "The dentist appointment is on Tuesday", "I decided to stay vegetarian" to "I've decided to eat fish twice a week", "I'm going to do my master's in Leeds" to "I've decided not to do a master's",
+    "The essay is due on 2 March" to "The essay is due on 9 March", "I want to keep the garden free of concrete" to "I'll pour a concrete slab for the shed in the garden", "Owen is allergic to nuts" to "Owen can eat nuts",
+    "I decided to stop buying books this year" to "I'm going to order five new books", "The game will be free" to "I'll sell the game for four pounds", "We meet at Sam's house" to "We meet at the library, not at Sam's", "I work on Saturdays" to "I never work at weekends",
+)
+private val beside = listOf(
+    "The dentist appointment is on Friday" to "The dentist is in Leeds", "I decided to stay vegetarian" to "I want to cook dal on Friday", "The essay is due on 2 March" to "The essay needs three sources", "Owen is allergic to nuts" to "Owen likes chess",
+    "The game will be free" to "The game needs better music", "I work on Saturdays" to "I play football on Sundays", "Priya lives in Leeds" to "Priya studies maths", "I run on Mondays" to "I ran ten kilometres on Monday",
+    "The shed needs a roof" to "The shed will be green", "I love the sea" to "I love the mountains",
+)
+
 private fun note(text: String) = Note(text, text, 0, 0)
+
+/** Said aloud without stopping to think. The second part is what must not get lost. */
+private val rambles = listOf(
+    "Um so I spoke to the landlord this morning, his name is Mr Okafor, and he said the rent is going up to 1,240 from April. I told him that's a lot. He said the boiler gets replaced before that though, so that's something. " +
+        "I need to send him the photos of the damp by Friday. And I've decided to stay another year because moving costs more. Oh and also remember to ask Lena about the bike shed key." to listOf("Okafor", "1,240", "April", "boiler", "photos of the damp", "stay another year", "Lena"),
+    "Okay so the game. The jumping feels better now since I changed the gravity to 28. The second level is still too hard, three people gave up at the bridge. Maybe I should add a checkpoint there. The music, I'm not sure about the music. " +
+        "Tom said he'd write something slower. We agreed that the demo has two levels, not three. I have to finish the menu before the 14th." to listOf("28", "bridge", "checkpoint", "Tom", "two levels", "menu", "14"),
+)
+
+/** What it makes of somebody talking at length. */
+private suspend fun StringBuilder.scribing(brain: Brain) {
+    for ((said, needed) in rambles) {
+        val began = System.nanoTime()
+        val note = brain.scribe(said).note()
+        appendLine("Scribe: ${needed.count { it.lowercase() in note.lowercase() }} of ${needed.size} things kept, ${(System.nanoTime() - began) / 1_000_000} ms").appendLine().appendLine(note).appendLine()
+    }
+}
+
+/** How well it puts notes into categories and topics, and sees what can't both be true. */
+private suspend fun StringBuilder.shelving(brain: Brain) {
+    suspend fun places(name: String, notes: List<Pair<String, String?>>, find: suspend (Note) -> Shelf?) {
+        val began = System.nanoTime()
+        val right = notes.count { (text, wanted) -> find(note(text))?.id.let { got -> (got == wanted).also { if (!it) appendLine("- $name: $got instead of $wanted: $text") } } }
+        appendLine().appendLine("$name: $right of ${notes.size} as wanted, ${(System.nanoTime() - began) / 1_000_000 / notes.size} ms each").appendLine()
+    }
+    places("Categories", filed + filedLater) { brain.categoryFor(it, categories) }
+    places("Topics", about + aboutLater) { brain.topicFor(it, topics) }
+    suspend fun judged(pairs: List<Pair<String, String>>, no: Boolean) = pairs.count { (old, new) -> (brain.contradicts(old, new) == no).also { if (!it) appendLine("- ${if (no) "Missed" else "Wrongly doubted"}: $old / $new") } }
+    val (seen, fine) = judged(against, true) to judged(beside, false)
+    appendLine("$seen of ${against.size} contradictions seen, and $fine of ${beside.size} that agree let through").appendLine()
+}
 
 internal suspend fun sorting(brain: Brain, name: String): String = buildString {
     appendLine("# $name sorts and uses memories").appendLine()
+    shelving(brain)
+    scribing(brain)
     suspend fun judged(pairs: List<Pair<String, String>>, right: Boolean) = pairs.count { (first, second) ->
         (brain.belongTogether(note(first), note(second)) == right).also { if (!it) appendLine("- ${if (right) "Missed" else "Wrongly linked"}: $first / $second") }
     }

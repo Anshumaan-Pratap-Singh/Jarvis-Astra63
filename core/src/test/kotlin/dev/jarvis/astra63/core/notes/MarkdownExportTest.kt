@@ -16,7 +16,7 @@ import org.junit.Test
 class MarkdownExportTest {
     private fun files(map: NoteMap, fileOf: (Note) -> KeptFile? = { null }): Map<String, String> {
         val out = ByteArrayOutputStream()
-        map.writeMarkdown(out, ZoneOffset.UTC, fileOf)
+        map.writeMarkdown(out, ZoneOffset.UTC, fileOf = fileOf)
         val zip = ZipInputStream(ByteArrayInputStream(out.toByteArray()))
         return generateSequence { zip.nextEntry }.associate { it.name to zip.readBytes().decodeToString() }
     }

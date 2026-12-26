@@ -50,8 +50,12 @@ internal fun cameraFile(context: Context): Uri {
 
 internal fun forgetCameraFile(context: Context) = File(context.cacheDir, "camera").deleteRecursively()
 
-/** Reads a photo or file that the owner chose. Throws [PartFailure] when it can't be used. Call it away from the main thread. */
-internal fun readAttached(context: Context, uri: Uri): Attached {
+/**
+ * Reads a photo or file that the owner chose. Throws [PartFailure] when it can't be used. Call it away from the main thread.
+ *
+ * @param scans Whether a PDF may be only pictures of pages. Then its text is empty.
+ */
+internal fun readAttached(context: Context, uri: Uri, scans: Boolean = false): Attached {
     val resolver = context.contentResolver
     // Only what another app shares. A path could point into Jarvis's own storage.
     if (uri.scheme != ContentResolver.SCHEME_CONTENT) throw PartFailure("I can’t open that file. Add it from Files instead.")
@@ -61,7 +65,7 @@ internal fun readAttached(context: Context, uri: Uri): Attached {
     try {
         return when {
             type.startsWith("image/") || ending in pictures -> photo(resolver, uri, if (uri == cameraFile(context)) "Photo" else name.ifEmpty { "Photo" })
-            type == "application/pdf" || ending == "pdf" -> pdf(context, uri, name.ifEmpty { "PDF" })
+            type == "application/pdf" || ending == "pdf" -> pdf(context, uri, name.ifEmpty { "PDF" }, scans)
             type.startsWith("text/") || type == "application/json" || ending in texts -> text(resolver, uri, name.ifEmpty { "File" })
             else -> throw PartFailure("I can read photos, PDFs, and text or Markdown files, but not ${if (ending.isEmpty()) "that one" else ".$ending files"}.")
         }
@@ -125,13 +129,13 @@ private fun paper(name: String, text: String): Attached.Paper {
     return Attached.Paper(name, text.take(MOST_CHARACTERS))
 }
 
-private fun pdf(context: Context, uri: Uri, name: String): Attached.Paper {
+private fun pdf(context: Context, uri: Uri, name: String, scans: Boolean): Attached.Paper {
     PDFBoxResourceLoader.init(context.applicationContext)
     val copy = File.createTempFile("paper", ".pdf", context.cacheDir)
     try {
         copyFrom(context.contentResolver, uri, copy)
         val words = pdfWords(copy, context.cacheDir)
-        if (words.count(Char::isLetterOrDigit) < 20) throw PartFailure("$name has no text in it, only pictures of pages. Take a photo of the page you need instead.")
+        if (words.count(Char::isLetterOrDigit) < 20) if (scans) return Attached.Paper(name, "") else throw PartFailure("$name has no text in it, only pictures of pages. Take a photo of the page you need instead.")
         return paper(name, words)
     } catch (_: InvalidPasswordException) {
         throw PartFailure("$name is locked with a password, so I can’t read it.")

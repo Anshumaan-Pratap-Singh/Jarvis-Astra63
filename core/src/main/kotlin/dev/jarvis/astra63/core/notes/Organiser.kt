@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.core.notes
 
 import dev.jarvis.astra63.core.Note
+import dev.jarvis.astra63.core.ShelfKind
 import dev.jarvis.astra63.core.Topic
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.chat.Brain
@@ -16,7 +17,7 @@ import kotlinx.coroutines.withTimeout
 
 /**
  * Sorts the owner's notes and memories by itself, while the phone has nothing else to do: it links those that belong
- * together, groups linked ones into topics, and writes a short summary of each.
+ * together, groups linked ones into topics, writes a short summary of each, and puts everything into the owner's categories.
  *
  * Closeness only suggests which two to compare. The language model decides, and it only ever writes names and summaries,
  * which are kept apart from what the owner said. Every step is saved, so it can be cancelled at any moment.
@@ -39,20 +40,35 @@ class Organiser(private val brain: Brain, private val memory: LongTermMemory, pr
             notes.sort(note, joined, near - joined.toSet())
             return true
         }
-        val (members, old) = notes.unnamed() ?: return false
+        val (members, old) = notes.unnamed() ?: return file()
         val read = readable(members)
         // The name stays while it can, so the owner can find the topic again.
         val name = old?.name?.takeIf { it != UNNAMED } ?: brain.nameOf(read)
         notes.name(Topic(old?.id ?: UUID.randomUUID().toString(), name, brain.summaryOf(read), members.map { it.id }), members)
         return true
     }
+
+    /** Puts one note into the owner's categories. That comes last, because the groups of linked notes help with it. */
+    private suspend fun file(): Boolean {
+        val next = notes.unfiled() ?: return notes.settle()
+        val shelves = next.shelves
+        val category = brain.categoryFor(next.note, shelves.filter { it.parent == null })
+        val topics = category?.let { shelves.inside(it) }.orEmpty()
+        val known = topics.find { next.group != null && shelfKey(it.name) == shelfKey(next.group) } ?: if (topics.isEmpty()) null else brain.topicFor(next.note, topics)
+        val sub = known?.let { shelves.inside(it) }.orEmpty()
+        val shelf = (if (sub.isEmpty()) null else brain.topicFor(next.note, sub)) ?: known ?: category
+        // Every project has a page of its own. Elsewhere a topic needs several notes, which are found later.
+        val new = if (known == null && category?.kind == ShelfKind.PROJECTS) next.group ?: brain.nameOf("- ${shown(next.note)}").takeIf { it != UNNAMED } else null
+        notes.file(next.note, shelves, shelf, new)
+        return true
+    }
 }
 
 private const val TIME_MS = 120_000L
-private const val LETTERS = 280
+internal const val LETTERS = 280
 
 /** Without a line break the model goes on to doubt what it has just decided, so only its first line counts. */
-private suspend fun Brain.line(system: String, examples: List<Exchange>, message: String, most: Int): String {
+internal suspend fun Brain.line(system: String, examples: List<Exchange>, message: String, most: Int): String {
     val answer = StringBuilder()
     withTimeout(TIME_MS) {
         awaitReady()
@@ -61,8 +77,8 @@ private suspend fun Brain.line(system: String, examples: List<Exchange>, message
     return answer.toString().trim().lineSequence().first().trim().trim('"', '“', '”', '*', '#', ' ')
 }
 
-private fun shown(note: Note): String {
-    val text = brief(note.text.replace(Regex("\\s+"), " "), LETTERS)
+internal fun shown(note: Note): String {
+    val text = brief(withoutSketches(note.text).replace(Regex("\\s+"), " "), LETTERS)
     return if (note.title == null) text else "${note.title}: $text"
 }
 
@@ -129,7 +145,7 @@ private const val LOOKING = "You help someone find their pictures again. First c
 
 private val numbers = Regex("\\d+(?:[.,]\\d+)*")
 
-private fun List<Pair<String, String>>.asExamples() = mapIndexed { index, (asked, answer) -> Exchange(index - 100L, asked, answer) }
+internal fun List<Pair<String, String>>.asExamples() = mapIndexed { index, (asked, answer) -> Exchange(index - 100L, asked, answer) }
 
 /** As many of the [notes] as a model can take in at once. */
 private fun readable(notes: List<Note>): String {

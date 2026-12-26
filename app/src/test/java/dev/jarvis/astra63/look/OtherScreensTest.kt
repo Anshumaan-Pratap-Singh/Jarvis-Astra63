@@ -1,5 +1,20 @@
 package dev.jarvis.astra63.look
 
+import dev.jarvis.astra63.settings.SketchPad
+import dev.jarvis.astra63.settings.SketchCalls
+import dev.jarvis.astra63.core.notes.sketchMark
+import dev.jarvis.astra63.core.notes.Dot
+import dev.jarvis.astra63.core.notes.Form
+import dev.jarvis.astra63.core.notes.SketchMark
+import dev.jarvis.astra63.core.notes.Sketch
+import dev.jarvis.astra63.settings.Viewing
+import dev.jarvis.astra63.settings.PdfCalls
+import dev.jarvis.astra63.memory.Leaves
+import dev.jarvis.astra63.core.notes.highlight
+import dev.jarvis.astra63.core.notes.PdfPlace
+import dev.jarvis.astra63.core.notes.Spot
+import dev.jarvis.astra63.core.notes.PageWord
+import android.graphics.Bitmap
 import android.content.res.Configuration
 import android.net.Uri
 import android.widget.ImageView
@@ -18,6 +33,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.viewinterop.AndroidView
+import dev.jarvis.astra63.core.notes.TEMPLATES
+import dev.jarvis.astra63.settings.Scribing
+import dev.jarvis.astra63.settings.LongSheet
 import dev.jarvis.astra63.ModelState
 import dev.jarvis.astra63.Operation
 import dev.jarvis.astra63.R
@@ -38,6 +56,17 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.Shelf
+import dev.jarvis.astra63.core.ShelfKind
+import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.core.notes.PEOPLE
+import dev.jarvis.astra63.core.notes.PROJECTS
+import dev.jarvis.astra63.settings.Disputed
+import dev.jarvis.astra63.settings.NumberSheet
+import dev.jarvis.astra63.settings.ShelfSheet
+import dev.jarvis.astra63.settings.TaskSheet
+import dev.jarvis.astra63.settings.TaskView
+import dev.jarvis.astra63.core.notes.tasks
 import dev.jarvis.astra63.core.notes.mentionsOf
 import dev.jarvis.astra63.core.Topic as MemoryTopic
 import dev.jarvis.astra63.core.actions.Alert
@@ -199,11 +228,11 @@ class OtherScreensTest : LookTest() {
         compose.onNodeWithText("Memories").assertIsDisplayed()
     }
 
-    private val drawn = listOf(
+    private val pictured = listOf(
         Examples.entry("Show me the slope of x³ − 3x", "Here it is.", 1), Examples.entry("Plot x squared minus 3", "Here it is.", 2).copy(picture = exactPicture("Plot x squared minus 3")),
         Examples.entry("Plot arcsin x", "Here it is.", 3).copy(picture = exactPicture("Plot arcsin x")),
     )
-    @Test fun pictures() = both("pictures") { PicturesScreen(drawn, { it.picture?.let(::readPicture) }, {}, opened = 2) }
+    @Test fun pictures() = both("pictures") { PicturesScreen(pictured, { it.picture?.let(::readPicture) }, {}, opened = 2) }
     @Test fun noPictures() = both("pictures-none", alsoDark = false) { PicturesScreen(emptyList(), { null }, {}) }
 
     private val hour = 3_600_000L
@@ -301,6 +330,85 @@ class OtherScreensTest : LookTest() {
     @Test fun memoryFile() = dark("memory-file") { MemoryScreen(full, MemoryCalls(), opened = "7") }
     @Test fun memoryTopics() = dark("memory-topics") { MemoryScreen(full, MemoryCalls(), sheet = MemorySheet.Topics()) }
     @Test fun memoryTopic() = dark("memory-topic") { MemoryScreen(full, MemoryCalls(), sheet = MemorySheet.Topics("t")) }
+    private val shelved = full.copy(map = sorted.copy(shelves = listOf(
+        Shelf("p", PEOPLE, members = emptyList(), kind = ShelfKind.PEOPLE), Shelf("m", "Maya", "p", true, listOf("2", "3"), kind = ShelfKind.PEOPLE),
+        Shelf("j", PROJECTS, kind = ShelfKind.PROJECTS), Shelf("e", "Economics essay", "j", false, listOf("6", "7"), setOf("6"), ShelfKind.PROJECTS),
+        Shelf("r", "Recipes"),
+    )))
+    @Test fun memoryShelves() = both("memory-shelves") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Open()) }
+    @Test fun memoryShelf() = dark("memory-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Open("e")) }
+    @Test fun memoryPlacing() = dark("memory-placing") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Placing("6")) }
+    @Test fun memoryNewShelf() = dark("memory-new-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.New("j")) }
+    @Test fun memoryMovingShelf() = dark("memory-move-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Moving("e")) }
+    @Test fun memoryFillingShelf() = dark("memory-fill-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Filling("r")) }
+    private val busy = java.time.LocalDate.now().let { day ->
+        shelved.map!!.let { map ->
+            shelved.copy(map = map.copy(
+                notes = map.notes + Note("8", "- [ ] Read chapter two 📅 ${day.minusDays(1)}\n- [ ] Call the dentist 📅 $day 17:00\n- [/] Write the introduction\n- [ ] Water the plants 🔁 every week 📅 ${day.plusDays(3)}\n- [ ] Find three sources\n- [x] Choose a title", ago(1), ago(1), title = "Economics essay: to do") +
+                    Note("9", "Maya's birthday is on ${day.plusDays(5).let { "${it.dayOfMonth} ${it.month.name.lowercase()}" }} 2001. Tom's birthday is on 3 may.", ago(2), ago(2)),
+                shelves = map.shelves.map { if (it.id == "e") it.copy(members = it.members + "8", goal = "Hand in 2,000 words on price ceilings", due = day.plusDays(20).toString()) else it },
+            ))
+        }
+    }
+    @Test fun memoryTasks() = both("memory-tasks") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All()) }
+    @Test fun memoryBoard() = both("memory-board") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All(TaskView.Board)) }
+    @Test fun memoryCalendar() = both("memory-calendar") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All(TaskView.Calendar)) }
+    @Test fun memoryDay() = dark("memory-day") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.Day(java.time.LocalDate.now())) }
+    @Test fun memoryTask() = dark("memory-task") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.One(busy.map!!.tasks()[1], TaskSheet.All())) }
+    @Test fun memoryProjects() = dark("memory-projects") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.Projects) }
+    @Test fun memoryProject() = dark("memory-project") { MemoryScreen(busy, MemoryCalls(), sheet = ShelfSheet.Open("e")) }
+    @Test fun memoryPlan() = dark("memory-plan") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.Planning("e")) }
+    @Test fun memoryPeople() = dark("memory-people") { MemoryScreen(busy, MemoryCalls(), sheet = ShelfSheet.Open("p")) }
+    @Test @Config(qualifiers = SMALL) fun smallBoard() = dark("memory-board-small-large-text", textScale = 2f) { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All(TaskView.Board)) }
+    @Test @Config(qualifiers = SMALL) fun smallCalendar() = dark("memory-calendar-small-large-text", textScale = 2f) { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All(TaskView.Calendar)) }
+    private val measured = NoteMap(listOf(
+        Note("w", (1..12).joinToString("\n") { "- 2026-11-%02d: %.1f kg".format(java.util.Locale.ROOT, it * 2, 74.6 - it * 0.2) }, 1, 1, title = "Tracking: weight"), Note("s", "- 2026-12-01: 7 hours", 2, 2, title = "Tracking: sleep"),
+        Note("d", "# Book: The Dispossessed\n\n**By:** Ursula Le Guin\n**Rating:** 9", 3, 3), Note("e", "# Book: Emma\n\n**By:** Jane Austen\n**Rating:** 7", 4, 4),
+        Note("t", "# What I read\n\n```table\nmy books with by and rating sorted by rating highest first\n```", 5, 5),
+    ))
+    @Test fun memoryNumbers() = both("memory-numbers") { MemoryScreen(MemoryState(measured), MemoryCalls(), sheet = NumberSheet()) }
+    @Test fun memoryNumber() = both("memory-number") { MemoryScreen(MemoryState(measured), MemoryCalls(), sheet = NumberSheet("Weight")) }
+    @Test fun memoryLiveTable() = both("memory-live-table") { MemoryScreen(MemoryState(measured), MemoryCalls(), opened = "t") }
+    private val told = "So I went to see the flat on Mill Road today. It has two bedrooms and a balcony, and the rent is 1,150 a month."
+    @Test fun memoryScribe() = both("memory-scribe") { MemoryScreen(full.copy(scribe = Scribing(told)), MemoryCalls(), sheet = LongSheet.Scribe) }
+    @Test fun memoryScribeListens() = dark("memory-scribe-listens") { MemoryScreen(full.copy(scribe = Scribing(told, "And the agent said", listens = true)), MemoryCalls(), sheet = LongSheet.Scribe) }
+    @Test fun memoryScribeTidies() = dark("memory-scribe-tidies") { MemoryScreen(full.copy(scribe = Scribing(told, done = 0.4f)), MemoryCalls(), sheet = LongSheet.Scribe) }
+    @Test fun memoryScribed() = dark("memory-scribed") { MemoryScreen(full.copy(scribe = Scribing(told, tidy = "# The flat on Mill Road\n\n- Two bedrooms and a balcony\n- The rent is 1,150 a month\n\n## To do\n- [ ] Call Priya")), MemoryCalls(), sheet = LongSheet.Scribe) }
+    @Test fun memoryBlanks() = both("memory-blanks") { MemoryScreen(full, MemoryCalls(), sheet = LongSheet.Blanks(TEMPLATES.first())) }
+    private val long = Note("l", "# Camping\n\n## What to pack\nTent, stove, map\n\n## The way\nTake the B4391 past the lake", 9, 9)
+    @Test fun memorySplitting() = both("memory-splitting") { MemoryScreen(MemoryState(NoteMap(listOf(long))), MemoryCalls(), sheet = LongSheet.Splitting("l")) }
+    private val paper = Note("pdf", "Limits are unique. ".repeat(20), 9, 9, title = "Paper", file = NoteFile.PDF)
+    private val pages = object : Leaves {
+        override val count = 12
+        override suspend fun picture(page: Int, width: Int): Bitmap = Bitmap.createBitmap(width, width * 14 / 10, Bitmap.Config.ARGB_8888).also { sheet ->
+            sheet.eraseColor(android.graphics.Color.WHITE)
+            for (word in words(page)) android.graphics.Canvas(sheet).drawText(word.text, word.spot.left * sheet.width, word.spot.bottom * sheet.height - 8, android.graphics.Paint().apply { textSize = width / 24f })
+        }
+        override suspend fun words(page: Int) = "A sequence has at most one limit . If it had two , its later terms would lie near both .".split(' ').mapIndexed { at, word -> PageWord(word, Spot(0.1f + at % 5 * 0.16f, 0.2f + at / 5 * 0.05f, 0.24f + at % 5 * 0.16f, 0.24f + at / 5 * 0.05f)) }
+        override suspend fun read(page: Int, box: Spot, fetch: Boolean, fetched: (Float) -> Unit) = ""
+        override fun close() = Unit
+    }
+    @Test fun memoryPdf() = both("memory-pdf") {
+        val place = PdfPlace(1, listOf(Spot(0.1f, 0.2f, 0.88f, 0.24f)))
+        MemoryScreen(MemoryState(NoteMap(listOf(paper, Note("m", highlight(paper, place, "A sequence has at most"), 10, 10)))), MemoryCalls(pdf = PdfCalls({ pages })), sheet = Viewing("pdf", PdfPlace(1, listOf(Spot(0.1f, 0.3f, 0.5f, 0.34f)))))
+    }
+    private val drawn = Sketch(
+        listOf(
+            SketchMark.Figure(Form.Arrow, Dot(0.12f, 0.6f), Dot(0.12f, 0.08f), 0, 0.006f), SketchMark.Figure(Form.Arrow, Dot(0.12f, 0.6f), Dot(0.9f, 0.6f), 0, 0.006f),
+            SketchMark.Pen((0..20).map { Dot(0.2f + it * 0.03f, 0.5f - it * it * 0.0009f) }, 1, 0.01f), SketchMark.Figure(Form.Line, Dot(0.2f, 0.15f), Dot(0.8f, 0.52f), 2, 0.01f),
+            SketchMark.Figure(Form.Oval, Dot(0.47f, 0.28f), Dot(0.57f, 0.38f), 4, 0.006f), SketchMark.Words("Supply", Dot(0.7f, 0.06f), 0.05f, 1), SketchMark.Words("Demand", Dot(0.66f, 0.42f), 0.05f, 2),
+        ), 0.7f,
+    )
+    private val sketching = MemoryCalls(sketches = SketchCalls({ drawn }))
+    @Test fun memorySketch() = both("memory-sketch") { MemoryScreen(MemoryState(NoteMap(listOf(Note("s", "# Prices\n${sketchMark("0a1b2c3d", "Supply, Demand")}\nWhere they cross", 1, 1)))), sketching, opened = "s") }
+    @Test fun memorySketchPad() = both("memory-sketch-pad") { SketchPad(drawn, {}, {}) }
+    @Test fun memoryPictureReader() = dark("memory-picture-reader") { MemoryScreen(full.copy(picture = NewPicture(Uri.EMPTY, "Receipt", "", canRead = true)), MemoryCalls()) }
+    @Test fun memoryPictureFetching() = dark("memory-picture-fetching") { MemoryScreen(full.copy(picture = NewPicture(Uri.EMPTY, "Receipt", "", canRead = true, fetched = 0.6f)), MemoryCalls()) }
+    @Test fun memoryDisputed() = both("memory-disputed") {
+        MemoryScreen(shelved.copy(disputed = Disputed("The dentist is on Tuesday", listOf(LinkedNotes.Against(Note("x", "The dentist is on Friday", ago(12), ago(12)), "The dentist is on Friday")))), MemoryCalls())
+    }
+    @Test @Config(qualifiers = SMALL) fun smallShelf() = dark("memory-shelf-small-large-text", textScale = 2f) { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Open("e")) }
+
     private val looked = NoteMap(
         listOf(
             Note("a", "Sketch for a garden bench made of the old floorboards", ago(7), ago(7)), Note("b", "Bees find home by the sun and by landmarks", ago(3), ago(3)),

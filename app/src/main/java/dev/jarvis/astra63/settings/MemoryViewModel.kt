@@ -3,16 +3,19 @@ package dev.jarvis.astra63.settings
 import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.JarvisApp
 import dev.jarvis.astra63.chat.BrainState
 import dev.jarvis.astra63.chat.readAttached
+import dev.jarvis.astra63.core.HearingEvent
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.Shelf
 import dev.jarvis.astra63.core.backup.Earlier
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.knowledge.WebPages
@@ -22,18 +25,32 @@ import dev.jarvis.astra63.core.notes.LinkedNotes
 import dev.jarvis.astra63.core.notes.LookBack
 import dev.jarvis.astra63.core.notes.Mention
 import dev.jarvis.astra63.core.notes.NoteNames
+import dev.jarvis.astra63.core.notes.Section
+import dev.jarvis.astra63.core.notes.Sketch
+import dev.jarvis.astra63.core.notes.Spot
+import dev.jarvis.astra63.core.notes.TaskState
 import dev.jarvis.astra63.core.notes.Template
 import dev.jarvis.astra63.core.notes.answeredWith
+import dev.jarvis.astra63.core.notes.highlight
+import dev.jarvis.astra63.core.notes.isPdf
 import dev.jarvis.astra63.core.notes.linkName
 import dev.jarvis.astra63.core.notes.linkedMention
 import dev.jarvis.astra63.core.notes.lookBack
 import dev.jarvis.astra63.core.notes.mentionsOf
 import dev.jarvis.astra63.core.notes.pageAddress
+import dev.jarvis.astra63.core.notes.scribe
+import dev.jarvis.astra63.core.notes.sketchFile
+import dev.jarvis.astra63.core.notes.sketchFiles
+import dev.jarvis.astra63.core.notes.sketchesIn
 import dev.jarvis.astra63.core.notes.tagsOf
+import dev.jarvis.astra63.core.notes.tasksIn
 import dev.jarvis.astra63.core.notes.ticked
 import dev.jarvis.astra63.core.notes.turnedOut
+import dev.jarvis.astra63.core.notes.withSketchWords
+import dev.jarvis.astra63.core.notes.withoutOverride
 import dev.jarvis.astra63.core.notes.wordsIn
 import dev.jarvis.astra63.core.notes.writeMarkdown
+import dev.jarvis.astra63.memory.PdfPages
 import java.io.File
 import java.io.IOException
 import java.time.ZoneId
@@ -65,13 +82,18 @@ internal enum class MemoryView { Brain, List }
  * @property names What each note is called in a link.
  * @property mentions The note that is open, by its id, and what names it without a link.
  * @property templates The ones that the owner made.
+ * @property scribe What the owner talks about at length.
+ * @property sketched Goes up whenever a sketch is saved.
+ * @property disputed A new note that disagrees with something, until the owner has decided.
  */
 internal data class MemoryState(
     val map: NoteMap? = null, val query: String = "", val found: List<Note> = emptyList(), val view: MemoryView = MemoryView.Brain, val message: String? = null,
     val tag: String? = null, val picture: NewPicture? = null, val earlier: Pair<String, List<Earlier>>? = null, val snapshots: Long? = null, val templates: List<Template> = emptyList(),
     val back: LookBack? = null, val names: NoteNames = NoteNames(map?.notes.orEmpty()), val mentions: Pair<String, List<Mention>>? = null,
+    val disputed: Disputed? = null, val scribe: Scribing = Scribing(), val sketched: Int = 0,
 ) {
     val notes get() = map?.notes.orEmpty()
+    val shelves get() = map?.shelves.orEmpty()
 
     val tags get() = notes.flatMap(::tagsOf).groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
 
@@ -89,8 +111,20 @@ internal data class MemoryState(
     }
 }
 
-/** @property words What the owner can still change before it is saved, or null while the language model is reading it. */
-internal data class NewPicture(val from: Uri, val name: String, val words: String?)
+/**
+ * @property words What the owner can still change before it is saved, or null while it is being read.
+ * @property canRead What reads the words can be downloaded.
+ * @property fetched How much of that is here, from 0 to 1, while it is being downloaded.
+ */
+internal data class NewPicture(val from: Uri, val name: String, val words: String?, val canRead: Boolean = false, val fetched: Float? = null)
+
+/**
+ * What the owner talks about at length, until it is saved as a tidy note.
+ *
+ * @property said All of it so far. @property hearing What is being said now. @property done How much of it is tidied up, from
+ * 0 to 1, or null while that isn't going on. @property tidy The note that came out of it.
+ */
+internal data class Scribing(val said: String = "", val hearing: String = "", val listens: Boolean = false, val done: Float? = null, val tidy: String? = null, val problem: String? = null)
 
 internal class MemoryViewModel(private val app: Application) : AndroidViewModel(app) {
     private val parts = (app as JarvisApp).parts
@@ -136,7 +170,7 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         // Working out thousands of names would hold up the screen.
         val names = withContext(Dispatchers.Default) { NoteNames(map.notes).also { it.find("") } }
         current.update { it.copy(map = map, names = names, tag = it.tag?.takeIf { tag -> map.notes.any { note -> tag in tagsOf(note) } }) }
-        withContext(Dispatchers.IO) { parts.noteFiles.keepOnly(map.notes.mapTo(HashSet()) { it.id }) }
+        withContext(Dispatchers.IO) { parts.noteFiles.keepOnly(map.notes.mapTo(HashSet()) { it.id } + map.sketchFiles()) }
         val (snapshots, templates) = withContext(Dispatchers.IO) { parts.snapshots.all().firstOrNull()?.takenAtMs to parts.templates.own() }
         current.update { it.copy(snapshots = snapshots, templates = templates) }
         current.value.mentions?.let { (id, _) -> map.notes.find { it.id == id }?.let { mentioned(it) } }
@@ -228,9 +262,9 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         adding?.cancel()
         adding = viewModelScope.launch {
             attempt {
-                when (val read = withContext(Dispatchers.IO) { readAttached(app, uri) }) {
+                when (val read = withContext(Dispatchers.IO) { readAttached(app, uri, scans = true) }) {
                     is Attached.Paper -> {
-                        val text = read.text.replace('\u000C', '\n').trim()
+                        val text = read.text.replace('\u000C', '\n').trim().ifEmpty { "A PDF of scanned pages. Under “Read its words” they can be found, too." }
                         val id = notes.add(text.take(LinkedNotes.MAX_FILE), read.name.substringBeforeLast('.'), if (read.name.endsWith(".pdf", ignoreCase = true) || app.contentResolver.getType(uri) == "application/pdf") NoteFile.PDF else NoteFile.TEXT)
                         withContext(Dispatchers.IO) { parts.noteFiles.keep(id, uri) }
                         refresh()
@@ -239,22 +273,156 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
                     is Attached.Photo -> {
                         val name = read.name.substringBeforeLast('.')
                         val sees = (parts.brain.state.value as? BrainState.Ready)?.model?.sees == true
-                        current.update { it.copy(picture = NewPicture(uri, name, if (sees) null else ""), message = null) }
-                        if (sees) {
-                            val words = try {
+                        val reads = parts.pictureWords.ready
+                        current.update { it.copy(picture = NewPicture(uri, name, if (sees || reads) null else "", canRead = !reads), message = null) }
+                        // The model that sees can say what else is there, but it takes a minute, so it only looks when there are no words.
+                        val words = wordsIn(uri).orEmpty().ifEmpty {
+                            if (!sees) "" else try {
                                 parts.brain.wordsIn(read)
                             } catch (_: PartFailure) {
                                 ""
                             } catch (_: TimeoutCancellationException) {
                                 ""
                             }
-                            current.update { it.copy(picture = it.picture?.takeIf { now -> now.from == uri }?.copy(words = words)) }
                         }
+                        if (sees || reads) current.update { it.copy(picture = it.picture?.takeIf { now -> now.from == uri }?.copy(words = words)) }
                     }
                 }
             }
         }
     }
+
+    private suspend fun wordsIn(uri: Uri): String? = try {
+        parts.pictureWords.read(ImageDecoder.createSource(app.contentResolver, uri))
+    } catch (_: PartFailure) {
+        null
+    }
+
+    /** Downloads what reads the words in pictures, once, and reads this one. */
+    fun readPicture() {
+        val picture = current.value.picture ?: return
+        fun change(with: (NewPicture) -> NewPicture) = current.update { state -> state.copy(picture = state.picture?.let { if (it.from == picture.from) with(it) else it }) }
+        adding?.cancel()
+        adding = viewModelScope.launch {
+            try {
+                change { it.copy(fetched = 0f) }
+                parts.pictureWords.fetch { done -> change { it.copy(fetched = done) } }
+                change { it.copy(fetched = null, canRead = false, words = null) }
+                val words = wordsIn(picture.from).orEmpty()
+                change { it.copy(words = words) }
+                if (words.isEmpty()) current.update { it.copy(message = "I found no words in that picture.") }
+            } catch (failure: PartFailure) {
+                change { it.copy(fetched = null) }
+                current.update { it.copy(message = failure.message) }
+            }
+        }
+    }
+
+    /** Reads the words in a picture that is already kept, and adds those that its note doesn't have. */
+    fun readKept(note: Note) {
+        current.update { it.copy(message = "Reading the picture.") }
+        adding?.cancel()
+        adding = viewModelScope.launch {
+            attempt {
+                val file = withContext(Dispatchers.IO) { parts.noteFiles.of(note.id) } ?: throw PartFailure("The picture isn’t on this phone.")
+                if (!parts.pictureWords.ready) parts.pictureWords.fetch { done -> current.update { it.copy(message = "Downloading what reads pictures: ${(100 * done).toInt()}%.") } }
+                val words = if (!note.isPdf) parts.pictureWords.read(ImageDecoder.createSource(file)).orEmpty() else PdfPages(app, file, parts.pictureWords).use { pages ->
+                    (0 until minOf(pages.count, MOST_SCANNED)).map { page ->
+                        current.update { it.copy(message = "Reading page ${page + 1} of ${pages.count}.") }
+                        pages.read(page, Spot(0f, 0f, 1f, 1f), fetch = false).orEmpty()
+                    }.filter { it.isNotEmpty() }.joinToString("\n\n")
+                }
+                val fresh = words.lines().filter { line -> line.isNotBlank() && !note.text.contains(line.trim(), ignoreCase = true) }
+                if (fresh.isNotEmpty()) notes.edit(note.id, note.text.trimEnd() + "\n\n" + fresh.joinToString("\n"))
+                refresh()
+                current.update { it.copy(message = if (words.isEmpty()) "I found no words in that picture." else if (fresh.isEmpty()) "The note already has every word in it." else "Added the words in the picture.") }
+            }
+        }
+    }
+
+    val pdf = PdfCalls(
+        { note -> withContext(Dispatchers.IO) { fileOf(note)?.let { PdfPages(app, it, parts.pictureWords) } } },
+        // What a book says needn't agree with the owner's notes.
+        { pdf, place, passage, thought -> change("Kept the passage from page ${place.page}.") { notes.add(highlight(pdf, place, passage, thought)) } },
+    )
+
+    val sketches = SketchCalls({ id -> withContext(Dispatchers.IO) { sketch(id) } }) { id, sketch ->
+        viewModelScope.launch {
+            attempt {
+                withContext(Dispatchers.IO) { parts.noteFiles.keep(sketchFile(id), "sketch", sketch.file()) }
+                current.update { it.copy(sketched = it.sketched + 1) }
+                // What is written in it is found by the search, so the notes say it too.
+                val having = notes.map().notes.filter { it.file == null && id in sketchesIn(it.text) }
+                for (note in having) withSketchWords(note.text, id, sketch.words).let { if (it != note.text) notes.edit(note.id, it) }
+                if (having.isNotEmpty()) refresh()
+            }
+        }
+    }
+
+    private fun sketch(id: String): Sketch? = parts.noteFiles.of(sketchFile(id))?.let { Sketch.of(it.readText()) }
+
+    // ---- Talking at length ----
+
+    private var hearing: Job? = null
+    private var tidying: Job? = null
+
+    private fun scribe(with: (Scribing) -> Scribing) = current.update { it.copy(scribe = with(it.scribe)) }
+
+    val scribing = ScribeCalls(::listen, { said -> scribe { it.copy(said = said, tidy = null) } }, ::tidyUp, { tidy -> scribe { it.copy(tidy = tidy) } }, ::leaveScribe) { note -> leaveScribe(); scribe { Scribing() }; add(note) }
+
+    /** Writes down what the owner says until they stop it, however long they pause. Only the words are kept. */
+    private fun listen(on: Boolean) {
+        hearing?.cancel()
+        if (!on) return
+        tidying?.cancel()
+        scribe { it.copy(listens = true, done = null, tidy = null, problem = null) }
+        hearing = viewModelScope.launch {
+            // Whoever waits for his name would hold the microphone.
+            parts.calls.teaches.value = true
+            try {
+                val ears = withContext(Dispatchers.IO) { parts.ears() } ?: throw PartFailure("${(app as JarvisApp).persona.value.name} can’t hear yet. Turn hearing on in the settings first, or write here.")
+                ears.listen(PAUSE_MS) { event ->
+                    when (event) {
+                        is HearingEvent.Partial -> scribe { it.copy(hearing = event.text) }
+                        is HearingEvent.Heard -> scribe { it.copy(said = listOf(it.said.trimEnd(), event.text).filter(String::isNotEmpty).joinToString(" "), hearing = "") }
+                        else -> Unit
+                    }
+                }
+            } catch (failure: PartFailure) {
+                scribe { it.copy(problem = failure.message) }
+            } finally {
+                parts.calls.teaches.value = false
+                // What was half said counts, too.
+                scribe { it.copy(listens = false, said = listOf(it.said.trimEnd(), it.hearing).filter(String::isNotEmpty).joinToString(" "), hearing = "") }
+            }
+        }
+    }
+
+    private fun tidyUp() {
+        hearing?.cancel()
+        tidying?.cancel()
+        tidying = viewModelScope.launch {
+            hearing?.join()
+            scribe { it.copy(done = 0f, problem = null) }
+            try {
+                val note = withContext(Dispatchers.Default) { parts.brain.scribe(current.value.scribe.said) { done -> scribe { it.copy(done = done) } } }
+                scribe { it.copy(tidy = note.note()) }
+            } catch (failure: PartFailure) {
+                scribe { it.copy(problem = failure.message) }
+            } finally {
+                scribe { it.copy(done = null) }
+            }
+        }
+    }
+
+    /** The words stay until they are saved. */
+    private fun leaveScribe() {
+        hearing?.cancel()
+        tidying?.cancel()
+    }
+
+    /** Makes notes of these parts of [note]. */
+    fun split(note: Note, parts: List<Section>) = change("Split into ${if (parts.size == 1) "one new note" else "${parts.size} new notes"}.") { notes.split(note, parts) }
 
     /** Saves what another app shared, or what the owner pasted: a web page when there is an address in it, and otherwise the words. */
     fun save(shared: String, called: String? = null) {
@@ -307,7 +475,53 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun add(text: String) = change("Noted.") { notes.add(text) }
+    /** Saves a note, or asks first when it disagrees with something. */
+    fun add(text: String) {
+        val words = withoutOverride(text)
+        viewModelScope.launch {
+            attempt {
+                val against = if (words != null) emptyList() else {
+                    current.update { it.copy(message = "Checking your other notes.") }
+                    notes.against(text)
+                }
+                if (against.isNotEmpty()) return@attempt current.update { it.copy(message = null, disputed = Disputed(text, against)) }
+                notes.add(words ?: text)
+                refresh()
+                current.update { it.copy(message = "Noted.") }
+            }
+        }
+    }
+
+    fun settle(save: Boolean, replace: Boolean) {
+        val disputed = current.value.disputed ?: return
+        current.update { it.copy(disputed = null) }
+        if (save) change(if (replace) "Replaced." else "Noted.") { if (replace) notes.replace(disputed.words, disputed.against) else notes.add(disputed.words) }
+    }
+
+    fun addShelf(name: String, parent: String?) = change(null) { notes.addShelf(name, parent) }
+    fun renameShelf(shelf: Shelf, name: String) = change(null) { notes.renameShelf(shelf.id, name) }
+    fun moveShelf(shelf: Shelf, parent: String?) = change(null) { notes.moveShelf(shelf.id, parent) }
+    fun removeShelf(shelf: Shelf) = change(null) { notes.removeShelf(shelf.id) }
+    fun put(note: Note, shelf: Shelf, on: Boolean) = change(null) { if (on) notes.putOn(note.id, shelf.id) else notes.takeOff(note.id, shelf.id) }
+
+    fun log(name: String, amount: String) = change(null) { notes.trackers.log(name, amount) }
+
+    val tasks = TaskCalls(
+        add = { words, project -> change(null) { notes.tasks.add(words, project) } },
+        set = { task, to -> change(null) { if (!notes.tasks.set(task, to)) throw PartFailure(MOVED) } },
+        change = { task, words, due, repeat ->
+            change(null) {
+                val day = if (due == KEEP) task.due else if (due.isBlank()) null else notes.tasks.understood(due) ?: throw PartFailure("I didn’t understand “$due” as a day.")
+                if (!notes.tasks.change(task, words, day, repeat)) throw PartFailure(MOVED)
+            }
+        },
+        remove = { task -> change("Removed.") { if (!notes.tasks.word(task, "")) throw PartFailure(MOVED) } },
+        plan = { shelf, goal, next, due ->
+            change(null) { notes.plan(shelf.id, goal, next, if (due == KEEP) shelf.due else if (due.isBlank()) null else (notes.tasks.understood(due) ?: throw PartFailure("I didn’t understand “$due” as a day.")).day.toString()) }
+        },
+        understood = { notes.tasks.understood(it) },
+    )
+
     fun edit(note: Note, text: String) = change("Saved.") {
         if (note.fact) {
             memory.edit(note.id, text)
@@ -321,7 +535,9 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
             ticking.withLock {
                 attempt {
                     val now = current.value.notes.find { it.id == note.id } ?: return@attempt
-                    notes.edit(now.id, ticked(now.text, line))
+                    val task = tasksIn(now).find { it.line == line }
+                    // An empty box is no task yet, and only gets its tick.
+                    if (task == null) notes.edit(now.id, ticked(now.text, line)) else if (!notes.tasks.set(task, if (task.done) TaskState.TO_DO else TaskState.DONE)) throw PartFailure(MOVED)
                     refresh()
                 }
             }
@@ -358,7 +574,7 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         val map = notes.map()
         withContext(Dispatchers.IO) {
             (app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()).use { out ->
-                map.writeMarkdown(out, ZoneId.systemDefault()) { note -> fileOf(note)?.let { file -> KeptFile(file.extension) { to -> file.inputStream().use { it.copyTo(to) } } } }
+                map.writeMarkdown(out, ZoneId.systemDefault(), ::sketch) { note -> fileOf(note)?.let { file -> KeptFile(file.extension) { to -> file.inputStream().use { it.copyTo(to) } } } }
             }
         }
     }
@@ -368,6 +584,7 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
             attempt {
                 task()
                 refresh()
+                (app as JarvisApp).tending.ring()
                 current.update { it.copy(message = done) }
             }
         }
@@ -387,5 +604,12 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
 
     private companion object {
         const val VIEW = "memory_view"
+
+        /** Nobody answers, so a pause ends no more than a sentence. */
+        const val PAUSE_MS = 900
+
+        /** A page takes a second or two. */
+        const val MOST_SCANNED = 60
+        const val MOVED = "That note has just changed. Please try again."
     }
 }
