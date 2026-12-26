@@ -59,7 +59,9 @@ import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.Shelf
 import dev.jarvis.astra63.core.ShelfKind
 import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.core.notes.EDUCATION
 import dev.jarvis.astra63.core.notes.PEOPLE
+import dev.jarvis.astra63.core.notes.PLACES
 import dev.jarvis.astra63.core.notes.PROJECTS
 import dev.jarvis.astra63.settings.Disputed
 import dev.jarvis.astra63.settings.NumberSheet
@@ -266,6 +268,11 @@ class OtherScreensTest : LookTest() {
         ),
         name = "sharing-asked", dark = true,
     )
+    @Test @Config(qualifiers = TALL) fun sharingMany() = topic(
+        Topic.Sharing, quiet.copy(sharing = shared.copy(asked = listOf("The party is on 4 March", "Buy candles", "Order a lemon cake", "Ask Maya about music", "Book the hall", "Send the invitations")
+            .mapIndexed { index, text -> Asked(Request("$index", "$index", null, "", "Claude", 1), Note("$index", text, 1, 1)) })),
+        name = "sharing-many", dark = true,
+    )
     @Test @Config(qualifiers = TALL) fun sharingKey() = topic(Topic.Sharing, fresh.copy(sharing = shared.copy(newKey = NewKey("Claude", "made-up"))), name = "sharing-key")
 
     @Test fun settingsMessage() {
@@ -336,6 +343,24 @@ class OtherScreensTest : LookTest() {
         Shelf("r", "Recipes"),
     )))
     @Test fun memoryShelves() = both("memory-shelves") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Open()) }
+    private val travelled = shelved.copy(map = shelved.map!!.let { map -> map.copy(
+        notes = map.notes + listOf(
+            Note("l1", "British Museum is in London, United Kingdom.", ago(3), ago(3), byJarvis = true, title = "British Museum"), Note("l2", "I don’t know yet where Dishoom is.", ago(2), ago(2), byJarvis = true, title = "Dishoom"),
+            Note("l3", "Price elasticity of demand compares two percentages", ago(1), ago(1)),
+        ),
+        shelves = map.shelves + listOf(
+            Shelf("u", EDUCATION, kind = ShelfKind.EDUCATION), Shelf("mi", "Microeconomics", "u", true, kind = ShelfKind.EDUCATION), Shelf("el", "Elasticity", "mi", true, listOf("l3"), kind = ShelfKind.EDUCATION),
+            Shelf("pl", PLACES, members = listOf("l2"), kind = ShelfKind.PLACES), Shelf("uk", "United Kingdom", "pl", true, kind = ShelfKind.PLACES), Shelf("lo", "London", "uk", true, listOf("l1"), kind = ShelfKind.PLACES),
+        ),
+    ) })
+    @Test fun memoryDeciding() = both("memory-deciding") {
+        val map = travelled.map!!
+        MemoryScreen(travelled.copy(map = map.copy(shelves = map.shelves + Shelf("st", "Statistics", "u", kind = ShelfKind.EDUCATION), undecided = mapOf("l3" to listOf("mi", "st")))), MemoryCalls(), sheet = ShelfSheet.Open())
+    }
+    @Test fun memoryAllShelves() = both("memory-all-shelves") { MemoryScreen(travelled, MemoryCalls(), sheet = ShelfSheet.Open()) }
+    @Test fun memoryPlaces() = both("memory-places") { MemoryScreen(travelled, MemoryCalls(), sheet = ShelfSheet.Open("pl")) }
+    @Test fun memoryCity() = dark("memory-city") { MemoryScreen(travelled, MemoryCalls(), sheet = ShelfSheet.Open("lo")) }
+    @Test fun memoryModule() = dark("memory-module") { MemoryScreen(travelled, MemoryCalls(), sheet = ShelfSheet.Open("mi")) }
     @Test fun memoryShelf() = dark("memory-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Open("e")) }
     @Test fun memoryPlacing() = dark("memory-placing") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Placing("6")) }
     @Test fun memoryNewShelf() = dark("memory-new-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.New("j")) }

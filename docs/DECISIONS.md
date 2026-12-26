@@ -1,5 +1,19 @@
 # Decisions
 
+## Places, Education, and AIs that may change memories (after preview 30)
+
+**Places** has a country, a city and then a note for each place, as the owner asked on 26 December 2026. Only places that matter go in: where they have been, want to go, or have an opinion on. The note for a place is the one kind that Jarvis writes himself. It holds nothing but the name and where that is, it is linked to every note that names it, and it goes with the last of those. One that the owner deletes is not made again.
+
+**Which country a city is in comes from a list, not from the model.** GeoNames' cities with more than 15,000 people lie in the app, 564 kB unpacked. A small model makes up what it doesn't know, so when a note doesn't say where a place is, the model is asked in two ways, and the answer counts only when both are the same real city. Otherwise the place waits and Jarvis asks "Which city is Dishoom in?".
+
+**Education and Projects are kept apart by asking about university first.** An essay takes several steps too, so asking about projects first put coursework there. The name of a topic must have a word from the note, so that the model can't make one up.
+
+**Asking what it was like somewhere works better than asking whether the place matters.** LFM3 1.7B turned away half of the right places when asked the second. Only for whole cities and countries does it have to say yes to both. On 64 notes, 59 came out as wanted, against 12 of the first 22 before. Two put a place in the wrong spot, and the others were left out or left open. 20 of the 64 were written after the questions were chosen, and 18 of those were right.
+
+**When a note could go in several places, the owner decides**, as they asked. The model never says that it is unsure, but then it takes whichever name comes first. So it is asked once in each order of the modules, and two answers mean a question for the owner. The same goes for "Economics" when there are Microeconomics and Macroeconomics, and for a university note that names no module, such as "The lecture moved to room 3". Asking it to list every module that fits was no use: it listed nearly all of them for any note. Each note is asked about once in the chat, and it waits under Categories after that.
+
+**Other AIs may now change and delete**, which reverses the decision below, because the owner wants an AI to do exactly what they ask. The phone's copy stays the real one: the server only passes a change on, with a hash of the words that the AI saw, and the phone turns it down when they have changed since. Five or more deletions by one AI within a day wait for the owner's yes. The phone counts them, not the server, and it counts over a day, so that asking for them one by one is no way around it. Jarvis says afterwards how much an AI changed.
+
 ## Obsidian's best plugins, made part of Jarvis (after preview 29)
 
 The owner picked 19 features on 26 December 2026. They are built into Jarvis. Running Obsidian's own plugins would need its whole program around them.
@@ -18,7 +32,7 @@ The owner picked 19 features on 26 December 2026. They are built into Jarvis. Ru
 
 **Refused by the owner:** spaced repetition, periodic notes, the whole of Templater, and At People. **Only on the phone for now:** categories, sketches and PDF files don't go to the PC.
 
-## Other AIs ask, and only the owner decides (after preview 28)
+## Other AIs ask, and only the owner decides (after preview 28, replaced)
 
 An AI with a key could add, but a wrong memory could only be put right in Jarvis. It can now ask to forget or correct one. The request waits on the server, encrypted, and the phone shows it with the words as they are and as they would be. Nothing happens before the owner has said yes, because an AI may have picked the wrong memory, or may have been told to ask by something it read. A request carries a hash of the words the AI saw. If they have changed since, it is turned down, so the owner never agrees to something else than was meant.
 

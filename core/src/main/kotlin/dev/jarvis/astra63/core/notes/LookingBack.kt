@@ -215,7 +215,7 @@ internal object LastPeople {
 
 /** Everyone that is named, those with the most to read first. */
 private fun NoteMap.people(): List<Pair<String, List<Note>>> {
-    val readable = notes.filter { it.file == null }
+    val readable = notes.filter { it.file == null && !it.isPlace() }
     val sure = HashSet<String>()
     val often = HashMap<String, Int>()
     for ((note, named) in readable.together { it to namesIn(it.text.take(NAMED_IN)) }) {

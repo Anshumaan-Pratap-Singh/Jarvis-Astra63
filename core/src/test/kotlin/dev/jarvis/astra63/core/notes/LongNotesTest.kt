@@ -9,6 +9,8 @@ import dev.jarvis.astra63.core.memory.testClock
 import java.io.File
 import java.time.LocalDateTime
 import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -114,6 +116,23 @@ class LongNotesTest {
         // The same page, held at an angle.
         fun turned(x: Double, y: Double) = Line(x * 0.99 - y * 0.14, x * 0.14 + y * 0.99, 50.0, 14.0, PI * 8 / 180)
         assertEquals("Milk  1.45\nBread  3.20", inOrder(listOf(turned(500.0, 20.0) to "1.45", turned(0.0, 40.0) to "Bread", turned(0.0, 20.0) to "Milk", turned(500.0, 40.0) to "3.20")))
+    }
+
+    @Test fun joinsWordsWhoseBoxesReachIntoEachOther() {
+        // "The ferry" and "leaves" in one row, a row below them, and a price at the other end of the first row.
+        val row = listOf(Line(50.0, 20.0, 60.0, 20.0, 0.0), Line(110.0, 22.0, 64.0, 18.0, 0.0), Line(400.0, 20.0, 60.0, 20.0, 0.0), Line(60.0, 42.0, 80.0, 20.0, 0.0))
+        val found = joined(row).sortedBy { it.y }
+        assertEquals(3, found.size)
+        val whole = found.first { it.width > 100 }
+        assertEquals(20.0, whole.x - whole.width / 2, 0.01)
+        assertEquals(142.0, whole.x + whole.width / 2, 0.01)
+        // Three in a row become one, also at an angle.
+        fun turned(x: Double, wide: Double) = Line(x * cos(0.2), x * sin(0.2), wide, 14.0, 0.2)
+        val one = joined(listOf(turned(0.0, 40.0), turned(80.0, 50.0), turned(38.0, 50.0))).single()
+        assertEquals(125.0, one.width, 0.01); assertEquals(14.0, one.height, 0.01); assertEquals(0.2, one.turn, 0.0)
+        // A heading beside small print, and lines that stand on their side, stay apart.
+        assertEquals(2, joined(listOf(Line(50.0, 20.0, 60.0, 40.0, 0.0), Line(90.0, 20.0, 60.0, 14.0, 0.0))).size)
+        assertEquals(2, joined(listOf(Line(50.0, 50.0, 14.0, 80.0, 0.0), Line(62.0, 50.0, 14.0, 80.0, 0.0))).size)
     }
 
     @Test fun readsWithTwoModels() {

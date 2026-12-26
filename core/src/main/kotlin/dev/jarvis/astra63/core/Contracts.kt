@@ -123,7 +123,7 @@ interface MemoryStore {
  * One thing Jarvis keeps: a note, or a fact from [MemoryStore].
  *
  * @property fact Whether it came from [MemoryStore], which then owns it. It can be linked, but not changed through [Notes].
- * @property byJarvis Whether the words are a reply of Jarvis's that the owner asked to keep.
+ * @property byJarvis Whether the words are a reply of Jarvis's that the owner asked to keep, or his note about a place.
  * @property from The other AI that added it, such as "Claude", or null.
  * @property title What it is called, for something long or from a file. Null for a note of a few sentences.
  * @property file What it was read from, or null. The words are in [text], and the file itself stays on the phone.
@@ -153,6 +153,12 @@ enum class ShelfKind {
 
     /** Has a topic for each project, which has a goal, a next step and a deadline. */
     PROJECTS,
+
+    /** For university work. Has a topic for each module, and in it one for each of its topics. */
+    EDUCATION,
+
+    /** Has a topic for each country, in it one for each city, and in that a note for each place. */
+    PLACES,
 }
 
 /**
@@ -175,15 +181,17 @@ data class Shelf(
  * @property related Pairs of ids that seem to be about the same thing. They only lie closer together, and are never shown as links.
  * @property made The [links] that Jarvis made by himself.
  * @property shelves The owner's categories, and what is inside them, in the order that they are shown.
+ * @property undecided Notes that could go on several shelves, with the ids of those, until the owner says which.
  */
 data class NoteMap(
     val notes: List<Note> = emptyList(), val links: List<Pair<String, String>> = emptyList(), val related: List<Pair<String, String>> = emptyList(),
     val made: Set<Pair<String, String>> = emptySet(), val topics: List<Topic> = emptyList(), val shelves: List<Shelf> = emptyList(),
+    val undecided: Map<String, List<String>> = emptyMap(),
 )
 
 /**
  * Notes, linked to each other and to what Jarvis remembers. A note is saved only when the owner says so, or when another AI
- * that the owner has let in adds one. Jarvis links them by himself, and a link that the owner takes away is never made again.
+ * that the owner has let in adds one. The only ones that Jarvis writes by himself say where a place is. He links notes by himself, and a link that the owner takes away is never made again.
  * The language model reads notes when a request is about them and when it sorts them, and never writes one.
  */
 interface Notes {

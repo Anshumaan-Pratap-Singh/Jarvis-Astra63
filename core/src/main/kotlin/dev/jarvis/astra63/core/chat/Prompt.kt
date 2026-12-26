@@ -9,6 +9,7 @@ import dev.jarvis.astra63.core.looks.faceCalled
 import dev.jarvis.astra63.core.memory.onlyOwnerKnows
 import dev.jarvis.astra63.core.memory.toldToOwner
 import dev.jarvis.astra63.core.notes.brief
+import dev.jarvis.astra63.core.notes.isPlace
 import dev.jarvis.astra63.core.speaking.faceNote
 import kotlinx.coroutines.flow.Flow
 
@@ -141,7 +142,7 @@ fun messageText(request: String, memories: List<Memory>, passages: List<Passage>
         }
         if (written.isNotEmpty()) {
             appendLine("Notes I kept. Use them only if they help, and say that it comes from my notes:")
-            for (note in written) appendLine("- ${note.text}${if (note.from != null) " (added by ${note.from}, another assistant)" else if (note.byJarvis) " (a reply of yours that I kept)" else ""}")
+            for (note in written) appendLine("- ${note.text}${if (note.from != null) " (added by ${note.from}, another assistant)" else if (note.isPlace()) "" else if (note.byJarvis) " (a reply of yours that I kept)" else ""}")
             appendLine()
         }
         if (passages.isNotEmpty()) {

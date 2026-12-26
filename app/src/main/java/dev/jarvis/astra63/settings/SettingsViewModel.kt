@@ -285,6 +285,22 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun answer(asked: List<Asked>, yes: Boolean) = work(if (yes) "Deleting them…" else "Leaving them…") {
+        var left = 0
+        withContext(Dispatchers.IO) {
+            for (one in asked) try {
+                parts.sharing.answer(one, yes)
+            } catch (_: PartFailure) {
+                left++
+            }
+        }
+        when {
+            !yes -> "I kept all of them."
+            left == 0 -> "I’ve deleted all ${asked.size}."
+            else -> "I’ve deleted ${asked.size - left}. The other $left changed meanwhile, so I left them."
+        }
+    }
+
     fun pairPc(code: String) = work("Connecting to your PC…") {
         withContext(Dispatchers.IO) { parts.pc.side.pair(code) }
         "Connected. I think with your PC now, whenever it’s there."

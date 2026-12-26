@@ -129,7 +129,7 @@ private class Result(val request: Request, val outcome: Outcome, val turns: List
 }
 
 /**
- * Usage: MODEL_ID held-out|fresh|practice|remember|sort|unknown|talk|debate|imagine|film FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES]
+ * Usage: MODEL_ID held-out|fresh|practice|remember|sort|filing|unknown|talk|debate|imagine|film FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES]
  * or: voices FOLDER
  */
 fun main(args: Array<String>) = runBlocking {
@@ -154,6 +154,7 @@ fun main(args: Array<String>) = runBlocking {
         val brain = ComputerBrain(engine)
         val summary = when (set) {
             "remember" -> remembering(brain, model.name)
+            "filing" -> filing(brain, model.name)
             "sort" -> sorting(brain, model.name)
             "unknown" -> unknown(brain, model.name)
             "talk" -> talking(brain, model.name)

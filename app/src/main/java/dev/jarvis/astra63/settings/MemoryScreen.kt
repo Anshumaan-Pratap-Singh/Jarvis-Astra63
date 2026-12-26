@@ -89,6 +89,7 @@ import dev.jarvis.astra63.core.notes.begun
 import dev.jarvis.astra63.core.notes.blanksIn
 import dev.jarvis.astra63.core.notes.highlights
 import dev.jarvis.astra63.core.notes.isPdf
+import dev.jarvis.astra63.core.notes.isPlace
 import dev.jarvis.astra63.core.notes.nameOf
 import dev.jarvis.astra63.core.notes.newSketchId
 import dev.jarvis.astra63.core.notes.pageAddress
@@ -229,7 +230,7 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
             { export.launch("jarvis-memories.json") }, memories::tick, memories::keepTemplate, memories::deleteTemplate,
             LookCalls({}, memories::another, { one, other -> memories.link(one, other, true) }, memories::answer, memories::turnedOut, memories::fine),
             { exportMarkdown.launch("jarvis-notes.zip") }, { memories.save(it) }, memories::linkMention,
-            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put), memories::settle, memories.tasks, memories::log, scribe, memories::split, memories::readPicture, memories::readKept, memories.pdf, memories.sketches,
+            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put, memories::locate, memories::decide), memories::settle, memories.tasks, memories::log, scribe, memories::split, memories::readPicture, memories::readKept, memories.pdf, memories.sketches,
         ),
         stage,
     )
@@ -603,7 +604,7 @@ private const val SCANNED = 200
 private const val LONGEST_CHANGED = 20_000
 
 @Composable
-internal fun Note.whose() = from?.let { "Added by $it" } ?: when (file) {
+internal fun Note.whose() = if (isPlace()) "A place" else from?.let { "Added by $it" } ?: when (file) {
     NoteFile.PDF -> "A PDF you added"
     NoteFile.PICTURE -> "A picture you added"
     NoteFile.TEXT -> if (pageAddress(this) != null) "A web page you saved" else "A file you added"

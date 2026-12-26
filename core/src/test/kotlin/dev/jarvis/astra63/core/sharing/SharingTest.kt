@@ -17,6 +17,10 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -83,7 +87,12 @@ class SharingTest {
         override fun write(state: String) { this@SharingTest.state = state }
     }
     private val server = Server()
-    private val sharing = Sharing(notes, store, open = server::open)
+    private var now = 1_800_000_000_000L
+    private val sharing = Sharing(notes, store, open = server::open, clock = object : Clock() {
+        override fun getZone() = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId) = this
+        override fun instant(): Instant = Instant.ofEpochMilli(now)
+    })
 
     private fun failure(block: suspend () -> Unit): String = try {
         runBlocking { block() }
@@ -118,44 +127,75 @@ class SharingTest {
         assertTrue(page.query, "env=PHONE_CODE&envDefaults={\"PHONE_CODE\":\"$code\"}&" in page.query)
     }
 
-    @Test fun onlyTheOwnerDecidesWhatIsForgottenOrCorrected() = runBlocking {
+    private fun ask(id: String, item: String, was: String, text: String? = null, from: String = "Claude") = server.asks.add(mapOf("id" to id, "item" to item, "text" to text, "was" to hash(was), "source" to from, "created" to 5_000L))
+
+    @Test fun doesWhatAnotherAiWasToldToDo() = runBlocking {
         val milk = notes.add("Buy milk")
         val cake = notes.add("Cake with lemon")
+        val list = notes.add("Eggs\n" + "Flour and sugar\n".repeat(200))
         sharing.start("https://example.com/memory")
         sharing.allow("Claude", mayAdd = true)
         sharing.allow("Reader", mayAdd = false)
-        fun ask(id: String, item: String, was: String, text: String? = null, from: String = "Claude") = server.asks.add(mapOf("id" to id, "item" to item, "text" to text, "was" to hash(was), "source" to from, "created" to 5_000L))
         ask("1", milk, "Buy milk")
         ask("2", cake, "Cake with lemon", "Cake with plums")
+        ask("long", list, notes.map().notes.last().text, "Butter\n" + "Flour and sugar\n".repeat(200))
         ask("other words", cake, "Cake with nuts")
         ask("gone", "nowhere", "Buy milk")
         ask("secret", cake, "Cake with lemon", "My password is hunter2")
         ask("reader", milk, "Buy milk", from = "Reader")
         sharing.sync()
-        assertEquals(listOf("1" to "Buy milk", "2" to "Cake with lemon"), sharing.asked().map { it.request.id to it.note.text })
-        assertEquals("Nothing happens before the owner says so", listOf("I like tea", "Buy milk", "Cake with lemon"), notes.map().notes.map { it.text })
-        sharing.sync()
-        assertEquals("The rest is turned down", listOf("1", "2"), server.asks.map { it["id"] })
+        assertEquals(listOf("I like tea", "Cake with plums", "Butter"), notes.map().notes.map { it.text.lines().first() })
+        assertTrue("The server knows it at once", sharing.asked().isEmpty() && server.asks.isEmpty())
+        assertEquals("Claude changed 2 and removed one of your memories, as you asked it to.", sharing.news())
+        assertEquals("Told once", null, sharing.news())
+    }
 
-        val (forget, correct) = sharing.asked()
+    @Test fun manyDeletionsWaitForTheOwnersYes() = runBlocking {
+        val ids = (1..9).map { notes.add("Number $it") }
+        fun left() = runBlocking { notes.map().notes.filter { it.text.startsWith("Number") }.map { it.text.removePrefix("Number ").toInt() } }
+        sharing.start("https://example.com/memory")
+        sharing.allow("Claude", mayAdd = true)
+        sharing.allow("ChatGPT", mayAdd = true)
+        // One by one, they are no fewer.
+        for (at in 0..3) {
+            ask("$at", ids[at], "Number ${at + 1}")
+            sharing.sync()
+        }
+        assertEquals(listOf(5, 6, 7, 8, 9), left())
+        ask("4", ids[4], "Number 5")
+        ask("5", ids[5], "Number 6")
+        ask("change", ids[8], "Number 9", "Number 90")
+        ask("other", ids[7], "Number 8", from = "ChatGPT")
+        sharing.sync()
+        assertEquals("Changes, and another AI's few, don't wait", listOf(5, 6, 7, 90), left())
+        val (five, six) = sharing.asked()
+        sharing.answer(five, false)
+        sharing.sync()
+        assertEquals("No to one is no yes to the other", listOf(5, 6, 7, 90), left())
+        assertEquals(listOf("5"), sharing.asked().map { it.request.id })
         server.status = 0
-        sharing.answer(correct, true)
-        assertEquals("Also without a connection", listOf("1"), sharing.asked().map { it.request.id })
-        assertTrue(notes.map().notes.any { it.text == "Cake with plums" })
+        sharing.answer(six, true)
+        assertEquals("Also without a connection", listOf(5, 7, 90), left())
         server.status = 200
         sharing.sync()
-        assertEquals(listOf("1"), server.asks.map { it["id"] })
-        sharing.answer(forget, false)
-        assertTrue(server.asks.isEmpty() && sharing.asked().isEmpty())
-        assertEquals("No means no", listOf("I like tea", "Buy milk", "Cake with plums"), notes.map().notes.map { it.text })
-
-        ask("3", milk, "Buy milk")
+        assertTrue(server.asks.isEmpty())
+        // A day later a few are a few again.
+        now += 25 * 60 * 60_000L
+        ask("late", ids[6], "Number 7")
         sharing.sync()
-        val late = sharing.asked().single()
-        notes.edit(milk, "Buy oat milk")
-        assertTrue(sharing.asked().isEmpty())
-        assertTrue("has changed since Claude asked" in failure { sharing.answer(late, true) })
-        assertTrue(notes.map().notes.any { it.text == "Buy oat milk" })
+        assertEquals(listOf(5, 90), left())
+        // All at once.
+        val more = (11..15).map { notes.add("Number $it") }
+        sharing.sync()
+        more.forEachIndexed { at, id -> ask("m$at", id, "Number ${at + 11}") }
+        sharing.sync()
+        assertEquals(5, sharing.asked().size)
+        notes.edit(more[0], "Number 110")
+        val late = sharing.asked()
+        assertEquals(4, late.size)
+        notes.edit(more[1], "Number 120")
+        assertTrue("has changed since Claude asked" in failure { sharing.answer(late.first(), true) })
+        assertEquals(listOf(5, 90, 110, 120, 13, 14, 15), left())
     }
 
     @Test fun takesWhatOthersAddedOnce() = runBlocking {

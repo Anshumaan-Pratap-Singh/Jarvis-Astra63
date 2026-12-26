@@ -6,6 +6,7 @@ import dev.jarvis.astra63.core.actions.isYes
 import dev.jarvis.astra63.core.actions.plain
 import dev.jarvis.astra63.core.actions.understand
 import dev.jarvis.astra63.core.memory.MemoryCommand
+import dev.jarvis.astra63.core.memory.mayBePersonal
 import dev.jarvis.astra63.core.memory.memoryCommand
 import dev.jarvis.astra63.core.notes.NoteCommand
 import dev.jarvis.astra63.core.notes.noteCommand
@@ -44,6 +45,8 @@ private val restyled = pattern(
 /** The same for a [reply] that claims a new look, which a model can't give him. */
 internal fun lookCorrection(reply: String): String? = if (restyled.containsMatchIn(reply)) "I got ahead of myself there, because I still look the same. Tell me what to change or who to look like, as in “make your dots purple” or “look like Einstein”." else null
 
+private val keeps = pattern("""\bI(?:['’]ve| have)(?: (?:now|just|also|already|gladly|happily))* (?:noted\b|made a (?:mental )?note\b|(?:saved|stored|recorded|remembered|written|jotted|logged) (?:(?:it|that|this|your)\b|down\b))|(?:^|[.!?]\s+)(?:noted(?: down)?|duly noted)\b""")
+
 /** What to add to a model's [reply] to [request] that claims more than words can do, or null when it claims nothing. */
 internal fun correction(reply: String, request: String, now: ZonedDateTime): String? {
     val orders = listOfNotNull(
@@ -53,6 +56,8 @@ internal fun correction(reply: String, request: String, now: ZonedDateTime): Str
     ).map { it.trim().trimEnd(',') }
     orders.firstOrNull { understand(it.asOwner(), now) != null }?.let { return "That hasn’t happened yet. Shall I $it?" }
     if (searches.containsMatchIn(reply)) return "I haven’t looked yet. Shall I search the web for ${topic(request) ?: return null}?"
+    // What says something about the owner may still be remembered once the chat is quiet.
+    if (keeps.containsMatchIn(reply) && !mayBePersonal(request)) return "Nothing was saved, though. Say “note that” and what to keep if you want a note."
     if (impossible.containsMatchIn(reply)) return "I can’t actually do that from here, so nothing has been sent, booked or changed."
     if (orders.isNotEmpty() && alertName.containsMatchIn(orders[0])) return "That hasn’t happened, though. Tell me the time, as in “set an alarm for 7 am”, and I’ll do it."
     return null

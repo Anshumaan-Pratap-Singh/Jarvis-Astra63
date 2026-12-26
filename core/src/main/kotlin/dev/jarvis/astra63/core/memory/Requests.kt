@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.core.memory
 
+import dev.jarvis.astra63.core.notes.editCommand
 import dev.jarvis.astra63.core.notes.noteCommand
 
 // Understands what the owner wants from memory, without the language model.
@@ -73,7 +74,7 @@ private val aboutTopic = pattern(
 internal fun memoryCommand(ownerText: String): MemoryCommand? {
     withoutDontSave(ownerText)?.let { return if (it.isEmpty()) MemoryCommand.DontSave else null }
     // "Note this" keeps a note, which is not the same as a fact about the owner.
-    if (noteCommand(ownerText) != null) return null
+    if (noteCommand(ownerText) != null || editCommand(ownerText) != null) return null
     val text = bare(ownerText)
     if (aboutMe.matches(text)) return MemoryCommand.AboutMe
     aboutTopic.find(text)?.let { match ->
@@ -255,6 +256,9 @@ internal sealed interface Choice {
     data object All : Choice
     data object None : Choice
 }
+
+/** From so many on, nothing is deleted before the owner has said yes to exactly that, whoever asks for it. */
+const val MANY_DELETED = 5
 
 /** Reads the answer to "which one?". Null when the owner has moved on to something else. */
 internal fun choiceFrom(answer: String, options: List<String>): Choice? {

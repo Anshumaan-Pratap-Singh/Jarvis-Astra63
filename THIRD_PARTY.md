@@ -50,6 +50,7 @@
 | [Mona Sans](https://github.com/github/mona-sans) typeface by GitHub, cut to five weights | [OFL-1.1](app/src/main/assets/licences/Mona-Sans-OFL.txt), included in the app |
 | Wikipedia text packaged by [Kiwix](https://kiwix.org), an optional download | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Jarvis shows the article title, link and pack date with each answer |
 | Famous names, the titles of the [articles that Wikipedia calls vital](https://en.wikipedia.org/wiki/Wikipedia:Vital_articles), included in the app | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Titles with brackets or in other scripts are left out |
+| Names of cities and countries from [GeoNames](https://www.geonames.org), taken from [geonamescache](https://github.com/yaph/geonamescache) 3.0.2 (MIT) and included in the app | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Only the name, the country and the rounded number of people are kept. A few cities have their English names, and a few that share a name with another count as larger |
 | Gradle Wrapper (build only) | [Apache-2.0](https://github.com/gradle/gradle/blob/v8.13.0/LICENSE) |
 | sqlite-jdbc (test only) | [Apache-2.0](https://github.com/xerial/sqlite-jdbc/blob/master/LICENSE) |
 | Robolectric (test only) | [MIT](https://github.com/robolectric/robolectric/blob/master/LICENSE) |

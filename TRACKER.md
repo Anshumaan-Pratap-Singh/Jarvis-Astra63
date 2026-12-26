@@ -365,6 +365,17 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - [ ] 15 more words said right, such as Prague, Reuters, tomb, glacier, whilst, lieu, route and iTunes, so 214 in all. The list of about 800 words that may be wrong has been gone through once
 
+**In preview 31**, asked for on 26 December 2026
+
+- [ ] Greetings such as "Hi Brahma" are never kept as a note after "What should I note?", and "note this" no longer takes one. What is said about Jarvis himself is not remembered by itself. When a model claims to have noted something, Jarvis says that nothing was saved. Tested with rules only, without a phone
+- [ ] "Sort my notes" sorts everything at once and says when it is done. Until now a request like that went to the language model, which said that it couldn't. Tested with a pretend model, without a phone
+- [ ] A category "Places": country, then city, then a note for each place that the owner visited, wants to visit or has an opinion on. Jarvis asks when he isn't sure where a place is
+- [ ] A category "Education" for university work: module, then topic, then notes. Projects are for things outside university
+- [ ] A note that could go in several modules or categories waits, and Jarvis asks which one the owner wants: once in the chat, where "both", "neither" or a name is enough, and under Categories
+- [ ] Other AIs can change or delete memories when the owner asks them to. Five or more deletions by one of them within a day wait for the owner's yes on the phone. In the chat, five or more deletions also need a yes of their own
+- [ ] Notes and memories can be changed in the chat, as in "in my note about the party, change Friday to Monday"
+- [ ] Large writing in pictures and scanned pages no longer has letters twice or gaps between its words. The finder gives large writing word by word, and the ends of neighbouring words were in both boxes, as in "The ferry  y leaves". The emulator found it ([run 51954556563](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51954556563)). With the real models on a computer, 54 differently marked boxes on that page all gave its first line right, and before only 10 did
+
 **In preview 30**, built on 26 December 2026 at the owner's request
 
 - [ ] The 19 features from Obsidian's plugins (see "19 features from Obsidian's plugins" above)
@@ -491,3 +502,5 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 | [51467874484](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51467874484) | 0.4.6 preview 20 | The debate and pictures by a real model passed. A spoken question and a call by name failed, because the emulator's microphone gave no sound at all |
 | [51471570126](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51471570126) | 0.4.6 preview 21 | Everything passed: questions, graphs, start, a killed download, the loudspeaker, voices |
 | [51471589033](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51471589033) | 0.4.6 preview 21 | Everything passed: an image in 14 seconds, a film of it, and a film with a story while another app was open |
+| [51963276109](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51963276109) | 0.4.6 preview 31, before its last change to modules | Notes on the emulator and questions on the ARM machine passed. With the real LFM3 1.7B: categories 30 of 30, university or a project 12 of 12, topics 10 of 14, places 59 of 64 with 2 wrong, contradictions 9 of 10 |
+| [51956781617](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51956781617) | 0.4.6 preview 31, first version | Screens, films, images and ARM passed. Notes failed, because large scanned writing was read with doubled letters (fixed). Talk failed: a question to Qwen3 1.7B and the debate ran into the time limit on the slow processor, as in every run of this part since 24 December |

@@ -24,10 +24,10 @@ data class Rundown(
 )
 
 fun NoteMap.rundown(days: ClosedRange<LocalDate>, zone: ZoneId): Rundown {
-    val kept = notes.filter { Instant.ofEpochMilli(it.createdAtMs).atZone(zone).toLocalDate() in days }.sortedByDescending { it.createdAtMs }
+    val kept = notes.filter { !it.isPlace() && Instant.ofEpochMilli(it.createdAtMs).atZone(zone).toLocalDate() in days }.sortedByDescending { it.createdAtMs }
     val ids = kept.mapTo(HashSet()) { it.id }
     val tasks = tasks()
-    val about = shelves.filter { it.kind != ShelfKind.PEOPLE || it.parent != null }.map { shelf -> shelf.name to on(shelf).count { it.id in ids } }.filter { it.second > 1 }.sortedByDescending { it.second }
+    val about = shelves.filter { (it.kind != ShelfKind.PEOPLE || it.parent != null) && it.kind != ShelfKind.PLACES }.map { shelf -> shelf.name to on(shelf).count { it.id in ids } }.filter { it.second > 1 }.sortedByDescending { it.second }
     val decisions = kept.filter { it.isDecision() }
     val questions = kept.filter { it.isOpenQuestion() }
     val lists = tasks.mapTo(HashSet()) { it.note.id }

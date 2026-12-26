@@ -14,7 +14,7 @@ import dev.jarvis.astra63.core.memory.tidy
 internal sealed interface ShelfCommand {
     val sure: Boolean
 
-    /** @property inside What it should be in, or null. @property word What the owner called it: a category, a topic, a subtopic or a project. */
+    /** @property inside What it should be in, or null. @property word What the owner called it: a category, a topic, a subtopic, a project or a module. */
     data class Make(val name: String, val word: String, val inside: String?) : ShelfCommand {
         override val sure get() = true
     }
@@ -34,11 +34,21 @@ internal sealed interface ShelfCommand {
     data object ShowUnsorted : ShelfCommand {
         override val sure get() = true
     }
+
+    /** Asks the owner what Jarvis wants to know from them. */
+    data object ShowDoubts : ShelfCommand {
+        override val sure get() = true
+    }
+
+    /** Jarvis sorts by himself, but only a little at a time. This does all of it now. */
+    data object SortAll : ShelfCommand {
+        override val sure get() = true
+    }
 }
 
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 
-private const val WORD = "(?:sub-?topic|sub-?category|category|topic|project)"
+private const val WORD = "(?:sub-?topic|sub-?category|category|topic|project|module)"
 private const val MY = "(?:(?:my|the|a|an|that|this) )?"
 
 private val makeCalled = pattern("^(?:make|create|add|start|set up|give me|i (?:want|need)) (?:me )?(?:a |an |another )?(?:new )?($WORD)(?: (?:in|inside|under|to|within) $MY(.+?)(?: $WORD)?)?,? (?:called|named|for|about) (.+?)$")
@@ -55,6 +65,18 @@ private val showNamed = pattern("^(?:show|read|list|open|what are)(?: me)?(?: al
 private val showAll = pattern("^(?:(?:what are|show(?: me)?|list|read|tell me|open) (?:all )?(?:of )?(?:my|the) (?:categories|topics|categories and topics)|(?:what|which|how many) categories (?:do i have|have i got|are there)|how are my notes (?:sorted|organi[sz]ed|grouped))$")
 private val showUnsorted = pattern("^(?:(?:what|which notes?|what notes?)(?:'s| is| are)?(?: still)? (?:not |un)sorted(?: yet)?|what (?:is|has)n't been sorted(?: yet)?|(?:show|list|read)(?: me)? (?:my |the |all )?(?:un|not )sorted(?: notes)?)$")
 
+private val showDoubts = pattern(
+    "^(?:(?:what|which|which notes?|what notes?) (?:are|aren't|were|weren't) you (?:not )?(?:sure|unsure|certain|uncertain) (?:about|of)|(?:do you have|have you got|are there) any questions (?:for me|about my notes)(?: about my notes)?|" +
+        "what do you (?:need|want|have) to (?:ask|know from) me|(?:which|what) notes? (?:do i (?:need|have) to|should i) (?:sort|decide(?: on)?|place)|ask me (?:about (?:the|my) (?:notes|ones) )?(?:that )?(?:where (?:my|the) notes (?:go|belong)|what you(?:'re| are)(?: not|n't) sure (?:about|of)|you(?:'re| are)(?: not|n't) sure (?:about|of)))$",
+)
+
+private const val KEPT = "(?:saved |unsorted |new )?(?:notes?|memories|memory|notes and memories|memories and notes|second brain)"
+private const val PLACED = "(?: (?:in|into|by|under|to)(?: the| my| their)?(?: (?:right|correct|proper|own))? (?:categor(?:y|ies)|topics?|groups?|categories and topics))"
+private val sortAll = pattern(
+    "^(?:(?:auto(?:matically)?[- ]?)?(?:re-?)?(?:sort|organi[sz]e|categori[sz]e|classify|group|arrange|tidy|file)(?: (?:out|up|through))? (?:all )?(?:of )?(?:(?:my|the|your|these|those) )?$KEPT(?: (?:in|from) (?:(?:my|your|the) )?(?:memory|second brain))?$PLACED?|" +
+        "(?:put|place|move) (?:all )?(?:of )?(?:my|the|your|these|those) $KEPT$PLACED|(?:sort|organi[sz]e|categori[sz]e) (?:everything|them all|all of them)$PLACED?)(?: (?:now|again|automatically|properly|for me|by yourself))*$",
+)
+
 private val itself = pattern("^(?:it|this|that|this note|that note|(?:my|the) (?:last|latest|new) note|them)$")
 private val noteOf = pattern("^(?:my |the |that |this )?notes? (?:about|on|for|with|called|titled|that says?|saying|where|regarding|of) |^(?:my|the) (?=.* note$)| note$")
 private val before = pattern("^(?:my|the|that|this) ")
@@ -68,6 +90,8 @@ internal fun shelfCommand(ownerText: String): ShelfCommand? {
     val text = closing.replace(tidy(said.trimEnd('.', '!', '?', ' ')), "").trim(' ', ',')
     if (showAll.matches(text)) return ShelfCommand.ShowAll
     if (showUnsorted.matches(text)) return ShelfCommand.ShowUnsorted
+    if (showDoubts.matches(text)) return ShelfCommand.ShowDoubts
+    if (sortAll.matches(text)) return ShelfCommand.SortAll
     makeCalled.find(text)?.let { found ->
         val (word, inside, name) = found.destructured
         if (inside.isNotEmpty()) return ShelfCommand.Make(name, plain(word), inside)

@@ -229,7 +229,7 @@ internal fun personalFacts(answer: String, said: String): List<String> {
         // A model that goes on with something else may still have copied the first part.
         if (!take(said)) for (sentence in sentences.findAll(said).map { it.value }) if (!take(sentence)) clausesOf(sentence).forEach(::take)
     }
-    return facts.filter { terms(it).isNotEmpty() }.distinctBy { it.lowercase() }.take(MOST_FACTS)
+    return facts.filter { terms(it).isNotEmpty() && !isAboutJarvis(it) }.distinctBy { it.lowercase() }.take(MOST_FACTS)
 }
 
 private fun spelledOut(text: String) = expansions.fold(text) { now, (from, to) -> from.replace(now, to) }

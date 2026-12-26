@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.core.notes
 
 import dev.jarvis.astra63.core.memory.closing
+import dev.jarvis.astra63.core.memory.isGreeting
 import dev.jarvis.astra63.core.memory.opening
 import dev.jarvis.astra63.core.memory.tidy
 
@@ -180,5 +181,5 @@ private val elsewhere = pattern(
     """^(?:set|start|stop|pause|play|resume|turn|open|call|ring|text|snooze|remind|wake|volume|mute|unmute|show|draw|tell|search|look up|google|what|who|where|when|why|how|which|is|are|do|does|did|can|could|will|would)\b|\?$""",
 )
 
-/** Whether [ownerText], given after "What should I note?", is a new request instead. */
-internal fun turnsElsewhere(ownerText: String) = elsewhere.containsMatchIn(opening.replace(tidy(ownerText), "")) || opening.replace(tidy(ownerText), "").isBlank()
+/** Whether [ownerText], given after "What should I note?", is a new request or only a greeting instead. */
+internal fun turnsElsewhere(ownerText: String) = elsewhere.containsMatchIn(opening.replace(tidy(ownerText), "")) || opening.replace(tidy(ownerText), "").isBlank() || isGreeting(ownerText)

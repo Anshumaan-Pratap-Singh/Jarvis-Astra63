@@ -525,13 +525,13 @@ test("an addition counts even when its place in meaning can't be worked out", as
   assert.equal((await memories.add("Tea steeps for four minutes", [], "Claude")).known, true);
 });
 
-test("a request waits for the owner, and changes nothing by itself", async () => {
+test("a change waits for the phone, and changes nothing by itself", async () => {
   await update([cake, priya]);
-  const forget = await use(claude, "ask_to_forget", { id: "cake" });
+  const forget = await use(claude, "forget_memories", { ids: ["cake", "cake"] });
   assert.equal(forget.failed, false);
-  assert.match(forget.text, /Nothing changes until the owner says yes/);
-  assert.match((await use(claude, "ask_to_forget", { id: "cake" })).text, /already/);
-  assert.equal((await use(claude, "ask_to_correct", { id: "priya", text: "My sister Priya is allergic to peanuts" })).failed, false);
+  assert.match(forget.text, /1 to forget. It is done within seconds/);
+  assert.match((await use(claude, "ask_to_forget", { id: "cake" })).text, /told already/, "By its old name too");
+  assert.equal((await use(claude, "edit_memory", { id: "priya", text: "My sister Priya is allergic to peanuts" })).failed, false);
   assert.equal((await search("lemon cake"))[0].text, cake.text);
   assert.equal((await search("Priya allergic"))[0].text, priya.text);
 
@@ -543,21 +543,47 @@ test("a request waits for the owner, and changes nothing by itself", async () =>
   assert.equal((await update([priya], { answered: [requests[1].id] })).requests, undefined);
 });
 
-test("refuses requests that make no sense, and from AIs that may only read", async () => {
+test("changes a part of a memory exactly, and one change after another", async () => {
+  const long = item("long", `${"Clouds drift over quiet hills. ".repeat(100)}The boiler is reset by the red valve.`);
+  await update([cake, long]);
+  assert.match((await use(claude, "edit_memory", { id: "long", find: "red valve", with: "blue valve" })).text, /Passed on/);
+  assert.match((await use(claude, "edit_memory", { id: "long", find: "Clouds", with: "Birds" })).text, /more than once/);
+  assert.match((await use(claude, "edit_memory", { id: "long", find: "green valve", with: "" })).text, /isn't in it/);
+  assert.equal((await use(claude, "edit_memory", { id: "long", find: "The boiler", with: "Our boiler" })).failed, false);
+  const { requests } = await owner({ news: true });
+  assert.deepEqual(requests.map((one) => [one.item, one.text, one.was]), [["long", long.text.replace("The boiler", "Our boiler").replace("red", "blue"), hash(long.text)]], "One change, from what the phone has");
+  assert.equal((await use(claude, "edit_memory", { id: "long", text: long.text })).failed, false, "Back to what it was");
+  assert.equal((await owner({ news: true })).requests, undefined);
+  await use(claude, "edit_memory", { id: "cake", text: "Lime cake" });
+  await use(claude, "forget_memories", { ids: ["cake"] });
+  assert.deepEqual((await owner({ news: true })).requests.map((one) => one.text), [undefined]);
+  assert.match((await use(claude, "edit_memory", { id: "cake", text: "Plum cake" })).text, /about to be forgotten/);
+});
+
+test("says that many deletions need the owner's yes", async () => {
+  const six = Array.from({ length: 6 }, (_, at) => item(`n${at}`, `Number ${at} on the list`));
+  await update(six);
+  assert.match((await use(claude, "forget_memories", { ids: six.slice(0, 4).map((one) => one.id) })).text, /done within seconds/);
+  assert.match((await use(claude, "forget_memories", { ids: ["n4"] })).text, /makes 5, so nothing is deleted until the owner says yes/);
+  assert.equal((await use(claude, "forget_memories", { ids: ["n5", "nowhere"] })).failed, true);
+  assert.equal((await owner({ news: true })).requests.length, 5, "All of a call or nothing");
+});
+
+test("refuses changes that make no sense, and from AIs that may only read", async () => {
   const lecture = { ...item("pdf", "Inflation is a rise in what things cost."), file: "PDF" };
   await update([cake, lecture]);
-  for (const given of [{}, { id: "nowhere" }, { id: 7 }]) assert.equal((await use(claude, "ask_to_forget", given)).failed, true, JSON.stringify(given));
-  for (const given of [{ id: "cake" }, { id: "cake", text: " " }, { id: "cake", text: cake.text }, { id: "cake", text: "My password is hunter2" }, { id: "cake", text: "x".repeat(2_001) }, { id: "pdf", text: "Something else" }]) {
-    assert.equal((await use(claude, "ask_to_correct", given)).failed, true, JSON.stringify(given).slice(0, 60));
+  for (const given of [{}, { ids: ["nowhere"] }, { ids: [7] }, { ids: [] }]) assert.equal((await use(claude, "forget_memories", given)).failed, true, JSON.stringify(given));
+  for (const given of [{ id: "cake" }, { id: "cake", text: " " }, { id: "cake", text: cake.text }, { id: "cake", text: "My password is hunter2" }, { id: "cake", text: "x".repeat(20_001) }, { id: "cake", text: "Hats", find: "Lemon", with: "Lime" }, { id: "cake", find: cake.text, with: "" }, { id: "pdf", text: "Something else" }]) {
+    assert.equal((await use(claude, "edit_memory", given)).failed, true, JSON.stringify(given).slice(0, 60));
   }
-  for (const name of ["ask_to_forget", "ask_to_correct"]) assert.ok((await rpc(reader, "tools/call", { name, arguments: { id: "cake", text: "Hats" } })).error, name);
+  for (const name of ["forget_memories", "edit_memory", "ask_to_forget", "ask_to_correct"]) assert.ok((await rpc(reader, "tools/call", { name, arguments: { id: "cake", text: "Hats" } })).error, name);
   assert.equal((await owner({ news: true })).requests, undefined);
   assert.equal((await send("/owner", phone, { all: [], links: [], keys, topics: [], taken: [], answered: [7] })).status, 400);
 });
 
 test("nothing of a request can be read in the database", async () => {
   await update([cake]);
-  await use(claude, "ask_to_correct", { id: "cake", text: "Walrus shaped cake" });
+  await use(claude, "edit_memory", { id: "cake", text: "Walrus shaped cake" });
   await database.execute("PRAGMA wal_checkpoint(TRUNCATE)");
   const stored = readdirSync(folder).map((name) => readFileSync(join(folder, name)).toString("latin1")).join("\n");
   for (const word of ["Walrus", hash(cake.text)]) assert.ok(!stored.includes(word), word);
@@ -566,7 +592,7 @@ test("nothing of a request can be read in the database", async () => {
 test("tells whether everything works, without a word of what is remembered", async () => {
   await update([cake, priya], { topics: [party] });
   await use(claude, "remember", { text: "Balloons are blue" });
-  await use(claude, "ask_to_forget", { id: "cake" });
+  await use(claude, "forget_memories", { ids: ["cake"] });
   const { text } = await use(reader, "memory_status", {});
   const status = JSON.parse(text);
   assert.deepEqual([status.memories, status.topics, status.waitingForThePhone], [3, 1, { additions: 1, changesFromThePc: 0, requestsForTheOwner: 1 }]);

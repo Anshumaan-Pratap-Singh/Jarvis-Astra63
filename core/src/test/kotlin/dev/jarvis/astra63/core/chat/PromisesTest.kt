@@ -36,6 +36,14 @@ class PromisesTest {
         }
     }
 
+    @Test fun `a claimed note is put right`() {
+        for (reply in listOf("Noted down: hi Brahman.", "Greetings. I have noted that.", "I’ve made a note of it.", "I've saved that for you.")) {
+            assertEquals(reply, "Nothing was saved, though. Say “note that” and what to keep if you want a note.", correction(reply, "hi Brahman", now))
+        }
+        assertNull("That may still be remembered", correction("I’ve noted that.", "my sister is a nurse", now))
+        for (reply in listOf("I’ve saved the best for last.", "Euler noted that this holds.", "I have written an example.")) assertNull(reply, correction(reply, "why", now))
+    }
+
     @Test fun `ordinary replies are left alone`() {
         for (reply in listOf(
             "I will explain it in three steps.", "I’ll start with the basics. A limit is a value that a function approaches.", "I can set a timer if you like.",

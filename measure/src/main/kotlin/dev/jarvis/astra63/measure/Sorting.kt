@@ -12,9 +12,12 @@ import dev.jarvis.astra63.core.chat.systemText
 import dev.jarvis.astra63.core.chat.unknownNote
 import dev.jarvis.astra63.core.notes.PROJECTS
 import dev.jarvis.astra63.core.notes.belongTogether
-import dev.jarvis.astra63.core.notes.categoryFor
+import dev.jarvis.astra63.core.notes.categoriesFor
 import dev.jarvis.astra63.core.notes.contradicts
+import dev.jarvis.astra63.core.notes.moduleFor
 import dev.jarvis.astra63.core.notes.nameOf
+import dev.jarvis.astra63.core.notes.pathOf
+import dev.jarvis.astra63.core.notes.placesIn
 import dev.jarvis.astra63.core.notes.scribe
 import dev.jarvis.astra63.core.notes.summaryOf
 import dev.jarvis.astra63.core.notes.topicFor
@@ -70,7 +73,7 @@ private val strays = listOf(
     "Can I freeze cooked rice?" to "My feet are always cold",
 )
 
-private val categories = listOf(Shelf("projects", PROJECTS, kind = ShelfKind.PROJECTS), Shelf("recipes", "Recipes"), Shelf("university", "University"), Shelf("health", "Health"))
+private val categories = listOf(Shelf("projects", PROJECTS, kind = ShelfKind.PROJECTS), Shelf("recipes", "Recipes"), Shelf("university", "Education", kind = ShelfKind.EDUCATION), Shelf("health", "Health"))
 
 /** What belongs in which category, written before it was tried. Null means in none of them. */
 private val filed = listOf(
@@ -95,6 +98,69 @@ private val filedLater = listOf(
 private val aboutLater = listOf(
     "Draw a new sprite for the second boss" to "game", "The contact form sends no email" to "site", "The gripper drops anything heavier than an apple" to "arm", "Buy longer screws, the wall is hollow" to "shelf",
     "Mum's birthday cake needs to be ordered" to null, "The bus pass runs out on Friday" to null,
+)
+
+/** Where university work ends and a project of their own begins, written before it was tried. */
+private val filedBetween = listOf(
+    "My essay on price controls needs two more sources" to "university", "The trading app needs a login page before the demo" to "projects", "Dissertation: interview four shop owners by May" to "university", "The debating society wants a new website and I'm building it" to "projects",
+    "Seminar on Keynes next Tuesday, read chapter 12" to "university", "Record two more songs for the EP" to "projects", "Marginal cost is the cost of one more unit" to "university", "My podcast needs a guest for episode three" to "projects",
+    "Statistics coursework counts for 30%" to "university", "My brother failed his chemistry exam" to null, "Revise eigenvectors before the linear algebra exam" to "university", "I'm organising a charity run in the park for June" to "projects",
+)
+private val education = listOf(
+    Shelf("e", "Education", kind = ShelfKind.EDUCATION), Shelf("mi", "Microeconomics", "e", kind = ShelfKind.EDUCATION), Shelf("el", "Elasticity", "mi", kind = ShelfKind.EDUCATION),
+    Shelf("st", "Statistics", "e", kind = ShelfKind.EDUCATION), Shelf("hi", "Economic History", "e", kind = ShelfKind.EDUCATION),
+)
+
+/** The module, and a word of the topic when there should be one. */
+private val modules = listOf(
+    "If demand is inelastic, a higher price brings in more money" to "Microeconomics", "A p-value is the chance of data at least this extreme if nothing is going on" to "Statistics", "The spinning jenny let one worker spin many threads at once" to "Economic History",
+    "A monopoly sets its price where marginal revenue equals marginal cost" to "Microeconomics", "The variance is the average squared distance from the mean" to "Statistics", "An eigenvector keeps its direction under the matrix" to "Linear algebra",
+    "The Bank of England raises interest rates to slow inflation" to "Macroeconomics", "The gold standard tied money to gold until the 1930s" to "Economic History", "The statistics coursework is due on 9 March" to "Statistics", "The library closes at eight on Fridays" to "Education",
+)
+
+/** Clear ones, then ones that two modules could teach, and then ones that say nothing about their module. */
+private val inFive = listOf(
+    "If demand is inelastic, a higher price brings in more money" to "Mi", "A monopoly sets its price where marginal revenue equals marginal cost" to "Mi", "A p-value is the chance of data at least this extreme if nothing is going on" to "St",
+    "The spinning jenny let one worker spin many threads at once" to "Hi", "The variance is the average squared distance from the mean" to "St", "Fiscal policy means changing taxes and public spending" to "Ma", "GDP adds up everything that a country makes in a year" to "Ma",
+    "Fixed effects remove whatever stays the same for each person in a panel" to "Ec", "Enclosure pushed small farmers off common land" to "Hi", "Consumer surplus is the area under the demand curve and above the price" to "Mi",
+    "The gold standard tied money to gold until the 1930s" to "Hi/Ma", "Ordinary least squares picks the line with the smallest squared errors" to "St/Ec", "Hyperinflation in Germany in 1923 destroyed people's savings" to "Hi/Ma",
+    "The Bank of England raised interest rates to slow inflation" to "Ma", "The New Deal used public works to fight unemployment in the 1930s" to "Hi/Ma", "A regression coefficient is biased when a variable is left out" to "St/Ec",
+    "Minimum wages can cause unemployment when they are above the market wage" to "Mi/Ma", "A confidence interval gets narrower as the sample grows" to "St/Ec", "Trade tariffs in the 1930s made the depression worse" to "Hi/Ma", "Heteroscedasticity means that the errors don't all have the same spread" to "St/Ec",
+    "The lecture moved to room 3 on Thursday" to "?", "The essay counts for forty percent" to "?", "Read chapter 12 before Tuesday" to "?", "Ask Dr Lane what the exam covers" to "?", "The problem sheet is due on 4 March" to "?",
+    // Written after the questions had been chosen with the ones above.
+    "A firm hires workers until their marginal product equals the wage" to "Mi", "The central bank buys bonds to push down long interest rates" to "Ma", "A histogram shows how often each value comes up" to "St", "The Black Death made labour scarce and wages rose" to "Hi",
+    "An instrument moves the cause but not the outcome directly" to "Ec", "The oil shock of 1973 brought both inflation and unemployment" to "Hi/Ma", "A t-test tells whether a coefficient differs from zero" to "St/Ec", "Railways cut the cost of moving goods in Victorian Britain" to "Hi",
+    "Bring a calculator to the exam" to "?", "The seminar is online this week" to "?",
+)
+private val five = listOf("Microeconomics", "Macroeconomics", "Statistics", "Econometrics", "Economic History")
+
+/** Which places matter and where each is, written before it was tried. "?" means that the owner should be asked. */
+private val placed = listOf(
+    "The British Museum was packed but the Egyptian rooms were worth it" to "British Museum: London, United Kingdom", "I want to see the Alhambra one day" to "Alhambra: Granada, Spain", "Dinner at Padella in London was the best pasta ever" to "Padella: London, United Kingdom",
+    "Go back to Franco's Café for the breakfast" to "Franco's Café: ?", "We spent a week in Kyoto in April and I'd go again" to "Kyoto: Kyoto, Japan", "I'd love to hike in New Zealand" to "New Zealand: New Zealand",
+    "The Louvre and the Musée d'Orsay are both closed on some weekdays, we did the Louvre on Friday" to "Louvre: Paris, France; Musée d'Orsay: Paris, France", "The Eiffel Tower at night was beautiful" to "Eiffel Tower: Paris, France", "Climb Ben Nevis before I turn thirty" to "Ben Nevis: United Kingdom",
+    "The Green Dragon has a good quiz on Thursdays" to "Green Dragon: ?", "I liked the Uffizi more than I expected" to "Uffizi: Florence, Italy", "I want to try the ramen at Koya in Soho" to "Koya: ?",
+    "My cousin Theo lives in Lisbon" to "", "The train to York takes two hours" to "", "GDP in Germany fell last year" to "", "Priya works at the bank in Leeds" to "", "The parcel comes from China" to "", "Buy milk and eggs" to "",
+    "Theo lent me his copy of Dune" to "", "My dentist moved to Reading" to "", "The French Revolution began in Paris in 1789" to "", "Owen's band is called Berlin" to "",
+)
+
+/** Written after the first questions had missed half of the places, and before the ones that replaced them were tried. */
+private val placedLater = listOf(
+    "Lunch at Dishoom was worth the queue" to "Dishoom: ?", "Take Mum to Kew Gardens in spring" to "Kew Gardens: London, United Kingdom", "I've always wanted to see Machu Picchu" to "Machu Picchu: Peru",
+    "The café on top of Tate Modern in London has the best view" to "Tate Modern: London, United Kingdom", "We stayed at the Grand Hotel in Brighton and it was overpriced" to "Grand Hotel: Brighton, United Kingdom", "Barcelona was too hot in August" to "Barcelona: Barcelona, Spain",
+    "Next summer: Iceland" to "Iceland: Iceland", "The Colosseum needs booking weeks ahead" to "Colosseum: Rome, Italy", "Snowdon was foggy but fun" to "Snowdon: United Kingdom", "Bar Luca does a great negroni" to "Bar Luca: ?",
+    "Edinburgh in August for the Fringe would be fun" to "Edinburgh: Edinburgh, United Kingdom", "The Tokyo National Museum was quieter than I thought" to "Tokyo National Museum: Tokyo, Japan",
+    "Maria's flight lands in Dublin at six" to "", "Amazon still owes me a refund" to "", "My boss is from Glasgow" to "", "The Treaty of Rome was signed in 1957" to "", "Order the Ikea shelves on Friday" to "", "Ask Chelsea about the tickets" to "",
+    "The exam covers Japan after 1945" to "", "Jordan is bringing the speakers" to "", "My passport was issued in Newport" to "", "Finish the Python script tonight" to "",
+)
+
+/** Written after the questions had been chosen with the ones above, and never used for choosing. */
+private val placedLast = listOf(
+    "Afternoon tea at Betty's was lovely but pricey" to "Betty's: ?", "I'd love to walk the Great Wall one day" to "Great Wall: China", "The Guggenheim in Bilbao looks better from outside" to "Guggenheim: Bilbao, Spain", "Lake Bled is my favourite place on earth" to "Lake Bled: Slovenia",
+    "Whitby has the best fish and chips" to "Whitby: Whitby, United Kingdom", "Notre-Dame was still covered in scaffolding when we were there" to "Notre-Dame: Paris, France", "Take Priya to The Fat Duck for her birthday" to "Fat Duck: ?", "Morocco is top of my list for next year" to "Morocco: Morocco",
+    "Buckingham Palace was smaller than I imagined" to "Buckingham Palace: London, United Kingdom", "Oslo is beautiful but so expensive" to "Oslo: Oslo, Norway",
+    "Dad's train from Exeter gets in at nine" to "", "My landlord grew up in Cardiff" to "", "The Battle of Hastings was in 1066" to "", "Call Sydney about the invoice" to "", "The new Apple laptop is too heavy" to "", "Our supplier is based in Vietnam" to "",
+    "My essay compares France and Germany in 1848" to "", "Owen is moving to Bristol in May" to "", "Return the Zara jacket" to "", "Paris Hilton was on the radio" to "",
 )
 
 /** Pairs that can't both be true now, and pairs that can. */
@@ -130,16 +196,58 @@ private suspend fun StringBuilder.scribing(brain: Brain) {
 
 /** How well it puts notes into categories and topics, and sees what can't both be true. */
 private suspend fun StringBuilder.shelving(brain: Brain) {
-    suspend fun places(name: String, notes: List<Pair<String, String?>>, find: suspend (Note) -> Shelf?) {
+    // Asking the owner is right when one of the two is, but it should be rare.
+    suspend fun places(name: String, notes: List<Pair<String, String?>>, find: suspend (Note) -> List<Shelf>) {
         val began = System.nanoTime()
-        val right = notes.count { (text, wanted) -> find(note(text))?.id.let { got -> (got == wanted).also { if (!it) appendLine("- $name: $got instead of $wanted: $text") } } }
-        appendLine().appendLine("$name: $right of ${notes.size} as wanted, ${(System.nanoTime() - began) / 1_000_000 / notes.size} ms each").appendLine()
+        var asked = 0
+        val right = notes.count { (text, wanted) ->
+            val got = find(note(text)).map { it.id }
+            if (got.size > 1) asked++
+            (got.singleOrNull() == wanted && got.size < 2 || got.size > 1 && wanted in got).also { if (!it || got.size > 1) appendLine("- $name: ${got.joinToString(" or ").ifEmpty { "none" }} instead of $wanted: $text") }
+        }
+        appendLine().appendLine("$name: $right of ${notes.size} as wanted, $asked of them by asking, ${(System.nanoTime() - began) / 1_000_000 / notes.size} ms each").appendLine()
     }
-    places("Categories", filed + filedLater) { brain.categoryFor(it, categories) }
-    places("Topics", about + aboutLater) { brain.topicFor(it, topics) }
+    places("Categories", filed + filedLater) { brain.categoriesFor(it, categories) }
+    places("University or a project", filedBetween) { brain.categoriesFor(it, categories) }
+    places("Topics", about + aboutLater) { listOfNotNull(brain.topicFor(it, topics)) }
+    var began = System.nanoTime()
+    val inModule = modules.count { (text, wanted) ->
+        val into = brain.moduleFor(note(text), education[0], education)
+        val path = (education.pathOf(into.shelf).split(" › ") + into.names)
+        appendLine("- Module: ${path.joinToString(" › ")} for: $text")
+        (path.getOrNull(1) ?: path[0]).equals(wanted, ignoreCase = true)
+    }
+    appendLine().appendLine("Modules: $inModule of ${modules.size} as wanted, ${(System.nanoTime() - began) / 1_000_000 / modules.size} ms each").appendLine()
+    began = System.nanoTime()
+    val tall = listOf(education[0]) + five.map { Shelf(it, it, "e", kind = ShelfKind.EDUCATION) }
+    val results = inFive.map { (text, wanted) ->
+        val into = brain.moduleFor(note(text), tall[0], tall)
+        val names = into.between.map { it.name }.ifEmpty { listOfNotNull(tall.pathOf(into.shelf).split(" › ").getOrNull(1) ?: into.names.firstOrNull()) }
+        val good = names.map { if (it == "Economic History") "Hi" else if (it == "Econometrics") "Ec" else it.take(2) }
+        val result = if (wanted == "?") (if (into.between.isEmpty()) "guessed" else "asked") else if (good.none { it in wanted.split('/') }) "wrong" else if (into.between.isEmpty()) "put" else "asked"
+        appendLine("- Module of five, $result: ${names.joinToString(" or ").ifEmpty { "none" }} for [$wanted] $text")
+        (if (wanted == "?") "unclear" else if ('/' in wanted) "overlapping" else "clear") to result
+    }
+    appendLine().appendLine("Modules of five: ${results.groupingBy { "${it.first} ${it.second}" }.eachCount()}, ${(System.nanoTime() - began) / 1_000_000 / inFive.size} ms each").appendLine()
+    began = System.nanoTime()
+    var wrong = 0
+    val right = (placed + placedLater + placedLast).count { (text, wanted) ->
+        val found = brain.placesIn(note(text), setOf("United Kingdom")).joinToString("; ") { "${it.name}: ${it.where ?: "?"}" }
+        // Asking the owner is never wrong, only less helpful.
+        val made = found.split("; ").filter { it.isNotEmpty() && !it.endsWith("?") && it !in wanted }
+        if (made.isNotEmpty() || wanted.isEmpty() && found.isNotEmpty()) wrong++
+        (found == wanted).also { if (!it) appendLine("- Places: “$found” instead of “$wanted”: $text") }
+    }
+    appendLine().appendLine("Places: $right of ${(placed + placedLater + placedLast).size} as wanted, and $wrong wrong rather than left open, ${(System.nanoTime() - began) / 1_000_000 / (placed + placedLater + placedLast).size} ms each").appendLine()
     suspend fun judged(pairs: List<Pair<String, String>>, no: Boolean) = pairs.count { (old, new) -> (brain.contradicts(old, new) == no).also { if (!it) appendLine("- ${if (no) "Missed" else "Wrongly doubted"}: $old / $new") } }
     val (seen, fine) = judged(against, true) to judged(beside, false)
     appendLine("$seen of ${against.size} contradictions seen, and $fine of ${beside.size} that agree let through").appendLine()
+}
+
+/** Only how it files notes, which is much quicker. */
+internal suspend fun filing(brain: Brain, name: String): String = buildString {
+    appendLine("# $name files notes").appendLine()
+    shelving(brain)
 }
 
 internal suspend fun sorting(brain: Brain, name: String): String = buildString {

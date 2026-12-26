@@ -16,11 +16,17 @@ import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.Shelf
 import dev.jarvis.astra63.core.ShelfKind
+import dev.jarvis.astra63.core.notes.Doubt
 import dev.jarvis.astra63.core.notes.LinkedNotes.Against
 import dev.jarvis.astra63.core.notes.SHELVES_DEEP
 import dev.jarvis.astra63.core.notes.ago
+import dev.jarvis.astra63.core.notes.askWhere
+import dev.jarvis.astra63.core.notes.categoryOf
 import dev.jarvis.astra63.core.notes.depthOf
+import dev.jarvis.astra63.core.notes.doubts
 import dev.jarvis.astra63.core.notes.inside
+import dev.jarvis.astra63.core.notes.lostPlaces
+import dev.jarvis.astra63.core.notes.namesOf
 import dev.jarvis.astra63.core.notes.on
 import dev.jarvis.astra63.core.notes.pathOf
 import dev.jarvis.astra63.core.notes.unsorted
@@ -43,6 +49,10 @@ internal class ShelfCalls(
     val move: (Shelf, parent: String?) -> Unit = { _, _ -> },
     val remove: (Shelf) -> Unit = {},
     val put: (Note, Shelf, on: Boolean) -> Unit = { _, _, _ -> },
+    /** Says where one of the places is that Jarvis wasn't sure about. */
+    val locate: (Note, String) -> Unit = { _, _ -> },
+    /** Says where a note goes that could go in several places. With no shelves it stays where it is. */
+    val decide: (Note, List<Shelf>) -> Unit = { _, _ -> },
 )
 
 /** What has risen for the categories. */
@@ -78,6 +88,7 @@ internal fun ShelfSheet.title(state: MemoryState): String {
 }
 
 private const val MOST_SHOWN = 40
+private const val MOST_ASKED = 5
 
 /** @param go Opens another of these, or closes them with null. */
 @Composable
@@ -85,15 +96,16 @@ internal fun ShelfSheets(sheet: ShelfSheet, state: MemoryState, calls: MemoryCal
     val map = state.map ?: return
     val all = map.shelves
     when (sheet) {
-        is ShelfSheet.Open -> all.find { it.id == sheet.id }?.let { OneShelf(it, map, calls, go, open) } ?: Categories(map, go)
+        is ShelfSheet.Open -> all.find { it.id == sheet.id }?.let { OneShelf(it, map, calls, go, open) } ?: Categories(map, calls.shelves, go)
         ShelfSheet.Unsorted -> {
             val left = map.unsorted().asReversed()
+            Deciding(map, map.doubts().filter { it.note in left }, calls.shelves, go)
             ReadingPlate { Quiet(if (left.isEmpty()) "Everything is sorted." else "Nothing fits these yet. Open one to put it somewhere, or make a category for them.") }
             Notes(left, open)
         }
         is ShelfSheet.New -> {
             val above = all.find { it.id == sheet.parent }
-            val word = if (above?.kind == ShelfKind.PROJECTS && above.parent == null) "project" else wordFor(above?.let { all.depthOf(it) + 1 } ?: 0)
+            val word = if (above?.kind == ShelfKind.PROJECTS && above.parent == null) "project" else wordFor(above?.let { all.depthOf(it) + 1 } ?: 0, above?.kind ?: ShelfKind.PLAIN)
             Naming(if (above == null) "New category" else "New $word in ${above.name}", "", "Make it") { calls.shelves.add(it, sheet.parent); go(ShelfSheet.Open(sheet.parent)) }
         }
         is ShelfSheet.Naming -> all.find { it.id == sheet.id }?.let { shelf -> Naming("Rename “${shelf.name}”", shelf.name, "Save") { calls.shelves.rename(shelf, it); go(ShelfSheet.Open(shelf.id)) } }
@@ -124,16 +136,17 @@ internal fun ShelfSheets(sheet: ShelfSheet, state: MemoryState, calls: MemoryCal
 }
 
 @Composable
-private fun Categories(map: NoteMap, go: (MemorySheet?) -> Unit) {
+private fun Categories(map: NoteMap, calls: ShelfCalls, go: (MemorySheet?) -> Unit) {
     val all = map.shelves
     ReadingPlate {
         Heading("Categories")
         Quiet("Jarvis sorts new notes into these. You can also put a note somewhere yourself, or ask, such as “put it in Recipes”.")
     }
+    Deciding(map, map.doubts(), calls, go)
     for (category in all.inside(null)) {
         val inside = all.inside(category)
-        val word = if (category.kind == ShelfKind.PROJECTS) "project" else if (category.kind == ShelfKind.PEOPLE) "person" else "topic"
-        val some = if (inside.isEmpty()) null else counted(inside.size, word, if (word == "person") "people" else "${word}s")
+        val word = if (category.kind == ShelfKind.PROJECTS) "project" else if (category.kind == ShelfKind.PEOPLE) "person" else wordFor(1, category.kind)
+        val some = if (inside.isEmpty()) null else counted(inside.size, word, when (word) { "person" -> "people"; "country" -> "countries"; else -> "${word}s" })
         ChoicePlate(category.name, false, { go(ShelfSheet.Open(category.id)) }, listOfNotNull(some, counted(map.on(category).size, "note", "notes")).joinToString(", "))
     }
     val left = map.unsorted().size
@@ -146,6 +159,7 @@ private fun Categories(map: NoteMap, go: (MemorySheet?) -> Unit) {
 private fun OneShelf(shelf: Shelf, map: NoteMap, calls: MemoryCalls, go: (MemorySheet?) -> Unit, open: (String) -> Unit) {
     val all = map.shelves
     val depth = all.depthOf(shelf)
+    val inside = all.inside(shelf)
     var removing by remember(shelf.id) { mutableStateOf(false) }
     ReadingPlate {
         shelf.parent?.let { above -> all.find { it.id == above }?.let { Quiet(all.pathOf(it), style = MaterialTheme.typography.bodySmall) } }
@@ -155,13 +169,16 @@ private fun OneShelf(shelf: Shelf, map: NoteMap, calls: MemoryCalls, go: (Memory
     }
     if (shelf.kind == ShelfKind.PROJECTS && depth == 1) ProjectPage(shelf, map, calls.tasks, go)
     if (shelf.kind == ShelfKind.PEOPLE && depth == 0) Birthdays(map, open = open)
-    val inside = all.inside(shelf)
+    if (shelf.kind == ShelfKind.PLACES && depth == 0 && inside.isEmpty() && shelf.members.isEmpty()) ReadingPlate { Quiet("When you note that you were somewhere, want to go there or liked it, I put that place here, by country and city.") }
+    if (depth == 0) Deciding(map, map.doubts().filter { doubt -> doubt.between.all { all.categoryOf(it).id == shelf.id } }, calls.shelves, go)
+    val lost = if (shelf.kind == ShelfKind.PLACES) map.lostPlaces().filter { it.id in shelf.members } else emptyList()
+    for (place in lost.take(MOST_ASKED)) Locating(place, calls.shelves.locate)
     for (topic in inside.sortedByDescending { map.on(it).size }) ChoicePlate(topic.name, false, { go(ShelfSheet.Open(topic.id)) }, counted(map.on(topic).size, "note", "notes"))
-    Notes(map.notes.filter { it.id in shelf.members }.asReversed(), open)
+    Notes(map.notes.filter { it.id in shelf.members && it !in lost }.asReversed(), open)
     val project = shelf.kind == ShelfKind.PROJECTS && depth == 0
     Plates {
         Plate("Add notes", { go(ShelfSheet.Filling(shelf.id)) }, stuff = Stuff.Live)
-        if (depth < SHELVES_DEEP - 1) Plate(if (project) "New project" else "New ${wordFor(depth + 1)}", { go(ShelfSheet.New(shelf.id)) })
+        if (depth < SHELVES_DEEP - 1) Plate(if (project) "New project" else "New ${wordFor(depth + 1, shelf.kind)}", { go(ShelfSheet.New(shelf.id)) })
     }
     if (removing) ReadingPlate {
         Text("Remove “${shelf.name}”${if (inside.isEmpty()) "" else " and what is inside it"}? Its notes all stay.", color = Look.line, style = MaterialTheme.typography.bodyLarge)
@@ -175,6 +192,33 @@ private fun OneShelf(shelf: Shelf, map: NoteMap, calls: MemoryCalls, go: (Memory
         Plate("Remove", { removing = true })
     }
     Plate("Back", { go(ShelfSheet.Open(shelf.parent)) }, Modifier.fillMaxWidth())
+}
+
+/** Asks where notes go that could go in several places. */
+@Composable
+private fun Deciding(map: NoteMap, doubts: List<Doubt>, calls: ShelfCalls, go: (MemorySheet?) -> Unit) {
+    for ((note, between) in doubts.take(MOST_ASKED)) {
+        ReadingPlate {
+            Heading("Where should this go?")
+            Text("“${note.shown(200)}”", color = Look.line, style = MaterialTheme.typography.bodyLarge)
+        }
+        for ((shelf, name) in between.zip(map.shelves.namesOf(between))) ChoicePlate(name, false, { calls.decide(note, listOf(shelf)) }, "Put it here")
+        Plates {
+            Plate(if (between.size == 2) "In both" else "In all", { calls.decide(note, between) })
+            Plate("Somewhere else", { go(ShelfSheet.Placing(note.id)) })
+            Plate("Leave it", { calls.decide(note, emptyList()) })
+        }
+    }
+    if (doubts.size > MOST_ASKED) ReadingPlate { Quiet("I’ll ask about ${doubts.size - MOST_ASKED} more after these.") }
+}
+
+/** Asks where a place is that Jarvis isn't sure about. */
+@Composable
+private fun Locating(place: Note, locate: (Note, String) -> Unit) {
+    var where by remember(place.id) { mutableStateOf("") }
+    ReadingPlate { Text(askWhere(place), color = Look.line, style = MaterialTheme.typography.bodyLarge) }
+    WritingPlate(where, { where = it }, askWhere(place), singleLine = true, hint = "Such as London, or Cambridge, UK", keyboard = KeyboardOptions(KeyboardCapitalization.Words))
+    Plate("That’s where it is", { locate(place, where) }, Modifier.fillMaxWidth(), Stuff.Live, enabled = where.isNotBlank(), says = "${place.title} is there")
 }
 
 @Composable

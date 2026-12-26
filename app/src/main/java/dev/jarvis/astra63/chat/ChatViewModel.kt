@@ -262,7 +262,18 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             } catch (_: PartFailure) {
                 emptyList()
             }
-            if (asks.isNotEmpty()) current.update { it.copy(notice = it.notice ?: "${asks.first().request.source} asks me to ${if (asks.first().request.text == null) "forget" else "correct"} something. You decide in Settings, under Other AIs.") }
+            if (asks.isNotEmpty()) {
+                val (source, count) = asks.first().request.source to asks.count { it.request.text == null }
+                val what = if (count == 0) "change something" else if (count == 1) "delete a memory" else "delete $count memories"
+                current.update { it.copy(notice = it.notice ?: "$source wants to $what. Say yes or no in Settings, under Other AIs.") }
+            } else if (current.value.notice == null) {
+                val news = try {
+                    withContext(Dispatchers.IO) { parts.sharing.news() }
+                } catch (_: PartFailure) {
+                    null
+                }
+                if (news != null) current.update { it.copy(notice = it.notice ?: news) }
+            }
         }
         val voice = viewModelScope.launch { prepareVoice() }
         val meaning = viewModelScope.launch {
@@ -423,7 +434,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private fun noticeSoon() {
         noticing?.cancel()
         noticing = viewModelScope.launch {
-            delay(QUIET_MS)
+            delay(if (parts.notes.sortAsked) SOON_MS else QUIET_MS)
             current.first { !it.busy && it.heard.isBlank() && it.ringing.isEmpty() && (it.onPc != null || it.brain is BrainState.Ready) }
             // Once with each model, and the chat is read again after it.
             if (current.value.brain is BrainState.Ready && parts.brain.learnToKeep()) readAhead()
@@ -462,7 +473,10 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Then a few steps of sorting, or all of it while the phone charges. A new request stops this as well.
             try {
-                if (parts.organiser.work(if (tending.charging()) Int.MAX_VALUE else FEW_STEPS) > 0) read = true
+                if (parts.organiser.work(if (tending.charging() || parts.notes.sortAsked) Int.MAX_VALUE else FEW_STEPS) > 0) read = true
+                val told = parts.notes.sortedAll()
+                if (told != null) current.update { it.copy(notice = told) }
+                else if (!current.value.busy && current.value.notice == null && found.isEmpty()) parts.notes.doubt()?.let { ask -> current.update { it.copy(notice = ask) } }
             } catch (_: TimeoutCancellationException) {
             } catch (_: PartFailure) {
             }
@@ -1031,6 +1045,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         /** The newest message in which Jarvis has looked for personal things. */
         private const val NOTICED = "noticed_up_to"
         private const val QUIET_MS = 15_000L
+
+        /** The owner waits for this one. */
+        private const val SOON_MS = 2_000L
 
         /** So long after a call or an answer Jarvis waits for more. */
         private const val PATIENCE_MS = 8_000L

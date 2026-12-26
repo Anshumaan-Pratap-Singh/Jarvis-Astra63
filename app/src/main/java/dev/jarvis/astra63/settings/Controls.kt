@@ -397,12 +397,15 @@ private fun Email(signedIn: Boolean, busy: Boolean, calls: MailCalls) {
     Plate("Sign in with Google", calls.signIn, Modifier.fillMaxWidth(), Stuff.Solid, !busy)
 }
 
+/** So many are named before the owner says yes or no to all of them. */
+private const val MOST_LISTED = 50
+
 @Composable
 private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, stop: () -> Unit) {
     if (state.address == null) {
         var address by remember { mutableStateOf("") }
         Why(
-            "Claude and other AIs could search your memories and notes, and add to them, from anywhere. For that, a copy of all of them goes to a server of your own at Vercel. " +
+            "Claude and other AIs could search your memories and notes, and add to or change them when you ask, from anywhere. For that, a copy of all of them goes to a server of your own at Vercel. " +
                 "Vercel, and every AI that you let in, can read it.",
         )
         Part("1. Make the server", "Vercel opens with everything filled in. Add the free Turso database, choose a place in Europe, and press Deploy.")
@@ -422,7 +425,16 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sto
         Plate("Done", calls.hideKey, Modifier.fillMaxWidth())
         return
     }
-    for (one in state.asked) {
+    for ((source, all) in state.asked.filter { it.request.text == null }.groupBy { it.request.source }) if (all.size > 1) {
+        Part("$source wants to delete ${all.size} memories", all.take(MOST_LISTED).joinToString("\n") { "• ${brief(it.note.title ?: it.note.text, 120)}" } + if (all.size > MOST_LISTED) "\n…and ${all.size - MOST_LISTED} more" else "")
+        Why("I delete nothing of this unless you say yes.")
+        Plates {
+            Plate("Yes, delete all ${all.size}", { calls.answerAll(all, true) }, stuff = Stuff.Solid, enabled = !busy)
+            Plate("No, keep them", { calls.answerAll(all, false) }, enabled = !busy)
+        }
+    }
+    val alone = state.asked.filter { one -> one.request.text != null || state.asked.count { it.request.text == null && it.request.source == one.request.source } == 1 }
+    for (one in alone) {
         val text = one.request.text
         val now = "“${brief(one.note.title ?: one.note.text, 300)}”"
         if (text == null) Part("${one.request.source} asks me to forget", now)
@@ -435,14 +447,15 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sto
     Why("The server’s copy follows this phone each time you open or leave Jarvis, so what you forget here goes there too.")
     for (guest in state.guests) {
         val used = guest.usedAtMs?.let { "Last used: ${DateUtils.getRelativeTimeSpanString(it)}" } ?: "Not used yet"
-        Part(guest.name, "${if (guest.mayAdd) "Can read and add, and ask me to forget or correct" else "Can only read"}. $used.")
+        Part(guest.name, "${if (guest.mayAdd) "Can read, add and change, and delete up to four a day without asking" else "Can only read"}. $used.")
         Plate("Cancel ${guest.name}’s key", { calls.cancel(guest) }, Modifier.fillMaxWidth(), enabled = !busy)
     }
     var name by remember(state.guests) { mutableStateOf("") }
     var mayAdd by remember { mutableStateOf(true) }
     Part("Let another AI in")
     WritingPlate(name, { name = it }, "Its name", singleLine = true, hint = "Its name, such as Claude")
-    YesOrNo(mayAdd, { mayAdd = it }, "Read and add", "Only read")
+    YesOrNo(mayAdd, { mayAdd = it }, "Read and change", "Only read")
+    if (mayAdd) Why("It can add, change and delete memories when you tell it to. From five deletions a day on, I ask you first.")
     Plates {
         Plate("Make a key", { calls.allow(name, mayAdd) }, stuff = Stuff.Solid, enabled = name.isNotBlank() && !busy)
         Plate("Copy the address", calls.copyAddress)
