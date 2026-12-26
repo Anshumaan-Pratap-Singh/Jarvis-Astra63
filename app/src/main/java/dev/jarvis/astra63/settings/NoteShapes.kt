@@ -27,9 +27,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,8 +44,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -54,16 +59,20 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.core.notes.Draft
 import dev.jarvis.astra63.core.notes.Format
+import dev.jarvis.astra63.core.notes.NoteNames
 import dev.jarvis.astra63.core.notes.Run
 import dev.jarvis.astra63.core.notes.Shape
 import dev.jarvis.astra63.core.notes.TEMPLATES
 import dev.jarvis.astra63.core.notes.Template
 import dev.jarvis.astra63.core.notes.afterReturn
 import dev.jarvis.astra63.core.notes.begun
+import dev.jarvis.astra63.core.notes.linkedTo
+import dev.jarvis.astra63.core.notes.linking
 import dev.jarvis.astra63.core.notes.plain
 import dev.jarvis.astra63.core.notes.shapesOf
 import dev.jarvis.astra63.core.notes.with
@@ -76,11 +85,30 @@ import dev.jarvis.astra63.look.ReadingPlate
 import dev.jarvis.astra63.look.Stuff
 import dev.jarvis.astra63.look.WritingPlate
 import dev.jarvis.astra63.look.rememberGlass
+import dev.jarvis.astra63.look.title
 import java.time.LocalDate
 
-/** A note with its headings, lists and tables. [tick] gets the line of the box that was pressed. Without it they can't be. */
+/** Where the links inside a note lead. */
+private class Ways(val names: NoteNames, val follow: (String) -> Unit)
+
+private val LocalWays = compositionLocalOf<Ways?> { null }
+
+/**
+ * A note with its headings, lists and tables.
+ *
+ * @param names What the links in it can lead to. Without it they are plain words.
+ * @param follow Gets the name in a link that was pressed.
+ * @param tick Gets the line of the box that was pressed. Without it they can't be.
+ */
 @Composable
-internal fun Shapes(shapes: List<Shape>, tick: ((Int) -> Unit)? = null) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+internal fun Shapes(shapes: List<Shape>, names: NoteNames? = null, follow: (String) -> Unit = {}, tick: ((Int) -> Unit)? = null) {
+    val now by rememberUpdatedState(follow)
+    val ways = remember(names) { names?.let { Ways(it) { name -> now(name) } } }
+    CompositionLocalProvider(LocalWays provides ways) { AllShapes(shapes, tick) }
+}
+
+@Composable
+private fun AllShapes(shapes: List<Shape>, tick: ((Int) -> Unit)?) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
     val type = MaterialTheme.typography
     for ((index, shape) in shapes.withIndex()) when (shape) {
         is Shape.Heading -> Heading(
@@ -142,21 +170,38 @@ private fun Table(table: Shape.Table) {
 }
 
 @Composable
-private fun Lines(words: List<Run>, modifier: Modifier = Modifier, colour: Color = Look.line, style: TextStyle = MaterialTheme.typography.bodyLarge) = Text(
-    buildAnnotatedString {
-        for (run in words) withStyle(
-            SpanStyle(
-                fontWeight = if (run.bold) FontWeight.SemiBold else null, fontStyle = if (run.italic) FontStyle.Italic else null,
-                textDecoration = if (run.struck) TextDecoration.LineThrough else null, fontFamily = if (run.code) FontFamily.Monospace else null,
-            ),
-        ) { append(run.text) }
-    },
-    modifier, colour, style = style,
-)
+private fun Lines(words: List<Run>, modifier: Modifier = Modifier, colour: Color = Look.line, style: TextStyle = MaterialTheme.typography.bodyLarge) {
+    val ways = LocalWays.current
+    val accent = Look.palette.second
+    val quiet = Look.quiet
+    Text(
+        buildAnnotatedString {
+            for (run in words) {
+                val look = SpanStyle(
+                    fontWeight = if (run.bold) FontWeight.SemiBold else null, fontStyle = if (run.italic) FontStyle.Italic else null,
+                    textDecoration = if (run.struck) TextDecoration.LineThrough else null, fontFamily = if (run.code) FontFamily.Monospace else null,
+                )
+                val name = run.link
+                if (name == null || ways == null) withStyle(look) { append(run.text) }
+                else {
+                    // One that leads nowhere yet is paler, and pressing it begins that note.
+                    val shown = look.copy(color = if (ways.names.find(name) != null) accent else quiet, textDecoration = if (run.struck) TextDecoration.LineThrough else TextDecoration.Underline)
+                    withLink(LinkAnnotation.Clickable(name, TextLinkStyles(shown)) { ways.follow(name) }) { append(run.text) }
+                }
+            }
+        },
+        modifier, colour, style = style,
+    )
+}
 
-/** Glass to write a note on, with the marks a tap away. */
+/**
+ * Glass to write a note on, with the marks a tap away.
+ *
+ * @param names What to offer after "[[".
+ * @param own The note that is being changed, which needn't link to itself.
+ */
 @Composable
-internal fun NoteField(value: TextFieldValue, hint: String, formats: Boolean = true, change: (TextFieldValue) -> Unit) {
+internal fun NoteField(value: TextFieldValue, hint: String, formats: Boolean = true, names: NoteNames? = null, own: String? = null, change: (TextFieldValue) -> Unit) {
     val glass = rememberGlass()
     val source = remember { MutableInteractionSource() }
     val writes by source.collectIsFocusedAsState()
@@ -174,6 +219,14 @@ internal fun NoteField(value: TextFieldValue, hint: String, formats: Boolean = t
             }
         },
     )
+    val typed = if (formats && names != null) value.draft().linking() else null
+    val offered = remember(typed, names, own) { if (typed == null) emptyList() else names?.like(typed, except = own).orEmpty() }
+    if (typed != null) {
+        if (offered.isEmpty()) Quiet(if (typed.isBlank()) "There is nothing to link to yet." else "No note is called that yet. Close it with ]] to link to one that you write later.")
+        else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(Look.gap)) {
+            for (name in offered) Plate(title(name, 40), { change(value.draft().linkedTo(name).value()) })
+        }
+    }
     if (formats) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(Look.gap)) {
         for (format in Format.entries) Plate(format.words, { change(value.draft().with(format).value()) })
     }
@@ -200,12 +253,14 @@ private data class MarksInColour(val colour: Color) : VisualTransformation {
             shown.addStyle(SpanStyle(colour), found.range.first, found.range.first + 2)
             shown.addStyle(SpanStyle(colour), found.range.last - 1, found.range.last + 1)
         }
+        for (found in links.findAll(text)) shown.addStyle(SpanStyle(colour), found.range.first, found.range.last + 1)
         return TransformedText(shown.toAnnotatedString(), OffsetMapping.Identity)
     }
 
     private companion object {
         val begins = Regex("(?m)^[ \\t]*(?:#{1,6} |> ?|[-*+] \\[[ xX]] ?|[-*+] |\\d{1,3}[.)] )|\\|")
         val headings = Regex("(?m)^#{1,6} .*$")
+        val links = Regex("\\[\\[[^\\[\\]\\n]*(?:]])?")
         val bold = Regex("\\*\\*(?=\\S)[^*\\n]+(?<=\\S)\\*\\*")
     }
 }

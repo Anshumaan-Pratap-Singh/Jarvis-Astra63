@@ -44,7 +44,7 @@ internal class Related private constructor(private val notes: List<Note>, privat
     }
 
     /** Notes close enough to [note] to offer a link, nearest first. */
-    fun to(note: Note, limit: Int): List<Note> = Desk(notes.size).nearest(subjectTerms(opening(note).text), limit, Int.MAX_VALUE) { notes[it].id != note.id }.map(notes::get)
+    fun to(note: Note, limit: Int, least: Double = CLOSE): List<Note> = Desk(notes.size).nearest(subjectTerms(opening(note).text), limit, Int.MAX_VALUE, least) { notes[it].id != note.id }.map(notes::get)
 
     /** Each note with its nearest few, as ids. Words that many notes share say little, and are skipped to keep this quick. */
     fun pairs(each: Int = 2): List<Pair<String, String>> {
@@ -60,7 +60,7 @@ internal class Related private constructor(private val notes: List<Note>, privat
     }
 
     /** @param common Notes that share only words that more notes than this have are not looked at. */
-    private inline fun Desk.nearest(own: List<String>, limit: Int, common: Int, wanted: (Int) -> Boolean): List<Int> {
+    private inline fun Desk.nearest(own: List<String>, limit: Int, common: Int, least: Double = CLOSE, wanted: (Int) -> Boolean): List<Int> {
         var count = 0
         val words = own.mapIndexedNotNull { place, word -> found[word]?.let { it to it.weight * if (place < OPENING) SUBJECT else 1.0 } }
         for ((places, worth) in words) if (places.size <= common) places.each { note, opening ->
@@ -74,7 +74,7 @@ internal class Related private constructor(private val notes: List<Note>, privat
             val note = touched[i]
             val close = shared[note] / sqrt(size * sizes[note])
             shared[note] = 0.0
-            if (close >= CLOSE && wanted(note)) near += note to close
+            if (close >= least && wanted(note)) near += note to close
         }
         return near.sortedWith(compareByDescending<Pair<Int, Double>> { it.second }.thenBy { it.first }).take(limit).map { it.first }
     }

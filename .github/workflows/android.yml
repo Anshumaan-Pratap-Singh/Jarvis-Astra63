@@ -326,6 +326,10 @@ jobs:
           ./gradlew --no-daemon -q :measure:installDist
           JAVA_HOME="$JAVA_HOME_25_X64" measure/build/install/measure/bin/measure ${{ matrix.model }} remember "$RUNNER_TEMP/models" measured 2> native.log || { tail -50 native.log; exit 1; }
           cat measured/*-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Ask it which notes belong together
+        run: |
+          JAVA_HOME="$JAVA_HOME_25_X64" measure/build/install/measure/bin/measure ${{ matrix.model }} sort "$RUNNER_TEMP/models" sorted 2> native.log || { tail -50 native.log; exit 1; }
+          cat sorted/*-summary.md | tee -a "$GITHUB_STEP_SUMMARY"
 
   # A phone's processor is an ARM too. This one is faster, but it does the sums in the same way.
   speed:

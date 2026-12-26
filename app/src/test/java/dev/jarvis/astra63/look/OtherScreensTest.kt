@@ -38,6 +38,7 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.notes.mentionsOf
 import dev.jarvis.astra63.core.Topic as MemoryTopic
 import dev.jarvis.astra63.core.actions.Alert
 import dev.jarvis.astra63.core.actions.AlertKind
@@ -325,6 +326,17 @@ class OtherScreensTest : LookTest() {
             "| What | Who pays | Cost |\n| --- | --- | --- |\n| Pitch | Sam | £48 |\n| Food | everyone | **£60** |\n\n1. Book the pitch\n2. Ask about dogs\n  - and about fires\n\n> Bring a coat, even in June.", 0, 0,
     )
     private val shaped = brain.copy(map = kept.copy(notes = kept.notes + written), found = (kept.notes + written).asReversed(), templates = listOf(Template("Recipe", "# {date}\n- [ ] Flour")), earlier = "9" to listOf(Earlier(1_796_000_000_000, null, "# Camping in May\nWe leave late.")))
+
+    private val woven = NoteMap(
+        listOf(
+            Note("1", "# Rome\nFour days in May.", 0, 0), Note("2", "# Packing\nFor [[Rome]] and later [[Oslo]]:\n- [ ] the **[[Rome|guide book]]**\n- [x] tickets", 0, 0), Note("3", "Ask Priya whether she has been to Rome", 0, 0),
+            Note("4", "https://example.com/rome\n\n## What to see\nThe hills, on foot.\n\n- The Forum\n- The Pantheon", 0, 0, title = "Three days in Rome", file = NoteFile.TEXT),
+        ),
+        listOf("1" to "2"),
+    )
+    @Test fun memoryInnerLinks() = both("memory-inner-links") { MemoryScreen(MemoryState(woven, view = MemoryView.List, found = woven.notes), MemoryCalls(), opened = "2") }
+    @Test fun memoryWebPage() = dark("memory-web-page") { MemoryScreen(MemoryState(woven), MemoryCalls(), opened = "4") }
+    @Test fun memoryMentions() = dark("memory-mentions") { MemoryScreen(MemoryState(woven, mentions = "1" to woven.mentionsOf(woven.notes[0])), MemoryCalls(), sheet = MemorySheet.Mentions("1")) }
 
     @Test fun memoryShaped() = dark("memory-shaped") { MemoryScreen(shaped, MemoryCalls(), opened = "9") }
     @Test fun memoryShapedList() = both("memory-shaped-list") { MemoryScreen(shaped.copy(view = MemoryView.List), MemoryCalls(), opened = "9") }

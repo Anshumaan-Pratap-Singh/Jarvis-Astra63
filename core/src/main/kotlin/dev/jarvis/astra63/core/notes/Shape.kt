@@ -7,8 +7,14 @@ import dev.jarvis.astra63.core.Note
  * the marks into something to draw. What only looks like a mark, such as the stars in 2*3*4, stays as it was written.
  */
 
-/** Some words that look the same all through. */
-data class Run(val text: String, val bold: Boolean = false, val italic: Boolean = false, val struck: Boolean = false, val code: Boolean = false)
+/**
+ * Some words that look the same all through.
+ *
+ * @property link The name of the note that they lead to, or null.
+ */
+data class Run(
+    val text: String, val bold: Boolean = false, val italic: Boolean = false, val struck: Boolean = false, val code: Boolean = false, val link: String? = null,
+)
 
 /** One thing in a note, from top to bottom. */
 sealed interface Shape {
@@ -38,6 +44,8 @@ internal val bullet = Regex("^(\\s*)([-*+•])\\s+(.*)$")
 internal val numbered = Regex("^(\\s*)(\\d{1,3})([.)])\\s+(.*)$")
 private val quote = Regex("^\\s*>\\s?(.*)$")
 private val rule = Regex("^\\s*([-*_])(?:\\s*\\1){2,}\\s*$")
+/** A backslash before a mark says that it is none. */
+private val escaped = Regex("^\\\\(?:#{1,6} |> |[-*+] |\\|)")
 private val fence = Regex("^\\s*```.*$")
 private val columns = Regex("^\\s*\\|?\\s*:?-{1,}:?\\s*(?:\\|\\s*:?-{1,}:?\\s*)*\\|?\\s*$")
 
@@ -76,7 +84,7 @@ fun shapesOf(text: String): List<Shape> = buildList {
             line.isBlank() -> finish()
             else -> {
                 val shape = one(line, at)
-                if (shape == null) words += line.trim() else {
+                if (shape == null) words += line.trim().let { if (escaped.containsMatchIn(it)) it.drop(1) else it } else {
                     finish()
                     add(shape)
                 }
@@ -101,7 +109,8 @@ private fun depth(space: String) = (space.replace("\t", "  ").length + 1).div(2)
 
 private fun cells(line: String) = line.trim().removePrefix("|").removeSuffix("|").split(Regex("(?<!\\\\)\\|")).map { it.trim().replace("\\|", "|") }
 
-private class Mark(val pattern: Regex, val on: Run.() -> Run)
+/** @property on How the words in the first group look, and what they lead to. */
+private class Mark(val pattern: Regex, val on: Run.(MatchResult) -> Run)
 
 // A mark has to touch the words inside it, and stand free outside, so that sums and names_like_this stay whole.
 private fun around(mark: String) = Regex("(?<![\\p{L}\\p{N}\\\\*_~])$mark(?=\\S)(.+?)(?<=\\S)$mark(?![\\p{L}\\p{N}*_~])")
@@ -113,6 +122,7 @@ private val marks = listOf(
     Mark(around("~~")) { copy(struck = true) },
     Mark(around("\\*")) { copy(italic = true) },
     Mark(around("_")) { copy(italic = true) },
+    Mark(innerLink) { copy(link = it.groupValues[1].trim()) },
 )
 
 /** The words of [text], each with how it looks. */
@@ -123,8 +133,12 @@ private fun runs(text: String, look: Run, from: Int): List<Run> {
     for (number in from until marks.size) {
         val mark = marks[number]
         val found = mark.pattern.find(text) ?: continue
-        val inside = mark.on(look)
-        val within = if (inside.code) listOf(inside.copy(text = found.groupValues[1])) else runs(found.groupValues[1], inside, number + 1)
+        val inside = mark.on(look, found)
+        val within = when {
+            inside.code -> listOf(inside.copy(text = found.groupValues[1]))
+            inside.link != null -> listOf(inside.copy(text = found.groupValues[2].ifEmpty { found.groupValues[1] }.trim()))
+            else -> runs(found.groupValues[1], inside, number + 1)
+        }
         return runs(text.substring(0, found.range.first), look, number + 1) + within + runs(text.substring(found.range.last + 1), look, number)
     }
     return listOf(look.copy(text = text))

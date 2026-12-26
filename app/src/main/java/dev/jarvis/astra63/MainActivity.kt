@@ -70,6 +70,9 @@ import kotlinx.coroutines.launch
 /** The places that the owner can be in. */
 private enum class Screen { Chat, Menu, Models, Settings, Memories, Learned, Pictures, Alarms, Characters }
 
+/** The second name of [MainActivity] in the manifest, for what the owner shares to keep it. */
+private const val KEEPS = ".SaveToMemories"
+
 class MainActivity : ComponentActivity() {
     private val setup by lazy { (application as JarvisApp).setup }
     private val chat by lazy { (application as JarvisApp).chat }
@@ -82,6 +85,9 @@ class MainActivity : ComponentActivity() {
 
     /** What the owner wanted when he opened Jarvis, until the main screen has done it. */
     private var wanted by mutableStateOf<Opening?>(null)
+
+    /** Shows the memories, where a page that was shared is being saved. */
+    private var keeps by mutableIntStateOf(0)
 
     /** Goes back to the main screen, whatever was open. */
     private var home by mutableIntStateOf(0)
@@ -98,6 +104,13 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_SEND) {
             val file = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (intent.component?.className?.endsWith(KEEPS) == true) {
+                if (!text.isNullOrBlank()) {
+                    memories.save(text, intent.getStringExtra(Intent.EXTRA_SUBJECT))
+                    keeps++
+                }
+                return
+            }
             if (file != null) chat.attach(file) else if (!text.isNullOrBlank()) chat.attach(text)
             wanted = Opening.Type
             home++
@@ -142,6 +155,7 @@ class MainActivity : ComponentActivity() {
             // The owner wants to see what was said before.
             var earlier by rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(home) { if (home > 0) path = listOf(Screen.Chat) }
+            LaunchedEffect(keeps) { if (keeps > 0) path = listOf(Screen.Chat, Screen.Memories) }
             // Whoever was called comes on, whatever the owner was looking at.
             LaunchedEffect(talk.called) { if (talk.called) path = listOf(Screen.Chat) }
             LifecycleStartEffect(screen) {

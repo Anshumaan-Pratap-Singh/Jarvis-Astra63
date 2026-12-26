@@ -32,6 +32,8 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 - **Commands** work without waiting for the language model: "set a timer for ten minutes", "remind me to call Mum at six", "what alarms do I have?", "torch on", "volume 40 per cent", "open Spotify".
 - **Memory:** "remember that my sister is called Priya", "what do you know about me?", "forget my old address", "don't save this". **Settings** has a screen to search, edit, export and delete memories.
 - **Linked notes:** "note this: …" saves a note, and Jarvis offers to link it to related ones. **Memories and notes** shows everything as balls, one for each, with a line between linked ones. A few make a web, and hundreds make a brain. A list beside it can be searched, edited and exported.
+- **Links inside notes:** write `[[` and pick a note. Pressing the link opens it. **Save as Markdown files** gives you everything in a ZIP that any app, and Obsidian, can open.
+- **Keep a web page:** share it to **Save to Jarvis**, or paste its address into a new note.
 - **Shape your notes:** headings, bold, lists, checklists you can tick, tables and quotes, from a bar above the keyboard. Begin with a template (meeting, lecture, book, person, decision, day) or keep a note as a template of your own.
 - **Snapshots:** once a month Jarvis keeps how your memories and notes are, for a year. **Settings, Backup** brings back what is missing, and a note shows its earlier versions.
 - **Better memory search** is an optional, experimental 165 MB download that looks for meaning as well as words.

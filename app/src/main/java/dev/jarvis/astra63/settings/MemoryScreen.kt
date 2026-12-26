@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.IntOffset
@@ -73,9 +74,11 @@ import dev.jarvis.astra63.chat.words
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.chat.Brain
+import dev.jarvis.astra63.core.knowledge.addressIn
 import dev.jarvis.astra63.core.notes.Shape
 import dev.jarvis.astra63.core.notes.ago
 import dev.jarvis.astra63.core.notes.nameOf
+import dev.jarvis.astra63.core.notes.pageAddress
 import dev.jarvis.astra63.core.notes.shapesOf
 import dev.jarvis.astra63.core.visual.Words
 import dev.jarvis.astra63.look.Ask
@@ -139,6 +142,11 @@ internal class MemoryCalls(
     val keepTemplate: (name: String, text: String) -> Unit = { _, _ -> },
     val deleteTemplate: (String) -> Unit = {},
     val look: LookCalls = LookCalls(),
+    val exportMarkdown: () -> Unit = {},
+    /** Saves the web page whose address this is. */
+    val savePage: (String) -> Unit = {},
+    /** Makes the name of the first in the second a link. */
+    val linkMention: (Note, Note) -> Unit = { _, _ -> },
 )
 
 /** The brain only shows in the dark, so for a pale character it is in Brahma's room. */
@@ -155,6 +163,9 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
     val context = LocalContext.current
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) memories.export(uri)
+    }
+    val exportMarkdown = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) memories.exportMarkdown(uri)
     }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) memories.addFile(it) }
     val stage = remember { MemoryStage(context) }
@@ -181,6 +192,7 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
             memories::edit, memories::delete, memories::read, memories::link, memories::deleteAll,
             { export.launch("jarvis-memories.json") }, memories::tick, memories::keepTemplate, memories::deleteTemplate,
             LookCalls({}, memories::another, { one, other -> memories.link(one, other, true) }, memories::answer, memories::turnedOut, memories::fine),
+            { exportMarkdown.launch("jarvis-notes.zip") }, { memories.save(it) }, memories::linkMention,
         ),
         stage,
     )
@@ -198,6 +210,9 @@ internal sealed interface MemorySheet {
 
     /** A whole note, with nothing beside it. */
     data class Reading(val id: String) : MemorySheet
+
+    /** What names a note without a link to it. */
+    data class Mentions(val id: String) : MemorySheet
 
     /** How a note read before. */
     data class Before(val id: String) : MemorySheet
@@ -237,6 +252,14 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
     val open = state.notes.find { it.id == openId }
     LaunchedEffect(open?.id, open?.updatedAtMs) { open?.let(calls.read) }
     val list = state.view == MemoryView.List
+    // A link inside a note leads to that note, or begins one when there is none yet.
+    val follow = { name: String ->
+        val found = state.names.find(name)
+        if (found != null) { over = null; openId = found.id } else {
+            if (written.text.isBlank()) written = "# ${name.substringBefore('#').trim()}\n".let { TextFieldValue(it, TextRange(it.length)) }
+            over = MemorySheet.Writing
+        }
+    }
     val covered = over != null || state.picture != null || deleting != null || deletingAll
     BackHandler(open != null && !covered) { openId = null }
     var top by remember { mutableFloatStateOf(0f) }
@@ -256,23 +279,26 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
         },
         above = {
             val shown = lastOf(open)
-            Opening(open != null) { if (shown != null) OpenNote(shown, state, calls, { over = MemorySheet.Topics(it) }, { over = MemorySheet.Before(shown.id) }, { over = MemorySheet.Reading(shown.id) }) { openId = it } }
+            Opening(open != null) { if (shown != null) OpenNote(shown, state, calls, { over = MemorySheet.Topics(it) }, { over = MemorySheet.Before(shown.id) }, { over = MemorySheet.Reading(shown.id) }, { over = MemorySheet.Mentions(shown.id) }, follow) { openId = it } }
         },
         under = if (list) null else ({ if (stage != null) Drawing(stage, state, openId, only, top, floor) { openId = it } }),
         over = {
             Rising(over is MemorySheet.Writing, "New note", { over = null }) {
                 if (written.text.isBlank()) TemplateRow(state.templates, { written = it }) { over = MemorySheet.OwnTemplates }
-                NoteField(written, "What do you want to keep?") { written = it }
+                NoteField(written, "What do you want to keep?", names = state.names) { written = it }
+                // Nothing but an address is a page to keep.
+                val page = addressIn(written.text.trim())?.takeIf { it.second.isEmpty() }?.first
                 if (written.text.isBlank()) Plate("Add a PDF or a picture instead", { over = null; calls.addFile() }, Modifier.fillMaxWidth())
                 Plates {
                     Plate("Keep writing later", { over = null }, tall = 64.dp)
-                    Plate("Save note", { over = null; calls.add(written.text); written = TextFieldValue() }, stuff = Stuff.Live, enabled = written.text.isNotBlank(), tall = 64.dp)
+                    if (page != null) Plate("Save the page", { over = null; calls.savePage(page); written = TextFieldValue() }, stuff = Stuff.Live, tall = 64.dp)
+                    else Plate("Save note", { over = null; calls.add(written.text); written = TextFieldValue() }, stuff = Stuff.Live, enabled = written.text.isNotBlank(), tall = 64.dp)
                 }
             }
             val changing = lastOf((over as? MemorySheet.Changing)?.note)
             var text by remember(changing?.id, over is MemorySheet.Changing) { mutableStateOf(TextFieldValue(changing?.text.orEmpty())) }
             Rising(over is MemorySheet.Changing, if (changing?.fact == true) "Change this memory" else "Change this note", { over = null }) {
-                NoteField(text, "Words", formats = changing?.fact != true) { text = it }
+                NoteField(text, "Words", formats = changing?.fact != true, names = state.names, own = changing?.id) { text = it }
                 if (changing?.fact == false && changing.file == null) Plate("Keep as a template", { over = MemorySheet.NewTemplate(text.text, title(nameOf(changing), 40)) }, Modifier.fillMaxWidth(), enabled = text.text.isNotBlank())
                 Plates {
                     Plate("Delete", { over = null; deleting = changing }, tall = 64.dp)
@@ -287,7 +313,14 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             val now = lastOf(state.notes.find { it.id == (over as? MemorySheet.Before)?.id })
             val read = lastOf(state.notes.find { it.id == (over as? MemorySheet.Reading)?.id })
             Rising(over is MemorySheet.Reading, read?.shown(60).orEmpty(), { over = null }) {
-                if (read != null) ReadingPlate { Shapes(remember(read.text) { shapesOf(read.text.take(LONGEST_CHANGED)) }) { calls.tick(read, it) } }
+                if (read != null) {
+                    val page = pageAddress(read) != null
+                    ReadingPlate { Shapes(remember(read.text) { shapesOf(read.body().take(LONGEST_CHANGED)) }, state.names.takeIf { !page }, follow, if (page) null else ({ calls.tick(read, it) })) }
+                }
+            }
+            val named = lastOf(state.notes.find { it.id == (over as? MemorySheet.Mentions)?.id })
+            Rising(over is MemorySheet.Mentions, "Mentioned without a link", { over = null }) {
+                if (named != null) Mentions(named, state, calls) { over = null; openId = it }
             }
             Rising(over is MemorySheet.Before, "Earlier versions", { over = null }) {
                 for (old in now?.let(state::earlierOf).orEmpty()) ReadingPlate {
@@ -401,7 +434,7 @@ private fun Drawing(stage: MemoryStage, state: MemoryState, open: String?, only:
 
 /** One memory or note, whose it is, and what it is linked to. */
 @Composable
-private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: (String) -> Unit, before: () -> Unit, whole: () -> Unit, open: (String) -> Unit) = ReadingPlate {
+private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: (String) -> Unit, before: () -> Unit, whole: () -> Unit, mentions: () -> Unit, follow: (String) -> Unit, open: (String) -> Unit) = ReadingPlate {
     val linked = state.linkedTo(note.id)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Dot(note.kind)
@@ -409,11 +442,13 @@ private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: 
     }
     note.title?.let { Text(it, color = Look.line, style = MaterialTheme.typography.headlineMedium) }
     // A whole file would take seconds to lay out.
-    val text = if (note.text.length > READ_HERE) note.text.take(READ_HERE) + "…" else note.text
+    val page = pageAddress(note) != null
+    val body = note.body()
+    val text = if (body.length > READ_HERE) body.take(READ_HERE) + "…" else body
     // What the owner said, or a file holds, has no marks.
-    val shapes = remember(text) { if (note.fact || note.file != null) null else shapesOf(text).takeIf { it.size > 1 || it.firstOrNull() !is Shape.Words } }
+    val shapes = remember(text) { if (note.fact || note.file != null && !page) null else shapesOf(text).takeIf { it.size > 1 || it.firstOrNull() !is Shape.Words || "[[" in text } }
     Box(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-        if (shapes != null) Shapes(shapes) { calls.tick(note, it) }
+        if (shapes != null) Shapes(shapes, state.names.takeIf { !page }, follow, if (page) null else ({ calls.tick(note, it) }))
         else Text(text, color = Look.line, style = if (text.length < 120 && note.title == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyLarge)
     }
     if (linked.isEmpty()) Quiet("Not linked to anything yet.", style = MaterialTheme.typography.bodySmall)
@@ -432,12 +467,32 @@ private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: 
     if (linked.any { state.madeByHim(note.id, it.id) }) Quiet("${LocalName.current} made some of these links. Under Link you can undo them.", style = MaterialTheme.typography.bodySmall)
     val own = state.map?.topics.orEmpty().firstOrNull { note.id in it.members }
     val changed = state.earlierOf(note).isNotEmpty()
-    val long = note.file == null && !note.fact && (text.length > 400 || shapes.orEmpty().size > 6)
-    if (own != null || note.file != null || changed || long) Plates {
+    val mentioned = state.mentionsOf(note).size
+    val long = (note.file == null || page) && !note.fact && (text.length > 400 || shapes.orEmpty().size > 6)
+    if (own != null || note.file != null || changed || long || mentioned > 0) Plates {
         if (long) Plate("Read it all", whole)
         if (changed) Plate("Earlier versions", before)
+        if (mentioned > 0) Plate("Mentioned in $mentioned more", mentions)
         if (own != null) Plate("Topic: ${own.name}", { topic(own.id) })
-        if (note.file != null) Plate(if (note.file == NoteFile.PICTURE) "Open the picture" else "Open the file", { calls.openFile(note) })
+        if (note.file != null) Plate(if (page) "Open the page" else if (note.file == NoteFile.PICTURE) "Open the picture" else "Open the file", { calls.openFile(note) })
+    }
+}
+
+/** Its words, without the address that a web page begins with. */
+private fun Note.body() = if (pageAddress(this) == null) text else text.substringAfter('\n').trimStart('\n')
+
+/** What names [note] without a link to it, each with a way to link it. */
+@Composable
+private fun Mentions(note: Note, state: MemoryState, calls: MemoryCalls, open: (String) -> Unit) {
+    val found = state.mentionsOf(note)
+    ReadingPlate { Quiet(if (found.isEmpty()) "Everything that names it is linked." else "These name “${note.shown(40)}” and aren’t linked to it.") }
+    for (mention in found) ReadingPlate {
+        Quiet(listOfNotNull(mention.note.whose(), mention.note.since()).joinToString(", "), style = MaterialTheme.typography.bodySmall)
+        Text(mention.words, color = Look.line, style = MaterialTheme.typography.bodyLarge)
+        Plates {
+            Plate("Open it", { open(mention.note.id) })
+            Plate("Link it", { calls.linkMention(note, mention.note) }, stuff = Stuff.Solid)
+        }
     }
 }
 
@@ -450,7 +505,7 @@ private const val LONGEST_CHANGED = 20_000
 private fun Note.whose() = from?.let { "Added by $it" } ?: when (file) {
     NoteFile.PDF -> "A PDF you added"
     NoteFile.PICTURE -> "A picture you added"
-    NoteFile.TEXT -> "A file you added"
+    NoteFile.TEXT -> if (pageAddress(this) != null) "A web page you saved" else "A file you added"
     null -> kind.words(LocalName.current)
 }
 
@@ -582,6 +637,7 @@ private fun MemoryList(state: MemoryState, calls: MemoryCalls, only: Kind?, choo
                 Plate("Save a copy", calls.export)
                 Plate("Delete everything", deleteAll)
             }
+            Plate("Save as Markdown files", calls.exportMarkdown, Modifier.padding(horizontal = Look.rim).padding(top = Look.gap).fillMaxWidth())
         }
     }
 }

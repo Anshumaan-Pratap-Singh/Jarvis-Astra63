@@ -15,17 +15,28 @@ import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.backup.Earlier
 import dev.jarvis.astra63.core.chat.Attached
+import dev.jarvis.astra63.core.knowledge.WebPages
+import dev.jarvis.astra63.core.knowledge.addressIn
+import dev.jarvis.astra63.core.notes.KeptFile
 import dev.jarvis.astra63.core.notes.LinkedNotes
 import dev.jarvis.astra63.core.notes.LookBack
+import dev.jarvis.astra63.core.notes.Mention
+import dev.jarvis.astra63.core.notes.NoteNames
 import dev.jarvis.astra63.core.notes.Template
 import dev.jarvis.astra63.core.notes.answeredWith
+import dev.jarvis.astra63.core.notes.linkName
+import dev.jarvis.astra63.core.notes.linkedMention
 import dev.jarvis.astra63.core.notes.lookBack
+import dev.jarvis.astra63.core.notes.mentionsOf
+import dev.jarvis.astra63.core.notes.pageAddress
 import dev.jarvis.astra63.core.notes.tagsOf
 import dev.jarvis.astra63.core.notes.ticked
 import dev.jarvis.astra63.core.notes.turnedOut
 import dev.jarvis.astra63.core.notes.wordsIn
+import dev.jarvis.astra63.core.notes.writeMarkdown
 import java.io.File
 import java.io.IOException
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -51,12 +62,14 @@ internal enum class MemoryView { Brain, List }
  * @property earlier The note that is open, by its id, and how it read in the snapshots.
  * @property snapshots When the newest snapshot was made, or null.
  * @property back What is worth another look, or null until it has been found.
+ * @property names What each note is called in a link.
+ * @property mentions The note that is open, by its id, and what names it without a link.
  * @property templates The ones that the owner made.
  */
 internal data class MemoryState(
     val map: NoteMap? = null, val query: String = "", val found: List<Note> = emptyList(), val view: MemoryView = MemoryView.Brain, val message: String? = null,
     val tag: String? = null, val picture: NewPicture? = null, val earlier: Pair<String, List<Earlier>>? = null, val snapshots: Long? = null, val templates: List<Template> = emptyList(),
-    val back: LookBack? = null,
+    val back: LookBack? = null, val names: NoteNames = NoteNames(map?.notes.orEmpty()), val mentions: Pair<String, List<Mention>>? = null,
 ) {
     val notes get() = map?.notes.orEmpty()
 
@@ -64,6 +77,8 @@ internal data class MemoryState(
 
     /** How [note] read before, without what it says now. */
     fun earlierOf(note: Note) = earlier?.takeIf { it.first == note.id }?.second.orEmpty().filter { it.text != note.text }
+
+    fun mentionsOf(note: Note) = mentions?.takeIf { it.first == note.id }?.second.orEmpty()
 
     /** Whether Jarvis linked these two by himself. */
     fun madeByHim(one: String, other: String) = map?.made.orEmpty().any { it == one to other || it == other to one }
@@ -87,11 +102,13 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
     private var adding: Job? = null
     private var looking: Job? = null
     private var turn = 0
+    private val pages = WebPages()
     private val ticking = Mutex()
 
     /** Reads everything again, because the owner may have said more since. */
     fun open() {
-        current.update { it.copy(query = "", message = null) }
+        // A page that was just shared is still being read.
+        current.update { it.copy(query = "", message = it.message.takeIf { adding?.isActive == true }) }
         viewModelScope.launch { attempt { refresh() } }
     }
 
@@ -116,10 +133,13 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
 
     private suspend fun refresh() {
         val map = notes.map()
-        current.update { it.copy(map = map, tag = it.tag?.takeIf { tag -> map.notes.any { note -> tag in tagsOf(note) } }) }
+        // Working out thousands of names would hold up the screen.
+        val names = withContext(Dispatchers.Default) { NoteNames(map.notes).also { it.find("") } }
+        current.update { it.copy(map = map, names = names, tag = it.tag?.takeIf { tag -> map.notes.any { note -> tag in tagsOf(note) } }) }
         withContext(Dispatchers.IO) { parts.noteFiles.keepOnly(map.notes.mapTo(HashSet()) { it.id }) }
         val (snapshots, templates) = withContext(Dispatchers.IO) { parts.snapshots.all().firstOrNull()?.takenAtMs to parts.templates.own() }
         current.update { it.copy(snapshots = snapshots, templates = templates) }
+        current.value.mentions?.let { (id, _) -> map.notes.find { it.id == id }?.let { mentioned(it) } }
         find()
         look()
     }
@@ -156,11 +176,26 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
 
     /** Looks up how [note] read in other months. */
     fun read(note: Note) {
+        viewModelScope.launch { mentioned(note) }
         if (note.fact || note.file != null) return
         viewModelScope.launch {
             val earlier = withContext(Dispatchers.IO) { parts.snapshots.earlier(note) }
             current.update { it.copy(earlier = note.id to earlier) }
         }
+    }
+
+    /** Looks for what names [note] without a link to it. */
+    private suspend fun mentioned(note: Note) {
+        val map = current.value.map ?: return
+        val found = withContext(Dispatchers.Default) { map.mentionsOf(note) }
+        current.update { it.copy(mentions = note.id to found) }
+    }
+
+    /** Makes the name of [note] in [other] a link. What can't have links inside is linked as a whole. */
+    fun linkMention(note: Note, other: Note) = change(null) {
+        val name = linkName(note)
+        val text = linkedMention(other.text, name)
+        if (other.fact || other.file != null || text == other.text || current.value.names.find(name)?.id != note.id) notes.link(note.id, other.id) else notes.edit(other.id, text)
     }
 
     private suspend fun find() {
@@ -221,6 +256,23 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    /** Saves what another app shared, or what the owner pasted: a web page when there is an address in it, and otherwise the words. */
+    fun save(shared: String, called: String? = null) {
+        val (address, words) = addressIn(shared) ?: return add(shared)
+        current.update { it.copy(message = "Reading the page.") }
+        adding?.cancel()
+        adding = viewModelScope.launch {
+            attempt {
+                val page = pages.fetch(address, called)
+                // Browsers put the words that the owner had selected before the address, and other apps the name of the page.
+                val chosen = words.takeIf { it.length > 1 && !it.equals(page.title, ignoreCase = true) && !it.equals(called, ignoreCase = true) }
+                notes.addPage(page.copy(text = listOfNotNull(chosen?.lines()?.joinToString("\n") { "> $it" }, page.text.ifEmpty { null }).joinToString("\n\n")))
+                refresh()
+                current.update { it.copy(message = if (page.text.isEmpty()) "Saved the address of ${page.title}. I couldn’t read any words on the page." else "Saved ${page.title}.") }
+            }
+        }
+    }
+
     fun leavePicture() {
         adding?.cancel()
         current.update { it.copy(picture = null, message = null) }
@@ -239,6 +291,13 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
 
     /** Opens the file of a note in whatever app the owner has for it. */
     fun openFile(note: Note) {
+        pageAddress(note)?.let { address ->
+            return try {
+                app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: ActivityNotFoundException) {
+                current.update { it.copy(message = "There is no browser on this phone.") }
+            }
+        }
         val file = fileOf(note) ?: return current.update { it.copy(message = "That file isn’t on this phone. Its words are still here.") }
         val show = Intent(Intent.ACTION_VIEW).setDataAndType(parts.noteFiles.address(file), parts.noteFiles.type(file)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
@@ -249,7 +308,12 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun add(text: String) = change("Noted.") { notes.add(text) }
-    fun edit(note: Note, text: String) = change("Saved.") { if (note.fact) memory.edit(note.id, text) else notes.edit(note.id, text) }
+    fun edit(note: Note, text: String) = change("Saved.") {
+        if (note.fact) {
+            memory.edit(note.id, text)
+            notes.reworded(note, note.copy(text = text))
+        } else notes.edit(note.id, text)
+    }
 
     /** Ticks the box on [line], or empties it. Taps can come faster than they are saved, so each starts from what the last one left. */
     fun tick(note: Note, line: Int) {
@@ -286,6 +350,16 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         val json = "${memory.exportJson().trimEnd().removeSuffix("}")},\"linkedNotes\":${notes.exportJson().trimEnd()}}\n"
         withContext(Dispatchers.IO) {
             (app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()).bufferedWriter().use { it.write(json) }
+        }
+    }
+
+    /** Everything as Markdown files, which any app can read and Obsidian can open as they are. */
+    fun exportMarkdown(uri: Uri) = change("Your notes are saved as Markdown files, in one ZIP file.") {
+        val map = notes.map()
+        withContext(Dispatchers.IO) {
+            (app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()).use { out ->
+                map.writeMarkdown(out, ZoneId.systemDefault()) { note -> fileOf(note)?.let { file -> KeptFile(file.extension) { to -> file.inputStream().use { it.copyTo(to) } } } }
+            }
         }
     }
 

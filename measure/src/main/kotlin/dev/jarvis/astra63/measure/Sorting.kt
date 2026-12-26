@@ -71,6 +71,10 @@ internal suspend fun sorting(brain: Brain, name: String): String = buildString {
         (brain.belongTogether(note(first), note(second)) == right).also { if (!it) appendLine("- ${if (right) "Missed" else "Wrongly linked"}: $first / $second") }
     }
     val (found, refused) = judged(together, true) to judged(apart, false)
+    // As the app does it when little speaks for a link: asked again the other way round, and only two times yes counts.
+    suspend fun twice(pairs: List<Pair<String, String>>) = pairs.count { (first, second) -> brain.belongTogether(note(first), note(second)) && brain.belongTogether(note(second), note(first)) }
+    val (still, slipped) = twice(together) to twice(apart)
+    appendLine().appendLine("With a second look: $still of ${together.size} links found, and ${apart.size - slipped} of ${apart.size} that only sound alike refused")
     appendLine().appendLine("$found of ${together.size} links found, and $refused of ${apart.size} that only sound alike refused").appendLine()
     for (group in groups) {
         val notes = group.joinToString("\n") { "- $it" }

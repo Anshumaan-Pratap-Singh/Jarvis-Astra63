@@ -4,12 +4,13 @@ package dev.jarvis.astra63.core.notes
 data class Draft(val text: String, val start: Int = text.length, val end: Int = start)
 
 /** The marks that a tap puts in, so that the owner never has to know them. */
-enum class Format(val words: String) { Heading("Heading"), Bold("Bold"), List("List"), Checklist("Checklist"), Numbers("Numbers"), Table("Table"), Quote("Quote") }
+enum class Format(val words: String) { Heading("Heading"), Bold("Bold"), List("List"), Checklist("Checklist"), Numbers("Numbers"), Table("Table"), Quote("Quote"), Link("Link a note") }
 
 /** [this] with [format] added to the lines or words that are selected, or taken away when they have it already. */
 fun Draft.with(format: Format): Draft = when (format) {
     Format.Bold -> bold()
     Format.Table -> table()
+    Format.Link -> link()
     Format.Heading -> lines { lines ->
         // Large, smaller, and back to plain words.
         val now = lines.firstOrNull { it.isNotBlank() }.orEmpty()
@@ -55,6 +56,13 @@ private fun Draft.bold(): Draft {
     if (text.startsWith(STARS, to) && from >= 2 && text.startsWith(STARS, from - 2)) return Draft(text.removeRange(to, to + 2).removeRange(from - 2, from), from - 2, to - 2)
     if ('\n' in inside) return Draft(text.replaceRange(from, to, inside.lines().joinToString("\n") { line -> anyMark.find(line)?.value.orEmpty().let { mark -> if (line.length == mark.length) line else "$mark$STARS${line.drop(mark.length).trim()}$STARS" } }), from)
     return Draft(text.replaceRange(from, to, "$STARS$inside$STARS"), from + 2, to + 2)
+}
+
+/** Begins a link, or makes what is selected into one. */
+private fun Draft.link(): Draft {
+    val inside = text.substring(start, end).trim()
+    if (inside.isEmpty() || inside.any { it in "[]|\n" }) return Draft(text.replaceRange(end, end, "[["), end + 2)
+    return Draft(text.replaceRange(start, end, "[[$inside]]"), start + inside.length + 4)
 }
 
 /** A new table, or one more row when the cursor is in one. */

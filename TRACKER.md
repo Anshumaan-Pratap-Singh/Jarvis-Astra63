@@ -155,6 +155,14 @@ The owner chose three characters to replace the Thread look. He can switch betwe
   - Search by meaning with the real model: 14 of 20 unseen questions found their note, 5 before, with nothing needless for 20 questions about the world. The same questions to the memories: 14 of 20, 2 before (from PC 0.5.10 on)
 - [ ] Personal things are remembered from ordinary chat, without "remember that". The owner reported that nothing was being saved (built, much better in preview 12). The four real models were asked, on a computer, what they would remember from made-up messages. LFM3 1.7B, which the owner uses, kept 22 of 30 things before the change, mostly because it answered one of the prompt's own examples or a question at the end of the message. After it, LFM3 kept 50 of 50 and left out 22 of 23 messages that don't matter. In messages that the prompt wasn't tuned to, it kept 16 of 17 and left out 4 of 7, and after one more small change 17 of 17 and 6 of 7. Gemma 4 E2B does as well, and Qwen3 1.7B keeps a little too much. Run the workflow with "remember" after every change to the question in `Personal.kt`
 
+**Asked for on 26 December 2026**
+
+- [ ] Three things from Obsidian that the owner chose on 26 December 2026 (built, core tested on a computer, not yet on a phone)
+  - Links inside notes: `[[` offers names, a link opens its note or begins it, a new name goes into the links, and a note shows where it is mentioned without a link
+  - "Save as Markdown files": every note, memory and topic as a file of its own in one ZIP, with links, dates and tags
+  - Web pages as notes: share a page to "Save to Jarvis", or paste its address into a new note
+- [ ] Stronger links and groups, asked for on 26 December 2026 (built, not yet on a phone). In a simulation with 84 made-up notes, wrong links and mixed groups became fewer. In the exam of 20 pairs with the real LFM3 1.7B on a computer, the second look changed nothing: 9 of 10 links found and 9 of 10 false ones refused, with and without it. The wrong one joined an exam and the bins because both are on 4 June. The first night after the update goes over all notes once more
+
 **Asked for on 23 December 2026, for preview 14**
 
 Everything here is built and tested on a computer. The owner ran preview 14 at 15:01 and reported four faults, which are under preview 15. Nothing was said yet about how smooth it is.
