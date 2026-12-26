@@ -121,6 +121,7 @@ class LongNotesTest {
         val steps = listOf(1, 1, 0, 1, 2, 3)
         val reads = Numbers { _, shape -> assertEquals(48L, shape[2]); FloatArray(steps.size * 4).also { for ((at, kind) in steps.withIndex()) it[at * 4 + kind] = 0.9f } to longArrayOf(1, steps.size.toLong(), 4) }
         assertEquals("aa£", LetterReader(finds, reads, listOf("", "a", "£")).read(Pixels(640, 320, IntArray(640 * 320))))
+        assertEquals("aa£", LetterReader(finds, reads, listOf("\u3000", "a", "£")).read(Pixels(640, 320, IntArray(640 * 320))))
         assertEquals("aa£", LetterReader(finds, reads, listOf("a", "£")).read(Pixels(640, 320, IntArray(640 * 320))))
     }
 }

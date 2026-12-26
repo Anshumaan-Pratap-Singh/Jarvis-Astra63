@@ -38,8 +38,8 @@ internal data class Line(val x: Double, val y: Double, val width: Double, val he
 
 /** @param letters The lines of the file that says what the reader can tell apart. */
 class LetterReader(private val finds: Numbers, private val reads: Numbers, letters: List<String>) {
-    /** The first one stands for "nothing here". */
-    private val letters = if (letters.firstOrNull().isNullOrEmpty()) letters else listOf("") + letters
+    /** The first one stands for "nothing here", which the file may write as a space of any kind. */
+    private val letters = if (letters.firstOrNull().isNullOrBlank()) letters else listOf("") + letters
 
     /** The words in [picture], line by line, or "" when there are none. [goOn] is asked before each line. */
     fun read(picture: Pixels, goOn: () -> Boolean = { true }): String {
