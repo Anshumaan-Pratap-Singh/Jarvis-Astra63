@@ -137,6 +137,9 @@ The owner chose three characters to replace the Thread look. He can switch betwe
   - Tidy notes from long talk, words in pictures, splitting notes, and templates that ask for blanks
   - Passages marked in PDFs, and sketches inside notes
   - With the real LFM3 1.7B on a computer ([run 51902981369](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51902981369), set `sort`): 25 of 30 notes came into the right category and 10 of 14 into the right topic, 9 of 10 contradictions were seen and none was made up in 10, and two made-up rambles kept 7 of 7 things each. The questions were chosen with these notes in view, so they aren't unseen
+  - On an emulator the new `emulator-notes.sh` passed ([run 51916378013](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51916378013)): numbers and a chart, a task and a table of tasks, a rundown, the calendar, a sketch in a note, the words of a tilted receipt, and passages marked in a PDF with text and in a scanned one. It found that every letter read from a picture came out as the one before it, and the app's tests found that a PDF closed right after opening. Both are mended
+  - Questions, films and the ARM machine passed with the build before that mending ([run 51912832940](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51912832940))
+  - Not tried anywhere: talking at length into a real microphone, and a reminder of a task that rings
   - Left: categories, sketches and PDF files on the PC
 - [ ] A memory that is no longer limited, asked for by the owner on 23 December 2026 and to be released all together (built, waiting for the owner's phone)
   - Search by meaning, with the optional EmbeddingGemma 2 download. An exam in other words than the memories, written before it was scored, went from 7.7% to 59% found, with 40% needless. The limits were then set with that exam in view, so it is no longer unseen. Speed on the phone isn't known

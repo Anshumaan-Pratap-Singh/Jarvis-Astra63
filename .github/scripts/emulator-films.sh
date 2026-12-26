@@ -51,10 +51,11 @@ tap 'Save to photos'
 wait_for 'text="Saved"' 30
 adb pull /sdcard/Movies/Jarvis "$out/films"
 [[ $(find "$out/films" -name '*.mp4' -size +200k | wc -l) == 2 ]] || { echo "The films were not saved." >&2; ls -la "$out/films" >&2; exit 1; }
-tap 'Play the film'
+play=$(place 'Play the film')
+adb shell input tap $play
 wait_run 15
 # The button is still where it was.
-adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+adb shell input tap $play
 sleep 2
 if runs; then echo "The film can’t be paused." >&2; exit 1; fi
 no_crash "$package"
