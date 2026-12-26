@@ -11,8 +11,8 @@ import java.io.IOException
 import java.io.InputStream
 
 /**
- * The PDFs and pictures that notes were read from. They stay on the phone: only their words are searched and shared. Android
- * backs up nothing of Jarvis's.
+ * The PDFs and pictures that notes were read from. Only their words are searched. The
+ * AIs that the owner has let in can look at smaller copies, see [SeenByOthers]. Android backs up nothing of Jarvis's.
  */
 internal class NoteFiles(private val context: Context, private val snapshots: Snapshots) {
     private val folder = File(context.filesDir, "notes")

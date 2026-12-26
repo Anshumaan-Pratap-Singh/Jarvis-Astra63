@@ -70,6 +70,8 @@ class TwoDevicesTest {
     private inner class Device(val name: String) {
         val forgotten = mutableListOf<String?>()
         var files = 0
+        var pictures = emptyList<Picture>()
+        val drawn = mutableListOf<String>()
         lateinit var memory: LongTermMemory
         lateinit var notes: LinkedNotes
         var state: String? = null
@@ -87,7 +89,10 @@ class TwoDevicesTest {
             files++
             memory = LongTermMemory({ JdbcSql(File(folder, "$name$files.memory")) }, clock, onForgotten = { words -> if (words == null) forgotten += null else forgotten += words })
             notes = LinkedNotes({ JdbcSql(File(folder, "$name$files.notes")) }, { memory.search("", 100_000) }, clock)
-            phone = Sharing(notes, store, memory, open = ::open)
+            phone = Sharing(notes, store, memory, open = ::open, pictures = object : Pictures {
+                override suspend fun all(map: dev.jarvis.astra63.core.NoteMap) = pictures
+                override suspend fun page(picture: Picture, number: Int) = byteArrayOf(-1, -40, -1, number.toByte()).also { drawn += "${picture.id} $number" }
+            })
             pc = OnPc(memory, notes, store, ::open)
         }
 
@@ -395,5 +400,22 @@ class TwoDevicesTest {
         ""
     } catch (failure: PartFailure) {
         failure.message.orEmpty()
+    }
+
+    @Test fun `the real server asks for each picture once, also after a sync that was cut off`() = runBlocking {
+        phone.phone.start("https://example.com")
+        phone.pictures = listOf(Picture("slides", "1", 2), Picture("photo", "1", 1))
+        phone.phone.sync()
+        assertEquals(listOf("slides 0", "slides 1", "photo 0"), phone.drawn)
+        phone.phone.sync()
+        phone.pictures = phone.pictures.drop(1) + Picture("new", "1", 1)
+        cutBefore = 4
+        phone.phone.sync()
+        cutBefore = 0
+        phone.phone.sync()
+        assertTrue("${phone.drawn}", phone.drawn.drop(3).all { it == "new 0" } && phone.drawn.size in 4..5)
+        val before = phone.drawn.size
+        phone.phone.sync()
+        assertEquals(before, phone.drawn.size)
     }
 }

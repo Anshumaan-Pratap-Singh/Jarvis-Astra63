@@ -72,6 +72,7 @@ import dev.jarvis.astra63.mail.GoogleMail
 import dev.jarvis.astra63.memory.GemmaEmbedder
 import dev.jarvis.astra63.memory.NoteFiles
 import dev.jarvis.astra63.memory.PictureWords
+import dev.jarvis.astra63.memory.SeenByOthers
 import dev.jarvis.astra63.memory.Tending
 import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.memory.openNotes
@@ -219,10 +220,11 @@ internal class Parts(private val app: Application) {
     val bells = TaskBells(File(app.noBackupFilesDir, "task-bells"))
     val organiser = Organiser(mind, memory, notes)
 
-    /** Off until the owner switches it on, and does nothing until then. */
-    val sharing = Sharing(notes, LockedSharing(app), memory)
-    val backup = Backup(history, memory, notes, noteFiles, templates)
     val pictureWords = PictureWords(LetterModels(File(app.noBackupFilesDir, "letters")))
+
+    /** Off until the owner switches it on, and does nothing until then. */
+    val sharing = Sharing(notes, LockedSharing(app), memory, pictures = SeenByOthers(app, noteFiles, pictureWords))
+    val backup = Backup(history, memory, notes, noteFiles, templates)
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
     private var meaning: GemmaEmbedder? = null
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))

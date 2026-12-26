@@ -1,7 +1,7 @@
 // The page around the brain map: its views, and the sheet with one memory. What memories say is only ever put in as text.
 {
   const $ = (id) => document.getElementById(id), canvas = $('c'), page = $('page'), sheet = $('sheet'), tip = $('tip'), wait = $('wait');
-  const VIEWS = { map: 'Map', layers: 'Layers', tasks: 'Tasks', calendar: 'Calendar', charts: 'Charts' }, PALETTE = ['#fff2e2', '#d8142a', '#ffb648', '#ff7a1c', '#080203', '#4d0312'];
+  const VIEWS = { map: 'Map', layers: 'Layers', tasks: 'Tasks', calendar: 'Calendar', charts: 'Charts', pictures: 'Pictures' }, PALETTE = ['#fff2e2', '#d8142a', '#ffb648', '#ff7a1c', '#080203', '#4d0312'];
   const S = { brain: null, view: 'map', open: null, kind: null, month: null, day: null, unfolded: new Set(), tables: new Set(), stage: false, broken: false };
 
   /** An element with properties and what is in it. */
@@ -34,7 +34,7 @@
     const { memories, links } = S.brain, balls = memories.slice(0, MOST_BALLS), short = (name) => (name.length <= 26 ? name : name.slice(0, 26).replace(/\s+\S*$/, '') + '…');
     window.memory.dress(JSON.stringify(PALETTE)); window.memory.still(matchMedia('(prefers-reduced-motion: reduce)').matches);
     // The oldest first, as the app hands them over, so that they get the same places on the brain.
-    window.memory.load(JSON.stringify({ nodes: [...balls].sort((a, b) => a.created - b.created).map((one) => [one.id, short(one.name), one.kind === 'fact' ? 0 : 1]), links: links.filter((link) => link.every((index) => index < MOST_BALLS)).map((link) => link.map((index) => memories[index].id)), near: [] }));
+    window.memory.load(JSON.stringify({ nodes: [...balls].sort((a, b) => a.created - b.created).map((one) => [one.id, short(one.name), one.kind === 'fact' ? 0 : one.byJarvis ? 2 : 1]), links: links.filter((link) => link.every((index) => index < MOST_BALLS)).map((link) => link.map((index) => memories[index].id)), near: [] }));
     only(); area();
   }
   /** Lets what isn't in a category step back. */
@@ -143,6 +143,29 @@
     return all;
   }
 
+  // ---- Pictures, sketches and pages ----
+  const pictured = (one) => (one.pictures ?? []).reduce((sum, [pages]) => sum + pages, 0);
+  const seen = new Map();
+  /** Fetched once, and only when it is looked at. */
+  const fetched = (one, number) => { const at = one.id + ' ' + number; if (!seen.has(at)) seen.set(at, HOST.picture(one, number).catch((problem) => { seen.delete(at); throw problem; })); return seen.get(at); };
+  function picture(one, small) {
+    const all = pictured(one), image = h('img', { alt: one.name, hidden: true }), told = h('p', { class: 'quiet', role: 'status' }, 'Fetching the picture…'), count = h('span', { class: 'say quiet' }); let at = 0;
+    const turn = async (to) => { at = to; count.textContent = `${at + 1} of ${all}`; before.disabled = !at; after.disabled = at === all - 1; told.hidden = false; told.textContent = 'Fetching the picture…'; try { const from = await fetched(one, to); if (at !== to) return; image.src = from; image.hidden = false; told.hidden = true; } catch { if (at === to) told.textContent = 'This picture isn’t here yet. It comes from your phone the next time that Jarvis is open there.'; } };
+    const before = icon('Picture before', 'M15 5l-7 7 7 7', () => turn(at - 1)), after = icon('Next picture', 'M9 5l7 7-7 7', () => turn(at + 1));
+    image.onclick = () => enlarge(image.src, one.name); image.tabIndex = 0; image.onkeydown = (e) => { if (e.key === 'Enter') enlarge(image.src, one.name); }; turn(0);
+    return h('div', { class: small ? 'picture small' : 'picture' }, image, told, all > 1 && h('div', { class: 'turn' }, before, count, after));
+  }
+  function enlarge(from, name) { const shut = () => { over.remove(); removeEventListener('keydown', leave, true); }, leave = (e) => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } }, over = h('div', { id: 'over', role: 'dialog', 'aria-label': name }, h('div', {}, h('img', { src: from, alt: name })), icon('Close', 'M6 6l12 12M18 6L6 18', shut)); over.firstChild.onclick = () => over.classList.toggle('near'); addEventListener('keydown', leave, true); document.body.append(over); over.lastChild.focus(); }
+  function pictures() {
+    const all = S.brain.memories.map((one, index) => [one, index]).filter(([one]) => pictured(one)).sort((a, b) => b[0].created - a[0].created);
+    if (!all.length) return [h('p', { class: 'none' }, 'There are no pictures here yet. Your sketches, pictures and PDFs come from your phone, with Jarvis Test 0.4.6 preview 35 or newer.')];
+    const grid = h('div', { id: 'grid' }, all.map(([one, index]) => { const place = h('div', { class: 'thumb' }), card = h('button', { onclick: () => open(index) }, place, h('span', {}, one.name), h('small', { class: 'quiet' }, one.file === 'PDF' ? many(pictured(one), 'page') : one.file ? 'Picture' : many(pictured(one), 'sketch', 'sketches'))); card.look = async () => { try { place.replaceChildren(h('img', { src: await fetched(one, 0), alt: '' })); } catch { place.textContent = 'Not here yet'; } }; return card; }));
+    // Only those that come into sight are fetched, a few at a time.
+    const queue = []; let busy = 0; const next = () => { while (busy < 3 && queue.length) { busy++; queue.shift().look().finally(() => { busy--; next(); }); } };
+    const eyes = new IntersectionObserver((some) => { for (const one of some) if (one.isIntersecting) { eyes.unobserve(one.target); queue.push(one.target); } next(); }, { root: page, rootMargin: '200px' }); for (const card of grid.children) eyes.observe(card);
+    return [grid];
+  }
+
   // ---- Search ----
   function search() {
     const list = h('div', { 'aria-live': 'polite' }), field = h('input', { id: 'find', type: 'search', placeholder: 'Search your memories', 'aria-label': 'Search your memories', autocomplete: 'off', enterkeyhint: 'search' });
@@ -163,7 +186,7 @@
   async function open(index) {
     const one = memory(index), beside = [...new Set(S.brain.links.filter((link) => link.includes(index)).map(([a, b]) => (a === index ? b : a)))], on = shelves().filter((shelf) => shelf.members.includes(index)); S.open = index;
     const words = h('div', { id: 'words' }, one.text ?? one.begins);
-    sheet.replaceChildren(h('div', { class: 'head' }, h('h2', { tabindex: -1 }, one.name), icon('Close', 'M6 6l12 12M18 6L6 18', close)), words, h('p', { class: 'quiet', style: 'margin:0;font-size:13px' }, `${one.file ? 'From a file, saved' : 'Saved'} ${said(key(new Date(one.created)))}` + (key(new Date(one.updated)) === key(new Date(one.created)) ? '' : `, changed ${said(key(new Date(one.updated)))}`)),
+    sheet.replaceChildren(h('div', { class: 'head' }, h('h2', { tabindex: -1 }, one.name), icon('Close', 'M6 6l12 12M18 6L6 18', close)), pictured(one) ? picture(one) : '', words, h('p', { class: 'quiet', style: 'margin:0;font-size:13px' }, `${one.file ? 'From a file, saved' : 'Saved'} ${said(key(new Date(one.created)))}` + (key(new Date(one.updated)) === key(new Date(one.created)) ? '' : `, changed ${said(key(new Date(one.updated)))}`)),
       ...(on.length ? [h('h3', {}, 'In'), ...on.map((shelf) => h('button', { class: 'row', onclick: () => { for (let at = shelf; at; at = shelves().find((other) => other.id === at.parent)) S.unfolded.add(at.id); close(); show('layers'); } }, path(shelf)))] : []), ...(beside.length ? [h('h3', {}, 'Linked to'), ...beside.map((other) => row(other))] : []));
     sheet.hidden = false; sheet.scrollTop = 0; sheet.querySelector('h2').focus({ preventScroll: true }); if (S.stage) window.memory.open(one.id); area(); HOST.looking(`The owner is looking at the memory “${one.name}” with the id ${one.id}.`);
     if (one.text === undefined && HOST.chat) try { one.text = JSON.parse((await HOST.tool('read_memory', { id: one.id })).content[0].text).text; if (S.open === index) words.textContent = one.text; } catch { if (S.open === index && one.begins.length >= 160) words.textContent = one.begins + '…'; }
@@ -176,7 +199,7 @@
     for (const tab of $('tabs').children) tab.setAttribute('aria-selected', String(tab.dataset.view === view)); if (!S.brain) return;
     const isMap = view === 'map'; for (const one of [canvas, $('names'), $('kinds')]) one.style.visibility = isMap && !S.broken ? '' : 'hidden'; page.hidden = isMap && !S.broken;
     if (isMap && S.broken) page.replaceChildren(h('p', { class: 'none' }, 'The map can’t be drawn here. These are your memories, those with the most links first.'), ...S.brain.memories.map((_, index) => [index, S.brain.links.filter((link) => link.includes(index)).length]).sort((a, b) => b[1] - a[1]).map(([index, count]) => row(index, many(count, 'link'))));
-    else if (!isMap) { later = []; page.replaceChildren(...{ layers, tasks, calendar, charts, search }[view]().flat().filter(Boolean)); for (const draw of later) draw(); page.scrollTop = same ? at : 0; }
+    else if (!isMap) { later = []; page.replaceChildren(...{ layers, tasks, calendar, charts, pictures, search }[view]().flat().filter(Boolean)); for (const draw of later) draw(); page.scrollTop = same ? at : 0; }
     wait.hidden = !isMap || S.brain.memories.length > 0; if (!wait.hidden) wait.textContent = 'Nothing is saved yet.';
   }
 

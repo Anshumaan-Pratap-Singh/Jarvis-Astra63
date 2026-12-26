@@ -13,6 +13,12 @@
       if (answer.isError) throw new Error(answer.content?.[0]?.text ?? 'Refused');
       return answer;
     },
+    /** The address of one of the pictures of a memory, counted from 0 through all of them. */
+    async picture(memory, number) {
+      if (chat) { const image = (await HOST.tool('see_picture', { id: memory.id, number: number + 1 })).content.find((one) => one.type === 'image'); if (!image) throw new Error('No picture came'); return 'data:image/jpeg;base64,' + image.data; }
+      let page = number; const [, id, key] = memory.pictures.find(([pages]) => page < pages || ((page -= pages), false));
+      const data = new Uint8Array(await fetched({ picture: id, page }, `picture ${id} ${page}`, key)); let text = ''; for (let at = 0; at < data.length; at += 8192) text += String.fromCharCode(...data.subarray(at, at + 8192)); return 'data:image/jpeg;base64,' + btoa(text);
+    },
     /** Tells the AI what its owner is looking at, so that "this one" means something. */
     looking: (text) => { if (chat && HOST.can?.updateModelContext) ask('ui/update-model-context', { content: [{ type: 'text', text }] }).catch(() => {}); },
     full: () => ask('ui/request-display-mode', { mode: HOST.mode === 'fullscreen' ? 'inline' : 'fullscreen' }).then(({ mode }) => HOST.context({ displayMode: mode })).catch(() => {}),
@@ -31,14 +37,18 @@
   }
 
   const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (one) => one.charCodeAt(0));
-  /** What lies behind the link. Its key stands behind the # and never leaves the browser. */
-  async function behindLink() {
-    const id = new URLSearchParams(location.search).get('of'), key = location.hash.slice(1);
-    if (!id || !key) throw new Error('Ask an AI that Jarvis has let in to show your brain. It gives you a link to this page.');
-    const reply = await fetch('/see?box=' + encodeURIComponent(id));
+  const fetched = async (what, about, key) => {
+    const reply = await fetch('/see?' + new URLSearchParams({ box: linked(), ...what }));
     if (!reply.ok) throw new Error('This link has stopped working. Ask for a new one.');
     const box = new Uint8Array(await reply.arrayBuffer());
-    const opened = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.subarray(0, 12), additionalData: new TextEncoder().encode('view ' + id) }, await crypto.subtle.importKey('raw', bytes(key), 'AES-GCM', false, ['decrypt']), box.subarray(12));
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.subarray(0, 12), additionalData: new TextEncoder().encode(about) }, await crypto.subtle.importKey('raw', bytes(key), 'AES-GCM', false, ['decrypt']), box.subarray(12));
+  };
+  const linked = () => new URLSearchParams(location.search).get('of');
+  /** What lies behind the link. Its key stands behind the # and never leaves the browser. */
+  async function behindLink() {
+    const id = linked(), key = location.hash.slice(1);
+    if (!id || !key) throw new Error('Ask an AI that Jarvis has let in to show your brain. It gives you a link to this page.');
+    const opened = await fetched({}, 'view ' + id, key);
     return new Response(new Blob([opened]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
   }
 

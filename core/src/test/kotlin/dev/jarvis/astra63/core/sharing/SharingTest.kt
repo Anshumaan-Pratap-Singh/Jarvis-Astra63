@@ -37,6 +37,8 @@ class SharingTest {
         val sent = mutableListOf<JsonObject>()
         val asks = mutableListOf<Map<String, Any?>>()
         val orders = mutableListOf<Map<String, Any?>>()
+        /** What of each picture has come, by its id and state. */
+        val shown = mutableMapOf<String, MutableMap<Int, String>>()
         var status = 200
         var authorization: String? = null
         /** From before 0.4.7. */
@@ -56,6 +58,14 @@ class SharingTest {
         fun answer(body: JsonObject): String {
             sent += body
             if (body.has("place")) return "{\"left\":0}"
+            body["show"]?.asJsonArray?.map { it.asJsonObject }?.let { all ->
+                for (one in all) shown.getOrPut("${one["id"].asString} ${one["state"].asString}") { mutableMapOf() }[one["page"].asInt] = String(java.util.Base64.getDecoder().decode(one["data"].asString))
+                return "{}"
+            }
+            body["pictures"]?.asJsonArray?.map { it.asJsonArray }?.let { all ->
+                shown.keys.retainAll(all.map { "${it[0].asString} ${it[1].asString}" }.toSet())
+                return Gson().toJson(mapOf("missing" to all.filter { shown["${it[0].asString} ${it[1].asString}"]?.size != it[2].asInt }.map { it[0].asString }))
+            }
             if (body.has("give")) return "{}".also { body["give"].asJsonArray.forEach { kept[it.asJsonObject["id"].asString] = it.asJsonObject } }
             if (body.has("wipe")) waiting.clear() else body["taken"]?.asJsonArray?.forEach { id -> waiting.removeAll { it["id"] == id } }
             body["answered"]?.asJsonArray?.forEach { id -> (asks + orders).filter { it["id"] == id.asString }.forEach { asks -= it; orders -= it } }
@@ -348,5 +358,43 @@ class SharingTest {
         server.add("new", "Tea party on Friday")
         assertEquals(1, sharing.sync().size)
         assertTrue(sharing.sync().isEmpty())
+    }
+
+    @Test fun `sends what can be looked at, once, and tells what is gone`() = runBlocking {
+        var here = listOf(Picture("slides", "1", 2), Picture("sketch-0a1b2c3d", "1", 1))
+        var drawn = 0
+        val sharing = Sharing(notes, store, open = server::open, pictures = object : Pictures {
+            override suspend fun all(map: dev.jarvis.astra63.core.NoteMap) = here
+            override suspend fun page(picture: Picture, number: Int) = "${picture.id} ${picture.state} $number".toByteArray().also { drawn++ }
+        })
+        sharing.start("https://example.com")
+        sharing.sync()
+        assertEquals(mapOf("slides 1" to mapOf(0 to "slides 1 0", 1 to "slides 1 1"), "sketch-0a1b2c3d 1" to mapOf(0 to "sketch-0a1b2c3d 1 0")), server.shown.toMap())
+        val asked = server.sent.count { it.has("pictures") }
+        sharing.sync()
+        assertEquals("Nothing is asked while nothing has changed", asked, server.sent.count { it.has("pictures") })
+        here = listOf(Picture("sketch-0a1b2c3d", "2", 1))
+        sharing.sync()
+        assertEquals(setOf("sketch-0a1b2c3d 2"), server.shown.keys)
+        assertEquals(4, drawn)
+        sharing.stop()
+        assertEquals(null, com.google.gson.JsonParser.parseString(state).asJsonObject["shown"])
+    }
+
+    @Test fun `a server from before pictures is left alone, and what can't be drawn is left out`() = runBlocking {
+        val sharing = Sharing(notes, store, open = server::open, pictures = object : Pictures {
+            override suspend fun all(map: dev.jarvis.astra63.core.NoteMap) = listOf(Picture("broken", "1", 1), Picture("fine", "1", 1))
+            override suspend fun page(picture: Picture, number: Int) = "x".toByteArray().takeIf { picture.id == "fine" }
+        })
+        server.old = true
+        sharing.start("https://example.com")
+        sharing.sync()
+        sharing.sync()
+        assertEquals(0, server.shown.size)
+        server.old = false
+        sharing.stop()
+        sharing.start("https://example.com")
+        sharing.sync()
+        assertEquals(setOf("fine 1"), server.shown.keys)
     }
 }

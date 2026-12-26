@@ -17,7 +17,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 ## The brain in other AIs
 
 - [ ] One interactive page with the brain map, layers, tasks, calendar, charts and search, the same in every AI (memory server 3.4, 26 December 2026). Tested with made-up memories in the reference host for MCP Apps and, with a link, in a browser the size of a phone. Not yet seen inside Claude or ChatGPT
-- [ ] Sketches, pictures and PDFs, which have to come from the phone first
+- [ ] Sketches, pictures and PDF pages in other AIs (server 3.5, preview 35). Core and server tests pass. Not yet tried on a phone
 
 ## Jarvis on a PC
 

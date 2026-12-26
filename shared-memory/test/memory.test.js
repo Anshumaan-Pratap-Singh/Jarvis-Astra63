@@ -133,7 +133,7 @@ test("refuses secrets, unknown links and AIs that may only read", async () => {
   assert.ok((await rpc(reader, "tools/call", { name: "remember", arguments: { text: "Hats" } })).error);
   const told = [(await rpc(reader, "initialize")).result.instructions, ...(await rpc(claude, "tools/list")).result.tools.map((tool) => tool.description)];
   for (const text of told) assert.match(text, /[Oo]nly .*when the owner asks for it in this chat/);
-  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "show_brain", "brain_page_data", "list_categories", "read_category", "list_topics", "read_topic", "read_memory", "memory_status"]);
+  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "show_brain", "see_picture", "brain_page_data", "list_categories", "read_category", "list_topics", "read_topic", "read_memory", "memory_status"]);
 });
 
 test("speaks the protocol", async () => {
@@ -239,7 +239,7 @@ test("an AI is let in once the phone has been there, and at once with a new key"
   const first = (await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result;
   assert.equal(first.isError, true);
   assert.match(first.content[0].text, /open Jarvis/);
-  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 15);
+  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 16);
   await owner({ news: true });
   assert.match((await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result.content[0].text, /lemon/);
 
@@ -270,7 +270,7 @@ test("locks a database from an older release, and asks the phone for everything 
   assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
   assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
   const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).rows.map((row) => row.name);
-  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "orders", "pages", "requests", "shelves", "views"]);
+  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "orders", "pages", "pictures", "requests", "shelves", "views"]);
 });
 
 test("starts afresh for a phone with another key", async () => {
@@ -791,4 +791,65 @@ test("draws the same brain map as the app", { skip: !existsSync(new URL("../../a
   for (const name of ["three.min.js", "memory-kit.js", "memory-mind.js", "memory-stage.js"]) {
     assert.ok(readFileSync(new URL(`../page/${name}`, import.meta.url)).equals(readFileSync(new URL(`../../app/src/main/assets/look/${name}`, import.meta.url))), name);
   }
+});
+
+// ---- Pictures, sketches and PDFs ----
+
+const jpeg = (words) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(words)]);
+const album = { ...item("album", "A drawing of the lake"), file: "PICTURE" }, slides = { ...item("slides", "Words from three pages"), title: "Slides", file: "PDF" };
+const plan = item("plan", "The garden\n![Pond](sketch:0a1b2c3d)");
+const shows = [["album", "a1", 1], ["slides", "s1", 3], ["sketch-0a1b2c3d", "k1", 1]];
+const shot = (id, state, page, words = `${id} ${page}`) => ({ id, state, page, data: jpeg(words).toString("base64") });
+const giveAll = () => owner({ show: shows.flatMap(([id, state, pages]) => Array.from({ length: pages }, (_, page) => shot(id, state, page))) });
+const look = async (id, number) => (await rpc(claude, "tools/call", { name: "see_picture", arguments: { id, number } })).result;
+const seenIn = (result) => Buffer.from(result.content.find((one) => one.type === "image").data, "base64").subarray(4).toString();
+
+test("pictures, sketches and pages can be seen, and are locked where they are stored", async () => {
+  await sync([]);
+  await update([album, slides, plan, cake]);
+  await use(claude, "recent_memories", {});
+  assert.deepEqual((await owner({ pictures: shows })).missing, ["album", "slides", "sketch-0a1b2c3d"]);
+  assert.match((await look("album")).content[0].text, /on its way/);
+  await giveAll();
+  assert.deepEqual((await owner({ pictures: shows })).missing, []);
+  assert.equal(seenIn(await look("album")), "album 0");
+  assert.equal(seenIn(await look("slides", 3)), "slides 2");
+  assert.equal(seenIn(await look("plan")), "sketch-0a1b2c3d 0");
+  assert.equal((await look("slides", 4)).isError, true);
+  assert.equal((await look("cake")).isError, true);
+  assert.equal((await look("nothing")).isError, true);
+  assert.match((await use(claude, "read_memory", { id: "slides" })).text, /"pictures": 3/);
+  assert.match((await use(claude, "show_brain", { view: "pictures" })).text, /Slides \[slides]: 3/);
+  for (const { box } of (await database.execute("SELECT box FROM pictures")).rows) assert.doesNotMatch(Buffer.from(box).toString("latin1"), /album|slides|sketch/);
+
+  const link = linkIn((await use(claude, "show_brain", {})).text), brain = await openLink(link), id = new URL(link).searchParams.get("of");
+  const [[, picture, key]] = brain.memories.find((one) => one.id === "album").pictures;
+  const box = new Uint8Array(await (await see(`see?box=${id}&picture=${picture}&page=0`)).arrayBuffer());
+  const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.subarray(0, 12), additionalData: new TextEncoder().encode("picture album 0") }, await crypto.subtle.importKey("raw", Buffer.from(key, "base64url"), "AES-GCM", false, ["decrypt"]), box.subarray(12));
+  assert.equal(Buffer.from(opened).subarray(4).toString(), "album 0");
+  assert.equal((await see(`see?box=${"x".repeat(22)}&picture=album&page=0`)).status, 404, "Not without a link that works");
+  assert.equal((await rpc(claude, "tools/call", { name: "show_brain", arguments: {} })).result._meta["jarvis/brain"].memories.some((one) => one.pictures?.[0][2]), false, "The keys only go where a link does");
+});
+
+test("a picture goes when it changes or its memory is forgotten", async () => {
+  await sync([]);
+  await update([album, slides, plan]);
+  await use(claude, "recent_memories", {});
+  await owner({ pictures: shows });
+  await giveAll();
+  const changed = shows.map(([id, state, pages]) => [id, id.startsWith("sketch") ? "k2" : state, pages]);
+  assert.deepEqual((await owner({ pictures: changed })).missing, ["sketch-0a1b2c3d"]);
+  assert.equal((await look("plan")).isError, true);
+  await owner({ show: [shot("sketch-0a1b2c3d", "k1", 0, "late"), shot("other", "k1", 0)] });
+  assert.equal((await look("plan")).isError, true, "An older one that arrives late isn't taken");
+  await owner({ show: [shot("sketch-0a1b2c3d", "k2", 0, "new")] });
+  assert.equal(seenIn(await look("plan")), "new");
+  await update([slides, plan]);
+  assert.equal((await database.execute("SELECT count(*) AS n FROM pictures WHERE id = 'album'")).rows[0].n, 0);
+  await owner({ pictures: [changed[1]] });
+  assert.equal((await database.execute("SELECT count(*) AS n FROM pictures")).rows[0].n, 3);
+  for (const wrong of [{ pictures: [["a", "b", 0]] }, { pictures: [["a", "b", 1], ["a", "b", 1]] }, { show: [{ id: "a", state: "b", page: 0, data: Buffer.from("<svg>").toString("base64") }] }]) assert.equal((await send("/owner", phone, wrong)).status, 400);
+  assert.equal((await send("/owner", claude, { pictures: [] })).status, 401);
+  await send("/owner", phone, { wipe: true });
+  assert.equal((await database.execute("SELECT count(*) AS n FROM pictures")).rows[0].n, 0);
 });

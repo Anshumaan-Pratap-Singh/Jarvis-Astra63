@@ -1,8 +1,14 @@
-# Jarvis Test 0.4.6, preview 34
+# Jarvis Test 0.4.6, preview 35
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
+
+- **Any AI that you let in can see your sketches, pictures and PDFs.** They go to your own server, encrypted, once Jarvis is open and sharing is on. Pictures go smaller than they are on your phone, and without where and when they were taken. Of a PDF the first 40 pages go.
+- They are also on the page that shows your brain in Claude and other AIs, under "Pictures".
+- What you delete on your phone goes from the server at the next sync.
+
+## New in preview 34
 
 - **Everyone has their own place under People**, called by their full name. If Jarvis knows only a first name he uses that, and changes it once you say the whole name. What you say about your own name goes under your name.
 - **Two people with the same first name:** Jarvis asks which of them a note is about.

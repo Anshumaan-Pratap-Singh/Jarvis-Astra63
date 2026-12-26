@@ -4,8 +4,8 @@ import { Layers } from "./layers.js";
 import { meaning, MODEL, partsOf } from "./meaning.js";
 import { Refused } from "./refused.js";
 import { holdsSecret } from "./secrets.js";
-import { brainOf } from "./seen.js";
-import { closedWith, lockOf, Vault } from "./vault.js";
+import { brainOf, lookedAt, nameOf } from "./seen.js";
+import { closedWith, lockOf, openedWith, Vault } from "./vault.js";
 import { wordsOf } from "./words.js";
 
 const MOST_WAITING = 500;
@@ -56,6 +56,7 @@ const MOST_BEHIND_A_LINK = 3_000_000;
 // `changes` holds what the PC did, in order, until the phone has dealt with it.
 // `requests` holds what other AIs want forgotten or changed, until the phone has done it or the owner has answered there.
 // `orders` holds what they did to the categories, in order, until the phone has done it too.
+// `pictures` holds what can be looked at: pictures, sketches and the pages of PDFs, each page with its place in the file.
 // `views` holds what lies behind a link to the page, until it stops working. Each is locked with a key that is only in the link.
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS boxes(id TEXT PRIMARY KEY, mark TEXT, added INTEGER NOT NULL, item BLOB NOT NULL, finding BLOB NOT NULL, places BLOB, model TEXT)`,
@@ -65,6 +66,7 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS shelves(id TEXT PRIMARY KEY, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS orders(at INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, box BLOB NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS pictures(id TEXT NOT NULL, page INTEGER NOT NULL, mark TEXT NOT NULL, box BLOB NOT NULL, PRIMARY KEY(id, page))",
   "CREATE TABLE IF NOT EXISTS views(id TEXT PRIMARY KEY, until INTEGER NOT NULL, box BLOB NOT NULL)",
 ];
 
@@ -112,8 +114,9 @@ export class SharedMemory {
   }
 
   /** What lies behind a link to the page, still locked, or null once the link has stopped working. */
-  async behindLink(id) {
-    const [view] = await this.read("SELECT box FROM views WHERE id = ? AND until > ?", id, Date.now());
+  async behindLink(id, picture, page) {
+    const [view] = picture === null ? await this.read("SELECT box FROM views WHERE id = ? AND until > ?", id, Date.now()) :
+      await this.read("SELECT box FROM pictures WHERE id = ? AND page = ? AND EXISTS (SELECT 1 FROM views WHERE id = ? AND until > ?)", picture, page, id, Date.now());
     return view ? Buffer.from(view.box) : null;
   }
 
@@ -205,7 +208,7 @@ class Memories {
         this.vault.open(page.name, page.box);
       } catch {
         await this.shared.whole(async (sql) => {
-          for (const table of ["boxes", "pages", "changes", "shelves", "requests", "orders", "views"]) await sql(`DELETE FROM ${table}`);
+          for (const table of ["boxes", "pages", "changes", "shelves", "requests", "orders", "views", "pictures"]) await sql(`DELETE FROM ${table}`);
           await sql("UPDATE keys SET vault = NULL");
         });
       }
@@ -250,6 +253,7 @@ class Memories {
       missing = all.filter(([id, hash]) => !open.has(id) && (here.get(id)?.mark !== this.vault.mark(hash) || here.get(id).added)).map(([id]) => id);
       // What was forgotten or changed must not stay behind a link either.
       if (gone.length || missing.some((id) => here.has(id))) await sql("DELETE FROM views");
+      if (gone.length) await sql("DELETE FROM pictures WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(gone));
       await this.remove(sql, [...gone, ...missing.filter((id) => here.has(id))]);
 
       const isHere = (id) => sent.has(id) || waiting.has(id);
@@ -283,6 +287,38 @@ class Memories {
       await this.remove(sql, fine.map((item) => item.id));
       await this.insert(sql, fine, 0);
       await this.stamp(sql);
+    });
+    return {};
+  }
+
+  /**
+   * What can be looked at on the phone: `[id, state, pages]` for each picture, PDF and sketch, where the state changes when it
+   * looks different. Whatever isn't in it goes from here. The reply names those that the phone must send with [takePictures].
+   */
+  async comparePictures(all) {
+    return this.shared.whole(async (sql) => {
+      const wanted = new Map(all.map(([id, state, pages]) => [id, { mark: this.vault.mark(`${id} ${state}`), pages }]));
+      const here = await sql("SELECT id, mark, count(*) AS pages FROM pictures GROUP BY id, mark");
+      const old = here.filter((one) => wanted.get(one.id)?.mark !== one.mark);
+      if (old.length) {
+        await sql("DELETE FROM pictures WHERE EXISTS (SELECT 1 FROM json_each(?) WHERE value->>0 = pictures.id AND value->>1 = pictures.mark)", JSON.stringify(old.map((one) => [one.id, one.mark])));
+        await sql("DELETE FROM views");
+      }
+      await this.write(sql, "pictures", all);
+      const whole = new Set(here.filter((one) => wanted.get(one.id)?.mark === one.mark && one.pages === wanted.get(one.id).pages).map((one) => one.id));
+      return { missing: [...wanted.keys()].filter((id) => !whole.has(id)) };
+    });
+  }
+
+  async takePictures(pictures) {
+    await this.shared.whole(async (sql) => {
+      const known = new Map((await this.page(sql, "pictures", [])).map(([id, state, pages]) => [id, { state, pages }]));
+      for (const { id, state, page, data } of pictures) {
+        // It may have gone or changed meanwhile.
+        if (known.get(id)?.state !== state || page >= known.get(id).pages) continue;
+        const box = closedWith(this.vault.keyFor(`${id} ${state}`), `picture ${id} ${page}`, Buffer.from(data, "base64"));
+        await sql("INSERT OR REPLACE INTO pictures VALUES(?, ?, ?, unhex(?))", id, page, this.vault.mark(`${id} ${state}`), hex(box));
+      }
     });
     return {};
   }
@@ -419,7 +455,7 @@ class Memories {
   /** Leaves nothing behind, keys included. */
   async wipe() {
     await this.shared.whole(async (sql) => {
-      for (const table of ["boxes", "pages", "keys", "changes", "shelves", "requests", "orders", "views"]) await sql(`DELETE FROM ${table}`);
+      for (const table of ["boxes", "pages", "keys", "changes", "shelves", "requests", "orders", "views", "pictures"]) await sql(`DELETE FROM ${table}`);
     });
     this.shared.seen = 0;
   }
@@ -672,9 +708,22 @@ class Memories {
 
   /** Everything that the page shows, of the newest memories. */
   async brain(texts) {
+    const pictures = await this.page(this.read, "pictures", []);
     const items = (await this.shared.read("SELECT id, item FROM boxes")).map(({ id, item }) => ({ id, ...this.vault.open(`item ${id}`, item) }))
       .sort((one, other) => other.updated - one.updated || (one.id < other.id ? -1 : 1)).slice(0, MOST_SEEN);
-    return brainOf({ items, links: await this.links(), layers: await this.layers(), topics: await this.page(this.read, "topics", []), texts });
+    return brainOf({ items, links: await this.links(), layers: await this.layers(), topics: await this.page(this.read, "topics", []), texts,
+      pictures: new Map(pictures.map(([id, , pages]) => [id, pages])), keys: texts && new Map(pictures.map(([id, state]) => [id, this.vault.keyFor(`${id} ${state}`).toString("base64url")])) });
+  }
+
+  /** One of the pictures of a memory, counted from 0 through all of them. Null when there is no such memory. */
+  async picture(id, number) {
+    const [item] = await this.items([id]);
+    if (!item) return null;
+    const known = new Map((await this.page(this.read, "pictures", [])).map(([id, state, pages]) => [id, { state, pages }]));
+    const all = lookedAt(item).filter((one) => known.has(one)).flatMap((one) => Array.from({ length: known.get(one).pages }, (_, page) => ({ one, page })));
+    const wanted = all[number];
+    const [row] = wanted ? await this.shared.read("SELECT box FROM pictures WHERE id = ? AND page = ?", wanted.one, wanted.page) : [];
+    return { name: nameOf(item), count: all.length, picture: row && openedWith(this.vault.keyFor(`${wanted.one} ${known.get(wanted.one).state}`), `picture ${wanted.one} ${wanted.page}`, row.box) };
   }
 
   /** Puts the page's memories behind a link that works for an hour. Returns the part of the link that finds and opens them. */
@@ -833,12 +882,13 @@ class Memories {
    */
   async shown(items, parts = new Map(), most = SHOWN, words = []) {
     const [links, layers] = [await this.links(), await this.layers()];
+    const pictures = items.some((item) => lookedAt(item).length) ? new Map((await this.page(this.read, "pictures", [])).map(([id, , pages]) => [id, pages])) : new Map();
     const others = new Map((await this.items([...new Set(items.flatMap((item) => neighbours(links, item.id)))])).map((item) => [item.id, item]));
     return items.map((item) => {
       const long = item.text.length > most;
       return {
         id: item.id, kind: item.kind, title: item.title ?? undefined, from: item.file ? `a file (${item.file.toLowerCase()})` : undefined,
-        text: long ? partsOf(item.text)[parts.get(item.id)] ?? partWith(words, item.text) ?? item.text.slice(0, most) : item.text, onlyPart: long || undefined, addedBy: item.source ?? "the owner's phone", categories: layers?.placesOf(item.id),
+        text: long ? partsOf(item.text)[parts.get(item.id)] ?? partWith(words, item.text) ?? item.text.slice(0, most) : item.text, onlyPart: long || undefined, pictures: lookedAt(item).reduce((sum, one) => sum + (pictures.get(one) ?? 0), 0) || undefined, addedBy: item.source ?? "the owner's phone", categories: layers?.placesOf(item.id),
         saved: new Date(item.created).toISOString().slice(0, 10), updated: new Date(item.updated).toISOString().slice(0, 10),
         linkedTo: neighbours(links, item.id).map((id) => others.get(id)).filter(Boolean).sort((one, other) => one.created - other.created)
           .map(({ id, title, text }) => ({ id, text: title ?? (text.length > 200 ? `${text.slice(0, 200)}…` : text) })),

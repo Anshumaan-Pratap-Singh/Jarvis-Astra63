@@ -28,6 +28,8 @@ export const ownerDoor = (request, memory, code) => open(request, async (hash, k
   const memories = await memory.forPhone(key);
   if (sent?.all) return Response.json(await memories.compare(checkedAll(sent)));
   if (sent?.give) return Response.json(await memories.take(checkedItems(sent.give, true)));
+  if (sent?.pictures) return Response.json(await memories.comparePictures(checkedPictures(sent.pictures)));
+  if (sent?.show) return Response.json(await memories.takePictures(checkedShown(sent.show)));
   if (sent?.place === true) return Response.json(await memories.placeAll());
   if (sent?.news === true) return Response.json(await memories.news());
   if (sent?.wipe !== true) return Response.json(await memories.sync(checkedSync(sent)));
@@ -58,15 +60,16 @@ const CLOSED = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", 
  */
 export async function seeDoor(request, memory) {
   if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
-  const id = new URL(request.url).searchParams.get("box");
+  const asked = new URL(request.url).searchParams;
+  const [id, picture, sheet] = ["box", "picture", "page"].map((name) => asked.get(name));
   if (id === null) {
     return new Response(page(), { headers: {
       ...CLOSED, "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     } });
   }
   try {
-    const box = /^[\w-]{22}$/.test(id) ? await memory.behindLink(id) : null;
+    const box = /^[\w-]{22}$/.test(id) ? await memory.behindLink(id, picture, Number(sheet)) : null;
     return box ? new Response(box, { headers: { ...CLOSED, "Content-Type": "application/octet-stream" } }) : new Response(null, { status: 404, headers: CLOSED });
   } catch (error) {
     console.error("Failed:", error?.code ?? error?.name);
@@ -125,6 +128,21 @@ function expectRest({ links, keys, taken }) {
   expect(list(links) && links.every(isPair));
   expect(list(keys) && keys.length <= 20 && keys.every((key) => /^[0-9a-f]{64}$/.test(key?.hash) && isText(key.name, 40)));
   expect(list(taken) && taken.every(isId));
+}
+
+const MOST_PICTURES = 5_000;
+const MOST_PAGES = 200;
+
+function checkedPictures(all) {
+  expect(list(all) && all.length <= MOST_PICTURES && all.every((one) => list(one) && isId(one[0]) && isText(one[1], 64) && Number.isInteger(one[2]) && one[2] > 0 && one[2] <= MOST_PAGES));
+  expect(new Set(all.map(([id]) => id)).size === all.length);
+  return all;
+}
+
+/** Only JPEGs, so that nothing else can be put before an AI or in the page. */
+function checkedShown(pictures) {
+  expect(list(pictures) && pictures.every((one) => isId(one?.id) && isText(one.state, 64) && Number.isInteger(one.page) && one.page >= 0 && isText(one.data, LARGEST_SYNC) && /^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(one.data)));
+  return pictures;
 }
 
 function checkedHave(sent) {

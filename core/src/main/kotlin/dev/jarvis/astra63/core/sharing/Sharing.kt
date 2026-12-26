@@ -78,6 +78,7 @@ class Sharing(
     private val store: SharingStore,
     private val memory: LongTermMemory? = null,
     private val clock: Clock = Clock.systemUTC(),
+    private val pictures: Pictures? = null,
     open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
 ) {
     /**
@@ -89,12 +90,13 @@ class Sharing(
      * @property requests What other AIs ask, until the owner has answered.
      * @property removed Which AI had something forgotten without asking, and when, so that many small deletions count as one large one.
      * @property done What other AIs changed and removed since the owner was last told. Only numbers, so that nothing is left of what was forgotten.
+     * @property shown A hash of the pictures that the server has.
      * @property answered Requests that the owner has answered or that make no sense any more, and what was done to the categories, until the server has heard of it.
      */
     private data class State(
         val key: String, val address: String? = null, val on: Boolean = false, val guests: List<Guest> = emptyList(), val handled: List<String> = emptyList(),
         val sent: String? = null, val pc: String? = null, val settled: List<Long>? = null,
-        val requests: List<Request>? = null, val answered: List<String>? = null, val removed: List<Removed>? = null, val done: List<Done>? = null,
+        val requests: List<Request>? = null, val answered: List<String>? = null, val removed: List<Removed>? = null, val done: List<Done>? = null, val shown: String? = null,
     )
 
     private data class Removed(val source: String, val at: Long)
@@ -118,6 +120,7 @@ class Sharing(
     suspend fun start(address: String): List<Note> = lock.withLock {
         val place = serverAddress(address)
         val before = state()
+        blind = false
         // Kept first, so that a sync that is cut off can still be found and deleted.
         write(before.copy(address = place, on = true))
         try {
@@ -132,7 +135,7 @@ class Sharing(
     suspend fun stop() = lock.withLock {
         val state = saved()?.takeIf { it.on } ?: return@withLock
         ask(state, JsonObject().apply { addProperty("wipe", true) }.toString())
-        write(state.copy(on = false, guests = emptyList(), handled = emptyList(), sent = null, pc = null, settled = null, requests = null, answered = null, removed = null, done = null))
+        write(state.copy(on = false, guests = emptyList(), handled = emptyList(), sent = null, pc = null, settled = null, requests = null, answered = null, removed = null, done = null, shown = null))
     }
 
     /** Lets another AI in, and returns its key. This is the only time that the key can be read. */
@@ -193,7 +196,44 @@ class Sharing(
             for (round in 1..MOST_PLACINGS) if (!lock.withLock { isOn && !old && left(ask(sharing(), "{\"place\":true}")) > 0 }) break
         } catch (_: PartFailure) {
         }
+        try {
+            show()
+        } catch (_: PartFailure) {
+            // The next sync goes on with what is still missing.
+        }
         return added
+    }
+
+    /** Sends the pictures, PDF pages and sketches that the server doesn't have, and tells it which are gone. */
+    private suspend fun show() {
+        val pictures = pictures ?: return
+        if (blind) return
+        val all = pictures.all(notes.map())
+        val told = hash(gson.toJson(all))
+        val missing = lock.withLock {
+            val state = saved()?.takeIf { it.on && (lost || it.shown != told) } ?: return
+            val reply = ask(state, gson.toJson(mapOf("pictures" to all.map { listOf(it.id, it.state, it.pages) })), mayRefuse = true)
+            blind = reply == null
+            (reply ?: return)["missing"] as? List<*>
+        }.orEmpty().toSet()
+        val batch = ArrayList<Map<String, Any>>()
+        var size = 0
+        suspend fun give() {
+            if (batch.isNotEmpty()) lock.withLock { if (isOn) ask(sharing(), gson.toJson(mapOf("show" to batch))) }
+            batch.clear()
+            size = 0
+        }
+        for (picture in all) if (picture.id in missing) for (number in 0 until picture.pages) {
+            // What can't be drawn now can't be drawn the next time either.
+            val data = Base64.getEncoder().encodeToString(pictures.page(picture, number) ?: continue)
+            if (data.length > MOST_AT_ONCE) continue
+            if (size + data.length > MOST_AT_ONCE) give()
+            batch += mapOf("id" to picture.id, "state" to picture.state, "page" to number, "data" to data)
+            size += data.length + 200
+        }
+        give()
+        lock.withLock { saved()?.takeIf { it.on }?.let { write(it.copy(shown = told)) } }
+        lost = false
     }
 
     /** What waits for the owner's yes, the oldest first: $MANY_DELETED or more deletions by one AI within a day. */
@@ -245,6 +285,12 @@ class Sharing(
 
     /** The server is from before 0.4.7, as far as is known since Jarvis was opened. It has to be sent everything each time. */
     private var old = false
+
+    /** The server is from before 3.5, so it takes no pictures. */
+    private var blind = false
+
+    /** The server may have lost its pictures, whatever is written down. */
+    private var lost = false
 
     /** @param fresh A key that was just made. The server locks everything, and this lets it hand that guest what opens it. */
     private suspend fun exchange(fresh: String? = null): List<Note> {
@@ -366,6 +412,8 @@ class Sharing(
         // "Is there anything new?" costs next to nothing, so it can be asked often.
         if (!old && now.state == state.sent && state.handled.isEmpty() && state.settled.isNullOrEmpty() && state.answered.isNullOrEmpty()) ask(state, "{\"news\":true}", mayRefuse = true)?.let { return it }
         val reply = ask(state, now.compared(state.handled, state.settled.orEmpty(), state.answered.orEmpty(), fresh), mayRefuse = true)
+        // It didn't know that it has everything, so it may have lost the pictures too.
+        if (now.state == state.sent) lost = true
         old = reply == null
         if (reply == null) return ask(state, now.whole(state.handled))
         val missing = (reply["missing"] as? List<*>).orEmpty().toSet()

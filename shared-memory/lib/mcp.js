@@ -36,13 +36,20 @@ const TOOLS = [
   },
   {
     name: "show_brain", title: "Show the brain", annotations: reading,
-    description: ONLY_WHEN_ASKED + "Shows the owner's second brain on Jarvis's own interactive page, the same in every AI: the brain map with its links, the layers (categories, topics, subtopics), the task board, the calendar and the charts. " +
+    description: ONLY_WHEN_ASKED + "Shows the owner's second brain on Jarvis's own interactive page, the same in every AI: the brain map with its links, the layers (categories, topics, subtopics), the task board, the calendar, the charts, and pictures, sketches and PDF pages. " +
       "Use it whenever the owner wants to see any of these, and never draw your own version instead. The answer also has the same in words, and a private link for when no page appears in the chat.",
     inputSchema: { type: "object", properties: {
       view: { type: "string", enum: VIEWS, description: "Where the page opens. The owner can go to the others from there. \"map\" if left out." },
       month: { type: "string", description: "For the calendar, as YYYY-MM. This month if left out." },
     } },
     _meta: { ui: { resourceUri: PAGE }, "ui/resourceUri": PAGE },
+  },
+  {
+    name: "see_picture", title: "See a picture", annotations: reading,
+    description: ONLY_WHEN_ASKED + "Shows a picture, a sketch, or a page of a PDF that the owner keeps in Jarvis, as an image. A memory from another tool that has any says how many under pictures.",
+    inputSchema: { type: "object", properties: {
+      id: { type: "string", description: "The id of the memory that it belongs to." }, number: { type: "integer", minimum: 1, description: "Which one, from 1. The pages of a PDF are counted too. The first if left out." },
+    }, required: ["id"] },
   },
   {
     name: "brain_page_data", title: "What the page shows", annotations: reading,
@@ -179,8 +186,8 @@ export async function answer(message, caller) {
     case "tools/call": {
       const name = Object.hasOwn(OLD_NAMES, params?.name ?? "") ? OLD_NAMES[params.name] : params?.name;
       if (!tools.some((tool) => tool.name === name)) return fault(id, -32602, "There is no such tool.");
-      const { text, failed, more } = await call(name, params.arguments ?? {}, caller);
-      return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: failed ?? false, ...more } };
+      const { text, failed, picture, more } = await call(name, params.arguments ?? {}, caller);
+      return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }, ...(picture ? [{ type: "image", data: picture.toString("base64"), mimeType: "image/jpeg" }] : [])], isError: failed ?? false, ...more } };
     }
     case "resources/list": return { jsonrpc: "2.0", id, result: { resources: [{ uri: PAGE, name: "jarvis-brain", title: "Jarvis's brain", mimeType: PAGE_TYPE, _meta: LOOK }] } };
     case "resources/templates/list": return { jsonrpc: "2.0", id, result: { resourceTemplates: [] } };
@@ -198,6 +205,14 @@ async function call(name, given, { memories: memory, name: caller, site }) {
   const most = Number.isInteger(given.limit) ? Math.min(Math.max(given.limit, 1), 20) : 8;
   if (name === "memory_status") return { text: JSON.stringify(await memory.status(), null, 1) };
   if (name === "show_brain") return show(given, memory, site);
+  if (name === "see_picture") {
+    const number = Number.isSafeInteger(given.number) && given.number > 0 ? given.number : 1;
+    const seen = typeof given.id === "string" ? await memory.picture(given.id, number - 1) : null;
+    if (!seen) return { text: "There is no memory with that id.", failed: true };
+    if (!seen.count) return { text: "Nothing in it can be looked at here. If it has a picture, it comes from the owner's phone the next time that Jarvis is open there.", failed: true };
+    if (!seen.picture) return { text: number > seen.count ? `It has only ${seen.count}.` : "That one is still on its way from the owner's phone.", failed: true };
+    return { text: `Number ${number} of ${seen.count} from “${seen.name}”.`, picture: seen.picture };
+  }
   if (name === "brain_page_data") return { text: "For the page.", more: { structuredContent: { brain: await memory.brain() } } };
   if (name === "recent_memories") {
     const only = await limits(given, memory);

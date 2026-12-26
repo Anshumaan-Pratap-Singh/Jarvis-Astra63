@@ -74,6 +74,10 @@ h3{font-size:15px;font-weight:700;margin:0}
 #find{width:100%;height:46px;border-radius:12px;border:1px solid var(--edge);background:var(--plate);padding:0 14px;margin-bottom:8px;font-size:16px}
 #find::placeholder{color:var(--quiet)}
 #wait{position:fixed;inset:var(--bar) 0 0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--quiet);pointer-events:none}
+.picture{margin:10px 0}.picture img{display:block;width:100%;border-radius:10px;cursor:zoom-in;background:#fff}.turn{display:flex;align-items:center;gap:6px}.turn .say{flex:1;text-align:center}.turn button:disabled{opacity:.35;cursor:default}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}#grid button{display:flex;flex-direction:column;overflow-wrap:anywhere}#grid small{font-size:13px}
+.thumb{width:100%;height:130px;border-radius:10px;overflow:hidden;background:var(--plate);display:grid;place-items:center;color:var(--quiet);font-size:13px;margin-bottom:6px}.thumb img{width:100%;height:130px;object-fit:cover;object-position:top}
+#over{position:fixed;inset:0;z-index:5;background:var(--ground)}#over div{position:absolute;inset:0;overflow:auto;display:grid;place-items:center}#over img{max-width:100%;max-height:100%;cursor:zoom-in}#over.near div{place-items:start}#over.near img{max-width:none;max-height:none;width:220%;cursor:zoom-out}#over .icon{position:absolute;top:6px;right:6px;background:var(--plate);border-radius:50%}
 .none{padding:18px 6px;color:var(--quiet)}
 </style>
 <canvas id="c"></canvas>

@@ -56,7 +56,7 @@ function birthday(who, found, from) {
 export function birthdaysIn(items) {
   const all = [];
   for (const item of items) if (!item.file) {
-    for (const found of [...item.text.matchAll(named), ...item.text.matchAll(born)]) {
+    if (!item.byJarvis) for (const found of [...item.text.matchAll(named), ...item.text.matchAll(born)]) {
       const who = found[1].trim().replace(/^my /i, "your ").replace(/^our /i, "your ");
       if (!notOthers.test(who)) all.push({ ...birthday(who, found, 2), id: item.id });
     }
@@ -130,17 +130,26 @@ export function nameOf({ title, text, kind }, most = 60) {
   return words.length <= most ? words || "Untitled" : `${words.slice(0, most).replace(/\s+\S*$/, "")}…`;
 }
 
+/** What of a memory can be looked at: the file that it was read from, and the sketches in it. */
+export const lookedAt = ({ id, file, text }) => (file ? [id] : text.includes("(sketch:") ? [...new Set([...text.matchAll(/!\[[^\]\n]*]\(sketch:([0-9a-f]{8})\)/g)].map((found) => `sketch-${found[1]}`))] : []);
+
 const BEGINNING = 160;
 
 /** Everything that the page shows. Memories are named by their place in `memories`, which keeps it small. */
-export function brainOf({ items, links, layers, topics, texts }) {
+export function brainOf({ items, links, layers, topics, texts, pictures = new Map(), keys }) {
   const at = new Map(items.map((item, index) => [item.id, index]));
   const here = (ids) => [...new Set(ids)].map((id) => at.get(id)).filter((index) => index !== undefined);
+  // With a link the page fetches them by itself, so it needs to know which they are, and the key to each.
+  const seen = (item) => {
+    const all = lookedAt(item).filter((id) => pictures.has(id));
+    return all.length ? all.map((id) => (keys ? [pictures.get(id), id, keys.get(id)] : [pictures.get(id)])) : undefined;
+  };
   return {
     made: Date.now(),
     memories: items.map((item) => ({
       id: item.id, name: nameOf(item), kind: item.kind, file: item.file ?? undefined, created: item.created, updated: item.updated,
       begins: plain(item.text.slice(0, BEGINNING * 2)).replace(/\s+/g, " ").slice(0, BEGINNING), text: texts ? item.text.slice(0, texts) : undefined,
+      byJarvis: item.byJarvis || undefined, pictures: seen(item),
     })),
     links: links.map(here).filter((link) => link.length === 2),
     layers: layers && {
@@ -160,7 +169,7 @@ const MOST_LINES = 150;
 const lines = (all) => (all.length > MOST_LINES ? [...all.slice(0, MOST_LINES), `… and ${all.length - MOST_LINES} more.`] : all).join("\n");
 const counted = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-export const VIEWS = ["map", "layers", "tasks", "calendar", "charts"];
+export const VIEWS = ["map", "layers", "tasks", "calendar", "charts", "pictures"];
 
 export function inWords(brain, view, month) {
   const name = (index) => `${brain.memories[index].name} [${brain.memories[index].id}]`;
@@ -191,6 +200,10 @@ export function inWords(brain, view, month) {
     for (const one of brain.birthdays) add(`${month.slice(0, 4)}-${String(one.month).padStart(2, "0")}-${String(one.day).padStart(2, "0")}`, `birthday of ${one.who}`);
     for (const shelf of brain.layers?.shelves ?? []) add(shelf.due, `deadline of ${shelf.name}`);
     return `The calendar for ${month}:\n${days.length ? lines(days.sort((one, other) => (one[0] < other[0] ? -1 : one[0] > other[0] ? 1 : 0)).map(([day, what]) => `- ${day}: ${what}`)) : "Nothing in this month."}`;
+  }
+  if (view === "pictures") {
+    const some = brain.memories.map((memory, index) => [index, (memory.pictures ?? []).reduce((sum, [pages]) => sum + pages, 0)]).filter(([, count]) => count);
+    return some.length ? `What can be looked at with see_picture:\n${lines(some.map(([index, count]) => `- ${name(index)}: ${count}`))}` : "There are no pictures, sketches or PDFs here yet. They come from the owner's phone, with Jarvis Test 0.4.6 preview 35 or newer.";
   }
   const tops = (brain.layers?.shelves ?? []).filter((shelf) => !shelf.parent);
   const within = (shelf) => [...shelf.members, ...brain.layers.shelves.filter((one) => one.parent === shelf.id).flatMap(within)];

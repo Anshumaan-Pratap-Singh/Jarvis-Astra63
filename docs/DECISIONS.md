@@ -8,7 +8,7 @@ The owner asked for this on 26 December 2026: "I want the visuals to also be ava
 - **An AI that can't show pages gives the owner a link.** It opens the same page in a browser for an hour. What it shows is a copy, encrypted with a key that only stands in the link, and it goes as soon as anything in it is forgotten or changed on the phone.
 - **The page only shows.** It changes nothing, because ticking off a task that repeats is worked out on the phone.
 - **What it shows doesn't go through the AI's reading** where the AI app follows the standard. Tapping a memory tells the AI its name, so that "this one" means something.
-- **Not in it yet:** sketches, pictures and PDFs, which are only on the phone.
+- **Pictures, sketches and PDF pages** (server 3.5, preview 35) are drawn on the phone as JPEGs, because every AI can look at those, while few can open a PDF. So the server needs nothing to read files with. The PC still gets only the words.
 
 ## Categories on the memory server (after preview 31)
 
@@ -461,7 +461,7 @@ A changed or deleted note's words are overwritten at once (`secure_delete`). The
 
 **The online memory is encrypted with keys that the server doesn't keep.** He asked for end-to-end encryption, as long as other AIs can still use the memory. Those two exclude each other in the strict sense: an AI can't search what nobody may open. So everything in the database is locked (AES-256-GCM), and what opens it comes with each request, from the phone's key or from an AI's own key. The server opens the memories for the moment of an answer and keeps nothing open. A copy of the database, or the company that stores it, shows only how many memories there are, roughly how long, and when they changed. It doesn't protect against someone who changes the running server, or against the AI that he lets in, whose company sees what it finds.
 
-**Files stay on the phone.** A PDF or a picture is kept as the owner gave it, and its text becomes the note. A line that looks like a password or card number is left out of that text. Only the text goes to the online memory, if he switched that on.
+**Files stay on the phone.** A PDF or a picture is kept as the owner gave it, and its text becomes the note. A line that looks like a password or card number is left out of that text. Only the text goes to the online memory, if he switched that on. Since preview 35 smaller copies of pictures, sketches and the first pages of PDFs also go to the owner's server while sharing is on. They show everything that is on them, also a line that was left out of the text.
 
 **Other AIs may use the memory, once the owner switches it on.** He chose this on 23 December 2026, reachable from anywhere, free, and not on Cloudflare, which his website uses. So it is the one part of Jarvis whose data leaves the phone: `shared-memory/` runs on Vercel's free plan, with a Turso database added inside the same account, which he chose for its larger free limits, and stores memories locked (see above). Each AI has its own key, which can be cancelled. The phone's copy is the real one. It sends short fingerprints of everything first and then only the words the server lacks, within seconds of a change, so forgetting reaches it too. The server also searches by meaning, with EmbeddingGemma 2 running inside the function, so no other company sees the memories. What another AI adds becomes a note that names it, never a fact in the profile, and is refused if it looks like a password or card number. It reaches the model's prompt only as a note, so it can't act.
 

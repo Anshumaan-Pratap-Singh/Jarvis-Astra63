@@ -405,7 +405,7 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sto
     if (state.address == null) {
         var address by remember { mutableStateOf("") }
         Why(
-            "Claude and other AIs could search your memories and notes, see your categories, and add to, sort or change them when you ask, from anywhere. For that, a copy of all of them goes to a server of your own at Vercel. " +
+            "Claude and other AIs could search your memories and notes, see your categories, pictures, PDFs and sketches, and add to, sort or change them when you ask, from anywhere. For that, a copy of all of them goes to a server of your own at Vercel. " +
                 "Vercel, and every AI that you let in, can read it.",
         )
         Part("1. Make the server", "Vercel opens with everything filled in. Add the free Turso database, choose a place in Europe, and press Deploy.")
@@ -444,7 +444,7 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sto
             Plate("Leave it", { calls.answer(one, false) }, enabled = !busy)
         }
     }
-    Why("The server’s copy follows this phone each time you open or leave Jarvis, so what you forget here goes there too.")
+    Why("The server’s copy follows this phone each time you open or leave Jarvis, so what you forget here goes there too. That includes your sketches, pictures and the first 40 pages of each PDF, with everything that can be read on them.")
     for (guest in state.guests) {
         val used = guest.usedAtMs?.let { "Last used: ${DateUtils.getRelativeTimeSpanString(it)}" } ?: "Not used yet"
         Part(guest.name, "${if (guest.mayAdd) "Can read, add and change, and delete up to four a day without asking" else "Can only read"}. $used.")
