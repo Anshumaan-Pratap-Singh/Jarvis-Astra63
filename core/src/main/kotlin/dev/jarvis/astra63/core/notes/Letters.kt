@@ -69,7 +69,7 @@ class LetterReader(private val finds: Numbers, private val reads: Numbers, lette
             }
         }
         val (map, shape) = finds.run(values, longArrayOf(1, 3, height.toLong(), width.toLong()))
-        return linesIn(map, shape[3].toInt(), shape[2].toInt()).map { Line(it.x * acrossStep, it.y * downStep, it.width * acrossStep, it.height * downStep, it.turn) }
+        return joined(linesIn(map, shape[3].toInt(), shape[2].toInt())).map { Line(it.x * acrossStep, it.y * downStep, it.width * acrossStep, it.height * downStep, it.turn) }
     }
 
     private fun whole(length: Double) = maxOf(1, (length / 32).roundToInt()) * 32
@@ -182,6 +182,44 @@ internal fun linesIn(map: FloatArray, width: Int, height: Int): List<Line> {
         found += line.copy(width = line.width + grown, height = line.height + grown)
     }
     return found
+}
+
+/**
+ * Puts words together that stand in one row and whose boxes touch, or nearly do. Large writing is found word by word,
+ * and a box that holds the end of the word before would have that letter read twice.
+ */
+internal fun joined(lines: List<Line>): List<Line> {
+    val left = lines.sortedByDescending { it.width }.toMutableList()
+    var at = 0
+    while (at < left.size) {
+        val one = left[at]
+        val c = cos(one.turn)
+        val s = sin(one.turn)
+        // Where the middle of the other one is, seen along this one.
+        fun across(other: Line) = (other.x - one.x) * c + (other.y - one.y) * s
+        fun down(other: Line) = (other.y - one.y) * c - (other.x - one.x) * s
+        val next = if (one.width <= one.height) -1 else (0 until left.size).firstOrNull { i ->
+            val other = left[i]
+            i != at && maxOf(one.height, other.height) < 1.6 * minOf(one.height, other.height) &&
+                abs(down(other)) < minOf(one.height, other.height) / 2 && abs(across(other)) < (one.width + other.width + minOf(one.height, other.height)) / 2
+        } ?: -1
+        if (next < 0) {
+            at++
+            continue
+        }
+        val other = left[next]
+        val from = minOf(-one.width / 2, across(other) - other.width / 2)
+        val to = maxOf(one.width / 2, across(other) + other.width / 2)
+        val top = minOf(-one.height / 2, down(other) - other.height / 2)
+        val bottom = maxOf(one.height / 2, down(other) + other.height / 2)
+        val x = (from + to) / 2
+        val y = (top + bottom) / 2
+        left[at] = Line(one.x + x * c - y * s, one.y + x * s + y * c, to - from, bottom - top, one.turn)
+        left.removeAt(next)
+        // The longer line may reach what stood too far away before.
+        at = 0
+    }
+    return left
 }
 
 /** The smallest box around the first [many] of [dots], turned along the direction in which they lie. */

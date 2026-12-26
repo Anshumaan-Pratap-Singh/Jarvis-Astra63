@@ -373,6 +373,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - [ ] A category "Education" for university work: module, then topic, then notes. Projects are for things outside university
 - [ ] Other AIs can change or delete memories when the owner asks them to. Five or more deletions by one of them within a day wait for the owner's yes on the phone. In the chat, five or more deletions also need a yes of their own
 - [ ] Notes and memories can be changed in the chat, as in "in my note about the party, change Friday to Monday"
+- [ ] Large writing in pictures and scanned pages no longer has letters twice or gaps between its words. The finder gives large writing word by word, and the ends of neighbouring words were in both boxes, as in "The ferry  y leaves". The emulator found it ([run 51954556563](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51954556563)). With the real models on a computer, 54 differently marked boxes on that page all gave its first line right, and before only 10 did
 
 **In preview 30**, built on 26 December 2026 at the owner's request
 
