@@ -6,29 +6,48 @@ import { Refused } from "./memory.js";
 const LARGEST_SYNC = 4_400_000;
 const LARGEST_CALL = 64_000;
 
-/** @param code The SHA-256 of the phone's key, as 64 hex digits. Without it, nobody gets in. */
-export const ownerDoor = (request, memory, code) => open(request, async (hash) => {
-  if (!/^[0-9a-f]{64}$/.test(code ?? "") || hash !== code) return refuse();
+/**
+ * For the phone, and for the PC that the phone has given a key.
+ *
+ * @param code The SHA-256 of the phone's key, as 64 hex digits. Without it, nobody gets in.
+ */
+export const ownerDoor = (request, memory, code) => open(request, async (hash, key) => {
+  if (!/^[0-9a-f]{64}$/.test(code ?? "")) return refuse();
+  if (hash !== code) {
+    const memories = await memory.forDevice(key, hash);
+    if (!memories) return refuse();
+    // The PC can't send a whole memory, delete everything or touch the keys. Those are the phone's alone.
+    const sent = await body(request, LARGEST_SYNC);
+    if (sent?.changes) return Response.json(await memories.change(checkedChanges(sent.changes)));
+    if (sent?.have) return Response.json(await memories.mirror(checkedHave(sent)));
+    if (sent?.place === true) return Response.json(await memories.placeAll());
+    throw new Refused("That isn't what a PC sends.");
+  }
   const sent = await body(request, LARGEST_SYNC);
-  if (sent?.wipe !== true) return Response.json(await memory.sync(checkedSync(sent)));
-  await memory.wipe();
+  const memories = await memory.forPhone(key);
+  if (sent?.all) return Response.json(await memories.compare(checkedAll(sent)));
+  if (sent?.give) return Response.json(await memories.take(checkedItems(sent.give, true)));
+  if (sent?.place === true) return Response.json(await memories.placeAll());
+  if (sent?.news === true) return Response.json(await memories.news());
+  if (sent?.wipe !== true) return Response.json(await memories.sync(checkedSync(sent)));
+  await memories.wipe();
   return Response.json({ added: [], keys: [] });
 });
 
-export const guestDoor = (request, memory) => open(request, async (hash) => {
-  const caller = await memory.whose(hash);
+export const guestDoor = (request, memory) => open(request, async (hash, key) => {
+  const caller = await memory.forGuest(key, hash);
   if (!caller) return refuse();
   // No session and no stream of its own, so only POST means anything.
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
-  const reply = await answer(await body(request, LARGEST_CALL), memory, caller);
+  const reply = await answer(await body(request, LARGEST_CALL), caller);
   return reply ? Response.json(reply) : new Response(null, { status: 202 });
 });
 
 /** Everyone without the right key gets the same short refusal, whatever they ask for. */
 async function open(request, enter) {
   try {
-    const hash = keyHash(request);
-    return hash ? await enter(hash) : refuse();
+    const key = /^Bearer ([\w-]{43})$/.exec(request.headers.get("Authorization") ?? "")?.[1];
+    return key ? await enter(hashOf(key), key) : refuse();
   } catch (error) {
     if (error instanceof Refused) return Response.json({ error: error.message }, { status: 400 });
     // Neither the reply nor the log gets the message, which could quote a memory.
@@ -40,10 +59,7 @@ async function open(request, enter) {
 const refuse = () => Response.json({ error: "This needs a key from Jarvis." }, { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
 
 /** Keys are 32 random bytes, so their plain hash can't be guessed back. */
-function keyHash(request) {
-  const key = /^Bearer ([\w-]{43})$/.exec(request.headers.get("Authorization") ?? "")?.[1];
-  return key ? createHash("sha256").update(key).digest("hex") : null;
-}
+const hashOf = (key) => createHash("sha256").update(key).digest("hex");
 
 async function body(request, most) {
   const text = await request.text();
@@ -55,15 +71,61 @@ async function body(request, most) {
   }
 }
 
-function checkedSync(sent) {
-  const isText = (value, most) => typeof value === "string" && value.length > 0 && value.length <= most;
-  const list = (value) => Array.isArray(value);
-  const fine = sent && list(sent.items) && list(sent.links) && list(sent.keys) && list(sent.taken) &&
-    sent.items.every((item) => isText(item?.id, 64) && ["fact", "note"].includes(item.kind) && isText(item.text, 4_000) && Number.isSafeInteger(item.created) && Number.isSafeInteger(item.updated)) &&
-    new Set(sent.items.map((item) => item.id)).size === sent.items.length &&
-    sent.links.every((link) => list(link) && link.length === 2 && link.every((id) => isText(id, 64))) &&
-    sent.keys.length <= 20 && sent.keys.every((key) => /^[0-9a-f]{64}$/.test(key?.hash) && isText(key.name, 40)) &&
-    sent.taken.every((id) => isText(id, 64));
+const list = Array.isArray;
+const isText = (value, most) => typeof value === "string" && value.length > 0 && value.length <= most;
+const isHash = (value) => isText(value, 64);
+const isPair = (value) => list(value) && value.length === 2 && value.every(isId);
+const isId = (value) => isText(value, 64);
+const LONGEST = 160_000;
+
+function expect(fine) {
   if (!fine) throw new Refused("That isn't what a phone sends.");
+}
+
+function checkedItems(items, hashed) {
+  expect(list(items) && items.every((item) => isId(item?.id) && ["fact", "note"].includes(item.kind) && isText(item.text, hashed ? LONGEST : 4_000) &&
+    Number.isSafeInteger(item.created) && Number.isSafeInteger(item.updated) && (!hashed || isText(item.hash, 64)) &&
+    (item.title == null || isText(item.title, 200)) && (item.file == null || ["PDF", "PICTURE", "TEXT"].includes(item.file))));
+  expect(new Set(items.map((item) => item.id)).size === items.length);
+  return items;
+}
+
+function expectRest({ links, keys, taken }) {
+  expect(list(links) && links.every(isPair));
+  expect(list(keys) && keys.length <= 20 && keys.every((key) => /^[0-9a-f]{64}$/.test(key?.hash) && isText(key.name, 40)));
+  expect(list(taken) && taken.every(isId));
+}
+
+function checkedHave(sent) {
+  expect((sent.since == null || isText(sent.since, 64)) && list(sent.have) && sent.have.every((item) => list(item) && item.length === 2 && isId(item[0]) && isHash(item[1])));
+  return sent;
+}
+
+function checkedChanges(changes) {
+  expect(list(changes) && changes.length <= 5_000);
+  return changes.map(({ put, drop, link, unlink, made, base }) => {
+    expect([put, drop, link, unlink].filter(Boolean).length === 1 && (base == null || isHash(base)));
+    if (put) checkedItems([put], true);
+    else expect(isId(drop) || isPair(link ?? unlink));
+    return { put, drop, link, unlink, made: made === true || undefined, base: base ?? undefined };
+  });
+}
+
+function checkedSync(sent) {
+  checkedItems(sent?.items, false);
+  expectRest(sent);
+  return sent;
+}
+
+function checkedAll(sent) {
+  expect(list(sent.all) && sent.all.every((item) => list(item) && item.length === 2 && isId(item[0]) && isText(item[1], 64)));
+  expect(new Set(sent.all.map(([id]) => id)).size === sent.all.length);
+  expectRest(sent);
+  expect(sent.fresh === undefined || (/^[\w-]{43}$/.test(sent.fresh?.key) && hashOf(sent.fresh.key) === sent.fresh.hash));
+  expect(list(sent.topics) && sent.topics.every((topic) => isId(topic?.id) && isText(topic.name, 200) && typeof topic.summary === "string" && topic.summary.length <= 2_000 && list(topic.members) && topic.members.every(isId)));
+  expect((sent.gone === undefined || (list(sent.gone) && sent.gone.every(isId))) && (sent.made === undefined || (list(sent.made) && sent.made.every(isPair))));
+  expect(sent.answered === undefined || (list(sent.answered) && sent.answered.every(isId)));
+  expect(sent.settled === undefined || (list(sent.settled) && sent.settled.every(Number.isSafeInteger)));
+  expect(new Set(sent.topics.map((topic) => topic.id)).size === sent.topics.length);
   return sent;
 }
