@@ -365,6 +365,11 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - [ ] 15 more words said right, such as Prague, Reuters, tomb, glacier, whilst, lieu, route and iTunes, so 214 in all. The list of about 800 words that may be wrong has been gone through once
 
+**In preview 30**, built on 26 December 2026 at the owner's request
+
+- [ ] The 19 features from Obsidian's plugins (see "19 features from Obsidian's plugins" above)
+- [ ] Links inside notes, web pages as notes, and everything as Markdown files
+
 ## Sent, waiting for the owner's verdict
 
 **0.4.5**
