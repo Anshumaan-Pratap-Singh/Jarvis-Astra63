@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { createClient } from "@libsql/client";
-import { guestDoor, ownerDoor, seeDoor } from "../lib/doors.js";
+import { codeAt, isPass, passFor, stepAt, stepOf } from "../lib/codes.js";
+import { brainDoor, guestDoor, ownerDoor, seeDoor } from "../lib/doors.js";
 import { meaning } from "../lib/meaning.js";
 import { SharedMemory } from "../lib/memory.js";
 import { PAGE, page } from "../lib/page.js";
@@ -771,6 +772,121 @@ test("a link opens the page for an hour, and nobody else can read what is behind
   assert.equal((await database.execute("SELECT count(*) AS n FROM views")).rows[0].n, 20);
   await send("/owner", phone, { wipe: true });
   assert.equal((await database.execute("SELECT count(*) AS n FROM views")).rows[0].n, 0);
+});
+
+// ---- The page at an address that lasts ----
+
+test("works out the codes that authenticator apps show", () => {
+  // The examples of RFC 6238, whose secret is "12345678901234567890". Of their eight digits an app shows the last six.
+  const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+  for (const [time, code] of [[59, "287082"], [1_111_111_109, "081804"], [1_111_111_111, "050471"], [1_234_567_890, "005924"], [2_000_000_000, "279037"], [20_000_000_000, "353130"]]) {
+    assert.equal(codeAt(secret, stepAt(time * 1000)), code);
+    assert.equal(stepOf(secret, code, 0, (time + 30) * 1000), stepAt(time * 1000), "Half a minute late is fine");
+    assert.equal(stepOf(secret, code, 0, (time + 90) * 1000), null);
+    assert.equal(stepOf(secret, code, stepAt(time * 1000), time * 1000), null, "No code works twice");
+  }
+  const pass = passFor(secret, 2_000_000_000_000);
+  assert.equal(isPass(secret, pass, 1_999_999_999_999), true);
+  for (const wrong of [undefined, "", "2000000000000.", pass.replace("2", "3"), passFor("B".repeat(32), 2_000_000_000_000)]) assert.equal(isPass(secret, wrong, 0), false);
+  assert.equal(isPass(secret, pass, 2_000_000_000_001), false);
+});
+
+/** A browser with the lasting page open: it keeps the cookie, as browsers do. */
+const browser = (key) => {
+  let cookie = "";
+  return async (sent) => {
+    const reply = await brainDoor(new Request("https://example.com/brain", { method: "POST", headers: { Authorization: `Bearer ${key}`, ...(cookie && { Cookie: `other=1; ${cookie}` }) }, body: JSON.stringify(sent) }), memory);
+    const set = reply.headers.get("Set-Cookie");
+    if (set) {
+      assert.match(set, /; Path=\/; Max-Age=\d+; Secure; HttpOnly; SameSite=Strict$/);
+      cookie = set.split(";")[0];
+    }
+    return reply.status === 200 ? reply.json() : reply.status;
+  };
+};
+const webKey = newKey();
+const withWeb = [...keys, { hash: hash(webKey), name: "Brain page", mayAdd: false }];
+const now = () => stepAt(Date.now());
+const wrongFor = (secret) => ["000000", "111111", "222222", "333333", "444444"].find((code) => stepOf(secret, code, 0) === null);
+/** The phone makes the key, and the owner sets the page up. */
+const setUp = async () => {
+  await sync([]);
+  await update([cake, priya], { ...sent(homes), keys: withWeb, fresh: { hash: hash(webKey), key: webKey } });
+  const ask = browser(webKey);
+  const { state, secret, uri, size, path } = await ask({ do: "look" });
+  assert.equal(state, "new");
+  assert.equal(uri, `otpauth://totp/Jarvis:Brain?secret=${secret}&issuer=Jarvis`);
+  assert.ok(size > 20 && path.startsWith("M0 0h1v1h-1z"));
+  return { ask, secret };
+};
+
+test("the lasting page needs both the link and a code", async () => {
+  const { ask, secret } = await setUp();
+  const data = { do: "ask", name: "brain_page_data" };
+  assert.equal((await ask(data)).result, undefined, "Nothing before it is locked with a code");
+  assert.deepEqual(await ask({ do: "protect", secret, code: wrongFor(secret) }), { state: "new", wrong: true });
+  assert.equal((await ask({ do: "protect", secret, code: codeAt(secret, now()) })).state, "in");
+
+  const { result, mark } = await ask(data);
+  assert.equal(result.structuredContent.brain.memories.length, 2);
+  assert.equal((await ask({ ...data, mark })).result, undefined, "Nothing is new");
+  await update([cake, priya, lake], { ...sent(homes), keys: withWeb });
+  assert.equal((await ask({ ...data, mark })).result.structuredContent.brain.memories.length, 3);
+  assert.match((await ask({ do: "ask", name: "read_memory", given: { id: "priya" } })).result.content[0].text, /allergic/);
+  for (const name of ["remember", "forget_memories", "show_brain"]) assert.equal(await ask({ do: "ask", name }), 400, name);
+
+  // Somebody else with the link gets a question, and nothing else, whichever door they try.
+  const other = browser(webKey);
+  assert.deepEqual(await other({ do: "look" }), { state: "code" });
+  assert.deepEqual(await other(data), { state: "code" });
+  assert.equal((await send("/mcp", webKey, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status, 401);
+  assert.equal((await send("/owner", webKey, { have: [] })).status, 401);
+  assert.equal((await other({ do: "protect", secret: "A".repeat(32), code: codeAt("A".repeat(32), now()) })).state, "taken", "Nobody can put another app in its place");
+  assert.deepEqual(await other({ do: "enter", code: codeAt(secret, now()) }), { state: "code", wrong: true }, "A code that was used is worth nothing");
+  assert.equal(await browser(newKey())({ do: "enter", code: codeAt(secret, now()) }), 401);
+
+  const { missed } = await other({ do: "enter", code: codeAt(secret, now() + 1) });
+  assert.equal(missed, 1, "The owner hears of wrong codes");
+  await other({ do: "leave" });
+  assert.deepEqual(await other(data), { state: "code" });
+
+  await database.execute("PRAGMA wal_checkpoint(TRUNCATE)");
+  assert.ok(!readdirSync(folder).some((name) => readFileSync(join(folder, name)).toString("latin1").includes(secret)), "The secret is stored locked");
+  await update([cake], { ...sent(homes), keys });
+  assert.equal(await ask(data), 401, "Cancelling the key on the phone ends it, for whoever is signed in too");
+});
+
+test("shuts the lasting page after wrong codes, for longer each time", async () => {
+  const { ask, secret } = await setUp();
+  await ask({ do: "protect", secret, code: codeAt(secret, now() - 1) });
+  const other = browser(webKey), wrong = { do: "enter", code: wrongFor(secret) };
+  // All at once, as somebody would who guesses.
+  const tried = await Promise.all(Array.from({ length: 12 }, () => other(wrong)));
+  let counted = tried.filter((one) => one.wrong).length;
+  assert.ok(counted <= 5 && tried.every((one) => one === 500 || one.state === "code"), "Whoever the busy database turns away learns nothing");
+  for (; counted < 5; counted++) assert.equal((await other(wrong)).wrong, true);
+  const { shut } = await other({ do: "enter", code: codeAt(secret, now()) });
+  assert.ok(shut > Date.now() + 14 * 60_000, "Not even the right one is taken now");
+  assert.ok((await other({ do: "look" })).shut);
+  assert.ok((await ask({ do: "ask", name: "brain_page_data" })).result, "Whoever is signed in stays so");
+
+  await database.execute("UPDATE keys SET shut = 1");
+  for (let count = 0; count < 5; count++) await other(wrong);
+  assert.ok((await other({ do: "look" })).shut > Date.now() + 29 * 60_000);
+  await database.execute("UPDATE keys SET shut = 1");
+  assert.equal((await other({ do: "enter", code: codeAt(secret, now()) })).missed, 10);
+});
+
+test("an AI's key doesn't become the page's, and the page waits for the phone", async () => {
+  await sync([]);
+  await use(claude, "recent_memories", {});
+  assert.deepEqual(await browser(claude)({ do: "look" }), { state: "taken" });
+  assert.deepEqual(await browser(reader)({ do: "look" }), { state: "waiting" });
+  await send("/owner", phone, { news: true });
+  assert.equal((await browser(reader)({ do: "look" })).state, "new");
+  const shell = await brainDoor(new Request("https://example.com/brain"), memory);
+  assert.match(shell.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
+  assert.equal(await shell.text(), page());
 });
 
 test("reads tasks, birthdays and numbers as the app does", () => {
