@@ -84,10 +84,10 @@ suspend fun Brain.scribe(said: String, done: (Float) -> Unit = {}): Scribed {
     done(pieces.size.toFloat() / (pieces.size + 1))
     val all = points + decisions + todos
     val title = try {
-        line(TOPIC, topicExamples, all.take(14).joinToString("\n") { "- $it" }, 80).trim('.', ':', '-', ' ').split(' ').take(8).joinToString(" ").takeIf { isAbout(it, all.joinToString(" ")) }
+        line(TOPIC, topicExamples, all.take(14).joinToString("\n") { "- $it" }, 80).trim('.', ':', '-', ' ').split(' ').take(8).joinToString(" ").takeIf { isAbout(it, all.joinToString(" "), 0.3) }
     } catch (_: TimeoutCancellationException) {
         null
-    } ?: all.first().split(' ').take(7).joinToString(" ").trimEnd(',', '.')
+    } ?: beginningOf(all.first())
     done(1f)
     return Scribed(title.replaceFirstChar(Char::uppercase), points, todos, decisions)
 }
@@ -111,12 +111,22 @@ private suspend fun Brain.shortened(piece: List<String>): List<String> {
     return faithful(answer.toString(), words) ?: plain
 }
 
-/** Whether most of [line] comes from [words], and every number in it. */
-private fun isAbout(line: String, words: String): Boolean {
+/** The first words of [line] that can stand alone as a title. */
+internal fun beginningOf(line: String): String {
+    val some = line.split(' ')
+    if (some.size <= 7) return line.trimEnd(',', '.')
+    val kept = some.take(7).toMutableList()
+    // A title that ends in "this" or "after" sounds broken off.
+    while (kept.size > 2 && terms(kept.last()).isEmpty()) kept.removeAt(kept.lastIndex)
+    return kept.joinToString(" ").trimEnd(',', '.', ';', ':')
+}
+
+/** Whether at least [share] of what [line] says comes from [words], and every number in it. */
+private fun isAbout(line: String, words: String, share: Double = 0.6): Boolean {
     val own = terms(words).toSet()
     val its = terms(line).toSet()
     val numbers = number.findAll(words).map { it.value }.toSet()
-    return its.isNotEmpty() && its.count { it in own } >= its.size * 0.6 && number.findAll(line).all { it.value in numbers }
+    return its.isNotEmpty() && its.count { it in own } >= its.size * share && number.findAll(line).all { it.value in numbers }
 }
 
 /** The lines of [answer] when they say what [words] say, with nothing made up and little left out, or null. */

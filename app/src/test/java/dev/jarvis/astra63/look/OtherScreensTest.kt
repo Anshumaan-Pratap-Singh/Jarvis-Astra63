@@ -228,11 +228,11 @@ class OtherScreensTest : LookTest() {
         compose.onNodeWithText("Memories").assertIsDisplayed()
     }
 
-    private val sketched = listOf(
+    private val pictured = listOf(
         Examples.entry("Show me the slope of x³ − 3x", "Here it is.", 1), Examples.entry("Plot x squared minus 3", "Here it is.", 2).copy(picture = exactPicture("Plot x squared minus 3")),
         Examples.entry("Plot arcsin x", "Here it is.", 3).copy(picture = exactPicture("Plot arcsin x")),
     )
-    @Test fun pictures() = both("pictures") { PicturesScreen(sketched, { it.picture?.let(::readPicture) }, {}, opened = 2) }
+    @Test fun pictures() = both("pictures") { PicturesScreen(pictured, { it.picture?.let(::readPicture) }, {}, opened = 2) }
     @Test fun noPictures() = both("pictures-none", alsoDark = false) { PicturesScreen(emptyList(), { null }, {}) }
 
     private val hour = 3_600_000L

@@ -351,6 +351,19 @@ class UseTest : ScreenTest() {
         pass(900)
     }
 
+    /** Lets the screen catch up with what a finger did. */
+    private fun settle() { Snapshot.sendApplyNotifications(); pass(900) }
+
+    /** Waits for something that is worked out beside the screen. */
+    private fun await(name: String) {
+        repeat(100) {
+            settle()
+            if (compose.onAllNodes(hasText(name)).fetchSemanticsNodes().isNotEmpty()) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("Never saw $name")
+    }
+
     @Test fun sortsByHand() {
         open {
             MemoryScreen(
@@ -448,7 +461,7 @@ class UseTest : ScreenTest() {
     @Test fun logsANumber() {
         open { MemoryScreen(MemoryState(NoteMap(listOf(Note("w", "- 2026-12-01: 74 kg\n- 2026-12-05: 73 kg", 1, 1, title = "Tracking: weight"))), view = MemoryView.List), MemoryCalls(log = { name, amount -> done += "$name $amount" })) }
         press("Numbers")
-        pass()
+        await("Weight")
         checkEverything()
         press("Weight")
         checkEverything()
@@ -495,14 +508,14 @@ class UseTest : ScreenTest() {
             val top = (height - width) / 2f
             down(Offset(width * 0.55f, top + width * 0.42f)); moveTo(Offset(width * 0.45f, top + width * 0.48f)); moveTo(Offset(width * 0.3f, top + width * 0.52f)); up()
         }
-        pass(900)
+        settle()
         compose.onNodeWithText("are unique").assertExists()
         checkEverything()
         compose.onNodeWithContentDescription("What you think of it").performTextInput("True")
         pass()
         press("Keep this passage", "Next page")
         compose.onNodeWithContentDescription("Page 2 of 2").performTouchInput { swipe(Offset(width * 0.2f, height * 0.4f), Offset(width * 0.8f, height * 0.6f)) }
-        pass(900)
+        settle()
         compose.onNodeWithText("Read the words in it", substring = true).performSemanticsAction(SemanticsActions.OnClick)
         Snapshot.sendApplyNotifications()
         pass(900)
@@ -516,13 +529,13 @@ class UseTest : ScreenTest() {
         open { MemoryScreen(MemoryState(this.kept, view = MemoryView.List), calls) }
         press("Write a note", "Sketch")
         checkEverything()
-        fun draw(from: Offset, to: Offset) { compose.onNodeWithContentDescription("Drawing area").performTouchInput { swipe(Offset(width * from.x, height * from.y), Offset(width * to.x, height * to.y)) }; pass() }
+        fun draw(from: Offset, to: Offset) { compose.onNodeWithContentDescription("Drawing area").performTouchInput { swipe(Offset(width * from.x, height * from.y), Offset(width * to.x, height * to.y)) }; settle() }
         draw(Offset(0.1f, 0.1f), Offset(0.5f, 0.3f))
         press("Arrow"); draw(Offset(0.2f, 0.5f), Offset(0.8f, 0.5f))
         press("Box"); draw(Offset(0.2f, 0.6f), Offset(0.8f, 0.9f))
         press("Undo", "Text")
         compose.onNodeWithContentDescription("Drawing area").performTouchInput { down(Offset(width * 0.3f, height * 0.2f)); up() }
-        pass()
+        settle()
         compose.onNodeWithContentDescription("What to write").performTextInput("Supply")
         pass()
         press("Write it", "Eraser")

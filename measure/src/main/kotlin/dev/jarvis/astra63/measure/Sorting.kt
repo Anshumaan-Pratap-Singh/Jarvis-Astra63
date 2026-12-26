@@ -135,8 +135,8 @@ private suspend fun StringBuilder.shelving(brain: Brain) {
         val right = notes.count { (text, wanted) -> find(note(text))?.id.let { got -> (got == wanted).also { if (!it) appendLine("- $name: $got instead of $wanted: $text") } } }
         appendLine().appendLine("$name: $right of ${notes.size} as wanted, ${(System.nanoTime() - began) / 1_000_000 / notes.size} ms each").appendLine()
     }
-    for (way in 1..2) places("Category way $way", filed + filedLater) { brain.categoryFor(it, categories, way) }
-    for (way in 1..2) places("Topic way $way", about + aboutLater) { brain.topicFor(it, topics, way) }
+    places("Categories", filed + filedLater) { brain.categoryFor(it, categories) }
+    places("Topics", about + aboutLater) { brain.topicFor(it, topics) }
     suspend fun judged(pairs: List<Pair<String, String>>, no: Boolean) = pairs.count { (old, new) -> (brain.contradicts(old, new) == no).also { if (!it) appendLine("- ${if (no) "Missed" else "Wrongly doubted"}: $old / $new") } }
     val (seen, fine) = judged(against, true) to judged(beside, false)
     appendLine("$seen of ${against.size} contradictions seen, and $fine of ${beside.size} that agree let through").appendLine()

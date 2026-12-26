@@ -69,25 +69,22 @@ private suspend fun Brain.named(note: String, names: List<String>): Int? {
 }
 
 /** The category that [note] belongs in, or null. In doubt it stays unsorted, where the owner sees it. */
-suspend fun Brain.categoryFor(note: Note, categories: List<Shelf>, way: Int = 1): Shelf? {
+suspend fun Brain.categoryFor(note: Note, categories: List<Shelf>): Shelf? {
     val (projects, plain) = categories.partition { it.kind == ShelfKind.PROJECTS }
     val words = shown(note)
     // A note about a project often sounds like something else as well.
     projects.firstOrNull()?.let { if (saysYes(BUILDS, buildsExamples, builds(words))) return it }
-    if (way == 1) return plain.firstOrNull { saysYes(FITS, fitsExamples, fits(it.name, words)) }
     // It says yes too easily, so when it does so for several it has to choose.
     val fitting = plain.filter { saysYes(FITS, fitsExamples, fits(it.name, words)) }
     return if (fitting.size < 2) fitting.firstOrNull() else named(words, fitting.map { it.name })?.let { fitting[it] } ?: fitting.first()
 }
 
 /** The topic that [note] is about, or null. */
-suspend fun Brain.topicFor(note: Note, topics: List<Shelf>, way: Int = 1): Shelf? {
+suspend fun Brain.topicFor(note: Note, topics: List<Shelf>): Shelf? {
     val words = shown(note)
-    if (way == 2) {
-        // A note that has a word of only one topic's name needs no judge.
-        val own = terms(words).toSet()
-        topics.filter { topic -> terms(topic.name).any { it in own } }.singleOrNull()?.let { return it }
-    }
+    // A note that has a word of only one topic's name needs no judge.
+    val own = terms(words).toSet()
+    topics.filter { topic -> terms(topic.name).any { it in own } }.singleOrNull()?.let { return it }
     for (some in topics.chunked(TOPICS_AT_ONCE)) named(words, some.map { it.name })?.let { return some[it] }
     return null
 }

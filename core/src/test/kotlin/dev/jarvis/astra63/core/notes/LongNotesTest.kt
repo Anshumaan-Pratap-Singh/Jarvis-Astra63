@@ -82,6 +82,8 @@ class LongNotesTest {
     }
 
     @Test fun keepsTheOwnWordsWhenTheModelMakesThingsUp() = runBlocking {
+        assertEquals("Spoke to the landlord, Mr Okafor", beginningOf("Spoke to the landlord, Mr Okafor, this morning"))
+        assertEquals("Rent is going up", beginningOf("Rent is going up"))
         val note = Says { "- The flat costs 1,500 and has a garden" }.scribe(ramble)
         assertTrue(note.note(), "The rent is 1,150 a month" in note.note() && "garden" !in note.note() && "1,500" !in note.note())
         assertThrows(PartFailure::class.java) { runBlocking { Says { "" }.scribe("um, uh") } }
