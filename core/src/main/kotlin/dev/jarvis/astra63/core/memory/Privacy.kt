@@ -16,12 +16,14 @@ private val spokenDigits = phrase("(?:(?:oh|zero|one|two|three|four|five|six|sev
 
 /** Eight or more characters mixing letters, digits and symbols, such as "Tr0ub4dor&3". */
 private val generatedPassword = Regex("(?<!\\S)(?=\\S*[A-Za-z])(?=\\S*\\d)(?=\\S*[!#$%^&*_=+?~|\\\\<>{}\\[\\]])\\S{8,}(?!\\S)")
+/** A key that says whose it is, such as "sk-…" or "ghp_…". The same rules are in `shared-memory/lib/secrets.js`. */
+private val namedKey = Regex("\\b(?:sk|pk|rk|xox[a-z]|gh[a-z]|github|glpat)[-_](?=[\\w-]*\\d)[\\w-]{12,}", RegexOption.IGNORE_CASE)
 private val longToken = Regex("\\b(?=\\w*[A-Za-z])(?=\\w*\\d)\\w{20,}\\b")
 
 /** Passwords, PINs, card numbers and the like. These are never stored, even when the owner asks. */
 internal fun holdsSecret(text: String): Boolean {
     val plain = tidy(text)
-    return listOf(secretWords, cardDigits, spokenDigits, generatedPassword, longToken).any { it.containsMatchIn(plain) }
+    return listOf(secretWords, cardDigits, spokenDigits, generatedPassword, namedKey, longToken).any { it.containsMatchIn(plain) }
 }
 
 private val notSecret = phrase("(?:linear |convex |affine |good |best )?combination of")

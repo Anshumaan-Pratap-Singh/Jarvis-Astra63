@@ -31,6 +31,7 @@ class SharingTest {
     private inner class Server {
         val waiting = mutableListOf<JsonObject>()
         val sent = mutableListOf<JsonObject>()
+        val asks = mutableListOf<Map<String, Any?>>()
         var status = 200
         var authorization: String? = null
         /** From before 0.4.7. */
@@ -52,8 +53,9 @@ class SharingTest {
             if (body.has("place")) return "{\"left\":0}"
             if (body.has("give")) return "{}".also { body["give"].asJsonArray.forEach { kept[it.asJsonObject["id"].asString] = it.asJsonObject } }
             if (body.has("wipe")) waiting.clear() else body["taken"]?.asJsonArray?.forEach { id -> waiting.removeAll { it["id"] == id } }
+            body["answered"]?.asJsonArray?.forEach { id -> asks.removeAll { it["id"] == id.asString } }
             val missing = body["all"]?.asJsonArray?.map { it.asJsonArray }.orEmpty().filter { kept[it[0].asString]?.get("hash") != it[1] }.map { it[0].asString }
-            return Gson().toJson(mapOf("missing" to missing, "added" to waiting, "keys" to emptyList<Any>()))
+            return Gson().toJson(mapOf("missing" to missing, "added" to waiting, "requests" to asks, "keys" to emptyList<Any>()))
         }
 
         fun open(url: URL): HttpURLConnection = object : HttpURLConnection(url) {
@@ -114,6 +116,46 @@ class SharingTest {
         assertEquals("https://example.com/memory/mcp", sharing.guestAddress)
         val page = URI(vercelPage(code))
         assertTrue(page.query, "env=PHONE_CODE&envDefaults={\"PHONE_CODE\":\"$code\"}&" in page.query)
+    }
+
+    @Test fun onlyTheOwnerDecidesWhatIsForgottenOrCorrected() = runBlocking {
+        val milk = notes.add("Buy milk")
+        val cake = notes.add("Cake with lemon")
+        sharing.start("https://example.com/memory")
+        sharing.allow("Claude", mayAdd = true)
+        sharing.allow("Reader", mayAdd = false)
+        fun ask(id: String, item: String, was: String, text: String? = null, from: String = "Claude") = server.asks.add(mapOf("id" to id, "item" to item, "text" to text, "was" to hash(was), "source" to from, "created" to 5_000L))
+        ask("1", milk, "Buy milk")
+        ask("2", cake, "Cake with lemon", "Cake with plums")
+        ask("other words", cake, "Cake with nuts")
+        ask("gone", "nowhere", "Buy milk")
+        ask("secret", cake, "Cake with lemon", "My password is hunter2")
+        ask("reader", milk, "Buy milk", from = "Reader")
+        sharing.sync()
+        assertEquals(listOf("1" to "Buy milk", "2" to "Cake with lemon"), sharing.asked().map { it.request.id to it.note.text })
+        assertEquals("Nothing happens before the owner says so", listOf("I like tea", "Buy milk", "Cake with lemon"), notes.map().notes.map { it.text })
+        sharing.sync()
+        assertEquals("The rest is turned down", listOf("1", "2"), server.asks.map { it["id"] })
+
+        val (forget, correct) = sharing.asked()
+        server.status = 0
+        sharing.answer(correct, true)
+        assertEquals("Also without a connection", listOf("1"), sharing.asked().map { it.request.id })
+        assertTrue(notes.map().notes.any { it.text == "Cake with plums" })
+        server.status = 200
+        sharing.sync()
+        assertEquals(listOf("1"), server.asks.map { it["id"] })
+        sharing.answer(forget, false)
+        assertTrue(server.asks.isEmpty() && sharing.asked().isEmpty())
+        assertEquals("No means no", listOf("I like tea", "Buy milk", "Cake with plums"), notes.map().notes.map { it.text })
+
+        ask("3", milk, "Buy milk")
+        sharing.sync()
+        val late = sharing.asked().single()
+        notes.edit(milk, "Buy oat milk")
+        assertTrue(sharing.asked().isEmpty())
+        assertTrue("has changed since Claude asked" in failure { sharing.answer(late, true) })
+        assertTrue(notes.map().notes.any { it.text == "Buy oat milk" })
     }
 
     @Test fun takesWhatOthersAddedOnce() = runBlocking {

@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.core.notes
 
 import dev.jarvis.astra63.core.NoteFile
+import dev.jarvis.astra63.core.Topic
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
@@ -101,12 +102,20 @@ class OrganiserTest {
         organiser.work()
         assertEquals(1, notes.map().topics.size)
         memory.delete(memory.search("Quentin").single().id)
-        assertTrue(notes.map().topics.isEmpty())
+        val left = notes.map().topics.single()
+        assertEquals("The topic stays with the rest", 3, left.members.size)
+        assertEquals("", left.summary)
+        assertEquals("Nothing that is left mentions money", "Related notes", left.name)
         notes.tidyUp()
+        assertEquals(left, notes.map().topics.single())
         organiser.work()
-        assertEquals(3, notes.map().topics.single().members.size)
+        val again = notes.map().topics.single()
+        assertEquals(left.id to 3, again.id to again.members.size)
+        assertEquals("Drums and money", again.name)
+        assertTrue(again.summary.isNotEmpty())
+        assertEquals("And then it is settled", 0, organiser.work())
         notes.edit(notes.map().notes.first().id, "The band broke up")
-        assertTrue(notes.map().topics.isEmpty())
+        assertEquals("", notes.map().topics.single().summary)
         organiser.work()
         notes.add("Drums need tuning")
         organiser.work()
@@ -114,6 +123,15 @@ class OrganiserTest {
         notes.close()
         val saved = file.readBytes().toString(Charsets.ISO_8859_1)
         assertFalse("Friday" in saved)
+    }
+
+    @Test fun aTopicKeepsItsNameWhileTheRestStillHasItsWordsAndGoesWhenTooLittleIsLeft() = runBlocking {
+        val ids = listOf("The drums need money", "The band plays on Friday", "Owen's concert is in June", "New cymbals cost too much").map { notes.add(it) }
+        notes.group(listOf(Topic("t", "Drums and money", "The band plays on Friday.", ids)))
+        notes.delete(ids[1])
+        assertEquals(Topic("t", "Drums and money", "", ids - ids[1]), notes.map().topics.single())
+        notes.delete(ids[2])
+        assertTrue(notes.map().topics.isEmpty())
     }
 
     @Test fun findsNotesByMeaningAndOnlyTheRightPartOfAFile() = runBlocking {

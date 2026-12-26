@@ -49,7 +49,9 @@ import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.learning.LearnedPage
 import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.notes.Template
+import dev.jarvis.astra63.core.sharing.Asked
 import dev.jarvis.astra63.core.sharing.Guest
+import dev.jarvis.astra63.core.sharing.Request
 import dev.jarvis.astra63.core.sharing.Sharing
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.visual.exactPicture
@@ -222,6 +224,18 @@ class OtherScreensTest : LookTest() {
     )
     @Test @Config(qualifiers = TALL) fun sharingOff() = topic(Topic.Sharing, fresh, name = "sharing-off", dark = true)
     @Test @Config(qualifiers = TALL) fun sharingOn() = topic(Topic.Sharing, quiet.copy(sharing = shared), name = "sharing-on", dark = true)
+    @Test @Config(qualifiers = TALL) fun sharingAsked() = topic(
+        Topic.Sharing,
+        quiet.copy(
+            sharing = shared.copy(
+                asked = listOf(
+                    Asked(Request("1", "a", null, "", "Claude", 1), Note("a", "The party is on 4 March", 1, 1)),
+                    Asked(Request("2", "b", "My sister Priya is allergic to peanuts", "", "Claude", 2), Note("b", "My sister Priya is allergic to nuts", 1, 1, fact = true)),
+                ),
+            ),
+        ),
+        name = "sharing-asked", dark = true,
+    )
     @Test @Config(qualifiers = TALL) fun sharingKey() = topic(Topic.Sharing, fresh.copy(sharing = shared.copy(newKey = NewKey("Claude", "made-up"))), name = "sharing-key")
 
     @Test fun settingsMessage() {

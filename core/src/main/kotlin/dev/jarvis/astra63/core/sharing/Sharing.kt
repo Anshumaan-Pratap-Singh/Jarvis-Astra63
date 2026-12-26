@@ -30,6 +30,18 @@ import kotlinx.coroutines.sync.withLock
 data class Guest(val id: String, val name: String, val mayAdd: Boolean, val usedAtMs: Long? = null)
 
 /**
+ * What another AI asks the owner to forget, or to correct. Only the owner decides, see [Sharing.answer].
+ *
+ * @property item The memory or note that it is about.
+ * @property text Its new words, or null to forget it.
+ * @property was The hash of the words that the AI saw. A request about other words is never shown.
+ */
+data class Request(val id: String, val item: String, val text: String?, val was: String, val source: String, val created: Long)
+
+/** @property note What the [request] is about, as it is now. */
+data class Asked(val request: Request, val note: Note)
+
+/**
  * Opens Vercel with the server from `shared-memory/` and a Turso database filled in, for the owner to confirm.
  *
  * @param phoneCode From [Sharing.phoneCode]. It is no secret, so it may be in an address.
@@ -68,10 +80,13 @@ class Sharing(
      * @property sent A hash of what the server knows, so that nothing is sent when nothing has changed.
      * @property pc The owner's PC, by the hash of its key. It isn't one of the [guests], because it can do more.
      * @property settled Changes from the PC that were dealt with, until the server has heard of it.
+     * @property requests What other AIs ask, until the owner has answered.
+     * @property answered Requests that the owner has answered or that make no sense any more, until the server has heard of it.
      */
     private data class State(
         val key: String, val address: String? = null, val on: Boolean = false, val guests: List<Guest> = emptyList(), val handled: List<String> = emptyList(),
         val sent: String? = null, val pc: String? = null, val settled: List<Long>? = null,
+        val requests: List<Request>? = null, val answered: List<String>? = null,
     )
 
     private val web = Web(open, patienceMs = PATIENCE_MS)
@@ -106,7 +121,7 @@ class Sharing(
     suspend fun stop() = lock.withLock {
         val state = saved()?.takeIf { it.on } ?: return@withLock
         ask(state, JsonObject().apply { addProperty("wipe", true) }.toString())
-        write(state.copy(on = false, guests = emptyList(), handled = emptyList(), sent = null, pc = null, settled = null))
+        write(state.copy(on = false, guests = emptyList(), handled = emptyList(), sent = null, pc = null, settled = null, requests = null, answered = null))
     }
 
     /** Lets another AI in, and returns its key. This is the only time that the key can be read. */
@@ -170,6 +185,35 @@ class Sharing(
         return added
     }
 
+    /** What other AIs ask of the owner, the oldest first. */
+    suspend fun asked(): List<Asked> = lock.withLock {
+        val requests = saved()?.takeIf { it.on }?.requests.orEmpty()
+        if (requests.isEmpty()) return@withLock emptyList()
+        val here = notes.whole().notes.associateBy { it.id }
+        requests.mapNotNull { request -> here[request.item]?.takeIf { fits(request, it) }?.let { Asked(request, it) } }
+    }
+
+    /** Does what [asked] is about, or doesn't, as the owner says. Throws when it can't be done, and then it can be answered again. */
+    suspend fun answer(asked: Asked, yes: Boolean): Unit = lock.withLock {
+        val request = asked.request
+        if (sharing().requests.orEmpty().none { it.id == request.id }) return@withLock
+        if (yes) {
+            val note = notes.whole().notes.find { it.id == request.item }?.takeIf { fits(request, it) } ?: throw PartFailure("That has changed since ${request.source} asked, so I left it alone.")
+            if (note.fact) {
+                val memory = memory ?: throw PartFailure("Jarvis couldn’t use its memory just now.")
+                if (request.text == null) memory.delete(note.id) else memory.edit(note.id, request.text)
+            } else if (request.text == null) notes.delete(note.id) else notes.edit(note.id, request.text)
+        }
+        write(sharing().let { state -> state.copy(requests = state.requests.orEmpty().filter { it.id != request.id }, answered = state.answered.orEmpty() + request.id) })
+        try {
+            exchange()
+        } catch (_: PartFailure) {
+            // It is written down, so the server hears of it with the next sync.
+        }
+    }
+
+    private fun fits(request: Request, note: Note) = hash(note.text) == request.was
+
     private fun left(reply: Map<*, *>) = (reply["left"] as? Number)?.toInt() ?: 0
 
     /** The server is from before 0.4.7, as far as is known since Jarvis was opened. It has to be sent everything each time. */
@@ -178,12 +222,14 @@ class Sharing(
     /** @param fresh A key that was just made. The server locks everything, and this lets it hand that guest what opens it. */
     private suspend fun exchange(fresh: String? = null): List<Note> {
         val added = mutableListOf<Note>()
+        var asked = emptyList<Request>()
         // The second round tells the server what the first one took. More rounds are only needed after a flood.
         for (round in 1..MOST_ROUNDS) {
             val state = sharing()
             val now = everything(state)
             val reply = read(told(now, state, fresh))
-            write(state.copy(handled = emptyList(), settled = null, sent = if (old) null else now.state, guests = state.guests.map { guest -> guest.copy(usedAtMs = reply.keys.firstOrNull { it.hash == guest.id }?.used ?: guest.usedAtMs) }))
+            asked = reply.requests
+            write(state.copy(handled = emptyList(), settled = null, answered = null, sent = if (old) null else now.state, guests = state.guests.map { guest -> guest.copy(usedAtMs = reply.keys.firstOrNull { it.hash == guest.id }?.used ?: guest.usedAtMs) }))
             if (reply.added.isEmpty() && (reply.changes.isEmpty() || fromPc == null)) break
             val names = state.guests.map { it.name }
             // Only AIs with a key can add, but the reply comes from outside all the same.
@@ -195,7 +241,20 @@ class Sharing(
             added += fine
             if (reply.added.isEmpty() && settled.isEmpty()) break
         }
+        keep(asked)
         return added
+    }
+
+    /** Keeps what the owner can answer. The rest is answered with no, because what it is about has gone or changed, or its AI has no key any more. */
+    private suspend fun keep(asked: List<Request>) {
+        val state = sharing()
+        if (asked.isEmpty() && state.requests.isNullOrEmpty()) return
+        val here = if (asked.isEmpty()) emptyMap() else notes.whole().notes.associateBy { it.id }
+        val names = state.guests.filter { it.mayAdd }.map { it.name }
+        val (fine, not) = asked.partition { request ->
+            request.source in names && here[request.item]?.let { fits(request, it) } == true && (request.text == null || request.text.isNotBlank() && request.text.length <= LONGEST_NOTE && !noteHoldsSecret(request.text))
+        }
+        if (fine != state.requests.orEmpty() || not.isNotEmpty()) write(state.copy(requests = fine, answered = not.map { it.id }))
     }
 
     private class Known(val changes: Pair<Long, Long>, val guests: List<String>, val pc: String?, val everything: Everything)
@@ -222,8 +281,8 @@ class Sharing(
         private val told = gson.toJson(rest + mapOf("all" to items.map { listOf(it["id"], it["hash"]) }, "topics" to map.topics, "made" to map.made.map { it.toList() }.sortedBy { "$it" }, "gone" to gone.sorted()))
         val state: String = hash(told)
 
-        fun compared(taken: List<String>, settled: List<Long>, fresh: String?) =
-            told.dropLast(1) + ",\"taken\":${gson.toJson(taken)},\"settled\":${gson.toJson(settled)}" + (fresh?.let { ",\"fresh\":${gson.toJson(mapOf("hash" to hash(it), "key" to it))}" } ?: "") + "}"
+        fun compared(taken: List<String>, settled: List<Long>, answered: List<String>, fresh: String?) =
+            told.dropLast(1) + ",\"taken\":${gson.toJson(taken)},\"settled\":${gson.toJson(settled)}" + (if (answered.isEmpty()) "" else ",\"answered\":${gson.toJson(answered)}") + (fresh?.let { ",\"fresh\":${gson.toJson(mapOf("hash" to hash(it), "key" to it))}" } ?: "") + "}"
 
         /** For a server from before 0.4.7, which knows no long notes. */
         fun whole(taken: List<String>): String =
@@ -232,8 +291,8 @@ class Sharing(
 
     private suspend fun told(now: Everything, state: State, fresh: String?): Map<*, *> {
         // "Is there anything new?" costs next to nothing, so it can be asked often.
-        if (!old && now.state == state.sent && state.handled.isEmpty() && state.settled.isNullOrEmpty()) ask(state, "{\"news\":true}", mayRefuse = true)?.let { return it }
-        val reply = ask(state, now.compared(state.handled, state.settled.orEmpty(), fresh), mayRefuse = true)
+        if (!old && now.state == state.sent && state.handled.isEmpty() && state.settled.isNullOrEmpty() && state.answered.isNullOrEmpty()) ask(state, "{\"news\":true}", mayRefuse = true)?.let { return it }
+        val reply = ask(state, now.compared(state.handled, state.settled.orEmpty(), state.answered.orEmpty(), fresh), mayRefuse = true)
         old = reply == null
         if (reply == null) return ask(state, now.whole(state.handled))
         val missing = (reply["missing"] as? List<*>).orEmpty().toSet()
@@ -267,7 +326,7 @@ class Sharing(
 
     private class Added(val id: String, val text: String, val source: String, val created: Long, val links: List<String>)
     private class Used(val hash: String, val used: Long?)
-    private class Reply(val added: List<Added>, val keys: List<Used>, val changes: List<*>)
+    private class Reply(val added: List<Added>, val keys: List<Used>, val changes: List<*>, val requests: List<Request>)
 
     /** Anything that isn't as expected is left out. */
     private fun read(reply: Map<*, *>): Reply {
@@ -281,6 +340,12 @@ class Sharing(
             },
             list(reply["keys"]).mapNotNull { it as? Map<*, *> }.mapNotNull { key -> Used(key["hash"] as? String ?: return@mapNotNull null, (key["used"] as? Number)?.toLong()) },
             list(reply["changes"]),
+            list(reply["requests"]).mapNotNull { it as? Map<*, *> }.mapNotNull { one ->
+                Request(
+                    one.id("id") ?: return@mapNotNull null, one.id("item") ?: return@mapNotNull null, one["text"]?.let { it as? String ?: return@mapNotNull null },
+                    one["was"] as? String ?: return@mapNotNull null, one["source"] as? String ?: return@mapNotNull null, (one["created"] as? Number)?.toLong() ?: return@mapNotNull null,
+                )
+            },
         )
     }
 
