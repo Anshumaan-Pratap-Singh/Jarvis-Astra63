@@ -23,7 +23,7 @@ fun Draft.with(format: Format): Draft = when (format) {
     Format.Quote -> marked({ it.startsWith("> ") }) { "> " }
 }
 
-private val anyMark = Regex("^\\s*(?:#{1,6}\\s+|>\\s?|[-*+•]\\s+\\[[ xX]]\\s*|[-*+•]\\s+|\\d{1,3}[.)]\\s+)")
+private val anyMark = Regex("^\\s*(?:#{1,6}\\s+|>\\s?|[-*+•]\\s+\\[[ xX/]]\\s*|[-*+•]\\s+|\\d{1,3}[.)]\\s+)")
 private fun bare(line: String) = line.replaceFirst(anyMark, "")
 
 private fun Draft.marked(has: (String) -> Boolean, mark: (Int) -> String) = lines { lines ->

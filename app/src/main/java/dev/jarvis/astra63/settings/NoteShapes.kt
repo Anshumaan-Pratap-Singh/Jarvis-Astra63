@@ -1,5 +1,8 @@
 package dev.jarvis.astra63.settings
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -64,6 +67,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.core.notes.Draft
 import dev.jarvis.astra63.core.notes.Format
+import dev.jarvis.astra63.core.notes.Move
 import dev.jarvis.astra63.core.notes.NoteNames
 import dev.jarvis.astra63.core.notes.Run
 import dev.jarvis.astra63.core.notes.Shape
@@ -71,8 +75,11 @@ import dev.jarvis.astra63.core.notes.TEMPLATES
 import dev.jarvis.astra63.core.notes.Template
 import dev.jarvis.astra63.core.notes.afterReturn
 import dev.jarvis.astra63.core.notes.begun
+import dev.jarvis.astra63.core.notes.foldable
+import dev.jarvis.astra63.core.notes.inList
 import dev.jarvis.astra63.core.notes.linkedTo
 import dev.jarvis.astra63.core.notes.linking
+import dev.jarvis.astra63.core.notes.moved
 import dev.jarvis.astra63.core.notes.plain
 import dev.jarvis.astra63.core.notes.shapesOf
 import dev.jarvis.astra63.core.notes.with
@@ -110,7 +117,12 @@ internal fun Shapes(shapes: List<Shape>, names: NoteNames? = null, follow: (Stri
 @Composable
 private fun AllShapes(shapes: List<Shape>, tick: ((Int) -> Unit)?) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
     val type = MaterialTheme.typography
-    for ((index, shape) in shapes.withIndex()) when (shape) {
+    val under = remember(shapes) { shapes.foldable() }
+    // By their words, so that they stay folded when a box is ticked elsewhere.
+    var folded by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val hidden = HashSet<Int>()
+    for ((index, many) in under) if (shapes[index].called() in folded) for (line in 1..many) hidden += index + line
+    for ((index, shape) in shapes.withIndex()) if (index !in hidden) Folding(shape.called(), under[index], shape.called() in folded, { name -> folded = if (name in folded) folded - name else folded + name }) { when (shape) {
         is Shape.Heading -> Heading(
             shape.words.plain(), Modifier.padding(top = if (index == 0) 0.dp else 8.dp),
             when (shape.level) { 1 -> type.headlineMedium; 2 -> type.titleLarge; else -> type.titleMedium },
@@ -129,6 +141,26 @@ private fun AllShapes(shapes: List<Shape>, tick: ((Int) -> Unit)?) = Column(Modi
         is Shape.Code -> Text(shape.text, Modifier.horizontalScroll(rememberScrollState()), Look.line, style = type.bodyMedium.copy(fontFamily = FontFamily.Monospace), softWrap = false)
         is Shape.Table -> Table(shape)
         Shape.Rule -> Spacer(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(Look.quiet.copy(alpha = 0.35f)))
+    } }
+}
+
+private fun Shape.called() = when (this) {
+    is Shape.Heading -> words.plain()
+    is Shape.Item -> words.plain()
+    is Shape.Tick -> words.plain()
+    else -> ""
+}
+
+/** Has a button beside it that hides what is [under] it. */
+@Composable
+private fun Folding(name: String, under: Int?, folded: Boolean, fold: (String) -> Unit, content: @Composable () -> Unit) {
+    if (under == null || name.isEmpty()) return content()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { content() }
+        Box(
+            Modifier.size(48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { fold(name) }.semantics { contentDescription = if (folded) "Show the $under under $name" else "Fold $name" },
+            Alignment.Center,
+        ) { Text(if (folded) "+$under" else "–", Modifier.clearAndSetSemantics {}, Look.quiet, style = MaterialTheme.typography.titleSmall) }
     }
 }
 
@@ -228,6 +260,7 @@ internal fun NoteField(value: TextFieldValue, hint: String, formats: Boolean = t
         }
     }
     if (formats) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(Look.gap)) {
+        if (value.draft().inList()) for (move in Move.entries) Plate(move.words, { change(value.draft().moved(move).value()) })
         for (format in Format.entries) Plate(format.words, { change(value.draft().with(format).value()) })
     }
 }
@@ -258,7 +291,7 @@ private data class MarksInColour(val colour: Color) : VisualTransformation {
     }
 
     private companion object {
-        val begins = Regex("(?m)^[ \\t]*(?:#{1,6} |> ?|[-*+] \\[[ xX]] ?|[-*+] |\\d{1,3}[.)] )|\\|")
+        val begins = Regex("(?m)^[ \\t]*(?:#{1,6} |> ?|[-*+] \\[[ xX/]] ?|[-*+] |\\d{1,3}[.)] )|\\|")
         val headings = Regex("(?m)^#{1,6} .*$")
         val links = Regex("\\[\\[[^\\[\\]\\n]*(?:]])?")
         val bold = Regex("\\*\\*(?=\\S)[^*\\n]+(?<=\\S)\\*\\*")

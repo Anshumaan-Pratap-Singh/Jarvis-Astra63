@@ -47,6 +47,7 @@ import dev.jarvis.astra63.core.notes.LinkedNotes
 import dev.jarvis.astra63.core.notes.Organiser
 import dev.jarvis.astra63.core.notes.asks
 import dev.jarvis.astra63.core.notes.Seen
+import dev.jarvis.astra63.core.notes.TaskBells
 import dev.jarvis.astra63.core.notes.Templates
 import dev.jarvis.astra63.core.sharing.Sharing
 import dev.jarvis.astra63.core.speaking.Manner
@@ -209,6 +210,8 @@ internal class Parts(private val app: Application) {
     val noteFiles = NoteFiles(app, snapshots)
     val seen = Seen(File(app.noBackupFilesDir, "seen.json")).also { notes.seen = it::all }
     val templates = Templates(File(app.noBackupFilesDir, "templates.json"))
+    /** The reminders for what is due in the notes. */
+    val bells = TaskBells(File(app.noBackupFilesDir, "task-bells"))
     val organiser = Organiser(mind, memory, notes)
 
     /** Off until the owner switches it on, and does nothing until then. */

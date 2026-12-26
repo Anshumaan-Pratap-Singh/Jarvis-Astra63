@@ -27,7 +27,7 @@ sealed interface Shape {
     data class Item(val depth: Int, val mark: String?, val words: List<Run>) : Shape
 
     /** @property line The line of the note that it is on, for [ticked]. */
-    data class Tick(val depth: Int, val done: Boolean, val line: Int, val words: List<Run>) : Shape
+    data class Tick(val depth: Int, val done: Boolean, val line: Int, val words: List<Run>, val doing: Boolean = false) : Shape
 
     data class Quote(val words: List<Run>) : Shape
     data class Code(val text: String) : Shape
@@ -39,7 +39,7 @@ sealed interface Shape {
 }
 
 private val heading = Regex("^ {0,3}(#{1,6})\\s+(.+?)(?:\\s+#+)?\\s*$")
-internal val tick = Regex("^(\\s*)([-*+])\\s+\\[([ xX])]\\s*(.*)$")
+internal val tick = Regex("^(\\s*)([-*+])\\s+\\[([ xX/])]\\s*(.*)$")
 internal val bullet = Regex("^(\\s*)([-*+•])\\s+(.*)$")
 internal val numbered = Regex("^(\\s*)(\\d{1,3})([.)])\\s+(.*)$")
 private val quote = Regex("^\\s*>\\s?(.*)$")
@@ -98,7 +98,7 @@ fun shapesOf(text: String): List<Shape> = buildList {
 private fun one(line: String, at: Int): Shape? {
     heading.matchEntire(line)?.let { return Shape.Heading(it.groupValues[1].length.coerceAtMost(3), runs(it.groupValues[2])) }
     if (rule.matches(line)) return Shape.Rule
-    tick.matchEntire(line)?.let { return Shape.Tick(depth(it.groupValues[1]), it.groupValues[3] != " ", at, runs(it.groupValues[4])) }
+    tick.matchEntire(line)?.let { return Shape.Tick(depth(it.groupValues[1]), it.groupValues[3] in "xX", at, runs(readableTask(it.groupValues[4])), it.groupValues[3] == "/") }
     bullet.matchEntire(line)?.let { return Shape.Item(depth(it.groupValues[1]), null, runs(it.groupValues[3])) }
     numbered.matchEntire(line)?.let { return Shape.Item(depth(it.groupValues[1]), it.groupValues[2] + it.groupValues[3], runs(it.groupValues[4])) }
     return null
@@ -177,6 +177,6 @@ fun ticked(text: String, line: Int): String {
     val lines = text.lines().toMutableList()
     val found = lines.getOrNull(line)?.let(tick::matchEntire) ?: return text
     val box = found.groups[3]!!.range.first
-    lines[line] = lines[line].replaceRange(box, box + 1, if (found.groupValues[3] == " ") "x" else " ")
+    lines[line] = lines[line].replaceRange(box, box + 1, if (found.groupValues[3] in "xX") " " else "x")
     return lines.joinToString("\n")
 }

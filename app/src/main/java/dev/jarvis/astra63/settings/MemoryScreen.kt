@@ -75,6 +75,8 @@ import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.knowledge.addressIn
+import dev.jarvis.astra63.core.notes.TEMPLATES
+import dev.jarvis.astra63.core.notes.begun
 import dev.jarvis.astra63.core.notes.Shape
 import dev.jarvis.astra63.core.notes.ago
 import dev.jarvis.astra63.core.notes.nameOf
@@ -150,6 +152,7 @@ internal class MemoryCalls(
     val shelves: ShelfCalls = ShelfCalls(),
     /** The owner's answer when a new note disagrees with an old one: save it, save it in place of the old one, or neither. */
     val settle: (save: Boolean, replace: Boolean) -> Unit = { _, _ -> },
+    val tasks: TaskCalls = TaskCalls(),
 )
 
 /** The brain only shows in the dark, so for a pale character it is in Brahma's room. */
@@ -196,7 +199,7 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
             { export.launch("jarvis-memories.json") }, memories::tick, memories::keepTemplate, memories::deleteTemplate,
             LookCalls({}, memories::another, { one, other -> memories.link(one, other, true) }, memories::answer, memories::turnedOut, memories::fine),
             { exportMarkdown.launch("jarvis-notes.zip") }, { memories.save(it) }, memories::linkMention,
-            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put), memories::settle,
+            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put), memories::settle, memories.tasks,
         ),
         stage,
     )
@@ -339,6 +342,15 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             }
             val shelf = lastOf(over as? ShelfSheet)
             Rising(over is ShelfSheet, shelf?.title(state).orEmpty(), { over = null }) { shelf?.let { ShelfSheets(it, state, calls, { next -> over = next }) { id -> over = null; openId = id } } }
+            val task = lastOf(over as? TaskSheet)
+            Rising(over is TaskSheet, task?.title().orEmpty(), { over = null }) {
+                task?.let {
+                    TaskSheets(it, state, calls.tasks, { next -> over = next }, { day ->
+                        if (written.text.isBlank()) written = begun((state.templates + TEMPLATES).first { it.name.equals("Day", ignoreCase = true) }, day).let { text -> TextFieldValue(text, TextRange(text.length)) }
+                        over = MemorySheet.Writing
+                    }) { id -> over = null; openId = id }
+                }
+            }
             val disputed = lastOf(state.disputed)
             Rising(state.disputed != null, "This doesn’t agree with something", { calls.settle(false, false) }) {
                 if (disputed != null) Disagreement(disputed, { calls.settle(true, false) }, { calls.settle(true, true) }, {
@@ -393,6 +405,9 @@ private fun Counts(state: MemoryState, only: Kind?, go: (MemorySheet) -> Unit, c
     val links = state.map?.links.orEmpty().size
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Look.edge), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
         Way("Categories") { go(ShelfSheet.Open()) }
+        Way("Tasks") { go(TaskSheet.All()) }
+        Way("Calendar") { go(TaskSheet.All(TaskView.Calendar)) }
+        Way("Projects") { go(TaskSheet.Projects) }
         if (state.back != null) Way("Look back") { go(MemorySheet.LookingBack) }
         for (kind in Kind.entries) {
             val many = state.notes.count { it.kind == kind }

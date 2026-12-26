@@ -153,6 +153,8 @@ private fun OneShelf(shelf: Shelf, map: NoteMap, calls: MemoryCalls, go: (Memory
         val count = map.on(shelf).size
         Quiet(if (count == 0) "Nothing is in it yet." else counted(count, "note", "notes"))
     }
+    if (shelf.kind == ShelfKind.PROJECTS && depth == 1) ProjectPage(shelf, map, calls.tasks, go)
+    if (shelf.kind == ShelfKind.PEOPLE && depth == 0) Birthdays(map, open = open)
     val inside = all.inside(shelf)
     for (topic in inside.sortedByDescending { map.on(it).size }) ChoicePlate(topic.name, false, { go(ShelfSheet.Open(topic.id)) }, counted(map.on(topic).size, "note", "notes"))
     Notes(map.notes.filter { it.id in shelf.members }.asReversed(), open)

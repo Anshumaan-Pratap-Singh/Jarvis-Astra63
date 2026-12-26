@@ -5,6 +5,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Shelf
 import dev.jarvis.astra63.core.ShelfKind
 import dev.jarvis.astra63.core.chat.Brain
+import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.memory.LongTermMemory
 
 /*
@@ -13,43 +14,94 @@ import dev.jarvis.astra63.core.memory.LongTermMemory
  */
 
 private const val FITS = "You sort a person's notes into the categories that they made. You see one category and one note. " +
-    "Say Yes only if that person would look for this note in that category. Say No if it only sounds a little like it, or if it would fit anywhere."
+    "Say Yes if the note is about something that belongs to that category, so that the person would look for it there. Say No if it is about something else."
 
 private fun fits(category: String, note: String) = "Category: $category\nNote: $note\nDoes it belong there?"
 
 private val fitsExamples = listOf(
     fits("Recipes", "Mum's lasagne needs two hours in the oven") to "Yes",
-    fits("Projects I'm working on", "The dentist is on 3 May 2027") to "No",
-    fits("Projects I'm working on", "I'm building a chess program and need to finish the move generator") to "Yes",
+    fits("Work", "I like my coffee without milk") to "No",
+    fits("School", "Photosynthesis turns light into sugar") to "Yes",
     fits("Holidays", "The kitchen light flickers") to "No",
-    fits("Projects I'm working on", "I like my coffee without milk") to "No",
-    fits("Health", "My knee hurts after running") to "Yes",
+    fits("Work", "The meeting with Priya moved to Tuesday") to "Yes",
+    fits("School", "My knee hurts after running") to "No",
+    fits("Money", "The rent goes up to 900 pounds in May") to "Yes",
     fits("Books", "I park my bike in the hall") to "No",
-    fits("Projects I'm working on", "The garden wall still needs a second row of bricks before June") to "Yes",
 ).asExamples()
 
-/** The first category that [note] belongs in, or null. In doubt it stays unsorted, where the owner sees it. */
-suspend fun Brain.categoryFor(note: Note, categories: List<Shelf>): Shelf? = categories.firstOrNull { category ->
-    line(FITS, fitsExamples, fits(if (category.kind == ShelfKind.PROJECTS) "${category.name} (things they are making, building or planning)" else category.name, shown(note)), 12).startsWith("yes", ignoreCase = true)
+private const val BUILDS = "You see one note that a person wrote. Say Yes if it is about something that they are making, building, writing or planning themselves, which takes several steps. " +
+    "Say No if it is a fact, an appointment, a habit, something to learn, or about somebody else."
+
+private fun builds(note: String) = "Note: $note\nIs it about a project of theirs?"
+
+private val buildsExamples = listOf(
+    builds("I'm building a chess program and need to finish the move generator") to "Yes",
+    builds("The optician is on 3 May 2027") to "No",
+    builds("The garden wall still needs a second row of bricks before June") to "Yes",
+    builds("I like my coffee without milk") to "No",
+    builds("Chapter three of my novel needs a better ending") to "Yes",
+    builds("Photosynthesis turns light into sugar") to "No",
+    builds("My brother's dog is called Rex") to "No",
+    builds("The sails of the model boat have to be sewn") to "Yes",
+).asExamples()
+
+private const val WHERE = "You sort a person's notes. You see one note and the names of their categories. Write the name of the one category that the note belongs to, exactly as it is written. If it belongs to none of them, write None."
+
+private fun where(note: String, names: List<String>) = "Categories: ${names.joinToString("; ")}\nNote: $note\nCategory:"
+
+private val whereExamples = listOf(
+    where("Mum's lasagne needs two hours in the oven", listOf("Work", "Cooking", "Money")) to "Cooking",
+    where("The kitchen light flickers", listOf("Holidays", "Books", "Work")) to "None",
+    where("Photosynthesis turns light into sugar", listOf("School", "Music", "Things I'm building")) to "School",
+    where("I'm sewing the sails of the model boat", listOf("School", "Sport", "Things I'm building")) to "Things I'm building",
+    where("My brother's dog is called Rex", listOf("Things I'm building", "Money", "School")) to "None",
+    where("The rent goes up to 900 pounds in May", listOf("Money", "Cooking", "Holidays")) to "Money",
+    where("I park my bike in the hall", listOf("Cooking", "Holidays", "Books")) to "None",
+).asExamples()
+
+private const val PART = "You sort a person's notes. You see the name of a topic and one note. Say Yes if the note is about that topic or a part of it, even when it doesn't name it. Say No if it is about something else."
+
+private fun part(topic: String, note: String) = "Topic: $topic\nNote: $note\nIs the note about this topic?"
+
+private val partExamples = listOf(
+    part("Owen's music", "The drum kit needs new cymbals") to "Yes",
+    part("Owen's music", "The passport office opens at nine") to "No",
+    part("Chess program", "The move generator forgets castling") to "Yes",
+    part("Garden wall", "The move generator forgets castling") to "No",
+    part("Garden wall", "Order forty more bricks") to "Yes",
+    part("Kitchen", "I want to learn to sail") to "No",
+    part("Model boat", "The sails have to be sewn again") to "Yes",
+    part("Chess program", "The sails have to be sewn again") to "No",
+).asExamples()
+
+private suspend fun Brain.saysYes(system: String, examples: List<Exchange>, message: String) = line(system, examples, message, 12).startsWith("yes", ignoreCase = true)
+
+/** Which of [names] the model wrote, whatever stands around it. */
+private suspend fun Brain.named(note: String, names: List<String>): Int? {
+    val answer = shelfKey(line(WHERE, whereExamples, where(note, names), 16).removePrefix("Category:"))
+    return names.indices.filter { shelfKey(names[it]) == answer }.ifEmpty { names.indices.filter { shelfKey(names[it]) in answer } }.firstOrNull()
 }
 
-private const val WHICH = "You sort a person's notes. You see one note and a list of topics. Write the number of the topic that the note is about. If it is about none of them, write None."
-
-private fun which(note: String, topics: List<String>) = "Note: $note\n" + topics.mapIndexed { index, name -> "${index + 1}. $name" }.joinToString("\n")
-
-private val whichExamples = listOf(
-    which("Owen's drum kit needs new cymbals", listOf("Garden", "Owen's music", "Taxes")) to "2",
-    which("The passport office opens at nine", listOf("Chess program", "Garden wall")) to "None",
-    which("The move generator forgets castling", listOf("Chess program", "Garden wall")) to "1",
-    which("I want to learn to sail", listOf("Kitchen", "Spanish")) to "None",
-).asExamples()
+/** The first category that [note] belongs in, or null. In doubt it stays unsorted, where the owner sees it. */
+suspend fun Brain.categoryFor(note: Note, categories: List<Shelf>, way: Int = 1): Shelf? {
+    val (projects, plain) = categories.partition { it.kind == ShelfKind.PROJECTS }
+    val words = shown(note)
+    suspend fun project() = projects.firstOrNull()?.takeIf { saysYes(BUILDS, buildsExamples, builds(words)) }
+    return when (way) {
+        1 -> plain.firstOrNull { saysYes(FITS, fitsExamples, fits(it.name, words)) } ?: project()
+        2 -> project() ?: plain.firstOrNull { saysYes(FITS, fitsExamples, fits(it.name, words)) }
+        3 -> named(words, plain.map { it.name } + projects.map { "Things I'm building" })?.let { (plain + projects)[it] }
+        4 -> project() ?: named(words, plain.map { it.name })?.let { plain[it] }
+        // The one that it names has to fit as well.
+        else -> named(words, plain.map { it.name })?.let { plain[it] }?.takeIf { saysYes(FITS, fitsExamples, fits(it.name, words)) } ?: project()
+    }
+}
 
 /** The topic that [note] is about, or null. */
-suspend fun Brain.topicFor(note: Note, topics: List<Shelf>): Shelf? {
-    for (some in topics.chunked(TOPICS_AT_ONCE)) {
-        val answer = line(WHICH, whichExamples, which(shown(note), some.map { it.name }), 12)
-        Regex("^\\D{0,8}(\\d+)").find(answer)?.groupValues?.get(1)?.toIntOrNull()?.let { some.getOrNull(it - 1) }?.let { return it }
-    }
+suspend fun Brain.topicFor(note: Note, topics: List<Shelf>, way: Int = 1): Shelf? {
+    val words = shown(note)
+    if (way == 1) return topics.firstOrNull { saysYes(PART, partExamples, part(it.name, words)) }
+    for (some in topics.chunked(TOPICS_AT_ONCE)) named(words, some.map { it.name })?.let { at -> if (way == 2 || saysYes(PART, partExamples, part(some[at].name, words))) return some[at] }
     return null
 }
 

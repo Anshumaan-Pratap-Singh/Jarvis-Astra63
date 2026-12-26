@@ -152,7 +152,15 @@ class LinkedNotes(
     /** Takes what still has to be compared with everything else, which mustn't hold up the database. */
     private class Held(var new: New? = null)
 
+    /** Tasks, projects and birthdays. */
+    val tasks = TaskDesk(this)
+    private val desks: List<Desk> = listOf(tasks)
+
     override suspend fun command(ownerText: String, lastRequest: String?, lastReply: String?): Outcome? {
+        for (desk in desks) desk.command(ownerText)?.let { outcome ->
+            movedOn()
+            return outcome
+        }
         val held = Held()
         val outcome = use { sql -> understood(sql, ownerText, lastRequest, lastReply, held) }
         return held.new?.let { checkedSave(it) } ?: outcome
@@ -652,9 +660,18 @@ class LinkedNotes(
 
     override suspend fun edit(id: String, text: String) = use { sql -> reword(sql, id, text) }
 
+    /** Rewords a note from what it says now. False when [words] gives null, because it no longer says what it should. */
+    internal suspend fun change(id: String, words: (String) -> String?): Boolean = use { sql ->
+        val now = note(sql, id)?.text ?: return@use false
+        val next = words(now) ?: return@use false
+        // A list without anything on it is of no use.
+        if (next.isBlank()) erase(sql, listOf(id)) else reword(sql, id, next)
+        true
+    }
+
     private suspend fun reword(sql: Sql, id: String, text: String) {
         val old = note(sql, id) ?: throw PartFailure("That note no longer exists.")
-        val words = checked(text, old.file)
+        val words = checked(text, old.file).let { if (old.file == null) pinTasks(it, old.text, now()) else it }
         if (words == old.text) return
         var renamed = emptyList<Note>()
         val facts = factsFor(sql, old.text + text)
@@ -953,7 +970,7 @@ class LinkedNotes(
 
     private suspend fun insert(sql: Sql, text: String, byJarvis: Boolean, title: String? = null, file: NoteFile? = null): Note {
         val now = clock.millis()
-        val note = Note(UUID.randomUUID().toString(), text, now, now, byJarvis = byJarvis, title = title, file = file)
+        val note = Note(UUID.randomUUID().toString(), if (file == null) pinTasks(text, null, now()) else text, now, now, byJarvis = byJarvis, title = title, file = file)
         val facts = factsFor(sql, text)
         sql.transaction {
             insert(sql, note)
@@ -1254,6 +1271,15 @@ class LinkedNotes(
     suspend fun renameShelf(id: String, name: String) = use { sql -> sql.transaction { sql.renameShelf(id, name) } }
     suspend fun moveShelf(id: String, parent: String?) = use { sql -> sql.transaction { sql.moveShelf(id, parent) } }
 
+    /** What the owner wants with a project. @param due As "2027-06-01", or null. */
+    suspend fun plan(id: String, goal: String?, nextStep: String?, due: String?) = use { sql ->
+        fun kept(words: String?) = words?.let(::tidy)?.take(PLAN)?.ifEmpty { null }
+        sql.run("UPDATE shelves SET goal = ?, step = ?, due = ?, made = 0 WHERE id = ?", kept(goal), kept(nextStep), due, id)
+    }
+
+    /** Everything that is due, for reminders. Throws [PartFailure] when the memories can't be read, so that no reminder goes missing. */
+    suspend fun bells(): List<Bell> = whole().bells(now().toLocalDate())
+
     /** What is on it stays, and is sorted again when it is nowhere else. */
     suspend fun removeShelf(id: String) = use { sql -> sql.transaction { sql.removeShelf(id) } }
 
@@ -1528,7 +1554,7 @@ class LinkedNotes(
         map.copy(related = related(map.notes, model, if (model == null) emptyMap() else firstPlaces(sql, model), sql)).lookBack(now(), seen(), sparks, people = false)
     }
 
-    private fun now() = ZonedDateTime.now(clock)
+    internal fun now(): ZonedDateTime = ZonedDateTime.now(clock)
     private fun Note.dated() = "${ago(createdAtMs, now())}, ${quoted(LONG)}"
     private fun lines(notes: List<Note>) = notes.joinToString("\n") { "- ${it.dated().replaceFirstChar(Char::uppercase)}" }
 
@@ -1642,6 +1668,7 @@ class LinkedNotes(
         private const val JUDGED_MS = 6_000L
         private const val MOST_CHECKED = 1_500
         private const val PASSAGE = 300
+        private const val PLAN = 300
 
         /** A note with so many links needs no more of them to stay in its group. */
         private const val HELD = 3

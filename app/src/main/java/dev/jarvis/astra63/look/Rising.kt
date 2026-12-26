@@ -101,8 +101,8 @@ internal fun BoxScope.Rising(open: Boolean, title: String, close: () -> Unit, co
     }
     val shade = Look.shade
     Spacer(
-        Modifier.matchParentSize().graphicsLayer { alpha = shown.value * (1 - 0.6f * (pull.by / pull.tall).coerceIn(0f, 1f)) }.background(shade.copy(alpha = 0.90f))
-            .clickable(remember { MutableInteractionSource() }, null, enabled = open, onClickLabel = "Close", role = Role.Button, onClick = close).clearAndSetSemantics {},
+        Modifier.matchParentSize().graphicsLayer { alpha = shown.value * (1 - 0.6f * (pull.by / pull.tall).coerceIn(0f, 1f)) }.background(shade.copy(alpha = 0.90f)).clearAndSetSemantics {}
+            .clickable(remember { MutableInteractionSource() }, null, enabled = open, onClickLabel = "Close", role = Role.Button, onClick = close),
     )
     pull.leave = { leave() }
     BoxWithConstraints(Modifier.matchParentSize().windowInsetsPadding(WindowInsets.safeDrawing), Alignment.BottomCenter) {

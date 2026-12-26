@@ -341,6 +341,22 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
     fun removeShelf(shelf: Shelf) = change(null) { notes.removeShelf(shelf.id) }
     fun put(note: Note, shelf: Shelf, on: Boolean) = change(null) { if (on) notes.putOn(note.id, shelf.id) else notes.takeOff(note.id, shelf.id) }
 
+    val tasks = TaskCalls(
+        add = { words, project -> change(null) { notes.tasks.add(words, project) } },
+        set = { task, to -> change(null) { if (!notes.tasks.set(task, to)) throw PartFailure(MOVED) } },
+        change = { task, words, due, repeat ->
+            change(null) {
+                val day = if (due == KEEP) task.due else if (due.isBlank()) null else notes.tasks.understood(due) ?: throw PartFailure("I didn’t understand “$due” as a day.")
+                if (!notes.tasks.change(task, words, day, repeat)) throw PartFailure(MOVED)
+            }
+        },
+        remove = { task -> change("Removed.") { if (!notes.tasks.word(task, "")) throw PartFailure(MOVED) } },
+        plan = { shelf, goal, next, due ->
+            change(null) { notes.plan(shelf.id, goal, next, if (due == KEEP) shelf.due else if (due.isBlank()) null else (notes.tasks.understood(due) ?: throw PartFailure("I didn’t understand “$due” as a day.")).day.toString()) }
+        },
+        understood = { notes.tasks.understood(it) },
+    )
+
     fun edit(note: Note, text: String) = change("Saved.") {
         if (note.fact) {
             memory.edit(note.id, text)
@@ -401,6 +417,7 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
             attempt {
                 task()
                 refresh()
+                (app as JarvisApp).tending.ring()
                 current.update { it.copy(message = done) }
             }
         }
@@ -420,5 +437,6 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
 
     private companion object {
         const val VIEW = "memory_view"
+        const val MOVED = "That note has just changed. Please try again."
     }
 }
