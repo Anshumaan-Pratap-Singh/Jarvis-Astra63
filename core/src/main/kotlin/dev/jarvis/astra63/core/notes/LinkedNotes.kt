@@ -22,6 +22,7 @@ import dev.jarvis.astra63.core.memory.gone
 import dev.jarvis.astra63.core.memory.farAhead
 import dev.jarvis.astra63.core.memory.json
 import dev.jarvis.astra63.core.memory.mayBeOwn
+import dev.jarvis.astra63.core.memory.namesIn
 import dev.jarvis.astra63.core.memory.noteHoldsSecret
 import dev.jarvis.astra63.core.memory.pack
 import dev.jarvis.astra63.core.memory.spokenBack
@@ -460,12 +461,24 @@ class LinkedNotes(
 
     // ---- What Jarvis sorts by himself, for Organiser ----
 
-    /** One note or memory that has not been compared yet, with the few nearest that it isn't linked to. Null when all have been. */
-    internal suspend fun unsorted(): Pair<Note, List<Note>>? = use { sql ->
+    /**
+     * What to compare next.
+     *
+     * @property near The few that [note] may belong with, and isn't linked to.
+     * @property clear Which of [near], by id, more than one thing speaks for. A link to any other needs a second look.
+     */
+    internal data class Unsorted(val note: Note, val near: List<Note>, val clear: Set<String>)
+
+    /**
+     * One note or memory that has not been compared yet, with the few that it may belong with. After those come notes with few
+     * links, to compare with what their neighbours are linked to. Null when nothing is left.
+     */
+    internal suspend fun unsorted(): Unsorted? = use { sql ->
         val everything = everything(sql)
         val seen = sql.read("SELECT id, words FROM sorted") { it.text(0) to it.long(1) }.toMap()
-        val next = everything.asReversed().firstOrNull { seen[it.id] != it.text.hashCode().toLong() } ?: return@use null
-        val settled = links(sql).toSet() + sql.read("SELECT first, second FROM apart") { it.text(0) to it.text(1) }
+        val links = links(sql)
+        val settled = links.toSet() + sql.read("SELECT first, second FROM apart") { it.text(0) to it.text(1) }
+        val next = everything.asReversed().firstOrNull { seen[it.id] != sortedMark(it) } ?: return@use neighbours(everything, links, settled)
         fun open(other: Note) = other.id != next.id && (minOf(other.id, next.id) to maxOf(other.id, next.id)) !in settled
         val model = embedder
         val places = model?.let { firstPlaces(sql, it) }.orEmpty()
@@ -473,8 +486,41 @@ class LinkedNotes(
         val byMeaning = if (model == null || own == null) emptyList() else everything.filter(::open).mapNotNull { other -> places[other.id]?.let { other to own.closeness(it) } }
             .filter { it.second >= model.alike }.sortedByDescending { it.second }.take(OFFERED).map { it.first }
         val byId = everything.associateBy { it.id }
-        val byWord = words.inOpenings(everything).to(opening(next), OFFERED).filter(::open).map { byId.getValue(it.id) }
-        next to (byMeaning + byWord).distinctBy { it.id }.take(OFFERED + 1)
+        val related = words.inOpenings(everything)
+        val byWord = related.to(opening(next), OFFERED).filter(::open).map { byId.getValue(it.id) }
+        // The same tag, or somebody with the same name, says more than most words.
+        val tags = tagsOf(next).toSet()
+        val people = namesIn(next.text.take(NAMED_IN)).mapTo(HashSet()) { it.name }
+        val byName = if (tags.isEmpty() && people.isEmpty()) emptyList() else everything.asReversed().filter { other ->
+            open(other) && (tags.isNotEmpty() && tagsOf(other).any { it in tags } || people.any { it in other.text } && namesIn(other.text.take(NAMED_IN)).any { it.name in people })
+        }.take(OFFERED)
+        // Something that nothing is near to still deserves a try, with less to go by.
+        val faint = if (byMeaning.isNotEmpty() || byWord.size + byName.size > 1) emptyList() else related.to(opening(next), OFFERED, FAINT).filter(::open).map { byId.getValue(it.id) }
+        val all = byMeaning + byWord + byName + faint
+        val near = all.distinctBy { it.id }.take(OFFERED * 2)
+        Unsorted(next, near, listOf(byMeaning, byWord, byName).flatMap { found -> found.map { it.id } }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys)
+    }
+
+    /** With other words, or once there is a model that knows what notes mean, a note may belong with something that it didn't before. */
+    private fun sortedMark(note: Note): Long = note.text.hashCode().toLong() * 31 + (embedder?.id?.hashCode() ?: 0)
+
+    /** Two that are linked to the same note often belong together too. Finding that out also shows which links hold nothing. */
+    private fun neighbours(everything: List<Note>, links: List<Pair<String, String>>, settled: Set<Pair<String, String>>): Unsorted? {
+        val byId = everything.associateBy { it.id }
+        val beside = HashMap<String, LinkedHashSet<String>>()
+        for ((first, second) in links) if (first in byId && second in byId) {
+            beside.getOrPut(first, ::LinkedHashSet) += second
+            beside.getOrPut(second, ::LinkedHashSet) += first
+        }
+        for (note in everything.asReversed()) {
+            val own = beside[note.id] ?: continue
+            if (own.size >= HELD) continue
+            val near = own.flatMap { beside.getValue(it) }.filter { it != note.id && it !in own && (minOf(it, note.id) to maxOf(it, note.id)) !in settled }.groupingBy { it }.eachCount()
+            if (near.isEmpty()) continue
+            val best = near.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).take(2).map { byId.getValue(it.key) }
+            return Unsorted(note, best, best.mapTo(HashSet()) { it.id })
+        }
+        return null
     }
 
     /** [note] belongs with [joined] of the ones it was compared with, and not with [others]. */
@@ -489,7 +535,7 @@ class LinkedNotes(
                 if (!undone) sql.run("INSERT OR IGNORE INTO links(first, second, created, made) VALUES(?, ?, ?, 1)", first, second, clock.millis())
             }
             for (other in others.filter(::same)) sql.run("INSERT OR IGNORE INTO apart VALUES(?, ?, 0)", minOf(note.id, other.id), maxOf(note.id, other.id))
-            sql.run("INSERT OR REPLACE INTO sorted VALUES(?, ?)", note.id, note.text.hashCode().toLong())
+            sql.run("INSERT OR REPLACE INTO sorted VALUES(?, ?)", note.id, sortedMark(note))
         }
     }
 
@@ -497,7 +543,7 @@ class LinkedNotes(
     internal suspend fun unnamed(): Pair<List<Note>, Topic?>? = use { sql ->
         val map = linked(sql)
         val byId = map.notes.associateBy { it.id }
-        val groups = groupsIn(map.notes.map { it.id }, map.links)
+        val groups = groupsIn(map.notes.map { it.id }, map.links, map.made)
         val gone = map.topics.filter { topic -> groups.none { group -> alike(group, topic.members) } }
         for (topic in gone) sql.run("DELETE FROM topics WHERE id = ?", topic.id)
         val topics = map.topics - gone.toSet()
@@ -1221,6 +1267,13 @@ class LinkedNotes(
         private const val MAX_LENGTH = 20_000
         private const val TITLE = 100
         private const val OFFERED = 3
+
+        /** A note with so many links needs no more of them to stay in its group. */
+        private const val HELD = 3
+
+        /** How close two must be when nothing is nearer. */
+        private const val FAINT = 0.1
+        private const val NAMED_IN = 2_000
 
         /** Stands before the members of a topic that needs a new summary. An older version of the app then takes the topic for an outdated one. */
         private const val STALE = "?"

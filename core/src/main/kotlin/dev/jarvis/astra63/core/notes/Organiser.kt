@@ -33,8 +33,9 @@ class Organiser(private val brain: Brain, private val memory: LongTermMemory, pr
     private suspend fun step(): Boolean {
         val next = notes.unsorted()
         if (next != null) {
-            val (note, near) = next
-            val joined = near.filter { brain.belongTogether(note, it) }
+            val (note, near) = next.note to next.near
+            // A small model says yes too easily, so what little speaks for is asked again the other way round.
+            val joined = near.filter { brain.belongTogether(note, it) && (it.id in next.clear || brain.belongTogether(it, note)) }
             notes.sort(note, joined, near - joined.toSet())
             return true
         }
@@ -143,38 +144,109 @@ private fun readable(notes: List<Note>): String {
 internal const val FEWEST = 3
 private const val MOST = 14
 
-/** Notes that hang together through [links], in groups with more links inside than between them. */
-internal fun groupsIn(ids: List<String>, links: List<Pair<String, String>>): List<List<String>> {
-    val beside = HashMap<String, MutableSet<String>>()
-    for ((first, second) in links) {
-        beside.getOrPut(first, ::LinkedHashSet) += second
-        beside.getOrPut(second, ::LinkedHashSet) += first
+/** How much links between two groups may weigh, compared with those inside the smaller one, before they are one subject. */
+private const val JOINED = 0.35
+
+/** More rounds than this only move the same few back and forth. */
+private const val ROUNDS = 20
+
+/**
+ * Notes that hang together through [links], in groups with far more links inside than between them. One wrong link must not
+ * make one subject of two, however small they are, and a note goes where most of its links lead.
+ *
+ * @param made The [links] that Jarvis made. The owner's own say more.
+ */
+internal fun groupsIn(ids: List<String>, links: List<Pair<String, String>>, made: Set<Pair<String, String>> = links.toSet()): List<List<String>> {
+    val order = ids.withIndex().associate { it.value to it.index }
+    val beside = Array(ids.size) { HashMap<Int, Double>() }
+    for (link in links) {
+        val first = order[link.first] ?: continue
+        val second = order[link.second] ?: continue
+        if (first == second) continue
+        val weight = if (link in made) 1.0 else 2.0
+        beside[first][second] = weight
+        beside[second][first] = weight
     }
-    fun connected(among: Set<String>, cut: (String, String) -> Boolean): List<List<String>> {
-        val left = LinkedHashSet(among)
-        return buildList {
-            while (left.isNotEmpty()) {
-                val group = LinkedHashSet<String>()
-                val waiting = ArrayDeque(listOf(left.first()))
-                while (waiting.isNotEmpty()) {
-                    val id = waiting.removeFirst()
-                    if (!group.add(id)) continue
-                    left -= id
-                    waiting += beside[id].orEmpty().filter { it in left && !cut(id, it) }
-                }
-                add(group.toList())
-            }
+    // Two that share a neighbour support each other, and a link that nothing supports may be a mistake.
+    val strong = Array(ids.size) { one ->
+        beside[one].mapValuesTo(HashMap()) { (other, weight) ->
+            val (few, many) = if (beside[one].size < beside[other].size) beside[one] to beside[other] else beside[other] to beside[one]
+            weight * (1 + 0.5 * few.keys.count { it in many }.coerceAtMost(4))
         }
     }
-    // Two groups that one single link joins are two subjects, so the links whose ends share the fewest neighbours go first.
-    fun shared(first: String, second: String) = beside.getValue(first).count { it in beside.getValue(second) }
-    fun split(group: List<String>, floor: Int): List<List<String>> {
-        if (group.size <= MOST) return listOf(group)
-        val parts = connected(group.toSet()) { a, b -> shared(a, b) < floor && beside.getValue(a).size > 1 && beside.getValue(b).size > 1 }
-        return if (floor > 4) listOf(group) else parts.flatMap { split(it, floor + 1) }
+    val seen = BooleanArray(ids.size)
+    val groups = ArrayList<List<Int>>()
+    for (start in ids.indices) {
+        if (seen[start] || beside[start].isEmpty()) continue
+        val piece = ArrayList<Int>()
+        val waiting = ArrayDeque(listOf(start))
+        seen[start] = true
+        while (waiting.isNotEmpty()) {
+            val one = waiting.removeFirst()
+            piece += one
+            for (other in beside[one].keys.sorted()) if (!seen[other]) {
+                seen[other] = true
+                waiting += other
+            }
+        }
+        if (piece.size >= FEWEST) groups += parted(piece.sorted(), strong)
     }
-    val order = ids.withIndex().associate { it.value to it.index }
-    return connected(ids.filter { it in beside }.toSet()) { _, _ -> false }.flatMap { split(it, 1) }.filter { it.size >= FEWEST }.map { group -> group.sortedBy { order[it] } }
+    return groups.filter { it.size >= FEWEST }.map { group -> group.map(ids::get) }
+}
+
+/** One piece in which everything hangs together, cut where little holds it. */
+private fun parted(piece: List<Int>, beside: Array<HashMap<Int, Double>>): List<List<Int>> {
+    if (piece.size < 2 * FEWEST) return listOf(piece)
+    val home = HashMap<Int, Int>().also { for (one in piece) it[one] = one }
+    val degree = piece.associateWith { beside[it].values.sum() }
+    val whole = degree.values.sum()
+    val total = HashMap(degree)
+    // Each goes to the group that it has the most links with, beyond what chance would give.
+    for (round in 0 until ROUNDS) {
+        var moved = false
+        for (one in piece) {
+            val own = degree.getValue(one)
+            val now = home.getValue(one)
+            total[now] = total.getValue(now) - own
+            val to = HashMap<Int, Double>()
+            for ((other, weight) in beside[one]) to.merge(home.getValue(other), weight, Double::plus)
+            fun worth(group: Int) = (to[group] ?: 0.0) - own * total.getValue(group) / whole
+            var best = now
+            for (group in to.keys.sorted()) if (worth(group) > worth(best) + 1e-9) best = group
+            total[best] = total.getValue(best) + own
+            if (best != now) {
+                home[one] = best
+                moved = true
+            }
+        }
+        if (!moved) break
+    }
+    // What is too small to stand alone, or held to another by more than a thread, belongs with it.
+    val groups = piece.groupBy(home::getValue).toMutableMap()
+    while (groups.size > 1) {
+        val inside = HashMap<Int, Double>()
+        val between = HashMap<Pair<Int, Int>, Double>()
+        for (one in piece) for ((other, weight) in beside[one]) if (one < other) {
+            val (a, b) = home.getValue(one) to home.getValue(other)
+            if (a == b) inside.merge(a, weight, Double::plus) else between.merge(minOf(a, b) to maxOf(a, b), weight, Double::plus)
+        }
+        fun held(pair: Pair<Int, Int>, weight: Double): Double {
+            val (a, b) = pair
+            val small = minOf(groups.getValue(a).size, groups.getValue(b).size) < FEWEST
+            val size = groups.getValue(a).size + groups.getValue(b).size
+            // A topic with too much in it says nothing, so more must hold a large one together.
+            val much = if (size > MOST) 2.0 else 1.0
+            return if (small) 1.0 + weight else weight / minOf(inside[a] ?: 0.0, inside[b] ?: 0.0).coerceAtLeast(1e-9) / much
+        }
+        val (pair, close) = between.map { (pair, weight) -> pair to held(pair, weight) }.sortedWith(compareByDescending<Pair<Pair<Int, Int>, Double>> { it.second }.thenBy { it.first.first }.thenBy { it.first.second }).first()
+        if (close < JOINED) break
+        val (into, from) = pair
+        for (one in groups.remove(from)!!) {
+            home[one] = into
+            groups[into] = groups.getValue(into) + one
+        }
+    }
+    return groups.values.map { it.sorted() }.sortedBy { it.first() }
 }
 
 /** Whether a group that has grown or lost a few is still the same topic. */
