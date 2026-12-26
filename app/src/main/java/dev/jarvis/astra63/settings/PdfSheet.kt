@@ -108,7 +108,9 @@ internal fun PdfView(pdf: Note, place: PdfPlace?, kept: List<Highlight>, calls: 
             problem = failure.message
         }
     }
-    DisposableEffect(leaves) { onDispose { leaves?.close() } }
+    // What was open goes, not what has just taken its place.
+    val opened = leaves
+    DisposableEffect(opened) { onDispose { opened?.close() } }
     BackHandler { back() }
     Column(
         Modifier.fillMaxSize().background(Look.ground).windowInsetsPadding(WindowInsets.safeDrawing).padding(Look.rim).semantics { paneTitle = "Pages"; isTraversalGroup = true },
