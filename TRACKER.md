@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 24 December 2026 at 07:38.
+What is done and what is left. Updated on 26 December 2026.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -129,6 +129,14 @@ The owner chose three characters to replace the Thread look. He can switch betwe
   - A topic stays when one of its memories is forgotten or changed. Its summary goes at once and is written again later
   - Other AIs can search by topic and by when something was saved, and see whether the memory works
   - Passwords and keys are refused by the same rules on the server and on the phone
+  - Preview 29 passed on ARM and in the emulator's "screens" part ([run 51876484923](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51876484923)). First sound on ARM: 3.4 to 3.6 s when sent at once, 0.02 to 0.17 s otherwise
+- [ ] 19 features from Obsidian's plugins, picked by the owner on 26 December 2026 (built, not tried on a phone)
+  - Categories, topics and subtopics, sorted by Jarvis and by hand, and a question before saving what disagrees with another note
+  - Tasks with reminders and repeats, a board, a calendar, list tools, project pages and birthdays
+  - Rundowns of any range of dates, tables asked for in plain words, and numbers with charts
+  - Tidy notes from long talk, words in pictures, splitting notes, and templates that ask for blanks
+  - Passages marked in PDFs, and sketches inside notes
+  - Left: categories, sketches and PDF files on the PC
 - [ ] A memory that is no longer limited, asked for by the owner on 23 December 2026 and to be released all together (built, waiting for the owner's phone)
   - Search by meaning, with the optional EmbeddingGemma 2 download. An exam in other words than the memories, written before it was scored, went from 7.7% to 59% found, with 40% needless. The limits were then set with that exam in view, so it is no longer unseen. Speed on the phone isn't known
   - Search by meaning on the server for other AIs, and topics that they can read whole: 79.5% of the same exam, up from 2.6%
