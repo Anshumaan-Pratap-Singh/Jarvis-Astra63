@@ -87,13 +87,13 @@ class LongTermMemory(
         use { sql ->
             if (withoutDontSave(ownerText) != null || memoryCommand(ownerText) != null) return@use
             lastSaved = emptyList()
-            lastStatement = ownerText.takeIf { !holdsSecret(it) && it.length <= MAX_LENGTH && !it.trimEnd().endsWith("?") }
+            lastStatement = ownerText.takeIf { !holdsSecret(it) && it.length <= MAX_LENGTH && !it.trimEnd().endsWith("?") && !isGreeting(it) }
             if (skipNextTurn) {
                 skipNextTurn = false
                 lastStatement = null
                 return@use
             }
-            lastSaved = facts(sql).find(ownerText).mapNotNull { save(sql, it).saved?.id }
+            lastSaved = facts(sql).find(ownerText).filterNot { fact -> fact.text?.let(::isAboutJarvis) == true }.mapNotNull { save(sql, it).saved?.id }
         }
         catchUp()
     }

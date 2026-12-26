@@ -423,7 +423,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private fun noticeSoon() {
         noticing?.cancel()
         noticing = viewModelScope.launch {
-            delay(QUIET_MS)
+            delay(if (parts.notes.sortAsked) SOON_MS else QUIET_MS)
             current.first { !it.busy && it.heard.isBlank() && it.ringing.isEmpty() && (it.onPc != null || it.brain is BrainState.Ready) }
             // Once with each model, and the chat is read again after it.
             if (current.value.brain is BrainState.Ready && parts.brain.learnToKeep()) readAhead()
@@ -462,7 +462,8 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Then a few steps of sorting, or all of it while the phone charges. A new request stops this as well.
             try {
-                if (parts.organiser.work(if (tending.charging()) Int.MAX_VALUE else FEW_STEPS) > 0) read = true
+                if (parts.organiser.work(if (tending.charging() || parts.notes.sortAsked) Int.MAX_VALUE else FEW_STEPS) > 0) read = true
+                parts.notes.sortedAll()?.let { done -> current.update { it.copy(notice = done) } }
             } catch (_: TimeoutCancellationException) {
             } catch (_: PartFailure) {
             }
@@ -1031,6 +1032,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         /** The newest message in which Jarvis has looked for personal things. */
         private const val NOTICED = "noticed_up_to"
         private const val QUIET_MS = 15_000L
+
+        /** The owner waits for this one. */
+        private const val SOON_MS = 2_000L
 
         /** So long after a call or an answer Jarvis waits for more. */
         private const val PATIENCE_MS = 8_000L

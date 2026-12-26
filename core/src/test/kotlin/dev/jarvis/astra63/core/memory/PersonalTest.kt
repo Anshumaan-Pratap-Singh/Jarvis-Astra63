@@ -150,6 +150,16 @@ class PersonalTest {
         assertEquals(emptyList<String>(), hear("I taught my students under the olive trees", "Long ago I taught my students under those olive trees, and I miss it."))
         assertEquals(listOf("Your sister is a nurse in Leeds."), hear("My sister is a nurse in Leeds", "So your sister is a nurse in Leeds. I didn’t know that."))
         assertEquals(listOf("You study maths at Warwick."), hear("I study maths at Warwick", "You study maths at Warwick, and I can help with that."))
+        // What is about Jarvis or the chat with him is nothing about the owner.
+        for (said in listOf("I like talking to you Brahma", "I'm talking to Brahma", "I call you Brahman ji", "My friend is called Brahma", "Brahman, I like asking how things are")) {
+            assertEquals(said, emptyList<String>(), hear(said))
+            memory.learn(said)
+        }
+        assertEquals(listOf("I study maths at Warwick", "My sister is a nurse in Leeds"), memory.search("", 9).map { it.text }.sorted())
+        assertEquals(1, hear("I'm reading Plato at university").size)
+        assertEquals(1, hear("My cat is called Plato").size)
+        memory.command("Remember that my friend is called Brahma")
+        assertTrue("When the owner asks for it", memory.search("Brahma", 9).isNotEmpty())
         memory.close()
         file.delete()
         Unit

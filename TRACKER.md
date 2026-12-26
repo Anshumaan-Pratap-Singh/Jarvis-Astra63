@@ -365,6 +365,11 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - [ ] 15 more words said right, such as Prague, Reuters, tomb, glacier, whilst, lieu, route and iTunes, so 214 in all. The list of about 800 words that may be wrong has been gone through once
 
+**After preview 30**, asked for on 26 December 2026 and not yet in a preview
+
+- [ ] Greetings such as "Hi Brahma" are never kept as a note after "What should I note?", and "note this" no longer takes one. What is said about Jarvis himself is not remembered by itself. When a model claims to have noted something, Jarvis says that nothing was saved. Tested with rules only, without a phone
+- [ ] "Sort my notes" sorts everything at once and says when it is done. Until now a request like that went to the language model, which said that it couldn't. Tested with a pretend model, without a phone
+
 **In preview 30**, built on 26 December 2026 at the owner's request
 
 - [ ] The 19 features from Obsidian's plugins (see "19 features from Obsidian's plugins" above)

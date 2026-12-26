@@ -1401,6 +1401,22 @@ class LinkedNotes(
         sql.transaction { sql.settleShelves(map).also { sql.pruneShelves(map.notes.mapTo(HashSet()) { it.id }) } }
     }
 
+    /** Whether [Organiser] works on this device. */
+    @Volatile var sortsHere = false
+
+    /** The owner asked for everything to be sorted, and is waiting for it. */
+    @Volatile var sortAsked = false
+        private set
+
+    /** Everything is sorted. Returns what to tell the owner if they asked for it, or null. */
+    suspend fun sortedAll(): String? {
+        if (!sortAsked) return null
+        val map = map()
+        sortAsked = false
+        val left = map.unsorted().size
+        return "Your notes are sorted. " + if (left == 0) "Everything has a place." else "${map.notes.size - left} of ${map.notes.size} have a place, and ${if (left == 1) "one fits" else "$left fit"} nowhere yet."
+    }
+
     private suspend fun onShelves(sql: Sql, asked: ShelfCommand, held: Held): Outcome? = try {
         shelves(sql, asked, held)
     } catch (failure: PartFailure) {
@@ -1427,6 +1443,15 @@ class LinkedNotes(
             ShelfCommand.ShowUnsorted -> {
                 val left = map.unsorted().asReversed()
                 return Outcome.Answered(if (left.isEmpty()) "Everything is sorted." else "${if (left.size == 1) "One is" else "${left.size} are"} not sorted.\n\n${lines(left.take(MOST_LINES))}")
+            }
+            ShelfCommand.SortAll -> {
+                if (!sortsHere) return Outcome.Answered("Your notes are sorted on your phone. Ask me there.")
+                if (all.none { it.parent == null }) return Outcome.Answered("You have no categories. Say “make a category called Recipes”, and I’ll sort your notes into it.")
+                // What fitted nowhere gets another chance.
+                val left = map.unsorted()
+                sql.transaction { for (note in left) sql.run("DELETE FROM filed WHERE id = ?", note.id) }
+                sortAsked = true
+                return Outcome.Succeeded("I’ll sort your notes now. " + (if (left.isEmpty()) "All of them have a place already, so I’ll only check for changes." else "${if (left.size == 1) "One has" else "${left.size} have"} no place yet.") + " Keep me open, because it can take a few minutes. I’ll tell you when I’m done.")
             }
             is ShelfCommand.Make -> {
                 val inside = asked.inside?.let { name -> all.called(name) ?: return Outcome.Answered("I couldn’t find a category or topic called “$name”.") }

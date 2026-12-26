@@ -34,6 +34,11 @@ internal sealed interface ShelfCommand {
     data object ShowUnsorted : ShelfCommand {
         override val sure get() = true
     }
+
+    /** Jarvis sorts by himself, but only a little at a time. This does all of it now. */
+    data object SortAll : ShelfCommand {
+        override val sure get() = true
+    }
 }
 
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
@@ -55,6 +60,13 @@ private val showNamed = pattern("^(?:show|read|list|open|what are)(?: me)?(?: al
 private val showAll = pattern("^(?:(?:what are|show(?: me)?|list|read|tell me|open) (?:all )?(?:of )?(?:my|the) (?:categories|topics|categories and topics)|(?:what|which|how many) categories (?:do i have|have i got|are there)|how are my notes (?:sorted|organi[sz]ed|grouped))$")
 private val showUnsorted = pattern("^(?:(?:what|which notes?|what notes?)(?:'s| is| are)?(?: still)? (?:not |un)sorted(?: yet)?|what (?:is|has)n't been sorted(?: yet)?|(?:show|list|read)(?: me)? (?:my |the |all )?(?:un|not )sorted(?: notes)?)$")
 
+private const val KEPT = "(?:saved |unsorted |new )?(?:notes?|memories|memory|notes and memories|memories and notes|second brain)"
+private const val PLACED = "(?: (?:in|into|by|under|to)(?: the| my| their)?(?: (?:right|correct|proper|own))? (?:categor(?:y|ies)|topics?|groups?|categories and topics))"
+private val sortAll = pattern(
+    "^(?:(?:auto(?:matically)?[- ]?)?(?:re-?)?(?:sort|organi[sz]e|categori[sz]e|classify|group|arrange|tidy|file)(?: (?:out|up|through))? (?:all )?(?:of )?(?:(?:my|the|your|these|those) )?$KEPT(?: (?:in|from) (?:(?:my|your|the) )?(?:memory|second brain))?$PLACED?|" +
+        "(?:put|place|move) (?:all )?(?:of )?(?:my|the|your|these|those) $KEPT$PLACED|(?:sort|organi[sz]e|categori[sz]e) (?:everything|them all|all of them)$PLACED?)(?: (?:now|again|automatically|properly|for me|by yourself))*$",
+)
+
 private val itself = pattern("^(?:it|this|that|this note|that note|(?:my|the) (?:last|latest|new) note|them)$")
 private val noteOf = pattern("^(?:my |the |that |this )?notes? (?:about|on|for|with|called|titled|that says?|saying|where|regarding|of) |^(?:my|the) (?=.* note$)| note$")
 private val before = pattern("^(?:my|the|that|this) ")
@@ -68,6 +80,7 @@ internal fun shelfCommand(ownerText: String): ShelfCommand? {
     val text = closing.replace(tidy(said.trimEnd('.', '!', '?', ' ')), "").trim(' ', ',')
     if (showAll.matches(text)) return ShelfCommand.ShowAll
     if (showUnsorted.matches(text)) return ShelfCommand.ShowUnsorted
+    if (sortAll.matches(text)) return ShelfCommand.SortAll
     makeCalled.find(text)?.let { found ->
         val (word, inside, name) = found.destructured
         if (inside.isNotEmpty()) return ShelfCommand.Make(name, plain(word), inside)

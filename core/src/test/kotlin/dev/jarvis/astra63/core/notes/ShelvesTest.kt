@@ -69,6 +69,29 @@ class ShelvesTest {
         Unit
     }
 
+    @Test fun sortsEverythingWhenAsked() = runBlocking {
+        for (order in listOf("Now, auto-sort the notes in memory.", "Sort my notes", "Can you organise all my notes into categories please", "sort the memories", "Put my notes into the right categories", "categorise my notes again")) {
+            assertEquals(order, ShelfCommand.SortAll, shelfCommand(order))
+        }
+        for (other in listOf("sort my notes into Recipes", "sort these numbers: 3, 1, 2", "how do I sort a list", "group the notes about soup under Recipes", "sort my life out")) assertTrue(other, shelfCommand(other) != ShelfCommand.SortAll)
+        for (text in listOf("I build a shed", "I build a boat", "Rex is a dog")) notes.add(text)
+        assertTrue("Not on a computer", say("sort my notes")!!.contains("on your phone"))
+        notes.sortsHere = true
+        assertEquals("I’ll sort your notes now. 3 have no place yet. Keep me open, because it can take a few minutes. I’ll tell you when I’m done.", say("Now, auto-sort the notes in memory."))
+        assertTrue(notes.sortAsked)
+        organiser.work()
+        assertEquals("Your notes are sorted. 2 of 3 have a place, and one fits nowhere yet.", notes.sortedAll())
+        assertEquals("Said once", null, notes.sortedAll())
+        // What fitted nowhere is looked at again.
+        val before = brain.asked
+        organiser.work()
+        assertEquals(before, brain.asked)
+        say("sort my notes")
+        organiser.work()
+        assertTrue(brain.asked > before)
+        Unit
+    }
+
     @Test fun beginsWithTheTwoCategoriesAndTakesMore() = runBlocking {
         assertEquals(listOf(PEOPLE to ShelfKind.PEOPLE, PROJECTS to ShelfKind.PROJECTS), notes.map().shelves.map { it.name to it.kind })
         assertEquals("I made the category “Recipes”, and I’ll sort your notes into it.", say("Make a new category called recipes"))
