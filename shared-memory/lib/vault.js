@@ -28,6 +28,9 @@ function unlocked(key, about, box) {
   return Buffer.concat([cipher.update(bytes.subarray(12, -16)), cipher.final()]);
 }
 
+/** For something that isn't for whoever has the vault's key, but for whoever has this one. */
+export const closedWith = locked;
+
 export class Vault {
   constructor(key) {
     this.key = key;

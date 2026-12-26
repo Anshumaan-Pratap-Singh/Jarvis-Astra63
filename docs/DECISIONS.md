@@ -1,5 +1,15 @@
 # Decisions
 
+## One page that every AI shows (memory server 3.4)
+
+The owner asked for this on 26 December 2026: "I want the visuals to also be available via other LLMs", "I want it to all be the same. And I want it to be interactive."
+
+- **The server sends the page, and no AI draws its own.** MCP Apps is the standard for this. Claude's help says that it shows such pages on the web, computers and phones. ChatGPT shows them on the web, and users report that its phone app is unreliable (both read on 26 December 2026). `three.min.js` and the scripts of the brain map are copies of the app's, and a test compares them.
+- **An AI that can't show pages gives the owner a link.** It opens the same page in a browser for an hour. What it shows is a copy, encrypted with a key that only stands in the link, and it goes as soon as anything in it is forgotten or changed on the phone.
+- **The page only shows.** It changes nothing, because ticking off a task that repeats is worked out on the phone.
+- **What it shows doesn't go through the AI's reading** where the AI app follows the standard. Tapping a memory tells the AI its name, so that "this one" means something.
+- **Not in it yet:** sketches, pictures and PDFs, which are only on the phone.
+
 ## Categories on the memory server (after preview 31)
 
 The owner asked for this on 26 December 2026: "I want it to exist on the brain, on the second brain. So any AI can access, or any LLM can access the categories."

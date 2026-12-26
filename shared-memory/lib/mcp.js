@@ -1,4 +1,6 @@
+import { PAGE, PAGE_TYPE, page, VERSION } from "./page.js";
 import { Refused } from "./refused.js";
+import { inWords, VIEWS } from "./seen.js";
 
 /** The Model Context Protocol over plain HTTP: one JSON reply for each request, and nothing remembered between them. */
 
@@ -31,6 +33,22 @@ const TOOLS = [
     name: "recent_memories", title: "Newest memories", annotations: reading,
     description: ONLY_WHEN_ASKED + "Lists the newest memories and notes, or the newest from a certain time, such as last week or March.",
     inputSchema: { type: "object", properties: { limit, ...during } },
+  },
+  {
+    name: "show_brain", title: "Show the brain", annotations: reading,
+    description: ONLY_WHEN_ASKED + "Shows the owner's second brain on Jarvis's own interactive page, the same in every AI: the brain map with its links, the layers (categories, topics, subtopics), the task board, the calendar and the charts. " +
+      "Use it whenever the owner wants to see any of these, and never draw your own version instead. The answer also has the same in words, and a private link for when no page appears in the chat.",
+    inputSchema: { type: "object", properties: {
+      view: { type: "string", enum: VIEWS, description: "Where the page opens. The owner can go to the others from there. \"map\" if left out." },
+      month: { type: "string", description: "For the calendar, as YYYY-MM. This month if left out." },
+    } },
+    _meta: { ui: { resourceUri: PAGE }, "ui/resourceUri": PAGE },
+  },
+  {
+    name: "brain_page_data", title: "What the page shows", annotations: reading,
+    description: ONLY_WHEN_ASKED + "Only for Jarvis's own page, which calls this by itself. Use show_brain instead.",
+    inputSchema: { type: "object", properties: {} },
+    _meta: { ui: { visibility: ["app"] } },
   },
   {
     name: "list_categories", title: "Categories", annotations: reading,
@@ -139,6 +157,9 @@ const ADDING = ["remember", "edit_memory", "forget_memories", "sort_memories", "
 /** What two of these were called until version 3.2, for an AI that still has the old list. */
 const OLD_NAMES = { ask_to_forget: "forget_memories", ask_to_correct: "edit_memory" };
 
+/** The page needs nothing from anywhere else, and has a background of its own. */
+const LOOK = { ui: { csp: {}, prefersBorder: false } };
+
 const fault = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
 
 /** Returns null for a notification, which gets no reply. */
@@ -151,26 +172,33 @@ export async function answer(message, caller) {
     case "initialize":
       return { jsonrpc: "2.0", id, result: {
         protocolVersion: VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : VERSIONS[0],
-        capabilities: { tools: {} }, serverInfo: { name: "jarvis-memory", title: "Jarvis's memory", version: "3.3.0" }, instructions: INSTRUCTIONS,
+        capabilities: { tools: {}, resources: {} }, serverInfo: { name: "jarvis-memory", title: "Jarvis's memory", version: VERSION }, instructions: INSTRUCTIONS,
       } };
     case "ping": return { jsonrpc: "2.0", id, result: {} };
     case "tools/list": return { jsonrpc: "2.0", id, result: { tools } };
     case "tools/call": {
       const name = Object.hasOwn(OLD_NAMES, params?.name ?? "") ? OLD_NAMES[params.name] : params?.name;
       if (!tools.some((tool) => tool.name === name)) return fault(id, -32602, "There is no such tool.");
-      const { text, failed } = await call(name, params.arguments ?? {}, caller);
-      return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: failed ?? false } };
+      const { text, failed, more } = await call(name, params.arguments ?? {}, caller);
+      return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: failed ?? false, ...more } };
     }
+    case "resources/list": return { jsonrpc: "2.0", id, result: { resources: [{ uri: PAGE, name: "jarvis-brain", title: "Jarvis's brain", mimeType: PAGE_TYPE, _meta: LOOK }] } };
+    case "resources/templates/list": return { jsonrpc: "2.0", id, result: { resourceTemplates: [] } };
+    case "resources/read":
+      // An AI with an older list asks for the page by its older name.
+      return /^ui:\/\/jarvis\/brain-[\d.]+\.html$/.test(params?.uri ?? "") ? { jsonrpc: "2.0", id, result: { contents: [{ uri: params.uri, mimeType: PAGE_TYPE, text: page(), _meta: LOOK }] } } : fault(id, -32002, "There is no such page.");
     default: return fault(id, -32601, "There is no such method.");
   }
 }
 
 const LOCKED = "The memory is locked, and this key can't open it yet. Ask the owner to open Jarvis on their phone once, wait a few seconds, and try again.";
 
-async function call(name, given, { memories: memory, name: caller }) {
+async function call(name, given, { memories: memory, name: caller, site }) {
   if (!memory) return { text: LOCKED, failed: true };
   const most = Number.isInteger(given.limit) ? Math.min(Math.max(given.limit, 1), 20) : 8;
   if (name === "memory_status") return { text: JSON.stringify(await memory.status(), null, 1) };
+  if (name === "show_brain") return show(given, memory, site);
+  if (name === "brain_page_data") return { text: "For the page.", more: { structuredContent: { brain: await memory.brain() } } };
   if (name === "recent_memories") {
     const only = await limits(given, memory);
     return only.failed ? only : listed(await memory.recent(most, only));
@@ -226,6 +254,17 @@ async function call(name, given, { memories: memory, name: caller }) {
     const added = await memory.add(text, others, caller);
     return added.known ? "That was remembered already." : `Remembered, with the id ${added.id}.`;
   });
+}
+
+/** The page gets what it shows with `_meta`, which an AI doesn't read. Where that is left out on the way, the page asks for it. */
+async function show(given, memory, site) {
+  const view = VIEWS.includes(given.view) ? given.view : "map";
+  const month = /^\d{4}-(?:0[1-9]|1[0-2])$/.test(given.month) ? given.month : new Date().toISOString().slice(0, 7);
+  const [brain, link] = [await memory.brain(), await memory.link()];
+  return {
+    text: `Jarvis's page opens in the chat where the app can show one. Then don't repeat what is on it. If this app shows no page, give the owner this private link, which opens the same page in their browser and works for an hour: ${site}/${link}\n\n${inWords(brain, view, month)}`,
+    more: { structuredContent: { view, month }, _meta: { "jarvis/brain": brain } },
+  };
 }
 
 const isIds = (ids) => Array.isArray(ids) && ids.length > 0 && ids.length <= 200 && ids.every((id) => typeof id === "string");

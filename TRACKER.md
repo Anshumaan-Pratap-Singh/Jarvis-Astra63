@@ -14,6 +14,11 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
 | Jarvis on a PC, and the phone thinking with it | Built, waiting for the owner's PC and phone |
 
+## The brain in other AIs
+
+- [ ] One interactive page with the brain map, layers, tasks, calendar, charts and search, the same in every AI (memory server 3.4, 26 December 2026). Tested with made-up memories in the reference host for MCP Apps and, with a link, in a browser the size of a phone. Not yet seen inside Claude or ChatGPT
+- [ ] Sketches, pictures and PDFs, which have to come from the phone first
+
 ## Jarvis on a PC
 
 Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESKTOP_PLAN.md).

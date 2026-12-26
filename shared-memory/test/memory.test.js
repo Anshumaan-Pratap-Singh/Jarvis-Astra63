@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { createClient } from "@libsql/client";
-import { guestDoor, ownerDoor } from "../lib/doors.js";
+import { guestDoor, ownerDoor, seeDoor } from "../lib/doors.js";
 import { meaning } from "../lib/meaning.js";
 import { SharedMemory } from "../lib/memory.js";
+import { PAGE, page } from "../lib/page.js";
+import { birthdaysIn, nameOf, tasksIn, tracksIn } from "../lib/seen.js";
 
 // Knocks on both doors as Vercel does, with a real libSQL database in a file. Every memory here is made up.
 const folder = mkdtempSync(join(tmpdir(), "memory-"));
@@ -131,14 +133,14 @@ test("refuses secrets, unknown links and AIs that may only read", async () => {
   assert.ok((await rpc(reader, "tools/call", { name: "remember", arguments: { text: "Hats" } })).error);
   const told = [(await rpc(reader, "initialize")).result.instructions, ...(await rpc(claude, "tools/list")).result.tools.map((tool) => tool.description)];
   for (const text of told) assert.match(text, /[Oo]nly .*when the owner asks for it in this chat/);
-  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "list_categories", "read_category", "list_topics", "read_topic", "read_memory", "memory_status"]);
+  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "show_brain", "brain_page_data", "list_categories", "read_category", "list_topics", "read_topic", "read_memory", "memory_status"]);
 });
 
 test("speaks the protocol", async () => {
   await sync([]);
   assert.equal((await rpc(claude, "initialize", { protocolVersion: "2025-06-18" })).result.protocolVersion, "2025-06-18");
   assert.equal((await rpc(claude, "initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion, "2025-11-25");
-  assert.equal((await rpc(claude, "resources/list")).error.code, -32601);
+  assert.equal((await rpc(claude, "prompts/list")).error.code, -32601);
   assert.equal((await send("/mcp", claude, { jsonrpc: "2.0", method: "notifications/initialized" })).status, 202);
   assert.equal((await send("/mcp", claude, undefined, "GET")).status, 405);
   assert.equal((await send("/owner", phone, { items: "all" })).status, 400);
@@ -237,7 +239,7 @@ test("an AI is let in once the phone has been there, and at once with a new key"
   const first = (await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result;
   assert.equal(first.isError, true);
   assert.match(first.content[0].text, /open Jarvis/);
-  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 13);
+  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 15);
   await owner({ news: true });
   assert.match((await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result.content[0].text, /lemon/);
 
@@ -268,7 +270,7 @@ test("locks a database from an older release, and asks the phone for everything 
   assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
   assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
   const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).rows.map((row) => row.name);
-  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "orders", "pages", "requests", "shelves"]);
+  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "orders", "pages", "requests", "shelves", "views"]);
 });
 
 test("starts afresh for a phone with another key", async () => {
@@ -699,5 +701,94 @@ test("refuses to sort what makes no sense, and does none of it then", async () =
   assert.equal((await owner({ news: true })).orders, undefined);
   for (const layers of [{}, { shelves: [{ id: "x" }] }, { shelves: [shelf("x", "X"), shelf("x", "Y")] }, { shelves: [], settled: [7] }]) {
     assert.equal((await send("/owner", phone, { all: [], links: [], keys, topics: [], taken: [], layers })).status, 400, JSON.stringify(layers));
+  }
+});
+
+// ---- The page that shows the brain ----
+
+const see = (path) => seeDoor(new Request(`https://example.com/${path}`), memory);
+const board = item("board", "- [ ] Buy **lemons** 📅 2027-01-03 9:30\n- [/] Bake 🔁 every week 📅 2027-01-04\n- [x] Pick a [[cake|cake]] ✅ 2026-12-20");
+const sent = (layers) => ({ links: [["cake", "priya"]], topics: [], layers });
+const homes = { shelves: [{ id: "home", name: "Home", kind: "PLAIN", members: ["cake"], due: "2027-01-09" }] };
+/** What the page does with a link. */
+const openLink = async (link) => {
+  const [, id, key] = /see\?of=([\w-]+)#([\w-]+)$/.exec(link);
+  const reply = await see(`see?box=${id}`);
+  if (!reply.ok) return reply.status;
+  const box = new Uint8Array(await reply.arrayBuffer());
+  const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.subarray(0, 12), additionalData: new TextEncoder().encode(`view ${id}`) }, await crypto.subtle.importKey("raw", Buffer.from(key, "base64url"), "AES-GCM", false, ["decrypt"]), box.subarray(12));
+  return new Response(new Blob([opened]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+};
+const linkIn = (text) => /https:\S+/.exec(text)[0];
+
+test("shows the brain on a page of its own, and in words", async () => {
+  await sync([]);
+  await update([cake, priya, board], sent(homes));
+  await use(claude, "recent_memories", {});
+  const tool = (await rpc(claude, "tools/list")).result.tools.find((one) => one.name === "show_brain");
+  assert.equal(tool._meta.ui.resourceUri, PAGE);
+  const [html] = (await rpc(claude, "resources/read", { uri: PAGE })).result.contents;
+  assert.equal(html.mimeType, "text/html;profile=mcp-app");
+  assert.equal(html.text, page());
+  assert.doesNotMatch(html.text, /<script src=|url\(sans/, "It is complete in itself");
+  assert.equal((await rpc(claude, "resources/read", { uri: "ui://jarvis/other" })).error.code, -32002);
+
+  const { result } = await rpc(claude, "tools/call", { name: "show_brain", arguments: { view: "tasks" } });
+  assert.equal(result.structuredContent.view, "tasks");
+  assert.match(result.content[0].text, /To do:\n- Buy lemons, due 2027-01-03 09:30 .*\nDoing:\n- Bake, due 2027-01-04, every week .*\nDone:\n- Pick a cake/);
+  const brain = result._meta["jarvis/brain"];
+  const at = (id) => brain.memories.findIndex((one) => one.id === id);
+  assert.deepEqual(brain.links, [[at("cake"), at("priya")]]);
+  assert.deepEqual(brain.layers.shelves[0].members, [at("cake")]);
+  assert.deepEqual(brain.tasks.map((task) => [task.words, task.state]), [["Buy lemons", "to do"], ["Bake", "doing"], ["Pick a cake", "done"]]);
+  const words = async (given) => (await use(claude, "show_brain", given)).text;
+  assert.match(await words({}), /3 memories and 1 link\.\n- .* \[(?:cake|priya)] is linked to/);
+  assert.match(await words({ view: "layers" }), /- Home \(category\), due 2027-01-09\n {2}· Birthday cake idea.*\n- Not sorted/);
+  assert.match(await words({ view: "calendar", month: "2027-01" }), /2027-01-03: due: Buy lemons\n- 2027-01-04: due: Bake\n- 2027-01-09: deadline of Home/);
+  assert.match(await words({ view: "charts" }), /Home 1/);
+  assert.deepEqual(Object.keys((await rpc(claude, "tools/call", { name: "brain_page_data", arguments: {} })).result.structuredContent.brain), Object.keys(brain));
+});
+
+test("a link opens the page for an hour, and nobody else can read what is behind it", async () => {
+  await sync([]);
+  await update([cake, priya], sent(homes));
+  const link = linkIn((await use(claude, "show_brain", {})).text);
+  assert.ok(link.startsWith("https://example.com/see?of="));
+  assert.equal((await openLink(link)).memories.find((one) => one.id === "priya").text, priya.text);
+  const shell = await see("see");
+  assert.match(shell.headers.get("Content-Security-Policy"), /default-src 'none'/);
+  assert.doesNotMatch(await shell.text(), /Priya/);
+  const [{ box }] = (await database.execute("SELECT box FROM views")).rows;
+  assert.doesNotMatch(Buffer.from(box).toString("latin1"), /Priya|allergic/);
+  for (const id of ["", "nothing", "x".repeat(22)]) assert.equal((await see(`see?box=${id}`)).status, 404);
+
+  await update([cake], sent(homes));
+  assert.equal(await openLink(link), 404, "What was forgotten can't be opened any more");
+  const later = linkIn((await use(claude, "show_brain", {})).text);
+  await database.execute("UPDATE views SET until = 1");
+  assert.equal(await openLink(later), 404);
+  for (let count = 0; count < 25; count++) await use(claude, "show_brain", {});
+  assert.equal((await database.execute("SELECT count(*) AS n FROM views")).rows[0].n, 20);
+  await send("/owner", phone, { wipe: true });
+  assert.equal((await database.execute("SELECT count(*) AS n FROM views")).rows[0].n, 0);
+});
+
+test("reads tasks, birthdays and numbers as the app does", () => {
+  const note = (text, more) => ({ id: "n", kind: "note", text, created: Date.UTC(2026, 11, 26), ...more });
+  assert.deepEqual(tasksIn(note("```\n- [ ] code\n```\n- [ ] \n* [X] real due: 2027-02-30")).map((task) => [task.words, task.due]), [["real", undefined]]);
+  assert.deepEqual(tasksIn(note("- [ ] said", { kind: "fact" })), []);
+  const born = (text, more) => birthdaysIn([note(text, more)]).map(({ who, day, month, year }) => [who, day, month, year]);
+  assert.deepEqual(born("My sister Anna’s birthday is on 3 May 1999"), [["your sister Anna", 3, 5, 1999]]);
+  assert.deepEqual(born("Likes tea\nBirthday: March 12th", { title: "James" }), [["James", 12, 3, undefined]]);
+  assert.deepEqual(born("Sam was born on 1990-02-30. His birthday is on 4 May"), []);
+  const [weight, ...others] = tracksIn([note("- 2026-12-02: 72 kg\n- 2026-12-01: 73.5 kg\n- 2026-13-01: 9 kg", { title: "Tracking: weight" }), note("Mood: 7 today")]);
+  assert.deepEqual([weight.name, weight.unit, weight.points.map((point) => point.value)], ["Weight", "kg", [73.5, 72]]);
+  assert.deepEqual(others, [], "One number is no track");
+  assert.equal(nameOf(note("## A **bold** plan\nmore")), "A bold plan");
+});
+
+test("draws the same brain map as the app", { skip: !existsSync(new URL("../../app/src/main/assets/look/memory-stage.js", import.meta.url)) && "The app isn't beside this" }, () => {
+  for (const name of ["three.min.js", "memory-kit.js", "memory-mind.js", "memory-stage.js"]) {
+    assert.ok(readFileSync(new URL(`../page/${name}`, import.meta.url)).equals(readFileSync(new URL(`../../app/src/main/assets/look/${name}`, import.meta.url))), name);
   }
 });

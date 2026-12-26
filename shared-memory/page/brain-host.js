@@ -1,0 +1,53 @@
+// Where the page is open: in an AI's chat, which it talks to as MCP Apps say, or in a browser with a link of its own.
+{
+  const chat = window.parent !== window, open = new Map(), PROTOCOL = '2026-01-26';
+  let count = 0;
+  const say = (message) => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
+  const ask = (method, params) => new Promise((done, failed) => { const id = ++count; open.set(id, { done, failed }); say({ id, method, params }); });
+
+  const HOST = window.HOST = {
+    chat, modes: [], mode: 'inline', result: () => {}, context: () => {},
+    /** What a tool of Jarvis's server answers. Rejected when the AI doesn't let the page ask. */
+    async tool(name, given = {}) {
+      const answer = await Promise.race([ask('tools/call', { name, arguments: given }), new Promise((_, failed) => setTimeout(failed, 25_000, new Error('No answer')))]);
+      if (answer.isError) throw new Error(answer.content?.[0]?.text ?? 'Refused');
+      return answer;
+    },
+    /** Tells the AI what its owner is looking at, so that "this one" means something. */
+    looking: (text) => { if (chat && HOST.can?.updateModelContext) ask('ui/update-model-context', { content: [{ type: 'text', text }] }).catch(() => {}); },
+    full: () => ask('ui/request-display-mode', { mode: HOST.mode === 'fullscreen' ? 'inline' : 'fullscreen' }).then(({ mode }) => HOST.context({ displayMode: mode })).catch(() => {}),
+    height: (height) => { if (chat) say({ method: 'ui/notifications/size-changed', params: { width: innerWidth, height } }); },
+  };
+
+  function heard({ source, data }) {
+    if (source !== window.parent || data?.jsonrpc !== '2.0') return;
+    if (data.method === undefined) {
+      const waiting = open.get(data.id);
+      open.delete(data.id);
+      if (data.error) waiting?.failed(new Error(data.error.message)); else waiting?.done(data.result ?? {});
+    } else if (data.method === 'ui/notifications/tool-result') HOST.result(data.params ?? {});
+    else if (data.method === 'ui/notifications/host-context-changed') HOST.context(data.params ?? {});
+    else if (data.id !== undefined) say(['ping', 'ui/resource-teardown'].includes(data.method) ? { id: data.id, result: {} } : { id: data.id, error: { code: -32601, message: 'There is no such method.' } });
+  }
+
+  const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (one) => one.charCodeAt(0));
+  /** What lies behind the link. Its key stands behind the # and never leaves the browser. */
+  async function behindLink() {
+    const id = new URLSearchParams(location.search).get('of'), key = location.hash.slice(1);
+    if (!id || !key) throw new Error('Ask an AI that Jarvis has let in to show your brain. It gives you a link to this page.');
+    const reply = await fetch('/see?box=' + encodeURIComponent(id));
+    if (!reply.ok) throw new Error('This link has stopped working. Ask for a new one.');
+    const box = new Uint8Array(await reply.arrayBuffer());
+    const opened = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.subarray(0, 12), additionalData: new TextEncoder().encode('view ' + id) }, await crypto.subtle.importKey('raw', bytes(key), 'AES-GCM', false, ['decrypt']), box.subarray(12));
+    return new Response(new Blob([opened]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+  }
+
+  HOST.start = async () => {
+    if (!chat) return HOST.result({ structuredContent: { brain: await behindLink() } });
+    window.addEventListener('message', heard);
+    const { hostContext = {}, hostCapabilities = {} } = await ask('ui/initialize', { protocolVersion: PROTOCOL, appInfo: { name: 'jarvis-brain', version: '1' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] } });
+    HOST.can = hostCapabilities;
+    say({ method: 'ui/notifications/initialized' });
+    HOST.context(hostContext);
+  };
+}

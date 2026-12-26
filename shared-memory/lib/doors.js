@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { answer } from "./mcp.js";
+import { page } from "./page.js";
 import { Refused } from "./refused.js";
 
 // Vercel turns away anything over 4.5 MB.
@@ -39,9 +40,39 @@ export const guestDoor = (request, memory) => open(request, async (hash, key) =>
   if (!caller) return refuse();
   // No session and no stream of its own, so only POST means anything.
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
-  const reply = await answer(await body(request, LARGEST_CALL), caller);
+  const reply = await answer(await body(request, LARGEST_CALL), { ...caller, site: siteOf(request) });
   return reply ? Response.json(reply) : new Response(null, { status: 202 });
 });
+
+/** Where this server is, as the AI reached it. Vercel says so in a header. */
+function siteOf(request) {
+  const host = request.headers.get("X-Forwarded-Host");
+  return host && /^[\w.-]+(?::\d+)?$/.test(host) ? `https://${host}` : new URL(request.url).origin;
+}
+
+const CLOSED = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow" };
+
+/**
+ * For the owner's browser, with a link that an AI got for them. The page itself holds nothing, and what it fetches is still
+ * locked: the key stands behind the # in the link, which browsers don't send.
+ */
+export async function seeDoor(request, memory) {
+  if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
+  const id = new URL(request.url).searchParams.get("box");
+  if (id === null) {
+    return new Response(page(), { headers: {
+      ...CLOSED, "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    } });
+  }
+  try {
+    const box = /^[\w-]{22}$/.test(id) ? await memory.behindLink(id) : null;
+    return box ? new Response(box, { headers: { ...CLOSED, "Content-Type": "application/octet-stream" } }) : new Response(null, { status: 404, headers: CLOSED });
+  } catch (error) {
+    console.error("Failed:", error?.code ?? error?.name);
+    return new Response(null, { status: 500, headers: CLOSED });
+  }
+}
 
 /** Everyone without the right key gets the same short refusal, whatever they ask for. */
 async function open(request, enter) {

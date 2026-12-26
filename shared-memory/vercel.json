@@ -12,12 +12,16 @@
     {
       "source": "/mcp",
       "destination": "/api/mcp"
+    },
+    {
+      "source": "/see",
+      "destination": "/api/see"
     }
   ],
   "functions": {
     "api/*.js": {
       "maxDuration": 60,
-      "includeFiles": "{model/*,node_modules/onnxruntime-node/bin/napi-v6/linux/x64/*}",
+      "includeFiles": "{model/*,page/*,node_modules/onnxruntime-node/bin/napi-v6/linux/x64/*}",
       "excludeFiles": "node_modules/onnxruntime-node/bin/napi-v6/{darwin,win32}/**"
     }
   }
