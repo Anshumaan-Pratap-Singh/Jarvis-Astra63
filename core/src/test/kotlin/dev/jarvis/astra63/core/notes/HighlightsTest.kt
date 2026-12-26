@@ -25,7 +25,7 @@ class HighlightsTest {
         assertEquals(emptyList<PageWord>(), marked(words, 0.5f, 0.8f, 0.6f, 0.85f))
         assertEquals(emptyList<PageWord>(), marked(emptyList(), 0.5f, 0.8f, 0.6f, 0.85f))
         assertEquals(2, linesOf(marked(words, 0.75f, 0.22f, 0.4f, 0.32f)).size)
-        assertEquals(Spot(0.1f, 0.3f, 0.45f, 0.34f), linesOf(marked(words, 0.75f, 0.22f, 0.4f, 0.32f))[1].let { Spot(it.left, it.top, it.right, it.bottom) })
+        assertEquals("page=1&rect=100,300,450,340", PdfPlace(1, linesOf(marked(words, 0.75f, 0.22f, 0.4f, 0.32f)).drop(1)).toString())
         assertEquals(listOf("are", "their"), within(words, Spot.between(0.5f, 0.36f, 0.28f, 0.19f)).map { it.text })
     }
 

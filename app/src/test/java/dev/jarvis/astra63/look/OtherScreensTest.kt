@@ -1,5 +1,12 @@
 package dev.jarvis.astra63.look
 
+import dev.jarvis.astra63.settings.SketchPad
+import dev.jarvis.astra63.settings.SketchCalls
+import dev.jarvis.astra63.core.notes.sketchMark
+import dev.jarvis.astra63.core.notes.Dot
+import dev.jarvis.astra63.core.notes.Form
+import dev.jarvis.astra63.core.notes.SketchMark
+import dev.jarvis.astra63.core.notes.Sketch
 import dev.jarvis.astra63.settings.Viewing
 import dev.jarvis.astra63.settings.PdfCalls
 import dev.jarvis.astra63.memory.Leaves
@@ -385,6 +392,16 @@ class OtherScreensTest : LookTest() {
         val place = PdfPlace(1, listOf(Spot(0.1f, 0.2f, 0.88f, 0.24f)))
         MemoryScreen(MemoryState(NoteMap(listOf(paper, Note("m", highlight(paper, place, "A sequence has at most"), 10, 10)))), MemoryCalls(pdf = PdfCalls({ pages })), sheet = Viewing("pdf", PdfPlace(1, listOf(Spot(0.1f, 0.3f, 0.5f, 0.34f)))))
     }
+    private val drawn = Sketch(
+        listOf(
+            SketchMark.Figure(Form.Arrow, Dot(0.12f, 0.6f), Dot(0.12f, 0.08f), 0, 0.006f), SketchMark.Figure(Form.Arrow, Dot(0.12f, 0.6f), Dot(0.9f, 0.6f), 0, 0.006f),
+            SketchMark.Pen((0..20).map { Dot(0.2f + it * 0.03f, 0.5f - it * it * 0.0009f) }, 1, 0.01f), SketchMark.Figure(Form.Line, Dot(0.2f, 0.15f), Dot(0.8f, 0.52f), 2, 0.01f),
+            SketchMark.Figure(Form.Oval, Dot(0.47f, 0.28f), Dot(0.57f, 0.38f), 4, 0.006f), SketchMark.Words("Supply", Dot(0.7f, 0.06f), 0.05f, 1), SketchMark.Words("Demand", Dot(0.66f, 0.42f), 0.05f, 2),
+        ), 0.7f,
+    )
+    private val sketching = MemoryCalls(sketches = SketchCalls({ drawn }))
+    @Test fun memorySketch() = both("memory-sketch") { MemoryScreen(MemoryState(NoteMap(listOf(Note("s", "# Prices\n${sketchMark("0a1b2c3d", "Supply, Demand")}\nWhere they cross", 1, 1)))), sketching, opened = "s") }
+    @Test fun memorySketchPad() = both("memory-sketch-pad") { SketchPad(drawn, {}, {}) }
     @Test fun memoryPictureReader() = dark("memory-picture-reader") { MemoryScreen(full.copy(picture = NewPicture(Uri.EMPTY, "Receipt", "", canRead = true)), MemoryCalls()) }
     @Test fun memoryPictureFetching() = dark("memory-picture-fetching") { MemoryScreen(full.copy(picture = NewPicture(Uri.EMPTY, "Receipt", "", canRead = true, fetched = 0.6f)), MemoryCalls()) }
     @Test fun memoryDisputed() = both("memory-disputed") {

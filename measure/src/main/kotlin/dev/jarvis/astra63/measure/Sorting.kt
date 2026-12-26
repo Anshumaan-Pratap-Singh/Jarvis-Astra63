@@ -15,6 +15,7 @@ import dev.jarvis.astra63.core.notes.belongTogether
 import dev.jarvis.astra63.core.notes.categoryFor
 import dev.jarvis.astra63.core.notes.contradicts
 import dev.jarvis.astra63.core.notes.nameOf
+import dev.jarvis.astra63.core.notes.scribe
 import dev.jarvis.astra63.core.notes.summaryOf
 import dev.jarvis.astra63.core.notes.topicFor
 
@@ -110,6 +111,23 @@ private val beside = listOf(
 
 private fun note(text: String) = Note(text, text, 0, 0)
 
+/** Said aloud without stopping to think. The second part is what must not get lost. */
+private val rambles = listOf(
+    "Um so I spoke to the landlord this morning, his name is Mr Okafor, and he said the rent is going up to 1,240 from April. I told him that's a lot. He said the boiler gets replaced before that though, so that's something. " +
+        "I need to send him the photos of the damp by Friday. And I've decided to stay another year because moving costs more. Oh and also remember to ask Lena about the bike shed key." to listOf("Okafor", "1,240", "April", "boiler", "photos of the damp", "stay another year", "Lena"),
+    "Okay so the game. The jumping feels better now since I changed the gravity to 28. The second level is still too hard, three people gave up at the bridge. Maybe I should add a checkpoint there. The music, I'm not sure about the music. " +
+        "Tom said he'd write something slower. We agreed that the demo has two levels, not three. I have to finish the menu before the 14th." to listOf("28", "bridge", "checkpoint", "Tom", "two levels", "menu", "14"),
+)
+
+/** What it makes of somebody talking at length. */
+private suspend fun StringBuilder.scribing(brain: Brain) {
+    for ((said, needed) in rambles) {
+        val began = System.nanoTime()
+        val note = brain.scribe(said).note()
+        appendLine("Scribe: ${needed.count { it.lowercase() in note.lowercase() }} of ${needed.size} things kept, ${(System.nanoTime() - began) / 1_000_000} ms").appendLine().appendLine(note).appendLine()
+    }
+}
+
 /** How well it puts notes into categories and topics, and sees what can't both be true. */
 private suspend fun StringBuilder.shelving(brain: Brain) {
     suspend fun places(name: String, notes: List<Pair<String, String?>>, find: suspend (Note) -> Shelf?) {
@@ -117,8 +135,8 @@ private suspend fun StringBuilder.shelving(brain: Brain) {
         val right = notes.count { (text, wanted) -> find(note(text))?.id.let { got -> (got == wanted).also { if (!it) appendLine("- $name: $got instead of $wanted: $text") } } }
         appendLine().appendLine("$name: $right of ${notes.size} as wanted, ${(System.nanoTime() - began) / 1_000_000 / notes.size} ms each").appendLine()
     }
-    for (way in 1..5) places("Category way $way", filed + filedLater) { brain.categoryFor(it, categories, way) }
-    for (way in 1..3) places("Topic way $way", about + aboutLater) { brain.topicFor(it, topics, way) }
+    for (way in 1..2) places("Category way $way", filed + filedLater) { brain.categoryFor(it, categories, way) }
+    for (way in 1..2) places("Topic way $way", about + aboutLater) { brain.topicFor(it, topics, way) }
     suspend fun judged(pairs: List<Pair<String, String>>, no: Boolean) = pairs.count { (old, new) -> (brain.contradicts(old, new) == no).also { if (!it) appendLine("- ${if (no) "Missed" else "Wrongly doubted"}: $old / $new") } }
     val (seen, fine) = judged(against, true) to judged(beside, false)
     appendLine("$seen of ${against.size} contradictions seen, and $fine of ${beside.size} that agree let through").appendLine()
@@ -127,6 +145,7 @@ private suspend fun StringBuilder.shelving(brain: Brain) {
 internal suspend fun sorting(brain: Brain, name: String): String = buildString {
     appendLine("# $name sorts and uses memories").appendLine()
     shelving(brain)
+    scribing(brain)
     suspend fun judged(pairs: List<Pair<String, String>>, right: Boolean) = pairs.count { (first, second) ->
         (brain.belongTogether(note(first), note(second)) == right).also { if (!it) appendLine("- ${if (right) "Missed" else "Wrongly linked"}: $first / $second") }
     }

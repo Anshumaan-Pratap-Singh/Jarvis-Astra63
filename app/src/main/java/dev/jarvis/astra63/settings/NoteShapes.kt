@@ -69,7 +69,10 @@ import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.notes.Draft
 import dev.jarvis.astra63.core.notes.LiveTable
+import dev.jarvis.astra63.core.notes.sketchMark
+import dev.jarvis.astra63.core.notes.sketchesIn
 import dev.jarvis.astra63.core.notes.table
+import dev.jarvis.astra63.core.notes.withSketchWords
 import dev.jarvis.astra63.core.notes.Format
 import dev.jarvis.astra63.core.notes.Move
 import dev.jarvis.astra63.core.notes.NoteNames
@@ -148,6 +151,7 @@ private fun AllShapes(shapes: List<Shape>, tick: ((Int) -> Unit)?) = Column(Modi
         is Shape.Code -> Text(shape.text, Modifier.horizontalScroll(rememberScrollState()), Look.line, style = type.bodyMedium.copy(fontFamily = FontFamily.Monospace), softWrap = false)
         is Shape.Table -> Table(shape)
         is Shape.Live -> Live(shape.words)
+        is Shape.Drawing -> SketchCard(shape.id, shape.words)
         Shape.Rule -> Spacer(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(Look.quiet.copy(alpha = 0.35f)))
     } }
 }
@@ -277,6 +281,7 @@ internal fun NoteField(value: TextFieldValue, hint: String, formats: Boolean = t
             }
         },
     )
+    if (formats) for (id in remember(value.text) { sketchesIn(value.text) }) SketchCard(id, "") { saved, words -> change(withSketchWords(value.text, saved, words).let { TextFieldValue(it, TextRange(it.length)) }) }
     val typed = if (formats && names != null) value.draft().linking() else null
     val offered = remember(typed, names, own) { if (typed == null) emptyList() else names?.like(typed, except = own).orEmpty() }
     if (typed != null) {
@@ -288,9 +293,19 @@ internal fun NoteField(value: TextFieldValue, hint: String, formats: Boolean = t
     if (formats) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(Look.gap)) {
         if (value.draft().inList()) for (move in Move.entries) Plate(move.words, { change(value.draft().moved(move).value()) })
         for (format in Format.entries) Plate(format.words, { change(value.draft().with(format).value()) })
+        val pads = LocalPads.current
+        val latest by rememberUpdatedState(value)
+        val put by rememberUpdatedState(change)
+        Plate("Sketch", { pads.open(null) { id, words -> put(latest.draft().withBlock(sketchMark(id, words)).value()) } })
         // The owner writes over the example, so it is chosen already.
         Plate("Table from notes", { change(value.draft().let { now -> val head = now.text.take(now.start).trimEnd().let { if (it.isEmpty()) "" else "$it\n\n" } + "```table\n"; Draft("$head$EXAMPLE\n```\n" + now.text.drop(now.end).trimStart(), head.length, head.length + EXAMPLE.length) }.value()) })
     }
+}
+
+/** With [block] on lines of its own where the cursor is. */
+private fun Draft.withBlock(block: String): Draft {
+    val head = text.take(end).trimEnd().let { if (it.isEmpty()) "" else "$it\n\n" } + block + "\n"
+    return Draft(head + text.drop(end).trimStart(), head.length, head.length)
 }
 
 private const val EXAMPLE = "open tasks sorted by due"

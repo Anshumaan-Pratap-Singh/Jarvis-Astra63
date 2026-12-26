@@ -3,6 +3,7 @@ package dev.jarvis.astra63.core.notes
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.Shelf
 import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneId
@@ -19,12 +20,14 @@ class KeptFile(val ending: String, val write: (OutputStream) -> Unit)
  * Obsidian: links lead from file to file, and the dates and tags are properties.
  *
  * @param fileOf The file of a note that has one here, or null.
+ * @param sketchOf What was drawn under this id, or null when it isn't here.
  */
-fun NoteMap.writeMarkdown(out: OutputStream, zone: ZoneId, fileOf: (Note) -> KeptFile? = { null }) {
+fun NoteMap.writeMarkdown(out: OutputStream, zone: ZoneId, sketchOf: (String) -> Sketch? = { null }, fileOf: (Note) -> KeptFile? = { null }) {
     val taken = HashSet<String>()
     val places = LinkedHashMap<String, Place>()
     for (note in notes) places[note.id] = Place(note.folder(), free(fileName(linkName(note)), taken))
     val topicPlaces = topics.associate { it.id to Place("Topics", free(fileName(it.name), taken)) }
+    val shelfPlaces = shelves.filter { it.parent == null }.associate { it.id to Place("Categories", free(fileName(it.name), taken)) }
     val names = NoteNames(notes)
     val beside = HashMap<String, LinkedHashSet<String>>()
     for ((first, second) in links) {
@@ -37,15 +40,30 @@ fun NoteMap.writeMarkdown(out: OutputStream, zone: ZoneId, fileOf: (Note) -> Kep
         write(zip)
         zip.closeEntry()
     }
+    val drawn = notes.flatMap { sketchesIn(it.text) }.distinct().mapNotNull { id -> sketchOf(id)?.let { id to it } }.toMap()
     for (note in notes) {
         val place = places.getValue(note.id)
         val file = if (note.file == null || pageAddress(note) != null) null else fileOf(note)
         val attached = file?.let { "Files/${place.name}.${it.ending}" }
         val text = note.markdown(zone, attached, beside[note.id].orEmpty().mapNotNull { places[it]?.name }, topics.filter { note.id in it.members }.map { topicPlaces.getValue(it.id).name }) { name ->
             names.find(name)?.let { places.getValue(it.id).name }
-        }
+        }.let { text -> sketchPlaces.replace(text) { found -> if (found.groupValues[2] in drawn) "![${found.groupValues[1]}](../Files/${sketchFile(found.groupValues[2])}.svg)" else found.groupValues[1] } }
         put("${place.folder}/${place.name}.md", note.updatedAtMs) { it.write(text.toByteArray()) }
         if (file != null && attached != null) put(attached, note.updatedAtMs, file.write)
+    }
+    for ((id, sketch) in drawn) put("Files/${sketchFile(id)}.svg", null) { it.write(sketch.svg().toByteArray()) }
+    for (shelf in shelves) shelfPlaces[shelf.id]?.let { place ->
+        val text = buildString {
+            fun add(one: Shelf, depth: Int) {
+                append("#".repeat(minOf(depth, 6))).append(' ').append(one.name).append("\n\n")
+                listOfNotNull(one.goal?.let { "**Goal:** $it" }, one.nextStep?.let { "**Next step:** $it" }, one.due?.let { "**Deadline:** $it" }).forEach { append(it).append('\n') }
+                for (id in one.members) places[id]?.let { append("- [[").append(it.name).append("]]\n") }
+                append('\n')
+                for (inside in shelves) if (inside.parent == one.id) add(inside, depth + 1)
+            }
+            add(shelf, 1)
+        }
+        put("Categories/${place.name}.md", null) { it.write((text.trimEnd() + "\n").toByteArray()) }
     }
     for (topic in topics) {
         val text = buildString {
@@ -59,6 +77,8 @@ fun NoteMap.writeMarkdown(out: OutputStream, zone: ZoneId, fileOf: (Note) -> Kep
     zip.finish()
     zip.flush()
 }
+
+private val sketchPlaces = Regex("!\\[([^\\]\\n]*)]\\(sketch:([0-9a-f]{8})\\)")
 
 private class Place(val folder: String, val name: String)
 

@@ -35,6 +35,9 @@ sealed interface Shape {
     /** A table that is made from the other notes whenever it is looked at. @property words What it asks for. */
     data class Live(val words: String) : Shape
 
+    /** Something that the owner drew. @property words What is written in it. */
+    data class Drawing(val id: String, val words: String) : Shape
+
     /** The first row names the columns. Every row is as long as the first. */
     data class Table(val rows: List<List<List<Run>>>) : Shape
 
@@ -103,6 +106,7 @@ fun shapesOf(text: String): List<Shape> = buildList {
 private fun one(line: String, at: Int): Shape? {
     heading.matchEntire(line)?.let { return Shape.Heading(it.groupValues[1].length.coerceAtMost(3), runs(it.groupValues[2])) }
     if (rule.matches(line)) return Shape.Rule
+    if ("(sketch:" in line) sketchLine.matchEntire(line)?.let { return Shape.Drawing(it.groupValues[2], it.groupValues[1]) }
     tick.matchEntire(line)?.let { return Shape.Tick(depth(it.groupValues[1]), it.groupValues[3] in "xX", at, runs(readableTask(it.groupValues[4])), it.groupValues[3] == "/") }
     bullet.matchEntire(line)?.let { return Shape.Item(depth(it.groupValues[1]), null, runs(it.groupValues[3])) }
     numbered.matchEntire(line)?.let { return Shape.Item(depth(it.groupValues[1]), it.groupValues[2] + it.groupValues[3], runs(it.groupValues[4])) }
@@ -152,6 +156,7 @@ private fun runs(text: String, look: Run, from: Int): List<Run> {
 /** [text] as it reads without its marks, for titles, lists and the voice. */
 fun withoutMarks(text: String): String = shapesOf(text).joinToString("\n") { shape ->
     when (shape) {
+        is Shape.Drawing -> shape.words.ifEmpty { "Sketch" }
         is Shape.Live -> "Table: ${shape.words}"
         is Shape.Heading -> shape.words.plain()
         is Shape.Words -> shape.words.plain()

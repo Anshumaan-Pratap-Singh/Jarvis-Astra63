@@ -78,7 +78,7 @@ internal suspend fun Brain.line(system: String, examples: List<Exchange>, messag
 }
 
 internal fun shown(note: Note): String {
-    val text = brief(note.text.replace(Regex("\\s+"), " "), LETTERS)
+    val text = brief(withoutSketches(note.text).replace(Regex("\\s+"), " "), LETTERS)
     return if (note.title == null) text else "${note.title}: $text"
 }
 

@@ -26,6 +26,7 @@ import dev.jarvis.astra63.core.notes.LookBack
 import dev.jarvis.astra63.core.notes.Mention
 import dev.jarvis.astra63.core.notes.NoteNames
 import dev.jarvis.astra63.core.notes.Section
+import dev.jarvis.astra63.core.notes.Sketch
 import dev.jarvis.astra63.core.notes.Spot
 import dev.jarvis.astra63.core.notes.TaskState
 import dev.jarvis.astra63.core.notes.Template
@@ -38,10 +39,14 @@ import dev.jarvis.astra63.core.notes.lookBack
 import dev.jarvis.astra63.core.notes.mentionsOf
 import dev.jarvis.astra63.core.notes.pageAddress
 import dev.jarvis.astra63.core.notes.scribe
+import dev.jarvis.astra63.core.notes.sketchFile
+import dev.jarvis.astra63.core.notes.sketchFiles
+import dev.jarvis.astra63.core.notes.sketchesIn
 import dev.jarvis.astra63.core.notes.tagsOf
 import dev.jarvis.astra63.core.notes.tasksIn
 import dev.jarvis.astra63.core.notes.ticked
 import dev.jarvis.astra63.core.notes.turnedOut
+import dev.jarvis.astra63.core.notes.withSketchWords
 import dev.jarvis.astra63.core.notes.withoutOverride
 import dev.jarvis.astra63.core.notes.wordsIn
 import dev.jarvis.astra63.core.notes.writeMarkdown
@@ -78,13 +83,14 @@ internal enum class MemoryView { Brain, List }
  * @property mentions The note that is open, by its id, and what names it without a link.
  * @property templates The ones that the owner made.
  * @property scribe What the owner talks about at length.
+ * @property sketched Goes up whenever a sketch is saved.
  * @property disputed A new note that disagrees with something, until the owner has decided.
  */
 internal data class MemoryState(
     val map: NoteMap? = null, val query: String = "", val found: List<Note> = emptyList(), val view: MemoryView = MemoryView.Brain, val message: String? = null,
     val tag: String? = null, val picture: NewPicture? = null, val earlier: Pair<String, List<Earlier>>? = null, val snapshots: Long? = null, val templates: List<Template> = emptyList(),
     val back: LookBack? = null, val names: NoteNames = NoteNames(map?.notes.orEmpty()), val mentions: Pair<String, List<Mention>>? = null,
-    val disputed: Disputed? = null, val scribe: Scribing = Scribing(),
+    val disputed: Disputed? = null, val scribe: Scribing = Scribing(), val sketched: Int = 0,
 ) {
     val notes get() = map?.notes.orEmpty()
     val shelves get() = map?.shelves.orEmpty()
@@ -164,7 +170,7 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         // Working out thousands of names would hold up the screen.
         val names = withContext(Dispatchers.Default) { NoteNames(map.notes).also { it.find("") } }
         current.update { it.copy(map = map, names = names, tag = it.tag?.takeIf { tag -> map.notes.any { note -> tag in tagsOf(note) } }) }
-        withContext(Dispatchers.IO) { parts.noteFiles.keepOnly(map.notes.mapTo(HashSet()) { it.id }) }
+        withContext(Dispatchers.IO) { parts.noteFiles.keepOnly(map.notes.mapTo(HashSet()) { it.id } + map.sketchFiles()) }
         val (snapshots, templates) = withContext(Dispatchers.IO) { parts.snapshots.all().firstOrNull()?.takenAtMs to parts.templates.own() }
         current.update { it.copy(snapshots = snapshots, templates = templates) }
         current.value.mentions?.let { (id, _) -> map.notes.find { it.id == id }?.let { mentioned(it) } }
@@ -339,6 +345,21 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         // What a book says needn't agree with the owner's notes.
         { pdf, place, passage, thought -> change("Kept the passage from page ${place.page}.") { notes.add(highlight(pdf, place, passage, thought)) } },
     )
+
+    val sketches = SketchCalls({ id -> withContext(Dispatchers.IO) { sketch(id) } }) { id, sketch ->
+        viewModelScope.launch {
+            attempt {
+                withContext(Dispatchers.IO) { parts.noteFiles.keep(sketchFile(id), "sketch", sketch.file()) }
+                current.update { it.copy(sketched = it.sketched + 1) }
+                // What is written in it is found by the search, so the notes say it too.
+                val having = notes.map().notes.filter { it.file == null && id in sketchesIn(it.text) }
+                for (note in having) withSketchWords(note.text, id, sketch.words).let { if (it != note.text) notes.edit(note.id, it) }
+                if (having.isNotEmpty()) refresh()
+            }
+        }
+    }
+
+    private fun sketch(id: String): Sketch? = parts.noteFiles.of(sketchFile(id))?.let { Sketch.of(it.readText()) }
 
     // ---- Talking at length ----
 
@@ -553,7 +574,7 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         val map = notes.map()
         withContext(Dispatchers.IO) {
             (app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()).use { out ->
-                map.writeMarkdown(out, ZoneId.systemDefault()) { note -> fileOf(note)?.let { file -> KeptFile(file.extension) { to -> file.inputStream().use { it.copyTo(to) } } } }
+                map.writeMarkdown(out, ZoneId.systemDefault(), ::sketch) { note -> fileOf(note)?.let { file -> KeptFile(file.extension) { to -> file.inputStream().use { it.copyTo(to) } } } }
             }
         }
     }

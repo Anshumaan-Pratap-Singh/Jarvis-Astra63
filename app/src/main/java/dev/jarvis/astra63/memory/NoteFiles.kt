@@ -7,6 +7,7 @@ import androidx.core.content.FileProvider
 import dev.jarvis.astra63.chat.copyFrom
 import dev.jarvis.astra63.core.backup.Snapshots
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 
 /**
@@ -22,6 +23,14 @@ internal class NoteFiles(private val context: Context, private val snapshots: Sn
         val type = context.contentResolver.getType(from)
         val ending = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "file"
         copyFrom(context.contentResolver, from, File(folder, "$note.$ending"))
+    }
+
+    /** Writes [words] into a file of Jarvis's own, such as a sketch. */
+    fun keep(name: String, ending: String, words: String) {
+        folder.mkdirs()
+        val fresh = File(folder, "$name.$ending.part")
+        fresh.writeText(words)
+        if (!fresh.renameTo(File(folder, "$name.$ending"))) throw IOException("Can't keep $name")
     }
 
     fun of(note: String): File? = folder.listFiles { file -> file.nameWithoutExtension == note }?.firstOrNull()
@@ -46,9 +55,12 @@ internal class NoteFiles(private val context: Context, private val snapshots: Sn
         }
     }
 
+    /** The note that a new sketch is for may still be written. */
+    private fun File.waits() = name.startsWith("sketch-") && System.currentTimeMillis() - lastModified() < 7 * 24 * 3_600_000L
+
     /** Lets go of the files of notes that are gone, however they went, and fetches those of notes that came back. */
     fun keepOnly(notes: Set<String>) {
-        for (file in all()) if (file.nameWithoutExtension !in notes) snapshots.letGo(file.nameWithoutExtension, file)
+        for (file in all()) if (file.nameWithoutExtension !in notes && !file.waits()) snapshots.letGo(file.nameWithoutExtension, file)
         for (file in snapshots.waiting()) if (file.nameWithoutExtension in notes) {
             folder.mkdirs()
             file.renameTo(File(folder, file.name))

@@ -48,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -81,6 +82,7 @@ import dev.jarvis.astra63.core.notes.LetterModels
 import dev.jarvis.astra63.core.notes.PdfPlace
 import dev.jarvis.astra63.core.notes.Section
 import dev.jarvis.astra63.core.notes.Shape
+import dev.jarvis.astra63.core.notes.Sketch
 import dev.jarvis.astra63.core.notes.TEMPLATES
 import dev.jarvis.astra63.core.notes.ago
 import dev.jarvis.astra63.core.notes.begun
@@ -88,6 +90,7 @@ import dev.jarvis.astra63.core.notes.blanksIn
 import dev.jarvis.astra63.core.notes.highlights
 import dev.jarvis.astra63.core.notes.isPdf
 import dev.jarvis.astra63.core.notes.nameOf
+import dev.jarvis.astra63.core.notes.newSketchId
 import dev.jarvis.astra63.core.notes.pageAddress
 import dev.jarvis.astra63.core.notes.shapesOf
 import dev.jarvis.astra63.core.visual.Words
@@ -171,6 +174,7 @@ internal class MemoryCalls(
     /** The same for a picture that is kept already. */
     val readKept: (Note) -> Unit = {},
     val pdf: PdfCalls = PdfCalls(),
+    val sketches: SketchCalls = SketchCalls(),
 )
 
 /** The brain only shows in the dark, so for a pale character it is in Brahma's room. */
@@ -225,7 +229,7 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
             { export.launch("jarvis-memories.json") }, memories::tick, memories::keepTemplate, memories::deleteTemplate,
             LookCalls({}, memories::another, { one, other -> memories.link(one, other, true) }, memories::answer, memories::turnedOut, memories::fine),
             { exportMarkdown.launch("jarvis-notes.zip") }, { memories.save(it) }, memories::linkMention,
-            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put), memories::settle, memories.tasks, memories::log, scribe, memories::split, memories::readPicture, memories::readKept, memories.pdf,
+            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put), memories::settle, memories.tasks, memories::log, scribe, memories::split, memories::readPicture, memories::readKept, memories.pdf, memories.sketches,
         ),
         stage,
     )
@@ -268,8 +272,24 @@ private val LocalName = staticCompositionLocalOf { Persona.Iris.name }
 internal fun MemoryScreen(state: MemoryState, calls: MemoryCalls, stage: MemoryStage? = null, opened: String? = null, sheet: MemorySheet? = null) {
     val chosen = Look.who
     val who = state.view.colours(chosen, Look.his)
-    CompositionLocalProvider(LocalName provides chosen.name, LocalKept provides state.map) {
-        if (who == chosen) Memories(state, calls, stage, opened, sheet) else JarvisTheme(who, Look.still) { Memories(state, calls, stage, opened, sheet) }
+    var pad by remember { mutableStateOf<OpenPad?>(null) }
+    val pads = remember(state.sketched, calls) { Pads(state.sketched, calls.sketches.read) { id, saved -> pad = OpenPad(id, saved) } }
+    CompositionLocalProvider(LocalName provides chosen.name, LocalKept provides state.map, LocalPads provides pads) {
+        val all: @Composable () -> Unit = {
+            Box(if (pad == null) Modifier else Modifier.clearAndSetSemantics {}) { Memories(state, calls, stage, opened, sheet) }
+            pad?.let { now ->
+                val begun by produceState<Result<Sketch?>?>(if (now.id == null) Result.success(null) else null, now) { if (now.id != null) value = Result.success(calls.sketches.read(now.id)) }
+                begun?.let { was ->
+                    SketchPad(was.getOrNull(), { sketch ->
+                        val id = now.id ?: newSketchId()
+                        calls.sketches.save(id, sketch)
+                        now.saved(id, sketch.words)
+                        pad = null
+                    }) { pad = null }
+                }
+            }
+        }
+        if (who == chosen) all() else JarvisTheme(who, Look.still) { all() }
     }
 }
 

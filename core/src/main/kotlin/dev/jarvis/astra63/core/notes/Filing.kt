@@ -7,6 +7,7 @@ import dev.jarvis.astra63.core.ShelfKind
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.memory.LongTermMemory
+import dev.jarvis.astra63.core.memory.terms
 
 /*
  * What the language model decides about categories, and about two notes that may contradict each other. A small model
@@ -59,21 +60,6 @@ private val whereExamples = listOf(
     where("I park my bike in the hall", listOf("Cooking", "Holidays", "Books")) to "None",
 ).asExamples()
 
-private const val PART = "You sort a person's notes. You see the name of a topic and one note. Say Yes if the note is about that topic or a part of it, even when it doesn't name it. Say No if it is about something else."
-
-private fun part(topic: String, note: String) = "Topic: $topic\nNote: $note\nIs the note about this topic?"
-
-private val partExamples = listOf(
-    part("Owen's music", "The drum kit needs new cymbals") to "Yes",
-    part("Owen's music", "The passport office opens at nine") to "No",
-    part("Chess program", "The move generator forgets castling") to "Yes",
-    part("Garden wall", "The move generator forgets castling") to "No",
-    part("Garden wall", "Order forty more bricks") to "Yes",
-    part("Kitchen", "My passport runs out in May") to "No",
-    part("Model boat", "The sails have to be sewn again") to "Yes",
-    part("Chess program", "The sails have to be sewn again") to "No",
-).asExamples()
-
 private suspend fun Brain.saysYes(system: String, examples: List<Exchange>, message: String) = line(system, examples, message, 12).startsWith("yes", ignoreCase = true)
 
 /** Which of [names] the model wrote, whatever stands around it. */
@@ -82,26 +68,27 @@ private suspend fun Brain.named(note: String, names: List<String>): Int? {
     return names.indices.filter { shelfKey(names[it]) == answer }.ifEmpty { names.indices.filter { shelfKey(names[it]) in answer } }.firstOrNull()
 }
 
-/** The first category that [note] belongs in, or null. In doubt it stays unsorted, where the owner sees it. */
+/** The category that [note] belongs in, or null. In doubt it stays unsorted, where the owner sees it. */
 suspend fun Brain.categoryFor(note: Note, categories: List<Shelf>, way: Int = 1): Shelf? {
     val (projects, plain) = categories.partition { it.kind == ShelfKind.PROJECTS }
     val words = shown(note)
-    suspend fun project() = projects.firstOrNull()?.takeIf { saysYes(BUILDS, buildsExamples, builds(words)) }
-    return when (way) {
-        1 -> plain.firstOrNull { saysYes(FITS, fitsExamples, fits(it.name, words)) } ?: project()
-        2 -> project() ?: plain.firstOrNull { saysYes(FITS, fitsExamples, fits(it.name, words)) }
-        3 -> named(words, plain.map { it.name } + projects.map { "Things I'm building" })?.let { (plain + projects)[it] }
-        4 -> project() ?: named(words, plain.map { it.name })?.let { plain[it] }
-        // The one that it names has to fit as well.
-        else -> named(words, plain.map { it.name })?.let { plain[it] }?.takeIf { saysYes(FITS, fitsExamples, fits(it.name, words)) } ?: project()
-    }
+    // A note about a project often sounds like something else as well.
+    projects.firstOrNull()?.let { if (saysYes(BUILDS, buildsExamples, builds(words))) return it }
+    if (way == 1) return plain.firstOrNull { saysYes(FITS, fitsExamples, fits(it.name, words)) }
+    // It says yes too easily, so when it does so for several it has to choose.
+    val fitting = plain.filter { saysYes(FITS, fitsExamples, fits(it.name, words)) }
+    return if (fitting.size < 2) fitting.firstOrNull() else named(words, fitting.map { it.name })?.let { fitting[it] } ?: fitting.first()
 }
 
 /** The topic that [note] is about, or null. */
 suspend fun Brain.topicFor(note: Note, topics: List<Shelf>, way: Int = 1): Shelf? {
     val words = shown(note)
-    if (way == 1) return topics.firstOrNull { saysYes(PART, partExamples, part(it.name, words)) }
-    for (some in topics.chunked(TOPICS_AT_ONCE)) named(words, some.map { it.name })?.let { at -> if (way == 2 || saysYes(PART, partExamples, part(some[at].name, words))) return some[at] }
+    if (way == 2) {
+        // A note that has a word of only one topic's name needs no judge.
+        val own = terms(words).toSet()
+        topics.filter { topic -> terms(topic.name).any { it in own } }.singleOrNull()?.let { return it }
+    }
+    for (some in topics.chunked(TOPICS_AT_ONCE)) named(words, some.map { it.name })?.let { return some[it] }
     return null
 }
 

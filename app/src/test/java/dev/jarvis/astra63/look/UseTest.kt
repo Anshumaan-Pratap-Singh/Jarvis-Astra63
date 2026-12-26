@@ -1,5 +1,8 @@
 package dev.jarvis.astra63.look
 
+import dev.jarvis.astra63.settings.SketchCalls
+import dev.jarvis.astra63.core.notes.SketchMark
+import dev.jarvis.astra63.core.notes.Sketch
 import dev.jarvis.astra63.settings.PdfCalls
 import dev.jarvis.astra63.memory.Leaves
 import dev.jarvis.astra63.core.notes.Spot
@@ -505,6 +508,32 @@ class UseTest : ScreenTest() {
         pass(900)
         press("Keep this passage", "Back")
         assertEquals(listOf("p 1 are unique True", "p 2 Read ", "closed"), done)
+    }
+
+    @Test fun drawsASketchInANote() {
+        val kept = HashMap<String, Sketch>()
+        val calls = MemoryCalls(add = { done += it }, sketches = SketchCalls({ kept[it] }) { id, sketch -> kept[id] = sketch })
+        open { MemoryScreen(MemoryState(this.kept, view = MemoryView.List), calls) }
+        press("Write a note", "Sketch")
+        checkEverything()
+        fun draw(from: Offset, to: Offset) { compose.onNodeWithContentDescription("Drawing area").performTouchInput { swipe(Offset(width * from.x, height * from.y), Offset(width * to.x, height * to.y)) }; pass() }
+        draw(Offset(0.1f, 0.1f), Offset(0.5f, 0.3f))
+        press("Arrow"); draw(Offset(0.2f, 0.5f), Offset(0.8f, 0.5f))
+        press("Box"); draw(Offset(0.2f, 0.6f), Offset(0.8f, 0.9f))
+        press("Undo", "Text")
+        compose.onNodeWithContentDescription("Drawing area").performTouchInput { down(Offset(width * 0.3f, height * 0.2f)); up() }
+        pass()
+        compose.onNodeWithContentDescription("What to write").performTextInput("Supply")
+        pass()
+        press("Write it", "Eraser")
+        checkEverything()
+        draw(Offset(0.5f, 0.4f), Offset(0.5f, 0.6f))
+        press("Save sketch")
+        checkEverything()
+        press("Save note")
+        val sketch = kept.values.single()
+        assertEquals(sketch.toString(), listOf(SketchMark.Pen::class, SketchMark.Words::class), sketch.marks.map { it::class })
+        assertEquals(listOf("![Supply](sketch:${kept.keys.single()})\n"), done)
     }
 
     @Test fun talksAtLength() {
