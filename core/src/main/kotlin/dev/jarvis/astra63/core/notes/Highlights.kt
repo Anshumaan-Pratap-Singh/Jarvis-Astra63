@@ -40,7 +40,7 @@ fun marked(words: List<PageWord>, x1: Float, y1: Float, x2: Float, y2: Float): L
         val best = words.indices.minByOrNull { index ->
             val spot = words[index].spot
             // The line counts more than the place in it.
-            maxOf(spot.left - x, x - spot.right, 0f) + 4 * maxOf(spot.top - y, y - spot.bottom, 0f)
+            maxOf(spot.left - x, x - spot.right, 0f) + 20 * maxOf(spot.top - y, y - spot.bottom, 0f)
         } ?: return null
         return best.takeIf { words[it].spot.let { spot -> maxOf(spot.top - y, y - spot.bottom) < 0.05f } }
     }
