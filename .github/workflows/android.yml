@@ -13,9 +13,9 @@ on:
         type: boolean
         default: true
       part:
-        description: Which of the four emulators, or only the ARM machine
+        description: Which of the five emulators, or only the ARM machine
         type: choice
-        options: [all, screens, films, talk, images, arm]
+        options: [all, screens, films, talk, images, notes, arm]
         default: all
       measure:
         description: Also ask the four real models to draw, which takes about an hour
@@ -159,7 +159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.part == 'all' && '["screens", "films", "talk", "images"]' || format('["{0}"]', inputs.part)) }}
+        part: ${{ fromJSON(inputs.part == 'all' && '["screens", "films", "talk", "images", "notes"]' || format('["{0}"]', inputs.part)) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -207,6 +207,9 @@ jobs:
       - name: Ask questions and draw pictures
         if: ${{ !cancelled() && matrix.part == 'screens' }}
         run: .github/scripts/emulator-ask.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
+      - name: Write, draw and mark in the notes
+        if: ${{ !cancelled() && matrix.part == 'notes' }}
+        run: .github/scripts/emulator-notes.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Make images with the real model
         if: ${{ !cancelled() && matrix.part == 'images' }}
         run: .github/scripts/emulator-images.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
