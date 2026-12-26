@@ -124,6 +124,11 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 - [ ] Linked notes, in the style of a Zettelkasten. A note is saved only when the owner says "note this", and links itself since the owner asked for that on 23 December 2026 (before, it needed a yes). The owner chose the picture on 23 December 2026: one ball of a constant size for each memory or note, lines only between linked ones, and no base model, so a few make a web and hundreds make a brain (built, waiting for the next test build)
 - [ ] Iris, Plato and Brahma answer from the notes too, and follow the links between notes and memories (built, tested without a real model, waiting for the next test build)
 - [ ] Other AIs can use the memory, which the owner chose on 23 December 2026 and wants on Vercel with a Turso database (the server, the phone's side and the switch in settings are built and tested with made-up memories. It is in preview 14, and the owner has a server of their own running)
+- [ ] Second brain fixes and requests, chosen by the owner on 26 December 2026 (built, the memory's tests pass on a computer against the real server; not in a preview yet, and not tried on a phone). **The new server must go live before the new app is sent**
+  - Other AIs can ask to have a memory forgotten or corrected. The owner says yes or no in the settings, under "Other AIs"
+  - A topic stays when one of its memories is forgotten or changed. Its summary goes at once and is written again later
+  - Other AIs can search by topic and by when something was saved, and see whether the memory works
+  - Passwords and keys are refused by the same rules on the server and on the phone
 - [ ] A memory that is no longer limited, asked for by the owner on 23 December 2026 and to be released all together (built, waiting for the owner's phone)
   - Search by meaning, with the optional EmbeddingGemma 2 download. An exam in other words than the memories, written before it was scored, went from 7.7% to 59% found, with 40% needless. The limits were then set with that exam in view, so it is no longer unseen. Speed on the phone isn't known
   - Search by meaning on the server for other AIs, and topics that they can read whole: 79.5% of the same exam, up from 2.6%

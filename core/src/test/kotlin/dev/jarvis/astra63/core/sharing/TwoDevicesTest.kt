@@ -291,6 +291,33 @@ class TwoDevicesTest {
         assertEquals(1, pc.notes.map().made.size)
     }
 
+    @Test fun anAiAsksThePhoneDecidesAndThePcHearsOfIt() = runBlocking {
+        phone.remember("I like tea")
+        val cake = phone.notes.add("Cake with lemon")
+        connect()
+        val key = phone.phone.allow("Claude", mayAdd = true)
+        fun use(name: String, given: String): String {
+            val asked = URI("http://127.0.0.1:$port/mcp").toURL().openConnection(Proxy.NO_PROXY) as HttpURLConnection
+            asked.requestMethod = "POST"
+            asked.doOutput = true
+            asked.setRequestProperty("Authorization", "Bearer $key")
+            asked.outputStream.use { it.write("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$name","arguments":$given}}""".toByteArray()) }
+            return asked.inputStream.readBytes().toString(Charsets.UTF_8)
+        }
+        assertTrue("Asked" in use("ask_to_forget", """{"id":"${phone.id("I like tea")}"}"""))
+        assertTrue("Asked" in use("ask_to_correct", """{"id":"$cake","text":"Cake with plums"}"""))
+        phone.phone.sync()
+        both(listOf("I like tea"), listOf("Cake with lemon"))
+        val asked = phone.phone.asked()
+        assertEquals(listOf(null, "Cake with plums"), asked.map { it.request.text })
+        for (one in asked) phone.phone.answer(one, true)
+        meet()
+        both(emptyList(), listOf("Cake with plums"))
+        assertTrue(phone.phone.asked().isEmpty())
+        assertTrue("\\\"requestsForTheOwner\\\": 0" in use("memory_status", "{}"))
+        assertFalse("tea" in use("recent_memories", "{}"))
+    }
+
     /** Whatever happens in whatever order, and wherever the connection breaks, both end up the same and no note is lost. */
     @Test fun anyOrderEndsTheSame() = runBlocking {
         connect()

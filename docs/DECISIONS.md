@@ -1,5 +1,13 @@
 # Decisions
 
+## Other AIs ask, and only the owner decides (after preview 28)
+
+An AI with a key could add, but a wrong memory could only be put right in Jarvis. It can now ask to forget or correct one. The request waits on the server, encrypted, and the phone shows it with the words as they are and as they would be. Nothing happens before the owner has said yes, because an AI may have picked the wrong memory, or may have been told to ask by something it read. A request carries a hash of the words the AI saw. If they have changed since, it is turned down, so the owner never agrees to something else than was meant.
+
+A topic used to go as soon as one of its memories was forgotten, and came back only when the phone next sorted while charging. It now stays with what is left, as long as that is three or more. The summary still goes at once, because it was written from what was forgotten, and so does a name with a word that none of the rest has.
+
+The server's rules for passwords were weaker than the phone's, so other AIs could read for a while what the phone then turned down. `shared-memory/lib/secrets.js` and `Privacy.kt` now have the same rules and must be changed together.
+
 ## Learning by itself
 
 The owner asked on 23 December 2026 for Jarvis to learn from trusted sites without being asked, and to keep what it learns on the phone. The model itself is not trained. Jarvis saves pages, searches them when a question fits, and shows the site, the date and the link.

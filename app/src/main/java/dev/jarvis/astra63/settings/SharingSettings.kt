@@ -9,6 +9,7 @@ import android.os.PersistableBundle
 import androidx.core.net.toUri
 import dev.jarvis.astra63.actions.opens
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.sharing.Asked
 import dev.jarvis.astra63.core.sharing.Guest
 import dev.jarvis.astra63.core.sharing.SharingStore
 import dev.jarvis.astra63.core.sharing.vercelPage
@@ -16,8 +17,11 @@ import dev.jarvis.astra63.core.sharing.vercelPage
 /** A key that was just made. It is shown this once. */
 internal data class NewKey(val name: String, val key: String)
 
-/** @property address Where other AIs connect, or null while sharing is off. */
-internal data class SharingState(val address: String? = null, val guests: List<Guest> = emptyList(), val newKey: NewKey? = null)
+/**
+ * @property address Where other AIs connect, or null while sharing is off.
+ * @property asked What they ask to have forgotten or corrected.
+ */
+internal data class SharingState(val address: String? = null, val guests: List<Guest> = emptyList(), val newKey: NewKey? = null, val asked: List<Asked> = emptyList())
 
 /** What the owner can do about other AIs using the memory. */
 internal class SharingCalls(
@@ -26,6 +30,7 @@ internal class SharingCalls(
     val stop: () -> Unit = {},
     val allow: (name: String, mayAdd: Boolean) -> Unit = { _, _ -> },
     val cancel: (Guest) -> Unit = {},
+    val answer: (Asked, yes: Boolean) -> Unit = { _, _ -> },
     val copyAddress: () -> Unit = {},
     val copyKey: () -> Unit = {},
     val hideKey: () -> Unit = {},
@@ -50,7 +55,7 @@ internal fun sharingCalls(context: Context, settings: SettingsViewModel): Sharin
     }
     return SharingCalls(
         openVercel = { settings.withPhoneCode { context.opens(Intent(Intent.ACTION_VIEW, vercelPage(it).toUri())) } },
-        start = settings::startSharing, stop = settings::stopSharing, allow = settings::letIn, cancel = settings::shutOut,
+        start = settings::startSharing, stop = settings::stopSharing, allow = settings::letIn, cancel = settings::shutOut, answer = settings::answer,
         copyAddress = { settings.state.value.sharing.address?.let { copy("Address", it, secret = false) } },
         copyKey = { settings.state.value.sharing.newKey?.let { copy("Key", it.key, secret = true) } },
         hideKey = settings::hideKey,

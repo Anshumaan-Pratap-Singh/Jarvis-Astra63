@@ -125,13 +125,13 @@ test("an addition reaches other AIs at once, and the phone takes it over", async
 
 test("refuses secrets, unknown links and AIs that may only read", async () => {
   await sync([cake]);
-  for (const text of ["My password is hunter2", "Card 4111 1111 1111 1111", "x".repeat(2_001), " "]) assert.equal((await use(claude, "remember", { text })).failed, true, text.slice(0, 30));
+  for (const text of ["My password is hunter2", "Card 4111 1111 1111 1111", "password hunter2", "The wifi is Tr0ub4dor&3", "Use sk-ant-api03-abcdefghijklmnop", "x".repeat(2_001), " "]) assert.equal((await use(claude, "remember", { text })).failed, true, text.slice(0, 30));
   assert.equal((await use(claude, "remember", { text: "Ring 020 7946 0018 about the party" })).failed, false);
   assert.equal((await use(claude, "remember", { text: "Hats", linkTo: ["nowhere"] })).failed, true);
   assert.ok((await rpc(reader, "tools/call", { name: "remember", arguments: { text: "Hats" } })).error);
   const told = [(await rpc(reader, "initialize")).result.instructions, ...(await rpc(claude, "tools/list")).result.tools.map((tool) => tool.description)];
   for (const text of told) assert.match(text, /[Oo]nly .*when the owner asks for it in this chat/);
-  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "list_topics", "read_topic", "read_memory"]);
+  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "list_topics", "read_topic", "read_memory", "memory_status"]);
 });
 
 test("speaks the protocol", async () => {
@@ -237,7 +237,7 @@ test("an AI is let in once the phone has been there, and at once with a new key"
   const first = (await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result;
   assert.equal(first.isError, true);
   assert.match(first.content[0].text, /open Jarvis/);
-  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 6);
+  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 9);
   await owner({ news: true });
   assert.match((await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result.content[0].text, /lemon/);
 
@@ -268,7 +268,7 @@ test("locks a database from an older release, and asks the phone for everything 
   assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
   assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
   const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).rows.map((row) => row.name);
-  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "pages", "shelves"]);
+  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "pages", "requests", "shelves"]);
 });
 
 test("starts afresh for a phone with another key", async () => {
@@ -474,4 +474,103 @@ test("shelves make a search quick, find the same, and keep nothing that is gone"
   assert.equal((await memories.recent(1_000)).length, 699);
   await memories.wipe();
   assert.equal(await count("shelves"), 0);
+});
+
+// ---- Narrowing down, requests and whether it all works ----
+
+test("mathematics is no secret", async () => {
+  await sync([]);
+  for (const text of ["P(A|B)=0.5 when they are independent", "It is a linear combination of vectors"]) assert.equal((await use(claude, "remember", { text })).failed, false, text);
+});
+
+test("a search can be narrowed down to a topic and to when something was saved or changed", async () => {
+  const at = (day) => Date.parse(`${day}T12:00:00Z`);
+  const old = { ...item("old", "Cake for Priya: carrot"), created: at("2025-01-10"), updated: at("2026-03-05") };
+  const late = { ...item("late", "Cake for Tom: plum"), created: at("2026-03-04"), updated: at("2026-03-04") };
+  await update([old, late, lake], { topics: [{ ...party, members: ["old", "lake"] }] });
+  const ids = async (name, given) => {
+    const { text } = await use(reader, name, given);
+    return text.startsWith("[") ? JSON.parse(text).map((one) => one.id).sort() : text;
+  };
+  assert.deepEqual(await ids("search_memory", { query: "cake" }), ["late", "old"]);
+  assert.deepEqual(await ids("search_memory", { query: "cake", topic: "Priya's party" }), ["old"]);
+  assert.deepEqual(await ids("search_memory", { query: "cake", from: "2026-01-01" }), ["late", "old"]);
+  assert.deepEqual(await ids("search_memory", { query: "cake", from: "2026-01-01", by: "saved" }), ["late"]);
+  assert.deepEqual(await ids("recent_memories", { until: "2025-12-01", by: "saved" }), ["old"]);
+  assert.deepEqual(await ids("recent_memories", { topic: "t1" }), ["lake", "old"]);
+  assert.match(await ids("search_memory", { query: "cake", topic: "whales" }), /no such topic/);
+  for (const bad of [{ from: "March" }, { by: "read" }, { topic: 7 }]) assert.equal((await use(reader, "search_memory", { query: "cake", ...bad })).failed, true, JSON.stringify(bad));
+  assert.equal(JSON.parse((await use(reader, "read_memory", { id: "old" })).text).saved, "2025-01-10");
+});
+
+test("what was stored without its first day is still found by it", async () => {
+  await update([cake]);
+  const memories = await memory.forPhone(phone);
+  const { words, updated, same } = memories.vault.open("finding cake", (await database.execute("SELECT finding FROM boxes")).rows[0].finding);
+  await database.execute({ sql: "UPDATE boxes SET finding = ?", args: [memories.vault.close("finding cake", { words, updated, same })] });
+  assert.equal((await memories.recent(5, { until: cake.created, by: "saved" })).length, 1);
+  assert.equal((await memories.recent(5, { until: cake.created - 1, by: "saved" })).length, 0);
+});
+
+test("a long note shows the part with the words that were searched for", async () => {
+  await sync([{ ...item("long", `${"Clouds drift over quiet hills. ".repeat(60)}The boiler is reset by the red valve. ${"Clouds drift over quiet hills. ".repeat(40)}`), title: undefined }]);
+  assert.match((await search("boiler valve"))[0].text, /red valve/);
+});
+
+test("an addition counts even when its place in meaning can't be worked out", async () => {
+  const store = createClient({ url: `file:${join(mkdtempSync(join(tmpdir(), "memory-")), "fails.db")}` });
+  const door = new SharedMemory(store, async () => ({ ask: async () => new Int8Array(256), place: async () => { throw new Error("no"); } }));
+  const memories = await door.forPhone(phone);
+  assert.equal((await memories.add("Tea steeps for four minutes", [], "Claude")).known, false);
+  assert.equal((await memories.add("Tea steeps for four minutes", [], "Claude")).known, true);
+});
+
+test("a request waits for the owner, and changes nothing by itself", async () => {
+  await update([cake, priya]);
+  const forget = await use(claude, "ask_to_forget", { id: "cake" });
+  assert.equal(forget.failed, false);
+  assert.match(forget.text, /Nothing changes until the owner says yes/);
+  assert.match((await use(claude, "ask_to_forget", { id: "cake" })).text, /already/);
+  assert.equal((await use(claude, "ask_to_correct", { id: "priya", text: "My sister Priya is allergic to peanuts" })).failed, false);
+  assert.equal((await search("lemon cake"))[0].text, cake.text);
+  assert.equal((await search("Priya allergic"))[0].text, priya.text);
+
+  const { requests } = await owner({ news: true });
+  assert.deepEqual(requests.map(({ item, text, was, source }) => [item, text, was, source]),
+    [["cake", undefined, hash(cake.text), "Claude"], ["priya", "My sister Priya is allergic to peanuts", hash(priya.text), "Claude"]]);
+  assert.equal((await update([cake, priya])).requests.length, 2, "Until they are answered");
+  assert.deepEqual((await update([priya], { answered: [requests[0].id] })).requests.map((one) => one.item), ["priya"]);
+  assert.equal((await update([priya], { answered: [requests[1].id] })).requests, undefined);
+});
+
+test("refuses requests that make no sense, and from AIs that may only read", async () => {
+  const lecture = { ...item("pdf", "Inflation is a rise in what things cost."), file: "PDF" };
+  await update([cake, lecture]);
+  for (const given of [{}, { id: "nowhere" }, { id: 7 }]) assert.equal((await use(claude, "ask_to_forget", given)).failed, true, JSON.stringify(given));
+  for (const given of [{ id: "cake" }, { id: "cake", text: " " }, { id: "cake", text: cake.text }, { id: "cake", text: "My password is hunter2" }, { id: "cake", text: "x".repeat(2_001) }, { id: "pdf", text: "Something else" }]) {
+    assert.equal((await use(claude, "ask_to_correct", given)).failed, true, JSON.stringify(given).slice(0, 60));
+  }
+  for (const name of ["ask_to_forget", "ask_to_correct"]) assert.ok((await rpc(reader, "tools/call", { name, arguments: { id: "cake", text: "Hats" } })).error, name);
+  assert.equal((await owner({ news: true })).requests, undefined);
+  assert.equal((await send("/owner", phone, { all: [], links: [], keys, topics: [], taken: [], answered: [7] })).status, 400);
+});
+
+test("nothing of a request can be read in the database", async () => {
+  await update([cake]);
+  await use(claude, "ask_to_correct", { id: "cake", text: "Walrus shaped cake" });
+  await database.execute("PRAGMA wal_checkpoint(TRUNCATE)");
+  const stored = readdirSync(folder).map((name) => readFileSync(join(folder, name)).toString("latin1")).join("\n");
+  for (const word of ["Walrus", hash(cake.text)]) assert.ok(!stored.includes(word), word);
+});
+
+test("tells whether everything works, without a word of what is remembered", async () => {
+  await update([cake, priya], { topics: [party] });
+  await use(claude, "remember", { text: "Balloons are blue" });
+  await use(claude, "ask_to_forget", { id: "cake" });
+  const { text } = await use(reader, "memory_status", {});
+  const status = JSON.parse(text);
+  assert.deepEqual([status.memories, status.topics, status.waitingForThePhone], [3, 1, { additions: 1, changesFromThePc: 0, requestsForTheOwner: 1 }]);
+  assert.ok(Date.now() - Date.parse(status.phoneLastHere) < 60_000);
+  assert.match(status.searchByMeaning, /^o(n|ff)/);
+  assert.doesNotMatch(text, /cake|Priya|Balloon/i);
 });

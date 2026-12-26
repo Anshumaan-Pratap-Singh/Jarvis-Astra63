@@ -256,6 +256,14 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             settings.edit().putBoolean(TOLD_VOICES, true).apply()
             current.update { it.copy(notice = "Iris, Plato and Brahma use your phone’s own voices now. For their real ones, download ${bytesName(VoiceModels.totalBytes)} in Settings, under Jarvis’s voice.") }
         }
+        viewModelScope.launch {
+            val asks = try {
+                withContext(Dispatchers.IO) { parts.sharing.asked() }
+            } catch (_: PartFailure) {
+                emptyList()
+            }
+            if (asks.isNotEmpty()) current.update { it.copy(notice = it.notice ?: "${asks.first().request.source} asks me to ${if (asks.first().request.text == null) "forget" else "correct"} something. You decide in Settings, under Other AIs.") }
+        }
         val voice = viewModelScope.launch { prepareVoice() }
         val meaning = viewModelScope.launch {
             // Until then he couldn't answer anyway, and everything that loads beside the model holds it up.

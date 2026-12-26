@@ -124,6 +124,7 @@ function checkedAll(sent) {
   expect(sent.fresh === undefined || (/^[\w-]{43}$/.test(sent.fresh?.key) && hashOf(sent.fresh.key) === sent.fresh.hash));
   expect(list(sent.topics) && sent.topics.every((topic) => isId(topic?.id) && isText(topic.name, 200) && typeof topic.summary === "string" && topic.summary.length <= 2_000 && list(topic.members) && topic.members.every(isId)));
   expect((sent.gone === undefined || (list(sent.gone) && sent.gone.every(isId))) && (sent.made === undefined || (list(sent.made) && sent.made.every(isPair))));
+  expect(sent.answered === undefined || (list(sent.answered) && sent.answered.every(isId)));
   expect(sent.settled === undefined || (list(sent.settled) && sent.settled.every(Number.isSafeInteger)));
   expect(new Set(sent.topics.map((topic) => topic.id)).size === sent.topics.length);
   return sent;

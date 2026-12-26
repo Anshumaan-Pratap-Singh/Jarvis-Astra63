@@ -40,6 +40,7 @@ import dev.jarvis.astra63.core.hearing.WorldHearingModels
 import dev.jarvis.astra63.core.images.ImageModels
 import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.memory.MeaningModel
+import dev.jarvis.astra63.core.notes.brief
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.images.PhonePainter
@@ -421,10 +422,20 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sto
         Plate("Done", calls.hideKey, Modifier.fillMaxWidth())
         return
     }
+    for (one in state.asked) {
+        val text = one.request.text
+        val now = "“${brief(one.note.title ?: one.note.text, 300)}”"
+        if (text == null) Part("${one.request.source} asks me to forget", now)
+        else Part("${one.request.source} asks me to correct", "Now: $now\n\nNew: “$text”")
+        Plates {
+            Plate(if (text == null) "Forget it" else "Correct it", { calls.answer(one, true) }, stuff = Stuff.Solid, enabled = !busy)
+            Plate("Leave it", { calls.answer(one, false) }, enabled = !busy)
+        }
+    }
     Why("The server’s copy follows this phone each time you open or leave Jarvis, so what you forget here goes there too.")
     for (guest in state.guests) {
         val used = guest.usedAtMs?.let { "Last used: ${DateUtils.getRelativeTimeSpanString(it)}" } ?: "Not used yet"
-        Part(guest.name, "${if (guest.mayAdd) "Can read and add" else "Can only read"}. $used.")
+        Part(guest.name, "${if (guest.mayAdd) "Can read and add, and ask me to forget or correct" else "Can only read"}. $used.")
         Plate("Cancel ${guest.name}’s key", { calls.cancel(guest) }, Modifier.fillMaxWidth(), enabled = !busy)
     }
     var name by remember(state.guests) { mutableStateOf("") }

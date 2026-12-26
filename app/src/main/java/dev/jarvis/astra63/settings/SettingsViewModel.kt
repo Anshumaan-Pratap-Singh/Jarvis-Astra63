@@ -32,6 +32,7 @@ import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.link.Pc
 import dev.jarvis.astra63.core.mail.Search
 import dev.jarvis.astra63.core.memory.MeaningModel
+import dev.jarvis.astra63.core.sharing.Asked
 import dev.jarvis.astra63.core.sharing.Guest
 import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
@@ -190,10 +191,17 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         falls = withContext(Dispatchers.IO) { Falls.describe(getApplication()) }
         val learned = learning.library.progress()
         val snapshots = withContext(Dispatchers.IO) { parts.snapshots.all() }
-        val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.guests) }
+        val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.guests, asked = asked()) }
         current.update {
             it.copy(images = images, callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, sharing = sharing.copy(newKey = it.sharing.newKey), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, checks = checks, filters = filters, knowsVoice = knowsVoice, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
         }
+    }
+
+    /** The other settings still open when the memory can't be read. */
+    private suspend fun asked() = try {
+        parts.sharing.asked()
+    } catch (_: PartFailure) {
+        emptyList()
     }
 
     private fun report() = listOfNotNull(
@@ -265,6 +273,16 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun shutOut(guest: Guest) = work("Cancelling the key…") {
         withContext(Dispatchers.IO) { parts.sharing.cancel(guest) }
         "${guest.name} can’t use your memory any more."
+    }
+
+    /** Says yes or no to what another AI asks. */
+    fun answer(asked: Asked, yes: Boolean) = work(if (yes) "Doing it…" else "Leaving it…") {
+        withContext(Dispatchers.IO) { parts.sharing.answer(asked, yes) }
+        when {
+            !yes -> "I left it as it was."
+            asked.request.text == null -> "I’ve forgotten it."
+            else -> "I’ve corrected it."
+        }
     }
 
     fun pairPc(code: String) = work("Connecting to your PC…") {

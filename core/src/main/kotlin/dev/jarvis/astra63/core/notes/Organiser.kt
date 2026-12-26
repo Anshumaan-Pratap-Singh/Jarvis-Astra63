@@ -40,8 +40,8 @@ class Organiser(private val brain: Brain, private val memory: LongTermMemory, pr
         }
         val (members, old) = notes.unnamed() ?: return false
         val read = readable(members)
-        // The name stays while the topic only grows, so the owner can find it again.
-        val name = old?.name ?: brain.nameOf(read)
+        // The name stays while it can, so the owner can find the topic again.
+        val name = old?.name?.takeIf { it != UNNAMED } ?: brain.nameOf(read)
         notes.name(Topic(old?.id ?: UUID.randomUUID().toString(), name, brain.summaryOf(read), members.map { it.id }), members)
         return true
     }
@@ -83,6 +83,9 @@ suspend fun Brain.belongTogether(first: Note, second: Note): Boolean {
     return subject.isNotEmpty() && !Regex("^(?:none|no|not|neither|they (?:don't|do not|are not))\\b", RegexOption.IGNORE_CASE).containsMatchIn(subject)
 }
 
+/** What a topic is called when there is no better name, or not yet. */
+internal const val UNNAMED = "Related notes"
+
 private const val NAME = "You name a group of a person's own notes. Write only a title of two to four words that covers most of them."
 private val group = "- My brother Owen plays the drums\n- Owen's concert is on Friday 4 June 2027\n- Owen wants new cymbals"
 private val nameExamples = listOf(
@@ -93,7 +96,7 @@ private val nameExamples = listOf(
 /** A title for a group of [notes], one to a line. */
 suspend fun Brain.nameOf(notes: String): String {
     val name = line(NAME, nameExamples, notes, 60).trim('.', ':', '!', '"', '”', ' ')
-    return name.split(' ').take(6).joinToString(" ").take(48).ifEmpty { "Related notes" }
+    return name.split(' ').take(6).joinToString(" ").take(48).ifEmpty { UNNAMED }
 }
 
 private const val SUMMARY = "You write a short overview of a person's own notes for them. Write one or two plain sentences on one line that say what these notes hold, " +
@@ -137,7 +140,7 @@ private fun readable(notes: List<Note>): String {
 }
 
 /** Three things are the fewest that need a name, and with more than this no short summary could cover them. */
-private const val FEWEST = 3
+internal const val FEWEST = 3
 private const val MOST = 14
 
 /** Notes that hang together through [links], in groups with more links inside than between them. */

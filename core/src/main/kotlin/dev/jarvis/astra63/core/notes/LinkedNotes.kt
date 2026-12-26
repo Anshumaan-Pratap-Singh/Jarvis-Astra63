@@ -24,6 +24,7 @@ import dev.jarvis.astra63.core.memory.mayBeOwn
 import dev.jarvis.astra63.core.memory.noteHoldsSecret
 import dev.jarvis.astra63.core.memory.pack
 import dev.jarvis.astra63.core.memory.spokenBack
+import dev.jarvis.astra63.core.memory.terms
 import dev.jarvis.astra63.core.memory.tidy
 import dev.jarvis.astra63.core.memory.transaction
 import dev.jarvis.astra63.core.memory.withoutDontSave
@@ -499,9 +500,10 @@ class LinkedNotes(
         val gone = map.topics.filter { topic -> groups.none { group -> alike(group, topic.members) } }
         for (topic in gone) sql.run("DELETE FROM topics WHERE id = ?", topic.id)
         val topics = map.topics - gone.toSet()
+        val stale = sql.read("SELECT id FROM topics WHERE members LIKE '$STALE%'") { it.text(0) }.toSet()
         for (group in groups) {
             val own = topics.filter { alike(group, it.members) }.maxByOrNull { topic -> topic.members.count { it in group } }
-            if (own == null || own.members.toSet() != group.toSet()) return@use group.map(byId::getValue) to own
+            if (own == null || own.id in stale || own.members.toSet() != group.toSet()) return@use group.map(byId::getValue) to own
         }
         null
     }
@@ -514,16 +516,27 @@ class LinkedNotes(
         }
     }
 
-    /** Topics from another phone's backup would be about other notes, so they are always worked out here. */
+    /**
+     * Topics from another phone's backup would be about other notes, so they are always worked out here.
+     *
+     * When something in a topic is forgotten or reworded, the topic stays with the rest. Its summary goes at once, and so does
+     * a name with a word that none of the rest has, until [Organiser] writes new ones.
+     */
     private suspend fun topics(sql: Sql, everything: List<Note>? = null): List<Topic> {
         val rows = sql.read("SELECT id, name, summary, members FROM topics ORDER BY rowid") { listOf(it.text(0), it.text(1), it.text(2), it.text(3)) }
         if (rows.isEmpty()) return emptyList()
-        val texts = (everything ?: everything(sql)).associate { it.id to it.text.hashCode().toString() }
+        val here = (everything ?: everything(sql)).associateBy { it.id }
         return rows.mapNotNull { (id, name, summary, members) ->
-            val read = members.split(',').map { it.substringBefore(':') to it.substringAfter(':') }
+            val read = members.removePrefix(STALE).split(',').map { it.substringBefore(':') to it.substringAfter(':') }
             // A summary must not outlive anything it was written from.
-            if (read.all { (member, hash) -> texts[member] == hash }) Topic(id, name, summary, read.map { it.first })
-            else null.also { if (factsRead) sql.run("DELETE FROM topics WHERE id = ?", id) }
+            if (read.all { (member, hash) -> here[member]?.text?.hashCode()?.toString() == hash }) return@mapNotNull Topic(id, name, summary, read.map { it.first })
+            if (!factsRead) return@mapNotNull null
+            val left = read.mapNotNull { here[it.first] }
+            if (left.size < FEWEST) return@mapNotNull null.also { sql.run("DELETE FROM topics WHERE id = ?", id) }
+            val known = left.flatMapTo(HashSet()) { terms("${it.title.orEmpty()} ${it.text}") }
+            val topic = Topic(id, if (terms(name).all { it in known }) name else UNNAMED, "", left.map { it.id })
+            sql.run("UPDATE topics SET name = ?, summary = '', members = ? WHERE id = ?", topic.name, STALE + left.joinToString(",") { "${it.id}:${it.text.hashCode()}" }, id)
+            topic
         }
     }
 
@@ -1114,6 +1127,9 @@ class LinkedNotes(
         private const val MAX_LENGTH = 20_000
         private const val TITLE = 100
         private const val OFFERED = 3
+
+        /** Stands before the members of a topic that needs a new summary. An older version of the app then takes the topic for an outdated one. */
+        private const val STALE = "?"
         private const val RECALLED = 4
         private const val WIDE = 30
         private const val WIDE_LETTERS = 4_000
