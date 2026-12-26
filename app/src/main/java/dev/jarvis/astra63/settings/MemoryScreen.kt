@@ -1,5 +1,7 @@
 package dev.jarvis.astra63.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import androidx.activity.compose.BackHandler
@@ -75,10 +77,16 @@ import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.knowledge.addressIn
-import dev.jarvis.astra63.core.notes.TEMPLATES
-import dev.jarvis.astra63.core.notes.begun
+import dev.jarvis.astra63.core.notes.LetterModels
+import dev.jarvis.astra63.core.notes.PdfPlace
+import dev.jarvis.astra63.core.notes.Section
 import dev.jarvis.astra63.core.notes.Shape
+import dev.jarvis.astra63.core.notes.TEMPLATES
 import dev.jarvis.astra63.core.notes.ago
+import dev.jarvis.astra63.core.notes.begun
+import dev.jarvis.astra63.core.notes.blanksIn
+import dev.jarvis.astra63.core.notes.highlights
+import dev.jarvis.astra63.core.notes.isPdf
 import dev.jarvis.astra63.core.notes.nameOf
 import dev.jarvis.astra63.core.notes.pageAddress
 import dev.jarvis.astra63.core.notes.shapesOf
@@ -103,6 +111,7 @@ import dev.jarvis.astra63.look.Page
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.look.Plate
 import dev.jarvis.astra63.look.Plates
+import dev.jarvis.astra63.look.ProgressPlate
 import dev.jarvis.astra63.look.Quiet
 import dev.jarvis.astra63.look.ReadingPlate
 import dev.jarvis.astra63.look.Rising
@@ -155,6 +164,13 @@ internal class MemoryCalls(
     val tasks: TaskCalls = TaskCalls(),
     /** Keeps a number, such as "72.4 kg", for something like "Weight". */
     val log: (name: String, amount: String) -> Unit = { _, _ -> },
+    val scribe: ScribeCalls = ScribeCalls(),
+    val split: (Note, List<Section>) -> Unit = { _, _ -> },
+    /** Reads the words in the picture that is being added, after downloading what that needs. */
+    val readPicture: () -> Unit = {},
+    /** The same for a picture that is kept already. */
+    val readKept: (Note) -> Unit = {},
+    val pdf: PdfCalls = PdfCalls(),
 )
 
 /** The brain only shows in the dark, so for a pale character it is in Brahma's room. */
@@ -193,6 +209,14 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
         if (here) dress(room)
         onDispose { dress(null) }
     }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { memories.scribing.listen(true) }
+    val scribe = remember(memories) {
+        memories.scribing.run {
+            ScribeCalls({ on -> if (on && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.RECORD_AUDIO) else listen(on) }, write, tidy, change, leave, save)
+        }
+    }
+    // The microphone closes when the owner looks at something else.
+    LifecycleStartEffect(memories) { onStopOrDispose { memories.scribing.listen(false) } }
     MemoryScreen(
         state,
         MemoryCalls(
@@ -201,7 +225,7 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
             { export.launch("jarvis-memories.json") }, memories::tick, memories::keepTemplate, memories::deleteTemplate,
             LookCalls({}, memories::another, { one, other -> memories.link(one, other, true) }, memories::answer, memories::turnedOut, memories::fine),
             { exportMarkdown.launch("jarvis-notes.zip") }, { memories.save(it) }, memories::linkMention,
-            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put), memories::settle, memories.tasks, memories::log,
+            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put), memories::settle, memories.tasks, memories::log, scribe, memories::split, memories::readPicture, memories::readKept, memories.pdf,
         ),
         stage,
     )
@@ -264,7 +288,9 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
     // A link inside a note leads to that note, or begins one when there is none yet.
     val follow = { name: String ->
         val found = state.names.find(name)
-        if (found != null) { over = null; openId = found.id } else {
+        val place = PdfPlace.of(name)
+        if (found?.isPdf == true && place != null) over = Viewing(found.id, place)
+        else if (found != null) { over = null; openId = found.id } else {
             if (written.text.isBlank()) written = "# ${name.substringBefore('#').trim()}\n".let { TextFieldValue(it, TextRange(it.length)) }
             over = MemorySheet.Writing
         }
@@ -293,10 +319,11 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
         under = if (list) null else ({ if (stage != null) Drawing(stage, state, openId, only, top, floor) { openId = it } }),
         over = {
             Rising(over is MemorySheet.Writing, "New note", { over = null }) {
-                if (written.text.isBlank()) TemplateRow(state.templates, { written = it }) { over = MemorySheet.OwnTemplates }
+                if (written.text.isBlank()) TemplateRow(state.templates, { if (blanksIn(it).isEmpty()) written = it.begins() else over = LongSheet.Blanks(it) }) { over = MemorySheet.OwnTemplates }
                 NoteField(written, "What do you want to keep?", names = state.names) { written = it }
                 // Nothing but an address is a page to keep.
                 val page = addressIn(written.text.trim())?.takeIf { it.second.isEmpty() }?.first
+                Plate(if (written.text.isBlank()) "Talk, and let it be tidied up" else "Tidy this up", { calls.scribe.write(listOf(state.scribe.said, written.text).filter { it.isNotBlank() }.joinToString("\n")); written = TextFieldValue(); over = LongSheet.Scribe }, Modifier.fillMaxWidth())
                 if (written.text.isBlank()) Plate("Add a PDF or a picture instead", { over = null; calls.addFile() }, Modifier.fillMaxWidth())
                 Plates {
                     Plate("Keep writing later", { over = null }, tall = 64.dp)
@@ -304,11 +331,21 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
                     else Plate("Save note", { over = null; calls.add(written.text); written = TextFieldValue() }, stuff = Stuff.Live, enabled = written.text.isNotBlank(), tall = 64.dp)
                 }
             }
+            val viewing = over as? Viewing
+            if (viewing != null) state.notes.find { it.id == viewing.id }?.let { pdf ->
+                PdfView(pdf, viewing.place, remember(state.map, pdf) { state.map?.highlights(pdf).orEmpty() }, calls.pdf, { over = null }) { note -> over = null; openId = note.id }
+            }
+            Rising(over is LongSheet.Scribe, "Talk it through", { over = null; calls.scribe.leave() }) { Scribe(state.scribe, calls.scribe) { over = null } }
+            val asking = lastOf(over as? LongSheet.Blanks)
+            Rising(over is LongSheet.Blanks, asking?.template?.name.orEmpty(), { over = MemorySheet.Writing }) { asking?.let { Blanks(it.template) { note -> written = note; over = MemorySheet.Writing } } }
+            val splitting = lastOf(state.notes.find { it.id == (over as? LongSheet.Splitting)?.id })
+            Rising(over is LongSheet.Splitting, "Split this note", { over = null }) { splitting?.let { Splitting(it) { parts -> over = null; calls.split(it, parts) } } }
             val changing = lastOf((over as? MemorySheet.Changing)?.note)
             var text by remember(changing?.id, over is MemorySheet.Changing) { mutableStateOf(TextFieldValue(changing?.text.orEmpty())) }
             Rising(over is MemorySheet.Changing, if (changing?.fact == true) "Change this memory" else "Change this note", { over = null }) {
                 NoteField(text, "Words", formats = changing?.fact != true, names = state.names, own = changing?.id) { text = it }
                 if (changing?.fact == false && changing.file == null) Plate("Keep as a template", { over = MemorySheet.NewTemplate(text.text, title(nameOf(changing), 40)) }, Modifier.fillMaxWidth(), enabled = text.text.isNotBlank())
+                if (changing != null && text.text == changing.text && remember(changing.text) { splits(changing) }) Plate("Split into several notes", { over = LongSheet.Splitting(changing.id) }, Modifier.fillMaxWidth())
                 Plates {
                     Plate("Delete", { over = null; deleting = changing }, tall = 64.dp)
                     Plate("Save", { over = null; changing?.let { calls.edit(it, text.text) } }, share = 1.4f, stuff = Stuff.Live, enabled = text.text.isNotBlank() && text.text != changing?.text, tall = 64.dp)
@@ -402,7 +439,7 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
     }
 }
 
-/** How many there are of each kind. Touching a label leaves only those. */
+/** The ways into the memories, and how many there are of each kind. Touching a kind leaves only those. */
 @Composable
 private fun Counts(state: MemoryState, only: Kind?, go: (MemorySheet) -> Unit, choose: (Kind?) -> Unit) {
     if (state.notes.isEmpty()) return
@@ -414,6 +451,8 @@ private fun Counts(state: MemoryState, only: Kind?, go: (MemorySheet) -> Unit, c
         Way("Projects") { go(TaskSheet.Projects) }
         Way("Numbers") { go(NumberSheet()) }
         if (state.back != null) Way("Look back") { go(MemorySheet.LookingBack) }
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Look.edge), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
         for (kind in Kind.entries) {
             val many = state.notes.count { it.kind == kind }
             if (many == 0) continue
@@ -511,6 +550,8 @@ private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: 
         if (changed) Plate("Earlier versions", before)
         if (mentioned > 0) Plate("Mentioned in $mentioned more", mentions)
         if (own != null) Plate("Group: ${own.name}", { topic(own.id) })
+        if (note.isPdf) Plate("Read and mark it", { go(Viewing(note.id)) })
+        if (note.file == NoteFile.PICTURE || note.isPdf && note.text.length < SCANNED) Plate("Read its words", { calls.readKept(note) })
         if (note.file != null) Plate(if (page) "Open the page" else if (note.file == NoteFile.PICTURE) "Open the picture" else "Open the file", { calls.openFile(note) })
     }
 }
@@ -534,6 +575,9 @@ private fun Mentions(note: Note, state: MemoryState, calls: MemoryCalls, open: (
 }
 
 private const val READ_HERE = 3_000
+
+/** A PDF with fewer letters than this is only pictures of pages. */
+private const val SCANNED = 200
 
 /** A longer text can't be changed here, only deleted. */
 private const val LONGEST_CHANGED = 20_000
@@ -592,6 +636,8 @@ private fun AddPicture(picture: NewPicture, calls: MemoryCalls) {
             },
         )
     }
+    if (picture.fetched != null) ProgressPlate("Getting what reads pictures", "${(picture.fetched * 100).toInt()}%", picture.fetched)
+    else if (picture.canRead && picture.words != null) Plate("Read the words in it (${LetterModels.totalBytes / 1_000_000} MB, once)", calls.readPicture, Modifier.fillMaxWidth())
     if (picture.words != null) Words(words, "What is in it") { words = it }
     Plates {
         Plate("Cancel", calls.leavePicture, tall = 64.dp)

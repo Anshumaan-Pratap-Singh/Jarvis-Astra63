@@ -1,5 +1,13 @@
 package dev.jarvis.astra63.look
 
+import dev.jarvis.astra63.settings.PdfCalls
+import dev.jarvis.astra63.memory.Leaves
+import dev.jarvis.astra63.core.notes.Spot
+import dev.jarvis.astra63.core.notes.PageWord
+import dev.jarvis.astra63.core.NoteFile
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
+import android.graphics.Bitmap
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +67,8 @@ import dev.jarvis.astra63.core.notes.dayTitle
 import dev.jarvis.astra63.core.notes.mentionsOf
 import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.hearing.CallChoices
+import dev.jarvis.astra63.settings.Scribing
+import dev.jarvis.astra63.settings.ScribeCalls
 import dev.jarvis.astra63.settings.AlarmNeeds
 import dev.jarvis.astra63.settings.Disputed
 import dev.jarvis.astra63.settings.KEEP
@@ -412,6 +422,7 @@ class UseTest : ScreenTest() {
         press("Calendar")
         checkEverything()
         compose.onNode(hasContentDescription(dayTitle(day), substring = true)).performSemanticsAction(SemanticsActions.OnClick)
+        Snapshot.sendApplyNotifications()
         pass(900)
         checkEverything()
         press("Write the note of this day", "Save note")
@@ -444,10 +455,77 @@ class UseTest : ScreenTest() {
         assertEquals(listOf("Weight 72.4 kg"), done)
     }
 
+    @Test fun asksForTheBlanksOfATemplate() {
+        open { MemoryScreen(MemoryState(kept, view = MemoryView.List), MemoryCalls(add = { done += it })) }
+        press("Write a note", "Meeting")
+        checkEverything()
+        compose.onNodeWithContentDescription("With").performTextInput("Ann")
+        pass()
+        press("Begin the note", "Save note")
+        assertTrue(done.toString(), "**With:** Ann\n**About:** \n" in done.single())
+    }
+
+    @Test fun splitsANote() {
+        open { MemoryScreen(MemoryState(NoteMap(listOf(Note("s", "# Trip\n\n## Flights\nAt nine\n\n## Hotel\nNear the sea", 1, 1)))), MemoryCalls(split = { note, parts -> done += "${note.id} ${parts.map { it.title }}" }), opened = "s") }
+        press("Change", "Split into several notes")
+        checkEverything()
+        press("Hotel", "Make one note")
+        assertEquals(listOf("s [Flights]"), done)
+    }
+
+    /** Two pages. The first has two lines of words, and the second is only a picture. */
+    private val leaves = object : Leaves {
+        override val count = 2
+        override suspend fun picture(page: Int, width: Int): Bitmap = Bitmap.createBitmap(width, width, Bitmap.Config.ARGB_8888)
+        override suspend fun words(page: Int) = if (page == 1) emptyList() else listOf(PageWord("Limits", Spot(0.1f, 0.4f, 0.4f, 0.45f)), PageWord("are", Spot(0.5f, 0.4f, 0.8f, 0.45f)), PageWord("unique", Spot(0.1f, 0.5f, 0.5f, 0.55f)))
+        override suspend fun read(page: Int, box: Spot, fetch: Boolean, fetched: (Float) -> Unit) = if (fetch) "Read" else null
+        override fun close() { done += "closed" }
+    }
+
+    @Test fun marksAPassageInAPdf() {
+        val paper = Note("p", "Limits are unique. ".repeat(20), 1, 1, title = "Paper", file = NoteFile.PDF)
+        open { MemoryScreen(MemoryState(NoteMap(listOf(paper))), MemoryCalls(pdf = PdfCalls({ leaves }) { pdf, place, passage, thought -> done += "${pdf.id} ${place.page} $passage $thought" }), opened = "p") }
+        press("Read and mark it")
+        checkEverything()
+        compose.onNodeWithContentDescription("Page 1 of 2").performTouchInput {
+            // The page is as wide as the screen, and lies in the middle.
+            val top = (height - width) / 2f
+            down(Offset(width * 0.55f, top + width * 0.42f)); moveTo(Offset(width * 0.45f, top + width * 0.48f)); moveTo(Offset(width * 0.3f, top + width * 0.52f)); up()
+        }
+        pass(900)
+        compose.onNodeWithText("are unique").assertExists()
+        checkEverything()
+        compose.onNodeWithContentDescription("What you think of it").performTextInput("True")
+        pass()
+        press("Keep this passage", "Next page")
+        compose.onNodeWithContentDescription("Page 2 of 2").performTouchInput { swipe(Offset(width * 0.2f, height * 0.4f), Offset(width * 0.8f, height * 0.6f)) }
+        pass(900)
+        compose.onNodeWithText("Read the words in it", substring = true).performSemanticsAction(SemanticsActions.OnClick)
+        Snapshot.sendApplyNotifications()
+        pass(900)
+        press("Keep this passage", "Back")
+        assertEquals(listOf("p 1 are unique True", "p 2 Read ", "closed"), done)
+    }
+
+    @Test fun talksAtLength() {
+        var scribe by mutableStateOf(Scribing())
+        val calls = ScribeCalls({ on -> scribe = if (on) scribe.copy(listens = true) else scribe.copy(listens = false, said = "I need to call Ann") }, { scribe = scribe.copy(said = it, tidy = null) }, { scribe = scribe.copy(tidy = "# Ann\n\n## To do\n- [ ] Call Ann") }, {}, {}) { done += it }
+        open { MemoryScreen(MemoryState(kept, view = MemoryView.List, scribe = scribe), MemoryCalls(scribe = calls)) }
+        press("Write a note", "Talk, and let it be tidied up")
+        checkEverything()
+        press("Start talking")
+        checkEverything()
+        press("Stop listening", "Tidy it up")
+        checkEverything()
+        press("Save note")
+        assertEquals(listOf("# Ann\n\n## To do\n- [ ] Call Ann"), done)
+    }
+
     @Test fun foldsAList() {
         open { MemoryScreen(MemoryState(NoteMap(listOf(Note("s", "Plan\n- Shed\n  - Roof\n  - Door\n- Pond", 1, 1)))), MemoryCalls(), opened = "s") }
         checkEverything()
         compose.onNodeWithContentDescription("Fold Shed").performSemanticsAction(SemanticsActions.OnClick)
+        Snapshot.sendApplyNotifications()
         pass()
         compose.onNodeWithText("Roof").assertDoesNotExist()
         compose.onNodeWithText("Pond").assertExists()
@@ -471,7 +549,7 @@ class UseTest : ScreenTest() {
 
     @Test fun writesANoteFromATemplate() {
         memory(MemoryView.List)
-        for (name in listOf("Write a note", "Meeting", "Table", "Save note")) {
+        for (name in listOf("Write a note", "Meeting", "Begin the note", "Table", "Save note")) {
             compose.onNodeWithText(name).performSemanticsAction(SemanticsActions.OnClick)
             Snapshot.sendApplyNotifications()
             pass(900)

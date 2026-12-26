@@ -329,11 +329,11 @@ private data class MarksInColour(val colour: Color) : VisualTransformation {
 
 /** What a new note can begin with. The owner's own come first. */
 @Composable
-internal fun TemplateRow(own: List<Template>, begin: (TextFieldValue) -> Unit, change: () -> Unit) {
+internal fun TemplateRow(own: List<Template>, begin: (Template) -> Unit, change: () -> Unit) {
     Quiet("Begin with a template, or just write.")
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(Look.gap)) {
         for (template in own + TEMPLATES.filter { standard -> own.none { it.name.equals(standard.name, ignoreCase = true) } }) {
-            Plate(template.name, { begun(template, LocalDate.now()).let { begin(TextFieldValue(it, TextRange(it.length))) } })
+            Plate(template.name, { begin(template) })
         }
         if (own.isNotEmpty()) Plate("Change yours", change)
     }
@@ -342,7 +342,7 @@ internal fun TemplateRow(own: List<Template>, begin: (TextFieldValue) -> Unit, c
 @Composable
 internal fun NewTemplate(sheet: MemorySheet.NewTemplate, calls: MemoryCalls, done: () -> Unit) {
     var name by remember(sheet) { mutableStateOf(sheet.name) }
-    ReadingPlate { Quiet("It appears when you write a new note. Write {date} where the day should go. Boxes that are ticked begin empty.") }
+    ReadingPlate { Quiet("It appears when you write a new note. {date}, {day} and {time} are filled in by themselves. Write {ask Who was there?} for something that you want to be asked. Boxes that are ticked begin empty.") }
     WritingPlate(name, { name = it }, "Its name", singleLine = true)
     Plate("Keep this template", { done(); calls.keepTemplate(name, sheet.text) }, Modifier.fillMaxWidth(), Stuff.Live, name.isNotBlank(), tall = 64.dp)
 }

@@ -157,7 +157,7 @@ class LinkedNotes(
 
     /** Numbers from day to day. */
     val trackers = TrackerDesk(this)
-    private val desks: List<Desk> = listOf(tasks, TableDesk(this), trackers, RundownDesk(this))
+    private val desks: List<Desk> = listOf(tasks, TableDesk(this), trackers, RundownDesk(this), SplitDesk(this))
 
     override suspend fun command(ownerText: String, lastRequest: String?, lastReply: String?): Outcome? {
         for (desk in desks) desk.command(ownerText)?.let { outcome ->
@@ -670,6 +670,38 @@ class LinkedNotes(
         // A list without anything on it is of no use.
         if (next.isBlank()) erase(sql, listOf(id)) else reword(sql, id, next)
         true
+    }
+
+    /**
+     * Makes a note of each of the [parts] of a [note], and leaves a link where it was. They stand under the same categories.
+     * All of it happens, or none. Throws [PartFailure] when the note no longer says the same.
+     *
+     * @return What the new ones are called.
+     */
+    suspend fun split(note: Note, parts: List<Section>): List<String> = use { sql ->
+        if (parts.isEmpty()) return@use emptyList()
+        if (note(sql, note.id)?.text != note.text) throw PartFailure("That note has just changed. Please try again.")
+        val facts = readFacts()
+        val taken = everything(sql, facts).mapTo(HashSet()) { linkKey(nameOf(it)) }
+        val names = parts.map { part ->
+            // Two notes with one name could not both be linked to.
+            generateSequence(1) { it + 1 }.map { if (it == 1) part.title else "${part.title} ($it)" }.first { taken.add(linkKey(it)) }
+        }
+        sql.transaction {
+            for ((part, name) in parts.zip(names)) {
+                val now = clock.millis()
+                val new = Note(UUID.randomUUID().toString(), checked(part.text), now, now, byJarvis = note.byJarvis, title = name)
+                insert(sql, new)
+                weave(sql, new, before = null, emptyList())
+                sql.run("INSERT OR IGNORE INTO shelved SELECT ?, shelf, made FROM shelved WHERE note = ?", new.id, note.id)
+            }
+            val left = checked(leftOf(note.text, parts, names))
+            sql.run("UPDATE notes SET text = ?, updated = ? WHERE id = ?", left, clock.millis(), note.id)
+            reworded(sql, note.id)
+            weave(sql, note.copy(text = left), note, emptyList())
+        }
+        tidied(sql, listOf(note))
+        names
     }
 
     private suspend fun reword(sql: Sql, id: String, text: String) {

@@ -1,5 +1,13 @@
 package dev.jarvis.astra63.look
 
+import dev.jarvis.astra63.settings.Viewing
+import dev.jarvis.astra63.settings.PdfCalls
+import dev.jarvis.astra63.memory.Leaves
+import dev.jarvis.astra63.core.notes.highlight
+import dev.jarvis.astra63.core.notes.PdfPlace
+import dev.jarvis.astra63.core.notes.Spot
+import dev.jarvis.astra63.core.notes.PageWord
+import android.graphics.Bitmap
 import android.content.res.Configuration
 import android.net.Uri
 import android.widget.ImageView
@@ -18,6 +26,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.viewinterop.AndroidView
+import dev.jarvis.astra63.core.notes.TEMPLATES
+import dev.jarvis.astra63.settings.Scribing
+import dev.jarvis.astra63.settings.LongSheet
 import dev.jarvis.astra63.ModelState
 import dev.jarvis.astra63.Operation
 import dev.jarvis.astra63.R
@@ -351,6 +362,31 @@ class OtherScreensTest : LookTest() {
     @Test fun memoryNumbers() = both("memory-numbers") { MemoryScreen(MemoryState(measured), MemoryCalls(), sheet = NumberSheet()) }
     @Test fun memoryNumber() = both("memory-number") { MemoryScreen(MemoryState(measured), MemoryCalls(), sheet = NumberSheet("Weight")) }
     @Test fun memoryLiveTable() = both("memory-live-table") { MemoryScreen(MemoryState(measured), MemoryCalls(), opened = "t") }
+    private val told = "So I went to see the flat on Mill Road today. It has two bedrooms and a balcony, and the rent is 1,150 a month."
+    @Test fun memoryScribe() = both("memory-scribe") { MemoryScreen(full.copy(scribe = Scribing(told)), MemoryCalls(), sheet = LongSheet.Scribe) }
+    @Test fun memoryScribeListens() = dark("memory-scribe-listens") { MemoryScreen(full.copy(scribe = Scribing(told, "And the agent said", listens = true)), MemoryCalls(), sheet = LongSheet.Scribe) }
+    @Test fun memoryScribeTidies() = dark("memory-scribe-tidies") { MemoryScreen(full.copy(scribe = Scribing(told, done = 0.4f)), MemoryCalls(), sheet = LongSheet.Scribe) }
+    @Test fun memoryScribed() = dark("memory-scribed") { MemoryScreen(full.copy(scribe = Scribing(told, tidy = "# The flat on Mill Road\n\n- Two bedrooms and a balcony\n- The rent is 1,150 a month\n\n## To do\n- [ ] Call Priya")), MemoryCalls(), sheet = LongSheet.Scribe) }
+    @Test fun memoryBlanks() = both("memory-blanks") { MemoryScreen(full, MemoryCalls(), sheet = LongSheet.Blanks(TEMPLATES.first())) }
+    private val long = Note("l", "# Camping\n\n## What to pack\nTent, stove, map\n\n## The way\nTake the B4391 past the lake", 9, 9)
+    @Test fun memorySplitting() = both("memory-splitting") { MemoryScreen(MemoryState(NoteMap(listOf(long))), MemoryCalls(), sheet = LongSheet.Splitting("l")) }
+    private val paper = Note("pdf", "Limits are unique. ".repeat(20), 9, 9, title = "Paper", file = NoteFile.PDF)
+    private val pages = object : Leaves {
+        override val count = 12
+        override suspend fun picture(page: Int, width: Int): Bitmap = Bitmap.createBitmap(width, width * 14 / 10, Bitmap.Config.ARGB_8888).also { sheet ->
+            sheet.eraseColor(android.graphics.Color.WHITE)
+            for (word in words(page)) android.graphics.Canvas(sheet).drawText(word.text, word.spot.left * sheet.width, word.spot.bottom * sheet.height - 8, android.graphics.Paint().apply { textSize = width / 24f })
+        }
+        override suspend fun words(page: Int) = "A sequence has at most one limit . If it had two , its later terms would lie near both .".split(' ').mapIndexed { at, word -> PageWord(word, Spot(0.1f + at % 5 * 0.16f, 0.2f + at / 5 * 0.05f, 0.24f + at % 5 * 0.16f, 0.24f + at / 5 * 0.05f)) }
+        override suspend fun read(page: Int, box: Spot, fetch: Boolean, fetched: (Float) -> Unit) = ""
+        override fun close() = Unit
+    }
+    @Test fun memoryPdf() = both("memory-pdf") {
+        val place = PdfPlace(1, listOf(Spot(0.1f, 0.2f, 0.88f, 0.24f)))
+        MemoryScreen(MemoryState(NoteMap(listOf(paper, Note("m", highlight(paper, place, "A sequence has at most"), 10, 10)))), MemoryCalls(pdf = PdfCalls({ pages })), sheet = Viewing("pdf", PdfPlace(1, listOf(Spot(0.1f, 0.3f, 0.5f, 0.34f)))))
+    }
+    @Test fun memoryPictureReader() = dark("memory-picture-reader") { MemoryScreen(full.copy(picture = NewPicture(Uri.EMPTY, "Receipt", "", canRead = true)), MemoryCalls()) }
+    @Test fun memoryPictureFetching() = dark("memory-picture-fetching") { MemoryScreen(full.copy(picture = NewPicture(Uri.EMPTY, "Receipt", "", canRead = true, fetched = 0.6f)), MemoryCalls()) }
     @Test fun memoryDisputed() = both("memory-disputed") {
         MemoryScreen(shelved.copy(disputed = Disputed("The dentist is on Tuesday", listOf(LinkedNotes.Against(Note("x", "The dentist is on Friday", ago(12), ago(12)), "The dentist is on Friday")))), MemoryCalls())
     }

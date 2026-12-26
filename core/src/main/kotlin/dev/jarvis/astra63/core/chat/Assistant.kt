@@ -50,6 +50,8 @@ import dev.jarvis.astra63.core.memory.asksWidely
 import dev.jarvis.astra63.core.memory.memoryCommand
 import dev.jarvis.astra63.core.memory.toldToOwner
 import dev.jarvis.astra63.core.notes.noteCommand
+import dev.jarvis.astra63.core.notes.scribe
+import dev.jarvis.astra63.core.notes.toScribe
 import dev.jarvis.astra63.core.notes.withoutOverride
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.speaking.Sayings
@@ -507,6 +509,12 @@ class Assistant(
             }
         }
         notes?.let { kept ->
+            guarded { toScribe(request) }?.let { said ->
+                val note = brain.scribe(said)
+                kept.add(note.note())
+                val also = listOfNotNull(note.todos.size.takeIf { it > 0 }?.let { if (it == 1) "one thing to do" else "$it things to do" }, note.decisions.size.takeIf { it > 0 }?.let { if (it == 1) "one decision" else "$it decisions" })
+                return Outcome.Succeeded("I made a tidy note of that, called “${note.title}”" + (if (also.isEmpty()) "." else ", with ${also.joinToString(" and ")} pulled out."))
+            }
             fun asked() = guarded { noteCommand(request, loose = true) } != null
             try {
                 val last = history.lastOrNull()
