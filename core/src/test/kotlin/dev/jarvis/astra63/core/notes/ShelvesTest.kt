@@ -46,7 +46,8 @@ class ShelvesTest {
                         val (category, note) = lines[0].lowercase() to lines[1].lowercase()
                         if ("project" in category && "build" in note || "recipes" in category && "oven" in note) "Yes" else "No, it doesn't."
                     }
-                    "list of topics" in prompt.system -> lines.drop(1).firstOrNull { line -> line.substringAfter(". ").lowercase().split(' ').any { it in lines[0].lowercase() } }?.substringBefore('.') ?: "None"
+                    "making, building, writing" in prompt.system -> if ("build" in lines[0].lowercase()) "Yes" else "No"
+                    "name of a topic" in prompt.system -> if (lines[0].removePrefix("Topic: ").lowercase().split(' ').any { it in lines[1].lowercase() }) "Yes" else "No"
                     "belong together" in prompt.system -> "None"
                     "title" in prompt.system -> if ("shed" in prompt.message) "The shed" else "Chess program"
                     else -> "None"

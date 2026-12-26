@@ -45,6 +45,9 @@ import dev.jarvis.astra63.core.notes.PEOPLE
 import dev.jarvis.astra63.core.notes.PROJECTS
 import dev.jarvis.astra63.settings.Disputed
 import dev.jarvis.astra63.settings.ShelfSheet
+import dev.jarvis.astra63.settings.TaskSheet
+import dev.jarvis.astra63.settings.TaskView
+import dev.jarvis.astra63.core.notes.tasks
 import dev.jarvis.astra63.core.notes.mentionsOf
 import dev.jarvis.astra63.core.Topic as MemoryTopic
 import dev.jarvis.astra63.core.actions.Alert
@@ -319,6 +322,26 @@ class OtherScreensTest : LookTest() {
     @Test fun memoryNewShelf() = dark("memory-new-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.New("j")) }
     @Test fun memoryMovingShelf() = dark("memory-move-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Moving("e")) }
     @Test fun memoryFillingShelf() = dark("memory-fill-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Filling("r")) }
+    private val busy = java.time.LocalDate.now().let { day ->
+        shelved.map!!.let { map ->
+            shelved.copy(map = map.copy(
+                notes = map.notes + Note("8", "- [ ] Read chapter two 📅 ${day.minusDays(1)}\n- [ ] Call the dentist 📅 $day 17:00\n- [/] Write the introduction\n- [ ] Water the plants 🔁 every week 📅 ${day.plusDays(3)}\n- [ ] Find three sources\n- [x] Choose a title", ago(1), ago(1), title = "Economics essay: to do") +
+                    Note("9", "Maya's birthday is on ${day.plusDays(5).let { "${it.dayOfMonth} ${it.month.name.lowercase()}" }} 2001. Tom's birthday is on 3 may.", ago(2), ago(2)),
+                shelves = map.shelves.map { if (it.id == "e") it.copy(members = it.members + "8", goal = "Hand in 2,000 words on price ceilings", due = day.plusDays(20).toString()) else it },
+            ))
+        }
+    }
+    @Test fun memoryTasks() = both("memory-tasks") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All()) }
+    @Test fun memoryBoard() = both("memory-board") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All(TaskView.Board)) }
+    @Test fun memoryCalendar() = both("memory-calendar") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All(TaskView.Calendar)) }
+    @Test fun memoryDay() = dark("memory-day") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.Day(java.time.LocalDate.now())) }
+    @Test fun memoryTask() = dark("memory-task") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.One(busy.map!!.tasks()[1], TaskSheet.All())) }
+    @Test fun memoryProjects() = dark("memory-projects") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.Projects) }
+    @Test fun memoryProject() = dark("memory-project") { MemoryScreen(busy, MemoryCalls(), sheet = ShelfSheet.Open("e")) }
+    @Test fun memoryPlan() = dark("memory-plan") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.Planning("e")) }
+    @Test fun memoryPeople() = dark("memory-people") { MemoryScreen(busy, MemoryCalls(), sheet = ShelfSheet.Open("p")) }
+    @Test @Config(qualifiers = SMALL) fun smallBoard() = dark("memory-board-small-large-text", textScale = 2f) { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All(TaskView.Board)) }
+    @Test @Config(qualifiers = SMALL) fun smallCalendar() = dark("memory-calendar-small-large-text", textScale = 2f) { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All(TaskView.Calendar)) }
     @Test fun memoryDisputed() = both("memory-disputed") {
         MemoryScreen(shelved.copy(disputed = Disputed("The dentist is on Tuesday", listOf(LinkedNotes.Against(Note("x", "The dentist is on Friday", ago(12), ago(12)), "The dentist is on Friday")))), MemoryCalls())
     }

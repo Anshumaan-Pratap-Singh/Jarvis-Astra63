@@ -69,7 +69,7 @@ private val partExamples = listOf(
     part("Chess program", "The move generator forgets castling") to "Yes",
     part("Garden wall", "The move generator forgets castling") to "No",
     part("Garden wall", "Order forty more bricks") to "Yes",
-    part("Kitchen", "I want to learn to sail") to "No",
+    part("Kitchen", "My passport runs out in May") to "No",
     part("Model boat", "The sails have to be sewn again") to "Yes",
     part("Chess program", "The sails have to be sewn again") to "No",
 ).asExamples()

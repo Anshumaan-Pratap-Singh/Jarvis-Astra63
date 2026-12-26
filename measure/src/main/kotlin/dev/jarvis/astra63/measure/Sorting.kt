@@ -85,6 +85,17 @@ private val about = listOf(
     "I want to learn to sail" to null, "Compress the photos so the page loads faster" to "site", "The elbow joint shakes when it lifts a cup" to "arm", "Write a short story for Priya" to null,
 )
 
+/** Written after the first questions had failed, and before the ones that replaced them were tried. */
+private val filedLater = listOf(
+    "The second verse of my song still needs a melody" to "projects", "Order the hinges for the greenhouse I'm putting up" to "projects", "Marinate the tofu overnight in soy and ginger" to "recipes", "Use half the sugar in the banana bread" to "recipes",
+    "Ask Dr Lane whether the coursework counts for a third" to "university", "A group has an identity and inverses" to "university", "Blood test results come back next Wednesday" to "health", "I sleep badly after coffee in the evening" to "health",
+    "Tom borrowed my drill" to null, "The train to York takes two hours" to null, "Our wifi box is in the cupboard" to null, "I'd like to see the northern lights one day" to null,
+)
+private val aboutLater = listOf(
+    "Draw a new sprite for the second boss" to "game", "The contact form sends no email" to "site", "The gripper drops anything heavier than an apple" to "arm", "Buy longer screws, the wall is hollow" to "shelf",
+    "Mum's birthday cake needs to be ordered" to null, "The bus pass runs out on Friday" to null,
+)
+
 /** Pairs that can't both be true now, and pairs that can. */
 private val against = listOf(
     "The dentist appointment is on Friday" to "The dentist appointment is on Tuesday", "I decided to stay vegetarian" to "I've decided to eat fish twice a week", "I'm going to do my master's in Leeds" to "I've decided not to do a master's",
@@ -101,13 +112,15 @@ private fun note(text: String) = Note(text, text, 0, 0)
 
 /** How well it puts notes into categories and topics, and sees what can't both be true. */
 private suspend fun StringBuilder.shelving(brain: Brain) {
-    val began = System.nanoTime()
-    val right = filed.count { (text, wanted) -> brain.categoryFor(note(text), categories)?.id.let { got -> (got == wanted).also { if (!it) appendLine("- Filed under $got instead of $wanted: $text") } } }
-    val each = (System.nanoTime() - began) / 1_000_000 / filed.size
-    val found = about.count { (text, wanted) -> brain.topicFor(note(text), topics)?.id.let { got -> (got == wanted).also { if (!it) appendLine("- Topic $got instead of $wanted: $text") } } }
+    suspend fun places(name: String, notes: List<Pair<String, String?>>, find: suspend (Note) -> Shelf?) {
+        val began = System.nanoTime()
+        val right = notes.count { (text, wanted) -> find(note(text))?.id.let { got -> (got == wanted).also { if (!it) appendLine("- $name: $got instead of $wanted: $text") } } }
+        appendLine().appendLine("$name: $right of ${notes.size} as wanted, ${(System.nanoTime() - began) / 1_000_000 / notes.size} ms each").appendLine()
+    }
+    for (way in 1..5) places("Category way $way", filed + filedLater) { brain.categoryFor(it, categories, way) }
+    for (way in 1..3) places("Topic way $way", about + aboutLater) { brain.topicFor(it, topics, way) }
     suspend fun judged(pairs: List<Pair<String, String>>, no: Boolean) = pairs.count { (old, new) -> (brain.contradicts(old, new) == no).also { if (!it) appendLine("- ${if (no) "Missed" else "Wrongly doubted"}: $old / $new") } }
     val (seen, fine) = judged(against, true) to judged(beside, false)
-    appendLine().appendLine("$right of ${filed.size} notes filed as wanted ($each ms each), and $found of ${about.size} topics found").appendLine()
     appendLine("$seen of ${against.size} contradictions seen, and $fine of ${beside.size} that agree let through").appendLine()
 }
 

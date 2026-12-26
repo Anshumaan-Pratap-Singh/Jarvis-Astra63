@@ -25,6 +25,8 @@ import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.LinkAnnotation
@@ -46,17 +48,22 @@ import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.Shelf
+import dev.jarvis.astra63.core.ShelfKind
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.learning.Progress
+import dev.jarvis.astra63.core.notes.Due
 import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.core.notes.dayTitle
 import dev.jarvis.astra63.core.notes.mentionsOf
 import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.hearing.CallChoices
 import dev.jarvis.astra63.settings.AlarmNeeds
 import dev.jarvis.astra63.settings.Disputed
+import dev.jarvis.astra63.settings.KEEP
 import dev.jarvis.astra63.settings.MemoryCalls
+import dev.jarvis.astra63.settings.TaskCalls
 import dev.jarvis.astra63.settings.MemoryScreen
 import dev.jarvis.astra63.settings.MemoryState
 import dev.jarvis.astra63.settings.MemoryView
@@ -348,6 +355,90 @@ class UseTest : ScreenTest() {
         press("Make it", "Add notes", "You live in Leeds")
         checkEverything()
         assertEquals(listOf("remove b", "add Bread r", "put b r true"), done)
+    }
+
+    private val day = java.time.LocalDate.now()
+    private val planned = NoteMap(
+        listOf(Note("t", "- [ ] Call the dentist 📅 $day 17:00\n- [/] Dig the pond\n- [x] Buy seeds", 1, 1, title = "To do"), Note("n", "Anna's birthday is on 3 May", 2, 2)),
+        shelves = listOf(Shelf("p", "Projects", kind = ShelfKind.PROJECTS), Shelf("g", "Garden", "p", members = listOf("t"), kind = ShelfKind.PROJECTS, goal = "A pond")),
+    )
+
+    private fun tasks() = open {
+        MemoryScreen(
+            MemoryState(planned, view = MemoryView.List),
+            MemoryCalls(
+                add = { done += "note $it" },
+                tasks = TaskCalls(
+                    { words, project -> done += "add $words $project" }, { task, to -> done += "${task.words} $to" }, { task, words, due, repeat -> done += "change ${task.words} $words ${if (due == KEEP) "same" else due} $repeat" },
+                    { done += "remove ${it.words}" }, { shelf, goal, next, due -> done += "plan ${shelf.id} $goal $next $due" }, { if (it == "Friday") Due(day.plusDays(1)) else null },
+                ),
+            ),
+        )
+    }
+
+    @Test fun keepsTasks() {
+        tasks()
+        press("Tasks")
+        checkEverything()
+        compose.onNodeWithContentDescription("Call the dentist").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription("New task").performTextInput("Buy milk")
+        pass()
+        press("Add the task", "Show 1 that is done", "Call the dentist")
+        checkEverything()
+        compose.onNodeWithContentDescription("When it is due").performTextReplacement("Friday")
+        pass()
+        press("Save")
+        assertEquals(listOf("Call the dentist DONE", "add Buy milk null", "change Call the dentist Call the dentist Friday "), done)
+    }
+
+    @Test fun movesCardsOnTheBoard() {
+        tasks()
+        press("Tasks", "Board")
+        checkEverything()
+        val from = compose.onNodeWithText("Call the dentist").fetchSemanticsNode().boundsInRoot
+        val to = compose.onNodeWithText("Dig the pond").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Call the dentist").performTouchInput {
+            down(center)
+            advanceEventTime(900)
+            repeat(10) { moveBy((to.center - from.center) / 10f) }
+            up()
+        }
+        pass()
+        assertEquals(listOf("Call the dentist DOING"), done)
+    }
+
+    @Test fun opensADayAndWritesItsNote() {
+        tasks()
+        press("Calendar")
+        checkEverything()
+        compose.onNode(hasContentDescription(dayTitle(day), substring = true)).performSemanticsAction(SemanticsActions.OnClick)
+        pass(900)
+        checkEverything()
+        press("Write the note of this day", "Save note")
+        assertTrue(done.toString(), done.single().startsWith("note # ${dayTitle(day)}\n\n## To do"))
+    }
+
+    @Test fun plansAProject() {
+        tasks()
+        press("Projects", "Garden")
+        checkEverything()
+        press("Change the plan")
+        checkEverything()
+        compose.onNodeWithContentDescription("Next step").performTextInput("Ring the builder")
+        compose.onNodeWithContentDescription("Deadline").performTextInput("Friday")
+        pass()
+        press("Save the plan")
+        assertEquals(listOf("plan g A pond Ring the builder Friday"), done)
+    }
+
+    @Test fun foldsAList() {
+        open { MemoryScreen(MemoryState(NoteMap(listOf(Note("s", "Plan\n- Shed\n  - Roof\n  - Door\n- Pond", 1, 1)))), MemoryCalls(), opened = "s") }
+        checkEverything()
+        compose.onNodeWithContentDescription("Fold Shed").performSemanticsAction(SemanticsActions.OnClick)
+        pass()
+        compose.onNodeWithText("Roof").assertDoesNotExist()
+        compose.onNodeWithText("Pond").assertExists()
+        compose.onNodeWithContentDescription("Show the 2 under Shed").assertExists()
     }
 
     @Test fun asksWhatToDoWhenNotesDisagree() {
