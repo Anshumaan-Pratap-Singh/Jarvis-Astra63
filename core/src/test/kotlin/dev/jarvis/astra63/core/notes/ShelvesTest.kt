@@ -49,6 +49,7 @@ class ShelvesTest {
                     "making, building, writing" in prompt.system -> if ("build" in lines[0].lowercase()) "Yes" else "No"
                     "name of a topic" in prompt.system -> if (lines[0].removePrefix("Topic: ").lowercase().split(' ').any { it in lines[1].lowercase() }) "Yes" else "No"
                     "belong together" in prompt.system -> "None"
+                    "in their own life" in prompt.system -> if ("Carter" in lines[1] || "Patel" in lines[1]) "Yes" else "No"
                     "title" in prompt.system -> if ("shed" in prompt.message) "The shed" else "Chess program"
                     else -> "None"
                 },
@@ -205,6 +206,53 @@ class ShelvesTest {
         organiser.work()
         assertFalse(notes.map().shelves.any { it.name == "Priya" })
         assertEquals(2, notes.map().notes.count { "Priya" in it.text })
+    }
+
+    private suspend fun people() = notes.map().let { map -> map.shelves.inside(map.shelves.first { it.kind == ShelfKind.PEOPLE }).associate { shelf -> shelf.name to map.on(shelf).map { it.text }.toSet() } }
+
+    @Test fun everyPersonHasAPlaceByTheirFullName() = runBlocking {
+        memory.command("Remember that my brother is called Owen James Hart")
+        memory.command("Remember that my name is spelt Rowan Peter Hart")
+        notes.add("Whenever you say my name, use the Welsh pronunciation")
+        memory.command("Remember that my sister Priya lives in Leeds")
+        notes.add("Priya wants to come to the concert")
+        notes.add("My OrbiTrading project has guides to firms such as Optiver, IMC, Jane Street and Goldman Sachs")
+        notes.add("I applied to Jane Street and Goldman Sachs")
+        organiser.work()
+        assertEquals(setOf("Owen James Hart", "Rowan Peter Hart", "Priya"), people().keys)
+        assertEquals(1, people()["Owen James Hart"]!!.size)
+        assertEquals(2, people()["Rowan Peter Hart"]!!.size)
+        assertEquals("Nobody is left over", 2, people()["Priya"]!!.size)
+
+        // Named once, so the model judges.
+        notes.add("I met Daniel Carter at the careers fair, with people from Optiver")
+        organiser.work()
+        assertEquals(setOf("Owen James Hart", "Rowan Peter Hart", "Priya", "Daniel Carter"), people().keys)
+        notes.delete(notes.map().notes.single { "Carter" in it.text }.id)
+
+        // The full name comes later.
+        notes.add("Dinner with Priya Shah on Friday")
+        organiser.work()
+        assertEquals(setOf("Owen James Hart", "Rowan Peter Hart", "Priya Shah"), people().keys)
+        assertEquals(3, people()["Priya Shah"]!!.size)
+
+        // Another one with the same first name.
+        notes.add("My colleague Priya Patel likes tea")
+        organiser.work()
+        assertEquals(setOf("Dinner with Priya Shah on Friday"), people()["Priya Shah"])
+        assertEquals(setOf("My colleague Priya Patel likes tea"), people()["Priya Patel"])
+        val asked = notes.doubt()!!
+        assertTrue(asked, "Priya Shah or Priya Patel" in asked || "Priya Patel or Priya Shah" in asked)
+        val told = say("Priya Shah")!!
+        assertTrue(told, "Priya Shah" in told)
+        organiser.work()
+        assertEquals(2, people()["Priya Shah"]!!.size)
+        assertEquals(1, notes.map().doubts().size)
+        say("neither")
+        val calls = brain.asked
+        organiser.work()
+        assertEquals("Not asked again", 0, notes.map().doubts().size)
+        assertEquals(calls, brain.asked)
     }
 
     @Test fun aNameGoesWithTheLastThatWasSaidAboutThem() = runBlocking {

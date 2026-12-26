@@ -1,8 +1,14 @@
-# Jarvis Test 0.4.6, preview 33
+# Jarvis Test 0.4.6, preview 34
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
+
+- **Everyone has their own place under People**, called by their full name. If Jarvis knows only a first name he uses that, and changes it once you say the whole name. What you say about your own name goes under your name.
+- **Two people with the same first name:** Jarvis asks which of them a note is about.
+- People whom you mention once are found too, and firms such as Goldman Sachs are not taken for people.
+
+## New in preview 33
 
 - **Jarvis understands more ways of asking for a sort**, such as "find the unsorted ones and sort them" and "put them into the right category and topic".
 - **A made-up sort is caught** when Jarvis answers with a list of categories of his own.

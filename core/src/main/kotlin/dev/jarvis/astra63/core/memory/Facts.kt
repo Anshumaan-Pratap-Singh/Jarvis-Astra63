@@ -483,6 +483,38 @@ internal fun namesIn(text: String): List<Person> {
     return found.distinctBy { it.name }
 }
 
+private const val PART = "\\p{Lu}[\\p{L}'’-]*\\p{L}"
+private const val WHOLE = "$PART(?: $PART){0,3}"
+private val relationIsCalled = Regex("\\b(?:[Mm]y|[Oo]ur) (?:$DESCRIBED)(?:$RELATION)(?:['’]s (?:full )?name)?(?:(?: is|['’]s| was)(?: called| named)?|,| called| named)? ($WHOLE)")
+private val theyAreMy = Regex("(?<![\\p{L}] )\\b($WHOLE) (?:is|was) (?:my|our) (?:$DESCRIBED)(?:$RELATION)\\b")
+private val ownerIsCalled = Regex("\\b(?:[Mm]y (?:full )?name(?: is|['’]s)(?: (?:spelt|spelled|written|called))?|I(?: am|['’]m) called) ($WHOLE)")
+private val animals = Regex("\\b(?:dog|cat|puppy|kitten|rabbit|hamster|horse|pony|parrot|tortoise|budgie|goldfish)\\b")
+
+/** What comes after a first name in capitals, but is a firm, a place or a day. */
+private val notSurnames = ("street road avenue lane square park bank group capital trading securities partners holdings ltd inc plc llp sachs stanley morgan university college school hospital " +
+    "birthday party app project").split(' ').toSet()
+
+/** A name without what only follows it with a capital letter: "Priya Shah Monday" is Priya Shah. */
+private fun nameOnly(words: String): String = words.split(' ').let { all -> all.take(1) + all.drop(1).takeWhile { it.lowercase() !in notNames && it.lowercase() !in emptyWords } }.joinToString(" ")
+
+/** Everyone in [text] of whom the owner says who they are, by the whole name that it gives. Pets are none. */
+internal fun relativesIn(text: String): List<String> = (relationIsCalled.findAll(text) + theyAreMy.findAll(text)).filterNot { animals.containsMatchIn(it.value) }
+    .map { nameOnly(it.groupValues[1]) }.filter { name -> name.substringBefore(' ').lowercase().let { it !in notNames && it !in emptyWords } }.distinct().toList()
+
+/** The whole names that begin with [first] in [text]. */
+internal fun fullNamesOf(first: String, text: String): List<String> {
+    if (first !in text) return emptyList()
+    return Regex("(?<![\\p{L}\\p{N}])${Regex.escape(first)}(?: $PART){1,3}").findAll(text).map { nameOnly(it.value.replace(Regex("['’]s$"), "")) }
+        .filter { name -> ' ' in name && name.split(' ').drop(1).none { it.lowercase() in notSurnames } }.distinct().toList()
+}
+
+/** Whether [first] begins the name of a firm, a place or an app in [text]. */
+internal fun isFirm(first: String, text: String): Boolean =
+    first in text && Regex("(?<![\\p{L}\\p{N}])${Regex.escape(first)}(?: $PART){1,3}").findAll(text).any { found -> found.value.split(' ').drop(1).any { it.lowercase() in notSurnames } }
+
+/** What the owner says they are called themselves, when it is a whole name or a first one. */
+internal fun ownerNameIn(text: String): String? = ownerIsCalled.find(text)?.let { nameOnly(it.groupValues[1]) }
+
 private val swaps = listOf(
     "I am" to "you are", "I'm" to "you're", "I've" to "you've", "I'd" to "you'd", "I'll" to "you'll", "I was" to "you were",
     "am I" to "are you", "was I" to "were you", "we are" to "you are", "we're" to "you're", "we've" to "you've",

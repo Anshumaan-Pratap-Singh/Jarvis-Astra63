@@ -10,6 +10,8 @@ The owner asked for this on 26 December 2026: "I want it to exist on the brain, 
 - **No new permission.** A key that may only read sees categories and changes none. Removing a category never deletes a note.
 - **The PC app doesn't show categories yet.**
 
+**Every person has a place of their own.** The owner asked for "subcategories with people's names. Full names." Whoever the owner calls a relative or friend is certain. The language model judges every other name, because capitals mark firms and films too. A first name is used until the whole one is known. When two people share a first name only the owner can tell, so Jarvis asks.
+
 **Sorting goes on by itself.** On the owner's phone "Finish the sort" went to the language model, which made up a list and claimed that it was sorted. So the wish to sort is now kept in the database until it is done, one slow answer no longer ends it, "finish the sort" and "is it done?" are commands, and a reply that claims a sort is corrected.
 
 ## Places, Education, and AIs that may change memories (after preview 30)

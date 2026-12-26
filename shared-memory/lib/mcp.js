@@ -34,7 +34,7 @@ const TOOLS = [
   },
   {
     name: "list_categories", title: "Categories", annotations: reading,
-    description: ONLY_WHEN_ASKED + "Shows how the owner's memories and notes are sorted: every category, the topics in it (modules in Education, countries in Places) and the subtopics in those, with how many memories each has, " +
+    description: ONLY_WHEN_ASKED + "Shows how the owner's memories and notes are sorted: every category, the topics in it (persons in People, modules in Education, countries in Places) and the subtopics in those, with how many memories each has, " +
       "how many are not sorted, and which ones Jarvis couldn't decide about. Begin here when the owner asks about their categories or wants something sorted.",
     inputSchema: { type: "object", properties: {} },
   },
@@ -97,7 +97,7 @@ const TOOLS = [
   },
   {
     name: "sort_memories", title: "Sort memories", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: ONLY_WHEN_ASKED + "Puts memories or notes into the owner's categories. Read them and list_categories first. University work belongs in Education, by module and then topic. Projects are only for what the owner does outside university. " +
+    description: ONLY_WHEN_ASKED + "Puts memories or notes into the owner's categories. Read them and list_categories first. University work belongs in Education, by module and then topic. Projects are only for what the owner does outside university. In the category for people, each person has a place of their own, called by their full name if it is known, as in \"People › Priya Shah\", and what is about the owner goes under the owner's own name. " +
       "If something could go in several places, such as two modules, or it isn't clear where it goes, don't guess: leave it out and ask the owner where it should go. Something may be in two places when the owner wants that.",
     inputSchema: {
       type: "object", properties: {

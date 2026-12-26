@@ -82,8 +82,15 @@ class Organiser(private val brain: Brain, private val memory: LongTermMemory, pr
 
     /** Finds the places that matter in one note. */
     private suspend fun spot(): Boolean {
-        val (note, known) = notes.unspotted() ?: return notes.settle()
+        val (note, known) = notes.unspotted() ?: return judge()
         notes.spotted(note, brain.placesIn(note, known))
+        return true
+    }
+
+    /** Finds out whether a name is somebody that the owner knows. Each of them gets a place of their own. */
+    private suspend fun judge(): Boolean {
+        val (name, note) = notes.unjudged() ?: return notes.settle()
+        notes.judged(name, brain.isKnown(name, note))
         return true
     }
 }

@@ -1464,7 +1464,9 @@ class LinkedNotes(
                 }
                 sql.shelve(note.id, into.id, byJarvis = true)
             }
-            sql.doubt(note, between)
+            // Who a note is about is another question, and it stays.
+            val aboutPeople = sql.read("SELECT 1 FROM doubts WHERE note = ? AND shelf IN (SELECT id FROM shelves WHERE kind = '${ShelfKind.PEOPLE.name}')", note.id) { it.long(0) }.isNotEmpty()
+            if (between.size > 1 || !aboutPeople) sql.doubt(note, between)
             sql.run("INSERT OR REPLACE INTO filed VALUES(?, ?)", note.id, filedMark(note, open.placesMark()))
         }
     }
@@ -1503,6 +1505,16 @@ class LinkedNotes(
         if (tendPlaces(sql)) return@use true
         sql.transaction { sql.settleShelves(map).also { sql.pruneShelves(map.notes.mapTo(HashSet()) { it.id }) } }
     }
+
+    /** Someone who may be a person that the owner knows, and the newest note that names them. Null when nobody is left to judge. */
+    internal suspend fun unjudged(): Pair<String, Note>? = use { sql ->
+        val map = linked(sql)
+        if (map.shelves.none { it.parent == null && it.kind == ShelfKind.PEOPLE }) return@use null
+        val judged = sql.read("SELECT mark FROM persons") { it.text(0) }.toSet()
+        LastPeople.all(map).all.firstOrNull { !it.sure && placeMark(it.name) !in judged }?.let { it.name to it.notes.last() }
+    }
+
+    internal suspend fun judged(name: String, known: Boolean) = use { sql -> sql.run("INSERT OR REPLACE INTO persons VALUES(?, ?)", placeMark(name), if (known) 1 else 0) }
 
     // ---- Places ----
 

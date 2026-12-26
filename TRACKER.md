@@ -365,6 +365,10 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - [ ] 15 more words said right, such as Prague, Reuters, tomb, glacier, whilst, lieu, route and iTunes, so 214 in all. The list of about 800 words that may be wrong has been gone through once
 
+**In preview 34**, asked for on 26 December 2026
+
+- [ ] Every person has a place of their own in People, by their full name, and the owner has one too. With two of the same first name Jarvis asks. The language model judges who is a person that the owner knows, and that hasn't been tried with a real model yet
+
 **In preview 33**, after the owner's screenshots of 17:54 on 26 December 2026
 
 - [ ] "Find the unsorted ones and sort them" and "sort them using our sorting mechanisms such as put it into the category" start the real sort. In preview 32 the language model answered both with made-up categories

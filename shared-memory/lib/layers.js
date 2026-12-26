@@ -50,7 +50,7 @@ export class Layers {
   }
 
   pathOf = (shelf) => this.above(shelf).map((one) => one.name).join(BETWEEN);
-  wordFor = (shelf) => ({ EDUCATION: ["category", "module", "topic"], PLACES: ["category", "country", "city"] }[shelf.kind] ?? ["category", "topic", "subtopic"])[this.above(shelf).length - 1];
+  wordFor = (shelf) => ({ EDUCATION: ["category", "module", "topic"], PLACES: ["category", "country", "city"], PEOPLE: ["category", "person", "topic"] }[shelf.kind] ?? ["category", "topic", "subtopic"])[this.above(shelf).length - 1];
 
   /** Everything on [shelf] or on something inside it. */
   on = (shelf) => new Set(this.withInside(shelf).flatMap((one) => one.members));

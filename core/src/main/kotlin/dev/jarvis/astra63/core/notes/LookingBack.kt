@@ -6,6 +6,7 @@ import com.google.gson.reflect.TypeToken
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.memory.namesIn
+import dev.jarvis.astra63.core.memory.relativesIn
 import dev.jarvis.astra63.core.memory.terms
 import dev.jarvis.astra63.core.memory.topics as topicWords
 import java.io.File
@@ -79,7 +80,7 @@ fun NoteMap.lookBack(now: ZonedDateTime, seen: Map<String, Long> = emptyMap(), t
             .map { (one, other) -> if (one.updatedAtMs <= other.updatedAtMs) one to other else other to one }.take(FEW).toList(),
         ageing = notes.filter { it.fact && dayOf(it.updatedAtMs, now.zone) <= today.minusDays(AGES_DAYS) && !quiet(it.id, AGES_DAYS) }.which { it.mayChange() }.sortedBy { it.updatedAtMs }.take(FEW),
         alone = newest.filter { !it.fact && it.id !in linked && it.day() <= today.minusDays(7) }.take(FEW),
-        people = named?.get().orEmpty(),
+        people = named?.get().orEmpty().take(MOST_PEOPLE),
         months = byDay.entries.groupBy({ YearMonth.from(it.key) }, { it.value }).map { it.key to it.value.flatten() },
     )
 }
@@ -200,9 +201,11 @@ private val personNote = Regex("^\\W*Person\\W*?:\\W*([^\\n*]{2,60})")
 
 /** Who is named in the latest notes, because finding that takes longest and changes only with them. */
 internal object LastPeople {
-    private var last: Pair<List<Note>, List<Pair<String, List<Note>>>>? = null
+    private var last: Pair<List<Note>, WhoIsWho>? = null
 
-    fun of(map: NoteMap): List<Pair<String, List<Note>>> {
+    fun of(map: NoteMap): List<Pair<String, List<Note>>> = all(map).people
+
+    fun all(map: NoteMap): WhoIsWho {
         synchronized(this) { last?.let { if (it.first === map.notes) return it.second } }
         return map.people().also { found -> synchronized(this) { last = map.notes to found } }
     }
@@ -214,28 +217,25 @@ internal object LastPeople {
 }
 
 /** Everyone that is named, those with the most to read first. */
-private fun NoteMap.people(): List<Pair<String, List<Note>>> {
+private fun NoteMap.people(): WhoIsWho {
     val readable = notes.filter { it.file == null && !it.isPlace() }
     val sure = HashSet<String>()
     val often = HashMap<String, Int>()
     for ((note, named) in readable.together { it to namesIn(it.text.take(NAMED_IN)) }) {
         personNote.find(note.text)?.groupValues?.get(1)?.trim()?.ifEmpty { null }?.let(sure::add)
-        // Capitals mark films and places too, so a name counts when the owner says who it is, or when it comes up again.
+        sure += relativesIn(note.text.take(NAMED_IN))
+        // Capitals mark films and places too, so a name counts when the owner says who it is, or when it comes up again. The language model judges the others.
         for (person in named) {
             if (person.relation != null) sure += person.name else if (topicWords(person.name.lowercase()).isEmpty()) often.merge(person.name, 1, Int::plus)
         }
     }
-    val names = (sure + often.filterValues { it > 1 }.keys).distinctBy { it.lowercase() }
-    // "Priya" is in "Priya Shah" already.
-    val full = names.filter { ' ' in it }
-    val single = names.filterNot { name -> full.any { it.length > name.length && it.startsWith("$name ", ignoreCase = true) } }
+    val names = (sure + often.keys).distinctBy { it.lowercase() }
     // One look at each note for all names at once, so that only a few notes are left to check for each.
-    val wanted = single.mapTo(HashSet()) { firstWord(it) }
+    val wanted = names.mapTo(HashSet()) { firstWord(it) }
     val having = HashMap<String, LinkedHashSet<Note>>()
-    if (wanted.isEmpty()) return emptyList()
     val words = readable.together { note -> listOfNotNull(note.text, note.title).flatMap { text -> wordsAmong(wanted, text) }.distinct() }
     readable.forEachIndexed { index, note -> for (word in words[index]) having.getOrPut(word, ::LinkedHashSet) += note }
-    return single.together(MANY_NAMES) { name -> name to naming(name, having[firstWord(name)].orEmpty().toList()) }.filter { it.second.isNotEmpty() }.sortedByDescending { it.second.size }.take(MOST_PEOPLE)
+    return whoIsWho(names, sure, often.filterValues { it > 1 }.keys, readable) { first -> having[firstWord(first)].orEmpty().toList() }
 }
 
 /** Like [map], on several threads when there are many. The owner is waiting for it, so all of them may help. */
@@ -244,7 +244,6 @@ internal fun <T, R> List<T>.together(many: Int = WORTH_SHARING, work: (T) -> R):
 private fun <T> List<T>.which(fits: (T) -> Boolean): List<T> = together { fits(it) }.let { fitting -> filterIndexed { index, _ -> fitting[index] } }
 
 private const val WORTH_SHARING = 200
-private const val MANY_NAMES = 8
 private val anyWord = Regex("[\\p{L}\\p{N}]+")
 
 /** Those of [wanted] that [anyWord] finds in [text]. */
@@ -263,9 +262,9 @@ private fun wordsAmong(wanted: Set<String>, text: String): List<String> {
 private val otherNumbers = setOf(CharCategory.LETTER_NUMBER, CharCategory.OTHER_NUMBER)
 private fun firstWord(name: String) = anyWord.find(name)?.value.orEmpty()
 
-/** The [notes] in which [name] stands as a word of its own, oldest first. */
-internal fun naming(name: String, notes: List<Note>): List<Note> {
-    val word = Regex("(?<![\\p{L}\\p{N}])(?:${Regex.escape(name)}|${Regex.escape(name.substringBefore(' '))})(?![\\p{L}\\p{N}])")
+/** The [notes] in which [name] stands as a word of its own, oldest first. The first name alone is enough, unless it has to be the [whole] one. */
+internal fun naming(name: String, notes: List<Note>, whole: Boolean = false): List<Note> {
+    val word = Regex("(?<![\\p{L}\\p{N}])" + (if (whole) Regex.escape(name) else "(?:${Regex.escape(name)}|${Regex.escape(name.substringBefore(' '))})") + "(?![\\p{L}\\p{N}])")
     val first = name.substringBefore(' ')
     // Looking for plain letters first keeps this quick with many people and long notes.
     return notes.filter { first in it.text && word.containsMatchIn(it.text) || it.title?.let(word::containsMatchIn) == true }.sortedBy { it.createdAtMs }
