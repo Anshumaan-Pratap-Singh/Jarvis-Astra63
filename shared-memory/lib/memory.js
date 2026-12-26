@@ -5,7 +5,8 @@ import { meaning, MODEL, partsOf } from "./meaning.js";
 import { Refused } from "./refused.js";
 import { holdsSecret } from "./secrets.js";
 import { brainOf, lookedAt, nameOf } from "./seen.js";
-import { closedWith, lockOf, openedWith, Vault } from "./vault.js";
+import { isPass, isSecret, passFor, stepOf } from "./codes.js";
+import { closedWith, keyOfPage, lockOf, openedWith, Vault } from "./vault.js";
 import { wordsOf } from "./words.js";
 
 const MOST_WAITING = 500;
@@ -49,6 +50,12 @@ const LONGEST_SEEN = 20_000;
 const MOST_SEEN = 1_500;
 const MOST_BEHIND_A_LINK = 3_000_000;
 
+/** How long a browser stays signed in to the page that lasts, how many wrong codes it takes, and how long it is shut then. */
+const SIGNED_IN_MS = 30 * 86_400_000;
+const WRONG_CODES = 5;
+const SHUT_MS = 15 * 60_000;
+const LONGEST_SHUT_MS = 86_400_000;
+
 // Only ids, times of use and the names of the guests can be read here. Everything else is locked, see vault.js.
 // `added` is 1 for what another AI added and the phone hasn't taken yet, and 2 for what the PC changed.
 // `shelves` holds what a search needs of many memories in one box, because opening one large box is far quicker than opening
@@ -70,11 +77,18 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS views(id TEXT PRIMARY KEY, until INTEGER NOT NULL, box BLOB NOT NULL)",
 ];
 
-/** Added since the first release. For `keys`: what its vault key goes behind, that key once it is there, and whether it is the owner's PC. */
-const LATER = { keys: ["lock BLOB", "vault BLOB", "device INTEGER NOT NULL DEFAULT 0"], boxes: ["shelf TEXT"] };
+/**
+ * Added since the first release. For `keys`: what its vault key goes behind, that key once it is there, and whether it is the
+ * owner's PC. A key that opens the page that lasts also has the secret of the authenticator app, locked with the key itself,
+ * how many wrong codes came since the last right one, until when none is taken, and the step of the last right one.
+ */
+const LATER = { keys: ["lock BLOB", "vault BLOB", "device INTEGER NOT NULL DEFAULT 0", "codes BLOB", "wrong INTEGER NOT NULL DEFAULT 0", "shut INTEGER NOT NULL DEFAULT 0", "step INTEGER NOT NULL DEFAULT 0"], boxes: ["shelf TEXT"] };
 
 /** Until version 3 everything was readable, in these tables. */
 const READABLE = ["items", "words", "links", "places", "members", "topics"];
+
+const secretIn = (key, box) => openedWith(keyOfPage(key), "codes", box).toString();
+const signedIn = (secret, missed) => ({ state: "in", pass: passFor(secret, Date.now() + SIGNED_IN_MS), missed, seconds: SIGNED_IN_MS / 1000 });
 
 /** The owner's database, which nobody can read without a key. */
 export class SharedMemory {
@@ -105,12 +119,54 @@ export class SharedMemory {
     return memories;
   }
 
-  /** Whose key this is, or null. `memories` is null until the phone has been here since the key was first used. */
+  /**
+   * Whose key this is, or null. `memories` is null until the phone has been here since the key was first used. A key that
+   * opens the page that lasts gets nobody in here, because the code would be worth nothing otherwise.
+   */
   async forGuest(key, hash, device = false) {
-    const [guest] = await this.read("UPDATE keys SET used = ? WHERE hash = ? AND device = ? RETURNING name, may_add, lock, vault", Date.now(), hash, device ? 1 : 0);
+    const [guest] = await this.read("UPDATE keys SET used = ? WHERE hash = ? AND device = ? AND codes IS NULL RETURNING name, may_add, lock, vault", Date.now(), hash, device ? 1 : 0);
     if (!guest) return null;
     if (!guest.lock) await this.read("UPDATE keys SET lock = unhex(?) WHERE hash = ?", hex(lockOf(key)), hash);
     return { name: guest.name, mayAdd: guest.may_add === 1, memories: guest.vault ? new Memories(this, Vault.ofGuest(key, guest.vault)) : null };
+  }
+
+  /** Who stands before the page that lasts, or null if the phone never made this key or has taken it back. */
+  async forPage(key, hash, pass) {
+    const [guest] = await this.read("SELECT used, lock, vault, codes, wrong, shut FROM keys WHERE hash = ? AND device = 0", hash);
+    if (!guest) return null;
+    if (!guest.lock) await this.read("UPDATE keys SET lock = unhex(?) WHERE hash = ?", hex(lockOf(key)), hash);
+    if (!guest.codes) return { state: guest.used !== null ? "taken" : guest.vault ? "new" : "waiting" };
+    if (!isPass(secretIn(key, guest.codes), pass)) return { state: "code", ...(guest.shut > Date.now() && { shut: guest.shut }) };
+    if (!guest.vault) return { state: "waiting" };
+    await this.read("UPDATE keys SET used = ? WHERE hash = ? AND coalesce(used, 0) < ?", Date.now(), hash, Date.now() - SEEN_MS);
+    return { state: "in", memories: new Memories(this, Vault.ofGuest(key, guest.vault)) };
+  }
+
+  /** Puts a code before the page, once the owner has shown that their app gives the right one. It can't be replaced later. */
+  async protect(key, hash, secret, code) {
+    const step = isSecret(secret) ? stepOf(secret, code, 0) : null;
+    if (step === null) return { state: "new", wrong: true };
+    const [done] = await this.read("UPDATE keys SET codes = unhex(?), step = ? WHERE hash = ? AND device = 0 AND codes IS NULL AND used IS NULL RETURNING hash", hex(closedWith(keyOfPage(key), "codes", Buffer.from(secret))), step, hash);
+    return done ? signedIn(secret, 0) : { state: "taken" };
+  }
+
+  /** Takes a code. Each wrong one is counted before the next is looked at, so guessing many at once doesn't help. */
+  async enter(key, hash, code) {
+    return this.whole(async (sql) => {
+      const [guest] = await sql("SELECT codes, wrong, shut, step FROM keys WHERE hash = ? AND device = 0 AND codes IS NOT NULL", hash);
+      if (!guest) return null;
+      if (guest.shut > Date.now()) return { state: "code", shut: guest.shut };
+      const secret = secretIn(key, guest.codes);
+      const step = stepOf(secret, code, guest.step);
+      if (step !== null) {
+        await sql("UPDATE keys SET wrong = 0, shut = 0, step = ? WHERE hash = ?", step, hash);
+        return signedIn(secret, guest.wrong);
+      }
+      const wrong = guest.wrong + 1;
+      const shut = wrong % WRONG_CODES ? 0 : Date.now() + Math.min(SHUT_MS * 2 ** Math.min(wrong / WRONG_CODES - 1, 10), LONGEST_SHUT_MS);
+      await sql("UPDATE keys SET wrong = ?, shut = ? WHERE hash = ?", wrong, shut, hash);
+      return { state: "code", wrong: true, ...(shut && { shut }) };
+    });
   }
 
   /** What lies behind a link to the page, still locked, or null once the link has stopped working. */

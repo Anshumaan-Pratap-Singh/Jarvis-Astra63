@@ -87,6 +87,9 @@ export class Vault {
   }
 }
 
+/** For what only whoever brings the guest's key may open, and nobody else who has the vault. */
+export const keyOfPage = (guestKey) => derived(guestKey, "page");
+
 /** Anyone may see it: things can be put behind it, and only the guest's key opens it. */
 export const lockOf = (guestKey) => raw(createPublicKey(privateOf(guestKey)));
 

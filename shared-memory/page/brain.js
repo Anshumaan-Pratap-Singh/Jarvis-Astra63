@@ -176,7 +176,7 @@
       const fill = (some) => list.replaceChildren(...some.slice(0, 100).map((index) => row(index, said(key(new Date(memory(index).updated))))), ...(some.length ? [] : [h('p', { class: 'none' }, 'Nothing found.')]));
       fill(found);
       // Jarvis's server also finds what means the same in other words.
-      if (words.length && HOST.chat) setTimeout(async () => { if (mine !== asked) return; try { const answer = JSON.parse((await HOST.tool('search_memory', { query: S.asked, limit: 20 })).content[0].text); if (mine === asked) fill([...new Set([...answer.map((one) => S.brain.memories.findIndex((other) => other.id === one.id)).filter((index) => index >= 0), ...found])]); } catch { /* The words alone have to do. */ } }, 500);
+      if (words.length && HOST.asks) setTimeout(async () => { if (mine !== asked) return; try { const answer = JSON.parse((await HOST.tool('search_memory', { query: S.asked, limit: 20 })).content[0].text); if (mine === asked) fill([...new Set([...answer.map((one) => S.brain.memories.findIndex((other) => other.id === one.id)).filter((index) => index >= 0), ...found])]); } catch { /* The words alone have to do. */ } }, 500);
     };
     field.oninput = look; field.value = S.asked ?? ''; look(); setTimeout(() => field.focus({ preventScroll: true }));
     return [field, list];
@@ -189,9 +189,15 @@
     sheet.replaceChildren(h('div', { class: 'head' }, h('h2', { tabindex: -1 }, one.name), icon('Close', 'M6 6l12 12M18 6L6 18', close)), pictured(one) ? picture(one) : '', words, h('p', { class: 'quiet', style: 'margin:0;font-size:13px' }, `${one.file ? 'From a file, saved' : 'Saved'} ${said(key(new Date(one.created)))}` + (key(new Date(one.updated)) === key(new Date(one.created)) ? '' : `, changed ${said(key(new Date(one.updated)))}`)),
       ...(on.length ? [h('h3', {}, 'In'), ...on.map((shelf) => h('button', { class: 'row', onclick: () => { for (let at = shelf; at; at = shelves().find((other) => other.id === at.parent)) S.unfolded.add(at.id); close(); show('layers'); } }, path(shelf)))] : []), ...(beside.length ? [h('h3', {}, 'Linked to'), ...beside.map((other) => row(other))] : []));
     sheet.hidden = false; sheet.scrollTop = 0; sheet.querySelector('h2').focus({ preventScroll: true }); if (S.stage) window.memory.open(one.id); area(); HOST.looking(`The owner is looking at the memory “${one.name}” with the id ${one.id}.`);
-    if (one.text === undefined && HOST.chat) try { one.text = JSON.parse((await HOST.tool('read_memory', { id: one.id })).content[0].text).text; if (S.open === index) words.textContent = one.text; } catch { if (S.open === index && one.begins.length >= 160) words.textContent = one.begins + '…'; }
+    if (one.text === undefined && HOST.asks) try { one.text = JSON.parse((await HOST.tool('read_memory', { id: one.id })).content[0].text).text; if (S.open === index) words.textContent = one.text; } catch { if (S.open === index && one.begins.length >= 160) words.textContent = one.begins + '…'; }
   }
-  function close() { sheet.hidden = true; S.open = null; if (S.stage) window.memory.open(''); area(); }
+  function close() { sheet.hidden = true; S.open = null; if (S.stage) window.memory.open(''); area(); renewed(); }
+  /** Puts in what came while a memory was open, which would have been taken away under the reader's eyes. */
+  function renewed() {
+    if (!S.next || S.open !== null) return;
+    S.brain = S.next; S.next = null; seen.clear(); S.kind = shelves().find((shelf) => shelf.id === S.kind?.id) ?? null;
+    kinds(); map(); show(S.view);
+  }
 
   // ---- Which view ----
   function show(view) {
@@ -207,7 +213,9 @@
   $('tabs').append(...Object.entries(VIEWS).map(([view, name]) => { const tab = h('button', { role: 'tab', 'aria-selected': String(view === 'map'), onclick: () => show(view) }, name); tab.dataset.view = view; return tab; }));
   $('bar').append(icon('Search', 'M16 16l5 5M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z', () => show('search')));
   const large = icon('Full screen', 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', () => HOST.full()); large.hidden = true; $('bar').append(large);
+  if (HOST.leave) $('bar').append(icon('Sign out', 'M14 4H6v16h8M10 12h11M17 8l4 4-4 4', HOST.leave));
   const HEIGHT = 600;
+  HOST.fresh = (brain) => { S.next = brain; renewed(); };
   HOST.context = (more) => {
     if (more.availableDisplayModes) HOST.modes = more.availableDisplayModes; if (more.displayMode) HOST.mode = more.displayMode; large.hidden = !HOST.modes.includes('fullscreen');
     const room = more.containerDimensions ?? {}; if (room.maxHeight) HOST.most = room.maxHeight;

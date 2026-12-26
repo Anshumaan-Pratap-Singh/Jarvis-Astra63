@@ -1,4 +1,5 @@
-// Where the page is open: in an AI's chat, which it talks to as MCP Apps say, or in a browser with a link of its own.
+// Where the page is open: in an AI's chat, which it talks to as MCP Apps say, or in a browser with a link that
+// an AI got, or at the address that lasts, see brain-door.js.
 {
   const chat = window.parent !== window, open = new Map(), PROTOCOL = '2026-01-26';
   let count = 0;
@@ -6,16 +7,16 @@
   const ask = (method, params) => new Promise((done, failed) => { const id = ++count; open.set(id, { done, failed }); say({ id, method, params }); });
 
   const HOST = window.HOST = {
-    chat, modes: [], mode: 'inline', result: () => {}, context: () => {},
+    chat, asks: chat || DOOR !== null, leave: DOOR?.leave, modes: [], mode: 'inline', result: () => {}, context: () => {},
     /** What a tool of Jarvis's server answers. Rejected when the AI doesn't let the page ask. */
     async tool(name, given = {}) {
-      const answer = await Promise.race([ask('tools/call', { name, arguments: given }), new Promise((_, failed) => setTimeout(failed, 25_000, new Error('No answer')))]);
-      if (answer.isError) throw new Error(answer.content?.[0]?.text ?? 'Refused');
-      return answer;
+      const checked = (answer) => { if (answer.isError) throw new Error(answer.content?.[0]?.text ?? 'Refused'); return answer; };
+      if (DOOR) return checked(await DOOR.tool(name, given));
+      return checked(await Promise.race([ask('tools/call', { name, arguments: given }), new Promise((_, failed) => setTimeout(failed, 25_000, new Error('No answer')))]));
     },
     /** The address of one of the pictures of a memory, counted from 0 through all of them. */
     async picture(memory, number) {
-      if (chat) { const image = (await HOST.tool('see_picture', { id: memory.id, number: number + 1 })).content.find((one) => one.type === 'image'); if (!image) throw new Error('No picture came'); return 'data:image/jpeg;base64,' + image.data; }
+      if (HOST.asks) { const image = (await HOST.tool('see_picture', { id: memory.id, number: number + 1 })).content.find((one) => one.type === 'image'); if (!image) throw new Error('No picture came'); return 'data:image/jpeg;base64,' + image.data; }
       let page = number; const [, id, key] = memory.pictures.find(([pages]) => page < pages || ((page -= pages), false));
       const data = new Uint8Array(await fetched({ picture: id, page }, `picture ${id} ${page}`, key)); let text = ''; for (let at = 0; at < data.length; at += 8192) text += String.fromCharCode(...data.subarray(at, at + 8192)); return 'data:image/jpeg;base64,' + btoa(text);
     },
@@ -53,6 +54,7 @@
   }
 
   HOST.start = async () => {
+    if (DOOR) return DOOR.start();
     if (!chat) return HOST.result({ structuredContent: { brain: await behindLink() } });
     window.addEventListener('message', heard);
     const { hostContext = {}, hostCapabilities = {} } = await ask('ui/initialize', { protocolVersion: PROTOCOL, appInfo: { name: 'jarvis-brain', version: '1' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] } });
