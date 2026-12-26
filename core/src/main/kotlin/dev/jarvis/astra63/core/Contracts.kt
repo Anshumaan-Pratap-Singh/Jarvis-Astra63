@@ -144,14 +144,41 @@ enum class NoteFile { PDF, PICTURE, TEXT }
  */
 data class Topic(val id: String, val name: String, val summary: String, val members: List<String>)
 
+/** What Jarvis does with a category by himself, besides sorting notes into it. The owner may call it what they like. */
+enum class ShelfKind {
+    PLAIN,
+
+    /** Has a topic for each person, with everything that names them. */
+    PEOPLE,
+
+    /** Has a topic for each project, which has a goal, a next step and a deadline. */
+    PROJECTS,
+}
+
+/**
+ * A category, or a topic or subtopic inside one. A note can be on several.
+ *
+ * @property parent The one that this is inside, or null for a category.
+ * @property byJarvis Whether he made it. One that the owner made, named or put something on is theirs, and he leaves it as it is.
+ * @property members Ids of what is directly on it.
+ * @property byHand Those of [members] that the owner put there. Jarvis never moves them.
+ * @property kind What the category is for. Whatever is inside has the same.
+ * @property due The day by which a project should be done, as "2027-06-01".
+ */
+data class Shelf(
+    val id: String, val name: String, val parent: String? = null, val byJarvis: Boolean = false, val members: List<String> = emptyList(), val byHand: Set<String> = emptySet(),
+    val kind: ShelfKind = ShelfKind.PLAIN, val goal: String? = null, val nextStep: String? = null, val due: String? = null,
+)
+
 /**
  * @property links Pairs of ids from [notes]. Each pair appears once, in either order.
  * @property related Pairs of ids that seem to be about the same thing. They only lie closer together, and are never shown as links.
  * @property made The [links] that Jarvis made by himself.
+ * @property shelves The owner's categories, and what is inside them, in the order that they are shown.
  */
 data class NoteMap(
     val notes: List<Note> = emptyList(), val links: List<Pair<String, String>> = emptyList(), val related: List<Pair<String, String>> = emptyList(),
-    val made: Set<Pair<String, String>> = emptySet(), val topics: List<Topic> = emptyList(),
+    val made: Set<Pair<String, String>> = emptySet(), val topics: List<Topic> = emptyList(), val shelves: List<Shelf> = emptyList(),
 )
 
 /**
@@ -166,6 +193,12 @@ interface Notes {
      * @param lastRequest What the newest reply in the chat answered, and [lastReply] that reply.
      */
     suspend fun command(ownerText: String, lastRequest: String? = null, lastReply: String? = null): Outcome?
+
+    /**
+     * Asks before memory takes in something new that disagrees with what is kept already, or before the owner settles on
+     * such a decision. Null when nothing speaks against [ownerText].
+     */
+    suspend fun objection(ownerText: String): Outcome? = null
 
     /** Another part handled a request, so an open question here no longer counts. */
     suspend fun movedOn()

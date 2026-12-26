@@ -13,6 +13,7 @@ import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.Shelf
 import dev.jarvis.astra63.core.backup.Earlier
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.knowledge.WebPages
@@ -32,6 +33,7 @@ import dev.jarvis.astra63.core.notes.pageAddress
 import dev.jarvis.astra63.core.notes.tagsOf
 import dev.jarvis.astra63.core.notes.ticked
 import dev.jarvis.astra63.core.notes.turnedOut
+import dev.jarvis.astra63.core.notes.withoutOverride
 import dev.jarvis.astra63.core.notes.wordsIn
 import dev.jarvis.astra63.core.notes.writeMarkdown
 import java.io.File
@@ -65,13 +67,16 @@ internal enum class MemoryView { Brain, List }
  * @property names What each note is called in a link.
  * @property mentions The note that is open, by its id, and what names it without a link.
  * @property templates The ones that the owner made.
+ * @property disputed A new note that disagrees with something, until the owner has decided.
  */
 internal data class MemoryState(
     val map: NoteMap? = null, val query: String = "", val found: List<Note> = emptyList(), val view: MemoryView = MemoryView.Brain, val message: String? = null,
     val tag: String? = null, val picture: NewPicture? = null, val earlier: Pair<String, List<Earlier>>? = null, val snapshots: Long? = null, val templates: List<Template> = emptyList(),
     val back: LookBack? = null, val names: NoteNames = NoteNames(map?.notes.orEmpty()), val mentions: Pair<String, List<Mention>>? = null,
+    val disputed: Disputed? = null,
 ) {
     val notes get() = map?.notes.orEmpty()
+    val shelves get() = map?.shelves.orEmpty()
 
     val tags get() = notes.flatMap(::tagsOf).groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
 
@@ -307,7 +312,35 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun add(text: String) = change("Noted.") { notes.add(text) }
+    /** Saves a note, or asks first when it disagrees with something. */
+    fun add(text: String) {
+        val words = withoutOverride(text)
+        viewModelScope.launch {
+            attempt {
+                val against = if (words != null) emptyList() else {
+                    current.update { it.copy(message = "Checking your other notes.") }
+                    notes.against(text)
+                }
+                if (against.isNotEmpty()) return@attempt current.update { it.copy(message = null, disputed = Disputed(text, against)) }
+                notes.add(words ?: text)
+                refresh()
+                current.update { it.copy(message = "Noted.") }
+            }
+        }
+    }
+
+    fun settle(save: Boolean, replace: Boolean) {
+        val disputed = current.value.disputed ?: return
+        current.update { it.copy(disputed = null) }
+        if (save) change(if (replace) "Replaced." else "Noted.") { if (replace) notes.replace(disputed.words, disputed.against) else notes.add(disputed.words) }
+    }
+
+    fun addShelf(name: String, parent: String?) = change(null) { notes.addShelf(name, parent) }
+    fun renameShelf(shelf: Shelf, name: String) = change(null) { notes.renameShelf(shelf.id, name) }
+    fun moveShelf(shelf: Shelf, parent: String?) = change(null) { notes.moveShelf(shelf.id, parent) }
+    fun removeShelf(shelf: Shelf) = change(null) { notes.removeShelf(shelf.id) }
+    fun put(note: Note, shelf: Shelf, on: Boolean) = change(null) { if (on) notes.putOn(note.id, shelf.id) else notes.takeOff(note.id, shelf.id) }
+
     fun edit(note: Note, text: String) = change("Saved.") {
         if (note.fact) {
             memory.edit(note.id, text)

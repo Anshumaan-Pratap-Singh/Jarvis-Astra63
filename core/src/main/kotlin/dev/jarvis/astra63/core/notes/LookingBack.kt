@@ -139,6 +139,9 @@ private const val LONGEST_QUESTION = 240
 private val decided = Regex("^(?:decision\\b|(?:i|we)(?:['’]ve| have)?(?: finally| just)? (?:decided|chose|chosen)\\b|(?:i|we)(?:['’]m| am|['’]re| are) going to go with\\b)", RegexOption.IGNORE_CASE)
 private val reviewed = Regex("(?im)^\\W*how it turned out\\W*?:\\W*\\w")
 fun Note.isDecision() = !fact && !byJarvis && file == null && decided.containsMatchIn(marks.replace(text, ""))
+
+/** The same for what the owner says in the chat. */
+internal fun isDecided(text: String) = decided.containsMatchIn(marks.replace(text, ""))
 fun Note.isReviewed() = reviewed.containsMatchIn(text)
 
 /** [text] with the answer to its question. */

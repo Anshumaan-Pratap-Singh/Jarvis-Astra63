@@ -43,7 +43,9 @@ import dev.jarvis.astra63.core.mail.Mailbox
 import dev.jarvis.astra63.core.memory.AskedOnce
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.memory.Personal
+import dev.jarvis.astra63.core.notes.LinkedNotes
 import dev.jarvis.astra63.core.notes.Organiser
+import dev.jarvis.astra63.core.notes.asks
 import dev.jarvis.astra63.core.notes.Seen
 import dev.jarvis.astra63.core.notes.Templates
 import dev.jarvis.astra63.core.sharing.Sharing
@@ -203,7 +205,7 @@ internal class Parts(private val app: Application) {
 
     /** How each character looks, which the owner can change by asking. */
     val looks = Looks({ settings.getString("$LOOK$it", null) }, { name, look -> settings.edit().putString("$LOOK$name", look).apply() })
-    val notes = openNotes(app, { memory.search("", MOST_FACTS) }, memory::places)
+    val notes: LinkedNotes = openNotes(app, { memory.search("", MOST_FACTS) }, memory::places).also { it.asks(mind, memory) { brain.state.value is BrainState.Ready } }
     val noteFiles = NoteFiles(app, snapshots)
     val seen = Seen(File(app.noBackupFilesDir, "seen.json")).also { notes.seen = it::all }
     val templates = Templates(File(app.noBackupFilesDir, "templates.json"))

@@ -9,6 +9,8 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.Shelf
+import dev.jarvis.astra63.core.ShelfKind
 import dev.jarvis.astra63.core.backup.Snapshots
 import dev.jarvis.astra63.core.backup.readArchive
 import dev.jarvis.astra63.core.backup.writeArchive
@@ -32,6 +34,7 @@ private class Saved(
     /** The links that Jarvis made by himself, which are in [links] too. */
     val made: List<List<String?>?>? = null,
     val templates: List<Template?>? = null,
+    val shelves: List<Shelf?>? = null,
 )
 
 /** Puts the chat, the memories, the notes and the owner's templates into one file, and back. Keys, models and settings are left out. */
@@ -45,9 +48,10 @@ internal class Backup(
     private val files: () -> List<File> = { emptyList() },
     private val putFile: (String, InputStream) -> Unit = { _, _ -> },
     private val templates: Templates? = null,
+    private val addShelves: suspend (List<Shelf>) -> Unit = {},
 ) {
     constructor(history: HistoryFile, memory: LongTermMemory, notes: LinkedNotes, files: NoteFiles, templates: Templates) :
-        this(history, { memory.search("", Int.MAX_VALUE) }, memory::restore, notes::map, notes::restore, files::all, files::putBack, templates)
+        this(history, { memory.search("", Int.MAX_VALUE) }, memory::restore, notes::map, notes::restore, files::all, files::putBack, templates, { notes.restoreShelves(it) })
 
     /** Writes everything, with the PDFs and pictures, locked with [password] unless it is empty. */
     suspend fun write(out: OutputStream, password: String) = writeArchive(out, text(), files(), password)
@@ -68,6 +72,7 @@ internal class Backup(
         val (old, remembered) = snapshot
         val memories = addMemories(remembered)
         val notes = addNotes(old.notes, old.links, old.made)
+        if (memories + notes > 0) addShelves(old.shelves)
         if (memories + notes == 0) return "Nothing from that day is missing."
         return "Brought back " + listOfNotNull(count(memories, "memory", "memories").takeIf { memories > 0 }, count(notes, "note", "notes").takeIf { notes > 0 }).joinToString(" and ") + "."
     }
@@ -77,7 +82,7 @@ internal class Backup(
         val kept = notes()
         val saved = Saved(
             KIND, SCHEMA, BuildConfig.VERSION_NAME, System.currentTimeMillis(), history.entries.value, memories(),
-            kept.notes.filterNot { it.fact }, kept.links.map { listOf(it.first, it.second) }, kept.made.map { listOf(it.first, it.second) }, templates?.own(),
+            kept.notes.filterNot { it.fact }, kept.links.map { listOf(it.first, it.second) }, kept.made.map { listOf(it.first, it.second) }, templates?.own(), kept.shelves,
         )
         return Gson().toJson(saved)
     }
@@ -98,6 +103,7 @@ internal class Backup(
         fun pairs(links: List<List<String?>?>?) = links.orEmpty().mapNotNull { ends -> ends.orEmpty().filterNotNull().takeIf { it.size == 2 }?.let { it[0] to it[1] } }
         val links = pairs(saved.links)
         val noted = addNotes(saved.notes.orEmpty().mapNotNull { it?.whole() }, links, pairs(saved.made).toSet())
+        addShelves(saved.shelves.orEmpty().mapNotNull { it?.whole() })
         if (chat + remembered + noted == 0) return "Everything in that backup is already here."
         val kept = count(remembered, "memory", "memories") + if (noted > 0) ", ${count(noted, "note", "notes")}" else ""
         return "Restored $kept and ${count(chat, "message", "messages")} from the chat."
@@ -115,3 +121,6 @@ private fun Memory.whole() = takeIf { id != null && text != null && createdAtMs 
 
 @Suppress("SENSELESS_COMPARISON")
 private fun Note.whole() = takeIf { id != null && text != null && createdAtMs >= 0 }
+
+@Suppress("SENSELESS_COMPARISON", "USELESS_ELVIS")
+private fun Shelf.whole() = if (id == null || name == null) null else copy(members = (members ?: emptyList()).filterNotNull(), byHand = (byHand ?: emptySet()).filterNotNull().toSet(), kind = kind ?: ShelfKind.PLAIN)

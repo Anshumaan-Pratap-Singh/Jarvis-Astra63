@@ -45,9 +45,12 @@ import dev.jarvis.astra63.core.looks.asksBack
 import dev.jarvis.astra63.core.looks.colourAsked
 import dev.jarvis.astra63.core.looks.likeSomeone
 import dev.jarvis.astra63.core.looks.seemsPerson
+import dev.jarvis.astra63.core.memory.MemoryCommand
 import dev.jarvis.astra63.core.memory.asksWidely
+import dev.jarvis.astra63.core.memory.memoryCommand
 import dev.jarvis.astra63.core.memory.toldToOwner
 import dev.jarvis.astra63.core.notes.noteCommand
+import dev.jarvis.astra63.core.notes.withoutOverride
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.speaking.Sayings
 import dev.jarvis.astra63.core.speaking.StageDirections
@@ -483,7 +486,13 @@ class Assistant(
         id: Long, said: String, history: List<Exchange>, showing: String?, attached: Attached?, page: Page, foreign: Foreign? = null, chat: List<Exchange> = history,
     ): Outcome {
         val asked = guarded { undoing(said, history.lastOrNull()?.request) } ?: guarded { withoutName(said) } ?: said
-        val request = guarded { agreedOrder(asked, history.lastOrNull()?.reply, ZonedDateTime.now()) } ?: asked
+        val wanted = guarded { agreedOrder(asked, history.lastOrNull()?.reply, ZonedDateTime.now()) } ?: asked
+        // The owner is told what disagrees before anything is remembered, unless they said to override.
+        ignoringFailure { within(limits.commandMs) { notes?.objection(wanted) } }?.let {
+            ignoringFailure { actions?.movedOn() }
+            return it
+        }
+        val request = guarded { withoutOverride(wanted)?.takeIf { memoryCommand(it) is MemoryCommand.Remember } } ?: wanted
         memory?.let { store ->
             try {
                 within(limits.commandMs) { store.command(request) }?.let {

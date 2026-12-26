@@ -45,14 +45,17 @@ import dev.jarvis.astra63.core.GemmaE2B
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.Shelf
 import dev.jarvis.astra63.core.actions.AlertKind
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.learning.Progress
+import dev.jarvis.astra63.core.notes.LinkedNotes
 import dev.jarvis.astra63.core.notes.mentionsOf
 import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.hearing.CallChoices
 import dev.jarvis.astra63.settings.AlarmNeeds
+import dev.jarvis.astra63.settings.Disputed
 import dev.jarvis.astra63.settings.MemoryCalls
 import dev.jarvis.astra63.settings.MemoryScreen
 import dev.jarvis.astra63.settings.MemoryState
@@ -60,6 +63,7 @@ import dev.jarvis.astra63.settings.MemoryView
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.SettingsCalls
+import dev.jarvis.astra63.settings.ShelfCalls
 import dev.jarvis.astra63.settings.SettingsScreen
 import dev.jarvis.astra63.settings.SettingsState
 import dev.jarvis.astra63.settings.Topic
@@ -319,6 +323,47 @@ class UseTest : ScreenTest() {
 
     @Test fun theBrainIsEasyToPress() { memory(MemoryView.Brain, "a"); checkEverything() }
     @Test fun theMemoryListIsEasyToPress() { memory(MemoryView.List); checkEverything() }
+
+    private val shelves = listOf(Shelf("r", "Recipes"), Shelf("b", "Baking", "r", members = listOf("a")))
+    private fun press(vararg names: String) = names.forEach { name ->
+        compose.onNodeWithText(name).performSemanticsAction(SemanticsActions.OnClick)
+        Snapshot.sendApplyNotifications()
+        pass(900)
+    }
+
+    @Test fun sortsByHand() {
+        open {
+            MemoryScreen(
+                MemoryState(kept.copy(shelves = shelves), view = MemoryView.List),
+                MemoryCalls(shelves = ShelfCalls(add = { name, parent -> done += "add $name $parent" }, remove = { done += "remove ${it.id}" }, put = { note, shelf, on -> done += "put ${note.id} ${shelf.id} $on" })),
+            )
+        }
+        press("Categories")
+        checkEverything()
+        press("Recipes")
+        checkEverything()
+        press("Baking", "Remove", "Keep it", "Remove", "Remove it", "New topic")
+        compose.onNode(hasSetTextAction()).performTextInput("Bread")
+        pass()
+        press("Make it", "Add notes", "You live in Leeds")
+        checkEverything()
+        assertEquals(listOf("remove b", "add Bread r", "put b r true"), done)
+    }
+
+    @Test fun asksWhatToDoWhenNotesDisagree() {
+        val against = Disputed("Limits are not unique", listOf(LinkedNotes.Against(kept.notes[0], "Limits are unique")))
+        var disputed by mutableStateOf<Disputed?>(against)
+        open { MemoryScreen(MemoryState(kept, view = MemoryView.List, disputed = disputed), MemoryCalls(settle = { save, replace -> done += "$save $replace"; disputed = null })) }
+        checkEverything()
+        for (name in listOf("Save it anyway", "Replace the old", "Don’t save it", "Change the new")) {
+            disputed = against
+            Snapshot.sendApplyNotifications()
+            pass(900)
+            press(name)
+        }
+        assertEquals(listOf("true false", "true true", "false false", "false false"), done)
+        assertEquals("It can be changed at once", "Limits are not unique", compose.onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
 
     @Test fun writesANoteFromATemplate() {
         memory(MemoryView.List)

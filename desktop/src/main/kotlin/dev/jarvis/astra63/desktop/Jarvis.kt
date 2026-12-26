@@ -14,6 +14,8 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.core.notes.asks
 import dev.jarvis.astra63.core.notes.LookBack
 import dev.jarvis.astra63.core.notes.Seen
 import dev.jarvis.astra63.core.notes.lookBack
@@ -116,7 +118,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
     private val history = HistoryFile(File(folder, "chat/history.json"))
     val brain = LiteRtBrain(context.cacheDir, ::contextOf, LONGEST_REPLY) { settings.edit().putString("$NONSENSE ${it.id}", version).apply() }
     private val memory = openMemory(context) { forgotten -> history.forget(forgotten) }
-    private val notes = openNotes(context, { memory.search("", MOST_FACTS) }, memory::places)
+    private val notes: LinkedNotes = openNotes(context, { memory.search("", MOST_FACTS) }, memory::places).also { it.asks(brain, memory) { brain.state.value is BrainState.Ready } }
 
     private val seen = Seen(File(folder, "seen.json")).also { notes.seen = it::all }
     private var turn = 0

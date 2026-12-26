@@ -38,6 +38,13 @@ import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
 import dev.jarvis.astra63.core.NoteMap
+import dev.jarvis.astra63.core.Shelf
+import dev.jarvis.astra63.core.ShelfKind
+import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.core.notes.PEOPLE
+import dev.jarvis.astra63.core.notes.PROJECTS
+import dev.jarvis.astra63.settings.Disputed
+import dev.jarvis.astra63.settings.ShelfSheet
 import dev.jarvis.astra63.core.notes.mentionsOf
 import dev.jarvis.astra63.core.Topic as MemoryTopic
 import dev.jarvis.astra63.core.actions.Alert
@@ -301,6 +308,22 @@ class OtherScreensTest : LookTest() {
     @Test fun memoryFile() = dark("memory-file") { MemoryScreen(full, MemoryCalls(), opened = "7") }
     @Test fun memoryTopics() = dark("memory-topics") { MemoryScreen(full, MemoryCalls(), sheet = MemorySheet.Topics()) }
     @Test fun memoryTopic() = dark("memory-topic") { MemoryScreen(full, MemoryCalls(), sheet = MemorySheet.Topics("t")) }
+    private val shelved = full.copy(map = sorted.copy(shelves = listOf(
+        Shelf("p", PEOPLE, members = emptyList(), kind = ShelfKind.PEOPLE), Shelf("m", "Maya", "p", true, listOf("2", "3"), kind = ShelfKind.PEOPLE),
+        Shelf("j", PROJECTS, kind = ShelfKind.PROJECTS), Shelf("e", "Economics essay", "j", false, listOf("6", "7"), setOf("6"), ShelfKind.PROJECTS),
+        Shelf("r", "Recipes"),
+    )))
+    @Test fun memoryShelves() = both("memory-shelves") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Open()) }
+    @Test fun memoryShelf() = dark("memory-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Open("e")) }
+    @Test fun memoryPlacing() = dark("memory-placing") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Placing("6")) }
+    @Test fun memoryNewShelf() = dark("memory-new-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.New("j")) }
+    @Test fun memoryMovingShelf() = dark("memory-move-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Moving("e")) }
+    @Test fun memoryFillingShelf() = dark("memory-fill-shelf") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Filling("r")) }
+    @Test fun memoryDisputed() = both("memory-disputed") {
+        MemoryScreen(shelved.copy(disputed = Disputed("The dentist is on Tuesday", listOf(LinkedNotes.Against(Note("x", "The dentist is on Friday", ago(12), ago(12)), "The dentist is on Friday")))), MemoryCalls())
+    }
+    @Test @Config(qualifiers = SMALL) fun smallShelf() = dark("memory-shelf-small-large-text", textScale = 2f) { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Open("e")) }
+
     private val looked = NoteMap(
         listOf(
             Note("a", "Sketch for a garden bench made of the old floorboards", ago(7), ago(7)), Note("b", "Bees find home by the sun and by landmarks", ago(3), ago(3)),
