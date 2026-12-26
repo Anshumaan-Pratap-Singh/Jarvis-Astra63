@@ -17,7 +17,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 ## The brain in other AIs
 
 - [ ] One interactive page with the brain map, layers, tasks, calendar, charts and search, the same in every AI (memory server 3.4, 26 December 2026). Tested with made-up memories in the reference host for MCP Apps and, with a link, in a browser the size of a phone. Not yet seen inside Claude or ChatGPT
-- [ ] Sketches, pictures and PDF pages in other AIs (server 3.5, preview 35). Core and server tests pass. Not yet tried on a phone
+- [ ] Sketches, pictures and PDF pages in other AIs (server 3.5, preview 35). Core and server tests pass. On the emulator the preview passed writing and drawing in the notes ([run 51991358805](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51991358805)) and the screens, and it passed on the ARM machine ([run 51994066606](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51994066606)). Sending pictures from a real phone, and the page inside the real Claude or ChatGPT, haven't been seen yet
 
 ## Jarvis on a PC
 
@@ -372,7 +372,7 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 **In preview 34**, asked for on 26 December 2026
 
-- [ ] Every person has a place of their own in People, by their full name, and the owner has one too. With two of the same first name Jarvis asks. The language model judges who is a person that the owner knows, and that hasn't been tried with a real model yet
+- [ ] Every person has a place of their own in People, by their full name, and the owner has one too. With two of the same first name Jarvis asks. The language model judges who is a person that the owner knows, and with the real LFM3 1.7B it got 16 of 16 made-up cases right ([run 51989225644](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51989225644)). The same run put 30 of 30 notes in the right category and 10 of 14 in the right topic, and was right about 59 of 64 places
 
 **In preview 33**, after the owner's screenshots of 17:54 on 26 December 2026
 
