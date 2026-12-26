@@ -46,7 +46,7 @@ class PlacesTest {
                     "Say where a famous place is" in system -> second ?: places.entries.first { it.key in note }.value
                     "own university work" in system || "if it is about university" in system -> if (Regex("elasticity|lecture|GDP|essay").containsMatchIn(lines[0])) "Yes" else "No"
                     "making, building, writing" in system -> if (Regex("app|essay").containsMatchIn(lines[0])) "Yes" else "No"
-                    "into modules" in system -> if ("lecture on unemployment" in prompt.message) prompt.message.substringAfter("Modules: ").substringBefore(";") else if ("GDP" in prompt.message) "Macroeconomics" else if ("elasticity" in prompt.message) "Microeconomics" else "None"
+                    "into modules" in system -> if ("essay on wages" in prompt.message) "Economics" else if ("lecture on unemployment" in prompt.message) prompt.message.substringAfter("Modules: ").substringBefore(";") else if ("GDP" in prompt.message) "Macroeconomics" else if ("elasticity" in prompt.message) "Microeconomics" else "None"
                     "topics of that module" in system -> if ("elasticity" in prompt.message) "Elasticity" else if ("GDP" in prompt.message) "Growth theory" else "None"
                     "title" in system -> "Trading app"
                     else -> "None"
@@ -108,6 +108,10 @@ class PlacesTest {
         assertEquals("“The lecture on unemployment in the thirties” is in Education › Macroeconomics and Education › Economic History now.", say("both"))
         assertEquals("Where should “The lecture moved to room 3” go: Macroeconomics or Economic History? You can also say both or neither.", asked("The lecture moved to room 3"))
         assertTrue(say("Economic history")!!.endsWith("is in Education › Economic History now."))
+        notes.command("add a module called Microeconomics")
+        // It says "Economics" for either of them.
+        assertTrue(asked("My essay on wages is due")!!.contains("Macroeconomics or Microeconomics"))
+        say("neither")
         assertTrue(asked("My essay needs macroeconomics and economic history")!!.contains("Macroeconomics or Economic History"))
         Unit
     }

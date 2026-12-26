@@ -176,8 +176,7 @@ suspend fun Brain.moduleFor(note: Note, education: Shelf, all: List<Shelf>): Des
         // Whoever is unsure goes by the order, so it is asked once in each.
         val said = (if (modules.size < 2) listOf(modules) else listOf(modules, modules.asReversed()))
             .map { some -> newName(line(MODULE, moduleExamples, moduleOf(words, some.map { it.name }), 40).removePrefix("Module:")) }
-        val found = said.map { name -> modules.called(name) }
-        val fitting = found.filterNotNull().distinct()
+        val fitting = said.flatMap { modules.called(it) }.distinct()
         if (fitting.size > 1) return Destination(education, between = fitting)
         // The lecture moved, but which one?
         if (said.all { it == null }) return Destination(education, between = modules.takeIf { it.size > 1 }.orEmpty())
@@ -192,10 +191,10 @@ suspend fun Brain.moduleFor(note: Note, education: Shelf, all: List<Shelf>): Des
     return Destination(module, listOfNotNull(name))
 }
 
-/** The one of these modules that the model means by [name]. It calls Microeconomics "Economics", too. */
-private fun List<Shelf>.called(name: String?): Shelf? {
-    val key = shelfKey(name ?: return null)
-    return find { shelfKey(it.name) == key } ?: filter { key.length > 5 && shelfKey(it.name).endsWith(key) }.singleOrNull()
+/** The modules that the model can mean by [name]. It calls Microeconomics and Macroeconomics both "Economics". */
+private fun List<Shelf>.called(name: String?): List<Shelf> {
+    val key = shelfKey(name ?: return emptyList())
+    return filter { shelfKey(it.name) == key }.ifEmpty { filter { key.length > 5 && shelfKey(it.name).endsWith(key) } }
 }
 
 /** A topic has to come from the note itself, or a small model makes one up. */
