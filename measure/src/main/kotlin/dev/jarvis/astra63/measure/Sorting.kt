@@ -128,6 +128,16 @@ private val placed = listOf(
     "Theo lent me his copy of Dune" to "", "My dentist moved to Reading" to "", "The French Revolution began in Paris in 1789" to "", "Owen's band is called Berlin" to "",
 )
 
+/** Written after the first questions had missed half of the places, and before the ones that replaced them were tried. */
+private val placedLater = listOf(
+    "Lunch at Dishoom was worth the queue" to "Dishoom: ?", "Take Mum to Kew Gardens in spring" to "Kew Gardens: London, United Kingdom", "I've always wanted to see Machu Picchu" to "Machu Picchu: Peru",
+    "The café on top of Tate Modern in London has the best view" to "Tate Modern: London, United Kingdom", "We stayed at the Grand Hotel in Brighton and it was overpriced" to "Grand Hotel: Brighton, United Kingdom", "Barcelona was too hot in August" to "Barcelona: Barcelona, Spain",
+    "Next summer: Iceland" to "Iceland: Iceland", "The Colosseum needs booking weeks ahead" to "Colosseum: Rome, Italy", "Snowdon was foggy but fun" to "Snowdon: United Kingdom", "Bar Luca does a great negroni" to "Bar Luca: ?",
+    "Edinburgh in August for the Fringe would be fun" to "Edinburgh: Edinburgh, United Kingdom", "The Tokyo National Museum was quieter than I thought" to "Tokyo National Museum: Tokyo, Japan",
+    "Maria's flight lands in Dublin at six" to "", "Amazon still owes me a refund" to "", "My boss is from Glasgow" to "", "The Treaty of Rome was signed in 1957" to "", "Order the Ikea shelves on Friday" to "", "Ask Chelsea about the tickets" to "",
+    "The exam covers Japan after 1945" to "", "Jordan is bringing the speakers" to "", "My passport was issued in Newport" to "", "Finish the Python script tonight" to "",
+)
+
 /** Pairs that can't both be true now, and pairs that can. */
 private val against = listOf(
     "The dentist appointment is on Friday" to "The dentist appointment is on Tuesday", "I decided to stay vegetarian" to "I've decided to eat fish twice a week", "I'm going to do my master's in Leeds" to "I've decided not to do a master's",
@@ -190,6 +200,12 @@ private suspend fun StringBuilder.shelving(brain: Brain) {
     suspend fun judged(pairs: List<Pair<String, String>>, no: Boolean) = pairs.count { (old, new) -> (brain.contradicts(old, new) == no).also { if (!it) appendLine("- ${if (no) "Missed" else "Wrongly doubted"}: $old / $new") } }
     val (seen, fine) = judged(against, true) to judged(beside, false)
     appendLine("$seen of ${against.size} contradictions seen, and $fine of ${beside.size} that agree let through").appendLine()
+}
+
+/** Only how it files notes, which is much quicker. */
+internal suspend fun filing(brain: Brain, name: String): String = buildString {
+    appendLine("# $name files notes").appendLine()
+    tracing(brain, categories, (filed + filedLater + filedBetween).map { it.first }, (placed + placedLater).map { it.first })
 }
 
 internal suspend fun sorting(brain: Brain, name: String): String = buildString {
