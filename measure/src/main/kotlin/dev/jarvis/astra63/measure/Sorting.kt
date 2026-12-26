@@ -118,6 +118,22 @@ private val modules = listOf(
     "The Bank of England raises interest rates to slow inflation" to "Macroeconomics", "The gold standard tied money to gold until the 1930s" to "Economic History", "The statistics coursework is due on 9 March" to "Statistics", "The library closes at eight on Fridays" to "Education",
 )
 
+/** Clear ones, then ones that two modules could teach, and then ones that say nothing about their module. */
+private val inFive = listOf(
+    "If demand is inelastic, a higher price brings in more money" to "Mi", "A monopoly sets its price where marginal revenue equals marginal cost" to "Mi", "A p-value is the chance of data at least this extreme if nothing is going on" to "St",
+    "The spinning jenny let one worker spin many threads at once" to "Hi", "The variance is the average squared distance from the mean" to "St", "Fiscal policy means changing taxes and public spending" to "Ma", "GDP adds up everything that a country makes in a year" to "Ma",
+    "Fixed effects remove whatever stays the same for each person in a panel" to "Ec", "Enclosure pushed small farmers off common land" to "Hi", "Consumer surplus is the area under the demand curve and above the price" to "Mi",
+    "The gold standard tied money to gold until the 1930s" to "Hi/Ma", "Ordinary least squares picks the line with the smallest squared errors" to "St/Ec", "Hyperinflation in Germany in 1923 destroyed people's savings" to "Hi/Ma",
+    "The Bank of England raised interest rates to slow inflation" to "Ma", "The New Deal used public works to fight unemployment in the 1930s" to "Hi/Ma", "A regression coefficient is biased when a variable is left out" to "St/Ec",
+    "Minimum wages can cause unemployment when they are above the market wage" to "Mi/Ma", "A confidence interval gets narrower as the sample grows" to "St/Ec", "Trade tariffs in the 1930s made the depression worse" to "Hi/Ma", "Heteroscedasticity means that the errors don't all have the same spread" to "St/Ec",
+    "The lecture moved to room 3 on Thursday" to "?", "The essay counts for forty percent" to "?", "Read chapter 12 before Tuesday" to "?", "Ask Dr Lane what the exam covers" to "?", "The problem sheet is due on 4 March" to "?",
+    // Written after the questions had been chosen with the ones above.
+    "A firm hires workers until their marginal product equals the wage" to "Mi", "The central bank buys bonds to push down long interest rates" to "Ma", "A histogram shows how often each value comes up" to "St", "The Black Death made labour scarce and wages rose" to "Hi",
+    "An instrument moves the cause but not the outcome directly" to "Ec", "The oil shock of 1973 brought both inflation and unemployment" to "Hi/Ma", "A t-test tells whether a coefficient differs from zero" to "St/Ec", "Railways cut the cost of moving goods in Victorian Britain" to "Hi",
+    "Bring a calculator to the exam" to "?", "The seminar is online this week" to "?",
+)
+private val five = listOf("Microeconomics", "Macroeconomics", "Statistics", "Econometrics", "Economic History")
+
 /** Which places matter and where each is, written before it was tried. "?" means that the owner should be asked. */
 private val placed = listOf(
     "The British Museum was packed but the Egyptian rooms were worth it" to "British Museum: London, United Kingdom", "I want to see the Alhambra one day" to "Alhambra: Granada, Spain", "Dinner at Padella in London was the best pasta ever" to "Padella: London, United Kingdom",
@@ -202,6 +218,17 @@ private suspend fun StringBuilder.shelving(brain: Brain) {
         (path.getOrNull(1) ?: path[0]).equals(wanted, ignoreCase = true)
     }
     appendLine().appendLine("Modules: $inModule of ${modules.size} as wanted, ${(System.nanoTime() - began) / 1_000_000 / modules.size} ms each").appendLine()
+    began = System.nanoTime()
+    val tall = listOf(education[0]) + five.map { Shelf(it, it, "e", kind = ShelfKind.EDUCATION) }
+    val results = inFive.map { (text, wanted) ->
+        val into = brain.moduleFor(note(text), tall[0], tall)
+        val names = into.between.map { it.name }.ifEmpty { listOfNotNull(tall.pathOf(into.shelf).split(" › ").getOrNull(1) ?: into.names.firstOrNull()) }
+        val good = names.map { if (it == "Economic History") "Hi" else if (it == "Econometrics") "Ec" else it.take(2) }
+        val result = if (wanted == "?") (if (into.between.isEmpty()) "guessed" else "asked") else if (good.none { it in wanted.split('/') }) "wrong" else if (into.between.isEmpty()) "put" else "asked"
+        appendLine("- Module of five, $result: ${names.joinToString(" or ").ifEmpty { "none" }} for [$wanted] $text")
+        (if (wanted == "?") "unclear" else if ('/' in wanted) "overlapping" else "clear") to result
+    }
+    appendLine().appendLine("Modules of five: ${results.groupingBy { "${it.first} ${it.second}" }.eachCount()}, ${(System.nanoTime() - began) / 1_000_000 / inFive.size} ms each").appendLine()
     began = System.nanoTime()
     var wrong = 0
     val right = (placed + placedLater + placedLast).count { (text, wanted) ->

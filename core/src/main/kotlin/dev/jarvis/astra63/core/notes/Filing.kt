@@ -161,27 +161,41 @@ suspend fun Brain.topicFor(note: Note, topics: List<Shelf>): Shelf? {
 
 private const val TOPICS_AT_ONCE = 9
 
-/** What a note is put on, from the outside in: shelves that are there already, and then the [names] of new ones. */
-data class Destination(val shelf: Shelf, val names: List<String> = emptyList())
+/** What a note is put on, from the outside in: shelves that are there already, and then the [names] of new ones. Only the owner can tell which it is of those [between]. */
+data class Destination(val shelf: Shelf, val names: List<String> = emptyList(), val between: List<Shelf> = emptyList())
 
 /** The module that [note] is for, and the topic in it, as far as the note shows them. */
 suspend fun Brain.moduleFor(note: Note, education: Shelf, all: List<Shelf>): Destination {
     val words = shown(note)
     val own = terms(words).toSet()
-    fun List<Shelf>.namedInNote() = filter { shelf -> terms(shelf.name).let { it.isNotEmpty() && it.all(own::contains) } }.singleOrNull()
+    fun List<Shelf>.namedInNote() = filter { shelf -> terms(shelf.name).let { it.isNotEmpty() && it.all(own::contains) } }
     val modules = all.inside(education)
-    val module = modules.namedInNote() ?: run {
-        val name = newName(line(MODULE, moduleExamples, moduleOf(words, modules.map { it.name }), 40).removePrefix("Module:")) ?: return Destination(education)
-        // It calls Microeconomics "Economics", too.
-        modules.find { shelfKey(it.name) == shelfKey(name) } ?: modules.filter { shelfKey(name).length > 5 && shelfKey(it.name).endsWith(shelfKey(name)) }.singleOrNull() ?: return Destination(education, listOfNotNull(name, themeFor(words, own, name)))
+    val named = modules.namedInNote()
+    if (named.size > 1) return Destination(education, between = named)
+    val module = named.firstOrNull() ?: run {
+        // Whoever is unsure goes by the order, so it is asked once in each.
+        val said = (if (modules.size < 2) listOf(modules) else listOf(modules, modules.asReversed()))
+            .map { some -> newName(line(MODULE, moduleExamples, moduleOf(words, some.map { it.name }), 40).removePrefix("Module:")) }
+        val found = said.map { name -> modules.called(name) }
+        val fitting = found.filterNotNull().distinct()
+        if (fitting.size > 1) return Destination(education, between = fitting)
+        // The lecture moved, but which one?
+        if (said.all { it == null }) return Destination(education, between = modules.takeIf { it.size > 1 }.orEmpty())
+        fitting.firstOrNull() ?: said.firstNotNullOf { it }.let { name -> return Destination(education, listOfNotNull(name, themeFor(words, own, name))) }
     }
     val topics = all.inside(module)
-    topics.namedInNote()?.let { return Destination(it) }
+    topics.namedInNote().singleOrNull()?.let { return Destination(it) }
     val name = themeFor(words, own, module.name)
     // "Demand" and "Elasticity of demand" may be the same topic, so the model chooses from those that are there first.
     topics.find { name != null && shelfKey(it.name) == shelfKey(name) }?.let { return Destination(it) }
     topicFor(note, topics)?.let { return Destination(it) }
     return Destination(module, listOfNotNull(name))
+}
+
+/** The one of these modules that the model means by [name]. It calls Microeconomics "Economics", too. */
+private fun List<Shelf>.called(name: String?): Shelf? {
+    val key = shelfKey(name ?: return null)
+    return find { shelfKey(it.name) == key } ?: filter { key.length > 5 && shelfKey(it.name).endsWith(key) }.singleOrNull()
 }
 
 /** A topic has to come from the note itself, or a small model makes one up. */

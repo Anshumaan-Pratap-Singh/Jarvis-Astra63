@@ -60,7 +60,7 @@ class Organiser(private val brain: Brain, private val memory: LongTermMemory, pr
         val category = fitting.firstOrNull()
         if (category?.kind == ShelfKind.EDUCATION) {
             val into = brain.moduleFor(next.note, category, shelves)
-            notes.file(next.note, shelves, into.shelf, into.names)
+            notes.file(next.note, shelves, into.shelf, into.names, into.between)
             return true
         }
         val topics = category?.let { shelves.inside(it) }.orEmpty()
