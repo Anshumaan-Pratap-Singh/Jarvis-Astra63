@@ -124,7 +124,7 @@ The owner chose three characters to replace the Thread look. He can switch betwe
 - [ ] Linked notes, in the style of a Zettelkasten. A note is saved only when the owner says "note this", and links itself since the owner asked for that on 23 December 2026 (before, it needed a yes). The owner chose the picture on 23 December 2026: one ball of a constant size for each memory or note, lines only between linked ones, and no base model, so a few make a web and hundreds make a brain (built, waiting for the next test build)
 - [ ] Iris, Plato and Brahma answer from the notes too, and follow the links between notes and memories (built, tested without a real model, waiting for the next test build)
 - [ ] Other AIs can use the memory, which the owner chose on 23 December 2026 and wants on Vercel with a Turso database (the server, the phone's side and the switch in settings are built and tested with made-up memories. It is in preview 14, and the owner has a server of their own running)
-- [ ] Second brain fixes and requests, chosen by the owner on 26 December 2026 (built, the memory's tests pass on a computer against the real server; not in a preview yet, and not tried on a phone). **The new server must go live before the new app is sent**
+- [ ] Second brain fixes and requests, chosen by the owner on 26 December 2026 (built, the memory's tests pass on a computer against the real server; in preview 29, and not tried on a phone). The new server went live on 26 December 2026, before the app
   - Other AIs can ask to have a memory forgotten or corrected. The owner says yes or no in the settings, under "Other AIs"
   - A topic stays when one of its memories is forgotten or changed. Its summary goes at once and is written again later
   - Other AIs can search by topic and by when something was saved, and see whether the memory works
@@ -339,7 +339,9 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 - On the emulator, preview 28 made its three test films, drew and changed pictures, answered to its name from another app, and let two characters argue with 43 spoken pieces. Typed conversations with LFM3 and Qwen3 passed too
 - One step failed there: the question that the test speaks, "Name the capital of Italy", was heard as "Name carpet along". It has failed in every kept run since 23 December. The same robot voice without the emulator's gaps is understood on a computer, so the test is at fault as far as can be told, but no spoken question has been answered on the emulator with this version. The short opening word wasn't tested either, because the emulator is too slow
 
-**After preview 28, not in a build yet**
+**In preview 29**, built on 26 December 2026 at the owner's request
+
+- [ ] Requests from other AIs to forget or correct, topics that stay, and keys that are refused (see "Second brain fixes and requests" above)
 
 - [ ] 15 more words said right, such as Prague, Reuters, tomb, glacier, whilst, lieu, route and iTunes, so 214 in all. The list of about 800 words that may be wrong has been gone through once
 

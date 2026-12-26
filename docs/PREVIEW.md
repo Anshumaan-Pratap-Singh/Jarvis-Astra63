@@ -1,20 +1,16 @@
-# Jarvis Test 0.4.6, preview 28
+# Jarvis Test 0.4.6, preview 29
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
 
-- **Famous names are written down right far more often**, such as Walter Ulbricht or Amartya Sen. Of 400 in spoken questions, 330 instead of 262. Names from your own memories and notes always come first.
-- **A typed question is answered sooner.** Jarvis begins to think as soon as your finger touches "Send", and with most models 0.6 seconds after you stop typing instead of 0.9.
-- **Spoken sums and dates are understood the way the microphone writes them**: 292 of 300 were answered rightly.
-- **100 more words are said right**, such as USA, UFO, Europe, Barbados, Cairo, uranium, Cambridge, headaches, pint and tomato.
-- **In films the characters speak in whole sentences again.** They paused after every few words since preview 26.
-- **The speed report shows where the wait goes**, also for typed questions: until the first words are written, until there are enough of them, and until they can be heard.
+- **Other AIs can ask to have a memory forgotten or corrected, and you decide.** Look in the settings, under "Other AIs". You see what it says now and what it would say, and nothing changes until you say yes. This needs the newest server.
+- **A topic stays when you forget or change one of its memories**, as long as three are left. Its summary goes at once, and Jarvis writes a new one the next time he sorts your notes.
+- **Keys are refused like passwords**, such as those that begin with "sk-" or "ghp_".
+- **15 more words are said right**, such as Prague, Reuters, tomb, glacier, whilst, lieu, route and iTunes.
 
 ## Tested
 
-This version answered questions, worked out a sum, told the time in Tokyo and drew pictures on a real ARM machine. The version just before it did the same on an Android emulator, and let two characters argue out loud on the ARM machine. There, the first sound came 2.3 to 2.8 seconds after a typed question that was sent at once, and 0.01 to 0.06 seconds after one with a pause before "Send". How well famous names and other words are heard and said was measured with synthetic voices on a computer. None of this has been measured on a phone yet. This is a development build, so expect faults.
-
-After a question, the speed report in the settings shows how long you waited for the answer. A picture of it helps to make the next one faster.
+Requests, topics and syncing were tested on a computer with made-up memories, against the real server. When this preview was published, it had not yet been through the tests on an emulator and on an ARM machine. None of it has been tried on a phone. This is a development build, so expect faults.
 
 Images are made by SD-Turbo. Powered by Stability AI.
