@@ -405,7 +405,7 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sto
     if (state.address == null) {
         var address by remember { mutableStateOf("") }
         Why(
-            "Claude and other AIs could search your memories and notes, and add to or change them when you ask, from anywhere. For that, a copy of all of them goes to a server of your own at Vercel. " +
+            "Claude and other AIs could search your memories and notes, see your categories, and add to, sort or change them when you ask, from anywhere. For that, a copy of all of them goes to a server of your own at Vercel. " +
                 "Vercel, and every AI that you let in, can read it.",
         )
         Part("1. Make the server", "Vercel opens with everything filled in. Add the free Turso database, choose a place in Europe, and press Deploy.")

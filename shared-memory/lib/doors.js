@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { answer } from "./mcp.js";
-import { Refused } from "./memory.js";
+import { Refused } from "./refused.js";
 
 // Vercel turns away anything over 4.5 MB.
 const LARGEST_SYNC = 4_400_000;
@@ -111,6 +111,14 @@ function checkedChanges(changes) {
   });
 }
 
+const isWords = (value) => value == null || isText(value, 2_000);
+
+function isLayers({ shelves, undecided = {}, settled = [] }) {
+  return list(shelves) && shelves.every((shelf) => isId(shelf?.id) && isText(shelf.name, 200) && (shelf.parent == null || isId(shelf.parent)) && isText(shelf.kind, 20) &&
+    list(shelf.members) && shelf.members.every(isId) && [shelf.goal, shelf.step, shelf.due].every(isWords)) && new Set(shelves.map((shelf) => shelf.id)).size === shelves.length &&
+    list(settled) && settled.every(isId) && typeof undecided === "object" && undecided !== null && Object.values(undecided).every((between) => list(between) && between.every(isId));
+}
+
 function checkedSync(sent) {
   checkedItems(sent?.items, false);
   expectRest(sent);
@@ -125,6 +133,7 @@ function checkedAll(sent) {
   expect(list(sent.topics) && sent.topics.every((topic) => isId(topic?.id) && isText(topic.name, 200) && typeof topic.summary === "string" && topic.summary.length <= 2_000 && list(topic.members) && topic.members.every(isId)));
   expect((sent.gone === undefined || (list(sent.gone) && sent.gone.every(isId))) && (sent.made === undefined || (list(sent.made) && sent.made.every(isPair))));
   expect(sent.answered === undefined || (list(sent.answered) && sent.answered.every(isId)));
+  expect(sent.layers === undefined || isLayers(sent.layers));
   expect(sent.settled === undefined || (list(sent.settled) && sent.settled.every(Number.isSafeInteger)));
   expect(new Set(sent.topics.map((topic) => topic.id)).size === sent.topics.length);
   return sent;

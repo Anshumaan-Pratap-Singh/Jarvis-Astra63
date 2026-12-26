@@ -36,6 +36,7 @@ class SharingTest {
         val waiting = mutableListOf<JsonObject>()
         val sent = mutableListOf<JsonObject>()
         val asks = mutableListOf<Map<String, Any?>>()
+        val orders = mutableListOf<Map<String, Any?>>()
         var status = 200
         var authorization: String? = null
         /** From before 0.4.7. */
@@ -57,9 +58,9 @@ class SharingTest {
             if (body.has("place")) return "{\"left\":0}"
             if (body.has("give")) return "{}".also { body["give"].asJsonArray.forEach { kept[it.asJsonObject["id"].asString] = it.asJsonObject } }
             if (body.has("wipe")) waiting.clear() else body["taken"]?.asJsonArray?.forEach { id -> waiting.removeAll { it["id"] == id } }
-            body["answered"]?.asJsonArray?.forEach { id -> asks.removeAll { it["id"] == id.asString } }
+            body["answered"]?.asJsonArray?.forEach { id -> (asks + orders).filter { it["id"] == id.asString }.forEach { asks -= it; orders -= it } }
             val missing = body["all"]?.asJsonArray?.map { it.asJsonArray }.orEmpty().filter { kept[it[0].asString]?.get("hash") != it[1] }.map { it[0].asString }
-            return Gson().toJson(mapOf("missing" to missing, "added" to waiting, "requests" to asks, "keys" to emptyList<Any>()))
+            return Gson().toJson(mapOf("missing" to missing, "added" to waiting, "requests" to asks, "orders" to orders, "keys" to emptyList<Any>()))
         }
 
         fun open(url: URL): HttpURLConnection = object : HttpURLConnection(url) {
@@ -148,6 +149,32 @@ class SharingTest {
         assertTrue("The server knows it at once", sharing.asked().isEmpty() && server.asks.isEmpty())
         assertEquals("Claude changed 2 and removed one of your memories, as you asked it to.", sharing.news())
         assertEquals("Told once", null, sharing.news())
+    }
+
+    @Test fun arrangesOnlyWhatMakesSense() = runBlocking {
+        val milk = notes.add("Buy milk")
+        sharing.start("https://example.com/memory")
+        sharing.allow("Claude", mayAdd = true)
+        sharing.allow("Reader", mayAdd = false)
+        var number = 0
+        fun order(op: String, shelf: String, vararg more: Pair<String, Any?>, from: String = "Claude") = server.orders.add(mapOf("id" to "o${number++}", "op" to op, "shelf" to shelf, "source" to from, "created" to 5_000L) + more)
+        order("make", "food", "name" to "Food")
+        order("make", "food", "name" to "Food again")
+        order("make", "shop", "name" to "Shopping", "inside" to "food")
+        order("put", "shop", "ids" to listOf(milk, "nowhere"))
+        order("put", "nowhere", "ids" to listOf(milk))
+        order("make", "secret", "name" to "My password is hunter2")
+        order("remove", "food", from = "Reader")
+        order("dance", "food")
+        order("plan", "shop", "goal" to "Eat well", "due" to "soon")
+        sharing.sync()
+        assertTrue("The server knows at once", server.orders.isEmpty())
+        val shelves = notes.map().shelves.takeLast(2)
+        assertEquals(listOf("Food" to emptyList(), "Shopping" to listOf(milk)), shelves.map { it.name to it.members })
+        assertEquals(setOf(milk), shelves[1].byHand)
+        assertEquals("Eat well" to null, shelves[1].goal to shelves[1].due)
+        assertEquals("Claude sorted one of your memories and changed your categories, as you asked it to.", sharing.news())
+        assertEquals(listOf("shop"), server.last["layers"].asJsonObject["shelves"].asJsonArray.map { it.asJsonObject }.filter { it["parent"]?.asString == "food" }.map { it["id"].asString })
     }
 
     @Test fun manyDeletionsWaitForTheOwnersYes() = runBlocking {

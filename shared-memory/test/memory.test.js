@@ -131,7 +131,7 @@ test("refuses secrets, unknown links and AIs that may only read", async () => {
   assert.ok((await rpc(reader, "tools/call", { name: "remember", arguments: { text: "Hats" } })).error);
   const told = [(await rpc(reader, "initialize")).result.instructions, ...(await rpc(claude, "tools/list")).result.tools.map((tool) => tool.description)];
   for (const text of told) assert.match(text, /[Oo]nly .*when the owner asks for it in this chat/);
-  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "list_topics", "read_topic", "read_memory", "memory_status"]);
+  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "list_categories", "read_category", "list_topics", "read_topic", "read_memory", "memory_status"]);
 });
 
 test("speaks the protocol", async () => {
@@ -237,7 +237,7 @@ test("an AI is let in once the phone has been there, and at once with a new key"
   const first = (await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result;
   assert.equal(first.isError, true);
   assert.match(first.content[0].text, /open Jarvis/);
-  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 9);
+  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 13);
   await owner({ news: true });
   assert.match((await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result.content[0].text, /lemon/);
 
@@ -268,7 +268,7 @@ test("locks a database from an older release, and asks the phone for everything 
   assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
   assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
   const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).rows.map((row) => row.name);
-  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "pages", "requests", "shelves"]);
+  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "orders", "pages", "requests", "shelves"]);
 });
 
 test("starts afresh for a phone with another key", async () => {
@@ -576,7 +576,7 @@ test("refuses changes that make no sense, and from AIs that may only read", asyn
   for (const given of [{ id: "cake" }, { id: "cake", text: " " }, { id: "cake", text: cake.text }, { id: "cake", text: "My password is hunter2" }, { id: "cake", text: "x".repeat(20_001) }, { id: "cake", text: "Hats", find: "Lemon", with: "Lime" }, { id: "cake", find: cake.text, with: "" }, { id: "pdf", text: "Something else" }]) {
     assert.equal((await use(claude, "edit_memory", given)).failed, true, JSON.stringify(given).slice(0, 60));
   }
-  for (const name of ["forget_memories", "edit_memory", "ask_to_forget", "ask_to_correct"]) assert.ok((await rpc(reader, "tools/call", { name, arguments: { id: "cake", text: "Hats" } })).error, name);
+  for (const name of ["forget_memories", "edit_memory", "sort_memories", "change_category", "ask_to_forget", "ask_to_correct"]) assert.ok((await rpc(reader, "tools/call", { name, arguments: { id: "cake", text: "Hats" } })).error, name);
   assert.equal((await owner({ news: true })).requests, undefined);
   assert.equal((await send("/owner", phone, { all: [], links: [], keys, topics: [], taken: [], answered: [7] })).status, 400);
 });
@@ -595,8 +595,109 @@ test("tells whether everything works, without a word of what is remembered", asy
   await use(claude, "forget_memories", { ids: ["cake"] });
   const { text } = await use(reader, "memory_status", {});
   const status = JSON.parse(text);
-  assert.deepEqual([status.memories, status.topics, status.waitingForThePhone], [3, 1, { additions: 1, changesFromThePc: 0, requestsForTheOwner: 1 }]);
+  assert.deepEqual([status.memories, status.topics, status.waitingForThePhone], [3, 1, { additions: 1, changesFromThePc: 0, requestsForTheOwner: 1, changesToCategories: 0 }]);
   assert.ok(Date.now() - Date.parse(status.phoneLastHere) < 60_000);
   assert.match(status.searchByMeaning, /^o(n|ff)/);
   assert.doesNotMatch(text, /cake|Priya|Balloon/i);
+});
+
+// ---- Categories ----
+
+const shelf = (id, name, parent = null, members = [], more = {}) => ({ id, name, parent, kind: "PLAIN", members, ...more });
+const shelved = {
+  shelves: [
+    shelf("people", "People to remember", null, [], { kind: "PEOPLE" }), shelf("p", "Priya", "people", ["priya"], { kind: "PEOPLE", byJarvis: true }),
+    shelf("projects", "Projects I’m currently pursuing", null, ["cake"], { kind: "PROJECTS" }), shelf("app", "Café app", "projects", ["lake"], { kind: "PROJECTS", goal: "Open in May" }),
+    shelf("edu", "Education", null, ["rates"], { kind: "EDUCATION" }), shelf("macro", "Macroeconomics", "edu", [], { kind: "EDUCATION" }), shelf("hist", "Economic History", "edu", [], { kind: "EDUCATION" }),
+  ],
+  undecided: { rates: ["macro", "hist"] }, settled: ["museum"],
+};
+const rates = item("rates", "Interest rates rose in 1979"), hats = item("hats", "I like hats"), museum = item("museum", "British Museum is in London");
+const everyone = [cake, priya, lake, rates, hats, museum];
+const categories = async (key = reader) => JSON.parse((await use(key, "list_categories", {})).text);
+const inside = async (category, more = {}) => JSON.parse((await use(reader, "read_category", { category, ...more })).text);
+const idsIn = (category) => category.memories.map((one) => one.id);
+
+test("shows the categories, what is in them and what isn't sorted", async () => {
+  await update(everyone);
+  assert.match((await use(reader, "list_categories", {})).text, /preview 32/);
+  assert.equal((await search("lemon"))[0].categories, undefined);
+  await update(everyone, { layers: shelved });
+  const { categories: all, notSorted, theOwnerShouldDecide } = await categories();
+  assert.deepEqual(all.map((one) => [one.name, one.is, one.memories]), [["People to remember", "category", 1], ["Projects I’m currently pursuing", "category", 2], ["Education", "category", 1]]);
+  assert.deepEqual(all[1].inside, [{ id: "app", name: "Café app", is: "topic", memories: 1, goal: "Open in May" }]);
+  assert.deepEqual(all[2].inside.map((one) => one.is), ["module", "module"]);
+  assert.equal(notSorted, 1);
+  assert.deepEqual(theOwnerShouldDecide, [{ memory: "rates", couldGoIn: ["Education › Macroeconomics", "Education › Economic History"] }]);
+  assert.deepEqual(idsIn(await inside("not sorted")), ["hats"]);
+  assert.deepEqual(idsIn(await inside("projects")).sort(), ["cake", "lake"]);
+  assert.deepEqual(idsIn(await inside("Projects / café app")), ["lake"]);
+  assert.equal((await inside("projects", { limit: 1 })).goesOnAt, 1);
+  assert.equal((await use(reader, "read_category", { category: "Hats" })).failed, true);
+  assert.deepEqual((await search("lemon"))[0].categories, ["Projects I’m currently pursuing"]);
+  assert.equal(JSON.parse((await use(claude, "search_memory", { query: "café lemon", category: "app" })).text).length, 1);
+  assert.equal((await use(claude, "recent_memories", { category: "Hats" })).failed, true);
+});
+
+test("an AI sorts, everyone sees it at once, and the phone does the same", async () => {
+  await update(everyone, { layers: shelved });
+  const { text, failed } = await use(claude, "sort_memories", { moves: [
+    { ids: ["rates"], to: "Education › Macroeconomics › Interest rates" }, { ids: ["hats", "priya"], to: "projects" }, { ids: ["cake"], to: "app", keep: true },
+  ] });
+  assert.equal(failed, false, text);
+  assert.deepEqual(idsIn(await inside("macroeconomics")), ["rates"]);
+  assert.deepEqual((await categories()).theOwnerShouldDecide, undefined);
+  assert.equal((await categories()).notSorted, 0);
+  const { orders } = await owner({ news: true });
+  assert.deepEqual(orders.map(({ op, shelf, ids }) => [op, orders.some((one) => one.op === "make" && one.shelf === shelf) ? "new" : shelf, ids]), [
+    ["make", "new", undefined], ["off", "edu", ["rates"]], ["put", "new", ["rates"]], ["put", "projects", ["hats", "priya"]], ["put", "app", ["cake"]],
+  ]);
+  assert.ok(orders.every((order) => order.source === "Claude" && order.id));
+  // It stays under Priya, because it is about her.
+  assert.deepEqual((await search("Priya nuts"))[0].categories.sort(), ["People to remember › Priya", "Projects I’m currently pursuing"]);
+  await use(claude, "sort_memories", { moves: [{ ids: ["cake"], from: "projects" }] });
+  assert.deepEqual(idsIn(await inside("not sorted")), ["cake"]);
+  // The phone did it all, and says how it is now.
+  const more = (await owner({ news: true })).orders.map((order) => order.id);
+  const { orders: left } = await update(everyone, { layers: shelved, answered: more });
+  assert.equal(left, undefined);
+  assert.deepEqual(idsIn(await inside("not sorted")), ["hats"]);
+});
+
+test("an AI changes the categories themselves", async () => {
+  await update(everyone, { layers: shelved });
+  const change = async (given) => {
+    const { text, failed } = await use(claude, "change_category", given);
+    return failed ? `No. ${text}` : text;
+  };
+  assert.match(await change({ action: "make", name: "recipes" }), /^Made recipes,/);
+  assert.match(await change({ action: "make", name: "Recipes" }), /^No\. There is already/);
+  assert.match(await change({ action: "make", name: "Baking", inside: "recipes" }), /^Made recipes › Baking/);
+  assert.match(await change({ action: "make", name: "Bread", inside: "recipes › baking" }), /Baking › Bread/);
+  assert.match(await change({ action: "make", name: "Rolls", inside: "bread" }), /^No\. A subtopic/);
+  assert.match(await change({ action: "move", category: "recipes", inside: "education" }), /^No\. That would go deeper/);
+  assert.match(await change({ action: "move", category: "recipes", inside: "bread" }), /^No\. It can't go inside itself/);
+  assert.match(await change({ action: "rename", category: "recipes", name: "Food" }), /^recipes is now Food\./);
+  assert.match(await change({ action: "plan", category: "app", nextStep: "Draw the menu", due: "2027-06-01" }), /^Changed the plan/);
+  const app = (await categories()).categories[1].inside[0];
+  assert.deepEqual([app.goal, app.nextStep, app.due], ["Open in May", "Draw the menu", "2027-06-01"]);
+  assert.match(await change({ action: "remove", category: "projects" }), /all still there/);
+  assert.deepEqual(idsIn(await inside("not sorted")).sort(), ["cake", "hats", "lake"]);
+  for (const given of [{}, { action: "make" }, { action: "burn", category: "Food" }, { action: "remove", category: "Hats" }, { action: "plan", category: "Food" }, { action: "plan", category: "Food", due: "soon" }, { action: "make", name: "My password is hunter2" }]) {
+    assert.match(await change(given), /^No\./, JSON.stringify(given));
+  }
+  await database.execute("PRAGMA wal_checkpoint(TRUNCATE)");
+  const stored = readdirSync(folder).map((name) => readFileSync(join(folder, name)).toString("latin1")).join("\n");
+  for (const word of ["Baking", "Macroeconomics", "Draw the menu"]) assert.ok(!stored.includes(word), word);
+});
+
+test("refuses to sort what makes no sense, and does none of it then", async () => {
+  await update(everyone, { layers: shelved });
+  for (const moves of [undefined, [], [{ ids: [], to: "edu" }], [{ ids: ["hats"] }], [{ ids: ["hats"], to: "edu", from: "app" }], [{ ids: ["hats"], to: "edu" }, { ids: ["nowhere"], to: "edu" }], [{ ids: ["hats"], to: "edu" }, { ids: ["cake"], to: "Hats" }]]) {
+    assert.equal((await use(claude, "sort_memories", { moves })).failed, true, JSON.stringify(moves));
+  }
+  assert.equal((await owner({ news: true })).orders, undefined);
+  for (const layers of [{}, { shelves: [{ id: "x" }] }, { shelves: [shelf("x", "X"), shelf("x", "Y")] }, { shelves: [], settled: [7] }]) {
+    assert.equal((await send("/owner", phone, { all: [], links: [], keys, topics: [], taken: [], layers })).status, 400, JSON.stringify(layers));
+  }
 });

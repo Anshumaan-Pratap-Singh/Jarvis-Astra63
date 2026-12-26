@@ -44,6 +44,13 @@ class PromisesTest {
         for (reply in listOf("I’ve saved the best for last.", "Euler noted that this holds.", "I have written an example.")) assertNull(reply, correction(reply, "why", now))
     }
 
+    @Test fun `a claimed sort is put right`() {
+        for (reply in listOf("Here’s the completed sort of your notes:\n\n1. Project", "I've now sorted your memories.", "I have organised all of your notes into groups.", "Done. Your notes are now sorted.")) {
+            assertEquals(reply, "I haven’t moved any notes, though. Say “sort my notes”, and I’ll really do it.", correction(reply, "Finish it", now))
+        }
+        for (reply in listOf("I’ve sorted the list from low to high.", "Merge sort takes n log n steps.", "You could sort your notes by date.")) assertNull(reply, correction(reply, "why", now))
+    }
+
     @Test fun `ordinary replies are left alone`() {
         for (reply in listOf(
             "I will explain it in three steps.", "I’ll start with the basics. A limit is a value that a function approaches.", "I can set a timer if you like.",

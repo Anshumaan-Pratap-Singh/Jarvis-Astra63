@@ -434,7 +434,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private fun noticeSoon() {
         noticing?.cancel()
         noticing = viewModelScope.launch {
-            delay(if (parts.notes.sortAsked) SOON_MS else QUIET_MS)
+            delay(if (sortWanted()) SOON_MS else QUIET_MS)
             current.first { !it.busy && it.heard.isBlank() && it.ringing.isEmpty() && (it.onPc != null || it.brain is BrainState.Ready) }
             // Once with each model, and the chat is read again after it.
             if (current.value.brain is BrainState.Ready && parts.brain.learnToKeep()) readAhead()
@@ -473,7 +473,10 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Then a few steps of sorting, or all of it while the phone charges. A new request stops this as well.
             try {
-                if (parts.organiser.work(if (tending.charging() || parts.notes.sortAsked) Int.MAX_VALUE else FEW_STEPS) > 0) read = true
+                if (sortWanted()) {
+                    read = true
+                    sortAll()
+                } else if (parts.organiser.work(if (tending.charging()) Int.MAX_VALUE else FEW_STEPS) > 0) read = true
                 val told = parts.notes.sortedAll()
                 if (told != null) current.update { it.copy(notice = told) }
                 else if (!current.value.busy && current.value.notice == null && found.isEmpty()) parts.notes.doubt()?.let { ask -> current.update { it.copy(notice = ask) } }
@@ -482,6 +485,34 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (found.isNotEmpty()) current.update { it.copy(notice = "I’ll remember this: ${found.take(3).joinToString(" ")}") }
             if (read && !current.value.busy) readAhead()
+        }
+    }
+
+    private suspend fun sortWanted() = try {
+        parts.notes.sortWanted()
+    } catch (_: PartFailure) {
+        false
+    }
+
+    /** Sorts everything, because the owner waits for it, and shows how far it is. One slow answer from the model doesn't end it. */
+    private suspend fun sortAll() {
+        var shown = -1
+        for (attempt in 1..SORT_ATTEMPTS) try {
+            parts.organiser.work {
+                val done = parts.notes.sortedSoFar() / 5 * 5
+                if (done != shown) current.update { it.copy(notice = "Sorting your notes: $done% done.") }
+                shown = done
+            }
+            return
+        } catch (slow: TimeoutCancellationException) {
+            Log.w("Memory", "Sorting took too long, attempt $attempt")
+            if (attempt == SORT_ATTEMPTS) {
+                current.update { it.copy(notice = "Sorting is too slow just now, at $shown%. I’ll go on after your next message, or when you open me again.") }
+                throw slow
+            }
+        } catch (failure: PartFailure) {
+            current.update { it.copy(notice = "I couldn’t go on sorting: ${failure.message}") }
+            throw failure
         }
     }
 
@@ -1037,6 +1068,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Sorting the memory takes the language model a few seconds a step, which a battery feels. */
         private const val FEW_STEPS = 3
+        private const val SORT_ATTEMPTS = 4
 
         /** For so long after the microphone has opened, what it hears may be the end of his own reply. */
         private const val ECHO_MS = 6_000

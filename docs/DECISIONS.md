@@ -1,5 +1,17 @@
 # Decisions
 
+## Categories on the memory server (after preview 31)
+
+The owner asked for this on 26 December 2026: "I want it to exist on the brain, on the second brain. So any AI can access, or any LLM can access the categories."
+
+- **The phone's copy stays the real one**, as with memories. It sends all categories, encrypted, whenever they differ from what the server has. An app that doesn't send them yet is left as it is.
+- **What an AI changes is an order.** The server shows the result at once, to every AI, and keeps the order until the phone says that it has dealt with it. So neither copy undoes the other. The phone counts what an AI sorted as placed by the owner, because the owner asked for it, and its own sorting leaves that alone.
+- **Moving a note doesn't take it out of People or Places**, because a note can be in two places and who or where it is about hasn't changed.
+- **No new permission.** A key that may only read sees categories and changes none. Removing a category never deletes a note.
+- **The PC app doesn't show categories yet.**
+
+**Sorting goes on by itself.** On the owner's phone "Finish the sort" went to the language model, which made up a list and claimed that it was sorted. So the wish to sort is now kept in the database until it is done, one slow answer no longer ends it, "finish the sort" and "is it done?" are commands, and a reply that claims a sort is corrected.
+
 ## Places, Education, and AIs that may change memories (after preview 30)
 
 **Places** has a country, a city and then a note for each place, as the owner asked on 26 December 2026. Only places that matter go in: where they have been, want to go, or have an opinion on. The note for a place is the one kind that Jarvis writes himself. It holds nothing but the name and where that is, it is linked to every note that names it, and it goes with the last of those. One that the owner deletes is not made again.

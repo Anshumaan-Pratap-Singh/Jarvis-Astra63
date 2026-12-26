@@ -70,7 +70,7 @@ class ShelvesTest {
     }
 
     @Test fun sortsEverythingWhenAsked() = runBlocking {
-        for (order in listOf("Now, auto-sort the notes in memory.", "Sort my notes", "Can you organise all my notes into categories please", "sort the memories", "Put my notes into the right categories", "categorise my notes again")) {
+        for (order in listOf("Now, auto-sort the notes in memory.", "Sort my notes", "Can you organise all my notes into categories please", "sort the memories", "Put my notes into the right categories", "categorise my notes again", "Sort my notes out", "Finish the sort", "finish sorting", "Continue sorting my notes", "carry on with the sort", "Auto-sort my unsorted memories")) {
             assertEquals(order, ShelfCommand.SortAll, shelfCommand(order))
         }
         for (other in listOf("sort my notes into Recipes", "sort these numbers: 3, 1, 2", "how do I sort a list", "group the notes about soup under Recipes", "sort my life out")) assertTrue(other, shelfCommand(other) != ShelfCommand.SortAll)
@@ -90,6 +90,35 @@ class ShelvesTest {
         organiser.work()
         assertTrue(brain.asked > before)
         Unit
+    }
+
+    @Test fun tellsHowFarTheSortingIsAndGoesOnAfterItWasClosed() = runBlocking {
+        for (question in listOf("Are my notes sorted?", "Did you sort my notes?", "Have you finished sorting?", "Is the sort done yet?", "How far are you with the sorting?", "Are you still sorting?", "How long will the sorting take?", "how's the sorting going")) {
+            assertEquals(question, ShelfCommand.SortProgress(true), shelfCommand(question))
+        }
+        for (other in listOf("Is it raining?", "how far is Leeds", "is the kettle done", "how long does sorting a list take in Python")) assertTrue(other, shelfCommand(other) !is ShelfCommand.SortProgress)
+        for (text in listOf("I build a shed", "I build a boat", "Rex is a dog")) notes.add(text)
+        assertNull("About something else", say("Is it done?"))
+        assertEquals("3 notes have no place yet. Say “sort my notes”, and I’ll go through them.", say("Are my notes sorted?"))
+        notes.sortsHere = true
+        say("sort my notes")
+        assertTrue(say("Is it done?")!!.startsWith("Not yet. I’ve done about 0%"))
+        organiser.work(4)
+        val far = notes.sortedSoFar()
+        assertTrue("$far%", far in 1..99)
+        notes.close()
+        notes = open()
+        notes.sortsHere = true
+        assertTrue("Asked for before it was closed", notes.sortWanted())
+        assertTrue(say("finish the sort")!!.startsWith("I’m still sorting: about $far%"))
+        var steps = 0
+        Organiser(brain, memory, notes).work { steps++ }
+        assertTrue(steps > 1)
+        assertEquals("Your notes are sorted. 2 of 3 have a place, and one has none yet.", notes.sortedAll())
+        assertTrue(say("is it done?")!!.startsWith("One note has no place yet."))
+        notes.close()
+        notes = open()
+        assertTrue(!notes.sortWanted())
     }
 
     @Test fun beginsWithItsCategoriesAndTakesMore() = runBlocking {

@@ -1,11 +1,16 @@
 import { createHash } from "node:crypto";
+import { Layers } from "./layers.js";
 import { meaning, MODEL, partsOf } from "./meaning.js";
+import { Refused } from "./refused.js";
 import { holdsSecret } from "./secrets.js";
 import { lockOf, Vault } from "./vault.js";
 import { wordsOf } from "./words.js";
 
 const MOST_WAITING = 500;
 const MOST_ASKED = 50;
+
+/** How many orders about categories may wait. */
+const MOST_ORDERS = 1_000;
 
 /** How often it is written down that the phone was here. It asks every few seconds, and the free plan counts writes. */
 const SEEN_MS = 60_000;
@@ -34,15 +39,13 @@ const MOST_CHANGES = 20_000;
 const ON_A_SHELF = 250;
 const BESIDE = 100;
 
-/** A mistake in what was sent, in words that the sender may see. */
-export class Refused extends Error {}
-
 // Only ids, times of use and the names of the guests can be read here. Everything else is locked, see vault.js.
 // `added` is 1 for what another AI added and the phone hasn't taken yet, and 2 for what the PC changed.
 // `shelves` holds what a search needs of many memories in one box, because opening one large box is far quicker than opening
 // thousands. `shelf` says on which one a memory stands. A shelf is thrown away as soon as anything on it changes.
 // `changes` holds what the PC did, in order, until the phone has dealt with it.
 // `requests` holds what other AIs want forgotten or changed, until the phone has done it or the owner has answered there.
+// `orders` holds what they did to the categories, in order, until the phone has done it too.
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS boxes(id TEXT PRIMARY KEY, mark TEXT, added INTEGER NOT NULL, item BLOB NOT NULL, finding BLOB NOT NULL, places BLOB, model TEXT)`,
   "CREATE TABLE IF NOT EXISTS pages(name TEXT PRIMARY KEY, box BLOB NOT NULL)",
@@ -50,6 +53,7 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS changes(at INTEGER PRIMARY KEY AUTOINCREMENT, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS shelves(id TEXT PRIMARY KEY, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, box BLOB NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS orders(at INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, box BLOB NOT NULL)",
 ];
 
 /** Added since the first release. For `keys`: what its vault key goes behind, that key once it is there, and whether it is the owner's PC. */
@@ -183,7 +187,7 @@ class Memories {
         this.vault.open(page.name, page.box);
       } catch {
         await this.shared.whole(async (sql) => {
-          for (const table of ["boxes", "pages", "changes", "shelves", "requests"]) await sql(`DELETE FROM ${table}`);
+          for (const table of ["boxes", "pages", "changes", "shelves", "requests", "orders"]) await sql(`DELETE FROM ${table}`);
           await sql("UPDATE keys SET vault = NULL");
         });
       }
@@ -207,13 +211,15 @@ class Memories {
    * @param gone What was forgotten on the phone, so that the PC can tell it from what the phone lost.
    * @param made The links that Jarvis made by himself.
    * @param settled The changes from the PC that the phone has dealt with.
-   * @param answered The requests that the owner has said yes or no to.
+   * @param answered The requests that the owner has said yes or no to, and the orders that the phone has dealt with.
+   * @param layers The categories, see layers.js. A phone from before 0.4.6, preview 32 doesn't send them.
    */
-  async compare({ all, links, keys, topics, taken, fresh, gone: forgotten, made, settled = [], answered = [] }) {
+  async compare({ all, links, keys, topics, taken, fresh, gone: forgotten, made, settled = [], answered = [], layers }) {
     let missing;
     await this.shared.whole(async (sql) => {
       if (settled.length) await sql("DELETE FROM changes WHERE at IN (SELECT value FROM json_each(?))", JSON.stringify(settled));
-      if (answered.length) await sql("DELETE FROM requests WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(answered));
+      if (answered.length) for (const table of ["requests", "orders"]) await sql(`DELETE FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(answered));
+      if (layers) await this.write(sql, "layers", layers);
       const changes = await this.changes(sql);
       const open = new Set(changes.map(changed).filter(Boolean));
       const here = new Map((await sql("SELECT id, mark, added FROM boxes")).map((box) => [box.id, box]));
@@ -372,7 +378,9 @@ class Memories {
     const links = added.length ? await this.links() : [];
     const changes = await this.waitingChanges();
     const requests = await this.requests(this.read);
+    const orders = await this.orders(this.read);
     return {
+      ...(orders.length && { orders }),
       ...(requests.length && { requests }),
       ...(changes.length && { changes }),
       added: added.map(({ id, text, source, created }) => ({ id, text, source, created, links: neighbours(links, id) })),
@@ -391,7 +399,7 @@ class Memories {
   /** Leaves nothing behind, keys included. */
   async wipe() {
     await this.shared.whole(async (sql) => {
-      for (const table of ["boxes", "pages", "keys", "changes", "shelves", "requests"]) await sql(`DELETE FROM ${table}`);
+      for (const table of ["boxes", "pages", "keys", "changes", "shelves", "requests", "orders"]) await sql(`DELETE FROM ${table}`);
     });
     this.shared.seen = 0;
   }
@@ -581,16 +589,75 @@ class Memories {
       .sort((one, other) => one.created - other.created || (one.id < other.id ? -1 : 1));
   }
 
+  // ---- Categories, for other AIs ----
+
+  /** What other AIs did to the categories that the phone hasn't done yet, in order. */
+  async orders(sql) {
+    return (await sql("SELECT id, box FROM orders ORDER BY at")).map(({ id, box }) => ({ id, ...this.vault.open(`order ${id}`, box) }));
+  }
+
+  /** The categories as they are with every order, or null while the phone hasn't sent any. */
+  async layers(sql = this.read) {
+    const sent = await this.page(sql, "layers", null);
+    return sent && new Layers(sent, await this.orders(sql));
+  }
+
+  async knownLayers(sql = this.read) {
+    const layers = await this.layers(sql);
+    if (!layers) throw new Refused("The categories haven't come from the owner's phone yet. They need Jarvis Test 0.4.6, preview 32 or newer, opened once with sharing on.");
+    return layers;
+  }
+
+  async categories() {
+    return (await this.knownLayers()).shown((await this.shared.read("SELECT id FROM boxes")).map((box) => box.id));
+  }
+
+  /** What is in one category, topic or subtopic, or what is not sorted when [asked] is null. A stretch of [limit] at a time. */
+  async category(asked, from, limit) {
+    const layers = await this.knownLayers();
+    const shelf = asked === null ? null : layers.called(asked);
+    if (shelf === undefined) return null;
+    const { shelves, beside } = await this.everything();
+    const times = new Map([...shelves, beside].flatMap(({ ids, updated }) => ids.map((id, at) => [id, updated[at]])).filter(([id]) => id !== null));
+    const within = (shelf ? [...layers.on(shelf)].filter((id) => times.has(id)) : layers.unsorted([...times.keys()])).sort((one, other) => times.get(other) - times.get(one) || (one < other ? -1 : 1));
+    return {
+      name: shelf ? layers.pathOf(shelf) : "Not sorted", goal: shelf?.goal ?? undefined, nextStep: shelf?.step ?? undefined, due: shelf?.due ?? undefined, count: within.length,
+      memories: await this.shown(await this.items(within.slice(from, from + limit))), goesOnAt: within.length > from + limit ? from + limit : undefined,
+    };
+  }
+
+  /**
+   * Changes the categories at once, and leaves word for the phone to do the same.
+   *
+   * @param work Gets the categories, does something to them and returns the orders for it.
+   */
+  async arrange(work, source) {
+    return this.shared.whole(async (sql) => {
+      const layers = await this.knownLayers(sql);
+      const here = new Set((await sql("SELECT id FROM boxes")).map((box) => box.id));
+      const { orders, ...done } = work(layers, (ids) => {
+        const missing = ids.find((id) => !here.has(id));
+        if (missing) throw new Refused(`There is no memory with the id ${missing.slice(0, 80)}.`);
+      });
+      if ((await sql("SELECT count(*) AS n FROM orders"))[0].n + orders.length > MOST_ORDERS) throw new Refused("Too much is waiting for the owner's phone. Ask the owner to open Jarvis.");
+      for (const order of orders) {
+        const id = crypto.randomUUID();
+        await sql("INSERT INTO orders(id, box) VALUES(?, unhex(?))", id, hex(this.vault.close(`order ${id}`, { ...order, source, created: Date.now() })));
+      }
+      return done;
+    });
+  }
+
   /** Whether everything works, in numbers and without a word of what is remembered. */
   async status() {
     const [counted] = await this.shared.read(`SELECT count(*) AS memories, coalesce(sum(added = 1), 0) AS additions, coalesce(sum(model IS NULL OR model <> ?), 0) AS unplaced,
-      (SELECT count(*) FROM changes) AS changes, (SELECT count(*) FROM requests) AS requests FROM boxes`, MODEL);
+      (SELECT count(*) FROM changes) AS changes, (SELECT count(*) FROM requests) AS requests, (SELECT count(*) FROM orders) AS orders FROM boxes`, MODEL);
     const seen = await this.page(this.read, "seen", null);
     const works = (await this.shared.model()) !== null;
     return {
       memories: counted.memories, topics: (await this.topics()).length,
       phoneLastHere: seen === null ? "not known" : new Date(seen).toISOString(),
-      waitingForThePhone: { additions: counted.additions, changesFromThePc: counted.changes, requestsForTheOwner: counted.requests },
+      waitingForThePhone: { additions: counted.additions, changesFromThePc: counted.changes, requestsForTheOwner: counted.requests, changesToCategories: counted.orders },
       searchByMeaning: works ? "on" : "off, so searches only go by words", notYetSearchedByMeaning: works ? counted.unplaced : undefined,
     };
   }
@@ -719,13 +786,13 @@ class Memories {
    * @param words What was searched for, which finds the part when [parts] doesn't have it.
    */
   async shown(items, parts = new Map(), most = SHOWN, words = []) {
-    const links = await this.links();
+    const [links, layers] = [await this.links(), await this.layers()];
     const others = new Map((await this.items([...new Set(items.flatMap((item) => neighbours(links, item.id)))])).map((item) => [item.id, item]));
     return items.map((item) => {
       const long = item.text.length > most;
       return {
         id: item.id, kind: item.kind, title: item.title ?? undefined, from: item.file ? `a file (${item.file.toLowerCase()})` : undefined,
-        text: long ? partsOf(item.text)[parts.get(item.id)] ?? partWith(words, item.text) ?? item.text.slice(0, most) : item.text, onlyPart: long || undefined, addedBy: item.source ?? "the owner's phone",
+        text: long ? partsOf(item.text)[parts.get(item.id)] ?? partWith(words, item.text) ?? item.text.slice(0, most) : item.text, onlyPart: long || undefined, addedBy: item.source ?? "the owner's phone", categories: layers?.placesOf(item.id),
         saved: new Date(item.created).toISOString().slice(0, 10), updated: new Date(item.updated).toISOString().slice(0, 10),
         linkedTo: neighbours(links, item.id).map((id) => others.get(id)).filter(Boolean).sort((one, other) => one.created - other.created)
           .map(({ id, title, text }) => ({ id, text: title ?? (text.length > 200 ? `${text.slice(0, 200)}…` : text) })),

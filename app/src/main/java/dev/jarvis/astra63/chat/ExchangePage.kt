@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TransformOrigin
@@ -329,9 +330,21 @@ private fun Frame(picture: Picture, modifier: Modifier, writing: Boolean = false
     )
 }
 
-/** In a debate the names stand out. */
+/** Words that a model put between two pairs of asterisks, but not powers such as 2**3. */
+private val strong = Regex("""(?<![\w*])\*\*(?=\S)([^*\n]+?)(?<=\S)\*\*(?![\w*])""")
+
+/** Out of sight, but still there, so that each word keeps its place in the reply while he says it. */
+private val unseen = SpanStyle(color = Color.Transparent, fontSize = 0.01.sp)
+
+/** In a debate the names stand out, and so does what a model made bold. */
 private fun withNames(reply: String) = buildAnnotatedString {
     append(reply)
+    for (bold in strong.findAll(reply)) {
+        val (first, last) = bold.range.first to bold.range.last + 1
+        addStyle(unseen, first, first + 2)
+        addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), first + 2, last - 2)
+        addStyle(unseen, last - 2, last)
+    }
     var at = 0
     for (speech in speeches(reply)) {
         at = reply.indexOf(speech.text, at)

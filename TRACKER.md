@@ -365,6 +365,13 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - [ ] 15 more words said right, such as Prague, Reuters, tomb, glacier, whilst, lieu, route and iTunes, so 214 in all. The list of about 800 words that may be wrong has been gone through once
 
+**In preview 32**, asked for on 26 December 2026
+
+- [ ] Categories, with the topics in them, are on the memory server as well. Any AI that the owner lets in can see them, search inside one, and sort notes or change categories when the owner asks. Tested between the app's own code and the real server on a computer
+- [ ] "Finish the sort" goes on with it, "is it done?" says how far it is, and it goes on after an interruption or after Jarvis was closed. In preview 31 the owner's "Finish the sort" got a made-up list as an answer
+- [ ] Jarvis can't claim that he sorted notes when he didn't
+- [ ] Bold words in a reply are bold, without the asterisks. Not seen on a screen yet
+
 **In preview 31**, asked for on 26 December 2026
 
 - [ ] Greetings such as "Hi Brahma" are never kept as a note after "What should I note?", and "note this" no longer takes one. What is said about Jarvis himself is not remembered by itself. When a model claims to have noted something, Jarvis says that nothing was saved. Tested with rules only, without a phone
@@ -502,5 +509,6 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 | [51467874484](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51467874484) | 0.4.6 preview 20 | The debate and pictures by a real model passed. A spoken question and a call by name failed, because the emulator's microphone gave no sound at all |
 | [51471570126](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51471570126) | 0.4.6 preview 21 | Everything passed: questions, graphs, start, a killed download, the loudspeaker, voices |
 | [51471589033](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51471589033) | 0.4.6 preview 21 | Everything passed: an image in 14 seconds, a film of it, and a film with a story while another app was open |
+| [51966631796](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51966631796) | 0.4.6 preview 31, last version | Screens, notes, films, images and ARM passed. Talk was still running when this was written. With the real LFM3 1.7B: categories 30 of 30, university or a project 12 of 12, topics 10 of 14, places 59 of 64 with 2 wrong, contradictions 9 of 10. Of 35 notes among five modules it asked about 23, put 11 in the right one and 1 in a wrong one |
 | [51963276109](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51963276109) | 0.4.6 preview 31, before its last change to modules | Notes on the emulator and questions on the ARM machine passed. With the real LFM3 1.7B: categories 30 of 30, university or a project 12 of 12, topics 10 of 14, places 59 of 64 with 2 wrong, contradictions 9 of 10 |
 | [51956781617](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51956781617) | 0.4.6 preview 31, first version | Screens, films, images and ARM passed. Notes failed, because large scanned writing was read with doubled letters (fixed). Talk failed: a question to Qwen3 1.7B and the debate ran into the time limit on the slow processor, as in every run of this part since 24 December |

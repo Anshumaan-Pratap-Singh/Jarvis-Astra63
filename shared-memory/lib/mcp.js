@@ -1,4 +1,4 @@
-import { Refused } from "./memory.js";
+import { Refused } from "./refused.js";
 
 /** The Model Context Protocol over plain HTTP: one JSON reply for each request, and nothing remembered between them. */
 
@@ -15,7 +15,8 @@ const limit = { type: "integer", minimum: 1, maximum: 20, description: "How many
 const during = {
   from: { type: "string", description: "The first day, as YYYY-MM-DD." }, until: { type: "string", description: "The last day, as YYYY-MM-DD." },
   by: { type: "string", enum: ["changed", "saved"], description: "What the days are about: when it was last changed, or when it was first saved. \"changed\" if left out." },
-  topic: { type: "string", description: "Only from this topic: its name or id, from list_topics." },
+  topic: { type: "string", description: "Only from this group that Jarvis made: its name or id, from list_topics." },
+  category: { type: "string", description: "Only from this category, or topic in one: its id or path, from list_categories." },
 };
 const reading = { readOnlyHint: true, openWorldHint: false };
 
@@ -32,13 +33,29 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { limit, ...during } },
   },
   {
-    name: "list_topics", title: "Topics", annotations: reading,
-    description: ONLY_WHEN_ASKED + "Lists the topics that Jarvis has grouped the memories into. Jarvis wrote the names and summaries himself, so they are not the owner's words.",
+    name: "list_categories", title: "Categories", annotations: reading,
+    description: ONLY_WHEN_ASKED + "Shows how the owner's memories and notes are sorted: every category, the topics in it (modules in Education, countries in Places) and the subtopics in those, with how many memories each has, " +
+      "how many are not sorted, and which ones Jarvis couldn't decide about. Begin here when the owner asks about their categories or wants something sorted.",
     inputSchema: { type: "object", properties: {} },
   },
   {
-    name: "read_topic", title: "Read a topic", annotations: reading,
-    description: ONLY_WHEN_ASKED + "Gives everything in one topic, with the links between the memories. Best for a question about a whole subject.",
+    name: "read_category", title: "Read a category", annotations: reading,
+    description: ONLY_WHEN_ASKED + "Gives the memories in one category, topic or subtopic, with everything inside it, or all that are not sorted. The newest come first.",
+    inputSchema: {
+      type: "object", properties: {
+        category: { type: "string", description: "Its id or path, from list_categories, such as \"Education › Statistics\". Or \"not sorted\"." },
+        limit: { type: "integer", minimum: 1, maximum: 50, description: "How many to return. 20 if left out." }, from: { type: "integer", minimum: 0, description: "Where to go on, from goesOnAt in the last answer." },
+      }, required: ["category"],
+    },
+  },
+  {
+    name: "list_topics", title: "Groups that Jarvis made", annotations: reading,
+    description: ONLY_WHEN_ASKED + "Lists the groups that Jarvis has made of memories that are about the same thing, with a short summary of each in his words. These are not the owner's categories: list_categories has those.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "read_topic", title: "Read a group", annotations: reading,
+    description: ONLY_WHEN_ASKED + "Gives everything in one group from list_topics, with the links between the memories. Best for a question about a whole subject.",
     inputSchema: { type: "object", properties: { topic: { type: "string", description: "Its name or id, from list_topics." } }, required: ["topic"] },
   },
   {
@@ -79,6 +96,37 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 50 } }, required: ["ids"] },
   },
   {
+    name: "sort_memories", title: "Sort memories", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    description: ONLY_WHEN_ASKED + "Puts memories or notes into the owner's categories. Read them and list_categories first. University work belongs in Education, by module and then topic. Projects are only for what the owner does outside university. " +
+      "If something could go in several places, such as two modules, or it isn't clear where it goes, don't guess: leave it out and ask the owner where it should go. Something may be in two places when the owner wants that.",
+    inputSchema: {
+      type: "object", properties: {
+        moves: {
+          type: "array", minItems: 1, maxItems: 100, items: {
+            type: "object", properties: {
+              ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 200, description: "The memories." },
+              to: { type: "string", description: "Where they go: an id or path from list_categories. New topics at the end of a path are made, as in \"Education › Statistics › Variance\"." },
+              from: { type: "string", description: "Without to: what they are taken out of." },
+              keep: { type: "boolean", description: "True to leave them where they are now as well. Otherwise they are moved." },
+            }, required: ["ids"],
+          },
+        },
+      }, required: ["moves"],
+    },
+  },
+  {
+    name: "change_category", title: "Change a category", annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    description: ONLY_WHEN_ASKED + "Makes, renames, moves or removes a category, topic or subtopic, or sets the goal, next step and deadline of a project. Exactly as the owner asked, and nothing else. Removing one never deletes the memories in it, but they have to be sorted again.",
+    inputSchema: {
+      type: "object", properties: {
+        action: { type: "string", enum: ["make", "rename", "move", "remove", "plan"] },
+        category: { type: "string", description: "Which one, by its id or path. For all but make." }, name: { type: "string", description: "For make and rename." },
+        inside: { type: "string", description: "For make and move: the id or path of what it goes inside. Left out, it is a category of its own." },
+        goal: { type: "string" }, nextStep: { type: "string" }, due: { type: "string", description: "The day, as YYYY-MM-DD." },
+      }, required: ["action"],
+    },
+  },
+  {
     name: "memory_status", title: "Is the memory working?", annotations: reading,
     description: ONLY_WHEN_ASKED + "Tells whether the memory works: when the phone was last here, what waits for it, and whether search by meaning is on. It shows nothing of what is remembered.",
     inputSchema: { type: "object", properties: {} },
@@ -86,7 +134,7 @@ const TOOLS = [
 ];
 
 /** What an AI that may only read isn't shown. */
-const ADDING = ["remember", "edit_memory", "forget_memories"];
+const ADDING = ["remember", "edit_memory", "forget_memories", "sort_memories", "change_category"];
 
 /** What two of these were called until version 3.2, for an AI that still has the old list. */
 const OLD_NAMES = { ask_to_forget: "forget_memories", ask_to_correct: "edit_memory" };
@@ -103,7 +151,7 @@ export async function answer(message, caller) {
     case "initialize":
       return { jsonrpc: "2.0", id, result: {
         protocolVersion: VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : VERSIONS[0],
-        capabilities: { tools: {} }, serverInfo: { name: "jarvis-memory", title: "Jarvis's memory", version: "3.2.0" }, instructions: INSTRUCTIONS,
+        capabilities: { tools: {} }, serverInfo: { name: "jarvis-memory", title: "Jarvis's memory", version: "3.3.0" }, instructions: INSTRUCTIONS,
       } };
     case "ping": return { jsonrpc: "2.0", id, result: {} };
     case "tools/list": return { jsonrpc: "2.0", id, result: { tools } };
@@ -132,6 +180,19 @@ async function call(name, given, { memories: memory, name: caller }) {
     const only = await limits(given, memory);
     return only.failed ? only : listed(await memory.search(given.query.slice(0, 1_000), most, only));
   }
+  if (name === "list_categories") return refusable(async () => JSON.stringify(await memory.categories(), null, 1));
+  if (name === "read_category") {
+    if (typeof given.category !== "string" || !given.category.trim()) return { text: "Say which category.", failed: true };
+    const asked = /^(?:not[ -]?sorted|unsorted)$/i.test(given.category.trim()) ? null : given.category.slice(0, 300);
+    const some = Number.isInteger(given.limit) ? Math.min(Math.max(given.limit, 1), 50) : 20;
+    return refusable(async () => {
+      const category = await memory.category(asked, Number.isSafeInteger(given.from) && given.from > 0 ? given.from : 0, some);
+      if (!category) throw new Refused(NO_CATEGORY);
+      return JSON.stringify(category, null, 1);
+    });
+  }
+  if (name === "sort_memories") return sort(given, memory, caller);
+  if (name === "change_category") return change(given, memory, caller);
   if (name === "list_topics") return listed(await memory.topics());
   if (name === "read_topic") return found(typeof given.topic === "string" && (await memory.topic(given.topic.slice(0, 200))), NO_TOPIC);
   if (name === "read_memory") return found(typeof given.id === "string" && (await memory.one(given.id, Number.isSafeInteger(given.from) && given.from > 0 ? given.from : 0)), "There is no memory with that id.");
@@ -167,10 +228,70 @@ async function call(name, given, { memories: memory, name: caller }) {
   });
 }
 
+const isIds = (ids) => Array.isArray(ids) && ids.length > 0 && ids.length <= 200 && ids.every((id) => typeof id === "string");
+const isName = (name) => typeof name === "string" && name.trim() !== "" && name.length <= 300;
+
+function sort({ moves }, memory, caller) {
+  if (!Array.isArray(moves) || !moves.length || moves.length > 100 || !moves.every((move) => isIds(move?.ids) && isName(move.to) !== isName(move.from))) {
+    return { text: "Give moves, each with ids and either to, where they go, or from, what they are taken out of.", failed: true };
+  }
+  return refusable(async () => {
+    const { said } = await memory.arrange((layers, expectHere) => {
+      const orders = [], said = [];
+      for (const move of moves) {
+        const ids = [...new Set(move.ids)];
+        expectHere(ids);
+        if (move.to) {
+          const put = layers.put(ids, move.to, move.keep === true);
+          orders.push(...put.orders);
+          said.push(`${ids.length} in ${put.path}`);
+        } else {
+          const from = layers.called(move.from);
+          if (!from) throw new Refused(NO_CATEGORY);
+          const off = layers.off(ids, from);
+          orders.push(...off);
+          said.push(`${new Set(off.flatMap((order) => order.ids)).size} taken out of ${layers.pathOf(from)}`);
+        }
+      }
+      return { orders, said };
+    }, caller);
+    return `Sorted: ${said.join("; ")}. ${THERE}`;
+  });
+}
+
+function change(given, memory, caller) {
+  const { action, category, name, inside } = given;
+  const plan = Object.fromEntries(["goal", "nextStep", "due"].filter((part) => typeof given[part] === "string").map((part) => [part, given[part].slice(0, 1_000)]));
+  const needs = { make: isName(name), rename: isName(name) && isName(category), move: isName(category), remove: isName(category), plan: isName(category) && Object.keys(plan).length > 0 };
+  if (!Object.hasOwn(needs, action ?? "") || !needs[action]) return { text: "Say what to do, to which category, and what it should be called or go inside.", failed: true };
+  if (plan.due && Number.isNaN(dayOf(plan.due))) return { text: "Give a day as YYYY-MM-DD.", failed: true };
+  return refusable(async () => {
+    const { said } = await memory.arrange((layers) => {
+      const which = (asked) => {
+        const shelf = layers.called(asked);
+        if (!shelf) throw new Refused(NO_CATEGORY);
+        return shelf;
+      };
+      const into = isName(inside) && ["make", "move"].includes(action) ? which(inside) : undefined;
+      if (action === "make") {
+        const order = layers.make(name, into);
+        return { orders: [order], said: `Made ${layers.pathOf(layers.find(order.shelf))}, with the id ${order.shelf}.` };
+      }
+      const shelf = which(category);
+      const before = layers.pathOf(shelf);
+      const order = action === "rename" ? layers.rename(shelf, name) : action === "move" ? layers.move(shelf, into) : action === "plan" ? layers.plan(shelf, plan) : layers.remove(shelf);
+      return { orders: [order], said: action === "remove" ? `Removed ${before}. Its memories are all still there.` : action === "plan" ? `Changed the plan of ${before}.` : `${before} is now ${layers.pathOf(shelf)}.` };
+    }, caller);
+    return `${said} ${THERE}`;
+  });
+}
+
 /** From so many deletions on, the phone asks the owner first. */
 const MANY = 5;
 const SOON = "It is done within seconds if Jarvis is open there, or else the next time that the phone is in touch, usually within a quarter of an hour. Until then a search still shows the old words.";
 
+const THERE = "It shows here at once, and on the owner's phone within seconds if Jarvis is open there, or else usually within a quarter of an hour.";
+const NO_CATEGORY = "There is no such category. list_categories has them all.";
 const NO_TOPIC = "There is no such topic. list_topics has them all.";
 
 /** What [work] says, or why it was refused. */
@@ -193,7 +314,22 @@ async function limits(given, memory) {
   if (isGiven(given.by) && !["changed", "saved"].includes(given.by)) return { text: "Days can be by \"changed\" or by \"saved\".", failed: true };
   const topic = isGiven(given.topic) ? typeof given.topic === "string" && (await memory.topicCalled(given.topic.slice(0, 200))) : undefined;
   if (isGiven(given.topic) && !topic) return { text: NO_TOPIC, failed: true };
-  return { from, until: until === undefined ? undefined : until + DAY - 1, by: given.by, topic };
+  const inCategory = isGiven(given.category) ? await members(given.category, memory) : undefined;
+  if (inCategory?.failed) return inCategory;
+  const only = topic && inCategory ? { members: topic.members.filter((id) => inCategory.members.includes(id)) } : topic ?? inCategory;
+  return { from, until: until === undefined ? undefined : until + DAY - 1, by: given.by, topic: only };
+}
+
+/** What lies in a category, or what is wrong with asking for it. */
+async function members(category, memory) {
+  try {
+    const layers = await memory.knownLayers();
+    const shelf = typeof category === "string" ? layers.called(category.slice(0, 300)) : undefined;
+    return shelf ? { members: [...layers.on(shelf)] } : { text: NO_CATEGORY, failed: true };
+  } catch (error) {
+    if (error instanceof Refused) return { text: error.message, failed: true };
+    throw error;
+  }
 }
 
 /** When [day] begins in UTC, or NaN. 31 February is not a day. */

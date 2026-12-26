@@ -10,7 +10,9 @@ import dev.jarvis.astra63.core.knowledge.Web
 import dev.jarvis.astra63.core.memory.LongTermMemory
 import dev.jarvis.astra63.core.memory.MANY_DELETED
 import dev.jarvis.astra63.core.memory.noteHoldsSecret
+import dev.jarvis.astra63.core.notes.LayerOrder
 import dev.jarvis.astra63.core.notes.LinkedNotes
+import dev.jarvis.astra63.core.notes.layers
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URISyntaxException
@@ -87,7 +89,7 @@ class Sharing(
      * @property requests What other AIs ask, until the owner has answered.
      * @property removed Which AI had something forgotten without asking, and when, so that many small deletions count as one large one.
      * @property done What other AIs changed and removed since the owner was last told. Only numbers, so that nothing is left of what was forgotten.
-     * @property answered Requests that the owner has answered or that make no sense any more, until the server has heard of it.
+     * @property answered Requests that the owner has answered or that make no sense any more, and what was done to the categories, until the server has heard of it.
      */
     private data class State(
         val key: String, val address: String? = null, val on: Boolean = false, val guests: List<Guest> = emptyList(), val handled: List<String> = emptyList(),
@@ -96,7 +98,7 @@ class Sharing(
     )
 
     private data class Removed(val source: String, val at: Long)
-    private data class Done(val source: String, val changed: Int, val forgotten: Int)
+    private data class Done(val source: String, val changed: Int, val forgotten: Int, val sorted: Int = 0, val arranged: Int = 0)
 
     private val web = Web(open, patienceMs = PATIENCE_MS)
     private val fromPc = memory?.let { FromPc(it, notes) }
@@ -231,7 +233,9 @@ class Sharing(
         write(state.copy(done = null))
         state.done.orEmpty().groupBy { it.source }.map { (source, all) ->
             fun some(count: Int, what: String) = if (count == 0) null else "$what ${if (count == 1) "one" else "$count"}"
-            "$source " + listOfNotNull(some(all.sumOf { it.changed }, "changed"), some(all.sumOf { it.forgotten }, "removed")).joinToString(" and ") + " of your memories, as you asked it to."
+            val did = listOfNotNull(some(all.sumOf { it.changed }, "changed"), some(all.sumOf { it.forgotten }, "removed"), some(all.sumOf { it.sorted }, "sorted"))
+            val memories = if (did.isEmpty()) null else (listOf(did.dropLast(1).joinToString(", "), did.last()).filter { it.isNotEmpty() }.joinToString(" and ")) + " of your memories"
+            "$source " + listOfNotNull(memories, "changed your categories".takeIf { all.any { it.arranged > 0 } }).joinToString(if (did.size > 1) ", and " else " and ") + ", as you asked it to."
         }.joinToString(" ")
     }
 
@@ -246,12 +250,14 @@ class Sharing(
     private suspend fun exchange(fresh: String? = null): List<Note> {
         val added = mutableListOf<Note>()
         var asked = emptyList<Request>()
+        var orders = emptyList<LayerOrder>()
         // The second round tells the server what the first one took. More rounds are only needed after a flood.
         for (round in 1..MOST_ROUNDS) {
             val state = sharing()
             val now = everything(state)
             val reply = read(told(now, state, fresh))
             asked = reply.requests
+            orders = reply.orders
             write(state.copy(handled = emptyList(), settled = null, answered = null, sent = if (old) null else now.state, guests = state.guests.map { guest -> guest.copy(usedAtMs = reply.keys.firstOrNull { it.hash == guest.id }?.used ?: guest.usedAtMs) }))
             if (reply.added.isEmpty() && (reply.changes.isEmpty() || fromPc == null)) break
             val names = state.guests.map { it.name }
@@ -264,13 +270,28 @@ class Sharing(
             added += fine
             if (reply.added.isEmpty() && settled.isEmpty()) break
         }
-        if (keep(asked)) {
+        val arranged = arrange(orders)
+        if (keep(asked) || arranged) {
             // The server hears at once what was done, so that the AI can see it.
             val state = sharing()
             read(told(everything(state), state, null))
             write(sharing().copy(answered = null))
         }
         return added
+    }
+
+    /** Does what other AIs did to the categories. Nothing is lost by it, so the owner is only told. Returns whether there was anything. */
+    private suspend fun arrange(orders: List<LayerOrder>): Boolean {
+        if (orders.isEmpty()) return false
+        val state = sharing()
+        val names = state.guests.filter { it.mayAdd }.map { it.name }
+        val known = state.answered.orEmpty().toSet()
+        val did = notes.arrange(orders.filter { it.source in names && it.id !in known })
+        val done = did.groupBy { it.source }.map { (source, all) ->
+            Done(source, 0, 0, all.filter { it.op == "put" || it.op == "off" }.flatMapTo(HashSet()) { it.ids }.size, all.count { it.op != "put" && it.op != "off" })
+        }
+        write(sharing().let { now -> now.copy(answered = now.answered.orEmpty() + orders.map { it.id }, done = now.done.orEmpty() + done) })
+        return true
     }
 
     /** Does what may be done at once, and keeps what the owner has to answer. Returns whether anything was tried. The rest is answered with no, because what it is about has gone or changed, or its AI has no key any more. */
@@ -302,8 +323,8 @@ class Sharing(
         }
         if (waiting != state.requests.orEmpty() || not.isNotEmpty() || atOnce.isNotEmpty()) write(
             sharing().copy(
-                requests = waiting, answered = state.answered.orEmpty() + (not + done + failed).map { it.id }, removed = removed + done.filter { it.text == null }.map { Removed(it.source, now) },
-                done = state.done.orEmpty() + done.groupBy { it.source }.map { (source, all) -> Done(source, all.count { it.text != null }, all.count { it.text == null }) },
+                requests = waiting, answered = sharing().answered.orEmpty() + (not + done + failed).map { it.id }, removed = removed + done.filter { it.text == null }.map { Removed(it.source, now) },
+                done = sharing().done.orEmpty() + done.groupBy { it.source }.map { (source, all) -> Done(source, all.count { it.text != null }, all.count { it.text == null }) },
             ),
         )
         return atOnce.isNotEmpty()
@@ -330,7 +351,7 @@ class Sharing(
             "links" to map.links.map { (first, second) -> listOf(first, second) },
             "keys" to sharing.guests.map { mapOf("hash" to it.id, "name" to it.name, "mayAdd" to it.mayAdd) } + listOfNotNull(sharing.pc?.let { mapOf("hash" to it, "name" to PC, "mayAdd" to false, "device" to true) }),
         )
-        private val told = gson.toJson(rest + mapOf("all" to items.map { listOf(it["id"], it["hash"]) }, "topics" to map.topics, "made" to map.made.map { it.toList() }.sortedBy { "$it" }, "gone" to gone.sorted()))
+        private val told = gson.toJson(rest + mapOf("all" to items.map { listOf(it["id"], it["hash"]) }, "topics" to map.topics, "made" to map.made.map { it.toList() }.sortedBy { "$it" }, "gone" to gone.sorted(), "layers" to map.layers()))
         val state: String = hash(told)
 
         fun compared(taken: List<String>, settled: List<Long>, answered: List<String>, fresh: String?) =
@@ -378,7 +399,7 @@ class Sharing(
 
     private class Added(val id: String, val text: String, val source: String, val created: Long, val links: List<String>)
     private class Used(val hash: String, val used: Long?)
-    private class Reply(val added: List<Added>, val keys: List<Used>, val changes: List<*>, val requests: List<Request>)
+    private class Reply(val added: List<Added>, val keys: List<Used>, val changes: List<*>, val requests: List<Request>, val orders: List<LayerOrder>)
 
     /** Anything that isn't as expected is left out. */
     private fun read(reply: Map<*, *>): Reply {
@@ -396,6 +417,13 @@ class Sharing(
                 Request(
                     one.id("id") ?: return@mapNotNull null, one.id("item") ?: return@mapNotNull null, one["text"]?.let { it as? String ?: return@mapNotNull null },
                     one["was"] as? String ?: return@mapNotNull null, one["source"] as? String ?: return@mapNotNull null, (one["created"] as? Number)?.toLong() ?: return@mapNotNull null,
+                )
+            },
+            list(reply["orders"]).mapNotNull { it as? Map<*, *> }.mapNotNull { one ->
+                fun words(name: String) = one[name] as? String
+                LayerOrder(
+                    one.id("id") ?: return@mapNotNull null, words("op") ?: return@mapNotNull null, one.id("shelf") ?: return@mapNotNull null, words("source") ?: return@mapNotNull null,
+                    ids(one["ids"]), words("name"), one.id("inside"), words("goal"), words("step"), words("due"),
                 )
             },
         )
