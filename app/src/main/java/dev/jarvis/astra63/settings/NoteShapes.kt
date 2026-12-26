@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +66,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.notes.Draft
+import dev.jarvis.astra63.core.notes.LiveTable
+import dev.jarvis.astra63.core.notes.table
 import dev.jarvis.astra63.core.notes.Format
 import dev.jarvis.astra63.core.notes.Move
 import dev.jarvis.astra63.core.notes.NoteNames
@@ -94,6 +98,9 @@ import dev.jarvis.astra63.look.WritingPlate
 import dev.jarvis.astra63.look.rememberGlass
 import dev.jarvis.astra63.look.title
 import java.time.LocalDate
+import java.time.ZonedDateTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Where the links inside a note lead. */
 private class Ways(val names: NoteNames, val follow: (String) -> Unit)
@@ -140,6 +147,7 @@ private fun AllShapes(shapes: List<Shape>, tick: ((Int) -> Unit)?) = Column(Modi
         }
         is Shape.Code -> Text(shape.text, Modifier.horizontalScroll(rememberScrollState()), Look.line, style = type.bodyMedium.copy(fontFamily = FontFamily.Monospace), softWrap = false)
         is Shape.Table -> Table(shape)
+        is Shape.Live -> Live(shape.words)
         Shape.Rule -> Spacer(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(Look.quiet.copy(alpha = 0.35f)))
     } }
 }
@@ -178,6 +186,24 @@ private fun Box(shape: Shape.Tick, tick: ((Int) -> Unit)?) {
         Lines(if (shape.done) shape.words.map { it.copy(struck = true) } else shape.words, Modifier.weight(1f), if (shape.done) Look.quiet else Look.line)
     }
 }
+
+/** Everything that Jarvis keeps, for tables that are made from it. */
+internal val LocalKept = compositionLocalOf<NoteMap?> { null }
+
+/** A table that is worked out from the notes as they are now. */
+@Composable
+private fun Live(words: String) {
+    val map = LocalKept.current
+    // Reading every note takes a moment, and the rest of the note needn't wait for it.
+    val found by produceState<Result<LiveTable?>?>(null, map, words) { value = withContext(Dispatchers.Default) { runCatching { map?.table(words, ZonedDateTime.now(), sure = true) } } }
+    val table = found?.getOrNull()
+    if (found == null || map == null) return Quiet("Table: $words")
+    if (table == null) return Quiet("Jarvis found nothing for “$words”. Try “my books with author and rating”, or “open tasks due this week”.")
+    if (table.rows.isEmpty()) Quiet("Nothing fits “$words” now.") else Table(Shape.Table((listOf(table.columns) + table.rows.take(MOST_ROWS)).map { row -> row.map { listOf(Run(it)) } }))
+    Quiet(if (table.rows.size > MOST_ROWS) "The first $MOST_ROWS of ${table.rows.size}. It stays up to date by itself." else "It stays up to date by itself.", style = MaterialTheme.typography.bodySmall)
+}
+
+private const val MOST_ROWS = 50
 
 /** Few columns share the width by how long their words are. More of them can be pushed sideways. */
 @Composable
@@ -262,9 +288,12 @@ internal fun NoteField(value: TextFieldValue, hint: String, formats: Boolean = t
     if (formats) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(Look.gap)) {
         if (value.draft().inList()) for (move in Move.entries) Plate(move.words, { change(value.draft().moved(move).value()) })
         for (format in Format.entries) Plate(format.words, { change(value.draft().with(format).value()) })
+        // The owner writes over the example, so it is chosen already.
+        Plate("Table from notes", { change(value.draft().let { now -> val head = now.text.take(now.start).trimEnd().let { if (it.isEmpty()) "" else "$it\n\n" } + "```table\n"; Draft("$head$EXAMPLE\n```\n" + now.text.drop(now.end).trimStart(), head.length, head.length + EXAMPLE.length) }.value()) })
     }
 }
 
+private const val EXAMPLE = "open tasks sorted by due"
 private fun TextFieldValue.draft() = Draft(text, selection.min, selection.max)
 private fun Draft.value() = TextFieldValue(text, TextRange(start, end))
 

@@ -96,7 +96,7 @@ class TaskDeskTest {
         assertEquals("- [ ] Pay 📅 2026-12-27", notes.map().notes.single().text)
         val task = notes.map().tasks().single()
         assertTrue(notes.tasks.set(task, TaskState.DONE))
-        assertEquals("- [x] Pay 📅 2026-12-27", notes.map().notes.single { it.id == id }.text)
+        assertEquals("- [x] Pay 📅 2026-12-27 ✅ 2026-12-26", notes.map().notes.single { it.id == id }.text)
         assertTrue(notes.command("What tasks do I have?") is Outcome.Answered)
     }
 }

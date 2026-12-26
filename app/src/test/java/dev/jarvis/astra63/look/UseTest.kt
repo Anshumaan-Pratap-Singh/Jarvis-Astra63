@@ -431,6 +431,19 @@ class UseTest : ScreenTest() {
         assertEquals(listOf("plan g A pond Ring the builder Friday"), done)
     }
 
+    @Test fun logsANumber() {
+        open { MemoryScreen(MemoryState(NoteMap(listOf(Note("w", "- 2026-12-01: 74 kg\n- 2026-12-05: 73 kg", 1, 1, title = "Tracking: weight"))), view = MemoryView.List), MemoryCalls(log = { name, amount -> done += "$name $amount" })) }
+        press("Numbers")
+        pass()
+        checkEverything()
+        press("Weight")
+        checkEverything()
+        compose.onNodeWithContentDescription("Today’s number").performTextInput("72.4")
+        pass()
+        press("Log it")
+        assertEquals(listOf("Weight 72.4 kg"), done)
+    }
+
     @Test fun foldsAList() {
         open { MemoryScreen(MemoryState(NoteMap(listOf(Note("s", "Plan\n- Shed\n  - Roof\n  - Door\n- Pond", 1, 1)))), MemoryCalls(), opened = "s") }
         checkEverything()

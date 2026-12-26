@@ -153,6 +153,8 @@ internal class MemoryCalls(
     /** The owner's answer when a new note disagrees with an old one: save it, save it in place of the old one, or neither. */
     val settle: (save: Boolean, replace: Boolean) -> Unit = { _, _ -> },
     val tasks: TaskCalls = TaskCalls(),
+    /** Keeps a number, such as "72.4 kg", for something like "Weight". */
+    val log: (name: String, amount: String) -> Unit = { _, _ -> },
 )
 
 /** The brain only shows in the dark, so for a pale character it is in Brahma's room. */
@@ -199,7 +201,7 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
             { export.launch("jarvis-memories.json") }, memories::tick, memories::keepTemplate, memories::deleteTemplate,
             LookCalls({}, memories::another, { one, other -> memories.link(one, other, true) }, memories::answer, memories::turnedOut, memories::fine),
             { exportMarkdown.launch("jarvis-notes.zip") }, { memories.save(it) }, memories::linkMention,
-            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put), memories::settle, memories.tasks,
+            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put), memories::settle, memories.tasks, memories::log,
         ),
         stage,
     )
@@ -242,7 +244,7 @@ private val LocalName = staticCompositionLocalOf { Persona.Iris.name }
 internal fun MemoryScreen(state: MemoryState, calls: MemoryCalls, stage: MemoryStage? = null, opened: String? = null, sheet: MemorySheet? = null) {
     val chosen = Look.who
     val who = state.view.colours(chosen, Look.his)
-    CompositionLocalProvider(LocalName provides chosen.name) {
+    CompositionLocalProvider(LocalName provides chosen.name, LocalKept provides state.map) {
         if (who == chosen) Memories(state, calls, stage, opened, sheet) else JarvisTheme(who, Look.still) { Memories(state, calls, stage, opened, sheet) }
     }
 }
@@ -342,6 +344,8 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             }
             val shelf = lastOf(over as? ShelfSheet)
             Rising(over is ShelfSheet, shelf?.title(state).orEmpty(), { over = null }) { shelf?.let { ShelfSheets(it, state, calls, { next -> over = next }) { id -> over = null; openId = id } } }
+            val number = lastOf(over as? NumberSheet)
+            Rising(over is NumberSheet, number?.name ?: "Numbers", { over = null }) { number?.let { Numbers(it, state, calls.log, { next -> over = next }) { id -> over = null; openId = id } } }
             val task = lastOf(over as? TaskSheet)
             Rising(over is TaskSheet, task?.title().orEmpty(), { over = null }) {
                 task?.let {
@@ -408,6 +412,7 @@ private fun Counts(state: MemoryState, only: Kind?, go: (MemorySheet) -> Unit, c
         Way("Tasks") { go(TaskSheet.All()) }
         Way("Calendar") { go(TaskSheet.All(TaskView.Calendar)) }
         Way("Projects") { go(TaskSheet.Projects) }
+        Way("Numbers") { go(NumberSheet()) }
         if (state.back != null) Way("Look back") { go(MemorySheet.LookingBack) }
         for (kind in Kind.entries) {
             val many = state.notes.count { it.kind == kind }

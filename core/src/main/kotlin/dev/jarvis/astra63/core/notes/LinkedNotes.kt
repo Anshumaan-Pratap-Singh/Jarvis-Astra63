@@ -154,7 +154,10 @@ class LinkedNotes(
 
     /** Tasks, projects and birthdays. */
     val tasks = TaskDesk(this)
-    private val desks: List<Desk> = listOf(tasks)
+
+    /** Numbers from day to day. */
+    val trackers = TrackerDesk(this)
+    private val desks: List<Desk> = listOf(tasks, TableDesk(this), trackers, RundownDesk(this))
 
     override suspend fun command(ownerText: String, lastRequest: String?, lastReply: String?): Outcome? {
         for (desk in desks) desk.command(ownerText)?.let { outcome ->

@@ -31,6 +31,8 @@ import dev.jarvis.astra63.core.notes.lookBack
 import dev.jarvis.astra63.core.notes.mentionsOf
 import dev.jarvis.astra63.core.notes.pageAddress
 import dev.jarvis.astra63.core.notes.tagsOf
+import dev.jarvis.astra63.core.notes.TaskState
+import dev.jarvis.astra63.core.notes.tasksIn
 import dev.jarvis.astra63.core.notes.ticked
 import dev.jarvis.astra63.core.notes.turnedOut
 import dev.jarvis.astra63.core.notes.withoutOverride
@@ -341,6 +343,8 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
     fun removeShelf(shelf: Shelf) = change(null) { notes.removeShelf(shelf.id) }
     fun put(note: Note, shelf: Shelf, on: Boolean) = change(null) { if (on) notes.putOn(note.id, shelf.id) else notes.takeOff(note.id, shelf.id) }
 
+    fun log(name: String, amount: String) = change(null) { notes.trackers.log(name, amount) }
+
     val tasks = TaskCalls(
         add = { words, project -> change(null) { notes.tasks.add(words, project) } },
         set = { task, to -> change(null) { if (!notes.tasks.set(task, to)) throw PartFailure(MOVED) } },
@@ -370,7 +374,9 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
             ticking.withLock {
                 attempt {
                     val now = current.value.notes.find { it.id == note.id } ?: return@attempt
-                    notes.edit(now.id, ticked(now.text, line))
+                    val task = tasksIn(now).find { it.line == line }
+                    // An empty box is no task yet, and only gets its tick.
+                    if (task == null) notes.edit(now.id, ticked(now.text, line)) else if (!notes.tasks.set(task, if (task.done) TaskState.TO_DO else TaskState.DONE)) throw PartFailure(MOVED)
                     refresh()
                 }
             }

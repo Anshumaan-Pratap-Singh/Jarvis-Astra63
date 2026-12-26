@@ -45,9 +45,10 @@ class TasksTest {
     }
 
     @Test fun ticksAndRepeats() {
-        assertEquals("a\n- [x] B", withState("a\n- [ ] B", one("- [ ] B"), TaskState.DONE, today))
+        assertEquals("a\n- [x] B ✅ 2026-12-26", withState("a\n- [ ] B", one("- [ ] B"), TaskState.DONE, today))
         val weekly = "- [ ] Bins 🔁 every Tuesday 📅 2026-12-15 07:00"
-        assertEquals("- [ ] Bins 🔁 every Tuesday 📅 2026-12-29 07:00\n- [x] Bins 🔁 every Tuesday 📅 2026-12-15 07:00", withState(weekly, one(weekly), TaskState.DONE, today))
+        assertEquals("- [ ] Bins 🔁 every Tuesday 📅 2026-12-29 07:00\n- [x] Bins 🔁 every Tuesday 📅 2026-12-15 07:00 ✅ 2026-12-26", withState(weekly, one(weekly), TaskState.DONE, today))
+        assertEquals("- [ ] B", withState("- [x] B ✅ 2026-12-26", one("- [x] B ✅ 2026-12-26"), TaskState.TO_DO, today))
         assertEquals("- [/] B", withState("- [ ] B", one("- [ ] B"), TaskState.DOING, today))
         assertNull(withState("- [ ] C", one("- [ ] B"), TaskState.DONE, today))
     }

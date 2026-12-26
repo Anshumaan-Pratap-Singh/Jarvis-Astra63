@@ -44,6 +44,7 @@ import dev.jarvis.astra63.core.notes.LinkedNotes
 import dev.jarvis.astra63.core.notes.PEOPLE
 import dev.jarvis.astra63.core.notes.PROJECTS
 import dev.jarvis.astra63.settings.Disputed
+import dev.jarvis.astra63.settings.NumberSheet
 import dev.jarvis.astra63.settings.ShelfSheet
 import dev.jarvis.astra63.settings.TaskSheet
 import dev.jarvis.astra63.settings.TaskView
@@ -342,6 +343,14 @@ class OtherScreensTest : LookTest() {
     @Test fun memoryPeople() = dark("memory-people") { MemoryScreen(busy, MemoryCalls(), sheet = ShelfSheet.Open("p")) }
     @Test @Config(qualifiers = SMALL) fun smallBoard() = dark("memory-board-small-large-text", textScale = 2f) { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All(TaskView.Board)) }
     @Test @Config(qualifiers = SMALL) fun smallCalendar() = dark("memory-calendar-small-large-text", textScale = 2f) { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All(TaskView.Calendar)) }
+    private val measured = NoteMap(listOf(
+        Note("w", (1..12).joinToString("\n") { "- 2026-11-%02d: %.1f kg".format(java.util.Locale.ROOT, it * 2, 74.6 - it * 0.2) }, 1, 1, title = "Tracking: weight"), Note("s", "- 2026-12-01: 7 hours", 2, 2, title = "Tracking: sleep"),
+        Note("d", "# Book: The Dispossessed\n\n**By:** Ursula Le Guin\n**Rating:** 9", 3, 3), Note("e", "# Book: Emma\n\n**By:** Jane Austen\n**Rating:** 7", 4, 4),
+        Note("t", "# What I read\n\n```table\nmy books with by and rating sorted by rating highest first\n```", 5, 5),
+    ))
+    @Test fun memoryNumbers() = both("memory-numbers") { MemoryScreen(MemoryState(measured), MemoryCalls(), sheet = NumberSheet()) }
+    @Test fun memoryNumber() = both("memory-number") { MemoryScreen(MemoryState(measured), MemoryCalls(), sheet = NumberSheet("Weight")) }
+    @Test fun memoryLiveTable() = both("memory-live-table") { MemoryScreen(MemoryState(measured), MemoryCalls(), opened = "t") }
     @Test fun memoryDisputed() = both("memory-disputed") {
         MemoryScreen(shelved.copy(disputed = Disputed("The dentist is on Tuesday", listOf(LinkedNotes.Against(Note("x", "The dentist is on Friday", ago(12), ago(12)), "The dentist is on Friday")))), MemoryCalls())
     }

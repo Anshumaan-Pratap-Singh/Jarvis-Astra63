@@ -64,8 +64,8 @@ data class Repeat(val every: Int, val unit: Unit, val on: Set<DayOfWeek> = empty
     }
 }
 
-/** @property line The line of [note] that it is on. */
-data class Task(val note: Note, val line: Int, val words: String, val state: TaskState, val due: Due?, val repeat: Repeat?) {
+/** @property line The line of [note] that it is on. @property doneOn The day that it was ticked, when that is known. */
+data class Task(val note: Note, val line: Int, val words: String, val state: TaskState, val due: Due?, val repeat: Repeat?, val doneOn: LocalDate? = null) {
     val done get() = state == TaskState.DONE
 
     /** Stays the same while the task says the same. */
@@ -74,7 +74,7 @@ data class Task(val note: Note, val line: Int, val words: String, val state: Tas
 
 private val dueMark = Regex("\\s*(?:📅|🗓️?|\\bdue:)\\s*(\\d{4}-\\d{2}-\\d{2})(?:[ T](\\d{1,2}:\\d{2}))?")
 private val repeatMark = Regex("\\s*🔁\\s*(every [\\p{L}\\d ]+?)(?=\\s*(?:📅|🗓|✅|➕|⏳|🛫|\\bdue:|$))")
-private val doneMark = Regex("\\s*✅\\s*\\d{4}-\\d{2}-\\d{2}")
+private val doneMark = Regex("\\s*✅\\s*(\\d{4}-\\d{2}-\\d{2})")
 
 private const val DAY_NAMES = "monday|tuesday|wednesday|thursday|friday|saturday|sunday"
 private val spokenRepeat = Regex(
@@ -98,7 +98,7 @@ internal fun repeatFrom(words: String): Repeat? {
 }
 
 private fun dueFrom(found: MatchResult): Due? = try {
-    Due(LocalDate.parse(found.groupValues[1]), found.groupValues[2].ifEmpty { null }?.let { LocalTime.parse(it.padStart(5, '0')) })
+    Due(LocalDate.parse(found.groupValues[1]), found.groupValues.getOrNull(2)?.ifEmpty { null }?.let { LocalTime.parse(it.padStart(5, '0')) })
 } catch (_: DateTimeException) {
     null
 }
@@ -114,7 +114,7 @@ fun tasksIn(note: Note): List<Task> {
         val plain = withoutTaskMarks(words)
         // An empty box is only waiting for its words.
         if (plain.isBlank()) return@mapIndexedNotNull null
-        Task(note, line, runs(plain).plain(), stateOf(found.groupValues[3]), dueMark.find(words)?.let(::dueFrom), repeatMark.find(words)?.let { repeatFrom(it.groupValues[1]) })
+        Task(note, line, runs(plain).plain(), stateOf(found.groupValues[3]), dueMark.find(words)?.let(::dueFrom), repeatMark.find(words)?.let { repeatFrom(it.groupValues[1]) }, doneMark.find(words)?.let(::dueFrom)?.day)
     }
 }
 
@@ -146,11 +146,12 @@ fun withState(text: String, task: Task, state: TaskState, today: LocalDate): Str
     val found = tick.matchEntire(old) ?: return null
     if (stateOf(found.groupValues[3]) == state) return text
     val box = found.groups[3]!!.range.first
-    lines[line] = old.replaceRange(box, box + 1, signOf(state))
+    val bare = doneMark.replace(old, "")
+    lines[line] = bare.replaceRange(box, box + 1, signOf(state)) + if (state == TaskState.DONE) " ✅ ${today.format(iso)}" else ""
     if (state == TaskState.DONE && task.repeat != null) {
         var next = task.repeat.after(task.due?.day ?: today)
         while (next <= today && task.due != null) next = task.repeat.after(next)
-        val fresh = old.replaceRange(box, box + 1, " ")
+        val fresh = bare.replaceRange(box, box + 1, " ")
         lines.add(line, markedWith(fresh, Due(next, task.due?.time), task.repeat))
     }
     return lines.joinToString("\n")

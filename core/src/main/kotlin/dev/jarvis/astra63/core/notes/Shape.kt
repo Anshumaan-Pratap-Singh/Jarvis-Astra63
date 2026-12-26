@@ -32,6 +32,9 @@ sealed interface Shape {
     data class Quote(val words: List<Run>) : Shape
     data class Code(val text: String) : Shape
 
+    /** A table that is made from the other notes whenever it is looked at. @property words What it asks for. */
+    data class Live(val words: String) : Shape
+
     /** The first row names the columns. Every row is as long as the first. */
     data class Table(val rows: List<List<List<Run>>>) : Shape
 
@@ -46,6 +49,7 @@ private val quote = Regex("^\\s*>\\s?(.*)$")
 private val rule = Regex("^\\s*([-*_])(?:\\s*\\1){2,}\\s*$")
 /** A backslash before a mark says that it is none. */
 private val escaped = Regex("^\\\\(?:#{1,6} |> |[-*+] |\\|)")
+private val live = Regex("^\\s*```\\s*(?:table|dataview)\\s*$")
 private val fence = Regex("^\\s*```.*$")
 private val columns = Regex("^\\s*\\|?\\s*:?-{1,}:?\\s*(?:\\|\\s*:?-{1,}:?\\s*)*\\|?\\s*$")
 
@@ -70,7 +74,8 @@ fun shapesOf(text: String): List<Shape> = buildList {
         when {
             end != null -> {
                 finish()
-                add(Shape.Code(lines.subList(at + 1, end).joinToString("\n")))
+                val inside = lines.subList(at + 1, end).joinToString("\n")
+                add(if (live.matches(line) && inside.isNotBlank()) Shape.Live(inside.trim()) else Shape.Code(inside))
                 at = end
             }
             table != null -> {
@@ -147,6 +152,7 @@ private fun runs(text: String, look: Run, from: Int): List<Run> {
 /** [text] as it reads without its marks, for titles, lists and the voice. */
 fun withoutMarks(text: String): String = shapesOf(text).joinToString("\n") { shape ->
     when (shape) {
+        is Shape.Live -> "Table: ${shape.words}"
         is Shape.Heading -> shape.words.plain()
         is Shape.Words -> shape.words.plain()
         is Shape.Item -> listOfNotNull(shape.mark, shape.words.plain()).joinToString(" ")
