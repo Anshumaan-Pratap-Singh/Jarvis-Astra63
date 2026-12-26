@@ -517,8 +517,7 @@ class UseTest : ScreenTest() {
         compose.onNodeWithContentDescription("Page 2 of 2").performTouchInput { swipe(Offset(width * 0.2f, height * 0.4f), Offset(width * 0.8f, height * 0.6f)) }
         settle()
         compose.onNodeWithText("Read the words in it", substring = true).performSemanticsAction(SemanticsActions.OnClick)
-        Snapshot.sendApplyNotifications()
-        pass(900)
+        await("Read")
         press("Keep this passage", "Back")
         assertEquals(listOf("p 1 are unique True", "p 2 Read ", "closed"), done)
     }
