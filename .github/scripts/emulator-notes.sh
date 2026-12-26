@@ -36,11 +36,27 @@ print(*(round(v) for v in (x + w * p[0], y + h * p[1], x + w * p[2], y + h * p[3
 add_file() { # name
   tap 'Write a note'; sleep 2
   scroll_to 'Add a PDF or a picture instead'; tap 'Add a PDF or a picture instead'
+  sleep 4
+  # The picker begins with what is recent, and that isn't always there yet.
+  if ! dump | grep -q "text=\"$1\""; then tap 'Show roots'; sleep 2; tap 'Downloads'; fi
   wait_for "text=\"$1\"" 60; sleep 2; tap "$1"; sleep 2
+}
+# Pushes a row to the left, one that holds the second, until the first is on screen.
+sideways_to() { # what beside
+  local at
+  scroll_to "$2"
+  at=$(place "$2") || return 1
+  for _ in $(seq 12); do
+    if dump | grep -qE "text=\"$1\""; then return 0; fi
+    adb shell input swipe 900 "${at#* }" 350 "${at#* }" 500
+    sleep 1
+  done
+  echo "Never pushed to: $1" >&2; shot failure; return 1
 }
 says() { wait_for "text=\"$1" "${2:-60}"; }
 
 adb push "$here/notes/receipt.png" "$here/notes/limits.pdf" /sdcard/Download/
+adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null || true
 with_model "$apk"
 
 type_message 'Log my weight as 74 kg yesterday'
@@ -63,20 +79,20 @@ no_crash "$package"
 open_menu; open_page 'Memories'
 if dump | grep -q 'text="List"'; then tap 'List'; sleep 2; fi
 shot n4-memories
-tap 'Tasks'; says 'Tasks'; sleep 1; shot n5-tasks; go_back
-tap 'Calendar'; sleep 2; shot n6-calendar; go_back
+tap 'Tasks'; says 'Due tomorrow'; shot n5-tasks; go_back
+sideways_to 'Calendar' 'Tasks'; tap 'Calendar'; sleep 2; shot n6-calendar; go_back
 
 tap 'Write a note'; sleep 2
-scroll_to 'Sketch'; tap 'Sketch'
+sideways_to 'Sketch' 'Bold'; tap 'Sketch'
 wait_for 'content-desc="Drawing area"'
 draw 'Drawing area' 0.2 0.2 0.7 0.4
 tap 'Arrow'; draw 'Drawing area' 0.2 0.6 0.8 0.6
-tap 'Circle'; draw 'Drawing area' 0.3 0.7 0.6 0.9
+tap 'Box'; draw 'Drawing area' 0.3 0.7 0.6 0.9
 shot n7-sketch
 tap 'Save sketch'; sleep 2
 wait_for 'content-desc="Sketch"'
 shot n8-sketch-in-a-note
-tap 'Save note'
+scroll_to 'Save note'; tap 'Save note'
 says 'Noted\.' 120
 no_crash "$package"
 
@@ -90,8 +106,8 @@ no_crash "$package"
 
 add_file limits.pdf
 says 'Added limits\.pdf\.'
-scroll_to '[^"]*A sequence has[^"]*'; tap '[^"]*A sequence has[^"]*'; sleep 2
-tap 'Read and mark it'
+scroll_to '(limits|[^"]*A sequence has[^"]*)'; tap '(limits|[^"]*A sequence has[^"]*)'; sleep 2
+scroll_to 'Read and mark it'; tap 'Read and mark it'
 wait_for 'content-desc="Page 1 of 2"' 60; sleep 3
 # "sequence has at most" is in the second line, whose letters stand 162 points below the top.
 mark 'Page 1 of 2' 0.2 0.187 0.5 0.187
