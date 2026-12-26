@@ -161,7 +161,7 @@ The owner chose three characters to replace the Thread look. He can switch betwe
   - Links inside notes: `[[` offers names, a link opens its note or begins it, a new name goes into the links, and a note shows where it is mentioned without a link
   - "Save as Markdown files": every note, memory and topic as a file of its own in one ZIP, with links, dates and tags
   - Web pages as notes: share a page to "Save to Jarvis", or paste its address into a new note
-- [ ] Stronger links and groups, asked for on 26 December 2026 (built, tested with made-up notes and a pretend model, not yet with a real one). The first night after the update goes over all notes once more
+- [ ] Stronger links and groups, asked for on 26 December 2026 (built, not yet on a phone). In a simulation with 84 made-up notes, wrong links and mixed groups became fewer. In the exam of 20 pairs with the real LFM3 1.7B on a computer, the second look changed nothing: 9 of 10 links found and 9 of 10 false ones refused, with and without it. The wrong one joined an exam and the bins because both are on 4 June. The first night after the update goes over all notes once more
 
 **Asked for on 23 December 2026, for preview 14**
 

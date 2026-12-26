@@ -104,6 +104,13 @@ class UseTest : ScreenTest() {
         assertTrue(nodes.isNotEmpty())
         val least = 47.5f * compose.density.density
         for (node in nodes) {
+            // A link inside a sentence is read out as a part of that sentence, and is as big as its words.
+            if (node.config.any { (key, _) -> key.name == "LinkTestMarker" }) {
+                val around = generateSequence(node.parent) { it.parent }.firstNotNullOf { it.config.getOrNull(SemanticsProperties.Text) }
+                val links = around.flatMap { words -> words.getLinkAnnotations(0, words.length).map { words.substring(it.start, it.end) } }
+                assertTrue("A link has no words: $around", links.isNotEmpty() && links.none { it.isBlank() })
+                continue
+            }
             val name = node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
                 ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } ?: ""
             assertTrue("Something to press has no name: ${node.config}", name.isNotBlank())
