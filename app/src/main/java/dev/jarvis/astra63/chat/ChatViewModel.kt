@@ -474,7 +474,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             // Then a few steps of sorting, or all of it while the phone charges. A new request stops this as well.
             try {
                 if (parts.organiser.work(if (tending.charging() || parts.notes.sortAsked) Int.MAX_VALUE else FEW_STEPS) > 0) read = true
-                parts.notes.sortedAll()?.let { done -> current.update { it.copy(notice = done) } }
+                val told = parts.notes.sortedAll()
+                if (told != null) current.update { it.copy(notice = told) }
+                else if (!current.value.busy && current.value.notice == null && found.isEmpty()) parts.notes.doubt()?.let { ask -> current.update { it.copy(notice = ask) } }
             } catch (_: TimeoutCancellationException) {
             } catch (_: PartFailure) {
             }

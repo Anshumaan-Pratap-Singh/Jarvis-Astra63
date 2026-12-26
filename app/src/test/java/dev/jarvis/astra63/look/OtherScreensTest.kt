@@ -353,6 +353,10 @@ class OtherScreensTest : LookTest() {
             Shelf("pl", PLACES, members = listOf("l2"), kind = ShelfKind.PLACES), Shelf("uk", "United Kingdom", "pl", true, kind = ShelfKind.PLACES), Shelf("lo", "London", "uk", true, listOf("l1"), kind = ShelfKind.PLACES),
         ),
     ) })
+    @Test fun memoryDeciding() = both("memory-deciding") {
+        val map = travelled.map!!
+        MemoryScreen(travelled.copy(map = map.copy(shelves = map.shelves + Shelf("st", "Statistics", "u", kind = ShelfKind.EDUCATION), undecided = mapOf("l3" to listOf("mi", "st")))), MemoryCalls(), sheet = ShelfSheet.Open())
+    }
     @Test fun memoryAllShelves() = both("memory-all-shelves") { MemoryScreen(travelled, MemoryCalls(), sheet = ShelfSheet.Open()) }
     @Test fun memoryPlaces() = both("memory-places") { MemoryScreen(travelled, MemoryCalls(), sheet = ShelfSheet.Open("pl")) }
     @Test fun memoryCity() = dark("memory-city") { MemoryScreen(travelled, MemoryCalls(), sheet = ShelfSheet.Open("lo")) }

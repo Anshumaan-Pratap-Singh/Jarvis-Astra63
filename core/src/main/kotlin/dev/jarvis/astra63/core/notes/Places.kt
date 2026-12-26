@@ -99,6 +99,9 @@ private val knowsExamples = listOf(
 
 private const val MOST_PLACES = 5
 private const val PLACE_LETTERS = 60
+
+/** Somebody says something about themselves. */
+internal val firstPerson = Regex("\\b(?:I|we|We|us)\\b")
 private val none = Regex("^(?:none|no|unknown|not|n/a)\\b", RegexOption.IGNORE_CASE)
 
 /** The places that matter in [note], and where they are as far as that is certain. @param known Countries that the owner has places in already. */

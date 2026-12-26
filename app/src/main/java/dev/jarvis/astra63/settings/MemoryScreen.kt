@@ -230,7 +230,7 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
             { export.launch("jarvis-memories.json") }, memories::tick, memories::keepTemplate, memories::deleteTemplate,
             LookCalls({}, memories::another, { one, other -> memories.link(one, other, true) }, memories::answer, memories::turnedOut, memories::fine),
             { exportMarkdown.launch("jarvis-notes.zip") }, { memories.save(it) }, memories::linkMention,
-            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put, memories::locate), memories::settle, memories.tasks, memories::log, scribe, memories::split, memories::readPicture, memories::readKept, memories.pdf, memories.sketches,
+            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put, memories::locate, memories::decide), memories::settle, memories.tasks, memories::log, scribe, memories::split, memories::readPicture, memories::readKept, memories.pdf, memories.sketches,
         ),
         stage,
     )

@@ -80,7 +80,7 @@ class ShelvesTest {
         assertEquals("I’ll sort your notes now. 3 have no place yet. Keep me open, because it can take a few minutes. I’ll tell you when I’m done.", say("Now, auto-sort the notes in memory."))
         assertTrue(notes.sortAsked)
         organiser.work()
-        assertEquals("Your notes are sorted. 2 of 3 have a place, and one fits nowhere yet.", notes.sortedAll())
+        assertEquals("Your notes are sorted. 2 of 3 have a place, and one has none yet.", notes.sortedAll())
         assertEquals("Said once", null, notes.sortedAll())
         // What fitted nowhere is looked at again.
         val before = brain.asked

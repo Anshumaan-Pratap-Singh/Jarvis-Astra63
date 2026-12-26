@@ -181,10 +181,12 @@ data class Shelf(
  * @property related Pairs of ids that seem to be about the same thing. They only lie closer together, and are never shown as links.
  * @property made The [links] that Jarvis made by himself.
  * @property shelves The owner's categories, and what is inside them, in the order that they are shown.
+ * @property undecided Notes that could go on several shelves, with the ids of those, until the owner says which.
  */
 data class NoteMap(
     val notes: List<Note> = emptyList(), val links: List<Pair<String, String>> = emptyList(), val related: List<Pair<String, String>> = emptyList(),
     val made: Set<Pair<String, String>> = emptySet(), val topics: List<Topic> = emptyList(), val shelves: List<Shelf> = emptyList(),
+    val undecided: Map<String, List<String>> = emptyMap(),
 )
 
 /**

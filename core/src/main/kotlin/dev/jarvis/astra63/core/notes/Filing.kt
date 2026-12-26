@@ -151,7 +151,8 @@ suspend fun Brain.moduleFor(note: Note, education: Shelf, all: List<Shelf>): Des
     val modules = all.inside(education)
     val module = modules.namedInNote() ?: run {
         val name = newName(line(MODULE, moduleExamples, moduleOf(words, modules.map { it.name }), 40).removePrefix("Module:")) ?: return Destination(education)
-        modules.find { shelfKey(it.name) == shelfKey(name) } ?: return Destination(education, listOfNotNull(name, themeFor(words, own, name)))
+        // It calls Microeconomics "Economics", too.
+        modules.find { shelfKey(it.name) == shelfKey(name) } ?: modules.filter { shelfKey(name).length > 5 && shelfKey(it.name).endsWith(shelfKey(name)) }.singleOrNull() ?: return Destination(education, listOfNotNull(name, themeFor(words, own, name)))
     }
     val topics = all.inside(module)
     topics.namedInNote()?.let { return Destination(it) }

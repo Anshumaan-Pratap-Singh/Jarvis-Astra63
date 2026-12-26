@@ -88,3 +88,49 @@ internal suspend fun StringBuilder.tracing(brain: Brain, categories: List<Shelf>
         appendLine("  yes to $yes, choice ${brain.topicFor(note, categories)?.name}, studies ${brain.ask(STUDIES, studiesExamples, studies(text), 12)}, side ${brain.ask(SIDE, sideExamples, side(text), 16)}")
     }
 }
+
+private const val MODULE = "You sort a student's university notes into modules. You see one note and the modules so far. Write the name of the module that the note belongs to. " +
+    "If it fits none of them, write the usual name of its academic subject, in one to three words. If the note doesn't show which subject it is about, write None."
+private fun moduleOf(note: String, modules: List<String>) = "Modules: ${modules.joinToString("; ").ifEmpty { "none yet" }}\nNote: $note\nModule:"
+private val moduleExamples = listOf(
+    moduleOf("Photosynthesis turns light into sugar", emptyList()) to "Biology", moduleOf("A derivative measures how fast a function changes", listOf("Biology", "Calculus")) to "Calculus",
+    moduleOf("The library is open until ten during exams", listOf("Biology")) to "None", moduleOf("Weber thought that the Protestant ethic helped capitalism grow", listOf("Biology", "Calculus")) to "Sociology",
+    moduleOf("The statistics coursework is due on Monday", listOf("Calculus")) to "Statistics", moduleOf("Enzymes stop working when it is too hot", listOf("Calculus", "Biology")) to "Biology",
+)
+private const val EVERY = "You sort a student's university notes into modules. You see one note and the modules. Write every module that could teach what the note says, with semicolons between them. " +
+    "Often that is only one, and sometimes two. If the note doesn't show what it is about, write Unclear."
+private fun every(note: String, modules: List<String>) = "Modules: ${modules.joinToString("; ")}\nNote: $note\nTaught in:"
+private val everyExamples = listOf(
+    every("Photosynthesis turns light into sugar", listOf("Biology", "Calculus", "Physics")) to "Biology", every("Enzymes lower the energy that a reaction needs", listOf("Calculus", "Biology", "Chemistry")) to "Biology; Chemistry",
+    every("The lecture moved to room 3 on Thursday", listOf("Biology", "Chemistry")) to "Unclear", every("A derivative measures how fast a function changes", listOf("Physics", "Calculus", "Biology")) to "Calculus",
+    every("The speed of a falling ball is the integral of its acceleration", listOf("Biology", "Physics", "Calculus")) to "Physics; Calculus", every("Cells divide by mitosis", listOf("Chemistry", "Physics", "Biology")) to "Biology",
+    every("Ask Dr Hale whether the essay can be late", listOf("Physics", "Calculus")) to "Unclear",
+)
+private const val TEACHES = "You see a university module and one of a student's notes. Say Yes if that module would teach what the note says. Say No if another subject would."
+private fun teaches(note: String, module: String) = "Module: $module\nNote: $note\nWould it be taught there?"
+private val teachesExamples = listOf(
+    teaches("Photosynthesis turns light into sugar", "Biology") to "Yes", teaches("Photosynthesis turns light into sugar", "Calculus") to "No", teaches("Enzymes lower the energy that a reaction needs", "Chemistry") to "Yes",
+    teaches("A derivative measures how fast a function changes", "Biology") to "No", teaches("Cells divide by mitosis", "Chemistry") to "No", teaches("The speed of a falling ball is the integral of its acceleration", "Calculus") to "Yes",
+    teaches("The lecture moved to room 3 on Thursday", "Physics") to "No",
+)
+private val five = listOf("Microeconomics", "Macroeconomics", "Statistics", "Econometrics", "Economic History")
+
+/** Clear ones, then ones that two modules could teach, and then ones that say nothing about their module. */
+private val sorted = listOf(
+    "If demand is inelastic, a higher price brings in more money" to "Mi", "A monopoly sets its price where marginal revenue equals marginal cost" to "Mi", "A p-value is the chance of data at least this extreme if nothing is going on" to "St",
+    "The spinning jenny let one worker spin many threads at once" to "Hi", "The variance is the average squared distance from the mean" to "St", "Fiscal policy means changing taxes and public spending" to "Ma", "GDP adds up everything that a country makes in a year" to "Ma",
+    "Fixed effects remove whatever stays the same for each person in a panel" to "Ec", "Enclosure pushed small farmers off common land" to "Hi", "Consumer surplus is the area under the demand curve and above the price" to "Mi",
+    "The gold standard tied money to gold until the 1930s" to "Hi/Ma", "Ordinary least squares picks the line with the smallest squared errors" to "St/Ec", "Hyperinflation in Germany in 1923 destroyed people's savings" to "Hi/Ma",
+    "The Bank of England raised interest rates to slow inflation" to "Ma", "The New Deal used public works to fight unemployment in the 1930s" to "Hi/Ma", "A regression coefficient is biased when a variable is left out" to "St/Ec",
+    "Minimum wages can cause unemployment when they are above the market wage" to "Mi/Ma", "A confidence interval gets narrower as the sample grows" to "St/Ec", "Trade tariffs in the 1930s made the depression worse" to "Hi/Ma", "Heteroscedasticity means that the errors don't all have the same spread" to "St/Ec",
+    "The lecture moved to room 3 on Thursday" to "?", "The essay counts for forty percent" to "?", "Read chapter 12 before Tuesday" to "?", "Ask Dr Lane what the exam covers" to "?", "The problem sheet is due on 4 March" to "?",
+)
+
+internal suspend fun StringBuilder.tracingModules(brain: Brain) {
+    for ((note, wanted) in sorted) {
+        val (there, back) = listOf(five, five.reversed()).map { brain.ask(MODULE, moduleExamples, moduleOf(note, it), 40) }
+        val (all, allBack) = listOf(five, five.reversed()).map { brain.ask(EVERY, everyExamples, every(note, it), 90) }
+        val yes = five.filter { brain.ask(TEACHES, teachesExamples, teaches(note, it), 12).startsWith("Yes") }
+        appendLine("MODULE [$wanted] one $there / $back, every $all / $allBack, teaches $yes: $note")
+    }
+}

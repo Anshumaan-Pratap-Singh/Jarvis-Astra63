@@ -21,7 +21,7 @@ const val PROJECTS = "Projects I’m currently pursuing"
 /** A category, a topic and a subtopic. */
 const val SHELVES_DEEP = 3
 private const val SHELF_NAME = 60
-private val TABLES = listOf("shelves", "shelved", "unshelved", "unwanted", "filed", "spotted")
+private val TABLES = listOf("shelves", "shelved", "unshelved", "unwanted", "filed", "spotted", "doubts")
 
 internal fun Sql.prepareShelves() {
     val new = read("SELECT 1 FROM sqlite_master WHERE name = 'shelves'") { it.long(0) }.isEmpty()
@@ -41,6 +41,7 @@ internal fun Sql.prepareShelves() {
     }
     // Since preview 31. An owner who removes one of these doesn't get it again.
     run("CREATE TABLE IF NOT EXISTS spotted(id TEXT PRIMARY KEY, mark INTEGER NOT NULL) WITHOUT ROWID")
+    run("CREATE TABLE IF NOT EXISTS doubts(note TEXT NOT NULL, shelf TEXT NOT NULL, mark INTEGER NOT NULL, told INTEGER NOT NULL, PRIMARY KEY(note, shelf)) WITHOUT ROWID")
     run("CREATE TABLE IF NOT EXISTS seeded(kind TEXT PRIMARY KEY) WITHOUT ROWID")
     for ((kind, name) in listOf(ShelfKind.EDUCATION to EDUCATION, ShelfKind.PLACES to PLACES)) {
         if (read("SELECT 1 FROM seeded WHERE kind = ?", kind.name) { it.long(0) }.isEmpty()) transaction {
@@ -67,7 +68,7 @@ internal fun Sql.eraseShelves() {
 }
 
 internal fun Sql.unshelve(note: String) {
-    for (table in listOf("shelved", "unshelved")) run("DELETE FROM $table WHERE note = ?", note)
+    for (table in listOf("shelved", "unshelved", "doubts")) run("DELETE FROM $table WHERE note = ?", note)
     for (table in listOf("filed", "spotted")) run("DELETE FROM $table WHERE id = ?", note)
 }
 
@@ -204,7 +205,7 @@ internal fun Sql.removeShelf(id: String) {
     if (shelf.parent != null) run("INSERT OR IGNORE INTO unwanted VALUES(?, ?)", shelf.parent, shelfKey(shelf.name))
     for (one in all.withInside(shelf)) {
         run("DELETE FROM filed WHERE id IN (SELECT note FROM shelved WHERE shelf = ?)", one.id)
-        for (table in listOf("shelved", "unshelved")) run("DELETE FROM $table WHERE shelf = ?", one.id)
+        for (table in listOf("shelved", "unshelved", "doubts")) run("DELETE FROM $table WHERE shelf = ?", one.id)
         run("DELETE FROM unwanted WHERE parent = ?", one.id)
         run("DELETE FROM shelves WHERE id = ?", one.id)
     }
@@ -239,7 +240,7 @@ internal fun Sql.pruneShelves(ids: Set<String>) {
         run("DELETE FROM shelved WHERE shelf = ?", shelf.id)
         run("DELETE FROM shelves WHERE id = ?", shelf.id)
     }
-    for (table in listOf("shelved", "unshelved")) read("SELECT DISTINCT note FROM $table") { it.text(0) }.filter { it !in ids }.forEach { run("DELETE FROM $table WHERE note = ?", it) }
+    for (table in listOf("shelved", "unshelved", "doubts")) read("SELECT DISTINCT note FROM $table") { it.text(0) }.filter { it !in ids }.forEach { run("DELETE FROM $table WHERE note = ?", it) }
     for (table in listOf("filed", "spotted")) read("SELECT id FROM $table") { it.text(0) }.filter { it !in ids }.forEach { run("DELETE FROM $table WHERE id = ?", it) }
 }
 

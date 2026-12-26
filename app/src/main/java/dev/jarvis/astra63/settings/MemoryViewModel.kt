@@ -506,6 +506,8 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
 
     fun locate(place: Note, where: String) = change(null) { notes.placeIn(place.id, where) }
 
+    fun decide(note: Note, shelves: List<Shelf>) = change(null) { notes.decide(note, shelves) }
+
     fun log(name: String, amount: String) = change(null) { notes.trackers.log(name, amount) }
 
     val tasks = TaskCalls(

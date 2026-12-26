@@ -205,7 +205,8 @@ private suspend fun StringBuilder.shelving(brain: Brain) {
 /** Only how it files notes, which is much quicker. */
 internal suspend fun filing(brain: Brain, name: String): String = buildString {
     appendLine("# $name files notes").appendLine()
-    tracing(brain, categories, (filed + filedLater + filedBetween).map { it.first }, (placed + placedLater).map { it.first })
+    tracingModules(brain)
+    if (false) tracing(brain, categories, (filed + filedLater + filedBetween).map { it.first }, (placed + placedLater).map { it.first })
 }
 
 internal suspend fun sorting(brain: Brain, name: String): String = buildString {
