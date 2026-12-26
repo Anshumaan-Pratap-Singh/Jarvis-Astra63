@@ -31,6 +31,7 @@ internal class SharingCalls(
     val allow: (name: String, mayAdd: Boolean) -> Unit = { _, _ -> },
     val cancel: (Guest) -> Unit = {},
     val answer: (Asked, yes: Boolean) -> Unit = { _, _ -> },
+    val answerAll: (List<Asked>, yes: Boolean) -> Unit = { _, _ -> },
     val copyAddress: () -> Unit = {},
     val copyKey: () -> Unit = {},
     val hideKey: () -> Unit = {},
@@ -55,7 +56,7 @@ internal fun sharingCalls(context: Context, settings: SettingsViewModel): Sharin
     }
     return SharingCalls(
         openVercel = { settings.withPhoneCode { context.opens(Intent(Intent.ACTION_VIEW, vercelPage(it).toUri())) } },
-        start = settings::startSharing, stop = settings::stopSharing, allow = settings::letIn, cancel = settings::shutOut, answer = settings::answer,
+        start = settings::startSharing, stop = settings::stopSharing, allow = settings::letIn, cancel = settings::shutOut, answer = settings::answer, answerAll = settings::answer,
         copyAddress = { settings.state.value.sharing.address?.let { copy("Address", it, secret = false) } },
         copyKey = { settings.state.value.sharing.newKey?.let { copy("Key", it.key, secret = true) } },
         hideKey = settings::hideKey,

@@ -21,11 +21,11 @@ const val PROJECTS = "Projects I’m currently pursuing"
 /** A category, a topic and a subtopic. */
 const val SHELVES_DEEP = 3
 private const val SHELF_NAME = 60
+private val TABLES = listOf("shelves", "shelved", "unshelved", "unwanted", "filed", "spotted")
 
 internal fun Sql.prepareShelves() {
     val new = read("SELECT 1 FROM sqlite_master WHERE name = 'shelves'") { it.long(0) }.isEmpty()
-    if (!new) return
-    transaction {
+    if (new) transaction {
         run(
             "CREATE TABLE shelves(id TEXT PRIMARY KEY, parent TEXT, name TEXT NOT NULL, made INTEGER NOT NULL, kind TEXT NOT NULL, " +
                 "goal TEXT, step TEXT, due TEXT, position INTEGER NOT NULL)",
@@ -36,24 +36,39 @@ internal fun Sql.prepareShelves() {
         run("CREATE TABLE unshelved(note TEXT NOT NULL, shelf TEXT NOT NULL, PRIMARY KEY(note, shelf)) WITHOUT ROWID")
         run("CREATE TABLE unwanted(parent TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(parent, name)) WITHOUT ROWID")
         run("CREATE TABLE filed(id TEXT PRIMARY KEY, mark INTEGER NOT NULL) WITHOUT ROWID")
-        seedShelves()
+        addShelf(PEOPLE, null, byJarvis = false, ShelfKind.PEOPLE)
+        addShelf(PROJECTS, null, byJarvis = false, ShelfKind.PROJECTS)
+    }
+    // Since preview 31. An owner who removes one of these doesn't get it again.
+    run("CREATE TABLE IF NOT EXISTS spotted(id TEXT PRIMARY KEY, mark INTEGER NOT NULL) WITHOUT ROWID")
+    run("CREATE TABLE IF NOT EXISTS seeded(kind TEXT PRIMARY KEY) WITHOUT ROWID")
+    for ((kind, name) in listOf(ShelfKind.EDUCATION to EDUCATION, ShelfKind.PLACES to PLACES)) {
+        if (read("SELECT 1 FROM seeded WHERE kind = ?", kind.name) { it.long(0) }.isEmpty()) transaction {
+            addBuiltIn(name, kind)
+            run("INSERT INTO seeded VALUES(?)", kind.name)
+        }
     }
 }
 
-private fun Sql.seedShelves() {
-    addShelf(PEOPLE, null, byJarvis = false, ShelfKind.PEOPLE)
-    addShelf(PROJECTS, null, byJarvis = false, ShelfKind.PROJECTS)
+/** Makes the category, or gives an owner's own category with such a name what the built-in one can do. */
+private fun Sql.addBuiltIn(name: String, kind: ShelfKind) {
+    val all = shelfNames()
+    val own = all.find { it.parent == null && it.kind == ShelfKind.PLAIN && kindOf(it.name) == kind }
+    if (own == null) addShelf(name, null, byJarvis = false, kind) else for (one in all.withInside(own)) run("UPDATE shelves SET kind = ? WHERE id = ?", kind.name, one.id)
 }
 
-/** Forgets all of them but the two that every owner begins with. */
+/** Forgets all of them but those that every owner begins with. */
 internal fun Sql.eraseShelves() {
-    for (table in listOf("shelves", "shelved", "unshelved", "unwanted", "filed")) run("DELETE FROM $table")
-    seedShelves()
+    for (table in TABLES) run("DELETE FROM $table")
+    addShelf(PEOPLE, null, byJarvis = false, ShelfKind.PEOPLE)
+    addShelf(PROJECTS, null, byJarvis = false, ShelfKind.PROJECTS)
+    addShelf(EDUCATION, null, byJarvis = false, ShelfKind.EDUCATION)
+    addShelf(PLACES, null, byJarvis = false, ShelfKind.PLACES)
 }
 
 internal fun Sql.unshelve(note: String) {
     for (table in listOf("shelved", "unshelved")) run("DELETE FROM $table WHERE note = ?", note)
-    run("DELETE FROM filed WHERE id = ?", note)
+    for (table in listOf("filed", "spotted")) run("DELETE FROM $table WHERE id = ?", note)
 }
 
 /** All of them, each followed by what is inside it. [ids] are the notes and memories that still exist. */
@@ -87,6 +102,17 @@ internal fun shelfKey(name: String) = name.lowercase().replace('’', '\'').repl
 
 private val aboutPeople = Regex("\\b(?:people|persons|friends|family|relatives|contacts|colleagues|classmates)\\b", RegexOption.IGNORE_CASE)
 private val aboutProjects = Regex("\\bprojects?\\b", RegexOption.IGNORE_CASE)
+private val aboutEducation = Regex("^(?:my )?(?:education|university|uni|studies|(?:university|uni) work|modules)$", RegexOption.IGNORE_CASE)
+private val aboutPlaces = Regex("^(?:my )?(?:places|travels?|places i(?:['’]ve been| want to (?:go|visit)))$", RegexOption.IGNORE_CASE)
+
+/** What a category called [name] is for. */
+private fun kindOf(name: String) = when {
+    aboutPeople.containsMatchIn(name) -> ShelfKind.PEOPLE
+    aboutProjects.containsMatchIn(name) -> ShelfKind.PROJECTS
+    aboutEducation.matches(name) -> ShelfKind.EDUCATION
+    aboutPlaces.matches(name) -> ShelfKind.PLACES
+    else -> ShelfKind.PLAIN
+}
 
 internal fun Sql.addShelf(name: String, parent: String?, byJarvis: Boolean, kind: ShelfKind? = null, id: String = UUID.randomUUID().toString()): Shelf {
     val all = shelfNames()
@@ -94,10 +120,11 @@ internal fun Sql.addShelf(name: String, parent: String?, byJarvis: Boolean, kind
     val called = shelfName(name).ifEmpty { throw PartFailure("Give it a name first.") }
     if (above != null && all.depthOf(above) >= SHELVES_DEEP - 1) throw PartFailure("A subtopic can’t have anything inside it but notes.")
     all.find { it.parent == parent && shelfKey(it.name) == shelfKey(called) }?.let { throw PartFailure("There is already ${it.describedIn(all)} called “${it.name}”.") }
-    val meant = above?.kind ?: kind ?: when {
-        aboutPeople.containsMatchIn(called) && all.none { it.kind == ShelfKind.PEOPLE } -> ShelfKind.PEOPLE
-        aboutProjects.containsMatchIn(called) && all.none { it.kind == ShelfKind.PROJECTS } -> ShelfKind.PROJECTS
-        else -> ShelfKind.PLAIN
+    val meant = above?.kind ?: kind ?: kindOf(called).takeIf { found -> all.none { it.kind == found } } ?: ShelfKind.PLAIN
+    if (above == null && meant == ShelfKind.PLACES) {
+        // The owner wants places again, so everything is looked at again.
+        run("DELETE FROM spotted")
+        run("DELETE FROM unwanted WHERE parent = ?", DELETED_PLACE)
     }
     val position = read("SELECT coalesce(max(position), 0) + 1 FROM shelves") { it.long(0) }.single()
     run("INSERT INTO shelves(id, parent, name, made, kind, position) VALUES(?, ?, ?, ?, ?, ?)", id, parent, called, if (byJarvis) 1 else 0, meant.name, position)
@@ -117,8 +144,14 @@ fun List<Shelf>.withInside(shelf: Shelf): List<Shelf> = listOf(shelf) + inside(s
 fun List<Shelf>.categoryOf(shelf: Shelf): Shelf = generateSequence(shelf) { now -> now.parent?.let { above -> find { it.id == above } } }.take(SHELVES_DEEP).last()
 
 /** "a category", "a topic" or "a subtopic". */
-internal fun Shelf.describedIn(all: List<Shelf>) = "a " + wordFor(all.depthOf(this))
-fun wordFor(depth: Int) = listOf("category", "topic", "subtopic")[depth.coerceIn(0, SHELVES_DEEP - 1)]
+internal fun Shelf.describedIn(all: List<Shelf>) = "a " + wordFor(all.depthOf(this), kind)
+
+/** What the owner calls something that is inside of [depth] others, in a category for [kind]. */
+fun wordFor(depth: Int, kind: ShelfKind = ShelfKind.PLAIN): String = when (kind) {
+    ShelfKind.EDUCATION -> listOf("category", "module", "topic")
+    ShelfKind.PLACES -> listOf("category", "country", "city")
+    else -> listOf("category", "topic", "subtopic")
+}[depth.coerceIn(0, SHELVES_DEEP - 1)]
 
 /** Where [shelf] is, such as "Projects › Shed". */
 fun List<Shelf>.pathOf(shelf: Shelf): String = generateSequence(shelf) { now -> now.parent?.let { above -> find { it.id == above } } }.take(SHELVES_DEEP).toList().asReversed().joinToString(" › ") { it.name }
@@ -126,12 +159,12 @@ fun List<Shelf>.pathOf(shelf: Shelf): String = generateSequence(shelf) { now -> 
 /** What is on [shelf] or on anything inside it. */
 fun NoteMap.on(shelf: Shelf): List<Note> = shelves.withInside(shelf).flatMapTo(HashSet()) { it.members }.let { ids -> notes.filter { it.id in ids } }
 
-/** What is on no shelf yet. */
-fun NoteMap.unsorted(): List<Note> = shelves.flatMapTo(HashSet()) { it.members }.let { ids -> notes.filter { it.id !in ids } }
+/** What is on no shelf yet. A note about a place is sorted once it is linked to that place. */
+fun NoteMap.unsorted(): List<Note> = shelves.flatMapTo(HashSet(withPlace())) { it.members }.let { ids -> notes.filter { it.id !in ids } }
 
 /** The one that the owner means by [name]: by its whole name, or by a part of it that no other has. */
 internal fun List<Shelf>.called(name: String): Shelf? {
-    val wanted = shelfKey(name).removePrefix("my ").removePrefix("the ").removeSuffix(" category").removeSuffix(" subtopic").removeSuffix(" topic").removeSuffix(" project").trim()
+    val wanted = shelfKey(name).removePrefix("my ").removePrefix("the ").removeSuffix(" category").removeSuffix(" subtopic").removeSuffix(" topic").removeSuffix(" project").removeSuffix(" module").trim()
     if (wanted.isEmpty()) return null
     fun key(shelf: Shelf) = shelfKey(shelf.name).removePrefix("my ").removePrefix("the ")
     // "Projects" is the category, even when a topic is called that too.
@@ -207,7 +240,7 @@ internal fun Sql.pruneShelves(ids: Set<String>) {
         run("DELETE FROM shelves WHERE id = ?", shelf.id)
     }
     for (table in listOf("shelved", "unshelved")) read("SELECT DISTINCT note FROM $table") { it.text(0) }.filter { it !in ids }.forEach { run("DELETE FROM $table WHERE note = ?", it) }
-    read("SELECT id FROM filed") { it.text(0) }.filter { it !in ids }.forEach { run("DELETE FROM filed WHERE id = ?", it) }
+    for (table in listOf("filed", "spotted")) read("SELECT id FROM $table") { it.text(0) }.filter { it !in ids }.forEach { run("DELETE FROM $table WHERE id = ?", it) }
 }
 
 /**
@@ -247,7 +280,7 @@ internal fun Sql.settleShelves(map: NoteMap): Boolean {
         }
     }
 
-    for (category in map.shelves.filter { it.parent == null && it.kind != ShelfKind.PEOPLE }) {
+    for (category in map.shelves.filter { it.parent == null && (it.kind == ShelfKind.PLAIN || it.kind == ShelfKind.PROJECTS) }) {
         val loose = category.members.filter { it !in category.byHand && it in texts }
         for (group in map.topics) {
             if (group.name == UNNAMED || category.id to shelfKey(group.name) in unwanted) continue

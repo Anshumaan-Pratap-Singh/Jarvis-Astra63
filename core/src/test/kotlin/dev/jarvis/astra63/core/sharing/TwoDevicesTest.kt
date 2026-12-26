@@ -86,7 +86,7 @@ class TwoDevicesTest {
             files++
             memory = LongTermMemory({ JdbcSql(File(folder, "$name$files.memory")) }, clock, onForgotten = { words -> if (words == null) forgotten += null else forgotten += words })
             notes = LinkedNotes({ JdbcSql(File(folder, "$name$files.notes")) }, { memory.search("", 100_000) }, clock)
-            phone = Sharing(notes, store, memory, ::open)
+            phone = Sharing(notes, store, memory, open = ::open)
             pc = OnPc(memory, notes, store, ::open)
         }
 
@@ -304,13 +304,11 @@ class TwoDevicesTest {
             asked.outputStream.use { it.write("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$name","arguments":$given}}""".toByteArray()) }
             return asked.inputStream.readBytes().toString(Charsets.UTF_8)
         }
-        assertTrue("Asked" in use("ask_to_forget", """{"id":"${phone.id("I like tea")}"}"""))
-        assertTrue("Asked" in use("ask_to_correct", """{"id":"$cake","text":"Cake with plums"}"""))
-        phone.phone.sync()
+        assertTrue("1 to forget" in use("forget_memories", """{"ids":["${phone.id("I like tea")}"]}"""))
+        assertTrue("Passed on" in use("edit_memory", """{"id":"$cake","find":"lemon","with":"plums"}"""))
         both(listOf("I like tea"), listOf("Cake with lemon"))
-        val asked = phone.phone.asked()
-        assertEquals(listOf(null, "Cake with plums"), asked.map { it.request.text })
-        for (one in asked) phone.phone.answer(one, true)
+        phone.phone.sync()
+        assertTrue("The AI sees it at once", "Cake with plums" in use("recent_memories", "{}"))
         meet()
         both(emptyList(), listOf("Cake with plums"))
         assertTrue(phone.phone.asked().isEmpty())

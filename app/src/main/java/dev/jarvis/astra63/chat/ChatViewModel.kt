@@ -262,7 +262,18 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             } catch (_: PartFailure) {
                 emptyList()
             }
-            if (asks.isNotEmpty()) current.update { it.copy(notice = it.notice ?: "${asks.first().request.source} asks me to ${if (asks.first().request.text == null) "forget" else "correct"} something. You decide in Settings, under Other AIs.") }
+            if (asks.isNotEmpty()) {
+                val (source, count) = asks.first().request.source to asks.count { it.request.text == null }
+                val what = if (count == 0) "change something" else if (count == 1) "delete a memory" else "delete $count memories"
+                current.update { it.copy(notice = it.notice ?: "$source wants to $what. Say yes or no in Settings, under Other AIs.") }
+            } else if (current.value.notice == null) {
+                val news = try {
+                    withContext(Dispatchers.IO) { parts.sharing.news() }
+                } catch (_: PartFailure) {
+                    null
+                }
+                if (news != null) current.update { it.copy(notice = it.notice ?: news) }
+            }
         }
         val voice = viewModelScope.launch { prepareVoice() }
         val meaning = viewModelScope.launch {

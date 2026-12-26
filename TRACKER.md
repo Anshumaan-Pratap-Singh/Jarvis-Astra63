@@ -369,6 +369,10 @@ The owner set the finish line at 04:42: "I would say satisfactory level for wron
 
 - [ ] Greetings such as "Hi Brahma" are never kept as a note after "What should I note?", and "note this" no longer takes one. What is said about Jarvis himself is not remembered by itself. When a model claims to have noted something, Jarvis says that nothing was saved. Tested with rules only, without a phone
 - [ ] "Sort my notes" sorts everything at once and says when it is done. Until now a request like that went to the language model, which said that it couldn't. Tested with a pretend model, without a phone
+- [ ] A category "Places": country, then city, then a note for each place that the owner visited, wants to visit or has an opinion on. Jarvis asks when he isn't sure where a place is
+- [ ] A category "Education" for university work: module, then topic, then notes. Projects are for things outside university
+- [ ] Other AIs can change or delete memories when the owner asks them to. Five or more deletions by one of them within a day wait for the owner's yes on the phone. In the chat, five or more deletions also need a yes of their own
+- [ ] Notes and memories can be changed in the chat, as in "in my note about the party, change Friday to Monday"
 
 **In preview 30**, built on 26 December 2026 at the owner's request
 

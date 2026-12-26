@@ -81,7 +81,7 @@ internal fun SettingsState.says(topic: Topic, alarms: AlarmNeeds): Said {
         Topic.Email -> Said("I ", if (mail) "can" else "can’t", " read your Gmail.")
         Topic.Sharing -> when {
             sharing.address == null -> Said("I ", "don’t share", " your memories with other AIs.")
-            sharing.asked.isNotEmpty() -> Said("Other AIs ask me to ", "forget or correct", " something. Have a look.")
+            sharing.asked.isNotEmpty() -> Said("Another AI wants to ", "delete or change", " something. Have a look.")
             sharing.guests.isEmpty() -> Said("I share your memories with ", "nobody yet")
             else -> Said("I share your memories with ", if (sharing.guests.size < 3) sharing.guests.joinToString(" and ") { it.name } else "${sharing.guests.size} other AIs")
         }

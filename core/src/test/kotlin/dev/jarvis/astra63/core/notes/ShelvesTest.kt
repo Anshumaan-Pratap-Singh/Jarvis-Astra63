@@ -92,8 +92,8 @@ class ShelvesTest {
         Unit
     }
 
-    @Test fun beginsWithTheTwoCategoriesAndTakesMore() = runBlocking {
-        assertEquals(listOf(PEOPLE to ShelfKind.PEOPLE, PROJECTS to ShelfKind.PROJECTS), notes.map().shelves.map { it.name to it.kind })
+    @Test fun beginsWithItsCategoriesAndTakesMore() = runBlocking {
+        assertEquals(listOf(PEOPLE to ShelfKind.PEOPLE, PROJECTS to ShelfKind.PROJECTS, EDUCATION to ShelfKind.EDUCATION, PLACES to ShelfKind.PLACES), notes.map().shelves.map { it.name to it.kind })
         assertEquals("I made the category “Recipes”, and I’ll sort your notes into it.", say("Make a new category called recipes"))
         assertEquals("I made “Baking” in Recipes.", say("Add a topic called baking in recipes"))
         assertEquals("I made “Bread” in Baking.", say("Create a subtopic in Baking called bread."))
@@ -105,10 +105,10 @@ class ShelvesTest {
         assertTrue(notes.command("make a category called Recipes") is Outcome.Failed)
         assertEquals("“Recipes” is now called “Food”.", say("rename the recipes category to food"))
         assertEquals("I removed the category “Food”. Its notes are all still here.", say("delete the food category"))
-        assertEquals(listOf(PEOPLE, PROJECTS, "Garden wall"), notes.map().shelves.map { it.name })
+        assertEquals(listOf(PEOPLE, PROJECTS, "Garden wall", EDUCATION, PLACES), notes.map().shelves.map { it.name })
         notes.close()
         notes = open()
-        assertEquals("They are there the next time", 3, notes.map().shelves.size)
+        assertEquals("They are there the next time", 5, notes.map().shelves.size)
     }
 
     @Test fun leavesAloneWhatIsAboutNoCategory() = runBlocking {
@@ -180,11 +180,11 @@ class ShelvesTest {
         organiser.work()
         assertEquals(1, textsOn("Quentin").size)
         memory.delete(memory.search("Quentin").single().id)
-        assertEquals(listOf(PEOPLE, PROJECTS), notes.map().shelves.map { it.name })
+        assertEquals(listOf(PEOPLE, PROJECTS, EDUCATION, PLACES), notes.map().shelves.map { it.name })
         notes.tidyUp()
         assertFalse("Quentin" in notes.exportJson())
         notes.deleteAll()
-        assertEquals(listOf(PEOPLE, PROJECTS), notes.map().shelves.map { it.name })
+        assertEquals(listOf(PEOPLE, PROJECTS, EDUCATION, PLACES), notes.map().shelves.map { it.name })
     }
 
     @Test fun movesAndRestores() = runBlocking {

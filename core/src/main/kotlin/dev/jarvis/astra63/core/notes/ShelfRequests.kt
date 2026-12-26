@@ -14,7 +14,7 @@ import dev.jarvis.astra63.core.memory.tidy
 internal sealed interface ShelfCommand {
     val sure: Boolean
 
-    /** @property inside What it should be in, or null. @property word What the owner called it: a category, a topic, a subtopic or a project. */
+    /** @property inside What it should be in, or null. @property word What the owner called it: a category, a topic, a subtopic, a project or a module. */
     data class Make(val name: String, val word: String, val inside: String?) : ShelfCommand {
         override val sure get() = true
     }
@@ -43,7 +43,7 @@ internal sealed interface ShelfCommand {
 
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 
-private const val WORD = "(?:sub-?topic|sub-?category|category|topic|project)"
+private const val WORD = "(?:sub-?topic|sub-?category|category|topic|project|module)"
 private const val MY = "(?:(?:my|the|a|an|that|this) )?"
 
 private val makeCalled = pattern("^(?:make|create|add|start|set up|give me|i (?:want|need)) (?:me )?(?:a |an |another )?(?:new )?($WORD)(?: (?:in|inside|under|to|within) $MY(.+?)(?: $WORD)?)?,? (?:called|named|for|about) (.+?)$")

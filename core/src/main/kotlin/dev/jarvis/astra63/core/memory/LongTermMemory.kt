@@ -51,8 +51,8 @@ class LongTermMemory(
     private var lastStatement: String? = null
     private var skipNextTurn = false
 
-    /** @property ids What "yes" or "the second one" refers to. Empty means everything. */
-    private class Question(val ids: List<String>, val askedAt: Long)
+    /** @property ids What "yes" or "the second one" refers to. Empty means everything. @property all Only yes or no is left to say, about all of them. */
+    private class Question(val ids: List<String>, val askedAt: Long, val all: Boolean = false)
 
     override suspend fun profile(): String = use { sql ->
         sql.read("SELECT text FROM memories WHERE rank < ${Rank.OTHER} ORDER BY rank, updated DESC LIMIT 25") { toldToOwner(it.text(0)) }
@@ -470,7 +470,8 @@ class LongTermMemory(
         if (near.isEmpty()) return Outcome.Failed("I couldn’t find anything about “$about” in my memory, so I haven’t removed anything.")
         val sure = near.filter { it.score >= CERTAIN }
         if (sure.size == 1) return forgotten(sql, listOfNotNull(byId(sql, sure[0].id)))
-        val options = sure.ifEmpty { near.take(CHOICES) }
+        // Those that fit as well as the best one belong with it, or "all of them" would leave some behind.
+        val options = sure.ifEmpty { near.filterIndexed { index, one -> index < CHOICES || one.score >= near[0].score - AS_NEAR } }
         question = Question(options.map { it.id }, clock.millis())
         val spoken = options.map { spokenBack(it.text) }
         if (options.size == 1) return Outcome.NeedsClarification("The closest thing I remember is that ${spoken[0]}. Should I forget that?")
@@ -498,6 +499,11 @@ class LongTermMemory(
         }
         val options = asked.ids.mapNotNull { byId(sql, it) }
         if (options.isEmpty()) return null
+        if (asked.all) return when (choiceFrom(reply, listOf(""))) {
+            Choice.None -> Outcome.Cancelled("OK, I’ve kept them.")
+            null -> null
+            else -> forgotten(sql, options, sure = true)
+        }
         return when (val choice = choiceFrom(reply, options.map { it.text })) {
             Choice.None -> Outcome.Cancelled("OK, I’ve kept ${if (options.size == 1) "it" else "them"}.")
             Choice.All -> forgotten(sql, options)
@@ -506,7 +512,11 @@ class LongTermMemory(
         }
     }
 
-    private fun forgotten(sql: Sql, memories: List<Memory>): Outcome {
+    private fun forgotten(sql: Sql, memories: List<Memory>, sure: Boolean = false): Outcome {
+        if (memories.size >= MANY_DELETED && !sure) {
+            question = Question(memories.map { it.id }, clock.millis(), all = true)
+            return Outcome.NeedsClarification("That deletes ${memories.size} memories for good:\n\n${memories.joinToString("\n") { "- ${it.text}" }}\n\nShall I go ahead?")
+        }
         erase(sql, memories.map { it.id })
         val spoken = memories.map { spokenBack(it.text) }
         if (spoken.size <= CHOICES) return Outcome.Succeeded("I’ve forgotten that ${listed(spoken)}.")
@@ -578,6 +588,7 @@ class LongTermMemory(
         const val SURE = 0.9
 
         const val CHOICES = 3
+        const val AS_NEAR = 0.02
         const val MANY = 20
         const val SPOKEN_ITEMS = 5
         const val QUESTION_LASTS_MS = 2 * 60 * 1000L

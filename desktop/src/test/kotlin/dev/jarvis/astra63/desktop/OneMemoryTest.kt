@@ -49,7 +49,7 @@ class OneMemoryTest {
         val sharing = Sharing(notes, object : SharingStore {
             override fun read() = state
             override fun write(new: String) { state = new }
-        }, memory, ::open)
+        }, memory, open = ::open)
         var kept: PairedComputer? = null
         val phone = Device(newDeviceKey(), alone = true)
         val side = PhoneSide("My phone", phone, object : ComputerNote {

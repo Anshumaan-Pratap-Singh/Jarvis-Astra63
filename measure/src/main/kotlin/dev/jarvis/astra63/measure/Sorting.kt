@@ -14,7 +14,10 @@ import dev.jarvis.astra63.core.notes.PROJECTS
 import dev.jarvis.astra63.core.notes.belongTogether
 import dev.jarvis.astra63.core.notes.categoryFor
 import dev.jarvis.astra63.core.notes.contradicts
+import dev.jarvis.astra63.core.notes.moduleFor
 import dev.jarvis.astra63.core.notes.nameOf
+import dev.jarvis.astra63.core.notes.pathOf
+import dev.jarvis.astra63.core.notes.placesIn
 import dev.jarvis.astra63.core.notes.scribe
 import dev.jarvis.astra63.core.notes.summaryOf
 import dev.jarvis.astra63.core.notes.topicFor
@@ -70,7 +73,7 @@ private val strays = listOf(
     "Can I freeze cooked rice?" to "My feet are always cold",
 )
 
-private val categories = listOf(Shelf("projects", PROJECTS, kind = ShelfKind.PROJECTS), Shelf("recipes", "Recipes"), Shelf("university", "University"), Shelf("health", "Health"))
+private val categories = listOf(Shelf("projects", PROJECTS, kind = ShelfKind.PROJECTS), Shelf("recipes", "Recipes"), Shelf("university", "Education", kind = ShelfKind.EDUCATION), Shelf("health", "Health"))
 
 /** What belongs in which category, written before it was tried. Null means in none of them. */
 private val filed = listOf(
@@ -95,6 +98,34 @@ private val filedLater = listOf(
 private val aboutLater = listOf(
     "Draw a new sprite for the second boss" to "game", "The contact form sends no email" to "site", "The gripper drops anything heavier than an apple" to "arm", "Buy longer screws, the wall is hollow" to "shelf",
     "Mum's birthday cake needs to be ordered" to null, "The bus pass runs out on Friday" to null,
+)
+
+/** Where university work ends and a project of their own begins, written before it was tried. */
+private val filedBetween = listOf(
+    "My essay on price controls needs two more sources" to "university", "The trading app needs a login page before the demo" to "projects", "Dissertation: interview four shop owners by May" to "university", "The debating society wants a new website and I'm building it" to "projects",
+    "Seminar on Keynes next Tuesday, read chapter 12" to "university", "Record two more songs for the EP" to "projects", "Marginal cost is the cost of one more unit" to "university", "My podcast needs a guest for episode three" to "projects",
+    "Statistics coursework counts for 30%" to "university", "My brother failed his chemistry exam" to null, "Revise eigenvectors before the linear algebra exam" to "university", "I'm organising a charity run in the park for June" to "projects",
+)
+private val education = listOf(
+    Shelf("e", "Education", kind = ShelfKind.EDUCATION), Shelf("mi", "Microeconomics", "e", kind = ShelfKind.EDUCATION), Shelf("el", "Elasticity", "mi", kind = ShelfKind.EDUCATION),
+    Shelf("st", "Statistics", "e", kind = ShelfKind.EDUCATION), Shelf("hi", "Economic History", "e", kind = ShelfKind.EDUCATION),
+)
+
+/** The module, and a word of the topic when there should be one. */
+private val modules = listOf(
+    "If demand is inelastic, a higher price brings in more money" to "Microeconomics", "A p-value is the chance of data at least this extreme if nothing is going on" to "Statistics", "The spinning jenny let one worker spin many threads at once" to "Economic History",
+    "A monopoly sets its price where marginal revenue equals marginal cost" to "Microeconomics", "The variance is the average squared distance from the mean" to "Statistics", "An eigenvector keeps its direction under the matrix" to "Linear algebra",
+    "The Bank of England raises interest rates to slow inflation" to "Macroeconomics", "The gold standard tied money to gold until the 1930s" to "Economic History", "The statistics coursework is due on 9 March" to "Statistics", "The library closes at eight on Fridays" to "Education",
+)
+
+/** Which places matter and where each is, written before it was tried. "?" means that the owner should be asked. */
+private val placed = listOf(
+    "The British Museum was packed but the Egyptian rooms were worth it" to "British Museum: London, United Kingdom", "I want to see the Alhambra one day" to "Alhambra: Granada, Spain", "Dinner at Padella in London was the best pasta ever" to "Padella: London, United Kingdom",
+    "Go back to Franco's Café for the breakfast" to "Franco's Café: ?", "We spent a week in Kyoto in April and I'd go again" to "Kyoto: Kyoto, Japan", "I'd love to hike in New Zealand" to "New Zealand: New Zealand",
+    "The Louvre and the Musée d'Orsay are both closed on some weekdays, we did the Louvre on Friday" to "Louvre: Paris, France; Musée d'Orsay: Paris, France", "The Eiffel Tower at night was beautiful" to "Eiffel Tower: Paris, France", "Climb Ben Nevis before I turn thirty" to "Ben Nevis: United Kingdom",
+    "The Green Dragon has a good quiz on Thursdays" to "Green Dragon: ?", "I liked the Uffizi more than I expected" to "Uffizi: Florence, Italy", "I want to try the ramen at Koya in Soho" to "Koya: ?",
+    "My cousin Theo lives in Lisbon" to "", "The train to York takes two hours" to "", "GDP in Germany fell last year" to "", "Priya works at the bank in Leeds" to "", "The parcel comes from China" to "", "Buy milk and eggs" to "",
+    "Theo lent me his copy of Dune" to "", "My dentist moved to Reading" to "", "The French Revolution began in Paris in 1789" to "", "Owen's band is called Berlin" to "",
 )
 
 /** Pairs that can't both be true now, and pairs that can. */
@@ -136,7 +167,26 @@ private suspend fun StringBuilder.shelving(brain: Brain) {
         appendLine().appendLine("$name: $right of ${notes.size} as wanted, ${(System.nanoTime() - began) / 1_000_000 / notes.size} ms each").appendLine()
     }
     places("Categories", filed + filedLater) { brain.categoryFor(it, categories) }
+    places("University or a project", filedBetween) { brain.categoryFor(it, categories) }
     places("Topics", about + aboutLater) { brain.topicFor(it, topics) }
+    var began = System.nanoTime()
+    val inModule = modules.count { (text, wanted) ->
+        val into = brain.moduleFor(note(text), education[0], education)
+        val path = (education.pathOf(into.shelf).split(" › ") + into.names)
+        appendLine("- Module: ${path.joinToString(" › ")} for: $text")
+        (path.getOrNull(1) ?: path[0]).equals(wanted, ignoreCase = true)
+    }
+    appendLine().appendLine("Modules: $inModule of ${modules.size} as wanted, ${(System.nanoTime() - began) / 1_000_000 / modules.size} ms each").appendLine()
+    began = System.nanoTime()
+    var wrong = 0
+    val right = placed.count { (text, wanted) ->
+        val found = brain.placesIn(note(text), setOf("United Kingdom")).joinToString("; ") { "${it.name}: ${it.where ?: "?"}" }
+        // Asking the owner is never wrong, only less helpful.
+        val made = found.split("; ").filter { it.isNotEmpty() && !it.endsWith("?") && it !in wanted }
+        if (made.isNotEmpty() || wanted.isEmpty() && found.isNotEmpty()) wrong++
+        (found == wanted).also { if (!it) appendLine("- Places: “$found” instead of “$wanted”: $text") }
+    }
+    appendLine().appendLine("Places: $right of ${placed.size} as wanted, and $wrong wrong rather than left open, ${(System.nanoTime() - began) / 1_000_000 / placed.size} ms each").appendLine()
     suspend fun judged(pairs: List<Pair<String, String>>, no: Boolean) = pairs.count { (old, new) -> (brain.contradicts(old, new) == no).also { if (!it) appendLine("- ${if (no) "Missed" else "Wrongly doubted"}: $old / $new") } }
     val (seen, fine) = judged(against, true) to judged(beside, false)
     appendLine("$seen of ${against.size} contradictions seen, and $fine of ${beside.size} that agree let through").appendLine()

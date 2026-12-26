@@ -22,6 +22,10 @@ const CLOSE = 0.62;
 const PLACING_MS = 8_000;
 const LONGEST = 2_000;
 
+/** What the phone takes: a fact is a sentence, and a note may be long. */
+const LONGEST_FACT = 300;
+const LONGEST_CHANGE = 20_000;
+
 /** How much text one reply to the owner's PC holds. Vercel turns away anything over 4.5 MB. */
 const MOST_AT_ONCE = 1_000_000;
 const MOST_CHANGES = 20_000;
@@ -38,7 +42,7 @@ export class Refused extends Error {}
 // `shelves` holds what a search needs of many memories in one box, because opening one large box is far quicker than opening
 // thousands. `shelf` says on which one a memory stands. A shelf is thrown away as soon as anything on it changes.
 // `changes` holds what the PC did, in order, until the phone has dealt with it.
-// `requests` holds what other AIs ask to have forgotten or corrected, until the owner has answered on the phone.
+// `requests` holds what other AIs want forgotten or changed, until the phone has done it or the owner has answered there.
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS boxes(id TEXT PRIMARY KEY, mark TEXT, added INTEGER NOT NULL, item BLOB NOT NULL, finding BLOB NOT NULL, places BLOB, model TEXT)`,
   "CREATE TABLE IF NOT EXISTS pages(name TEXT PRIMARY KEY, box BLOB NOT NULL)",
@@ -514,30 +518,64 @@ class Memories {
   }
 
   /**
-   * Asks the owner to forget a memory, or to change its words to [text]. Nothing happens to it here: the owner answers on
-   * the phone, and what comes of it arrives with a sync.
+   * Leaves word for the phone to forget all of these [ids]. Nothing happens to them here: the phone's copy is the real one,
+   * and what comes of it arrives with a sync. The phone asks the owner first when it is many. They are all left at once, so
+   * that it can count them.
    */
-  async request(id, text, source) {
-    if (text !== null && text.length > LONGEST) throw new Refused(`Keep a memory to one idea, in ${LONGEST} characters or fewer.`);
-    if (text !== null && holdsSecret(text)) throw new Refused("Passwords, PINs and card numbers are never kept here.");
+  async forget(ids, source) {
     return this.shared.whole(async (sql) => {
-      const [box] = await sql("SELECT item FROM boxes WHERE id = ?", id);
-      if (!box) throw new Refused("There is no memory with that id.");
-      const item = this.vault.open(`item ${id}`, box.item);
-      if (text !== null && (item.file || item.text.length > LONGEST)) throw new Refused("Only a short memory or note can be corrected from here. The owner can change this one in Jarvis.");
-      if (text === item.text) throw new Refused("It says that already.");
       const waiting = await this.requests(sql);
-      if (waiting.some((one) => one.item === id && (one.text ?? null) === text)) return { known: true };
-      if (waiting.length >= MOST_ASKED) throw new Refused("Too many requests are waiting for the owner. Ask the owner to answer them in Jarvis.");
-      const own = crypto.randomUUID();
-      // The phone compares `was` with what it has, so that the owner never says yes to something else than was meant.
-      const asked = { item: id, text: text ?? undefined, was: createHash("sha256").update(item.text).digest("hex"), source, created: Date.now() };
-      await sql("INSERT INTO requests VALUES(?, unhex(?))", own, hex(this.vault.close(`request ${own}`, asked)));
-      return { known: false };
+      // What was going to be changed goes now, so the change is no longer wanted.
+      const changes = waiting.filter((one) => ids.includes(one.item) && one.text !== undefined).map((one) => one.id);
+      if (changes.length) await sql("DELETE FROM requests WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(changes));
+      const fresh = ids.filter((id) => !waiting.some((one) => one.item === id && one.text === undefined));
+      if (waiting.length - changes.length + fresh.length > MOST_ASKED) throw new Refused("Too much is waiting for the owner's phone. Ask the owner to open Jarvis.");
+      for (const id of fresh) await this.leave(sql, await this.standing(sql, id), undefined, source);
+      return { left: fresh.length, waiting: waiting.filter((one) => one.text === undefined).length + fresh.length };
     });
   }
 
-  /** What other AIs ask of the owner, the oldest first. */
+  /**
+   * Leaves word for the phone to change what a memory says.
+   *
+   * @param change Gets the words as they are, with what was asked before, and gives the new ones.
+   */
+  async edit(id, change, source) {
+    return this.shared.whole(async (sql) => {
+      const item = await this.standing(sql, id);
+      if (item.file) throw new Refused("The words of a file can't be changed. The owner can add a corrected file in Jarvis.");
+      const waiting = await this.requests(sql);
+      const before = waiting.filter((one) => one.item === id);
+      if (before.some((one) => one.text === undefined)) throw new Refused("That memory is about to be forgotten, so it can't be changed.");
+      // A second change before the phone was here goes on from the first.
+      const now = before.at(-1)?.text ?? item.text;
+      const text = change(now).trim();
+      const most = item.kind === "fact" ? LONGEST_FACT : LONGEST_CHANGE;
+      if (!text) throw new Refused("Nothing would be left of it. Use forget_memories if the owner wants it gone.");
+      if (text.length > most) throw new Refused(`That would be longer than ${most} characters.`);
+      if (holdsSecret(text)) throw new Refused("Passwords, PINs and card numbers are never kept here.");
+      if (text === now) throw new Refused("It says that already.");
+      if (waiting.length - before.length >= MOST_ASKED) throw new Refused("Too much is waiting for the owner's phone. Ask the owner to open Jarvis.");
+      if (before.length) await sql("DELETE FROM requests WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(before.map((one) => one.id)));
+      if (text !== item.text) await this.leave(sql, item, text, source);
+      return { text };
+    });
+  }
+
+  async standing(sql, id) {
+    const [box] = await sql("SELECT item FROM boxes WHERE id = ?", id);
+    if (!box) throw new Refused(`There is no memory with the id ${String(id).slice(0, 80)}.`);
+    return { ...this.vault.open(`item ${id}`, box.item), id };
+  }
+
+  async leave(sql, item, text, source) {
+    const own = crypto.randomUUID();
+    // The phone compares `was` with what it has, so that nothing else than was meant is changed or forgotten.
+    const asked = { item: item.id, text, was: createHash("sha256").update(item.text).digest("hex"), source, created: Date.now() };
+    await sql("INSERT INTO requests VALUES(?, unhex(?))", own, hex(this.vault.close(`request ${own}`, asked)));
+  }
+
+  /** What other AIs want done, the oldest first. */
   async requests(sql) {
     return (await sql("SELECT id, box FROM requests")).map(({ id, box }) => ({ id, ...this.vault.open(`request ${id}`, box) }))
       .sort((one, other) => one.created - other.created || (one.id < other.id ? -1 : 1));

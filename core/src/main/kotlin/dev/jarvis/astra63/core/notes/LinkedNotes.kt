@@ -12,6 +12,7 @@ import dev.jarvis.astra63.core.ShelfKind
 import dev.jarvis.astra63.core.Topic
 import dev.jarvis.astra63.core.memory.Asking
 import dev.jarvis.astra63.core.memory.Choice
+import dev.jarvis.astra63.core.memory.MANY_DELETED
 import dev.jarvis.astra63.core.knowledge.WebPage
 import dev.jarvis.astra63.core.memory.Embedder
 import dev.jarvis.astra63.core.memory.MemoryCommand
@@ -134,8 +135,11 @@ class LinkedNotes(
     private sealed class Question(val askedAt: Long) {
         class Words(askedAt: Long) : Question(askedAt)
 
-        /** @property notes Empty means every note. */
-        class Deleting(val notes: List<String>, askedAt: Long) : Question(askedAt)
+        /** @property notes Empty means every note. @property sure Only yes or no is left to say, about all of them. */
+        class Deleting(val notes: List<String>, askedAt: Long, val sure: Boolean = false) : Question(askedAt)
+
+        /** Which of [notes] the owner wants to [edit]. With one, only its new words are missing. */
+        class Editing(val notes: List<String>, val edit: Edit, askedAt: Long) : Question(askedAt)
 
         /** @property against What [new] disagrees with. */
         class Disagreeing(val new: New, val against: List<Against>, askedAt: Long) : Question(askedAt)
@@ -176,6 +180,8 @@ class LinkedNotes(
             question = null
             if (clock.millis() - asked.askedAt <= QUESTION_LASTS_MS) answer(sql, asked, ownerText, held)?.let { return it }
         }
+        editCommand(ownerText)?.let { asked -> return onEdit(sql, asked) }
+        placement(ownerText)?.let { (name, where) -> onPlacement(sql, name, where)?.let { return it } }
         shelfCommand(ownerText)?.let { asked -> onShelves(sql, asked, held)?.let { return it } }
         return when (val command = noteCommand(ownerText, loose = true)) {
             null -> {
@@ -522,7 +528,8 @@ class LinkedNotes(
      * links, to compare with what their neighbours are linked to. Null when nothing is left.
      */
     internal suspend fun unsorted(): Unsorted? = use { sql ->
-        val everything = everything(sql)
+        // The note of a place is linked by its name alone.
+        val everything = everything(sql).filterNot { it.isPlace() }
         val seen = sql.read("SELECT id, words FROM sorted") { it.text(0) to it.long(1) }.toMap()
         val links = links(sql)
         val settled = links.toSet() + sql.read("SELECT first, second FROM apart") { it.text(0) to it.text(1) }
@@ -591,7 +598,7 @@ class LinkedNotes(
     internal suspend fun unnamed(): Pair<List<Note>, Topic?>? = use { sql ->
         val map = linked(sql)
         val byId = map.notes.associateBy { it.id }
-        val groups = groupsIn(map.notes.map { it.id }, map.links, map.made)
+        val groups = groupsIn(map.notes.filterNot { it.isPlace() }.map { it.id }, map.links, map.made)
         val gone = map.topics.filter { topic -> groups.none { group -> alike(group, topic.members) } }
         for (topic in gone) sql.run("DELETE FROM topics WHERE id = ?", topic.id)
         val topics = map.topics - gone.toSet()
@@ -644,6 +651,7 @@ class LinkedNotes(
             sql.read("SELECT first, second FROM apart") { it.text(0) to it.text(1) }
                 .filter { it.first !in ids || it.second !in ids }.forEach { (first, second) -> sql.run("DELETE FROM apart WHERE first = ? AND second = ?", first, second) }
             sql.read("SELECT id FROM sorted") { it.text(0) }.filter { it !in ids }.forEach { sql.run("DELETE FROM sorted WHERE id = ?", it) }
+            tendPlaces(sql)
             sql.transaction { sql.pruneShelves(ids) }
             forgetWords(everything(sql))
             sql.run("VACUUM")
@@ -766,7 +774,11 @@ class LinkedNotes(
         words.keepOnly(left.mapTo(HashSet()) { it.id })
     }
 
-    override suspend fun delete(id: String) = use { sql -> erase(sql, listOf(id)) }
+    override suspend fun delete(id: String) = use { sql ->
+        erase(sql, listOf(id))
+        tendPlaces(sql)
+        Unit
+    }
     override suspend fun deleteAll() = use(::eraseAll)
 
     override suspend fun link(first: String, second: String) = use { sql ->
@@ -1106,9 +1118,11 @@ class LinkedNotes(
         sql.run("INSERT OR REPLACE INTO apart VALUES(?, ?, 1)", first, second)
     }
 
-    private suspend fun erase(sql: Sql, ids: List<String>) {
+    /** @param byOwner Then Jarvis doesn't make a place among them again. */
+    private suspend fun erase(sql: Sql, ids: List<String>, byOwner: Boolean = true) {
         val old = ids.mapNotNull { note(sql, it) }
         sql.transaction {
+            if (byOwner) for (place in old) if (place.isPlace()) sql.run("INSERT OR IGNORE INTO unwanted VALUES(?, ?)", DELETED_PLACE, placeMark(place.title.orEmpty()))
             for (id in ids) {
                 sql.run("DELETE FROM links WHERE first = ? OR second = ?", id, id)
                 sql.run("DELETE FROM apart WHERE first = ? OR second = ?", id, id)
@@ -1303,8 +1317,16 @@ class LinkedNotes(
 
     /** Returns the id of the new one. */
     suspend fun addShelf(name: String, parent: String?): String = use { sql -> sql.transaction { sql.addShelf(name, parent, byJarvis = false).id } }
-    suspend fun renameShelf(id: String, name: String) = use { sql -> sql.transaction { sql.renameShelf(id, name) } }
-    suspend fun moveShelf(id: String, parent: String?) = use { sql -> sql.transaction { sql.moveShelf(id, parent) } }
+    suspend fun renameShelf(id: String, name: String) = use { sql ->
+        sql.transaction { sql.renameShelf(id, name) }
+        tendPlaces(sql)
+        Unit
+    }
+    suspend fun moveShelf(id: String, parent: String?) = use { sql ->
+        sql.transaction { sql.moveShelf(id, parent) }
+        tendPlaces(sql)
+        Unit
+    }
 
     /** What the owner wants with a project. @param due As "2027-06-01", or null. */
     suspend fun plan(id: String, goal: String?, nextStep: String?, due: String?) = use { sql ->
@@ -1316,13 +1338,32 @@ class LinkedNotes(
     suspend fun bells(): List<Bell> = whole().bells(now().toLocalDate())
 
     /** What is on it stays, and is sorted again when it is nowhere else. */
-    suspend fun removeShelf(id: String) = use { sql -> sql.transaction { sql.removeShelf(id) } }
+    suspend fun removeShelf(id: String) = use { sql ->
+        sql.transaction { sql.removeShelf(id) }
+        tendPlaces(sql)
+        Unit
+    }
 
     /** The owner puts a note or memory somewhere, where it stays. It can be in several places. */
-    suspend fun putOn(note: String, shelf: String) = use { sql -> sql.transaction { sql.shelve(note, shelf, byJarvis = false) } }
+    suspend fun putOn(note: String, shelf: String) = use { sql ->
+        putOn(sql, note, shelf)
+        tendPlaces(sql)
+        Unit
+    }
+
+    private fun putOn(sql: Sql, id: String, shelf: String) = sql.transaction {
+        // A place is in one city only, so it leaves the one where it was.
+        val all = sql.shelfNames()
+        if (all.any { it.id == shelf && it.kind == ShelfKind.PLACES } && note(sql, id)?.isPlace() == true) for (other in all) if (other.kind == ShelfKind.PLACES) sql.run("DELETE FROM shelved WHERE note = ? AND shelf = ?", id, other.id)
+        sql.shelve(id, shelf, byJarvis = false)
+    }
 
     /** Jarvis doesn't put it there again. */
-    suspend fun takeOff(note: String, shelf: String) = use { sql -> sql.transaction { sql.takeOff(note, shelf) } }
+    suspend fun takeOff(note: String, shelf: String) = use { sql ->
+        sql.transaction { sql.takeOff(note, shelf) }
+        tendPlaces(sql)
+        Unit
+    }
 
     /** Adds the categories of a backup, with what was in them. What is here now stays. Call it after [restore]. */
     suspend fun restoreShelves(old: List<Shelf>, sameAs: Map<String, String> = emptyMap()) = use { sql ->
@@ -1349,7 +1390,7 @@ class LinkedNotes(
     /**
      * Something that Jarvis hasn't put anywhere yet.
      *
-     * @property shelves Where it may go. People are left out, because names say enough.
+     * @property shelves Where it may go. People and places are left out, because names say enough.
      * @property group What the group of linked notes that it belongs to is called, or null.
      */
     internal data class Unfiled(val note: Note, val shelves: List<Shelf>, val group: String?)
@@ -1357,11 +1398,11 @@ class LinkedNotes(
     /** The newest that has not been sorted into the categories as they are now. Null when nothing is left. */
     internal suspend fun unfiled(): Unfiled? = use { sql ->
         val map = linked(sql)
-        val open = map.shelves.filter { it.parent == null && it.kind != ShelfKind.PEOPLE }.flatMap { map.shelves.withInside(it) }.ifEmpty { return@use null }
+        val open = map.fillable().ifEmpty { return@use null }
         val places = open.placesMark()
         val seen = sql.read("SELECT id, mark FROM filed") { it.text(0) to it.long(1) }.toMap()
         val byHand = open.flatMapTo(HashSet()) { it.byHand }
-        val waiting = map.notes.asReversed().filter { seen[it.id] != filedMark(it, places) }
+        val waiting = map.notes.asReversed().filter { seen[it.id] != filedMark(it, places) && !it.isPlace() }
         val (settled, left) = waiting.partition { it.id in byHand }
         // The owner has put these somewhere, so there is nothing to find out.
         if (settled.isNotEmpty()) sql.transaction { for (note in settled) sql.run("INSERT OR REPLACE INTO filed VALUES(?, ?)", note.id, filedMark(note, places)) }
@@ -1371,23 +1412,29 @@ class LinkedNotes(
         Unfiled(next, open.filter { open.categoryOf(it).id !in closed }, map.topics.firstOrNull { next.id in it.members && it.name != UNNAMED }?.name)
     }
 
+    /** Where the language model puts notes. */
+    private fun NoteMap.fillable() = shelves.filter { it.parent == null && it.kind != ShelfKind.PEOPLE && it.kind != ShelfKind.PLACES }.flatMap { shelves.withInside(it) }
+
     private fun filedMark(note: Note, places: Long): Long = note.text.hashCode() * 31L + places
 
     /**
-     * Puts [note] on [shelf], or on a new topic in it. Null means that it fits nowhere.
+     * Puts [note] on [shelf], or on a new topic in it, or on one in that. Null means that it fits nowhere.
      *
      * @param offered What there was to choose from. Nothing happens when that has changed meanwhile.
      */
-    internal suspend fun file(note: Note, offered: List<Shelf>, shelf: Shelf?, topic: String? = null) = use { sql ->
+    internal suspend fun file(note: Note, offered: List<Shelf>, shelf: Shelf?, topics: List<String> = emptyList()) = use { sql ->
         val map = linked(sql)
-        val open = map.shelves.filter { it.parent == null && it.kind != ShelfKind.PEOPLE }.flatMap { map.shelves.withInside(it) }
+        val open = map.fillable()
         if (map.notes.none { it.id == note.id && it.text == note.text } || shelf != null && open.none { it.id == shelf.id && it.name == shelf.name } || offered.any { now -> open.none { it.id == now.id } }) return@use
         sql.transaction {
             for (one in open) sql.run("DELETE FROM shelved WHERE note = ? AND shelf = ? AND made = 1", note.id, one.id)
             if (shelf != null) {
-                val wanted = sql.read("SELECT name FROM unwanted WHERE parent = ?", shelf.id) { it.text(0) }
-                val into = if (topic == null || shelfKey(topic) in wanted || shelfName(topic).isEmpty()) shelf
-                else open.find { it.parent == shelf.id && shelfKey(it.name) == shelfKey(topic) } ?: sql.addShelf(topic, shelf.id, byJarvis = true)
+                val unwanted = sql.read("SELECT parent, name FROM unwanted") { it.text(0) to it.text(1) }.toSet()
+                var into: Shelf = shelf
+                for (topic in topics) {
+                    if (into.id to shelfKey(topic) in unwanted || shelfName(topic).isEmpty()) break
+                    into = sql.shelfNames().find { it.parent == into.id && shelfKey(it.name) == shelfKey(topic) } ?: sql.addShelf(topic, into.id, byJarvis = true)
+                }
                 sql.shelve(note.id, into.id, byJarvis = true)
             }
             sql.run("INSERT OR REPLACE INTO filed VALUES(?, ?)", note.id, filedMark(note, open.placesMark()))
@@ -1398,7 +1445,186 @@ class LinkedNotes(
     internal suspend fun settle(): Boolean = use { sql ->
         val map = linked(sql)
         if (!factsRead) return@use false
+        if (tendPlaces(sql)) return@use true
         sql.transaction { sql.settleShelves(map).also { sql.pruneShelves(map.notes.mapTo(HashSet()) { it.id }) } }
+    }
+
+    // ---- Places ----
+
+    /** The newest that nobody has looked for places in, with the countries that the owner has places in. Null when nothing is left. */
+    internal suspend fun unspotted(): Pair<Note, Set<String>>? = use { sql ->
+        val map = linked(sql)
+        val home = map.shelves.places() ?: return@use null
+        val seen = sql.read("SELECT id, mark FROM spotted") { it.text(0) to it.long(1) }.toMap()
+        val waiting = map.notes.asReversed().filter { it.file == null && !it.isPlace() && seen[it.id] != it.text.hashCode().toLong() }
+        val next = waiting.firstOrNull() ?: return@use null
+        next to map.shelves.inside(home).mapNotNullTo(HashSet()) { Atlas.country(it.name) }
+    }
+
+    /** Keeps the places that matter in [note]. */
+    internal suspend fun spotted(note: Note, found: List<PlaceFound>) = use { sql ->
+        if (everything(sql).none { it.id == note.id && it.text == note.text }) return@use
+        val home = sql.shelfNames().places() ?: return@use
+        val made = ArrayList<Pair<PlaceFound, Note>>()
+        for (spot in found) {
+            if (spot.itself && spot.where != null) continue
+            if (sql.read("SELECT 1 FROM unwanted WHERE parent = ? AND name = ?", DELETED_PLACE, placeMark(spot.name)) { it.long(0) }.isNotEmpty()) continue
+            val now = clock.millis()
+            made += spot to Note(UUID.randomUUID().toString(), placeText(spot.name, spot.where), now, now, byJarvis = true, title = spot.name)
+        }
+        val here = notes(sql).filter { it.isPlace() }.associateBy { Atlas.key(it.title.orEmpty()) }
+        sql.transaction {
+            for (shelf in sql.shelfNames()) if (shelf.kind == ShelfKind.PLACES) sql.run("DELETE FROM shelved WHERE note = ? AND shelf = ? AND made = 1", note.id, shelf.id)
+            for (spot in found) if (spot.itself && spot.where != null) sql.shelfAt(spot.where)?.let { sql.shelve(note.id, it.id, byJarvis = true) }
+            for ((spot, new) in made) {
+                val old = here[Atlas.key(spot.name)]
+                val lost = old == null || old.text == placeText(old.title.orEmpty(), null)
+                // The owner removed that country, so they want nothing from it.
+                val shelf = if (spot.where == null) home else sql.shelfAt(spot.where) ?: continue
+                if (old == null) insert(sql, new)
+                val id = old?.id ?: new.id
+                if (lost) {
+                    sql.run("DELETE FROM shelved WHERE note = ? AND shelf = ?", id, home.id)
+                    sql.shelve(id, shelf.id, byJarvis = true)
+                }
+                joinPlace(sql, note.id, id)
+            }
+            sql.run("INSERT OR REPLACE INTO spotted VALUES(?, ?)", note.id, note.text.hashCode().toLong())
+        }
+        tendPlaces(sql)
+    }
+
+    /** Links them, unless the owner took that link away. */
+    private fun joinPlace(sql: Sql, note: String, place: String): Boolean {
+        val (first, second) = minOf(note, place) to maxOf(note, place)
+        if (sql.read("SELECT 1 FROM apart WHERE first = ? AND second = ? AND owner = 1", first, second) { it.long(0) }.isNotEmpty()) return false
+        sql.run("INSERT OR IGNORE INTO links(first, second, created, made) VALUES(?, ?, ?, 1)", first, second, clock.millis())
+        return true
+    }
+
+    /**
+     * Keeps the notes of places as they should be: linked to whatever names them, saying where they are kept now, and gone
+     * when nothing names them any more or the owner took them away. Returns whether anything changed.
+     */
+    private suspend fun tendPlaces(sql: Sql): Boolean {
+        val everything = everything(sql)
+        val places = everything.filter { it.isPlace() }
+        if (places.isEmpty() || !factsRead) return false
+        val shelves = sql.shelfNames()
+        val home = shelves.places()
+        val on = sql.read("SELECT note, shelf, made FROM shelved") { Triple(it.text(0), it.text(1), it.long(2) == 0L) }.groupBy { it.first }
+        val beside = HashMap<String, HashSet<String>>()
+        for ((first, second) in links(sql)) {
+            beside.getOrPut(first, ::HashSet) += second
+            beside.getOrPut(second, ::HashSet) += first
+        }
+        val made = sql.read("SELECT first, second FROM links WHERE made = 1") { it.text(0) to it.text(1) }.toSet()
+        val others = everything.filter { it.file == null && !it.isPlace() }
+        // Files and pages, which are linked by hand.
+        val kept = everything.filter { it.file != null }.mapTo(HashSet()) { it.id }
+        var changed = false
+        val taken = ArrayList<String>()
+        val gone = ArrayList<String>()
+        for (place in places) {
+            val name = place.title.orEmpty()
+            val here = on[place.id].orEmpty().mapNotNull { (_, id, byHand) -> shelves.find { it.id == id }?.let { it to byHand } }
+            val shelf = here.filter { it.first.kind == ShelfKind.PLACES }.maxByOrNull { shelves.depthOf(it.first) }?.first
+            if (home == null || shelf == null) {
+                if (here.none { it.second }) if (home == null) gone += place.id else taken += place.id
+                continue
+            }
+            var held = false
+            sql.transaction {
+                for (note in others) {
+                    val linked = note.id in beside[place.id].orEmpty()
+                    if (names(note, name)) {
+                        if (linked) held = true else if (joinPlace(sql, note.id, place.id)) { held = true; changed = true }
+                    } else if (linked) {
+                        if (minOf(note.id, place.id) to maxOf(note.id, place.id) in made) {
+                            sql.run("DELETE FROM links WHERE first = ? AND second = ?", minOf(note.id, place.id), maxOf(note.id, place.id))
+                            changed = true
+                        } else held = true
+                    }
+                }
+            }
+            if (!held && beside[place.id].orEmpty().none { it in kept } && here.none { it.second }) {
+                gone += place.id
+                continue
+            }
+            val text = placeText(name, shelves.whereIs(shelf))
+            if (text != place.text) {
+                sql.run("UPDATE notes SET text = ?, updated = ? WHERE id = ?", text, clock.millis(), place.id)
+                reworded(sql, place.id)
+                changed = true
+            }
+        }
+        if (taken.isNotEmpty()) erase(sql, taken)
+        if (gone.isNotEmpty()) erase(sql, gone, byOwner = false)
+        return changed || taken.isNotEmpty() || gone.isNotEmpty()
+    }
+
+    /** The owner says where a place is, such as "London", "Cambridge, UK" or "Japan". Throws [PartFailure] when that isn't clear. */
+    suspend fun placeIn(id: String, said: String) = use { sql ->
+        val place = note(sql, id)?.takeIf { it.isPlace() } ?: throw PartFailure("That place no longer exists.")
+        val known = knownCountries(sql)
+        when (val found = Atlas.locate(whole(place, said), known, trusted = true)) {
+            is Located.In -> settlePlace(sql, place, found.where)
+            is Located.Several -> throw PartFailure(which(found))
+            Located.Nowhere -> throw PartFailure("I don’t know a city called “${brief(said.trim(), SHORT)}”. Add its country, such as “Hallstatt, Austria”.")
+        }
+    }
+
+    /** "The UK" says enough about Cambridge. */
+    private fun whole(place: Note, said: String): String {
+        val name = place.title.orEmpty()
+        val country = Atlas.country(said)
+        return if (country != null && Atlas.isCity(name, country)) "$name, $country" else said
+    }
+
+    private fun which(found: Located.Several) = found.countries.take(3).map { if (it.startsWith("United")) "the $it" else it }.let { some ->
+        "There is a ${found.city} in ${some.dropLast(1).joinToString(", ")} and ${some.last()}. Say which country too, such as “${found.city}, ${found.countries[0]}”."
+    }
+
+    private fun knownCountries(sql: Sql) = sql.shelfNames().let { all -> all.places()?.let(all::inside).orEmpty().mapNotNullTo(HashSet()) { Atlas.country(it.name) } }
+
+    private suspend fun settlePlace(sql: Sql, place: Note, where: Where) {
+        val name = place.title.orEmpty()
+        // The owner says so, even if they once removed that country or city.
+        val shelf = sql.transaction {
+            val home = sql.shelfNames().places() ?: throw PartFailure("You have no category for places. Say “make a category called Places” first.")
+            sql.run("DELETE FROM unwanted WHERE parent = ? AND name = ?", home.id, shelfKey(where.country))
+            val country = checkNotNull(sql.shelfAt(Where(where.country)))
+            where.city?.let { sql.run("DELETE FROM unwanted WHERE parent = ? AND name = ?", country.id, shelfKey(it)) }
+            checkNotNull(sql.shelfAt(where))
+        }
+        if (where.city != null && Atlas.key(where.city) == Atlas.key(name)) {
+            // It is the city itself, so what names it goes straight there.
+            sql.transaction { for ((first, second) in links(sql)) if (first == place.id || second == place.id) sql.shelve(if (first == place.id) second else first, shelf.id, byJarvis = true) }
+            erase(sql, listOf(place.id), byOwner = false)
+        } else sql.transaction {
+            for (one in sql.shelfNames()) if (one.kind == ShelfKind.PLACES) sql.run("DELETE FROM shelved WHERE note = ? AND shelf = ?", place.id, one.id)
+            sql.run("DELETE FROM unshelved WHERE note = ?", place.id)
+            sql.run("INSERT OR IGNORE INTO shelved VALUES(?, ?, 1)", place.id, shelf.id)
+        }
+        tendPlaces(sql)
+    }
+
+    /** "Dishoom is in London", about a place that is kept here. Null for anything else. */
+    private suspend fun onPlacement(sql: Sql, name: String, said: String): Outcome? {
+        val place = notes(sql, "WHERE by_jarvis = 1 AND title IS NOT NULL").firstOrNull { it.isPlace() && Atlas.key(it.title.orEmpty()) == Atlas.key(name) } ?: return null
+        return when (val found = Atlas.locate(whole(place, said), knownCountries(sql), trusted = true)) {
+            Located.Nowhere -> null
+            is Located.Several -> Outcome.NeedsClarification(which(found))
+            is Located.In -> {
+                if (place.text == placeText(place.title.orEmpty(), found.where)) return null
+                try {
+                    settlePlace(sql, place, found.where)
+                    Outcome.Succeeded("Thanks. ${place.title} is now under ${listOfNotNull(PLACES, found.where.country, found.where.city).joinToString(" › ")}.")
+                } catch (failure: PartFailure) {
+                    Outcome.Failed(failure.message.orEmpty())
+                }
+            }
+        }
     }
 
     /** Whether [Organiser] works on this device. */
@@ -1414,7 +1640,10 @@ class LinkedNotes(
         val map = map()
         sortAsked = false
         val left = map.unsorted().size
-        return "Your notes are sorted. " + if (left == 0) "Everything has a place." else "${map.notes.size - left} of ${map.notes.size} have a place, and ${if (left == 1) "one fits" else "$left fit"} nowhere yet."
+        val all = map.notes.count { !it.isPlace() }
+        val lost = map.lostPlaces().take(MOST_ASKED).joinToString("") { " ${askWhere(it)}" }
+        return "Your notes are sorted. " + if (left == 0) "Everything has a place." else "${all - left} of $all have a place, and ${if (left == 1) "one fits" else "$left fit"} nowhere yet." +
+            lost
     }
 
     private suspend fun onShelves(sql: Sql, asked: ShelfCommand, held: Held): Outcome? = try {
@@ -1455,7 +1684,8 @@ class LinkedNotes(
             }
             is ShelfCommand.Make -> {
                 val inside = asked.inside?.let { name -> all.called(name) ?: return Outcome.Answered("I couldn’t find a category or topic called “$name”.") }
-                val parent = inside ?: if (asked.word == "project") all.firstOrNull { it.parent == null && it.kind == ShelfKind.PROJECTS } ?: sql.addShelf(PROJECTS, null, byJarvis = false, ShelfKind.PROJECTS)
+                val parent = inside ?: if (asked.word == "module") all.firstOrNull { it.parent == null && it.kind == ShelfKind.EDUCATION } ?: sql.addShelf(EDUCATION, null, byJarvis = false, ShelfKind.EDUCATION)
+                else if (asked.word == "project") all.firstOrNull { it.parent == null && it.kind == ShelfKind.PROJECTS } ?: sql.addShelf(PROJECTS, null, byJarvis = false, ShelfKind.PROJECTS)
                 else if (asked.word != "category") return Outcome.NeedsClarification("In which category should that ${asked.word} be? Say, for example, “make a ${asked.word} called ${shelfName(asked.name)} in Projects”.") else null
                 val made = sql.transaction { sql.addShelf(asked.name.replaceFirstChar(Char::uppercase), parent?.id, byJarvis = false) }
                 return Outcome.Succeeded(if (parent == null) "I made the category “${made.name}”, and I’ll sort your notes into it." else "I made “${made.name}” in ${parent.name}.")
@@ -1463,12 +1693,14 @@ class LinkedNotes(
             is ShelfCommand.Rename -> {
                 val shelf = all.called(asked.name) ?: return nowhere(asked.name)
                 sql.transaction { sql.renameShelf(shelf.id, asked.to.replaceFirstChar(Char::uppercase)) }
+                tendPlaces(sql)
                 return Outcome.Succeeded("“${shelf.name}” is now called “${shelfName(asked.to).replaceFirstChar(Char::uppercase)}”.")
             }
             is ShelfCommand.Remove -> {
                 val shelf = all.called(asked.name) ?: return nowhere(asked.name)
                 sql.transaction { sql.removeShelf(shelf.id) }
-                return Outcome.Succeeded("I removed the ${wordFor(all.depthOf(shelf))} “${shelf.name}”. Its notes are all still here.")
+                tendPlaces(sql)
+                return Outcome.Succeeded("I removed the ${wordFor(all.depthOf(shelf), shelf.kind)} “${shelf.name}”. Its notes are all still here.")
             }
             is ShelfCommand.Save -> {
                 val shelf = all.called(asked.on) ?: return null
@@ -1479,26 +1711,33 @@ class LinkedNotes(
                 // Moving a topic takes everything in it along.
                 asked.what?.let { what -> all.find { shelfKey(it.name) == shelfKey(what.replace(Regex(" (?:topic|subtopic|category|project)$", RegexOption.IGNORE_CASE), "")) } }?.takeIf { it.id != shelf.id }?.let { moved ->
                     sql.transaction { sql.moveShelf(moved.id, shelf.id) }
+                    tendPlaces(sql)
                     return Outcome.Succeeded("“${moved.name}” is now in ${shelf.name}.")
                 }
-                val note = noteFor(asked.what) ?: return if (asked.what == null) Outcome.NeedsClarification("Which note should I put there?") else if (asked.sure) none(asked.what) else null
-                sql.transaction {
-                    if (asked.only) for (old in all) if (note.id in old.members) sql.takeOff(note.id, old.id)
-                    sql.shelve(note.id, shelf.id, byJarvis = false)
-                }
+                val inPlace = shelf.kind == ShelfKind.PLACES && all.depthOf(shelf) > 0
+                val place = asked.what?.takeIf { inPlace }?.let { what -> map.notes.find { it.isPlace() && Atlas.key(it.title.orEmpty()) == Atlas.key(what) } }
+                // "Move the meeting to London" is about no note.
+                if (inPlace && place == null && !asked.sure && asked.what != null) return null
+                val note = place ?: noteFor(asked.what) ?: return if (asked.what == null) Outcome.NeedsClarification("Which note should I put there?") else if (asked.sure) none(asked.what) else null
+                if (asked.only) sql.transaction { for (old in all) if (note.id in old.members) sql.takeOff(note.id, old.id) }
+                putOn(sql, note.id, shelf.id)
+                tendPlaces(sql)
                 return Outcome.Succeeded("${note.quoted()} is now in ${all.pathOf(shelf)}.")
             }
             is ShelfCommand.TakeOff -> {
                 val shelf = all.called(asked.from) ?: return null
+                // "Take the train from London" is about no note.
+                if (shelf.kind == ShelfKind.PLACES && all.depthOf(shelf) > 0 && !asked.sure) return null
                 val note = (if (asked.what == null) noteFor(null) else words.inOpenings(map.notes).about(asked.what).firstOrNull { found -> all.withInside(shelf).any { found.id in it.members } }?.let { found -> map.notes.find { it.id == found.id } })
                     ?: return if (asked.what == null) Outcome.NeedsClarification("Which note do you mean?") else Outcome.Answered("I couldn’t find a note about “${asked.what}” in ${shelf.name}.")
                 sql.transaction { for (one in all.withInside(shelf)) if (note.id in one.members) sql.takeOff(note.id, one.id) }
+                tendPlaces(sql)
                 return Outcome.Succeeded("${note.quoted()} is no longer in ${shelf.name}.")
             }
             is ShelfCommand.Show -> {
                 val shelf = all.called(asked.name) ?: return nowhere(asked.name)
                 // "Show me Priya" may want a picture, and "what's in Paris" the world.
-                if (!asked.sure && all.depthOf(shelf) > 0 && shelfKey(shelf.name) != shelfKey(asked.name)) return null
+                if (!asked.sure && all.depthOf(shelf) > 0 && (shelf.kind == ShelfKind.PLACES || shelfKey(shelf.name) != shelfKey(asked.name))) return null
                 return shown(map, all, shelf)
             }
         }
@@ -1506,12 +1745,14 @@ class LinkedNotes(
 
     private fun shown(map: NoteMap, all: List<Shelf>, shelf: Shelf): Outcome {
         val inside = all.inside(shelf)
-        val own = map.notes.filter { it.id in shelf.members }.asReversed()
-        if (inside.isEmpty() && own.isEmpty()) return Outcome.Answered("There is nothing in ${shelf.name} yet.")
+        val lost = if (shelf.kind == ShelfKind.PLACES) map.lostPlaces().filter { it.id in shelf.members } else emptyList()
+        val own = map.notes.filter { it.id in shelf.members && it !in lost }.asReversed()
+        val asking = if (lost.isEmpty()) "" else "I don’t know yet where these are:\n${lost.take(MOST_LINES).joinToString("\n") { "- ${askWhere(it)}" }}\n\nSay, for example, “${lost[0].title} is in ${if (Atlas.isCity(lost[0].title.orEmpty())) "the UK" else "London"}”."
+        if (asking.isEmpty() && inside.isEmpty() && own.isEmpty()) return Outcome.Answered("There is nothing in ${shelf.name} yet.")
         val topics = inside.take(MOST_LINES).joinToString("\n") { topic -> map.on(topic).size.let { "- **${topic.name}** (${if (it == 1) "1 note" else "$it notes"})" } } +
             if (inside.size > MOST_LINES) "\n- and ${inside.size - MOST_LINES} more" else ""
         val notes = lines(own.take(MOST_LINES)) + if (own.size > MOST_LINES) "\n\nThere are ${own.size - MOST_LINES} more in Memories." else ""
-        return Outcome.Answered("In ${all.pathOf(shelf)}:\n\n" + listOf(topics, notes).filter { it.isNotEmpty() }.joinToString("\n"))
+        return Outcome.Answered("In ${all.pathOf(shelf)}:\n\n" + listOf(listOf(topics, notes).filter { it.isNotEmpty() }.joinToString("\n"), asking).filter { it.isNotEmpty() }.joinToString("\n\n"))
     }
 
     private fun askForWords(): Outcome {
@@ -1531,6 +1772,7 @@ class LinkedNotes(
             noteCommand(reply, loose = true) != null || turnsElsewhere(reply) || withoutDontSave(reply) != null -> null
             else -> save(sql, New(written(reply)), held)
         }
+        is Question.Editing -> chosen(sql, asked, reply)
         is Question.Deleting -> if (asked.notes.isEmpty()) when (choiceFrom(reply, listOf(""))) {
             Choice.None -> Outcome.Cancelled("OK, I’ve kept your notes.")
             null -> null
@@ -1540,13 +1782,18 @@ class LinkedNotes(
             }
         } else {
             val options = asked.notes.mapNotNull { note(sql, it) }
-            when (val choice = if (options.isEmpty()) null else choiceFrom(reply, options.map { it.text })) {
+            when (val choice = if (options.isEmpty()) null else choiceFrom(reply, if (asked.sure) listOf("") else options.map { it.text })) {
                 null -> null
                 Choice.None -> Outcome.Cancelled("OK, I’ve kept ${if (options.size == 1) "it" else "them"}.")
                 else -> {
-                    val picked = if (choice is Choice.At) listOf(options[choice.index]) else options
-                    erase(sql, picked.map { it.id })
-                    Outcome.Succeeded("Deleted ${listed(picked)}.")
+                    val picked = if (choice is Choice.At && !asked.sure) listOf(options[choice.index]) else options
+                    if (picked.size >= MANY_DELETED && !asked.sure) {
+                        question = Question.Deleting(asked.notes, clock.millis(), sure = true)
+                        Outcome.NeedsClarification("That deletes ${picked.size} notes for good. Shall I go ahead?")
+                    } else {
+                        erase(sql, picked.map { it.id })
+                        Outcome.Succeeded("Deleted ${listed(picked)}.")
+                    }
                 }
             }
         }
@@ -1696,6 +1943,47 @@ class LinkedNotes(
         return Outcome.Succeeded("I wrote that under ${note.quoted()}.")
     }
 
+    /** The owner wants something kept to say something else, as in "change my note about the party to…". */
+    private suspend fun onEdit(sql: Sql, asked: EditCommand): Outcome {
+        if (asked.which == null) return lastSaved?.let { note(sql, it) }?.let { edit(sql, it, asked.edit) } ?: Outcome.NeedsClarification("Which note do you mean? Say, for example, “change my note about the party to…”.")
+        val found = about(sql, asked.which, facts = true).filter { it.file == null }
+        if (found.isEmpty()) return none(asked.which)
+        val wanted = terms(asked.which).toSet()
+        // Only what has all of the owner's words, if there is any, and of those only what has the words that should change.
+        val whole = found.filter { terms("${it.title.orEmpty()} ${it.text}").toSet().containsAll(wanted) }.ifEmpty { found }
+        val fitting = if (asked.edit is Edit.Swap || asked.edit is Edit.Cut) whole.filter { edited(it.text, asked.edit) != null }.ifEmpty { whole } else whole
+        fitting.singleOrNull()?.let { return edit(sql, it, asked.edit) }
+        val options = fitting.take(OFFERED)
+        question = Question.Editing(options.map { it.id }, asked.edit, clock.millis())
+        return Outcome.NeedsClarification("I found ${numbered(options)}. Which one should I change?")
+    }
+
+    private suspend fun edit(sql: Sql, note: Note, edit: Edit): Outcome {
+        if (edit == Edit.Ask) {
+            question = Question.Editing(listOf(note.id), Edit.Ask, clock.millis())
+            return Outcome.NeedsClarification("It says “${brief(if (note.fact) spokenBack(note.text) else note.text, LONG)}”. What should it say instead?")
+        }
+        val words = edited(note.text, edit) ?: return Outcome.Answered("${note.quoted(LONG)} doesn’t have “${(edit as? Edit.Cut)?.words ?: (edit as Edit.Swap).splits.first().first}” in it, so I left it as it was.")
+        if (words.isBlank()) return Outcome.Answered("Nothing would be left of it, so I left it as it was. To get rid of it, ask me to delete it.")
+        if (words == note.text) return Outcome.Answered("It says that already.")
+        problem(words)?.let { return Outcome.Failed(it) }
+        try {
+            if (note.fact) (changeFact ?: return Outcome.Failed("I couldn’t change that just now."))(note.id, words) else reword(sql, note.id, words)
+        } catch (failure: PartFailure) {
+            return Outcome.Failed(failure.message.orEmpty())
+        }
+        if (!note.fact) lastSaved = note.id
+        return Outcome.Succeeded("Changed. It now says “${brief(if (note.fact) spokenBack(words) else words, LONG)}”.")
+    }
+
+    private suspend fun chosen(sql: Sql, asked: Question.Editing, reply: String): Outcome? {
+        val here = everything(sql).associateBy { it.id }
+        val options = asked.notes.mapNotNull { here[it] }.ifEmpty { return null }
+        if (choiceFrom(reply, emptyList()) == Choice.None) return Outcome.Cancelled("OK, I’ve left ${if (options.size == 1) "it" else "them"} as ${if (options.size == 1) "it was" else "they were"}.")
+        if (options.size == 1 && asked.edit == Edit.Ask) return if (turnsElsewhere(reply) || withoutDontSave(reply) != null || noteCommand(reply, loose = true) != null) null else edit(sql, options[0], Edit.Rewrite(written(reply)))
+        return (choiceFrom(reply, options.map { it.text }) as? Choice.At)?.let { edit(sql, options[it.index], asked.edit) }
+    }
+
     private suspend fun askToDelete(sql: Sql, topic: String?): Outcome {
         val found = if (topic == null) listOfNotNull(lastSaved?.let { note(sql, it) }) else about(sql, topic, facts = false)
         if (found.isEmpty()) return if (topic == null) Outcome.NeedsClarification("Which note should I delete?") else none(topic)
@@ -1755,6 +2043,7 @@ class LinkedNotes(
         private const val SPOKEN = 4
         private const val MOST_LINES = 8
         private const val SHORT = 60
+        private const val MOST_ASKED = 3
         private const val LONG = 160
         private const val QUESTION_LASTS_MS = 2 * 60 * 1000L
         private val aboutNotes = Regex("\\b(?:my|our|the) notes?\\b|\\bnoted\\b", RegexOption.IGNORE_CASE)

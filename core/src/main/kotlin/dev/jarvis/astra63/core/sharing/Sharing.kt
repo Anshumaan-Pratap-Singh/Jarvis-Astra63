@@ -8,6 +8,7 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.knowledge.Refused
 import dev.jarvis.astra63.core.knowledge.Web
 import dev.jarvis.astra63.core.memory.LongTermMemory
+import dev.jarvis.astra63.core.memory.MANY_DELETED
 import dev.jarvis.astra63.core.memory.noteHoldsSecret
 import dev.jarvis.astra63.core.notes.LinkedNotes
 import java.net.HttpURLConnection
@@ -16,6 +17,7 @@ import java.net.URISyntaxException
 import java.net.URL
 import java.net.URLEncoder
 import java.security.SecureRandom
+import java.time.Clock
 import java.util.Base64
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,7 +32,8 @@ import kotlinx.coroutines.sync.withLock
 data class Guest(val id: String, val name: String, val mayAdd: Boolean, val usedAtMs: Long? = null)
 
 /**
- * What another AI asks the owner to forget, or to correct. Only the owner decides, see [Sharing.answer].
+ * What another AI wants to be forgotten, or to say something else, because the owner told it so. A few of these are done at
+ * once. Only the owner decides about many deletions, see [Sharing.asked].
  *
  * @property item The memory or note that it is about.
  * @property text Its new words, or null to forget it.
@@ -72,6 +75,7 @@ class Sharing(
     private val notes: LinkedNotes,
     private val store: SharingStore,
     private val memory: LongTermMemory? = null,
+    private val clock: Clock = Clock.systemUTC(),
     open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
 ) {
     /**
@@ -81,13 +85,18 @@ class Sharing(
      * @property pc The owner's PC, by the hash of its key. It isn't one of the [guests], because it can do more.
      * @property settled Changes from the PC that were dealt with, until the server has heard of it.
      * @property requests What other AIs ask, until the owner has answered.
+     * @property removed Which AI had something forgotten without asking, and when, so that many small deletions count as one large one.
+     * @property done What other AIs changed and removed since the owner was last told. Only numbers, so that nothing is left of what was forgotten.
      * @property answered Requests that the owner has answered or that make no sense any more, until the server has heard of it.
      */
     private data class State(
         val key: String, val address: String? = null, val on: Boolean = false, val guests: List<Guest> = emptyList(), val handled: List<String> = emptyList(),
         val sent: String? = null, val pc: String? = null, val settled: List<Long>? = null,
-        val requests: List<Request>? = null, val answered: List<String>? = null,
+        val requests: List<Request>? = null, val answered: List<String>? = null, val removed: List<Removed>? = null, val done: List<Done>? = null,
     )
+
+    private data class Removed(val source: String, val at: Long)
+    private data class Done(val source: String, val changed: Int, val forgotten: Int)
 
     private val web = Web(open, patienceMs = PATIENCE_MS)
     private val fromPc = memory?.let { FromPc(it, notes) }
@@ -121,7 +130,7 @@ class Sharing(
     suspend fun stop() = lock.withLock {
         val state = saved()?.takeIf { it.on } ?: return@withLock
         ask(state, JsonObject().apply { addProperty("wipe", true) }.toString())
-        write(state.copy(on = false, guests = emptyList(), handled = emptyList(), sent = null, pc = null, settled = null, requests = null, answered = null))
+        write(state.copy(on = false, guests = emptyList(), handled = emptyList(), sent = null, pc = null, settled = null, requests = null, answered = null, removed = null, done = null))
     }
 
     /** Lets another AI in, and returns its key. This is the only time that the key can be read. */
@@ -185,7 +194,7 @@ class Sharing(
         return added
     }
 
-    /** What other AIs ask of the owner, the oldest first. */
+    /** What waits for the owner's yes, the oldest first: $MANY_DELETED or more deletions by one AI within a day. */
     suspend fun asked(): List<Asked> = lock.withLock {
         val requests = saved()?.takeIf { it.on }?.requests.orEmpty()
         if (requests.isEmpty()) return@withLock emptyList()
@@ -199,10 +208,7 @@ class Sharing(
         if (sharing().requests.orEmpty().none { it.id == request.id }) return@withLock
         if (yes) {
             val note = notes.whole().notes.find { it.id == request.item }?.takeIf { fits(request, it) } ?: throw PartFailure("That has changed since ${request.source} asked, so I left it alone.")
-            if (note.fact) {
-                val memory = memory ?: throw PartFailure("Jarvis couldn’t use its memory just now.")
-                if (request.text == null) memory.delete(note.id) else memory.edit(note.id, request.text)
-            } else if (request.text == null) notes.delete(note.id) else notes.edit(note.id, request.text)
+            carryOut(request, note)
         }
         write(sharing().let { state -> state.copy(requests = state.requests.orEmpty().filter { it.id != request.id }, answered = state.answered.orEmpty() + request.id) })
         try {
@@ -210,6 +216,23 @@ class Sharing(
         } catch (_: PartFailure) {
             // It is written down, so the server hears of it with the next sync.
         }
+    }
+
+    private suspend fun carryOut(request: Request, note: Note) {
+        if (note.fact) {
+            val memory = memory ?: throw PartFailure("Jarvis couldn’t use its memory just now.")
+            if (request.text == null) memory.delete(note.id) else memory.edit(note.id, request.text)
+        } else if (request.text == null) notes.delete(note.id) else notes.edit(note.id, request.text)
+    }
+
+    /** What other AIs changed since this was last asked, in a sentence for the owner. Null when that is nothing. */
+    suspend fun news(): String? = lock.withLock {
+        val state = saved()?.takeIf { !it.done.isNullOrEmpty() } ?: return@withLock null
+        write(state.copy(done = null))
+        state.done.orEmpty().groupBy { it.source }.map { (source, all) ->
+            fun some(count: Int, what: String) = if (count == 0) null else "$what ${if (count == 1) "one" else "$count"}"
+            "$source " + listOfNotNull(some(all.sumOf { it.changed }, "changed"), some(all.sumOf { it.forgotten }, "removed")).joinToString(" and ") + " of your memories, as you asked it to."
+        }.joinToString(" ")
     }
 
     private fun fits(request: Request, note: Note) = hash(note.text) == request.was
@@ -241,20 +264,49 @@ class Sharing(
             added += fine
             if (reply.added.isEmpty() && settled.isEmpty()) break
         }
-        keep(asked)
+        if (keep(asked)) {
+            // The server hears at once what was done, so that the AI can see it.
+            val state = sharing()
+            read(told(everything(state), state, null))
+            write(sharing().copy(answered = null))
+        }
         return added
     }
 
-    /** Keeps what the owner can answer. The rest is answered with no, because what it is about has gone or changed, or its AI has no key any more. */
-    private suspend fun keep(asked: List<Request>) {
+    /** Does what may be done at once, and keeps what the owner has to answer. Returns whether anything was tried. The rest is answered with no, because what it is about has gone or changed, or its AI has no key any more. */
+    private suspend fun keep(wanted: List<Request>): Boolean {
         val state = sharing()
-        if (asked.isEmpty() && state.requests.isNullOrEmpty()) return
-        val here = if (asked.isEmpty()) emptyMap() else notes.whole().notes.associateBy { it.id }
+        if (wanted.isEmpty() && state.requests.isNullOrEmpty()) return false
+        val here = if (wanted.isEmpty()) emptyMap() else notes.whole().notes.associateBy { it.id }
         val names = state.guests.filter { it.mayAdd }.map { it.name }
-        val (fine, not) = asked.partition { request ->
-            request.source in names && here[request.item]?.let { fits(request, it) } == true && (request.text == null || request.text.isNotBlank() && request.text.length <= LONGEST_NOTE && !noteHoldsSecret(request.text))
+        val (fine, not) = wanted.partition { request ->
+            request.source in names && here[request.item]?.let { fits(request, it) } == true && (request.text == null || request.text.isNotBlank() && request.text.length <= LONGEST_CHANGE && !noteHoldsSecret(request.text))
         }
-        if (fine != state.requests.orEmpty() || not.isNotEmpty()) write(state.copy(requests = fine, answered = not.map { it.id }))
+        val now = clock.millis()
+        val removed = state.removed.orEmpty().filter { now - it.at in 0..DAY_MS }
+        // Many deletions wait for the owner, also when an AI asks for them one by one.
+        val many = fine.filter { it.text == null }.groupBy { it.source }.filter { (source, some) -> some.size + removed.count { it.source == source } >= MANY_DELETED }.keys
+        // What waits already goes on waiting, whatever the owner said about the others.
+        val asked = state.requests.orEmpty().mapTo(HashSet()) { it.id }
+        val (waiting, atOnce) = fine.partition { it.id in asked || it.text == null && it.source in many }
+        val done = ArrayList<Request>()
+        val failed = ArrayList<Request>()
+        for (request in atOnce) try {
+            val note = notes.whole().notes.find { it.id == request.item }?.takeIf { fits(request, it) }
+            if (note == null) failed += request else {
+                carryOut(request, note)
+                done += request
+            }
+        } catch (_: PartFailure) {
+            failed += request
+        }
+        if (waiting != state.requests.orEmpty() || not.isNotEmpty() || atOnce.isNotEmpty()) write(
+            sharing().copy(
+                requests = waiting, answered = state.answered.orEmpty() + (not + done + failed).map { it.id }, removed = removed + done.filter { it.text == null }.map { Removed(it.source, now) },
+                done = state.done.orEmpty() + done.groupBy { it.source }.map { (source, all) -> Done(source, all.count { it.text != null }, all.count { it.text == null }) },
+            ),
+        )
+        return atOnce.isNotEmpty()
     }
 
     private class Known(val changes: Pair<Long, Long>, val guests: List<String>, val pc: String?, val everything: Everything)
@@ -365,6 +417,10 @@ class Sharing(
     private companion object {
         const val LONGEST_NAME = 40
         const val LONGEST_NOTE = 2_000
+
+        /** A long note may be changed too. */
+        const val LONGEST_CHANGE = 20_000
+        const val DAY_MS = 24 * 60 * 60_000L
         const val MOST_GUESTS = 20
         const val MOST_ROUNDS = 40
         const val PC = "PC"

@@ -504,6 +504,8 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
     fun removeShelf(shelf: Shelf) = change(null) { notes.removeShelf(shelf.id) }
     fun put(note: Note, shelf: Shelf, on: Boolean) = change(null) { if (on) notes.putOn(note.id, shelf.id) else notes.takeOff(note.id, shelf.id) }
 
+    fun locate(place: Note, where: String) = change(null) { notes.placeIn(place.id, where) }
+
     fun log(name: String, amount: String) = change(null) { notes.trackers.log(name, amount) }
 
     val tasks = TaskCalls(

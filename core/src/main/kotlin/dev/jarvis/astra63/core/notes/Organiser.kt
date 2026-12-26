@@ -50,16 +50,28 @@ class Organiser(private val brain: Brain, private val memory: LongTermMemory, pr
 
     /** Puts one note into the owner's categories. That comes last, because the groups of linked notes help with it. */
     private suspend fun file(): Boolean {
-        val next = notes.unfiled() ?: return notes.settle()
+        val next = notes.unfiled() ?: return spot()
         val shelves = next.shelves
         val category = brain.categoryFor(next.note, shelves.filter { it.parent == null })
+        if (category?.kind == ShelfKind.EDUCATION) {
+            val into = brain.moduleFor(next.note, category, shelves)
+            notes.file(next.note, shelves, into.shelf, into.names)
+            return true
+        }
         val topics = category?.let { shelves.inside(it) }.orEmpty()
         val known = topics.find { next.group != null && shelfKey(it.name) == shelfKey(next.group) } ?: if (topics.isEmpty()) null else brain.topicFor(next.note, topics)
         val sub = known?.let { shelves.inside(it) }.orEmpty()
         val shelf = (if (sub.isEmpty()) null else brain.topicFor(next.note, sub)) ?: known ?: category
         // Every project has a page of its own. Elsewhere a topic needs several notes, which are found later.
         val new = if (known == null && category?.kind == ShelfKind.PROJECTS) next.group ?: brain.nameOf("- ${shown(next.note)}").takeIf { it != UNNAMED } else null
-        notes.file(next.note, shelves, shelf, new)
+        notes.file(next.note, shelves, shelf, listOfNotNull(new))
+        return true
+    }
+
+    /** Finds the places that matter in one note. */
+    private suspend fun spot(): Boolean {
+        val (note, known) = notes.unspotted() ?: return notes.settle()
+        notes.spotted(note, brain.placesIn(note, known))
         return true
     }
 }
