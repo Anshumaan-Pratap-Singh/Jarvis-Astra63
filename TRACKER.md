@@ -136,6 +136,7 @@ The owner chose three characters to replace the Thread look. He can switch betwe
   - Rundowns of any range of dates, tables asked for in plain words, and numbers with charts
   - Tidy notes from long talk, words in pictures, splitting notes, and templates that ask for blanks
   - Passages marked in PDFs, and sketches inside notes
+  - With the real LFM3 1.7B on a computer ([run 51902981369](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51902981369), set `sort`): 25 of 30 notes came into the right category and 10 of 14 into the right topic, 9 of 10 contradictions were seen and none was made up in 10, and two made-up rambles kept 7 of 7 things each. The questions were chosen with these notes in view, so they aren't unseen
   - Left: categories, sketches and PDF files on the PC
 - [ ] A memory that is no longer limited, asked for by the owner on 23 December 2026 and to be released all together (built, waiting for the owner's phone)
   - Search by meaning, with the optional EmbeddingGemma 2 download. An exam in other words than the memories, written before it was scored, went from 7.7% to 59% found, with 40% needless. The limits were then set with that exam in view, so it is no longer unseen. Speed on the phone isn't known
