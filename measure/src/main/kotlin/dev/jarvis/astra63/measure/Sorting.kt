@@ -12,7 +12,7 @@ import dev.jarvis.astra63.core.chat.systemText
 import dev.jarvis.astra63.core.chat.unknownNote
 import dev.jarvis.astra63.core.notes.PROJECTS
 import dev.jarvis.astra63.core.notes.belongTogether
-import dev.jarvis.astra63.core.notes.categoryFor
+import dev.jarvis.astra63.core.notes.categoriesFor
 import dev.jarvis.astra63.core.notes.contradicts
 import dev.jarvis.astra63.core.notes.moduleFor
 import dev.jarvis.astra63.core.notes.nameOf
@@ -138,6 +138,15 @@ private val placedLater = listOf(
     "The exam covers Japan after 1945" to "", "Jordan is bringing the speakers" to "", "My passport was issued in Newport" to "", "Finish the Python script tonight" to "",
 )
 
+/** Written after the questions had been chosen with the ones above, and never used for choosing. */
+private val placedLast = listOf(
+    "Afternoon tea at Betty's was lovely but pricey" to "Betty's: ?", "I'd love to walk the Great Wall one day" to "Great Wall: China", "The Guggenheim in Bilbao looks better from outside" to "Guggenheim: Bilbao, Spain", "Lake Bled is my favourite place on earth" to "Lake Bled: Slovenia",
+    "Whitby has the best fish and chips" to "Whitby: Whitby, United Kingdom", "Notre-Dame was still covered in scaffolding when we were there" to "Notre-Dame: Paris, France", "Take Priya to The Fat Duck for her birthday" to "Fat Duck: ?", "Morocco is top of my list for next year" to "Morocco: Morocco",
+    "Buckingham Palace was smaller than I imagined" to "Buckingham Palace: London, United Kingdom", "Oslo is beautiful but so expensive" to "Oslo: Oslo, Norway",
+    "Dad's train from Exeter gets in at nine" to "", "My landlord grew up in Cardiff" to "", "The Battle of Hastings was in 1066" to "", "Call Sydney about the invoice" to "", "The new Apple laptop is too heavy" to "", "Our supplier is based in Vietnam" to "",
+    "My essay compares France and Germany in 1848" to "", "Owen is moving to Bristol in May" to "", "Return the Zara jacket" to "", "Paris Hilton was on the radio" to "",
+)
+
 /** Pairs that can't both be true now, and pairs that can. */
 private val against = listOf(
     "The dentist appointment is on Friday" to "The dentist appointment is on Tuesday", "I decided to stay vegetarian" to "I've decided to eat fish twice a week", "I'm going to do my master's in Leeds" to "I've decided not to do a master's",
@@ -171,14 +180,20 @@ private suspend fun StringBuilder.scribing(brain: Brain) {
 
 /** How well it puts notes into categories and topics, and sees what can't both be true. */
 private suspend fun StringBuilder.shelving(brain: Brain) {
-    suspend fun places(name: String, notes: List<Pair<String, String?>>, find: suspend (Note) -> Shelf?) {
+    // Asking the owner is right when one of the two is, but it should be rare.
+    suspend fun places(name: String, notes: List<Pair<String, String?>>, find: suspend (Note) -> List<Shelf>) {
         val began = System.nanoTime()
-        val right = notes.count { (text, wanted) -> find(note(text))?.id.let { got -> (got == wanted).also { if (!it) appendLine("- $name: $got instead of $wanted: $text") } } }
-        appendLine().appendLine("$name: $right of ${notes.size} as wanted, ${(System.nanoTime() - began) / 1_000_000 / notes.size} ms each").appendLine()
+        var asked = 0
+        val right = notes.count { (text, wanted) ->
+            val got = find(note(text)).map { it.id }
+            if (got.size > 1) asked++
+            (got.singleOrNull() == wanted && got.size < 2 || got.size > 1 && wanted in got).also { if (!it || got.size > 1) appendLine("- $name: ${got.joinToString(" or ").ifEmpty { "none" }} instead of $wanted: $text") }
+        }
+        appendLine().appendLine("$name: $right of ${notes.size} as wanted, $asked of them by asking, ${(System.nanoTime() - began) / 1_000_000 / notes.size} ms each").appendLine()
     }
-    places("Categories", filed + filedLater) { brain.categoryFor(it, categories) }
-    places("University or a project", filedBetween) { brain.categoryFor(it, categories) }
-    places("Topics", about + aboutLater) { brain.topicFor(it, topics) }
+    places("Categories", filed + filedLater) { brain.categoriesFor(it, categories) }
+    places("University or a project", filedBetween) { brain.categoriesFor(it, categories) }
+    places("Topics", about + aboutLater) { listOfNotNull(brain.topicFor(it, topics)) }
     var began = System.nanoTime()
     val inModule = modules.count { (text, wanted) ->
         val into = brain.moduleFor(note(text), education[0], education)
@@ -189,14 +204,14 @@ private suspend fun StringBuilder.shelving(brain: Brain) {
     appendLine().appendLine("Modules: $inModule of ${modules.size} as wanted, ${(System.nanoTime() - began) / 1_000_000 / modules.size} ms each").appendLine()
     began = System.nanoTime()
     var wrong = 0
-    val right = placed.count { (text, wanted) ->
+    val right = (placed + placedLater + placedLast).count { (text, wanted) ->
         val found = brain.placesIn(note(text), setOf("United Kingdom")).joinToString("; ") { "${it.name}: ${it.where ?: "?"}" }
         // Asking the owner is never wrong, only less helpful.
         val made = found.split("; ").filter { it.isNotEmpty() && !it.endsWith("?") && it !in wanted }
         if (made.isNotEmpty() || wanted.isEmpty() && found.isNotEmpty()) wrong++
         (found == wanted).also { if (!it) appendLine("- Places: “$found” instead of “$wanted”: $text") }
     }
-    appendLine().appendLine("Places: $right of ${placed.size} as wanted, and $wrong wrong rather than left open, ${(System.nanoTime() - began) / 1_000_000 / placed.size} ms each").appendLine()
+    appendLine().appendLine("Places: $right of ${(placed + placedLater + placedLast).size} as wanted, and $wrong wrong rather than left open, ${(System.nanoTime() - began) / 1_000_000 / (placed + placedLater + placedLast).size} ms each").appendLine()
     suspend fun judged(pairs: List<Pair<String, String>>, no: Boolean) = pairs.count { (old, new) -> (brain.contradicts(old, new) == no).also { if (!it) appendLine("- ${if (no) "Missed" else "Wrongly doubted"}: $old / $new") } }
     val (seen, fine) = judged(against, true) to judged(beside, false)
     appendLine("$seen of ${against.size} contradictions seen, and $fine of ${beside.size} that agree let through").appendLine()
@@ -205,8 +220,7 @@ private suspend fun StringBuilder.shelving(brain: Brain) {
 /** Only how it files notes, which is much quicker. */
 internal suspend fun filing(brain: Brain, name: String): String = buildString {
     appendLine("# $name files notes").appendLine()
-    tracingModules(brain)
-    if (false) tracing(brain, categories, (filed + filedLater + filedBetween).map { it.first }, (placed + placedLater).map { it.first })
+    shelving(brain)
 }
 
 internal suspend fun sorting(brain: Brain, name: String): String = buildString {

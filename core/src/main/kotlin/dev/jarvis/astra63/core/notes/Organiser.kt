@@ -52,7 +52,12 @@ class Organiser(private val brain: Brain, private val memory: LongTermMemory, pr
     private suspend fun file(): Boolean {
         val next = notes.unfiled() ?: return spot()
         val shelves = next.shelves
-        val category = brain.categoryFor(next.note, shelves.filter { it.parent == null })
+        val fitting = brain.categoriesFor(next.note, shelves.filter { it.parent == null })
+        if (fitting.size > 1) {
+            notes.file(next.note, shelves, null, between = fitting)
+            return true
+        }
+        val category = fitting.firstOrNull()
         if (category?.kind == ShelfKind.EDUCATION) {
             val into = brain.moduleFor(next.note, category, shelves)
             notes.file(next.note, shelves, into.shelf, into.names)

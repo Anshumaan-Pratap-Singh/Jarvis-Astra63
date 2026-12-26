@@ -70,6 +70,23 @@ private val mattersExamples = listOf(
     matters("GDP in Germany fell last year", "Germany") to "No",
 ).asExamples()
 
+private const val WENT = "You see a note and a place in it. Say Yes if the person who wrote the note has been to that place, wants to go there, or says what it is like. " +
+    "Say No if the note is about something else and the place only says where somebody lives, works or comes from, where a train or a parcel goes, or where something happened in history."
+
+private fun went(note: String, name: String) = "Note: $note\nPlace: $name\nHave they been there, do they want to go, or do they say what it is like?"
+
+private val wentExamples = listOf(
+    went("The pancakes at Lowlander were the best I've ever had", "Lowlander") to "Yes",
+    went("My cousin Theo lives in Lisbon", "Lisbon") to "No",
+    went("Climb Mount Etna one day", "Mount Etna") to "Yes",
+    went("The bus to Bristol was late", "Bristol") to "No",
+    went("The Old Ship does live music on Sundays", "Old Ship") to "Yes",
+    went("The Berlin Wall fell in 1989", "Berlin") to "No",
+    went("The Prado at night was magical", "Prado") to "Yes",
+    went("Norway was freezing but lovely", "Norway") to "Yes",
+    went("Sales in Germany went up", "Germany") to "No",
+).asExamples()
+
 private const val LOCATES = "You know where places are. You see the name of a place and the note that it is from. Write the city that the place is in and then its country. If it isn't in a city, write only the country. " +
     "If you have never heard of it, or if there are places with that name in several cities, write Unknown."
 
@@ -84,15 +101,18 @@ private val locatesExamples = listOf(
     locates("Sunny Side Café", "Go back to Sunny Side Café for the eggs") to "Unknown",
 ).asExamples()
 
-private const val KNOWS = "Answer a question about where something is. Write only the city and the country. If it is not in a city, write only the country. If it isn't famous, or could be in several cities, write Unknown."
+private const val KNOWS = "Say where a famous place is. Write only the city and the country, or only the country if it is not in a city. If the place isn't famous, write Unknown."
 
-private fun knows(place: String) = "In which city and country is $place?"
+private fun knows(place: String) = "Where is $place?"
 
 private val knowsExamples = listOf(
     knows("the Colosseum") to "Rome, Italy",
-    knows("the Red Lion pub") to "Unknown",
     knows("Loch Ness") to "United Kingdom",
     knows("Marco's Pizza") to "Unknown",
+    knows("Sagrada Família") to "Barcelona, Spain",
+    knows("Mount Fuji") to "Japan",
+    knows("the Red Lion") to "Unknown",
+    knows("the Rijksmuseum") to "Amsterdam, Netherlands",
     knows("the Statue of Liberty") to "New York, United States",
     knows("Riverside Café") to "Unknown",
 ).asExamples()
@@ -110,38 +130,56 @@ suspend fun Brain.placesIn(note: Note, known: Set<String>): List<PlaceFound> {
     val answer = line(VISITED, visitedExamples, visited(words), 160).removePrefix("Places:").trim()
     if (answer.isEmpty() || none.containsMatchIn(answer)) return emptyList()
     val names = answer.split(';').mapNotNull { nameIn(note.text, it) }.distinctBy(Atlas::key).take(MOST_PLACES)
-    return names.filter { line(MATTERS, mattersExamples, matters(words, it), 12).startsWith("yes", ignoreCase = true) }.map { spot(it, note, words, known) }
+    return names.filter { name ->
+        line(WENT, wentExamples, went(words, name), 12).startsWith("yes", ignoreCase = true) &&
+            // Cities and countries are mentioned in passing all the time, so they are asked about in two ways.
+            (Atlas.country(name) == null && !Atlas.isCity(name) || line(MATTERS, mattersExamples, matters(words, name), 12).startsWith("yes", ignoreCase = true))
+    }.map { spot(it, note, words, known) }
 }
+
+/** What the last word of a place's name may be without a capital letter. "Ikea shelves" are none. */
+private val venues = ("café cafe coffee bar pub inn restaurant diner grill bistro bakery kitchen pizzeria hotel hostel museum gallery library theatre theater cinema stadium arena park garden gardens zoo aquarium beach bay island islands lake river falls " +
+    "waterfall hill mountain valley canyon forest woods castle palace tower bridge square market mall shop store bookshop church cathedral abbey temple mosque shrine station airport harbour harbor pier campsite farm spa pool gym club").split(' ').toSet()
 
 /** The name as it stands in [text], or null for something that isn't there or isn't a name. */
 private fun nameIn(text: String, said: String): String? {
-    val name = said.trim().trim('.', ',', '"', '“', '”', '*', ' ').replace(Regex("^(?:the|a|an)\\s+", RegexOption.IGNORE_CASE), "")
+    // It adds what it thinks of a name: "Tate Modern (top of) — but the note says…".
+    val name = said.split(Regex("\\s*(?:\\(| [–—-] |[?:]\\s)")).first().trim().trim('.', ',', '"', '“', '”', '*', ' ').replace(Regex("^(?:the|a|an)\\s+", RegexOption.IGNORE_CASE), "")
+        .let { whole -> whole.split(Regex(" (?:in|at|near) (?=\\p{Lu})")).first().takeIf { it.isNotBlank() } ?: whole }
     if (name.length !in 2..PLACE_LETTERS) return null
     val found = Regex("(?<![\\p{L}\\p{N}])${Regex.escape(name)}(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).find(text)?.value ?: return null
+    if (Atlas.isCity(found) || Atlas.country(found) != null) return found.replaceFirstChar(Char::uppercase)
     // "The gym" and "my grandmother's house" have no name of their own.
-    return found.takeIf { it.any(Char::isUpperCase) || Atlas.isCity(it) || Atlas.country(it) != null }?.replaceFirstChar(Char::uppercase)
+    val last = found.substringAfterLast(' ')
+    return found.takeIf { it.any(Char::isUpperCase) && (last.any { letter -> letter.isUpperCase() || letter.isDigit() } || last.lowercase() in venues) }?.replaceFirstChar(Char::uppercase)
 }
 
 private suspend fun Brain.spot(name: String, note: Note, words: String, known: Set<String>): PlaceFound {
     Atlas.country(name)?.let { return PlaceFound(name, Where(it), itself = true) }
     val said = Atlas.namedIn(note.text, name, known)
-    if (Atlas.isCity(name) && (Atlas.size(name) >= LARGE || said !is Located.In || said.where.city == null)) {
-        val country = (said as? Located.In)?.where?.country?.takeIf { Atlas.isCity(name, it) }
-        val where = (Atlas.locate(if (country == null) name else "$name, $country", known) as? Located.In)?.where
-        return PlaceFound(name, where, itself = true)
-    }
+    val city = Atlas.isCity(name)
+    if (city && Atlas.size(name) >= LARGE || city && said is Located.In && said.where.city == null) return itself(name, (said as? Located.In)?.where?.country, known)
     if (said is Located.In && said.where.city != null) return PlaceFound(name, said.where)
-    // A small model makes up what it doesn't know, so it is asked in two ways, and both answers have to be the same real place.
-    val first = located(line(LOCATES, locatesExamples, locates(name, words), 60), known) ?: return PlaceFound(name, (said as? Located.In)?.where)
-    val second = located(line(KNOWS, knowsExamples, knows(name), 60), known)
-    val sure = first.takeIf { it == second && (said !is Located.In || said.where.country == it.country) }
+    // A small model makes up what it doesn't know, so it is asked in two ways, and both answers have to name the same country and no two cities.
+    val first = located(line(LOCATES, locatesExamples, locates(name, words), 60), known)
+    val second = if (first == null) null else located(line(KNOWS, knowsExamples, knows(name), 60), known)
+    val sure = first?.takeIf { second != null && it.country == second.country && (it.city == null || second.city == null || it.city == second.city) && (said !is Located.In || said.where.country == it.country) }
+        ?.let { it.copy(city = it.city ?: second?.city) }
+    // There is an Alhambra in California too, but the one in Granada is meant.
+    if (city && (sure == null || sure.city == null || Atlas.key(sure.city) == Atlas.key(name))) return itself(name, sure?.country, known).let { found -> if (sure == null && found.where?.country !in known) found.copy(where = null) else found }
     return PlaceFound(name, sure ?: (said as? Located.In)?.where)
 }
 
-private fun located(answer: String, known: Set<String>): Where? = if (none.containsMatchIn(answer)) null else (Atlas.locate(answer.substringAfter(": "), known) as? Located.In)?.where
+/** A whole city. @param country Where the note or the model says that it is. */
+private fun itself(name: String, country: String?, known: Set<String>): PlaceFound {
+    val there = country?.takeIf { Atlas.isCity(name, it) }
+    return PlaceFound(name, (Atlas.locate(if (there == null) name else "$name, $there", known) as? Located.In)?.where, itself = true)
+}
 
-/** Thousands of people. A smaller town may well share its name with a café. */
-private const val LARGE = 100
+private fun located(answer: String, known: Set<String>): Where? = if (none.containsMatchIn(answer)) null else (Atlas.locate(answer.substringAfter(": ").substringBefore(" ("), known) as? Located.In)?.where
+
+/** Thousands of people. A smaller city may well share its name with a café or a palace. */
+private const val LARGE = 500
 
 // ---- Where they are kept ----
 

@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.core.notes
 
+import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.ShelfKind
@@ -40,10 +41,10 @@ class PlacesTest {
             return flowOf(
                 when {
                     "have been to a place" in system -> places.keys.filter { it in note && "lives in" !in note }.joinToString("; ").ifEmpty { "None" }
-                    "Say Yes if the name is a place" in system -> "Yes"
+                    "Say Yes if the name is a place" in system || "You see a note and a place in it" in system -> "Yes"
                     "You know where places are" in system -> places.getValue(lines[1].removePrefix("Place: "))
-                    "Answer a question about where" in system -> second ?: places.entries.first { it.key in note }.value
-                    "own university work" in system -> if (Regex("elasticity|lecture|GDP|essay").containsMatchIn(lines[0])) "Yes" else "No"
+                    "Say where a famous place is" in system -> second ?: places.entries.first { it.key in note }.value
+                    "own university work" in system || "if it is about university" in system -> if (Regex("elasticity|lecture|GDP|essay").containsMatchIn(lines[0])) "Yes" else "No"
                     "making, building, writing" in system -> if (Regex("app|essay").containsMatchIn(lines[0])) "Yes" else "No"
                     "into modules" in system -> if ("GDP" in prompt.message) "Macroeconomics" else if ("elasticity" in prompt.message) "Microeconomics" else "None"
                     "topics of that module" in system -> if ("elasticity" in prompt.message) "Elasticity" else if ("GDP" in prompt.message) "Growth theory" else "None"
@@ -128,6 +129,27 @@ class PlacesTest {
         organiser.work()
         assertFalse(notes.map().notes.any { it.id == museum.id })
         assertFalse("London" in notes.exportJson())
+    }
+
+    @Test fun readsWhatTheModelSaysAboutPlaces() = runBlocking {
+        fun brain(answers: Map<String, String>) = object : Brain {
+            override suspend fun awaitReady() = Unit
+            override suspend fun prepare(system: String, history: List<Exchange>) = Unit
+            override fun reply(prompt: Prompt): Flow<String> = flowOf(answers.entries.firstOrNull { it.key in prompt.system }?.value ?: "Yes. It says so")
+        }
+        suspend fun found(text: String, names: String, where: String = "Unknown", knows: String = where, vararg more: Pair<String, String>) =
+            brain(mapOf("have been to a place" to names, "You know where places are" to where, "Say where a famous place is" to knows) + more).placesIn(Note(text, text, 0, 0), setOf("United Kingdom")).map { "${it.name}: ${it.where}" }
+        // What it adds, and where it is, are no part of the name.
+        assertEquals(listOf("Tate Modern: London, United Kingdom"), found("The café on top of Tate Modern in London has the best view", "Tate Modern (top of) — but the note says so"))
+        assertEquals(listOf("Grand Hotel: Brighton, United Kingdom"), found("We stayed at the Grand Hotel in Brighton", "Grand Hotel in Brighton"))
+        assertEquals(listOf("British Museum: London, United Kingdom"), found("The British Museum was packed but the Egyptian rooms were worth it", "British Museum; Egyptian rooms (or is it?", "London, United Kingdom"))
+        assertEquals(listOf("Franco's café: null"), found("Go back to Franco's café", "Franco's café"))
+        // The famous one, and not the town in America that has the same name.
+        assertEquals(listOf("Alhambra: Granada, Spain"), found("I want to see the Alhambra", "the Alhambra", "Granada, Spain"))
+        assertEquals("One of them only knows the country", listOf("Tokyo National Museum: Tokyo, Japan"), found("The Tokyo National Museum was quiet", "Tokyo National Museum", "Japan", "Tokyo, Japan"))
+        assertEquals(listOf("Whitby: Whitby, United Kingdom"), found("Whitby was lovely", "Whitby", "Whitby, United Kingdom", "United Kingdom"))
+        // A city that is only mentioned needs two opinions.
+        assertEquals(emptyList<String>(), found("My boss is from Glasgow", "Glasgow", more = arrayOf("Say Yes if the name is a place" to "No")))
     }
 
     @Test fun aPlaceThatTheOwnerDeletesStaysAway() = runBlocking {

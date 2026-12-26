@@ -65,6 +65,25 @@ private val studiesExamples = listOf(
     studies("A derivative measures how fast a function changes") to "Yes",
 ).asExamples()
 
+private const val COURSE = "You see one note that a student wrote. Say Yes if it is about university: a lecture, seminar, module, reading, essay, coursework, dissertation or exam of theirs, or a theory, fact or term from an academic subject. " +
+    "Say No if it is about something that they make, build, cook, play or organise for themselves, or about home, health, friends or a job."
+
+private fun course(note: String) = "Note: $note\nIs it about university?"
+
+private val courseExamples = listOf(
+    course("Photosynthesis turns light into sugar") to "Yes",
+    course("Mum's lasagne needs two hours in the oven") to "No",
+    course("The statistics coursework is due on Monday") to "Yes",
+    course("My drone needs a new propeller and better code for landing") to "No",
+    course("My sister has an exam tomorrow") to "No",
+    course("Weber thought that the Protestant ethic helped capitalism grow") to "Yes",
+    course("Soup: roast the tomatoes first, then blend them") to "No",
+    course("Ask Dr Hale which chapters the seminar covers") to "Yes",
+    course("Chapter three of my novel needs a better ending") to "No",
+    course("A derivative measures how fast a function changes") to "Yes",
+    course("The chess club meets on Thursdays") to "No",
+).asExamples()
+
 private const val MODULE = "You sort a student's university notes into modules. You see one note and the modules so far. Write the name of the module that the note belongs to. " +
     "If it fits none of them, write the usual name of its academic subject, in one to three words. If the note doesn't show which subject it is about, write None."
 
@@ -115,17 +134,19 @@ private suspend fun Brain.named(note: String, names: List<String>): Int? {
     return names.indices.filter { shelfKey(names[it]) == answer }.ifEmpty { names.indices.filter { shelfKey(names[it]) in answer } }.firstOrNull()
 }
 
-/** The category that [note] belongs in, or null. In doubt it stays unsorted, where the owner sees it. */
-suspend fun Brain.categoryFor(note: Note, categories: List<Shelf>): Shelf? {
+/** The category that [note] belongs in. None when it fits nowhere, where the owner sees it under "Not sorted", and several when only they can tell. */
+suspend fun Brain.categoriesFor(note: Note, categories: List<Shelf>): List<Shelf> {
     val (own, plain) = categories.partition { it.kind != ShelfKind.PLAIN }
     val words = shown(note)
-    // An essay is something that they write in several steps too, but Projects are for what they do outside university.
-    own.find { it.kind == ShelfKind.EDUCATION }?.let { if (saysYes(STUDIES, studiesExamples, studies(words))) return it }
-    // A note about a project often sounds like something else as well.
-    own.find { it.kind == ShelfKind.PROJECTS }?.let { if (saysYes(BUILDS, buildsExamples, builds(words))) return it }
-    // It says yes too easily, so when it does so for several it has to choose.
-    val fitting = plain.filter { saysYes(FITS, fitsExamples, fits(it.name, words)) }
-    return if (fitting.size < 2) fitting.firstOrNull() else named(words, fitting.map { it.name })?.let { fitting[it] } ?: fitting.first()
+    // An essay is something that they write in several steps too, but Projects are for what they do outside university. Asked in only
+    // one way, it takes a game or a recipe for something to learn, or a brother's exam for the owner's.
+    own.find { it.kind == ShelfKind.EDUCATION }?.let { if (saysYes(STUDIES, studiesExamples, studies(words)) && saysYes(COURSE, courseExamples, course(words))) return listOf(it) }
+    val project = own.find { it.kind == ShelfKind.PROJECTS }?.takeIf { saysYes(BUILDS, buildsExamples, builds(words)) }
+    val fitting = listOfNotNull(project) + plain.filter { saysYes(FITS, fitsExamples, fits(it.name, words)) }
+    if (fitting.size < 2) return fitting
+    // It says yes too easily, so when it does so for several it has to choose, once in each order. Whoever is unsure goes by the order.
+    val chosen = listOf(categories, categories.asReversed()).mapNotNull { all -> named(words, all.map { it.name })?.let(all::get) }.filter { it in fitting }.distinct()
+    return chosen.ifEmpty { listOfNotNull(project) }
 }
 
 /** The topic that [note] is about, or null. */
