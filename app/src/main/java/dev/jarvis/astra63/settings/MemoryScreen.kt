@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -100,6 +101,7 @@ import dev.jarvis.astra63.look.Heading
 import dev.jarvis.astra63.look.JarvisTheme
 import dev.jarvis.astra63.look.Kind
 import dev.jarvis.astra63.look.Label
+import dev.jarvis.astra63.look.LOOSE
 import dev.jarvis.astra63.look.Living
 import dev.jarvis.astra63.look.LocalHere
 import dev.jarvis.astra63.look.Look
@@ -120,7 +122,6 @@ import dev.jarvis.astra63.look.Rising
 import dev.jarvis.astra63.look.Room
 import dev.jarvis.astra63.look.Stuff
 import dev.jarvis.astra63.look.WritingPlate
-import dev.jarvis.astra63.look.colour
 import dev.jarvis.astra63.look.dress
 import dev.jarvis.astra63.look.edges
 import dev.jarvis.astra63.look.kind
@@ -128,7 +129,9 @@ import dev.jarvis.astra63.look.lastOf
 import dev.jarvis.astra63.look.plate
 import dev.jarvis.astra63.look.rises
 import dev.jarvis.astra63.look.room
+import dev.jarvis.astra63.look.tissues
 import dev.jarvis.astra63.look.title
+import dev.jarvis.astra63.look.tones
 import kotlin.coroutines.resume
 import kotlinx.coroutines.launch
 
@@ -291,6 +294,14 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
     var openId by remember { mutableStateOf(opened) }
     var over by remember { mutableStateOf(sheet) }
     var only by remember { mutableStateOf<Kind?>(null) }
+    // The brain can also show a single category, by its id.
+    var part by remember { mutableStateOf<String?>(null) }
+    var brainy by remember { mutableStateOf<Boolean?>(null) }
+    val tissues = remember(state.map) { state.map?.tissues().orEmpty() }
+    val lit = remember(state.map, only, part) {
+        val kind = only
+        if (kind != null) state.notes.filter { it.kind == kind }.mapTo(HashSet()) { it.id } else tissues.find { it.shelf.id == part }?.members
+    }
     var deleting by remember { mutableStateOf<Note?>(null) }
     var deletingAll by remember { mutableStateOf(false) }
     // It waits here until it is saved, also when the owner looks something up first.
@@ -329,7 +340,7 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             val shown = lastOf(open)
             Opening(open != null) { if (shown != null) OpenNote(shown, state, calls, { over = MemorySheet.Topics(it) }, { over = MemorySheet.Before(shown.id) }, { over = MemorySheet.Reading(shown.id) }, { over = MemorySheet.Mentions(shown.id) }, { over = it }, follow) { openId = it } }
         },
-        under = if (list) null else ({ if (stage != null) Drawing(stage, state, openId, only, top, floor) { openId = it } }),
+        under = if (list) null else ({ if (stage != null) Drawing(stage, state, openId, lit, top, floor, { brain, either -> brainy = brain.takeIf { either } }) { openId = it } }),
         over = {
             Rising(over is MemorySheet.Writing, "New note", { over = null }) {
                 if (written.text.isBlank()) TemplateRow(state.templates, { if (blanksIn(it).isEmpty()) written = it.begins() else over = LongSheet.Blanks(it) }) { over = MemorySheet.OwnTemplates }
@@ -438,11 +449,17 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             },
         ) {
             Column(Modifier.onGloballyPositioned { top = (it.positionInRoot().y + it.size.height) / density }) {
-                Counts(state, only, { over = it }) { only = it }
+                Counts(state, only, { over = it }, { only = it; part = null }, {
+                    // Only the drawing knows whether it can be both.
+                    brainy?.let { brain -> Way(if (brain) "Show as a web" else "Show as a brain") { stage?.form(!brain) } }
+                }) {
+                    for (tissue in tissues) Choice(tissue.shelf.name, part == tissue.shelf.id, tissue.tone) { part = tissue.shelf.id.takeIf { it != part }; only = null }
+                }
                 val hint = when {
                     state.map == null -> null
                     state.notes.isEmpty() -> "Nothing saved yet. Say “note this…” or “remember that…”, and it appears here."
                     state.notes.size > MOST_NODES -> "This shows the newest $MOST_NODES. The list has them all."
+                    brainy == true && open == null -> "The small dots are places for your next memories."
                     else -> null
                 }
                 if (hint != null) Quiet(hint, Modifier.padding(horizontal = Look.edge, vertical = 8.dp))
@@ -454,7 +471,7 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
 
 /** The ways into the memories, and how many there are of each kind. Touching a kind leaves only those. */
 @Composable
-private fun Counts(state: MemoryState, only: Kind?, go: (MemorySheet) -> Unit, choose: (Kind?) -> Unit) {
+private fun Counts(state: MemoryState, only: Kind?, go: (MemorySheet) -> Unit, choose: (Kind?) -> Unit, first: @Composable () -> Unit = {}, more: @Composable () -> Unit = {}) {
     if (state.notes.isEmpty()) return
     val links = state.map?.links.orEmpty().size
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Look.edge), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
@@ -466,23 +483,28 @@ private fun Counts(state: MemoryState, only: Kind?, go: (MemorySheet) -> Unit, c
         if (state.back != null) Way("Look back") { go(MemorySheet.LookingBack) }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Look.edge), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
+        first()
         for (kind in Kind.entries) {
             val many = state.notes.count { it.kind == kind }
             if (many == 0) continue
-            val touch = remember { MutableInteractionSource() }
-            Box(
-                Modifier.selectable(only == kind, touch, null, role = Role.Checkbox) { choose(kind.takeIf { only != kind }) }.heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.CenterStart,
-            ) {
-                val stuff = if (only == kind) Stuff.Solid else Stuff.Soft
-                Row(Modifier.plate(stuff, touch).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Dot(kind)
-                    Text(kind.count(many), color = if (only == kind) Look.ground else Look.line, style = MaterialTheme.typography.titleSmall)
-                }
-            }
+            Choice(kind.count(many), only == kind) { choose(kind.takeIf { only != kind }) }
         }
+        more()
         val groups = state.map?.topics.orEmpty().size
         if (groups > 0) Way(counted(groups, "group", "groups")) { go(MemorySheet.Topics()) }
         if (links > 0) Quiet(counted(links, "link", "links"), Modifier.padding(start = 8.dp), MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** Something that can be shown alone, with the colour of its cells. */
+@Composable
+private fun Choice(name: String, chosen: Boolean, tone: Color? = null, choose: () -> Unit) {
+    val touch = remember { MutableInteractionSource() }
+    Box(Modifier.selectable(chosen, touch, null, role = Role.Checkbox, onClick = choose).heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.CenterStart) {
+        Row(Modifier.plate(if (chosen) Stuff.Solid else Stuff.Soft, touch).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (tone != null) Dot(tone)
+            Text(name, color = if (chosen) Look.ground else Look.line, style = MaterialTheme.typography.titleSmall)
+        }
     }
 }
 
@@ -502,14 +524,15 @@ private fun Kind.count(many: Int) = when (this) {
 internal fun counted(count: Int, one: String, many: String) = "$count ${if (count == 1) one else many}"
 
 @Composable
-private fun Drawing(stage: MemoryStage, state: MemoryState, open: String?, only: Kind?, top: Float, floor: Float, picked: (String?) -> Unit) {
+private fun Drawing(stage: MemoryStage, state: MemoryState, open: String?, lit: Set<String>?, top: Float, floor: Float, formed: (Boolean, Boolean) -> Unit, picked: (String?) -> Unit) {
     val still = Look.still
     stage.picked = picked
+    stage.formed = formed
     LaunchedEffect(stage, state.map) { state.map?.let(stage::load) }
-    val palette = Look.palette
-    LaunchedEffect(stage, palette) { stage.dress(palette) }
+    val ground = Look.ground
+    LaunchedEffect(stage, ground) { stage.ground(ground) }
     LaunchedEffect(stage, open) { stage.open(open) }
-    LaunchedEffect(stage, only) { stage.only(only) }
+    LaunchedEffect(stage, lit) { stage.only(lit) }
     LaunchedEffect(stage, still) { stage.still(still) }
     LaunchedEffect(stage, top, floor) { if (top > 0f && floor > top) stage.area(top, floor) }
     LifecycleStartEffect(stage) {
@@ -523,8 +546,9 @@ private fun Drawing(stage: MemoryStage, state: MemoryState, open: String?, only:
 @Composable
 private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: (String) -> Unit, before: () -> Unit, whole: () -> Unit, mentions: () -> Unit, go: (MemorySheet) -> Unit, follow: (String) -> Unit, open: (String) -> Unit) = ReadingPlate {
     val linked = state.linkedTo(note.id)
+    val tones = remember(state.map) { state.map?.tones().orEmpty() }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Dot(note.kind)
+        Dot(tones[note.id] ?: LOOSE)
         Quiet(listOfNotNull(note.whose(), note.since()).joinToString(", "), style = MaterialTheme.typography.bodySmall)
     }
     note.title?.let { Text(it, color = Look.line, style = MaterialTheme.typography.headlineMedium) }
@@ -546,7 +570,7 @@ private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: 
                 Modifier.plate(Stuff.Soft, touch).clickable(touch, null, onClickLabel = "Open", role = Role.Button) { open(other.id) }.heightIn(min = 48.dp).padding(horizontal = Look.inset),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Dot(other.kind)
+                Dot(tones[other.id] ?: LOOSE)
                 Text(other.shown(30), color = Look.line, style = MaterialTheme.typography.titleSmall)
             }
         }
@@ -671,10 +695,10 @@ private fun Tags(tags: List<String>, chosen: String?, choose: (String) -> Unit) 
     }
 }
 
-/** The colours of the dots, a little deeper where the ground is pale. */
+/** The colour of a memory's cell. */
 @Composable
-private fun Dot(kind: Kind) {
-    Spacer(Modifier.padding(end = 7.dp).size(9.dp).background(kind.colour(Look.palette), CircleShape))
+private fun Dot(tone: Color) {
+    Spacer(Modifier.padding(end = 7.dp).size(9.dp).background(tone, CircleShape))
 }
 
 @Composable
@@ -709,6 +733,7 @@ private fun MemoryList(state: MemoryState, calls: MemoryCalls, only: Kind?, choo
     val found = if (only == null) state.found else state.found.filter { it.kind == only }
     // Finding them reads every note, which must not happen with every letter that is typed.
     val tags = remember(state.map) { state.tags }
+    val tones = remember(state.map) { state.map?.tones().orEmpty() }
     LazyColumn(Modifier.fillMaxSize().edges({ list.canScrollBackward }, { list.canScrollForward }), list, PaddingValues(bottom = 32.dp)) {
         item {
             Column(Modifier.padding(horizontal = Look.rim)) {
@@ -725,7 +750,7 @@ private fun MemoryList(state: MemoryState, calls: MemoryCalls, only: Kind?, choo
         itemsIndexed(found, key = { _, note -> note.id }) { i, note ->
             Kept(
                 nameOf(note), listOfNotNull(note.whose(), note.since(), state.linkedTo(note.id).size.takeIf { it > 0 }?.let { counted(it, "link", "links") }).joinToString(", "),
-                (i - list.firstVisibleItemIndex).coerceIn(0, 10) + 2, Modifier.animateItem(tween(200), Look.settle(IntOffset.VisibilityThreshold), tween(120)), note.kind, chosen = note.id == openId,
+                (i - list.firstVisibleItemIndex).coerceIn(0, 10) + 2, Modifier.animateItem(tween(200), Look.settle(IntOffset.VisibilityThreshold), tween(120)), tones[note.id] ?: LOOSE, chosen = note.id == openId,
             ) { open(note) }
         }
         if (state.notes.isNotEmpty()) item {
@@ -740,7 +765,7 @@ private fun MemoryList(state: MemoryState, calls: MemoryCalls, only: Kind?, choo
 
 /** Something that was kept, in words that lie on nothing, with a line about it. */
 @Composable
-internal fun Kept(text: String, about: String, order: Int, modifier: Modifier = Modifier, kind: Kind? = null, chosen: Boolean = false, open: () -> Unit) {
+internal fun Kept(text: String, about: String, order: Int, modifier: Modifier = Modifier, tone: Color? = null, chosen: Boolean = false, open: () -> Unit) {
     val touch = remember { MutableInteractionSource() }
     val pressed by touch.collectIsPressedAsState()
     val focused by touch.collectIsFocusedAsState()
@@ -753,7 +778,7 @@ internal fun Kept(text: String, about: String, order: Int, modifier: Modifier = 
     ) {
         Text(title(text, 200), color = Look.line, style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 27.sp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (kind != null) Dot(kind)
+            if (tone != null) Dot(tone)
             Quiet(about, style = MaterialTheme.typography.bodySmall)
         }
     }

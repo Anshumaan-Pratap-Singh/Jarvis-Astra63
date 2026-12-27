@@ -355,6 +355,7 @@ class OtherScreensTest : LookTest() {
         Shelf("j", PROJECTS, kind = ShelfKind.PROJECTS), Shelf("e", "Economics essay", "j", false, listOf("6", "7"), setOf("6"), ShelfKind.PROJECTS),
         Shelf("r", "Recipes"),
     )))
+    @Test fun memoryBrainSorted() = dark("memory-brain-sorted") { MemoryScreen(shelved, MemoryCalls()) }
     @Test fun memoryShelves() = both("memory-shelves") { MemoryScreen(shelved, MemoryCalls(), sheet = ShelfSheet.Open()) }
     private val travelled = shelved.copy(map = shelved.map!!.let { map -> map.copy(
         notes = map.notes + listOf(

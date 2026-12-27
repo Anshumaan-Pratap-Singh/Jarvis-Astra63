@@ -150,11 +150,19 @@ The owner asked for full redesigns on 26 December 2026, for the characters to be
 
 The owner asked for this on 26 December 2026: "I want the visuals to also be available via other LLMs", "I want it to all be the same. And I want it to be interactive."
 
-- **The server sends the page, and no AI draws its own.** MCP Apps is the standard for this. Claude's help says that it shows such pages on the web, computers and phones. ChatGPT shows them on the web, and users report that its phone app is unreliable (both read on 26 December 2026). `three.min.js`, `memory-kit.js` and `memory-mind.js`, which turns the web into a brain, are copies of the app's, and a test compares them. `neuron.js` draws them in the look that the owner chose for the page on 26 December 2026, so it differs from the app's `memory-stage.js`. It was made to be light: threads are flat ribbons shaded as if they were round, and the picture gets coarser by itself where a phone is slow.
+- **The server sends the page, and no AI draws its own.** MCP Apps is the standard for this. Claude's help says that it shows such pages on the web, computers and phones. ChatGPT shows them on the web, and users report that its phone app is unreliable (both read on 26 December 2026). `three.min.js`, `memory-kit.js`, `memory-mind.js`, which turns the web into a brain, and `neuron.js`, which draws the cells, are the same files as in the app, and a test compares them. It was made to be light: threads are flat ribbons shaded as if they were round, and the picture gets coarser by itself where a phone is slow.
 - **An AI that can't show pages gives the owner a link.** It opens the same page in a browser for an hour. What it shows is a copy, encrypted with a key that only stands in the link, and it goes as soon as anything in it is forgotten or changed on the phone.
 - **The page only shows.** It changes nothing, because ticking off a task that repeats is worked out on the phone.
 - **What it shows doesn't go through the AI's reading** where the AI app follows the standard. Tapping a memory tells the AI its name, so that "this one" means something.
 - **Pictures, sketches and PDF pages** (server 3.5, preview 35) are drawn on the phone as JPEGs, because every AI can look at those, while few can open a PDF. So the server needs nothing to read files with. The PC still gets only the words.
+
+## The same neurons in the app (preview 48)
+
+The owner said on 27 December 2026: "The memory UI, like in the web, it's neurons. On the app, it's just balls." So the app dropped its own `memory-stage.js` and draws with the page's `neuron.js`.
+
+- **What the app sets itself:** `window.STEADY` keeps the map at 60 pictures a second for as long as it moves, where the page goes down to 30 when nobody touches it. A slow phone gets fewer pixels sooner. The ground comes from the room.
+- **Colours are categories**, no longer the kind of memory. `TONES` in `MemoryStage.kt` and in `brain.js` must stay the same. The kinds can still be shown alone, by their names.
+- **What it costs** on the build computer: 0.6 ms of script a picture with 40 or 300 memories (0.2 to 0.3 before), and once about a quarter of a second when the map opens. The graphics part hasn't been measured on a phone.
 
 ## Categories on the memory server (after preview 31)
 

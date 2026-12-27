@@ -1,10 +1,12 @@
 // The map on the web page. Every memory is a living cell: a round body with a nucleus, branches that grow out of it, and a
-// signal that runs along each link. How the web holds together and becomes a brain comes from memory-mind.js, as in the app.
+// signal that runs along each link. How the web holds together and becomes a brain comes from memory-mind.js. The app has the
+// same file. There the app draws what is behind the map, and STEADY keeps it at 60 pictures a second.
 {
-  const { T, Spring, clamp, smooth, ease, hash } = MEMORY, app = window.Jarvis, box = document.getElementById('map'), over = document.createElement('div'), pen = document.createElement('canvas').getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const { T, Spring, clamp, smooth, ease, hash } = MEMORY, app = window.Jarvis, box = document.getElementById('map'), over = document.createElement('div'), pen = document.createElement('canvas').getContext('2d'), STEADY = window.STEADY === true;
+  let still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const DEEP = '#0a2140', KNOT = '#6fb2dc', FONT = '"Hanken Grotesk", system-ui, sans-serif', PLACES = 640, FULL = 120, GATHERS_AFTER = 2300;
   const S = { open: null, still, ball: .04 }, zoom = new Spring(1, 40), px = new Spring(0, 30), py = new Spring(0, 30), cx = new Spring(0, 45), cy = new Spring(0, 45), fit = new Spring(100, 45), arrived = new Spring(0, 7);
-  let gl, face, W = 1, H = 1, unit = 1, mind, brainy = false, chosen = false, only = null, t = 0, rects = [], placed = false, running = 0, last = 0, moved = 0, free = { x: 0, y: 60, w: innerWidth, h: innerHeight - 150 };
+  let gl, face, W = 1, H = 1, unit = 1, mind, brainy = false, chosen = null, only = null, t = 0, rects = [], placed = false, running = 0, last = 0, moved = 0, free = { x: 0, y: 60, w: innerWidth, h: innerHeight - 150 };
   let notes = [], links = [], alike = [], strands = [], cells = null; const knots = Array.from({ length: PLACES }, (_, i) => ({ id: ' ' + i, kind: 0, alive: new Spring(0, 14), heat: 1, knot: true, luck: hash(i, 3, 8) }));
   const scene = new T.Scene(), eye = new T.PerspectiveCamera(26, 1, .1, 60), stage = new T.Group(); eye.position.z = 12; scene.add(stage);
   const hex = (h) => { const c = new T.Color(h); return [c.r, c.g, c.b]; }, blend = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), seedOf = (text) => { let n = 7; for (const one of text) n = (n * 31 + one.codePointAt(0)) % 99991; return n / 97; };
@@ -100,9 +102,9 @@
     strands = []; mind.build(notes, links, alike); cast(); mind.ran = true;
     // The brain is prepared before anything moves, because it would hold up the picture later.
     if (!strands.length) { mind.build([...notes, ...spare()], links, alike); weave(first || !brainy ? 0 : 1); }
-    if (!first) return become(brainy, brainy ? 1 : 0);
+    if (!first) return become(brainy, brainy ? 1 : 0); if (chosen !== null) { arrived.to = 1; return become(chosen); }
     // It hangs loose first, so that its owner sees how it gathers.
-    arrived.to = 1; become(still); if (!still) setTimeout(() => { if (!chosen) become(true); }, GATHERS_AFTER);
+    arrived.to = 1; become(still); if (!still) setTimeout(() => { if (chosen === null) become(true); }, GATHERS_AFTER);
   }
   function open(id) { const n = notes.find((one) => one.id === id) ?? null; if (n === S.open) return; S.open = n; mind?.choose(n); zoom.to = n ? (W < 900 ? 1.2 : brainy ? 1.4 : 1.3) : 1; wake(); }
   function lead(ids) { only = ids; zoom.to = 1; if (mind) { if (!ids) mind.choose(null); else { const c = new T.Vector3(); for (const n of notes) if (ids.has(n.id) && n.at) c.add(n.at); mind.choose({ at: c }); } } wake(); }
@@ -157,9 +159,9 @@
   let sharp = Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 1.75, devicePixelRatio || 1), lag = 16;
   const wake = () => { moved = performance.now(); if (!running && gl) { last = moved - 16; running = requestAnimationFrame(tick); } };
   function tick(ms) {
-    running = 0; if (document.hidden || !mind?.ran || box.hidden) return; if (ms - moved > (still ? 900 : 6e4)) return; running = requestAnimationFrame(tick); const gap = ms - last; if (ms - moved > 6000 && gap < 30) return; last = ms; frame(clamp(gap / 1000, .001, .05));
+    running = 0; if (document.hidden || !mind?.ran || box.hidden) return; if (ms - moved > (still ? 900 : 6e4)) return; running = requestAnimationFrame(tick); const gap = ms - last; if (STEADY ? gap < 12 : ms - moved > 6000 && gap < 30) return; last = ms; frame(clamp(gap / 1000, .001, .05));
     // A phone that can't keep up draws fewer pixels, in a few steps, until it can.
-    if (gap < 400 && ms - moved < 6000) { lag += (Math.min(gap, 120) - lag) * .06; if (lag > 27 && sharp > .75) { lag = 16; sharp = Math.max(.75, sharp * .8); size(); } }
+    if (gap < 400 && (STEADY || ms - moved < 6000)) { lag += (Math.min(gap, STEADY ? 50 : 120) - lag) * .06; if (lag > (STEADY ? 19 : 27) && sharp > .75) { lag = 16; sharp = Math.max(.75, sharp * .8); size(); } }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
   function size() { W = innerWidth; H = innerHeight; if (!W || !H) return; gl.setPixelRatio(sharp); gl.setSize(W, H); eye.aspect = W / H; eye.updateProjectionMatrix(); unit = 2 * 12 * Math.tan(13 * Math.PI / 180) / H; wake(); }
@@ -178,7 +180,9 @@
 
   // ---- What the page can say ----
   let waiting = null;
-  window.memory = { load: (what) => { if (mind) load(what); else waiting = what; }, open, only: lead, form: (brain) => { chosen = true; if (mind?.ran) become(brain); }, area: (where) => { free = where; wake(); }, count: () => notes.length };
+  window.memory = { load: (what) => { if (mind) load(what); else waiting = what; }, open, only: lead, form: (brain) => { chosen = brain; if (mind?.ran) become(brain); }, still: (yes) => { still = S.still = yes; wake(); },
+    /** What the map lies on, into which far cells sink. */
+    ground: (colour) => { u.back.value.set(colour); over.style.setProperty('--ground', colour); wake(); }, area: (where) => { free = where; wake(); }, count: () => notes.length };
   try {
     gl = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }); face = gl.domElement; face.tabIndex = 0; face.setAttribute('role', 'img'); face.setAttribute('aria-label', 'Your memories as a web. Arrow keys turn it, and plus and minus zoom. The same memories are under Layers.'); over.id = 'names'; over.setAttribute('aria-hidden', 'true'); box.append(face, over); listen(); size();
     // The places are worked out a little at a time, so that nothing else on the page has to wait.
