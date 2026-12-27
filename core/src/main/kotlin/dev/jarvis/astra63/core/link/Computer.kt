@@ -7,6 +7,8 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
+import dev.jarvis.astra63.core.images.DECENT
+import dev.jarvis.astra63.core.images.indecent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -28,12 +30,25 @@ interface MemoryDesk {
     suspend fun join(phone: String, address: String, key: String)
 }
 
+/** Makes images on the computer for a phone. */
+interface Easel {
+    /** Whether it can make one now. */
+    fun ready(): Boolean
+
+    /**
+     * Makes an image from a [description]. Throws [PartFailure] in words for the owner.
+     *
+     * @param show Gets the image as a file each time there is more to see. The last one is the finished image.
+     */
+    suspend fun paint(description: String, seed: Long, show: suspend (ByteArray) -> Unit)
+}
+
 /** What the computer's language model is right now. */
 data class Thinker(val model: String?, val ready: Boolean, val sees: Boolean)
 
 /**
- * The computer's side. It answers questions with its language model and takes the key to the shared memory, and that is
- * everything it can do: nothing here opens, reads or changes anything else on the computer, whoever asks.
+ * The computer's side. It answers questions with its language model, makes images and takes the key to the shared memory, and
+ * that is everything it can do: nothing here opens, reads or changes anything else on the computer, whoever asks.
  *
  * @param place Where this computer is now, so that the phone finds it again after its address has changed.
  * @param working Told how many questions from a phone are being answered.
@@ -41,7 +56,7 @@ data class Thinker(val model: String?, val ready: Boolean, val sees: Boolean)
 class ComputerSide(
     private val name: String, private val brain: Brain, private val thinker: () -> Thinker, private val phones: PhoneBook, private val desk: PairingDesk,
     private val now: () -> Long = System::currentTimeMillis, private val place: () -> String? = { null }, private val working: (Int) -> Unit = {},
-    private val memory: MemoryDesk? = null,
+    private val memory: MemoryDesk? = null, private val easel: Easel? = null,
 ) {
     private val gson = Gson()
     private var busy = 0
@@ -56,13 +71,14 @@ class ComputerSide(
                 asked.get("v")?.asString != "$LINK_VERSION" -> parcels.refuse("Saraswati on your phone and on your PC are different versions. Update both.")
                 asked.text("ask") == "pair" -> pair(from, asked, parcels)
                 !known -> parcels.refuse("Your PC doesn’t know this phone any more. Connect it again.", stranger = true)
-                asked.text("ask") == "status" -> parcels.send(thinker().let { mapOf("fine" to true, "name" to name, "model" to it.model, "ready" to it.ready, "sees" to it.sees, "place" to place(), "memory" to memory?.keyId(from)) })
+                asked.text("ask") == "status" -> parcels.send(thinker().let { mapOf("fine" to true, "name" to name, "model" to it.model, "ready" to it.ready, "sees" to it.sees, "place" to place(), "memory" to memory?.keyId(from), "paints" to (easel?.ready() == true)) })
                 asked.text("ask") == "prepare" -> {
                     val prompt = asked.prompt(null)
                     brain.prepare(prompt.system, prompt.history)
                     parcels.send(mapOf("fine" to true))
                 }
                 asked.text("ask") == "reply" -> reply(asked, parcels)
+                asked.text("ask") == "paint" && easel != null -> paint(asked, parcels, easel)
                 asked.text("ask") == "memory" && memory?.keyId(from) != null -> try {
                     memory.join(from, asked.text("address").orEmpty(), asked.text("key").orEmpty())
                     parcels.send(mapOf("fine" to true))
@@ -91,11 +107,27 @@ class ComputerSide(
     private suspend fun reply(asked: JsonObject, parcels: Parcels) {
         val photo = if (asked.yes("photo")) (parcels.next() as? Parcels.Parcel.Photo)?.bytes ?: throw LinkBroken("No photo") else null
         val prompt = asked.prompt(photo)
+        working(parcels) {
+            brain.awaitReady()
+            brain.reply(prompt).collect { parcels.text(it) }
+        }
+    }
+
+    private suspend fun paint(asked: JsonObject, parcels: Parcels, easel: Easel) {
+        val description = asked.text("description")?.trim()?.takeIf { it.length in 1..LONGEST_DESCRIPTION } ?: throw LinkBroken("There is nothing to paint.")
+        // The phone has looked at it already, but this computer answers for what it makes.
+        if (indecent(description)) return parcels.refuse(DECENT)
+        val seed = asked.text("seed")?.toLongOrNull() ?: throw LinkBroken("There is no seed.")
+        working(parcels) { easel.paint(description, seed) { parcels.photo(it) } }
+    }
+
+    /** Does [work] for a phone, which gets its answer meanwhile, and then says that it was all or why there is no more. */
+    private suspend fun working(parcels: Parcels, work: suspend () -> Unit) {
         count(1)
         try {
             coroutineScope {
                 // The phone gives up on a computer that it hears nothing from, and reading a long question takes a while. When
-                // the phone has gone this fails, which also stops the language model.
+                // the phone has gone this fails, which also stops the work.
                 val sign = launch {
                     while (isActive) {
                         parcels.alive()
@@ -103,8 +135,7 @@ class ComputerSide(
                     }
                 }
                 try {
-                    brain.awaitReady()
-                    brain.reply(prompt).collect { parcels.text(it) }
+                    work()
                     sign.cancel()
                     parcels.send(mapOf("fine" to true))
                 } catch (failure: PartFailure) {
@@ -134,6 +165,7 @@ class ComputerSide(
         const val ASKING_MS = 15_000L
         const val SIGN_MS = 2_000L
         const val LONGEST_NAME = 40
+        const val LONGEST_DESCRIPTION = 2_000
     }
 }
 

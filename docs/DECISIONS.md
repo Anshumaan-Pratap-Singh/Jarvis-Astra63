@@ -1,5 +1,17 @@
 # Decisions
 
+## Images on the PC
+
+The owner asked on 27 December 2026 for the best image model that a PC with an 8 GB graphics card can handle, inside the app.
+
+- **FLUX 3 Image Klein, in 6 bits.** Of the open models on [Artificial Analysis](https://artificialanalysis.ai/image/leaderboard/text-to-image/open-weights) that day, two larger ones don't fit at all. Qwen-Image-2.1 is rated about the same (1046 against 1037), but [took about 130 s an image on a laptop's RTX 4060 with 8 GB, against 36 s for the 4-bit file of FLUX](https://ailocalabs.com/recipes/qwen-image-vs-flux-3-klein/), and its licence is for non-commercial use only. Z-Image Turbo (935) and FLUX.2 klein (835 to 929) are weaker. 6 bits stay much closer to the original than 4.
+- **stable-diffusion.cpp through Vulkan.** It needs no Python, works on every maker's card, and adds about 25 MB to the installer, where the CUDA build would add about 1 GB. It has a version of its processor code for CPUs with AVX only.
+- **It runs as a program of its own**, once for each image. A fault there can't take the app with it, and the card's memory is free again afterwards. What the owner wished for goes into a file that is deleted right after.
+- **The language model leaves the graphics card meanwhile**, because 8 GB can't hold both, and is loaded again afterwards. Questions wait for that. On the processor it stays loaded.
+- **"Best" is 1024 x 1024 in 16 steps**, as its makers advise, and "Quicker" 768 x 768 in 8. In a trial with the same seed, 8 steps differed from 16 only in small details.
+- **The phone asks the PC first** and makes the image itself with SD-Turbo when the PC is off, can't, or breaks off. The image travels as a JPEG through the encrypted link, and nothing of it stays on the PC. Films still come from SD-Turbo.
+- **Not chosen:** keeping the program running between images. It would save the loading, but hold the card.
+
 ## Saraswati (preview 43)
 
 The owner, on 27 December 2026: "Rename Jarvis to Saraswati."

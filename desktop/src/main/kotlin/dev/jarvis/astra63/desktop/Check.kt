@@ -10,10 +10,12 @@ import dev.jarvis.astra63.core.chat.Prompt
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SAMPLE_RATE
 import dev.jarvis.astra63.core.hearing.echoes
+import dev.jarvis.astra63.core.images.LargeImageModels
 import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.droid.content.Context
+import dev.jarvis.astra63.droid.content.SharedPreferences
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.hearing.Sound
 import dev.jarvis.astra63.speaking.OwnTalker
@@ -39,6 +41,7 @@ import kotlinx.coroutines.yield
  */
 internal fun check(arguments: List<String>): Int = runBlocking {
     if (arguments.firstOrNull() == "voice") return@runBlocking checkVoice(File(arguments.getOrNull(1) ?: return@runBlocking 2), aloud = arguments.getOrNull(2) == "aloud")
+    if (arguments.firstOrNull() == "image") return@runBlocking checkImage(File(arguments.getOrNull(1) ?: return@runBlocking 2))
     val model = ComputerModels.find { it.id == arguments.getOrNull(0) } ?: return@runBlocking 2.also { println("Models: ${ComputerModels.joinToString { it.id }}") }
     val file = File(arguments.getOrNull(1) ?: return@runBlocking 2)
     useOwnLibraries()
@@ -108,6 +111,29 @@ private suspend fun checkVoice(folder: File, aloud: Boolean): Int = coroutineSco
     ears.close()
     println("Understood $understood of 3")
     if (understood == 3) 0 else 1
+}
+
+/**
+ * Makes a tiny image without any window: `Jarvis check image <folder>`. What isn't in the folder yet is downloaded. It also works
+ * without a graphics card, and the image stays in the folder.
+ */
+private suspend fun checkImage(folder: File): Int = coroutineScope {
+    useOwnLibraries()
+    LargeImageModels(File(folder, "images-model")).run { installed() ?: download { } }
+    val painting = Painting(folder, SharedPreferences(File(folder, "settings.json")), this, ::println, trial = true)
+    println("Graphics card: ${withTimeoutOrNull(60_000) { painting.state.first { it.card != null } }?.card?.ifEmpty { "none" } ?: "it didn't start"}")
+    var shown = 0
+    try {
+        painting.paint("1-7", "a bright red apple on a white table, photo", 7) { shown++ }
+    } catch (failure: PartFailure) {
+        println(failure.message)
+        return@coroutineScope 1
+    }
+    val image = painting.images.find("1-7") ?: return@coroutineScope 1
+    val middle = image.colours[image.rows / 2 * image.columns + image.columns / 2]
+    val (red, green, blue) = listOf(16, 8, 0).map { middle shr it and 255 }
+    println("Made ${image.columns} x ${image.rows} in ${painting.state.value.seconds} s, shown $shown times, with red $red, green $green and blue $blue in the middle")
+    if (red > green + 40 && red > blue + 40) 0 else 1
 }
 
 /** [made] as if a microphone had heard it, and silence after that. */

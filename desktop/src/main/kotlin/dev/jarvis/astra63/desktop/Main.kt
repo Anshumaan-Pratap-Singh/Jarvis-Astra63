@@ -20,6 +20,7 @@ import androidx.compose.ui.window.rememberWindowState
 import dev.jarvis.astra63.droid.LocalContext
 import dev.jarvis.astra63.droid.util.Log
 import dev.jarvis.astra63.look.Persona
+import dev.jarvis.astra63.visual.LocalKeeping
 import java.awt.Dimension
 import java.awt.FileDialog
 import java.awt.Frame
@@ -155,6 +156,7 @@ private fun open(folder: File, start: Start) {
                 Log.i("Start", "Everything runs")
                 start.opened()
             }
+            val keeping = remember { PcKeeping(jarvis.painting.images) }
             LaunchedEffect(visible, state.isMinimized) {
                 stage.hidden = !visible || state.isMinimized
                 jarvis.hide(stage.hidden)
@@ -164,7 +166,7 @@ private fun open(folder: File, start: Start) {
                 window.contentPane.dropTarget = DropTarget(window.contentPane, Drops(jarvis))
                 onDispose { window.contentPane.dropTarget = null }
             }
-            CompositionLocalProvider(LocalContext provides jarvis.context) {
+            CompositionLocalProvider(LocalContext provides jarvis.context, LocalKeeping provides keeping) {
                 Screen(jarvis, phones, stage, { chosen(window)?.let(jarvis::attach) }, { text -> Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) })
             }
         }

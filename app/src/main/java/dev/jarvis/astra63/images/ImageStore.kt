@@ -11,11 +11,14 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.LruCache
 import androidx.core.content.FileProvider
+import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.visual.Pixels
 import java.io.File
 import java.io.IOException
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The images and films that Jarvis has made. They belong to the chat: they are only in the app's private storage, and go when it goes. */
 internal class ImageStore(private val folder: File) {
@@ -30,6 +33,20 @@ internal class ImageStore(private val folder: File) {
     fun show(name: String, pixels: Pixels) {
         latest = name
         newest.put(name, pixels)
+    }
+
+    /** Shows an image that came as a file from the PC. */
+    fun show(name: String, image: ByteArray) {
+        show(name, pixels(BitmapFactory.decodeByteArray(image, 0, image.size) ?: return))
+    }
+
+    /** Keeps what was shown last under this name. Throws [PartFailure] in words for the owner. */
+    suspend fun keepShown(name: String) = withContext(Dispatchers.IO) {
+        try {
+            keep(name)
+        } catch (failure: IOException) {
+            throw PartFailure("I couldn’t save it. Free some storage and try again.", failure)
+        }
     }
 
     @Throws(IOException::class)
@@ -103,7 +120,7 @@ internal class ImageStore(private val folder: File) {
         file.parentFile?.mkdirs()
         file.outputStream().use { bitmap(pixels).compress(Bitmap.CompressFormat.JPEG, 95, it) }
         ExifInterface(file).run {
-            setAttribute(ExifInterface.TAG_SOFTWARE, "AI image, made by Saraswati with SD-Turbo")
+            setAttribute(ExifInterface.TAG_SOFTWARE, "AI image, made by Saraswati")
             saveAttributes()
         }
         return file
@@ -116,7 +133,10 @@ internal class ImageStore(private val folder: File) {
     /** A picture that a model wrote could name anything, so only names like those that Jarvis gives are looked for. */
     private fun read(name: String): Pixels? {
         if (!NAMES.matches(name)) return null
-        val image = BitmapFactory.decodeFile(file(name).path) ?: return null
+        return pixels(BitmapFactory.decodeFile(file(name).path) ?: return null)
+    }
+
+    private fun pixels(image: Bitmap): Pixels {
         val colours = IntArray(image.width * image.height)
         image.getPixels(colours, 0, image.width, 0, 0, image.width, image.height)
         return Pixels(image.width, image.height, colours)

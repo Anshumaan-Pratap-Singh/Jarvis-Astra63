@@ -344,7 +344,8 @@ internal class Parts(private val app: Application) {
         corrections = corrections,
         today = ::today,
         looks = looks,
-        painter = painter,
+        // The PC makes better images, and faster. Films need every step of an image, so the phone makes those by itself.
+        painter = pc.side.painter(painter, images::show, images::keepShown),
         filmer = filmer,
     )
 

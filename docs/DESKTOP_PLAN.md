@@ -37,6 +37,10 @@ The PC offers the phone's four and two larger ones (`ComputerModels`). The phone
 
 Gemma 4 E4B stays the one that is chosen by itself when several are there.
 
+## Images
+
+`Painting.kt` runs stable-diffusion.cpp from the folder `paint` of the app's resources, which the Gradle task `easel` fills. `Jarvis check image <folder>` makes a tiny image without a window or a graphics card. Why it is built this way is in [DECISIONS.md](DECISIONS.md), "Images on the PC".
+
 ## Left
 
 1. Measure the six models on the owner's graphics card.

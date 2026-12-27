@@ -12,6 +12,9 @@ private val libraries: File? = System.getProperty("compose.application.resources
 /** One of these parts, by its name without the ending. */
 internal fun library(name: String): File? = libraries?.resolve(System.mapLibraryName(name))?.takeIf { it.isFile }
 
+/** The program that makes images. It has a folder of its own, with everything that it needs beside it. */
+internal fun imageProgram(): File? = libraries?.resolve(if (onWindows) "paint/sd-cli.exe" else "paint/sd-cli")?.takeIf { it.isFile }
+
 /**
  * Tells the libraries that others made where their parts are. Otherwise each of them unpacks its own into the temporary folder
  * at every start, which is slower and looks to virus scanners like something that hides. Call it before any of them is used.

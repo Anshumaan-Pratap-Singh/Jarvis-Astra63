@@ -36,7 +36,9 @@ import dev.jarvis.astra63.core.memory.mayBePersonal
 import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.things.Cloud
+import dev.jarvis.astra63.core.visual.Paintings
 import dev.jarvis.astra63.core.visual.Picture
+import dev.jarvis.astra63.core.visual.madeIn
 import dev.jarvis.astra63.droid.content.Context
 import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.memory.openNotes
@@ -113,7 +115,9 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
     val context = Context(folder)
     val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val downloads = ComputerModels.associate { it.id to ModelDownload(File(folder, "models"), it.file) }
-    private val history = HistoryFile(File(folder, "chat/history.json"))
+    private val current = MutableStateFlow(PcState(speaks = ChosenVoice.named(settings.getString(VOICE, null)) ?: ChosenVoice.before(settings.getString("character", null), one = false, speaker = null)))
+    val painting: Painting = Painting(folder, settings, scope, ::tell, ::withCard)
+    private val history = HistoryFile(File(folder, "chat/history.json")) { left -> painting.images.keepOnly(left.mapNotNullTo(HashSet()) { madeIn(it.picture) }) }
     val brain = LiteRtBrain(context.cacheDir, ::contextOf, LONGEST_REPLY) { settings.edit().putString("$NONSENSE ${it.id}", version).apply() }
     private val memory = openMemory(context) { forgotten -> history.forget(forgotten) }
     private val notes: LinkedNotes = openNotes(context, { memory.search("", MOST_FACTS) }, memory::places).also { it.asks(brain, memory) { brain.state.value is BrainState.Ready } }
@@ -125,7 +129,6 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
     val oneMemory = OneMemory(File(folder, "one-memory"), memory, notes, scope, open) { if (current.value.memories != null) showMemories() }
     private val personal = Personal(brain, memory)
     val looks = Looks({ settings.getString("look_$it", null) }, { name, look -> settings.edit().putString("look_$name", look).apply() })
-    private val current = MutableStateFlow(PcState(speaks = ChosenVoice.named(settings.getString(VOICE, null)) ?: ChosenVoice.before(settings.getString("character", null), one = false, speaker = null)))
     val state = current.asStateFlow()
 
     /** The words that he misheard and the owner put right. */
@@ -141,7 +144,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
     private val sayings = Sayings(settings.getString(SAYINGS, null).orEmpty(), { settings.edit().putString(SAYINGS, it).apply() }) { talking.state.value.aloud }
     val talking: Talking = Talking(folder, context, scope, names, sayings::all, { current.value.speaks }, ::tell)
     private val assistant = Assistant(
-        brain = brain, voice = talking.voice, memory = memory, notes = notes, sayings = sayings, corrections = corrections, looks = looks,
+        brain = brain, voice = talking.voice, memory = memory, notes = notes, sayings = sayings, corrections = corrections, looks = looks, painter = painting,
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
     )
     private val moving = MutableSharedFlow<List<Move>>(extraBufferCapacity = 16)
@@ -159,6 +162,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
     private val hidden = MutableStateFlow(false)
 
     init {
+        Paintings.find = painting.images::find
         scope.launch { history.entries.collect { entries -> current.update { it.copy(entries = entries) } } }
         scope.launch { brain.state.collect { brain -> current.update { it.copy(brain = brain) } } }
         // Never while he answers or speaks, because a PC would hear him too.
@@ -204,6 +208,23 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
             brain.load(model, file, placeFor(model, worksOn(model), wroteNonsense(model)))
             reading.join()
             readAhead()
+        }
+    }
+
+    /**
+     * Runs [act] with nothing of the language model on the graphics card. A card with 8 GB can't hold both, and would go back and
+     * forth between them for minutes. The model is loaded again right after that.
+     */
+    private suspend fun withCard(act: suspend () -> Unit) {
+        loading?.join()
+        val there = brain.state.value as? BrainState.Ready
+        if (there?.backend != "GPU") return act()
+        // This waits for an answer that is being written.
+        brain.unload(soon = true)
+        try {
+            act()
+        } finally {
+            if (brain.state.value is BrainState.Loading && loading?.isActive != true) current.value.chosen?.let(::load)
         }
     }
 

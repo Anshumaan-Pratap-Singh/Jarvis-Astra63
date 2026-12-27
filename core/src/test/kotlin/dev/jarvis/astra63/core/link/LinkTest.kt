@@ -4,6 +4,8 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
+import dev.jarvis.astra63.core.images.DECENT
+import dev.jarvis.astra63.core.images.Painter
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -134,6 +136,68 @@ class LinkTest {
         val older = paired(Net(computer(Talker("PC"))))
         assertEquals("An older PC says nothing about it", null, (older.state.value as Pc.Here).memory)
         assertEquals(3, given.size)
+    }
+
+    private class Paints(var can: Boolean = true, val make: suspend (suspend (ByteArray) -> Unit) -> Unit) : Easel {
+        val asked = CopyOnWriteArrayList<Pair<String, Long>>()
+        override fun ready() = can
+        override suspend fun paint(description: String, seed: Long, show: suspend (ByteArray) -> Unit) { asked += description to seed; make(show) }
+    }
+
+    /** The phone's own painter, and what it was asked for. */
+    private class Own(val can: Boolean = true) : Painter {
+        val asked = CopyOnWriteArrayList<String>()
+        override fun unable() = if (can) null else "I need a download first."
+        override suspend fun paint(name: String, description: String, seed: Long, show: () -> Unit) { asked += description; show() }
+    }
+
+    private fun studio(easel: Easel) = ComputerSide("Study PC", Talker("PC"), { Thinker("Gemma", true, true) }, book, desk, easel = easel)
+
+    @Test fun `the computer paints for the phone`() = runBlocking {
+        val large = ByteArray(700_000) { (it * 7).toByte() }
+        val easel = Paints { show -> show(byteArrayOf(1)); show(large) }
+        val own = Own(can = false)
+        val arrived = CopyOnWriteArrayList<ByteArray>(); val kept = CopyOnWriteArrayList<String>()
+        val painter = paired(Net(studio(easel))).painter(own, { name, image -> assertEquals("5-9", name); arrived += image }, { kept += it })
+        assertNull("The phone needs no download for it", painter.unable())
+        var shown = 0
+        painter.paint("5-9", "a fox in the snow", Long.MAX_VALUE) { shown++ }
+        assertEquals(listOf("a fox in the snow" to Long.MAX_VALUE), easel.asked)
+        assertEquals(2, shown)
+        assertArrayEquals(large, arrived.last())
+        assertEquals(listOf("5-9"), kept)
+        assertTrue(own.asked.isEmpty())
+    }
+
+    @Test fun `the phone paints by itself when the computer can't, or fails`() = runBlocking {
+        for (easel in listOf(Paints(can = false) { error("Never asked") }, Paints { throw PartFailure("The card is full.") }, Paints { })) {
+            val own = Own()
+            paired(Net(studio(easel))).painter(own, { _, _ -> }, { error("Nothing to keep") }).paint("5-9", "a fox", 3) { }
+            assertEquals(listOf("a fox"), own.asked)
+        }
+        val alone = paired(Net(studio(Paints { throw PartFailure("The card is full.") }))).painter(Own(can = false), { _, _ -> }, { })
+        assertEquals("The card is full.", assertThrows(PartFailure::class.java) { runBlocking { alone.paint("5-9", "a fox", 3) { } } }.message)
+        val older = paired(Net(computer(Talker("PC")))).painter(Own(can = false), { _, _ -> }, { })
+        assertEquals("An older PC can't", "I need a download first.", older.unable())
+    }
+
+    @Test fun `the computer looks at the wish itself`() = runBlocking {
+        val easel = Paints { it(byteArrayOf(1)) }
+        val painter = paired(Net(studio(easel))).painter(Own(can = false), { _, _ -> }, { })
+        assertEquals(DECENT, assertThrows(PartFailure::class.java) { runBlocking { painter.paint("5-9", "a naked woman", 3) { } } }.message)
+        assertTrue(easel.asked.isEmpty())
+    }
+
+    @Test fun `stopping an image on the phone stops the computer, and keeps what there is`() = runBlocking {
+        val stopped = CompletableDeferred<Unit>(); val here = CompletableDeferred<Unit>()
+        val easel = Paints { show -> show(byteArrayOf(1)); try { awaitCancellation() } finally { stopped.complete(Unit) } }
+        val kept = CopyOnWriteArrayList<String>()
+        val painter = paired(Net(studio(easel))).painter(Own(), { _, _ -> }, { kept += it })
+        val job = launch(Dispatchers.Default) { painter.paint("5-9", "a fox", 3) { here.complete(Unit) } }
+        withTimeout(5_000) { here.await() }
+        job.cancel()
+        withTimeout(10_000) { stopped.await(); job.join() }
+        assertEquals(listOf("5-9"), kept)
     }
 
     @Test fun `without the computer the phone answers by itself`() = runBlocking {

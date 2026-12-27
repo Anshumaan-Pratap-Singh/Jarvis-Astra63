@@ -29,7 +29,7 @@ class ScreenTest {
         val out = File("build/screens").apply { mkdirs() }
         for ((voice, place, chat) in listOf(
             Triple(ChosenVoice.Plato, Place.Voice, false),
-            Triple(ChosenVoice.Iris, Place.Models, false), Triple(ChosenVoice.Iris, Place.Chat, true), Triple(ChosenVoice.Plato, Place.Phone, false),
+            Triple(ChosenVoice.Iris, Place.Models, false), Triple(ChosenVoice.Iris, Place.Images, false), Triple(ChosenVoice.Iris, Place.Chat, true), Triple(ChosenVoice.Plato, Place.Phone, false),
             Triple(ChosenVoice.Brahma, Place.Memories, false), Triple(ChosenVoice.Brahma, Place.Chat, false),
         )) {
             val folder = Files.createTempDirectory("jarvis").toFile()
