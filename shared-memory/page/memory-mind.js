@@ -13,20 +13,20 @@ MEMORY.mind = async (rest) => {
   const f = (v) => v * v * v * (v * (v * 6 - 15) + 10), m = (p, q, w) => p + (q - p) * w;
   const noise = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), a = f(x - i), b = f(y - j), c = f(z - k);
     return m(m(m(hash(i, j, k), hash(i + 1, j, k), a), m(hash(i, j + 1, k), hash(i + 1, j + 1, k), a), b), m(m(hash(i, j, k + 1), hash(i + 1, j, k + 1), a), m(hash(i, j + 1, k + 1), hash(i + 1, j + 1, k + 1), a), b), c); };
-  // The dots run along the crests of the folds, which follow the level lines of soft noise, so they wander and never cross.
+  // The cells cover the folds and leave only the narrow furrows between them free. The folds follow the level lines of soft noise, so they wander and never cross.
   const crest = (x, y, z) => { const w = noise(x * 2.1 + 9, y * 2.1, z * 2.1), n = noise(x * 2.7 + w * 1.3, y * 2.7 + 4 + w, z * 2.3 + w * 1.1) + .28 * noise(x * 6 + 3, y * 6, z * 6); return Math.abs(Math.sin(n * 11)); };
   const near = (z, y, z1, y1, z2, y2) => { const a = z2 - z1, b = y2 - y1, k = clamp(((z - z1) * a + (y - y1) * b) / (a * a + b * b), 0, 1); return Math.hypot(z - z1 - a * k, y - y1 - b * k); };
   const furrow = (x, y, z) => x < .25 ? 1 : 1 - Math.max(Math.exp(-((near(z, y, .62, -.16, -.34, .10) / .034) ** 2)), .8 * Math.exp(-((near(z, y, -.10, .72, .10, .06) / .022) ** 2)));
 
   // ---- The places, in the order in which they are taken: each is the one farthest from all before it ----
   const places = [];
-  for (let i = 0, n = 9000; i < n; i++) {
+  for (let i = 0, n = 6500; i < n; i++) {
     if (i % 150 === 0) await rest();
     const b = 1 - 2 * (i + .5) / n, a = i * 2.39996323, q = Math.sqrt(1 - b * b); let dx = Math.cos(a) * q * .46, dy = b * .62, dz = Math.sin(a) * q; const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
     let r = 1.35; for (let k = 0; k < 26; k++) { const d = form(.3 + dx * r, dy * r, dz * r); if (Math.abs(d) < .0015) break; r -= d * .8; }
     const x = .3 + dx * r, y = dy * r, z = dz * r, e = .006, d0 = form(x, y, z); if (x < .05) continue; // The two halves touch there, so nobody could see it.
     let nx = form(x + e, y, z) - d0, ny = form(x, y + e, z) - d0, nz = form(x, y, z + e) - d0; const s = Math.hypot(nx, ny, nz) || 1; nx /= s; ny /= s; nz /= s;
-    if (furrow(x, y, z) < .72 || crest(x, y, z) < .95) continue; for (const k of [1, -1]) places.push([x * k, y, z, nx * k, ny, nz, 1]);
+    if (furrow(x, y, z) < .72 || crest(x, y, z) < .34) continue; for (const k of [1, -1]) places.push([x * k, y, z, nx * k, ny, nz, 1]);
   }
   for (let i = 0, n = 700; i < n; i++) { // The little brain below, in its close level rows.
     const ny = Math.round((1 - 2 * (i + .5) / n) * 6) / 6.3, a = i * 2.39996323, q = Math.sqrt(1 - ny * ny), nx = Math.cos(a) * q, nz = Math.sin(a) * q;

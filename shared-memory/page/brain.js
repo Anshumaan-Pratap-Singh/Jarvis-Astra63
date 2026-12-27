@@ -32,7 +32,7 @@
   const row = (index, beside) => h('button', { class: 'row', ...coloured(topOf(index)), onclick: () => open(index) }, h('span', {}, memory(index).name), beside && h('small', {}, beside));
 
   // ---- The map ----
-  window.Jarvis = { ready() { S.stage = true; map(); }, picked(id) { const index = S.brain?.memories.findIndex((one) => one.id === id) ?? -1; if (index >= 0) return open(index); if (S.open !== null) close(); else if (S.kind) { S.kind = null; kinds(); only(); } }, formed(brain, either) { for (const one of $('form').querySelectorAll('button')) { one.setAttribute('aria-pressed', String((one.dataset.form === 'brain') === brain)); one.hidden = !either; } $('hint').hidden = !brain || !either; }, failed(why) { console.warn(why); S.broken = true; if (S.brain) show(S.view); } };
+  window.Jarvis = { ready() { S.stage = true; map(); }, picked(id) { const index = S.brain?.memories.findIndex((one) => one.id === id) ?? -1; if (index >= 0) return open(index); if (S.open !== null) close(); else if (S.kind) { S.kind = null; kinds(); only(); } }, failed(why) { console.warn(why); S.broken = true; if (S.brain) show(S.view); } };
   const MOST_BALLS = 1000;
   /** A name for the map, without what its topic says already: "My garden project has a list of seeds" in Garden is "List of seeds". */
   function brief(index, most = 30) {
@@ -63,7 +63,7 @@
   function kinds() {
     const tops = inside(undefined).filter((shelf) => within(shelf).size);
     $('kinds').replaceChildren(...(tops.length ? [null, ...tops] : []).map((shelf) => h('button', { class: 'chip', ...(shelf ? coloured(inside(undefined).indexOf(shelf)) : {}), 'aria-pressed': String(S.kind === shelf), onclick: () => { S.kind = shelf; if (S.open !== null) close(); kinds(); only(); } }, shelf ? shelf.name : 'Everything')));
-    $('hint').textContent = `${many(S.brain.memories.length, 'memory', 'memories')}. The small dots are places for the next ones.`;
+    $('hint').textContent = `${many(S.brain.memories.length, 'memory', 'memories')}.`;
   }
 
   // ---- Layers ----
@@ -235,7 +235,7 @@
   tools.append(icon('Search', 'M16 16l5 5M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z', () => show('search')));
   const large = icon('Full screen', 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', () => HOST.full()); large.hidden = true; tools.append(large);
   if (HOST.mine) tools.append(icon('Your link and signing out', 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', HOST.mine));
-  $('form').append(...[['web', 'Web'], ['brain', 'Brain']].map(([form, name]) => h('button', { class: 'chip', 'data-form': form, 'aria-pressed': 'false', onclick: () => window.memory?.form(form === 'brain') }, name)));
+
   const HEIGHT = 600;
   HOST.fresh = (brain) => { S.next = brain; renewed(); };
   HOST.context = (more) => {

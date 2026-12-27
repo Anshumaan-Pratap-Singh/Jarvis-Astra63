@@ -4,18 +4,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Memory</title>
 <style>
-@font-face{font-family:Jarvis;font-weight:500;src:url(sans_medium.ttf)}
-@font-face{font-family:Jarvis;font-weight:700;src:url(sans_semibold.ttf)}
+@font-face{font-family:"Hanken Grotesk";font-weight:400;src:url(sans_medium.ttf)}
+@font-face{font-family:"Hanken Grotesk";font-weight:700;src:url(sans_semibold.ttf)}
 html,body{height:100%;margin:0;overflow:hidden;background:transparent;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0}
-#names{position:fixed;inset:0;pointer-events:none;overflow:hidden;--line:#fff6ee;--ground:#070309}
-#names span{position:absolute;left:0;top:0;white-space:nowrap;font:500 14px/19px Jarvis,sans-serif;color:var(--line);opacity:0;transition:opacity .18s ease;will-change:transform;text-shadow:0 0 4px var(--ground),0 0 2px var(--ground)}
-#names .on{opacity:.94}#names .lead{font-size:18px;line-height:24px;font-weight:700}
+#map{position:fixed;inset:0;touch-action:none}
+#map canvas{position:absolute;inset:0;display:block;touch-action:none;outline:0}
+#names{position:absolute;inset:0;overflow:hidden;pointer-events:none;--ground:#0a2140}
+#names span{position:absolute;left:0;top:0;white-space:nowrap;font:400 15px/22px "Hanken Grotesk",sans-serif;color:#f2f9fe;text-shadow:0 0 3px var(--ground),0 0 3px var(--ground),0 0 6px var(--ground);opacity:0;transition:opacity .18s;will-change:transform}
+#names .on{opacity:1}#names .first{font-size:18px;font-weight:700}
 </style>
-<canvas id="c"></canvas>
-<div id="names"></div>
+<div id="map"></div>
+<script>window.STEADY = true</script>
 <script src="three.min.js"></script>
 <script src="memory-kit.js"></script>
 <script src="memory-mind.js"></script>
-<script src="memory-stage.js"></script>
+<script src="neuron.js"></script>
 </html>
