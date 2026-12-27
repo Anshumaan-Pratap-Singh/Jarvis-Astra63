@@ -1,6 +1,5 @@
 package dev.jarvis.astra63.look
 
-import android.content.Context
 import android.graphics.Paint
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
@@ -8,7 +7,6 @@ import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -24,9 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import dev.jarvis.astra63.look.figure.Nerves
 import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.abs
@@ -36,11 +32,8 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.pow
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** Small pictures of the places in the app, made of fine lines and dots, that never stand still. */
 internal enum class Living(private val draws: Painter.() -> Unit) {
@@ -56,14 +49,17 @@ internal enum class Living(private val draws: Painter.() -> Unit) {
     /** A clock, whose light runs on. */
     Alarms(Painter::clock),
 
-    /** A thousand dots that are one of the three after the other. */
-    Characters(Painter::faces),
+    /** A thousand dots that turn into one thing after the other. */
+    Characters(Painter::things),
 
     /** Layers of a net, and a thought on its way through them. */
     Models(Painter::layers),
 
     /** Dials, one within the other, each at its own value. */
     Settings(Painter::dials);
+
+    /** The colour of its cell. */
+    val tone get() = Color(0xFF000000 or Nerves.TONES[ordinal].toLong())
 
     fun draw(painter: Painter) = painter.draws()
 }
@@ -98,11 +94,6 @@ internal fun rememberLife(): FloatState {
 internal fun LivingPicture(which: Living, time: FloatState, modifier: Modifier = Modifier) {
     val palette = Look.palette
     val painter = remember(palette) { Painter(palette) }
-    if (which == Living.Characters) {
-        val context = LocalContext.current
-        val faces by produceState(Faces.made) { value = value ?: withContext(Dispatchers.IO) { Faces.of(context) } }
-        painter.three = faces
-    }
     Spacer(modifier.graphicsLayer().drawBehind { painter.draw(this, time.floatValue) { which.draw(this) } })
 }
 
@@ -115,8 +106,6 @@ internal class Painter(private val palette: Palette) {
     private val path = Path()
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.SQUARE }
     private val turned = FloatArray(MANY * 3)
-
-    var three: Faces? = null
 
     fun draw(scope: DrawScope, time: Float, picture: Painter.() -> Unit) {
         this.scope = scope
@@ -246,11 +235,10 @@ internal class Painter(private val palette: Palette) {
     private val heaps = Array(COLOURS * LEVELS) { FloatArray(MANY * 2) }
     private val full = IntArray(COLOURS * LEVELS)
 
-    fun faces() {
-        val three = three ?: return
-        val at = t * 0.28f % three.all.size
-        val from = three.all[at.toInt()]
-        val to = three.all[(at.toInt() + 1) % three.all.size]
+    fun things() {
+        val at = t * 0.28f % THINGS.size
+        val from = THINGS[at.toInt()]
+        val to = THINGS[(at.toInt() + 1) % THINGS.size]
         val along = smooth(0.70f, 1f, at % 1)
         val c = cos(sin(t * 0.5f) * 0.35f)
         val s = sin(sin(t * 0.5f) * 0.35f)
@@ -367,54 +355,26 @@ internal class Painter(private val palette: Palette) {
     }
 }
 
-/** A thousand dots of each character: where they are, and how light. */
-internal class Faces private constructor(val all: List<FloatArray>) {
-    companion object {
-        @Volatile var made: Faces? = null
-            private set
-
-        fun of(context: Context): Faces = made ?: synchronized(this) {
-            fun file(name: String) = context.assets.open("figures/$name").use { ByteBuffer.wrap(it.readBytes()).order(ByteOrder.LITTLE_ENDIAN) }
-            made ?: Faces(listOf(plato(file("plato.dots")), iris(), brahma(file("brahma.dots")))).also { made = it }
-        }
-
-        /** Picks dots that face the front, spread over the whole figure. */
-        private inline fun pick(many: Int, dot: (Int) -> FloatArray?) = FloatArray(MANY * 4).also { out ->
-            var found = 0
-            var i = 0
-            while (found < MANY && i < many * 3) {
-                dot((luck((i * 1.7f).roundToInt() + i * 13) * many).toInt().coerceIn(0, many - 1))?.copyInto(out, found++ * 4)
-                i++
+/** A thousand dots as a ball, a ring and a heart, which are three of the things that he can turn into: where they are, and how light. */
+private val THINGS = List(3) { which ->
+    FloatArray(MANY * 4).also {
+        for (i in 0 until MANY) {
+            val high = 1 - 2 * (i + 0.5f) / MANY
+            val a = i * 2.39996f
+            val b = luck(i + 2) * TAU
+            val wide = sqrt(1 - high * high)
+            val dot = when (which) {
+                0 -> floatArrayOf(cos(a) * wide * 0.8f, high * 0.8f, sin(a) * wide * 0.8f)
+                1 -> floatArrayOf(cos(a) * (0.62f + 0.24f * cos(b)), sin(a) * (0.62f + 0.24f * cos(b)), 0.24f * sin(b))
+                else -> sqrt(luck(i + 5)).let { k -> floatArrayOf(sin(b).pow(3) * 0.86f * k, -(13 * cos(b) - 5 * cos(2 * b) - 2 * cos(3 * b) - cos(4 * b)) / 17 * 0.86f * k, 0.36f * (1 - k) * if (i % 2 == 0) 1 else -1) }
             }
-        }
-
-        private fun plato(file: ByteBuffer) = pick(file.remaining() / 20) { i ->
-            if (file.get(i * 20 + 10) < 15) null
-            else floatArrayOf(file.getShort(i * 20) / 20_000f, -file.getShort(i * 20 + 2) / 20_000f, file.getShort(i * 20 + 4) / 20_000f, (file.get(i * 20 + 11).toInt() and 255) / 255f)
-        }
-
-        private fun brahma(file: ByteBuffer) = pick(file.remaining() / 40) { i ->
-            val y = file.getShort(i * 40 + 2) / 100f
-            if (file.get(i * 40 + 10) < 15 || y < -24) null
-            else floatArrayOf(
-                file.getShort(i * 40) / 2_400f, -(y - 1.5f) / 24, file.getShort(i * 40 + 4) / 2_400f,
-                ((file.get(i * 40 + 11).toInt() and 255) / 255f * (0.35f + 0.65f * (file.get(i * 40 + 10) / 127f))).coerceIn(0.1f, 1f),
-            )
-        }
-
-        private fun iris() = FloatArray(MANY * 4).also {
-            for (i in 0 until MANY) {
-                val far = 0.30f + 0.62f * sqrt(luck(i + 2))
-                it[i * 4] = cos(i * 2.39996f) * far
-                it[i * 4 + 1] = sin(i * 2.39996f) * far
-                it[i * 4 + 2] = 0.25f * (1 - far)
-                it[i * 4 + 3] = 0.45f + 0.55f * luck(i + 8)
-            }
+            dot.copyInto(it, i * 4)
+            it[i * 4 + 3] = (0.35f + 0.65f * (dot[2] + 0.5f)).coerceIn(0.1f, 1f)
         }
     }
 }
 
-/** So many dots each of the faces has in its small picture. */
+/** So many dots each of the things has in its small picture. */
 private const val MANY = 1100
 private const val TAU = 2 * PI.toFloat()
 

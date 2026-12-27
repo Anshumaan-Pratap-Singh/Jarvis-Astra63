@@ -182,6 +182,7 @@ const Made MADE[] = {
   {"brahma-air", Points, cast<brahma_air>, .36f, .015f}, {"brahma-dust", Points, cast<brahma_dust>, .36f, .015f}, {"brahma-halo", Points, cast<brahma_halo>, .36f, .015f},
   {"plato-stone", Points, cast<plato_stone>, .36f, .015f}, {"plato-inner", Points, cast<plato_inner>, .36f, .015f}, {"plato-eyes", Points, cast<plato_eyes>, .36f, .015f},
   {"plato-air", Points, cast<plato_air>, .36f, .015f}, {"plato-solids", Points, cast<plato_solids>, .36f, .015f}, {"iris-beads", Points, cast<iris_beads>, .46f, 0, false}, {"swarm", Points, cast<swarm>, .30f, 0, false}, {"form", Points, cast<form>, .36f, .015f},
+  {"ball", Points, cast<ball>, .36f, .015f}, {"nerve", Points, cast<nerve>, .36f, .015f, false}, {"axon", Points, cast<axon>, .36f, .015f, false}, {"cell", Points, cast<cell>, .465f, .015f, false}, {"halo", Points, cast<halo>, 0, .004f, false},
 };
 struct Program { const Made* made; Uniforms uniforms; };
 struct Layer {

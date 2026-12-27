@@ -38,7 +38,7 @@ internal enum class Topic(val about: About, val title: String) {
     Memory(About.Knowing, "Memory"), Wikipedia(About.Knowing, "Wikipedia"), Web(About.Knowing, "Web search"),
     Learning(About.Knowing, "Learning at night"), Email(About.Knowing, "Gmail"), Sharing(About.Knowing, "Other AIs"),
     Images(About.Making, "Making images"),
-    Detail(About.Looks, "Detail of our faces"), Drawing(About.Looks, "What draws us"), Thinking(About.Looks, "What I think on"),
+    Detail(About.Looks, "How many dots we show"), Drawing(About.Looks, "What draws us"), Thinking(About.Looks, "What I think on"),
     Pc(About.Computer, "Your PC"),
     Ringing(About.Phone, "Timers and alarms"), Quick(About.Phone, "Quick ways in"),
     Chat(About.Phone, "Our chat"), Backup(About.Phone, "Backup"), Licences(About.Phone, "Licences");

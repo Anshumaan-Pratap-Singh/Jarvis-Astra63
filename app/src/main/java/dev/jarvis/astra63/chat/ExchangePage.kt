@@ -90,7 +90,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -356,7 +355,7 @@ private fun withNames(reply: String) = buildAnnotatedString {
 /** How many characters each size of the large words is for, from a short reply to a long one. */
 private val Sizes = listOf(80, 170, 320, Int.MAX_VALUE)
 
-/** For more than a few lines: these begin at the left and are full, instead of standing in the middle and being evenly broken. */
+/** For more than a few lines: these are full, instead of being evenly broken. */
 private fun reading(style: TextStyle) = style.copy(lineBreak = LineBreak.Paragraph)
 
 /**
@@ -366,7 +365,7 @@ private fun reading(style: TextStyle) = style.copy(lineBreak = LineBreak.Paragra
 @Composable
 private fun sizeFor(now: Now, width: Int): TextStyle {
     val type = MaterialTheme.typography
-    val styles = remember(type) { listOf(type.headlineLarge, type.headlineMedium, type.headlineSmall).map { it.copy(textAlign = TextAlign.Center) } + reading(type.bodyLarge) }
+    val styles = remember(type) { listOf(type.headlineLarge, type.headlineMedium, type.headlineSmall) + reading(type.bodyLarge) }
     val measurer = rememberTextMeasurer(8)
     val longest = now.words.split(' ', '\n').maxBy { it.length }
     // A long word in large letters would be cut in two on a narrow screen or with large text.
@@ -394,7 +393,7 @@ private fun Asked(text: String, turn: Int, hears: Boolean, modifier: Modifier = 
     val still = Look.still
     val come = remember(turn) { Animatable(0f) }
     LaunchedEffect(come) { come.animateTo(1f, tween(if (still) 160 else 520, easing = Look.easeOut)) }
-    val size by animateFloatAsState(if (hears) 21f else 15f, tween(if (still) 1 else 420, easing = Look.easeOut), label = "size")
+    val size by animateFloatAsState(if (hears) 26f else 17f, tween(if (still) 1 else 420, easing = Look.easeOut), label = "size")
     val colour by animateColorAsState(if (hears) Look.line else Look.quiet, tween(420), label = "colour")
     SelectionContainer(
         modifier.fillMaxWidth().padding(horizontal = Look.edge).graphicsLayer {
@@ -403,7 +402,7 @@ private fun Asked(text: String, turn: Int, hears: Boolean, modifier: Modifier = 
         },
     ) {
         Text(
-            text, Modifier.fillMaxWidth(), colour, textAlign = TextAlign.Center, maxLines = if (hears) 5 else 3, overflow = TextOverflow.Ellipsis,
+            text, Modifier.fillMaxWidth(), colour, maxLines = if (hears) 5 else 3, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyLarge.copy(fontSize = size.sp, lineHeight = (size * 1.36f).sp),
         )
     }
@@ -447,7 +446,7 @@ internal fun NowWords(now: Now, turn: Int, page: PageState, model: String?, widt
         when {
             now.hears -> Asked(now.words, turn, hears = true)
             now.asks -> Asked(now.caption, turn, hears = false)
-            now.caption.isNotEmpty() && now.caption != now.standing -> Quiet(now.caption, Modifier.fillMaxWidth().padding(horizontal = Look.edge), MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center), maxLines = 4)
+            now.caption.isNotEmpty() && now.caption != now.standing -> Quiet(now.caption, Modifier.fillMaxWidth().padding(horizontal = Look.edge), MaterialTheme.typography.bodyMedium, maxLines = 4)
         }
         if (now.hears || now.waits) return@Column
         if (now.rings != null) RingsAt(now.rings, Modifier.fillMaxWidth().padding(start = Look.edge, end = Look.edge, top = 4.dp).rises({ come.value }, still))
@@ -468,7 +467,7 @@ internal fun NowWords(now: Now, turn: Int, page: PageState, model: String?, widt
                         modifier = Modifier.fillMaxWidth().graphicsLayer {
                             val left = 1 - shrink.value
                             val scale = 1 + (from / size - 1) * 0.6f * left
-                            transformOrigin = TransformOrigin(if (style.textAlign == TextAlign.Center) 0.5f else 0f, 0f)
+                            transformOrigin = TransformOrigin(0f, 0f)
                             scaleX = scale
                             scaleY = scale
                             alpha = 1 - 0.55f * left
@@ -489,10 +488,10 @@ internal fun NowWords(now: Now, turn: Int, page: PageState, model: String?, widt
                     )
                 }
             }
-            if (readout != null) Box(Modifier.shownIf(touched)) { ReadoutText(readout, Modifier.fillMaxWidth(), MaterialTheme.typography.headlineMedium.copy(textAlign = TextAlign.Center)) }
+            if (readout != null) Box(Modifier.shownIf(touched)) { ReadoutText(readout, Modifier.fillMaxWidth(), MaterialTheme.typography.headlineMedium) }
         }
-        if (now.more != null) Quiet(now.more, Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center))
-        if (now.entry != null && now.spoken == null) Origin(now.entry, Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 6.dp), chosen = model, middle = true)
+        if (now.more != null) Quiet(now.more, Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.typography.bodyMedium)
+        if (now.entry != null && now.spoken == null) Origin(now.entry, Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 6.dp), chosen = model)
     }
 }
 
@@ -547,12 +546,12 @@ private fun Follow(now: Now, page: PageState, top: Float) {
 
 /** Where a reply came from: its sources, to open in the browser when they are on the web, and the model. */
 @Composable
-private fun Origin(entry: ChatEntry, modifier: Modifier = Modifier, chosen: String? = null, middle: Boolean = false) {
+private fun Origin(entry: ChatEntry, modifier: Modifier = Modifier, chosen: String? = null) {
     // The model that is chosen now goes without saying.
     val model = entry.model.takeIf { it != chosen }
     if (model == null && entry.sources.isEmpty()) return
     val browser = LocalUriHandler.current
-    Column(modifier, horizontalAlignment = if (middle) Alignment.CenterHorizontally else Alignment.Start) {
+    Column(modifier) {
         for (source in entry.sources) {
             val name = "${source.title}, ${source.detail}"
             val url = source.url
@@ -577,7 +576,7 @@ private fun UriHandler.open(url: String) {
 @Composable
 private fun Earlier(entry: ChatEntry, day: String?, picture: Picture?) {
     Column(Modifier.fillMaxWidth()) {
-        if (day != null) Heading(day, Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 28.dp, bottom = 26.dp), MaterialTheme.typography.headlineLarge.copy(textAlign = TextAlign.Center))
+        if (day != null) Heading(day, Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 28.dp, bottom = 26.dp), MaterialTheme.typography.headlineLarge)
         SelectionContainer(Modifier.padding(horizontal = Look.edge)) { Text(entry.request, color = Look.palette.second, style = MaterialTheme.typography.bodyMedium) }
         SelectionContainer(Modifier.padding(horizontal = Look.edge).padding(top = 6.dp)) { Text(withNames(entry.reply), color = Look.line, style = reading(MaterialTheme.typography.bodyLarge)) }
         if (picture != null) Frame(picture, Modifier.padding(top = 14.dp))
@@ -606,7 +605,7 @@ private fun RingsAt(atMs: Long, modifier: Modifier) {
     val whole = DateFormat.is24HourFormat(LocalContext.current)
     val time = SimpleDateFormat(if (whole) "HH:mm" else "h:mm", Locale.UK).format(Date(atMs))
     val half = if (whole) "" else SimpleDateFormat("a", Locale.UK).format(Date(atMs)).lowercase()
-    Row(modifier.clearAndSetSemantics { contentDescription = "Goes off at $time $half".trim() }, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+    Row(modifier.clearAndSetSemantics { contentDescription = "Goes off at $time $half".trim() }, Arrangement.spacedBy(8.dp)) {
         Text(time, Modifier.alignByBaseline(), color = Look.line, style = MaterialTheme.typography.displayLarge, maxLines = 1)
         if (half.isNotEmpty()) Text(half, Modifier.alignByBaseline(), color = Look.line, style = MaterialTheme.typography.headlineLarge)
     }

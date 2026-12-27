@@ -70,9 +70,6 @@ class Garment internal constructor(
         /** So near to a garment the head under it isn't seen. */
         private const val CLOSE = 0.05
 
-        /** The hair that Brahma has under his crown. Nobody asks for it: it shows when he takes the crown off. */
-        val UNDER_CROWN = Garment("hair", spot = Spot.Head, main = 0xEFEBE2, dots = 9_000) { main, _ -> hair(main) }
-
         /** The top of a head without hair. */
         val BALD by lazy { GARMENTS.first { it.name == "bald cap" } }
     }

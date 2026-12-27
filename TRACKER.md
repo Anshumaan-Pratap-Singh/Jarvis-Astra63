@@ -10,7 +10,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | --- | --- |
 | Chat, models, voices, timers, memory, offline Wikipedia | Working, sent up to 0.4.5 |
 | Graphs and pictures | Working. Zoom, asymptotes and more ready-made pictures are left |
-| New look: Iris, Plato and Brahma | In the app. Preview 4 was "definitely better" on the owner's phone but still laggy, mostly while the model thinks. Since preview 5 the processor draws them. That ran on the phone, with Brahma slower than before, which preview 6 should mend |
+| New look: Neurons | In the app since preview 36, waiting for the owner's phone |
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
 | Jarvis on a PC, and the phone thinking with it | Built, waiting for the owner's PC and phone |
 
@@ -47,7 +47,15 @@ Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESK
 - [ ] Wikipedia and web search on the PC
 - [ ] Mac
 
-## New look: Iris, Plato and Brahma
+## Neurons, the look since preview 36
+
+- [x] Balls of dots instead of the eye, the stone head and the face, with movements for all they do, and "dance", "jump" and "spin"
+- [x] The nerve web behind every screen, the menu as seven cells, a cell for each place, the full-screen alarm and the icon
+- [x] What the three say about their looks is true for balls of dots
+- [ ] The owner's verdict, and how many pictures a second his phone draws
+- [ ] Remove the code for the old figures from `cpp/shaders.h` and `cpp/face.cpp`
+
+## The look before: Iris, Plato and Brahma
 
 The owner chose three characters to replace the Thread look. He can switch between them.
 

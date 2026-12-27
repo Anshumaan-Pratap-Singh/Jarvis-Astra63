@@ -2,6 +2,7 @@ package dev.jarvis.astra63.look.figure
 
 import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.core.looks.Look
+import dev.jarvis.astra63.core.looks.Part
 import dev.jarvis.astra63.core.looks.blend
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.things.Cloud
@@ -57,14 +58,14 @@ internal class Wishes {
     /** The light of the background is round him, or else it falls from above. */
     @Volatile var round = true
 
-    /** The colours of the lines that stream past him, as [Air.DYES] names them. */
-    @Volatile var air = FloatArray(Air.DYES.size * 3)
-
-    /** The lines keep quiet above the first of these and below the second, in dp from the top, because there are words. */
+    /** The nerves keep quiet above the first of these and below the second, in dp from the top, because there are words. */
     @Volatile var words = floatArrayOf(0f, 0f)
 
-    /** The button to talk, round which lines part too: its middle from the top, half its width and half its height, in dp. */
-    @Volatile var talk: FloatArray? = null
+    /** Where the cells of the seven places are: for each one its middle in dp, its size, how much it is lit up and how much of it there is. Null when they are only around him. */
+    @Volatile var cells: FloatArray? = null
+
+    /** How much of the fine web behind everything there is, from 0 to 1. */
+    @Volatile var web = 1f
 
     /** Where the upper left corner of the picture is that he turns into. */
     @Volatile var there = FloatArray(2)
@@ -90,7 +91,7 @@ internal interface House {
  *
  * @param feel What he goes on with when he takes the place of another.
  */
-private class Actor(val name: String, val face: String, val figure: Figure, val feel: Feel) {
+private class Actor(val name: String, val face: String, val figure: Figure, val feel: Feel, tone: Int) {
     /** How far he has come in. */
     var show = 0f
     var fresh = true
@@ -98,6 +99,10 @@ private class Actor(val name: String, val face: String, val figure: Figure, val 
     /** How far he is from the middle of the place for all of them, to the right and up in dp, his share of its size, and his share of the dots. */
     val seat = FloatArray(4)
     var seated = false
+
+    /** The colour of his nerves, and how far they have grown. */
+    val own = parts(tone)
+    var arms = 0f
 }
 
 /**
@@ -127,11 +132,11 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     private val sky = Shader(gl, files, "sky", "position")
     private val field = gl.layout(listOf(gl.floatSource(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f), "position" to 2)))
     private val light = Dials()
-    private val air = Air(gl, files)
+    private val nerves = Nerves(gl, files)
     private val swarm = Swarm(gl, files)
     private val shape = Shape(gl, files)
     private var formed: Cloud? = null
-    private val tints = Tints(0xffffff, 0x58f2d4, 0xc9a2ff, 0xffe066, 0xffd9a0)
+    private val tints = Tints(0xffffff, 0x9fe4ff, 0xc9a2ff, 0xffe066, 0xffe6c4)
     private val tint = FloatArray(3)
     private val work = Work()
 
@@ -153,10 +158,15 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     /** How far a finger turns what he has become. Himself nobody turns. */
     private val push = FloatArray(2)
 
-    /** Where the finger is from the middle of the screen, and how much it holds on. */
-    private val held = FloatArray(3)
     private val words = FloatArray(2)
-    private val talk = FloatArray(4)
+
+    /** How much of the web there is, and the colour of what is behind the nerves. */
+    private var web = 0f
+    private val behind = FloatArray(3)
+    private val me = FloatArray(3)
+
+    /** The moments since the loudness was written down last. */
+    private var beat = 0f
     private var finger = false
     private var touches = false
     private var fingerX = 0f
@@ -282,27 +292,25 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         gl.draw(Gl.Shape.Strip, field, 0, 4)
     }
 
-    /** The lines behind him, and round the button to talk. */
-    private fun stream(dt: Float, ease: Float, still: Boolean) {
-        air.dyes(wishes.air, ease)
-        val share = 0.3f + 0.7f * show
+    /** The nerves behind everybody, and the cells of the places. */
+    private fun tissue(dt: Float, still: Boolean) {
         val whom = front
-        if (wishes.company.isEmpty() || whom == null) air.move(dt, feel.level, feel.think + feel.search, still, if (whom?.face.isNullOrEmpty()) who else "Plato")
-        // They part for all of them together.
-        else air.move(dt, feel.level, feel.think + feel.search, still, min(wide - 2 * abs(beside), reach * 3.9f) * 0.49f / reach, 1.08f)
-        air.begin(wide, high, pixelsWide / wide, held)
-        val close = 1 - ramp(reach / (wide * HOME), 0.72f, 1f)
-        air.behind(eye, at, beside, high / 2 - middle, reach * share, wide, close, high / 2 - words[1], high / 2 - words[0], share, now, feel.hear)
-        if (talk[3] > 0.01f) air.round(eye, at, 0f, high / 2 - talk[0], talk[1], talk[2], wide, talk[3])
+        for (k in 0..2) behind[k] = light.of("mid", 3)[k] * 0.5f + light.of("late", 3)[k] * 0.5f
+        nerves.begin(wide, high, pixelsWide / wide, now, whom?.feel ?: nobody, behind, words)
+        me[0] = wide / 2 + beside
+        me[1] = middle
+        me[2] = reach / BALL
+        // The words may lie beside him, where the screen is wide.
+        nerves.move(dt, now, wishes.cells, max(beside * 2, 0f) to wide - 2 * abs(beside), words, floatArrayOf(me[0], me[1], reach), still)
+        nerves.web(wide, high, now, whom?.own ?: KNOT, KNOT, web * 0.34f)
+        // Among three there is no one for them to belong to.
+        nerves.places(now, me, whom?.own ?: KNOT, whom?.feel ?: nobody, pixelsWide / wide, if (wishes.company.isEmpty() && whom?.figure is BallFigure) show else 0f)
     }
 
     /** Moves everything by [ease] of its way to where the app wants it now. */
     private fun settle(ease: Float) {
         for (i in 0..1) words[i] += (wishes.words[i] - words[i]) * ease
-        val to = wishes.talk
-        // It fades where it is, and the next one comes out at its own place.
-        for (i in 0..2) if (to != null) talk[i] += (to[i] - talk[i]) * if (talk[3] < 0.01f) 1f else ease
-        talk[3] += ((if (to == null) 0 else 1) - talk[3]) * ease
+        web += (wishes.web - web) * ease
     }
 
     private fun faceOf(name: String) = wishes.looks[name]?.face.orEmpty()
@@ -331,14 +339,9 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         val whose = faceOf(name)
         // With somebody's face he is that head, whoever he was before.
         val figure = cast.getOrPut(name to whose) {
-            Head.ALL[whose]?.let { PlatoFigure(gl, files, it) } ?: when (name) {
-                "Iris" -> IrisFigure(gl, files)
-                "Plato" -> PlatoFigure(gl, files)
-                "Brahma" -> BrahmaFigure(gl, files)
-                else -> return null
-            }
+            Head.ALL[whose]?.let { HeadFigure(gl, files, it) } ?: BallFigure(gl, files, Temper.of(name) ?: return null)
         }
-        return Actor(name, whose, figure, feel ?: Feel()).also { if (wishes.still) it.show = 1f }
+        return Actor(name, whose, figure, feel ?: Feel(), Temper.of(name)?.tone ?: 0x6fb2dc).also { if (wishes.still) it.show = 1f }
     }
 
     /** Gives [actor] the look that the app wants him to have, as soon as it is worked out. */
@@ -406,11 +409,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
             feel.acting.move(dt)
             listen(actor, dt)
         }
-        for (i in 0..1) {
-            push[i] *= exp(-dt * 3)
-            held[i] = if (i == 0) fingerX - wide / 2 else high / 2 - fingerY
-        }
-        held[2] += ((if (finger) 1 else 0) - held[2]) * ease(9f)
+        for (i in 0..1) push[i] *= exp(-dt * 3)
         for (actor in actors) if (actor === front) feel.poke[2] += ((if (finger && touches) 1 else 0) - feel.poke[2]) * ease(9f) else look(actor, ease(5f))
 
         // While he is a picture his old place stays, and on the way back he goes straight to the new one.
@@ -445,7 +444,8 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
         gl.begin(pixelsWide, pixelsHigh)
         backdrop(ease(6f))
-        stream(dt, ease(6f), still)
+        tissue(dt, still)
+        for (actor in actors) grow(actor, dt, still)
         val unit = 2 * Eye.FAR * Eye.HALF / high
         // The one who sums up is before the others, whose light reaches far.
         val last = wishes.company.lastOrNull()
@@ -459,6 +459,20 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         shape.draw(eye, feel, now, tint, right * unit, (high / 2 - down) * unit, far * unit * (0.3f + 0.7f * show), unit / Eye.FAR, pixelsWide / wide)
         swarm.draw(eye, at, wide, high, wide / 2 + right, down, far, wishes.there, pixelsWide / wide)
         gl.end()
+    }
+
+    /** The nerves of [actor], in the colour that he has now. They go into him while he is something else. */
+    private fun grow(actor: Actor, dt: Float, still: Boolean) {
+        val asked = wishes.looks[actor.name]?.dyes?.get(Part.All)?.colours?.firstOrNull() ?: Temper.of(actor.name)?.tone ?: return
+        val ease = if (still) 1f else 1 - exp(-dt * 3)
+        for (k in 0..2) actor.own[k] += ((asked shr (16 - 8 * k) and 255) / 255f - actor.own[k]) * ease
+        val goes = if (actor.figure !is BallFigure || shape.there && actor === front || swarm.leaving) 0f else 1f
+        actor.arms += (goes - actor.arms) * if (still) 1f else 1 - exp(-dt * if (goes == 0f) 6 else 3)
+        me[0] = wide / 2 + beside + actor.seat[0]
+        me[1] = middle - actor.seat[1]
+        me[2] = reach * actor.seat[2] / BALL
+        val others = if (wishes.company.isEmpty() || actor === front) 1f else 0.6f
+        nerves.arms(now, me, actor.own, actor.feel, actor.arms, ramp(actor.show, 0.3f, 1f) * others * (1 - actor.figure.outfit.clearer))
     }
 
     private fun draw(actor: Actor, dt: Float, still: Boolean, unit: Float) {
@@ -510,6 +524,14 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         val mood = feel.acting.mood ?: said?.get(7)?.toInt()?.takeIf { it > 0 } ?: wishes.mood
         for (i in feel.mood.indices) feel.mood[i] += ((if (i == mood) 1 else 0) - feel.mood[i]) * (1 - exp(-dt * 4))
         feel.level += (level - feel.level) * (1 - exp(-dt * (if (level > feel.level) 24 else 11)))
+        // The others hear the one who has the word, who comes last.
+        if (actor !== front) return front?.feel?.heard?.copyInto(feel.heard).let {}
+        beat += dt
+        while (beat > BEAT) {
+            beat -= BEAT
+            feel.heard.copyInto(feel.heard, 1, 0, feel.heard.size - 1)
+            feel.heard[0] = min(1f, feel.level * 1.7f)
+        }
     }
 
     /** Comes apart into the dots of a picture, as [dev.jarvis.astra63.visual.Scene.dots] gives them. */
@@ -534,7 +556,6 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         finger = true
         dragged = 0f
         push.fill(0f)
-        air.drop(x - wide / 2, high / 2 - y)
         aim(x, y)
     }
 
@@ -543,7 +564,6 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         dragged += abs(x - fingerX) + abs(y - fingerY)
         push[0] = (x - fingerX) * 0.0035f
         push[1] = (y - fingerY) * 0.0030f
-        air.stroke(x - wide / 2, high / 2 - y, x - fingerX, fingerY - y)
         aim(x, y)
     }
 
@@ -585,8 +605,12 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         /** A finger there touches nobody. */
         const val FAR_OFF = 9f
 
-        /** At home he reaches this far to both sides, as a share of the width of the screen. */
-        const val HOME = 0.455f
+        /** So much farther than the ball itself its nerves reach. See [BallFigure.size]. */
+        const val BALL = 1.42f
+
+        /** So many seconds pass from one loudness that is written down to the next. */
+        const val BEAT = 1 / 34f
+        val KNOT = parts(0x6fb2dc)
 
         /** So much of what is behind him has the first colour of the background. */
         const val NEAR = 0.7f

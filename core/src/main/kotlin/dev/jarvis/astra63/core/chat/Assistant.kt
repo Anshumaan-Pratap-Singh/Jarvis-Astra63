@@ -568,7 +568,7 @@ class Assistant(
             guarded { likenessAskedFor(request)?.let { formed(it, near = false) } }?.let { return become(it, page) }
         }
 
-        guarded { moved(repeated(request, history.map { it.request }), eye = looks?.eye(name()) ?: (name() == "Iris")) }?.let { (answer, moves) ->
+        guarded { moved(repeated(request, history.map { it.request }), ball = looks?.ball(name()) ?: true) }?.let { (answer, moves) ->
             if (page.being != null && moves.isNotEmpty()) page.form(null)
             // His mouth can't do both at once.
             if (moves.isNotEmpty()) page.move(moves, if (moves.any { it.gesture.moves }) answer.length else 0)
@@ -824,7 +824,7 @@ class Assistant(
         val lines = StringBuilder()
         within(limits.loadMs) { brain.awaitReady() }
         write(Prompt(id, looks.writing(name()), examples, request, aside = true)) { lines.append(it) }
-        val answer = looks.take(lines.toString(), request, name()) ?: looks.unable(name())
+        val answer = looks.take(lines.toString(), request, name()) ?: looks.unable()
         if (page.being != null) page.form(null)
         page.show(answer)
         return Outcome.Succeeded(answer)

@@ -25,6 +25,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -48,7 +51,7 @@ import kotlin.math.abs
 @Composable
 internal fun Names(who: Persona, become: (Persona) -> Unit, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxWidth(), Alignment.Center) {
     val all = Persona.entries
-    val style = MaterialTheme.typography.titleLarge.let { largest ->
+    val style = MaterialTheme.typography.titleMedium.let { largest ->
         // All of them have to fit, also on a small screen and with large letters.
         val measurer = rememberTextMeasurer()
         val room = constraints.maxWidth - with(LocalDensity.current) { (GAP * all.size + Look.rim * 2).toPx() }
@@ -63,6 +66,7 @@ internal fun Names(who: Persona, become: (Persona) -> Unit, modifier: Modifier =
     val enough = with(LocalDensity.current) { 44.dp.toPx() }
     var pushed by remember { mutableFloatStateOf(0f) }
     val push = rememberDraggableState { pushed += it }
+    val nerve = Look.main
     Row(
         Modifier.selectableGroup().draggable(push, Orientation.Horizontal, onDragStarted = { pushed = 0f }, onDragStopped = { speed ->
             val way = pushed + speed * 0.12f
@@ -78,14 +82,22 @@ internal fun Names(who: Persona, become: (Persona) -> Unit, modifier: Modifier =
             Box(
                 // Android doesn't tell a screen reader about letters that can't be seen, so the name belongs to the button itself.
                 Modifier.selectable(each == who, touch, null, role = Role.RadioButton) { if (each != who) become(each) }
-                    .semantics { text = AnnotatedString(each.name) }.heightIn(min = 48.dp).padding(horizontal = GAP / 2),
+                    .semantics { text = AnnotatedString(each.name) }.heightIn(min = 48.dp).padding(horizontal = GAP / 2).drawBehind {
+                        // A short nerve runs out under the one who is here.
+                        val share = here.value
+                        if (share < 0.01f) return@drawBehind
+                        val y = size.height - 7.dp.toPx()
+                        drawLine(nerve, Offset(0f, y), Offset(size.width * share, y), 1.5.dp.toPx(), alpha = share)
+                        drawCircle(nerve, 3.5.dp.toPx(), Offset(0f, y), share)
+                        drawCircle(Color.White, 1.4.dp.toPx(), Offset(0f, y), share)
+                    },
                 Alignment.Center,
             ) {
                 // Both weights lie on each other, so that the names beside it stay where they are.
                 Text(each.name, Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = here.value }, Look.line, style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
                 Text(
-                    each.name, Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = (1 - here.value) * if (pressed) 0.9f else 0.62f }, Look.line,
-                    style = style.copy(fontWeight = FontWeight.Light), maxLines = 1, softWrap = false,
+                    each.name, Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = (1 - here.value) * if (pressed) 1f else 0.8f }, Look.line,
+                    style = style.copy(fontWeight = FontWeight.Normal), maxLines = 1, softWrap = false,
                 )
             }
         }

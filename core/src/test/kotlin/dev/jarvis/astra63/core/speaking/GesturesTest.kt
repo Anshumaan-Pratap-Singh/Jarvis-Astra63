@@ -30,7 +30,7 @@ class GesturesTest {
             "Plato, blink eight times" to 8, "start blinking 10 times" to 10,
         )) assertEquals(text, List(often) { Blink }, asked(text))
         assertEquals("Ten blinks, coming up.", moved("blink 10 times")!!.first)
-        assertEquals("15 nods, coming up.", moved("nod 15 times", eye = true)!!.first)
+        assertEquals("15 nods, coming up.", moved("nod 15 times", ball = true)!!.first)
         assertEquals("Five times, coming up.", moved("raise your eyebrows five times")!!.first)
         assertEquals(List(10) { Blink } + Smile, asked("blink ten times and then smile"))
         val (answer, moves) = moved("blink 500 times")!!
@@ -45,7 +45,7 @@ class GesturesTest {
         assertEquals(listOf(Move(Nod, seconds = 30f)), gesturesAsked("nod for half a minute"))
         assertEquals("ten seconds of blinks", 16, asked("blink for 10 seconds")!!.size)
         for (text in listOf("keep blinking", "blink until I say stop", "blink forever", "blink non-stop")) assertEquals(text, listOf(Move(Blink, keep = true)), gesturesAsked(text))
-        assertEquals("Of course. Tell me when to stop.", moved("keep blinking", eye = true)!!.first)
+        assertEquals("Of course. Tell me when to stop.", moved("keep blinking", ball = true)!!.first)
         for (text in listOf("stop", "Stop it.", "stop blinking", "okay stop now", "you can stop now", "that's enough")) assertEquals(text, listOf(Rest), asked(text))
     }
 
@@ -70,11 +70,11 @@ class GesturesTest {
             "Pull a silly face and then smile" to listOf(Tilt, Wide, Wink, Smile), "look shy" to listOf(Down, Smile),
         )) assertEquals(text, gestures, asked(text))
         for (text in listOf("Be funny", "Be wise", "get excited", "Look at how tired I am")) assertNull(text, gesturesAsked(text))
-        assertEquals("an eye has no brows", listOf(Stern, Smile), moved("look evil", eye = true)!!.second.map { it.gesture })
+        assertEquals("a ball has no brows", listOf(Stern, Smile), moved("look evil", ball = true)!!.second.map { it.gesture })
     }
 
     @Test fun `each says what fits`() {
-        assertTrue(moved("open your mouth", eye = true)!!.second.isEmpty())
+        assertTrue(moved("open your mouth", ball = true)!!.second.isEmpty())
         assertEquals(1, moved("open your mouth")!!.second.size)
         assertTrue("blink" in moved("What can you do with your face?")!!.first)
         assertTrue(moved("stick your tongue out")!!.second.isEmpty())

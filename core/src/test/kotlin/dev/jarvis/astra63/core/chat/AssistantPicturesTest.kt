@@ -167,8 +167,8 @@ class AssistantPicturesTest {
         assertEquals("all: #8c3cd8", looks.of("Plato").toString())
         progress.clear(); spoken.clear()
         val brain = ScriptedBrain(says("skin: orange\nhair: blue"))
-        assertEquals("This is my idea of it. My skin is orange and my hair is blue.", ask(brain, "Look like Picasso painted you", looks = looks).text)
-        assertTrue(brain.prompts.single().let { it.aside && "top hat" in it.system && it.history.size == 5 })
+        assertEquals("This is my idea of it. I’m blue and orange.", ask(brain, "Look like Picasso painted you", looks = looks).text)
+        assertTrue(brain.prompts.single().let { it.aside && "top hat" in it.system && it.history.map { one -> one.request } == looks.samples("Plato").map { one -> one.first } })
         progress.clear(); spoken.clear()
         assertTrue(ask(ScriptedBrain(says("nothing")), "Grow a third eye on your face", looks = looks).text.startsWith("I couldn’t work that one out"))
         progress.clear(); spoken.clear()
@@ -182,7 +182,7 @@ class AssistantPicturesTest {
         val asked = ScriptedBrain(says("It suits me."), says("Four."))
         ask(asked, "Do you like your new colour?", looks = looks)
         progress.clear(); spoken.clear()
-        assertTrue("My skin is orange" in asked.prompts[0].message)
+        assertTrue("I’m blue and orange" in asked.prompts[0].message)
     }
 
     @Test fun exactPicturesNeedNoModel() {

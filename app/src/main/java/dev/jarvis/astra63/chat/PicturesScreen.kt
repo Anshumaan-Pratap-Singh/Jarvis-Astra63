@@ -16,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.look.ChoicePlate
@@ -47,7 +46,7 @@ internal fun PicturesScreen(entries: List<ChatEntry>, pictureOf: (ChatEntry) -> 
     Page("Pictures", Living.Pictures.key, back) {
         if (drawn.isEmpty()) return@Page Quiet(
             "What I draw for you is kept here. Ask me to show you a heart, the Eiffel Tower or the slope of x squared.",
-            Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 12.dp), MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.Center),
+            Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(top = 12.dp), MaterialTheme.typography.bodyLarge,
         )
         LazyColumn(Modifier.fillMaxSize().edges({ list.canScrollBackward }, { list.canScrollForward }), list, PaddingValues(start = Look.rim, end = Look.rim, bottom = 28.dp)) {
             itemsIndexed(drawn, key = { _, entry -> entry.id }) { i, entry ->

@@ -93,9 +93,5 @@ enum class Size(val word: String, val least: Float, val most: Float) {
     Nose("nose", 0.4f, 2.6f), Ears("ears", 0.4f, 2.4f),
 }
 
-/** What [name] has at all in [look]. */
-fun partsOf(name: String, look: Look = Look()): Set<Part> = faceCalled(look.face)?.parts ?: when (name) {
-    "Plato" -> Part.entries.toSet() - Part.Crown - Part.Gems
-    "Brahma" -> Part.entries.toSet()
-    else -> setOf(Part.All, Part.Eyes, Part.Room)
-}
+/** What there is at all in [look]: a ball of dots has no parts, but a famous head has. */
+fun partsOf(look: Look = Look()): Set<Part> = faceCalled(look.face)?.parts ?: setOf(Part.All, Part.Room)

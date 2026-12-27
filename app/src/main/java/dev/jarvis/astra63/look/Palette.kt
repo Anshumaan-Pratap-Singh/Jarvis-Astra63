@@ -24,9 +24,6 @@ internal data class Palette(val ink: Color, val main: Color, val second: Color, 
     /** What the middle of a sheet of glass looks like over the room. */
     val sheet get() = if (pale) lerp(ground, Color.White, 0.45f) else Color(ground.red * 0.715f + deep.red * 0.28f, ground.green * 0.715f + deep.green * 0.28f, ground.blue * 0.715f + deep.blue * 0.28f)
 
-    /** What the lines are made of, in the order of [dev.jarvis.astra63.look.figure.Air.DYES]. */
-    fun air() = listOf(ink, main, second, hot).flatMap { listOf(it.red, it.green, it.blue) }.toFloatArray()
-
     /** The same character before another background, where [line] can be read. What wouldn't stand out from it gives way. */
     fun before(ground: Color, line: Color, dark: Boolean): Palette {
         val behind = light(ground.toArgb())

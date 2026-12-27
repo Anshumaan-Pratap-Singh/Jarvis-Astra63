@@ -29,7 +29,7 @@ internal class Fit(val x: Float, val y: Float, val z: Float, val wide: Float, va
  * @property skull What nobody can look through, though he is only made of dots.
  */
 internal class Body(val fits: Map<WornOn, Fit>, val ears: Double, val reach: Float, private val skull: Fit, private val scalp: Fit? = null) {
-    fun fit(garment: Garment) = scalp?.takeIf { garment === Garment.BALD || garment === Garment.UNDER_CROWN } ?: fits.getValue(garment.spot)
+    fun fit(garment: Garment) = scalp?.takeIf { garment === Garment.BALD } ?: fits.getValue(garment.spot)
 
     /** Whoever looks at a surface at [at] that faces [way] would have to look through his head. */
     fun hides(at: FloatArray, way: FloatArray): Boolean {

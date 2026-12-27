@@ -8,7 +8,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.chat.key
 
@@ -45,15 +44,15 @@ internal fun CharactersScreen(changed: Set<Persona>, voice: String?, busy: Boole
                 }
             }
             Quiet(
-                "Ask any of us for another look: “wear a top hat”, “make your dots purple” or “dress up as Einstein”.",
-                Modifier.fillMaxWidth().padding(horizontal = Look.inset).padding(top = 18.dp), MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center),
+                "Ask any of us for another look: “turn into a dragon”, “wear a top hat”, “make your dots purple” or “dress up as Einstein”.",
+                Modifier.fillMaxWidth().padding(horizontal = Look.inset).padding(top = 18.dp), MaterialTheme.typography.bodyMedium,
             )
         }
     }
 }
 
 private val Persona.about get() = when (this) {
-    Persona.Iris -> "An eye of amber fibres round a glass lens. A calm woman’s voice."
-    Persona.Plato -> "The philosopher’s ancient portrait in dots. A warm old teacher."
-    Persona.Brahma -> "An old face under a gold crown, in dots. Deep and slow."
+    Persona.Iris -> "Quick and light, with small ripples. A calm woman’s voice."
+    Persona.Plato -> "Even and unhurried. A warm old teacher."
+    Persona.Brahma -> "Slow, high waves. A deep old voice."
 }

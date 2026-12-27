@@ -10,13 +10,15 @@ enum Dial {
   U_t, U_level, U_gather, U_pixel, U_ratio, U_amount, U_beam, U_w, U_poke, U_tint, U_jaw, U_pout, U_smile, U_press, U_bite, U_fill, U_brow, U_own, U_chant, U_near,
   U_floor_, U_veda, U_lid, U_wink, U_fine, U_gaze, U_tongue, U_wide, U_frown, U_open, U_spin, U_scan, U_happy, U_low, U_strength, U_far, U_glow, U_room, U_me, U_there,
   U_at, U_see, U_be, U_pose, U_sinks, U_brighter, U_clearer, U_dense, U_nosed, U_eared, U_mold, U_behind, U_mid, U_late,
-  U_body, U_stream, U_quiet, U_ink, U_tone, U_pale, U_hot, U_touch, U_gust, U_voice, U_amid, DIALS, M_view = DIALS, M_lens, M_normal, M_heard, M_drops, ALL_DIALS
+  U_body, U_stream, U_quiet, U_ink, U_tone, U_pale, U_hot, U_touch, U_gust, U_voice, U_amid,
+  U_act, U_moves, U_up0, U_up1, U_up2, U_low0, U_low1, U_low2, U_solid, U_dimmed, U_sways, DIALS, M_view = DIALS, M_lens, M_normal, M_heard, M_drops, ALL_DIALS
 };
 static const char* const NAMES[] = {
   "t", "level", "gather", "pixel", "ratio", "amount", "beam", "w", "poke", "tint", "jaw", "pout", "smile", "press", "bite", "fill", "brow", "own", "chant", "near",
   "floor_", "veda", "lid", "wink", "fine", "gaze", "tongue", "wide", "frown", "open", "spin", "scan", "happy", "low", "strength", "far", "glow", "room", "me", "there",
   "at", "see", "be", "pose", "sinks", "brighter", "clearer", "dense", "nosed", "eared", "mold", "behind", "mid", "late",
-  "body", "stream", "quiet", "ink", "tone", "pale", "hot", "touch", "gust", "voice", "amid", "modelViewMatrix", "projectionMatrix", "normalMatrix", "heard", "drops"
+  "body", "stream", "quiet", "ink", "tone", "pale", "hot", "touch", "gust", "voice", "amid",
+  "act", "moves", "up0", "up1", "up2", "low0", "low1", "low2", "solid", "dimmed", "sways", "modelViewMatrix", "projectionMatrix", "normalMatrix", "heard", "drops"
 };
 /** [even] makes a normal as long as before after [normal] has turned it. It is 0 when that also squashes it, so that each one needs a number of its own. */
 struct Uniforms { float u[DIALS][4] = {}, view[16] = {}, lens[16] = {}, normal[9] = {}, heard[48] = {}, drops[24] = {}, even = 1; };
@@ -378,6 +380,86 @@ static Dots form(const Uniforms& U, Given in) {
   vec3 lit = in.three(F_col) * (.34f + .78f * max(dot(n, L), 0.f)) + .15f * (s8 * s8 * s8 * s4) + rgb(.72f, .84f, 1.f) * (.045f + .24f * rim * rim * rim);
   o.c = there ? lit : mix(was, lit, smoothstep(.2f, .85f, k)); o.c = mix(o.c, u3(tint), clamp(glow, 0.f, .7f)); o.wide = dotSize(U, mix((F).0075f, u1(fill), k), o.m); return o;
 }
+
+// ---- The ball of dots, and the nerves round it ----
+
+/** How loud it was at [q] of the last second, from 0, which is now, to 1. */
+INL F said(const Uniforms& U, F q) {
+  q = clamp(q, 0.f, 1.f) * 32.f; const F from = floor(q), k = q - from; F a, b; for (int i = 0; i < 8; i++) { const int at = (int)from[i]; a[i] = U.heard[at]; b[i] = U.heard[at + 1]; } return mix(a, b, k);
+}
+INL vec3 swung(vec3 p, F a) { F c = cos(a), s = sin(a); return {p.x * c + p.z * s, p.y, p.z * c - p.x * s}; }
+/** at 0, id 3, dye 6 */
+static Dots ball(const Uniforms& U, Given in) {
+  const vec3 one = in.three(0), id = in.three(3); const Dye own = dye(in, 6); const float *act = U.u[U_act], *moves = U.u[U_moves], *w = U.u[U_w], t = U.u[U_t][0], level = U.u[U_level][0]; const bool solid = U.u[U_solid][0] > .5f; vec3 u = one, p = one; F glow = 0.f; Dots o;
+  if (w[1] > .002f) {
+    const float th = w[1]; F y = (one.y * .5f + .5f) * 7.f, b = min(floor(y), 6.f), q = (b + .5f + (y - b - .5f) * (1.f - .46f * th)) / 7.f * 2.f - 1.f, r = mix((F)1.f, sqrt(1.f - q * q) / max(sqrt(1.f - one.y * one.y), .02f), (F)th) * (1.f + th * .13f * sin(b * 2.3f + t * 1.7f));
+    p = swung(vec3{one.x * r, mix(one.y, q, (F)th), one.z * r}, u1(spin) * (mod(b, 2.f) * 2.f - 1.f) * (1.f + step(1.5f, mod(b, 3.f)))); u = normalize(p); glow = th * .22f * (.5f + .5f * sin(b * 2.3f + t * 1.7f));
+  }
+  const vec3 n = u; const F front = atan(sqrt(1.f - u.z * u.z), u.z) * (1.f / 3.14159f); const float quick = t * moves[1], fine = moves[2];
+  F sea = sin(u.x * (2.4f * fine) + quick * 1.1f) * cos(u.y * (3.1f * fine) - quick * .8f) + .6f * sin((u.z + u.y) * (2.7f * fine) + quick * .65f) + .35f * sin((u.x - u.z) * (5.3f * fine) - quick * 1.4f), off = moves[0] * (1.f - .8f * w[0]) * (1.f - .6f * w[1]) * sea;
+  if (w[0] > .002f) { F in_ = said(U, 1.f - front * 2.f) * step(front, .5f) * w[0]; off += in_ * .17f; glow += in_ * .75f; }
+  if (w[3] > .002f) { F away = said(U, front * 1.15f) * w[3]; off += away * (.30f - .16f * front) + w[3] * level * .085f * sin(u.x * (6.f * fine) + t * 5.f) * sin(u.y * (7.f * fine) - t * 6.f); glow += away * .55f; }
+  if (w[2] > .002f) { F comb = (dot(p, rgb(.33f, .92f, .2f)) - u1(beam)) / .075f, hit = exp(-comb * comb) * w[2]; off += hit * .10f; glow += hit * 1.3f; }
+  if (act[2] > .002f) { off += act[2] * .42f * pow(max(.5f + .5f * sin(u.x * 8.f + t * 9.f) * sin(u.y * 9.f - t * 7.f) * sin(u.z * 8.f + t * 6.f), 1e-5f), 2.6f); glow += act[2] * .25f; }
+  p += n * off; if (act[0] > .002f) p += u * (act[0] * (.12f + id.z * id.z * 1.25f));
+  if (act[3] > .002f) { F by = 1.f - act[3] * (.62f * smoothstep(-.5f, 1.05f, p.y) - .10f); p.x *= by; p.z *= by; p.y += act[3] * (.22f * smoothstep(.1f, 1.f, p.y) - .12f); }
+  if (std::fabs(act[1]) > .002f) p = swung(p, p.y * act[1]);
+  F go = 0.f; if (w[1] > .002f) {
+    go = smoothstep(0.f, 1.f, w[1] * 1.6f - id.y * .6f) * step(.87f, fract(id.z * 7.31f));
+    if (any(go > (F)0.f)) { F turn = quick * 1.4f * (.55f + .5f * fract(id.y * 5.7f)) + id.y * 43.98f, r = 1.24f + .26f * fract(id.x * 17.3f); p = mix(p, vec3{cos(turn) * r, sin(turn * 2.f + id.x * 6.f) * .03f + .16f * cos(turn) + (fract(id.x * 91.7f) - .5f) * .05f, sin(turn) * r}, go); glow += go * .7f; }
+  }
+  if (U.u[U_poke][2] > .002f) {
+    const float hold = U.u[U_poke][2]; vec2 d = {p.x - U.u[U_poke][0], p.y - U.u[U_poke][1]}; F near = length(d), press = exp(-near * near / .045f) * hold * step(-.1f, p.z), ring = (near - .40f) / .11f; ring = exp(-ring * ring) * hold * step(0.f, p.z);
+    p.z -= press * .62f; F push = press * .10f / max(near, .01f); p.x += d.x * push; p.y += d.y * push; p += n * (ring * .09f); glow += ring * .25f;
+  }
+  p = gathered(U, p, id, 1.5f); vec3 m = seen(U, p), N = turned(U, n); const float gone = 1.f - smoothstep(.6f, 1.f, u1(gather))[0], free = std::fmax(std::fmin(1.f, act[0] * 2.5f), gone); const F faces = dot(N, normalize(m * -1.f)), loose = max(go, free);
+  o.m = m; o.a = 0.f; o.wide = 0.f; o.c = one; if (all(faces < (F)-.02f & loose <= (F)0.f)) return o;
+  F h = clamp(u.y * .5f + .5f, 0.f, 1.f) * 2.f, first = clamp(h, 0.f, 1.f), then = clamp(h - 1.f, 0.f, 1.f); vec3 low = mix(mix(u3(low2), u3(low1), first), u3(low0), then), up = mix(mix(u3(up2), u3(up1), first), u3(up0), then);
+  F cx = p.x - .13f, cy = p.y - .10f, core = exp((cx * cx + cy * cy) * -9.f) * step(0.f, p.z) * (.55f + level * .9f + w[1] * .25f * (1.f + std::sin(t * 5.f)));
+  const F shows = u1(see) * there(own);
+  if (solid) { o.c = dyed(low * (F).42f, own, .30f) + u3(up1) * (core * .55f); o.a = shows * (1.f - loose) * smoothstep(.12f, .55f, faces); o.m.z -= .05f * scale(U); o.wide = dotSize(U, u1(fill) * 4.2f, o.m); return o; }
+  F lit = dot(N, rgb(-.5077f, .6295f, .6092f) / (F)1.0111f), x = smoothstep(-.35f, .92f, lit), rim = 1.f - clamp(faces, 0.f, 1.f);
+  vec3 v = dyed(mix(low, up, x), own, .42f + .72f * x) + mix(up, rgb(1.f, 1.f, 1.f), (F).3f) * (rim * rim * rim * .35f); o.c = mix(v, u3(hot), clamp(glow + core * .62f, 0.f, .88f)) * (F)(1.f - U.u[U_dimmed][0] * .5f);
+  o.a = shows * mix(smoothstep(-.02f, .22f, faces), (F)1.f, loose); o.wide = dotSize(U, u1(fill) * (.80f + .26f * x + .45f * min(glow, 1.f)) * (1.f - .25f * loose), o.m); return o;
+}
+
+INL vec3 flesh(vec3 n, vec3 own) {
+  F rim = 1.f - max(n.z, 0.f), shine = max(n.x * -.3029f + n.y * .5554f + n.z * .8078f, 0.f), light = max(n.x * -.3980f + n.y * .6965f + n.z * .5970f, 0.f); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
+  return own * (.20f + .34f * light) + (own * (F).75f + .22f) * (rim * rim * .95f) + rgb(.9f, .97f, 1.f) * (shine * shine * .3f);
+}
+INL F calm(const Uniforms& U, F y) { const float* q = U.u[U_quiet]; return (1.f - smoothstep(q[1] - 46.f, q[1] - 4.f, y)) * mix((F)q[2], (F)1.f, smoothstep(q[0] - 22.f, q[0] + 6.f, y)); }
+INL Dots put(const Uniforms& U, vec2 p, F wide, vec3 colour, float power) {
+  Dots o; const float faint = std::fmin(std::fmax((1.f - power) * .86f, 0.f), .96f), k = std::fmin(std::fmax(power / .10f, 0.f), 1.f); o.c = mix(colour, u3(behind), (F)faint); o.a = k * k * (3.f - 2.f * k) * calm(U, p.y); o.wide = max((F)1.2f, wide * u1(ratio));
+  o.m = {p.x / U.u[U_room][0] * 2.f - 1.f, 1.f - p.y / U.u[U_room][1] * 2.f, (F)0.f}; o.flat = (I)-1; return o;
+}
+INL F bump(F x, float sharp) { x = fract(x) - .5f; return exp(x * x * -sharp); }
+INL F signal(const Uniforms& U, F d, F luck) {
+  const float *w = U.u[U_w], t = U.u[U_t][0]; F run = 0.f; if (w[0] + w[3] < .998f) run += bump(d * .6f - t * .16f + luck, 300.f) * .7f * (1.f - w[0] - w[3]); if (w[1] > .002f) run += w[1] * 1.5f * bump(d * 1.1f - t * (.55f + .5f * luck) + luck * 7.f, 90.f);
+  if (w[2] > .002f) { F seek = d - (std::sin(t * 2.1f) * .5f + .5f) * 1.1f; run += exp(seek * seek * -50.f) * 1.8f * w[2]; } if (w[3] > .002f) run += said(U, d) * w[3] * 1.9f; if (w[0] > .002f) run += said(U, 1.f - d) * w[0] * 1.7f; return run;
+}
+/** at 0, side 3, e 6, way, luck, thick */
+static Dots nerve(const Uniforms& U, Given in) {
+  const float *pose = U.u[U_pose], t = U.u[U_t][0], be = U.u[U_be][0], *me = U.u[U_me]; const vec3 at = in.three(0); const F e = in(6), way = in(7), luck = in(8); vec3 m = at;
+  auto posed = [&](vec3 p) { p = {pose[0] * p.x - pose[1] * p.y, pose[1] * p.x + pose[0] * p.y, p.z}; return vec3{pose[2] * p.x + pose[3] * p.z, p.y, pose[2] * p.z - pose[3] * p.x}; };
+  if (U.u[U_sways][0] > 0.f) { F far_ = max(length(at) - .8f, 0.f) * u1(sways); m.x += sin(t * .9f + at.y * 3.f + luck * 9.f) * far_; m.y += sin(t * .8f + at.x * 3.f + luck * 5.f) * far_; }
+  m = posed(m * (F)(.36f + .64f * be)); vec3 out_ = posed(in.three(3)) * (F)be; F each = e / max(length(out_.xy()), 1e-5f); vec3 n = {out_.x * each, out_.y * each, sqrt(1.f - e * e)}, tint = u3(tint);
+  F run = min(signal(U, way * .5f, luck), 1.15f) * u1(amount); return put(U, {me[0] + (m.x + out_.x * e) * me[2], me[1] - (m.y + out_.y * e) * me[2]}, in(9) * (me[2] * be), flesh(n, tint) + (tint * (F).8f + .22f) * run, U.u[U_see][0]);
+}
+/** place 0 */
+static Dots axon(const Uniforms& U, Given in) {
+  const float *b = U.u[U_body], *s_ = U.u[U_stream], t = U.u[U_t][0], dx = b[2] - b[0], dy = b[3] - b[1], bend = s_[0] * 6.2832f, first = .13f * std::sin(bend), many = std::fmax(2.f, std::floor(std::sqrt(dx * dx + dy * dy) / 24.f)); const F s = in(0), e = in(1);
+  auto along = [&](F k) { F by = sin(k * 3.1416f) * (first + .055f * sin(k * 6.2832f + bend * 3.f) + .018f * sin(t * .7f + bend * 5.f + k * 4.f)); return vec2{b[0] + dx * k - dy * by, b[1] + dy * k + dx * by}; };
+  F end = abs(s - .5f) * 2.f, piece = abs(fract(s * many) - .5f) * 2.f; end *= end; end *= end; piece *= piece; piece *= piece; piece *= piece; F half = s_[1] * ((.72f + .42f * (1.f - piece)) * (1.f - end) + 2.3f * end) * (1.f + s_[2] * .5f);
+  vec2 p = along(s), way = normalize(along(s + .02f) - p); vec3 own = mix(u3(tint), u3(tone), s); F run = signal(U, .28f + s * .72f, (F)s_[0]) * (.45f + .55f * s_[2]); if (s_[2] > .002f) run += s_[2] * (.12f + bump(s * .8f - t * .9f, 70.f) * s_[2]);
+  F by = e * half * .62f; return put(U, {p.x - way.y * by, p.y + way.x * by}, half * .95f + .5f, flesh(vec3{-way.y * e, way.x * e * -1.f, sqrt(1.f - e * e)}, own) * (F)1.05f + (own * (F).7f + .45f) * run + own * (F)(s_[2] * .25f), U.u[U_see][0]);
+}
+/** at 0, kind 3 */
+static Dots cell(const Uniforms& U, Given in) {
+  const float* me = U.u[U_me]; const vec3 at = in.three(0), tint = u3(tint); const F kind = in(3);
+  vec3 own = pick(kind < .5f, tint * (F).92f + .10f, pick(kind < 1.5f, mix(tint * (F).46f, u3(behind), (F).18f), pick(kind < 2.5f, tint * (F).85f + .16f, rgb(1.f, .98f, .94f))));
+  return put(U, {me[0] + at.x * me[2], me[1] - at.y * me[2]}, at.z * (2.f * me[2]), own + (tint * (F).4f + .1f) * u1(amount), U.u[U_see][0]);
+}
+static Dots halo(const Uniforms& U, Given) { const float *me = U.u[U_me], see = U.u[U_see][0]; Dots o = put(U, {(F)me[0], (F)me[1]}, (F)(me[2] * 2.f), u3(tint), 1.f); o.a *= (.30f + .40f * U.u[U_amount][0]) * see * see; return o; }
 
 // ---- Iris ----
 

@@ -23,16 +23,6 @@ import kotlinx.coroutines.flow.map
  * @property round The light is round him. Otherwise the colours lie above each other, from the top of the screen to its bottom.
  */
 internal class Room(val ways: List<Color>, val glow: Color, val field: Field, val palette: Palette, val round: Boolean = true) {
-    /** The room that belongs to these colours. */
-    constructor(palette: Palette) : this(
-        listOf(palette.run { Color(ground.red + deep.red * LIT, ground.green + deep.green * LIT, ground.blue + deep.blue * LIT) }, palette.ground), palette.main,
-        palette.run {
-            val on = if (contrast(light(ink.toArgb()), light(main.toArgb())) >= WORDS) ink else ground
-            lerp(ground, deep, 0.3f).let { Field(it, ink, ink.copy(alpha = 0.72f).compositeOver(it), main, on, dark = true) }
-        },
-        palette,
-    )
-
     /** The colour on the way from its first one, at 0, to its last one, at 1. */
     fun at(share: Float): Color {
         val along = share.coerceIn(0f, 1f) * (ways.size - 1)
@@ -51,6 +41,19 @@ internal class Room(val ways: List<Color>, val glow: Color, val field: Field, va
         }
         return near.parts() + far.parts() + glow.parts() + between
     }
+}
+
+/** The deep sea that all of them live in, with nerves of the colour [main], its lighter companion [second], and what glows in it in [hot]. */
+internal fun nerves(main: Long, second: Long, hot: Long): Room {
+    val palette = palette(0xEAF4FB, main, second, hot, 0x0A2140, 0x143C5E)
+    val field = Field(palette.ground, palette.ink, solid(0xA9C1D5), palette.main, solid(0x041327), dark = true)
+    return Room(listOf(0x12395A, 0x0A2140, 0x081A33, 0x050F24).map(::solid), palette.main, field, palette)
+}
+
+/** The same room with [tone] for what glows in it, and with what glowed before for what is on right now. A pale one stays as it is. */
+internal fun Room.toned(tone: Color): Room {
+    if (!field.dark || contrast(light(tone.toArgb()), light(field.ground.toArgb())) < MAIN) return this
+    return Room(ways, glow, Field(field.ground, field.line, field.quiet, tone, solid(0x041327), dark = true), palette.copy(main = tone, second = lerp(tone, Color.White, 0.42f), hot = palette.main), round)
 }
 
 /** The room with the light turned down, for places where there is more to read. A dark one gets darker and a pale one paler. */
@@ -102,9 +105,6 @@ private fun solid(rgb: Int) = Color(0xFF000000 or rgb.toLong())
 
 /** So much of its difference a room gives up. */
 private const val CALM = 0.35f
-
-/** So much light of its own there is right behind him. */
-private const val LIT = 0.55f
 
 private const val WHITE = 0xFFFFFF
 private const val BLACK = 0x0B0910

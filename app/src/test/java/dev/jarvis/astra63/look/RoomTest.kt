@@ -19,8 +19,9 @@ class RoomTest {
 
     @Test fun `everybody keeps his own room until the owner asks for another`() {
         for (who in Persona.entries) assertSame(who.room, who.room(HisLook(mapOf(Part.All to Dye(0xFF0000)))))
-        val numbers = Persona.Plato.room.numbers()
+        val numbers = room(0x2FAE4E).numbers()
         assertEquals(SKY.size * 3, numbers.size)
+        assertEquals(SKY.size * 3, Persona.Plato.room.numbers().size)
         // What lies between the ends of two colours changes nothing.
         assertArrayEquals(FloatArray(3) { numbers[it] + (numbers[3 + it] - numbers[it]) * 2 / 3 }, numbers.copyOfRange(12, 15), 1e-6f)
     }

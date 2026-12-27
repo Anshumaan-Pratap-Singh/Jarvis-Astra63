@@ -1,8 +1,17 @@
-# Jarvis Test 0.4.6, preview 35
+# Jarvis Test 0.4.6, preview 36
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
+
+- **A whole new look, Neurons.** Iris, Plato and Brahma are balls of dots now, and each is the largest cell in a web of nerves. The menu, all seven places, the alarm and the app icon are made of the same tissue.
+- **They move with all they are.** The ball shows what it hears in rings, comes apart into turning slabs while it thinks, has light run over it while it searches, and beats with its own words. Ask it to dance, jump or spin.
+- **They still turn into what you ask for**, take on colours, wear things and become famous faces. What a ball hasn't got, such as a beard, they say.
+- Names and voices are the same as before.
+
+Not tested yet: how smooth it is on a phone. The tests on emulators were still running when this came out.
+
+## New in preview 35
 
 - **Any AI that you let in can see your sketches, pictures and PDFs.** They go to your own server, encrypted, once Jarvis is open and sharing is on. Pictures go smaller than they are on your phone, and without where and when they were taken. Of a PDF the first 40 pages go.
 - They are also on the page that shows your brain in Claude and other AIs, under "Pictures".

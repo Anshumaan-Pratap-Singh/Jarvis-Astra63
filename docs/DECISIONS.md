@@ -1,5 +1,17 @@
 # Decisions
 
+## Neurons (after preview 35)
+
+The owner asked for full redesigns on 26 December 2026, for the characters to become "just a ball of dots that can transform into anything I ask" with movements for everything they do, and then chose this one of six designs.
+
+- **One tissue.** Whoever is there is the largest nerve cell. The seven places of the app are cells too, each with a colour of its own (`Nerves.TONES`, in the order of `Living`), tied to the ball by sheathed nerves. At home they are small and far away. In the menu they stand beside their names. A place shows its own cell and the ball at the top. The voice runs along all nerves.
+- **A ball** has 20,000 dots on a sphere (`BallFigure.kt`, `ball.glsl`). It waves when it rests, shows what it hears in rings, falls apart into turning slabs while it thinks, has a band of light run over it while it searches, and beats with its own words. Gestures move all of it: a nod is a nod of the ball, a wink a quick lean, "dance", "jump" and "spin" are new. Iris, Plato and Brahma keep their names and voices and differ in colour, pace and waves (`Temper`).
+- **What it can't do it says.** A ball has no hair, beard or lips. Asked for those, it says so. It can take on colours, wear things, and become a famous head, a picture or a solid thing as before. When a costume names colours for skin and hair, the ball fades from one to the other.
+- **Everything is dots that touch**, so the nerves need no shader of a new kind, on the processor or the graphics chip. All of it takes 4 to 5 ms a picture at 822 by 1830 points on four threads of the build computer. It hasn't been measured on the owner's phone.
+- **What is left over.** The stone head of Plato, Brahma's face, Iris's eye and the streaming lines are gone, with their files. Their code for the processor in `cpp/shaders.h` and `cpp/face.cpp` isn't used any more and can go too.
+- **Fonts**: Bricolage Grotesque for names and what is said, Hanken Grotesk for the rest, as on the brain page of the server.
+- **To look at every screen** as it is on a phone, build `cpp/face.cpp` as a library for the computer (the command is in `desktop/build.gradle.kts`) and run the tests in `look/` with `JARVIS_FACE` set to its path. The pictures are in `app/build/screens`.
+
 ## One page that every AI shows (memory server 3.4)
 
 The owner asked for this on 26 December 2026: "I want the visuals to also be available via other LLMs", "I want it to all be the same. And I want it to be interactive."
@@ -253,7 +265,7 @@ The owner asked on 23 December 2026 for Plato and Brahma to argue and Iris to su
 
 **On the screen.** While a voice reads it, only the words of whoever speaks are there, in his colours. All of it stays in the chat afterwards. The model later sees only the end of it, because the whole would push out the rest of the chat.
 
-## Wind and Glass (v0.4.6, preview 15)
+## Wind and Glass (v0.4.6, preview 15, replaced by Neurons)
 
 The owner asked on 23 December 2026 for "a complete overhaul of UI", with nothing of the old one as a reference. From several live looks they chose **Wind**, and from three menus **Glass**.
 

@@ -50,7 +50,7 @@ internal class AlertNotifications(private val context: Context) {
             .setSmallIcon(R.drawable.jarvis_mark)
             .setContentTitle(title)
             .setContentText(alerts.joinToString(", ") { it.detail(context) })
-            .setColor(context.getColor(R.color.line))
+            .setColor(context.getColor(R.color.main))
             .setCategory(Notification.CATEGORY_ALARM)
             // Follows the owner's choice about showing private notifications on the lock screen.
             .setVisibility(Notification.VISIBILITY_PRIVATE)

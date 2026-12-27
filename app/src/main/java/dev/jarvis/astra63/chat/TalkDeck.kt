@@ -34,7 +34,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -42,12 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -61,13 +57,15 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jarvis.astra63.look.Field
 import dev.jarvis.astra63.look.Label
-import dev.jarvis.astra63.look.LocalHere
-import dev.jarvis.astra63.look.LocalRoomWidth
-import dev.jarvis.astra63.look.LocalStage
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Mood
 import dev.jarvis.astra63.look.Opening
@@ -80,7 +78,6 @@ import dev.jarvis.astra63.look.Word
 import dev.jarvis.astra63.look.lastOf
 import dev.jarvis.astra63.look.rememberGlass
 import dev.jarvis.astra63.look.rises
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.map
 
@@ -114,7 +111,7 @@ internal fun TalkDeck(
     ) { composing ->
         if (composing) Writing(state, calls, draft, setDraft) { setTyping(false) }
         else TalkRow(
-            { TalkDrop(now, calls, if (standing == null) 0.dp else 15.dp) },
+            { TalkDrop(now, calls) },
             before = when (now.main) {
                 Main.Begin -> null
                 Main.StopAlert -> "Snooze" to calls.snoozeAlerts
@@ -177,12 +174,12 @@ private const val MOST_LARGE = 1.3f
 private const val SIDE = 0.165f
 
 @Composable
-private fun TalkDrop(now: Now, calls: ChatCalls, words: Dp) {
+private fun TalkDrop(now: Now, calls: ChatCalls) {
     val feel = LocalHapticFeedback.current
     val heard = now.main == Main.Mute && now.mood == Mood.Listening
     val speaks = now.main == Main.Stop && now.mood == Mood.Speaking
     Drop(
-        now.main.label, live = heard || speaks || now.main == Main.StopAlert, voice = calls.loudness.takeIf { heard || speaks }, words = words,
+        now.main.label, live = heard || speaks || now.main == Main.StopAlert, voice = calls.loudness.takeIf { heard || speaks },
         onClick = {
             when (now.main) {
                 Main.Begin -> calls.openModels()
@@ -205,19 +202,20 @@ private fun TalkDrop(now: Now, calls: ChatCalls, words: Dp) {
 internal const val THE_DROP = "the drop"
 
 /**
- * The large drop at the bottom. The lines of the room part around it.
+ * The large cell at the bottom.
  *
  * @param voice What can be heard right now, which runs through it.
- * @param words So high are the words right above it, which the lines part round as well.
  */
 @Composable
-internal fun Drop(label: String, onClick: () -> Unit, live: Boolean = false, voice: (() -> Float)? = null, words: Dp = 0.dp) {
+internal fun Drop(label: String, onClick: () -> Unit, live: Boolean = false, voice: (() -> Float)? = null) {
     val touch = remember { MutableInteractionSource() }
     val pressed by touch.collectIsPressedAsState()
     val focused by touch.collectIsFocusedAsState()
     val glass = rememberGlass()
     val density = LocalDensity.current
-    val style = MaterialTheme.typography.titleMedium
+    val cold = Look.main
+    val warm = Look.palette.hot
+    val style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
     val long = remember(label, style, density) { with(density) { measurer.measure(label, style, maxLines = 1).size.width.toDp() } }
     val r = 38.dp * density.fontScale.coerceIn(1f, 1.4f)
@@ -225,24 +223,19 @@ internal fun Drop(label: String, onClick: () -> Unit, live: Boolean = false, voi
     val hot by animateFloatAsState(if (live) 1f else 0f, tween(320), label = "hot")
     val light by animateFloatAsState(if (pressed) 1f else if (focused) 0.6f else 0f, tween(if (pressed) 60 else 360), label = "light")
     val gives by animateFloatAsState(if (pressed && !Look.still) 1f else 0f, Look.settle(), label = "gives")
-    val stage = LocalStage.current
-    val here = LocalHere.current
-    val room = LocalRoomWidth.current
-    var place by remember { mutableStateOf<Offset?>(null) }
-    LaunchedEffect(stage, here, place, half, words) {
-        val at = place ?: return@LaunchedEffect
-        // The lines only know of a drop in the middle of the screen.
-        if (stage != null && here) if (room == null || abs(at.x - room / 2) > 4) stage.noTalk() else stage.talk(at.y, half.value + 9, r.value + 9 + words.value)
-    }
     Box(
-        Modifier.testTag(THE_DROP).onGloballyPositioned { with(density) { place = (it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f)).let { at -> Offset(at.x.toDp().value, at.y.toDp().value) } } }
-            .layout { inside, limits ->
+        Modifier.testTag(THE_DROP).layout { inside, limits ->
                 val wide = (half * 2).roundToPx().coerceAtMost(limits.maxWidth)
                 val tall = (r * 2).roundToPx()
                 val placed = inside.measure(Constraints.fixed(wide, tall))
                 layout(wide, tall) { placed.place(0, 0) }
             }.drawBehind {
                 val k = 1 - 0.05f * gives
+                // Its light falls on what is behind it.
+                val glow = size.height * 0.92f
+                scale((size.width - size.height) / 2 / glow + 1, 1f) {
+                    drawCircle(Brush.radialGradient(0.4f to lerp(cold, warm, hot).copy(alpha = 0.34f + 0.2f * hot), 1f to Color.Transparent, center = center, radius = glow), glow)
+                }
                 glass?.run {
                     if (hot < 1f) drop(center, size.width / 2 * k, size.height / 2 * k, light = light)
                     if (hot > 0f) drop(center, size.width / 2 * k, size.height / 2 * k, hot, heated = true, light = light)
@@ -251,7 +244,7 @@ internal fun Drop(label: String, onClick: () -> Unit, live: Boolean = false, voi
         Alignment.Center,
     ) {
         Row(Modifier.padding(horizontal = 19.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            val colour = glass?.words(live) ?: Look.on
+            val colour = glass?.words(live, cell = true) ?: Look.on
             if (voice != null) Wave(voice, colour, Modifier.weight(1f).height(34.dp))
             // Smaller only where long words, large letters and a small screen come together.
             Text(label, color = colour, style = style, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(12.sp, style.fontSize, 0.5.sp))
@@ -276,8 +269,6 @@ private fun Writing(state: ChatState, calls: ChatCalls, draft: String, setDraft:
     val touch = remember { MutableInteractionSource() }
     val now by rememberUpdatedState(draft)
     LaunchedEffect(touch) { touch.interactions.collect { if (it is PressInteraction.Press) calls.writes(now, true) } }
-    val stage = LocalStage.current
-    LaunchedEffect(stage) { stage?.noTalk() }
     val glass = rememberGlass()
     Column(Modifier.padding(horizontal = Look.rim).padding(bottom = Look.rim).drawBehind { glass?.run { sheet(corner = Look.round.toPx(), light = 0.3f) } }) {
         Field(

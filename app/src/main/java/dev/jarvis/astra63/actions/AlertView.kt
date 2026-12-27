@@ -7,7 +7,6 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RadialGradient
 import android.graphics.Rect
@@ -41,16 +40,15 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
- * Everything on the full-screen alert: the time and what it is about in the middle of a stream, which every stroke of the bell runs
- * through, and two pieces of glass that a sleepy thumb can't miss. They stay in place, and only the words above them scroll.
+ * Everything on the full-screen alert: the time and what it is about in the middle of a large cell, whose arms every stroke of the
+ * bell runs along, and two buttons that a sleepy thumb can't miss. They stay in place, and only the words above them scroll.
  */
 @SuppressLint("ViewConstructor", "SetTextI18n")
 internal class AlertView(context: Context) : FrameLayout(context) {
@@ -58,9 +56,9 @@ internal class AlertView(context: Context) : FrameLayout(context) {
     private val glass = Glass.of(palette, resources.displayMetrics.density)
     private val line = palette.ink.toArgb()
     private val time = TimeView(context, line)
-    private val stream = StreamView(context, palette)
+    private val arms = ArmsView(context, palette)
     private val kinds = text(17f, R.font.sans_medium, palette.second.toArgb())
-    private val words = text(40f, R.font.sans_light, line)
+    private val words = text(34f, R.font.sans_display, line)
     private val problem = text(17f, R.font.sans_semibold, line).apply { visibility = GONE }
     val snooze = button("Snooze ${AlertBook.SNOOZE.toMinutes()} minutes", 21f, R.font.sans_medium, live = false)
     val stop = button("Stop", 30f, R.font.sans_semibold, live = true)
@@ -68,7 +66,7 @@ internal class AlertView(context: Context) : FrameLayout(context) {
     init {
         val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         setBackgroundColor(palette.ground.toArgb())
-        addView(stream, MATCH_PARENT, MATCH_PARENT)
+        addView(arms, MATCH_PARENT, MATCH_PARENT)
         val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -102,7 +100,7 @@ internal class AlertView(context: Context) : FrameLayout(context) {
         page.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> follow() }
     }
 
-    /** The lines part round the time and the words, wherever they are. */
+    /** The arms begin round the time and the words, wherever they are. */
     private fun follow() {
         val at = Rect(0, 0, time.width, time.height)
         offsetDescendantRectToMyCoords(time, at)
@@ -110,7 +108,7 @@ internal class AlertView(context: Context) : FrameLayout(context) {
         offsetDescendantRectToMyCoords(words, last)
         val middle = (at.top + last.bottom) / 2f
         // The corners of the words are inside too, which takes a wider and a higher round than the words themselves.
-        stream.round(at.exactCenterX(), middle, at.width() * 0.86f, (last.bottom - at.top) * 0.66f + dp(20))
+        arms.round(at.exactCenterX(), middle, at.width() * 0.60f, (last.bottom - at.top) * 0.62f + dp(28))
     }
 
     fun show(alerts: List<Alert>) {
@@ -119,8 +117,8 @@ internal class AlertView(context: Context) : FrameLayout(context) {
         kinds.visibility = if (said.kinds.isEmpty()) GONE else VISIBLE
         words.text = said.words
         words.textSize = when {
-            said.words.length <= 40 -> 40f
-            said.words.length <= 110 -> 28f
+            said.words.length <= 40 -> 34f
+            said.words.length <= 110 -> 26f
             else -> 21f
         }
         time.set(alerts.first().dueMs)
@@ -136,7 +134,7 @@ internal class AlertView(context: Context) : FrameLayout(context) {
         typeface = resources.getFont(font)
         setTextColor(colour)
         gravity = Gravity.CENTER_HORIZONTAL
-        letterSpacing = if (size > 30) -0.03f else 0f
+        letterSpacing = if (size > 30) -0.018f else 0f
         includeFontPadding = false
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
@@ -147,7 +145,7 @@ internal class AlertView(context: Context) : FrameLayout(context) {
         isAllCaps = false
         typeface = resources.getFont(font)
         letterSpacing = -0.015f
-        setTextColor(line)
+        setTextColor(if (live) glass.words(heated = true, cell = true).toArgb() else line)
         stateListAnimator = null
         background = GlassDrawable(glass, resources.displayMetrics.density, live)
     }
@@ -247,18 +245,14 @@ private class TimeView(context: Context, colour: Int) : View(context) {
     }
 }
 
-/**
- * Fine shining lines that stream from side to side and part round the words. Every stroke of the bell runs outwards through them and
- * dies away.
- */
+/** The arms of a large cell that reach from the words to the edges of the screen. Every stroke of the bell runs outwards along them. */
 @SuppressLint("ViewConstructor")
-private class StreamView(context: Context, private val palette: Palette) : View(context) {
+private class ArmsView(context: Context, private val palette: Palette) : View(context) {
     private val density = resources.displayMetrics.density
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val back = Paint()
     private val still = !ValueAnimator.areAnimatorsEnabled()
-    private val path = Path()
-    private val heights = FloatArray(PIECES + 1)
+    private val at = FloatArray((PIECES + 1) * 2)
     private var x = 0f
     private var y = 0f
     private var across = 1f
@@ -268,14 +262,14 @@ private class StreamView(context: Context, private val palette: Palette) : View(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    /** What the lines go round: its middle, and how far it reaches to the sides and up. */
+    /** What the arms grow from: its middle, and how far it reaches to the sides and up. */
     fun round(x: Float, y: Float, across: Float, up: Float) {
         this.x = x
         this.y = y
         this.across = across.coerceAtLeast(1f)
         this.up = up.coerceAtLeast(1f)
         back.shader = RadialGradient(
-            x, y, max(width, height) * 0.62f, intArrayOf(lerp(palette.ground, palette.deep, 0.95f).toArgb(), lerp(palette.ground, palette.deep, 0.30f).toArgb(), palette.ground.toArgb()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP,
+            x, y, max(width, height) * 0.62f, intArrayOf(palette.deep.toArgb(), lerp(palette.ground, palette.deep, 0.30f).toArgb(), palette.ground.toArgb()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP,
         )
         invalidate()
     }
@@ -284,61 +278,74 @@ private class StreamView(context: Context, private val palette: Palette) : View(
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), back)
         val now = if (still) 0.35f else drawingTime / 1000f
         val stroke = if (still) 0.35f else now % STROKE / STROKE
-        val middle = (LINES - 1) / 2f
-        for (i in 0 until LINES) {
-            val part = (i - middle) / middle
-            val side = if (part < 0) -1f else 1f
-            val from = abs(part).pow(1.15f) * REACH + 0.02f
-            val luck = (sin(i * 12.9898f) * 43758.547f).let { it - floor(it) }
-            path.rewind()
-            for (k in 0..PIECES) {
-                val along = width * k / PIECES.toFloat()
-                val a = (along - x) / across
-                val high = from + 0.05f * sin(a * 1.7f - now * 0.9f + i * 0.21f)
-                // The way of water round a stone, found in a few steps.
-                var v = max(high, sqrt(max(0f, 1 - a * a))) + 0.02f
-                repeat(4) {
-                    val r = a * a + v * v
-                    val off = v * (1 - 1 / r) - high
-                    v = max(v - off / max(1 - 1 / r + 2 * v * v / (r * r), 0.05f), sqrt(max(0f, 1 - a * a)) + 0.001f)
-                }
-                val far = sqrt(a * a + v * v) - 1
-                var rings = 0f
-                for (back in 0..1) {
-                    val since = stroke + back - far * 0.42f
-                    if (since > 0) rings += exp(-since * 3.4f - far * 0.5f) * sin(since * 9 * PI.toFloat())
-                }
-                heights[k] = y + side * (v + rings * 0.085f) * up
-                if (k == 0) path.moveTo(along, heights[k]) else path.lineTo(along, heights[k])
-            }
-            val fades = 1 - smooth(0.55f, 1f, abs(part))
-            val colour = if (luck > 0.90f) palette.hot else if (luck > 0.55f) palette.second else palette.main
-            paint.color = colour.toArgb()
-            paint.alpha = (255 * fades * (0.26f + 0.34f * luck)).toInt()
-            paint.strokeWidth = density * if (luck > 0.82f) 2.4f else 1.1f
-            canvas.drawPath(path, paint)
-            // A light runs along some of them.
-            if (i % 3 == 0) {
-                val at = ((now * (0.16f + 0.10f * luck) + luck * 7) % 1.3f * PIECES).toInt()
-                for (step in 0 until TAIL) {
-                    val piece = at - step
-                    if (piece !in 0 until PIECES) continue
-                    paint.color = palette.ink.toArgb()
-                    paint.alpha = (230 * fades * (1 - step / TAIL.toFloat()).pow(1.6f)).toInt()
-                    canvas.drawLine(width * piece / PIECES.toFloat(), heights[piece], width * (piece + 1) / PIECES.toFloat(), heights[piece + 1], paint)
-                }
-            }
+        for (i in 0 until ARMS) {
+            val angle = (i + 0.5f + (luck(i, 1) - 0.5f) * 0.5f) / ARMS * 2 * PI.toFloat()
+            reach(i, angle, cos(angle) * across * 0.97f, sin(angle) * up * 0.97f, max(width, height) * (0.20f + 0.10f * luck(i, 2)), (11 + 6 * luck(i, 3)) * density, now)
+            arm(canvas, 0f, stroke, (11 + 6 * luck(i, 3)) * density)
+            // One branch leaves it halfway.
+            val fork = PIECES / 2
+            val thin = (5 + 3 * luck(i, 4)) * density
+            reach(i + ARMS, angle + if (luck(i, 5) > 0.5f) 0.75f else -0.75f, at[fork * 2] - x, at[fork * 2 + 1] - y, max(width, height) * 0.13f, thin, now)
+            arm(canvas, 0.5f, stroke, thin)
         }
+        // The cell itself, with a skin that lights up when the bell strikes.
+        val lit = exp(-stroke * 5)
+        paint.alpha = 255
+        paint.style = Paint.Style.FILL
+        paint.color = lerp(palette.ground, palette.main, 0.14f + 0.05f * lit).toArgb()
+        canvas.drawOval(x - across, y - up, x + across, y + up, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 3 * density
+        paint.color = lerp(palette.main, palette.ink, 0.6f * lit).toArgb()
+        canvas.drawOval(x - across, y - up, x + across, y + up, paint)
         if (!still) postInvalidateOnAnimation()
+    }
+
+    /** Works out where an arm runs that starts [dx], [dy] from the middle and goes [long] to the side of [angle]. It bends and sways. */
+    private fun reach(seed: Int, angle: Float, dx: Float, dy: Float, long: Float, thick: Float, now: Float) {
+        at[0] = x + dx
+        at[1] = y + dy
+        for (k in 1..PIECES) {
+            val s = k / PIECES.toFloat()
+            val turned = angle + sin(s * 5 + luck(seed, 6) * 6) * 0.75f * s + 0.10f * s * sin(now * 0.9f + seed)
+            at[k * 2] = at[k * 2 - 2] + cos(turned) * long / PIECES
+            at[k * 2 + 1] = at[k * 2 - 1] + sin(turned) * long / PIECES
+        }
+    }
+
+    /** Draws it, first its dark side and then the light on it, thinner and thinner. It begins [from] of the way that the strokes take. */
+    private fun arm(canvas: Canvas, from: Float, stroke: Float, thick: Float) {
+        for (layer in 0..2) for (k in 0 until PIECES) {
+            val s = k / PIECES.toFloat()
+            val way = from + s * 0.6f
+            var lit = 0f
+            for (last in 0..1) {
+                val off = (stroke + last) * 1.3f - way
+                lit += exp(-off * off * 40) * (1 - way * 0.5f)
+            }
+            val colour = when (layer) {
+                0 -> lerp(palette.ground, palette.main, 0.34f)
+                1 -> lerp(lerp(palette.ground, palette.main, 0.62f), palette.main, lit.coerceAtMost(1f))
+                else -> lerp(palette.main, palette.ink, 0.35f + 0.6f * lit.coerceAtMost(1f))
+            }
+            paint.color = colour.toArgb()
+            paint.alpha = (255 * (1 - smooth(0.6f, 1f, way)) * if (layer == 2) 0.55f + 0.4f * lit.coerceAtMost(1f) else 1f).toInt()
+            val wide = thick * (1 - 0.8f * s)
+            paint.strokeWidth = wide * WIDTHS[layer]
+            val aside = -wide * ASIDES[layer]
+            canvas.drawLine(at[k * 2] + aside, at[k * 2 + 1] + aside, at[k * 2 + 2] + aside, at[k * 2 + 3] + aside, paint)
+        }
     }
 
     private companion object {
         const val STROKE = 1.6f
-        const val LINES = 44
-        const val PIECES = 56
-        const val TAIL = 14
+        const val ARMS = 13
+        const val PIECES = 18
 
-        /** How far the outermost lines run from the words, compared with how high their own space is. */
-        const val REACH = 2.2f
+        /** How wide the dark side, the arm itself and the light on it are, and how far these lie towards the light. */
+        val WIDTHS = floatArrayOf(1f, 0.72f, 0.18f)
+        val ASIDES = floatArrayOf(0f, 0.08f, 0.18f)
+
+        fun luck(i: Int, n: Int) = (sin(i * 12.9898f + n * 78.233f) * 43758.547f).let { it - floor(it) }
     }
 }
