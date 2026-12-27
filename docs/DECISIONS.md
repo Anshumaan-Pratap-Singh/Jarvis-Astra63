@@ -163,7 +163,7 @@ The owner said on 27 December 2026: "The memory UI, like in the web, it's neuron
 - **What the app sets itself:** `window.STEADY` keeps the map at 60 pictures a second for as long as it moves, where the page goes down to 30 when nobody touches it. A slow phone gets fewer pixels sooner. The ground comes from the room.
 - **Colours are categories**, no longer the kind of memory. `TONES` in `MemoryStage.kt` and in `brain.js` must stay the same. The kinds can still be shown alone, by their names.
 - **Nothing is made up.** The page had filled a brain with small dots for memories to come. The owner said (27 December 2026): "do not create fake notes to mimic a brain, it should naturally go into a brain." So each cell is a memory, each line a link, and `memory-mind.js` moves the cells onto a brain as their number goes from 24 to 120.
-- **What it costs** on the build computer: 0.6 ms of script a picture with 40 or 300 memories (0.2 to 0.3 before), and once about a quarter of a second when the map opens. The graphics part hasn't been measured on a phone.
+- **What it costs** on the build computer: 0.6 ms of script a picture with 40 or 300 memories (0.2 to 0.3 before), and once about a quarter of a second when the map opens. On the owner's phone the map ran at 56 pictures a second, 43 at the lowest (27 December 2026).
 
 ## Categories on the memory server (after preview 31)
 

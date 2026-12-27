@@ -1,8 +1,16 @@
-# Saraswati 0.4.6, preview 47
+# Saraswati 0.4.6, preview 48
 
 Saraswati, called Jarvis Test and then Saraswati Test until now, for 64-bit ARM phones with Android 10 or newer. Install it over the app you have to keep your chats, memories and models.
 
 ## New in this preview
+
+- **Your memories are neurons, as on the web page.** Each memory is a living cell with a nucleus and branches, and a signal runs along every link. Until now the app drew them as glass balls.
+- **Each category has its colour**, the same as on the web. Touch a category above the map, and the rest steps back.
+- **Only what is real.** Every cell is one of your memories, and lines only join those that are linked. A few memories make a web, and as they grow into the hundreds the web turns into a brain by itself.
+
+Seen on the owner’s phone: the map looks right and moves smoothly, with 56 pictures a second in its speed test, 43 at the lowest.
+
+## New in preview 47
 
 - **Backups are .zip files.** Settings, Backup saves one with our chat, your memories, and your notes with their PDFs and pictures. With a password there is a locked file inside the .zip.
 - **Share a backup** sends the same .zip to another app that you choose, such as Drive or an email.
