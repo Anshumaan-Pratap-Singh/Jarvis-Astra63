@@ -47,6 +47,9 @@ private val SOLID = Regex(" (?:in (?:3-?d|three dimensions|space)|3-?d|model|sha
 
 /** What kind of thing it is, said behind it, as in "a lotus flower". */
 private val KIND = Regex(" (?:flower|blossom|plant|animal|bird|fruit|vegetable|creature|monster|insect|building|monument|instrument|toy|vehicle|symbol|sign|planet)s?$")
+/** The same in front of it, as in "the planet Mars". */
+private val KIND_FIRST = Regex("^(?:planet|lord|god|goddess) (?=\\w)")
+
 /** Words that say it is more than one thing. */
 private val JOINS = setOf("a", "an", "the", "of", "on", "in", "at", "to", "with", "and", "or", "for", "from", "under", "over", "by", "my", "your")
 /** Their last word says nothing about how they look. */
@@ -72,10 +75,10 @@ internal fun formNamed(words: String, near: Boolean = true): Found? {
         val dye = dyeSaid(match.groupValues[2]) ?: return null
         return thing(match.groupValues[1], article, near)?.dyed(dye, null, said)
     }
-    val bare = text.replace(KIND, "")
+    val bare = text.replace(KIND, "").replace(KIND_FIRST, "")
     if (bare != text) formNamed(bare, near)?.let { return it }
     // "A wedding cake" is at least a cake.
-    if (near && parts.size in 2..3 && text !in MISNAMED && parts.none(JOINS::contains)) thing(parts.last(), null, near = true)?.let { return Found(it.form, called(said, article)) }
+    if (near && parts.size in 2..3 && text !in MISNAMED && parts.none(JOINS::contains)) thing(parts.last(), null, near = true)?.let { return Found(it.form, plainly(said, article)) }
     return null
 }
 
@@ -98,10 +101,10 @@ private fun articled(name: String) = if (name.isEmpty()) "" else (if (name[0] in
 
 private fun thing(text: String, article: String?, near: Boolean): Found? {
     for (name in listOf(text, text.removeSuffix("s"), text.removeSuffix("es"), text.removeSuffix("ies") + "y", text.removeSuffix("ves") + "f").distinct()) {
-        KEPT[name]?.let { kept -> return Found(Form(called(name, article), kept::cloud), null) }
-        COLOURED[name]?.split('=')?.let { (thing, colour) -> return Found(Form(called(name, article)) { BY_NAME.getValue(thing).cloud(it).recoloured(checkNotNull(dyeSaid(colour))) }, null) }
-        NEAR[name]?.let { other -> return if (near) Found(Form(called(other, null)) { BY_NAME.getValue(other).cloud(it) }, called(name, article)) else null }
-        BY_NAME[name]?.let { thing -> return Found(Form(called(name, article), thing::cloud), null) }
+        KEPT[name]?.let { kept -> return Found(Form(kept.called(name, article), kept::cloud), null) }
+        COLOURED[name]?.split('=')?.let { (thing, colour) -> return Found(Form(plainly(name, article)) { BY_NAME.getValue(thing).cloud(it).recoloured(checkNotNull(dyeSaid(colour))) }, null) }
+        NEAR[name]?.let { other -> return if (near) Found(Form(plainly(other, null)) { BY_NAME.getValue(other).cloud(it) }, plainly(name, article)) else null }
+        BY_NAME[name]?.let { thing -> return Found(Form(plainly(name, article), thing::cloud), null) }
     }
     return null
 }
@@ -112,7 +115,10 @@ private val NAMES = mapOf("eiffel tower" to "Eiffel Tower", "taj mahal" to "Taj 
     "jupiter" to "Jupiter", "mars" to "Mars", "venus" to "Venus", "neptune" to "Neptune", "uranus" to "Uranus", "mercury" to "Mercury", "everest" to "Everest", "mount everest" to "Mount Everest", "mount fuji" to "Mount Fuji", "titanic" to "Titanic", "ufo" to "UFO", "tv" to "TV", "godzilla" to "Godzilla", "big ben" to "Big Ben")
 private val BARE = setOf("saturn", "jupiter", "mars", "venus", "neptune", "uranus", "mercury", "dna", "earth", "paris", "everest", "mount everest", "mount fuji", "godzilla", "big ben", "new york", "iron man", "lightning", "fire", "wine", "glasses", "sunglasses", "spectacles", "coffee", "tea", "drums")
 
-private fun called(name: String, article: String?): String {
+/** By its other names it is called as was asked, unless there is only one of it. */
+private fun Kept.called(name: String, article: String?): String = written?.takeIf { name == names.first() || !it.startsWith("a ") && !it.startsWith("an ") } ?: plainly(name, article)
+
+private fun plainly(name: String, article: String?): String {
     val written = NAMES[name] ?: name
     return if (name in BARE && !(name == "earth" && article != null)) written else if (article != null || name in ONLY) "the $written" else if (name == "ufo") "a UFO" else articled(written)
 }
@@ -120,8 +126,19 @@ private fun called(name: String, article: String?): String {
 /** The same with [dye] in place of the colour that most of it has. Lighter and darker places stay so. */
 internal fun Cloud.recoloured(dye: Dye): Cloud {
     if (size == 0) return this
-    val main = colours.toList().groupingBy { it }.eachCount().maxBy { it.value }.key
     fun part(rgb: Int, k: Int) = rgb shr (16 - 8 * k) and 255
+    val seen = colours.toList().groupingBy { it }.eachCount()
+    // What was photographed has one colour in many shades, so there
+    // the most common kind of colour counts, in all its shades, and rather a strong one than black, white or grey.
+    val shaded = seen.size > 40
+    val main = if (!shaded) seen.maxBy { it.value }.key else {
+        val kind = seen.entries.groupBy { (rgb, _) -> (0..2).map { part(rgb, it) / 52 } }.maxBy { (kind, same) -> same.sumOf { it.value } * (1 + kind.max() - kind.min()) }.value
+        val many = kind.sumOf { it.value }
+        (0..2).fold(0) { rgb, k -> rgb shl 8 or (kind.sumOf { part(it.key, k).toLong() * it.value } / many).toInt() }
+    }
+    fun top(rgb: Int) = (0..2).maxOf { part(rgb, it) }.coerceAtLeast(1)
+    /** How different the two are when both are equally bright. What is nearly black is like nothing else. */
+    fun apart(rgb: Int) = if (top(rgb) * 5 < top(main)) 255f else (0..2).maxOf { kotlin.math.abs(part(rgb, it) / top(rgb).toFloat() - part(main, it) / top(main).toFloat()) } * 200
     var low = Float.MAX_VALUE; var high = -Float.MAX_VALUE; var reach = 1e-6f
     for (i in 0 until size) { low = minOf(low, at[i * 3 + 1]); high = maxOf(high, at[i * 3 + 1]); reach = maxOf(reach, kotlin.math.abs(at[i * 3])) }
     val tall = maxOf(high - low, 1e-6f)
@@ -129,7 +146,7 @@ internal fun Cloud.recoloured(dye: Dye): Cloud {
     return Cloud(at, ways, IntArray(size) { i ->
         seed = seed * 1103515245 + 12345
         val old = colours[i]
-        val far = (0..2).maxOf { kotlin.math.abs(part(old, it) - part(main, it)) }
+        val far = (0..2).maxOf { kotlin.math.abs(part(old, it) - part(main, it)) }.toFloat().let { if (shaded) minOf(it, apart(old)) else it }
         val share = (1 - (far - 46) / 40f).coerceIn(0f, 1f)
         if (share == 0f) old else {
             val shade = (brightness(old) + 0.12f) / (brightness(main) + 0.12f)

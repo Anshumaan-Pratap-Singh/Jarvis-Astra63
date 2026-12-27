@@ -13,18 +13,22 @@ import kotlin.math.sqrt
 // Real things. Each was made or scanned by somebody who lets others use it, was looked at by hand, and is kept as the small
 // boxes that its surface goes through. How they are made is in tools/things.
 
-/** One of them. [names] are the words for it, the first of them its own. */
-internal class Kept(val names: List<String>, private val file: String) {
+/**
+ * One of them. [names] are the words for it, the first of them its own. [written] is there for what has a name of its own, such
+ * as "the Colosseum" or "Mars", and for what is never one of many, such as "bamboo".
+ */
+internal class Kept(val names: List<String>, val written: String?, private val file: String) {
     fun cloud(many: Int) = checkNotNull(opened(file)).use(::KeptBoxes).cloud(many)
 }
 
-/** Those that can be found by name. Each line of the list is a file and the names of what is in it. */
+/** Those that can be found by name. Each line of the list is a file, how it is written behind a "=" if that isn't plain, and the names. */
 internal val KEPT: Map<String, Kept> by lazy {
     buildMap {
         val lines = opened("names.txt")?.bufferedReader()?.use { it.readLines() }.orEmpty()
         for (line in lines) {
             val (file, names) = line.split('|', limit = 2).takeIf { it.size == 2 } ?: continue
-            val kept = Kept(names.split('|'), "$file.thing")
+            val (written, words) = names.split('|').partition { it.startsWith("=") }
+            val kept = Kept(words, written.firstOrNull()?.drop(1), "$file.thing")
             for (name in kept.names) putIfAbsent(name, kept)
         }
     }

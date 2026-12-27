@@ -15,6 +15,12 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
 | Jarvis on a PC, and the phone thinking with it | Built, waiting for the owner's PC and phone |
 
+## Saraswati, and real shapes
+
+- [ ] The new name in every text, in what is said and in the call (preview 43). Core and app tests pass. Not yet seen on a phone
+- [ ] A listener for "Hey Saraswati" (preview 43). With made-up voices that it never heard: 85 in 100 calls in English, 94 in Hindi, 67 when very fast, 85 and 92 with noise 10 dB below. Two mistakes in 4.3 hours of talk and reading. Not yet tried on a phone
+- [ ] 1,469 things from real models, each looked at by eye, with their makers named under Licences, and anything else read up before it is drawn (preview 43). Core tests open every one. Not yet seen on a phone
+
 ## Surviving a new installation
 
 - [ ] Memories, notes and the key to the server come back by themselves from the owner's Google backup, and a new key never deletes the server's copy (server 3.8, live since 27 December 2026, and preview 42). Core, app and server tests pass, with the phone's real code against the real server. On an emulator the notes came back after deleting and installing, and nothing was backed up without encryption ([run 52114013502](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/52114013502)). Not yet tried on a phone

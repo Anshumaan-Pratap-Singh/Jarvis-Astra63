@@ -23,7 +23,7 @@ enum class Callee(internal val judged: Int, private vararg val spellings: String
 
 /** How easily Saraswati takes something for a call. [sure] is how sure the [CallJudge] must be. */
 enum class CallEase(internal val boost: Float, internal val least: Float, private val sure: Float) {
-    Strict(1f, 0.25f, 6f), Normal(1.6f, 0.15f, 4f), Easy(3f, 0.05f, 1f);
+    Strict(1f, 0.25f, 6f), Normal(1.6f, 0.15f, 3f), Easy(3f, 0.05f, 1f);
 
     /** Whom the [judge] takes the sound for, or null. */
     fun called(judge: FloatArray): Callee? = Callee.entries.find { judge[it.judged] > sure && judge[it.judged] == judge.max() }

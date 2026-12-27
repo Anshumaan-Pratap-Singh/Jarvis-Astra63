@@ -1,8 +1,19 @@
-# Jarvis Test 0.4.6, preview 42
+# Jarvis Test 0.4.6, preview 43
 
-Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
+Saraswati Test, until now called Jarvis Test, for 64-bit ARM phones with Android 10 or newer. Install it over Jarvis Test to keep your chats, memories and models.
 
 ## New in this preview
+
+- **Jarvis is now Saraswati.** The name has changed on every screen, in everything it says and in the app's own name. The app answers to "Hey Saraswati" and no longer to "Hey Jarvis". If you taught it your own way of saying the call, teach it the new one once. Your memories, chats and settings stay.
+- **Shapes are real models now.** 1,469 things, from a tiger and a lotus flower to the Colosseum and Ganesha, come from models that people made or scanned and share freely. Each was looked at by eye before it went in, and wrong ones were taken out. **Settings, Licences** names every maker.
+- **What isn't among them is read up first.** Saraswati looks at Wikipedia, on the phone or online, before drawing something it doesn't know, and says when it had to draw from memory.
+- **"Hey Saraswati" has its own trained listener.** With made-up voices that it had never heard, it caught 85 in 100 calls in English and 94 in Hindi, and 67 when they were said very fast. In 4.3 hours of other people talking and reading it answered twice by mistake.
+
+Some places keep the old name, because your data depends on them or because they are separate programs: these release pages, the installed program on a PC, and the memory page on the web.
+
+Not tested yet: all of this on a real phone, above all how well "Hey Saraswati" is heard there.
+
+## New in preview 42
 
 - **Your memories survive a new installation.** Delete Jarvis and install him again, and your memories, notes, categories and the connection to your own server come back by themselves. They are kept in your Google account's phone backup, only if that is on, and only encrypted with your screen lock. PDFs and pictures are in it up to 20 MB.
 - **Settings, Backup says when Android last took a copy.** It does so about once a day, while the phone rests on Wi-Fi. Look there before you delete Jarvis.

@@ -75,13 +75,13 @@ class AssistantPicturesTest {
 
     @Test fun drawsWhileTheModelWritesAndSpeaksOnlyItsWords() {
         val brain = ScriptedBrain(says(DRAGON))
-        val outcome = ask(brain, "Draw a griffin") as Outcome.Answered
+        val outcome = ask(brain, "Draw a gremlin") as Outcome.Answered
         assertEquals("Here is a dragon.", outcome.text)
         assertTrue("circle 0, 0, 2 red" in outcome.picture!!)
         assertTrue(spoken.size > 2)
         assertTrue(progress.indexOfFirst { it is Progress.Drawing } < progress.indexOfFirst { it is Progress.Finished })
         val prompt = brain.prompts.single()
-        assertTrue(prompt.drawing && prompt.message == "Draw a griffin\n(Use shapes.)" && prompt.history.all { it.id == 0L })
+        assertTrue(prompt.drawing && prompt.message == "Draw a gremlin\n(Use shapes.)" && prompt.history.all { it.id == 0L })
     }
 
     @Test fun goingAheadDrawsWhatWasAskedFor() {
@@ -119,8 +119,9 @@ class AssistantPicturesTest {
         assertEquals("Here I am as a blue dragon." to listOf("a blue dragon"), turned("Can you turn into a big blue dragon?"))
         assertEquals("Here I am as a red dragon." to listOf("a red dragon"), turned("Make it red", being = "a blue dragon"))
         assertEquals("Here I am as a cube." to listOf("a cube"), turned("Now turn yourself into a cube"))
-        assertEquals("I haven’t got a wolf in me yet, so here’s a fox, the nearest I can do." to listOf("a fox"), turned("become a wolf"))
-        assertEquals("Here I am as a lotus." to listOf("a lotus"), turned("Could you morph into a lotus flower"))
+        assertEquals("Here I am as a wolf." to listOf("a wolf"), turned("become a wolf"))
+        assertEquals("I haven’t got a jackal in me yet, so here’s a fox, the nearest I can do." to listOf("a fox"), turned("become a jackal"))
+        assertEquals("Here I am as a lotus flower." to listOf("a lotus flower"), turned("Could you morph into a lotus flower"))
         assertEquals("Here’s a cat, made of me." to listOf("a cat"), turned("Draw me a cat"))
         assertEquals("Here I am as a dragon." to listOf("a dragon"), turned("look like a dragon"))
         for (back in listOf("Turn back into yourself", "Go back to normal", "Change back")) assertEquals("Here I am again." to listOf(null), turned(back, being = "a dragon"))
@@ -226,40 +227,40 @@ class AssistantPicturesTest {
         progress.clear(); spoken.clear()
         assertFalse("from memory" in ask(ScriptedBrain(says(chart)), "Chart how the Nile at 6650, the Amazon at 6400 and roughly 6300 for the Yangtze compare as bars").text)
         progress.clear(); spoken.clear()
-        assertFalse("from memory" in ask(ScriptedBrain(says("title A dragon\ncircle 0, 0, 2\ncircle 3, 4, 5")), "Draw a griffin").text)
+        assertFalse("from memory" in ask(ScriptedBrain(says("title A dragon\ncircle 0, 0, 2\ncircle 3, 4, 5")), "Draw a gremlin").text)
     }
 
     @Test fun triesOnceMoreAndSaysWhatWasWrong() {
-        val brain = ScriptedBrain(says("I would love to draw a griffin for you."), says("title A dragon\ncircle 0, 0, 2"))
-        val outcome = ask(brain, "Draw a griffin") as Outcome.Answered
+        val brain = ScriptedBrain(says("I would love to draw a gremlin for you."), says("title A dragon\ncircle 0, 0, 2"))
+        val outcome = ask(brain, "Draw a gremlin") as Outcome.Answered
         assertTrue("circle 0, 0, 2" in outcome.picture!!)
         assertEquals(2, brain.prompts.size)
         assertTrue("I would love to draw" in brain.prompts[1].message)
     }
 
     @Test fun aPictureWithoutWordsUsesItsTitle() =
-        assertEquals("Here it is: A dragon.", ask(ScriptedBrain(says("title A dragon\ncircle 0, 0, 2")), "Draw a griffin").text)
+        assertEquals("Here it is: A dragon.", ask(ScriptedBrain(says("title A dragon\ncircle 0, 0, 2")), "Draw a gremlin").text)
 
     @Test fun skippedLinesDoNotSpoilThePicture() =
-        assertTrue("circle" in (ask(ScriptedBrain(says("say Hi there.\nwibble wobble 3\ncircle 0, 0, 2")), "Draw a griffin") as Outcome.Answered).picture!!)
+        assertTrue("circle" in (ask(ScriptedBrain(says("say Hi there.\nwibble wobble 3\ncircle 0, 0, 2")), "Draw a gremlin") as Outcome.Answered).picture!!)
 
     @Test fun answersInWordsWhenNothingCanBeDrawn() {
         val brain = ScriptedBrain(says("wibble 3"), says("wobble 4"), says("A dragon is a big lizard."))
-        val outcome = ask(brain, "Draw a griffin") as Outcome.Answered
+        val outcome = ask(brain, "Draw a gremlin") as Outcome.Answered
         assertNull(outcome.picture)
         assertEquals("I couldn’t draw that, so here it is in words. A dragon is a big lizard.", outcome.text)
-        assertTrue(!brain.prompts[2].drawing && "Draw a griffin" in brain.prompts[2].message)
+        assertTrue(!brain.prompts[2].drawing && "Draw a gremlin" in brain.prompts[2].message)
         progress.clear(); spoken.clear()
         val talks = ScriptedBrain(says("say A dragon breathes fire."), says("say Truly it does."))
-        assertEquals("A dragon breathes fire.\n\nI couldn’t draw it, though.", ask(talks, "Draw a griffin").text)
+        assertEquals("A dragon breathes fire.\n\nI couldn’t draw it, though.", ask(talks, "Draw a gremlin").text)
     }
 
     @Test fun aChangeKeepsTheRest() {
         val brain = ScriptedBrain(says("say It has a hat now.\ntriangle 0, 3, 1 green \"Hat\""))
-        val outcome = ask(brain, "Add a hat", SHOWING, listOf(Exchange(3, "Draw a griffin", "Here is a dragon."))) as Outcome.Answered
+        val outcome = ask(brain, "Add a hat", SHOWING, listOf(Exchange(3, "Draw a gremlin", "Here is a dragon."))) as Outcome.Answered
         assertEquals("It has a hat now.", outcome.text)
         for (part in listOf("\"Head\"", "box 0, -4, 2, 3 red", "\"Hat\"")) assertTrue(part, part in outcome.picture!!)
-        assertEquals("Draw a griffin" to SHOWING, brain.prompts.single().history.last().let { it.request to it.reply })
+        assertEquals("Draw a gremlin" to SHOWING, brain.prompts.single().history.last().let { it.request to it.reply })
     }
 
     @Test fun aChangedPictureReadsBackTheSame() {
@@ -284,7 +285,7 @@ class AssistantPicturesTest {
         ask(brain, "Draw that", history = history)
         assertTrue("Hot rock pushes up" in brain.prompts[0].message)
         progress.clear(); spoken.clear()
-        ask(brain, "Draw a griffin", history = history)
+        ask(brain, "Draw a gremlin", history = history)
         assertTrue("Hot rock" !in brain.prompts[1].message && brain.prompts[1].history.none { "volcano" in it.request })
     }
 
@@ -300,17 +301,17 @@ class AssistantPicturesTest {
     @Test fun troubleEndsTheRequestOnceAsItDoesForWords() {
         val stops: suspend (suspend (String) -> Unit) -> Unit = { it("say Half.\ncircle 0, 0, 1\n"); throw PartFailure("The model stopped.") }
         val hangs: suspend (suspend (String) -> Unit) -> Unit = { it("say Half.\n"); awaitCancellation() }
-        assertTrue(ask(ScriptedBrain(stops), "Draw a griffin").let { it is Outcome.Failed && it.text == "Half.\n\nThe model stopped." })
+        assertTrue(ask(ScriptedBrain(stops), "Draw a gremlin").let { it is Outcome.Failed && it.text == "Half.\n\nThe model stopped." })
         assertEquals(1, drawings.size)
         progress.clear(); spoken.clear()
-        assertTrue(ask(ScriptedBrain(hangs), "Draw a griffin", limits = quick.copy(betweenWordsMs = 60)) is Outcome.TimedOut)
+        assertTrue(ask(ScriptedBrain(hangs), "Draw a gremlin", limits = quick.copy(betweenWordsMs = 60)) is Outcome.TimedOut)
     }
 
     @Test fun stoppingGivesOneCancelledOutcome() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val assistant = Assistant(ScriptedBrain({ it("say Half.\ncircle 0, 0, 1\n"); started.complete(Unit); awaitCancellation() }), today = { "Tuesday" })
         launch { started.await(); delay(50); assistant.stop() }
-        val outcome = assistant.answer(1, "Draw a griffin", emptyList(), false) { progress += it }
+        val outcome = assistant.answer(1, "Draw a gremlin", emptyList(), false) { progress += it }
         assertTrue(outcome is Outcome.Cancelled && outcome.text.startsWith("Half."))
         assertEquals(1, progress.count { it is Progress.Finished })
     }
@@ -384,7 +385,7 @@ class AssistantPicturesTest {
         val painter = NotingPainter("I can’t make images yet.")
         assertEquals("I can’t make images yet.", paint(painter, ScriptedBrain(), "Make an image of a fox").text)
         // This always gave a drawing, and still does.
-        assertTrue((paint(painter, ScriptedBrain(says(DRAGON)), "Make a picture of a griffin") as Outcome.Answered).picture!!.contains("circle"))
+        assertTrue((paint(painter, ScriptedBrain(says(DRAGON)), "Make a picture of a gremlin") as Outcome.Answered).picture!!.contains("circle"))
         // Where nobody can make images, the model answers as before.
         assertEquals("No.", paint(null, ScriptedBrain(says("No.")), "Make an image of a fox").text)
     }
@@ -400,7 +401,7 @@ class AssistantPicturesTest {
 
     @Test fun aDrawingAfterAnImageIsANewOne() {
         val image = painting("1-5", "a cat on a wall")
-        val outcome = paint(NotingPainter(), ScriptedBrain(says(DRAGON)), "Draw a griffin", image) as Outcome.Answered
+        val outcome = paint(NotingPainter(), ScriptedBrain(says(DRAGON)), "Draw a gremlin", image) as Outcome.Answered
         assertTrue("circle" in outcome.picture!! && "painting" !in outcome.picture!!)
     }
 
@@ -560,6 +561,6 @@ class AssistantPicturesTest {
         assertTrue(filmer.filmed.isEmpty())
         assertEquals("I can’t make films yet.", film(NotingFilmer("I can’t make films yet."), ScriptedBrain(), "Make a video of a fox").text)
         // An animation was always a drawing that moves, and still is where there are no films.
-        assertTrue("circle" in (film(NotingFilmer("I can’t make films yet."), ScriptedBrain(says(DRAGON)), "Make an animation of a griffin") as Outcome.Answered).picture!!)
+        assertTrue("circle" in (film(NotingFilmer("I can’t make films yet."), ScriptedBrain(says(DRAGON)), "Make an animation of a gremlin") as Outcome.Answered).picture!!)
     }
 }

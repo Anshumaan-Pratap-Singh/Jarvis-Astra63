@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.core.things
 
+import dev.jarvis.astra63.core.looks.dyeSaid
 import dev.jarvis.astra63.core.visual.dots
 import dev.jarvis.astra63.core.visual.exactPicture
 import dev.jarvis.astra63.core.visual.readPicture
@@ -18,15 +19,15 @@ class ThingsTest {
         for ((words, name) in listOf(
             "a dragon" to "a dragon", "dragons" to "a dragon", "the Eiffel Tower" to "the Eiffel Tower", "Eiffel Tower" to "the Eiffel Tower", "a giant scary dragon in 3D" to "a dragon", "a 3D model of a cat" to null, "butterflies" to "a butterfly", "an elephant" to "an elephant",
             "a blue dragon" to "a blue dragon", "a red and gold dragon" to "a red and gold dragon", "a dragon made of gold" to "a dragon made of gold", "a dark green car" to "a dark green car", "an orange cat" to "an orange cat", "a polar bear" to "a polar bear", "DNA" to "DNA", "a UFO" to "a UFO",
-            "a wolf" to "a fox for a wolf", "Big Ben" to "a skyscraper for Big Ben", "a grey wolf" to "a grey fox for a wolf", "a pirate ship" to "a boat for a pirate ship", "a unicorn" to "a unicorn", "hot dog" to null, "a doctor" to null, "nothing" to null, "" to null,
+            "a wolf" to "a wolf", "Big Ben" to "Big Ben", "a grey wolf" to "a grey wolf", "a pirate ship" to "a pirate ship", "a unicorn" to "a unicorn", "a hot dog" to "a hot dog", "a doctor of time" to null, "nothing" to null, "" to null,
         )) assertEquals(words, name, named(words))
-        assertNull(formNamed("a wolf", near = false))
+        assertNull(formNamed("a werewolf hunter", near = false))
     }
 
     @Test fun theKindBehindANameChangesNothing() {
         for ((words, name) in listOf(
-            "a lotus flower" to "a lotus", "a beautiful lotus flower" to "a lotus", "a blue lotus flower" to "a blue lotus", "a rose flower" to "a rose flower", "a cherry blossom" to "a cherry blossom", "a lion animal" to "a lion",
-            "a wedding cake" to "a cake for a wedding cake", "a hot dog" to null, "a cat on a car" to null,
+            "a lotus flower" to "a lotus flower", "a beautiful lotus flower" to "a lotus flower", "a blue lotus flower" to "a blue lotus flower", "a rose flower" to "a rose flower", "a cherry blossom" to "a cherry blossom", "a lion animal" to "a lion",
+            "a wedding cake" to "a wedding cake", "a moon cake" to "a cake for a moon cake", "a cat on a car" to null,
         )) assertEquals(words, name, named(words))
     }
 
@@ -36,7 +37,7 @@ class ThingsTest {
     }
 
     @Test fun coloursAreTheOnesAskedFor() {
-        val plain = formNamed("a dragon")!!.form.cloud(4_000); val blue = formNamed("a blue dragon")!!.form.cloud(4_000)
+        val plain = Things.all.first { it.name == "dragon" }.cloud(4_000); val blue = plain.recoloured(checkNotNull(dyeSaid("blue")))
         assertEquals(plain.size, blue.size)
         val share = blue.colours.count { (it and 255) > (it shr 16 and 255) + 40 } / blue.size.toFloat()
         assertTrue("$share", share > 0.4f)

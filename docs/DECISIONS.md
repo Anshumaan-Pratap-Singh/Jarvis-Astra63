@@ -9,6 +9,19 @@ The owner, on 27 December 2026: "Rename Jarvis to Saraswati."
 - **Saraswati is also a goddess, a river and a first name.** So the name is only taken for a call after a greeting, in front of an order, or behind a comma at the end. "Remind me about Saraswati" and "Who is Saraswati?" stay whole.
 - **The text says neither he nor she** where that was easy to avoid. The comments in the code still say he.
 
+- **Being called:** three small nets judge the sound together and the middle one of their three scores counts, as for the old names. They learned "Hey Saraswati" from made-up voices, English and Hindi, calm and fast. Thresholds 6, 3 and 1 for Strict, Normal and Easy. At 3, unheard made-up voices are caught 85 times in 100 in English, 94 in Hindi and 67 when very fast, with 2 mistakes in 4.3 hours. Fast calls with noise at 5 dB are the weak spot (36).
+
+## Shapes from real models (preview 43)
+
+The owner, on 27 December 2026: "Make sure that every shape that I ask for is properly researched and looked into, and then it's presented to the user."
+
+- **Why:** the language model on the phone guessed shapes it didn't know. A lotus came out as a ball with a box.
+- **Where they are from:** Objaverse, only models under CC BY 4.0 or CC0. For each word the models whose name, caption and picture (CLIP) fit best were compared, then every chosen one was looked at by eye. Characters that belong to somebody, brands, nudity and wrong or ugly ones went out. What was decided is in `tools/things/review.py`.
+- **How they are kept:** as about 12,000 boxes that the surface goes through, with direction, one of 96 colours and the exact place in the box, about 22 KB each and 32 MB together. The app makes 48,000 dots from that.
+- **Four are made by a program**, because nobody can scan them: a black hole, a galaxy, a comet and the solar system. The planets' distances and sizes are not to scale.
+- **Hand-made shapes stay** where no good model was found.
+- **Everything else** is looked up on Wikipedia first, and the page's description of its look goes to the language model.
+
 ## Surviving a new installation
 
 On 27 December 2026 the owner's memories were gone after Jarvis had been deleted and installed again. The server still had them, but it didn't know the new installation's key, and would have deleted everything had it been told the new code. The owner chose their Google account's phone backup as the place for a copy.
