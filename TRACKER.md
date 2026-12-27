@@ -17,7 +17,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 
 ## Surviving a new installation
 
-- [ ] Memories, notes and the key to the server come back by themselves from the owner's Google backup, and a new key never deletes the server's copy (server 3.8). Core, app and server tests pass, with the phone's real code against the real server. Not yet tried on a phone, and the new server isn't live
+- [ ] Memories, notes and the key to the server come back by themselves from the owner's Google backup, and a new key never deletes the server's copy (server 3.8, live since 27 December 2026, and preview 42). Core, app and server tests pass, with the phone's real code against the real server. On an emulator the notes came back after deleting and installing, and nothing was backed up without encryption ([run 52114013502](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/52114013502)). Not yet tried on a phone
 
 ## The brain in other AIs
 
