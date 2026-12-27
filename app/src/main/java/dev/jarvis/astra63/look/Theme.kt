@@ -100,7 +100,7 @@ private val Text = FontFamily(
     Font(R.font.sans_light, FontWeight.Light), Font(R.font.sans_regular, FontWeight.Normal), Font(R.font.sans_medium, FontWeight.Medium), Font(R.font.sans_semibold, FontWeight.SemiBold),
 )
 
-/** For the name of the place that the owner is in. */
+/** For the name of the place that the owner is in, and for what the characters say. */
 private val Display = FontFamily(Font(R.font.sans_display, FontWeight.SemiBold))
 
 private fun words(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = -0.006, family: FontFamily = Text) = TextStyle(
@@ -108,13 +108,13 @@ private fun words(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, 
     lineBreak = if (size >= 23) LineBreak.Heading else LineBreak.Paragraph,
 )
 
-private fun display(size: Int, line: Int) = words(size, line, FontWeight.SemiBold, -0.035, Display)
+private fun display(size: Int, line: Int, spacing: Double = -0.03) = words(size, line, FontWeight.SemiBold, spacing, Display)
 
 private val Words = Typography(
     // The time that an alert goes off, and the name of a place.
-    displayLarge = display(64, 68), displayMedium = display(44, 50), displaySmall = display(34, 40),
-    // What he says, the longer the smaller. It is light, because it is large.
-    headlineLarge = words(26, 32, FontWeight.Light, -0.022), headlineMedium = words(23, 29, FontWeight.Light, -0.018), headlineSmall = words(20, 28, FontWeight.Normal, -0.012),
+    displayLarge = display(64, 66, -0.045), displayMedium = display(50, 54), displaySmall = display(34, 38),
+    // What he says, the longer the smaller.
+    headlineLarge = display(31, 35, -0.018), headlineMedium = display(26, 31, -0.018), headlineSmall = display(22, 28, -0.012),
     // What something is called, on glass and in a list.
     titleLarge = words(19, 25, FontWeight.Normal, -0.012), titleMedium = words(17, 22, FontWeight.Medium, -0.006), titleSmall = words(15, 20, FontWeight.Medium, -0.004),
     bodyLarge = words(17, 25), bodyMedium = words(15, 21, spacing = -0.002), bodySmall = words(14, 19, spacing = 0.0),
@@ -153,6 +153,14 @@ internal fun JarvisTheme(
 ) {
     val room = remember(who, his) { who.room(his) }
     CompositionLocalProvider(LocalWho provides who, LocalHis provides his, LocalRoom provides room) { OnField(room.field, still, content) }
+}
+
+/** One of the places of the app, where its own cell gives everything its colour. */
+@Composable
+internal fun InPlace(where: Living, content: @Composable () -> Unit) {
+    val room = LocalRoom.current
+    val here = remember(room, where) { room.toned(where.tone) }
+    CompositionLocalProvider(LocalRoom provides here) { OnField(here.field, LocalStill.current, content) }
 }
 
 /** Turns the colours inside out for what lies on a solid plate. */

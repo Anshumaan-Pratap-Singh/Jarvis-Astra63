@@ -5,20 +5,15 @@ import android.content.SharedPreferences
 import dev.jarvis.astra63.core.speaking.Manner
 
 /**
- * Who Jarvis looks like. Each brings its own colours to the whole app.
+ * Who Jarvis is right now: a ball of dots with its own colours, its own way of moving and its own voice.
  *
  * @property room What is behind it, and the colours of the app, until the owner asks for others.
  * @property manner How it speaks, unless the owner has chosen one voice for all.
  */
 internal enum class Persona(val room: Room, val manner: Manner) {
-    /** An eye of amber fibres round a glass lens. */
-    Iris(Room(palette(0xFFF6EE, 0xFF5416, 0xFFC67A, 0x1FE0CF, 0x070309, 0x3D0A38)), Manner.Iris),
-
-    /** The philosopher's ancient portrait, in dots. */
-    Plato(Room(palette(0xF2F6FF, 0x2458FF, 0x8FD3FF, 0xFF4A2B, 0x03050B, 0x071A66)), Manner.Plato),
-
-    /** An old face under a gold crown, before a halo, in dots. */
-    Brahma(Room(palette(0xFFF2E2, 0xD8142A, 0xFFB648, 0xFF7A1C, 0x080203, 0x4D0312)), Manner.Brahma);
+    Iris(nerves(0xFF5C9F, 0xFFA3C9, 0x33BDFF), Manner.Iris),
+    Plato(nerves(0x3CC0FF, 0x9FE4FF, 0xFFA233), Manner.Plato),
+    Brahma(nerves(0xFFA233, 0xFFCE85, 0xFF4F98), Manner.Brahma);
 
     val field get() = room.field
 

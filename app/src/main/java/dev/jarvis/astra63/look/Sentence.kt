@@ -27,10 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,9 +41,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * Something that he says about himself, with the part that the owner can change.
@@ -54,12 +52,12 @@ internal data class Said(val before: String, val value: String, val after: Strin
 }
 
 /**
- * A setting: a bead on a string that runs through all of them. Its name, and in his words how it is, with the part that
+ * A setting: a cell on a nerve that runs through all of them. Its name, and in his words how it is, with the part that
  * can change in colour. Touching it opens what changes it right below, and everything else steps back until that is closed.
  *
  * @param title A short name for it. Without one, only the sentence stands there.
  * @param back Something else is open.
- * @param alert It needs the owner, so its bead glows.
+ * @param alert It needs the owner, so its cell glows.
  */
 @Composable
 internal fun Sentence(
@@ -82,7 +80,7 @@ internal fun Sentence(
         before[0] = said.value
         value.animateTo(rest, tween(900))
     }
-    Column(modifier.fillMaxWidth().graphicsLayer { alpha = present }.string(Look.palette.second.copy(alpha = 0.34f))) {
+    Column(modifier.fillMaxWidth().graphicsLayer { alpha = present }.string(lerp(Look.ground, Look.main, 0.55f))) {
         Row(
             Modifier.fillMaxWidth().drawBehind { glass?.run { sheet(left = BEADS.toPx(), corner = Look.round.toPx(), alpha = light.value * 0.8f) } }
                 .clickable(touch, null, onClickLabel = if (open) "Close" else "Change", role = Role.Button, onClick = onClick)
@@ -106,18 +104,11 @@ internal fun Sentence(
     }
 }
 
-/** The string that the beads hang on. It swings out between them, and ends where the next piece of it begins. */
+/** The nerve that the cells sit on. It is sheathed between them, and ends where the next piece of it begins. */
 private fun Modifier.string(colour: Color) = drawBehind {
     val middle = BEADS.toPx() / 2
-    val swings = (size.height / 84.dp.toPx()).roundToInt().coerceAtLeast(1) * 2 * PI.toFloat() / size.height
-    val path = Path().apply { moveTo(middle, 0f) }
-    val steps = (size.height / 8.dp.toPx()).roundToInt().coerceAtLeast(4)
-    for (i in 1..steps) {
-        val y = size.height * i / steps
-        path.lineTo(middle + 3.dp.toPx() * sin(y * swings), y)
-    }
-    drawPath(path, colour, style = Stroke(1.2.dp.toPx()))
+    drawLine(colour, Offset(middle, 0f), Offset(middle, size.height), 3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(19.dp.toPx(), 3.dp.toPx())))
 }
 
-/** How wide the column is that the beads hang in. */
+/** How wide the column is that the cells sit in. */
 private val BEADS = 40.dp

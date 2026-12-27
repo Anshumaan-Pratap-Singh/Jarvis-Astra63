@@ -1,7 +1,8 @@
 <resources>
-    <color name="ground">#E6E4E3</color>
-    <color name="line">#1D1522</color>
-    <color name="quiet">#463E4C</color>
-    <color name="icon_ground">#EFEDEA</color>
-    <color name="main">#E89C14</color>
+    <color name="ground">#0A2140</color>
+    <color name="line">#EAF4FB</color>
+    <color name="quiet">#A9C1D5</color>
+    <color name="icon_ground">#0A2140</color>
+    <color name="main">#3CC0FF</color>
+    <color name="on_main">#041327</color>
 </resources>

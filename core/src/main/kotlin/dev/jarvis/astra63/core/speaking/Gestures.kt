@@ -17,13 +17,14 @@ enum class Gesture(val seconds: Float, internal val words: String) {
     Left(2.2f, "look left"), Right(2.2f, "look right"), Up(2.2f, "look up"), Down(2.2f, "look down"), AtYou(2.2f, "look at you"),
     Shut(3f, "close eyes|close my eyes"), Wide(2.5f, "open eyes wide|widen eyes"),
     Mouth(2f, "open mouth"), Kiss(1.5f, "kiss|blow a kiss"),
+    Dance(5f, "dance|dances|boogie"), Jump(2.6f, "jump|bounce|hop"), Spin(2.4f, "spin|spin around|twirl"),
     /** Whatever he was told to keep up ends. */
     Rest(0.3f, "relax");
 
     val moves get() = this == Mouth || this == Kiss
 
     /** It is over in a moment, so to go on with it he does it again and again. */
-    val quick get() = this == Blink || this == Wink || this == WinkOther || this == Brows || this == Kiss
+    val quick get() = this == Blink || this == Wink || this == WinkOther || this == Brows || this == Kiss || this == Dance || this == Jump || this == Spin
 }
 
 /** One thing to do, for as long as [seconds]. With [keep] he goes on until he is told to stop. */
@@ -62,7 +63,10 @@ private val ORDERS = listOf(
     Gesture.AtYou to "look (?:straight )?(?:at (?:me|us|the camera)|ahead|forwards?|straight)|face me",
     Gesture.Mouth to "open (?:your|the) mouth(?: (?:wide|wider|up))?|yawn|say a+h+",
     Gesture.Kiss to "(?:blow|give) (?:me |us )?(?:a )?kiss(?: to me)?|kiss me|pucker up|purse your lips|do a kiss(?:y face)?",
-    Gesture.Rest to "relax(?: your face)?|stop|stop (?:smiling|frowning|grinning|staring|laughing|crying|blinking|winking|nodding|shaking $HEAD|wiggling your eyebrows|moving|it|that|now|that face|doing (?:it|that|this)|looking (?:at me|sad|angry|happy))|(?:you can|you may) (?:stop|rest|relax)|that's enough|enough|(?:go )?back to normal|(?:look|be|act) normal|(?:have|make) a (?:normal|straight|neutral) face|close (?:your|the) mouth|wake up|(?:open|you can open) $EYES again",
+    Gesture.Dance to "(?:do (?:a|your|some) |give me a )?(?:little |happy |silly )?(?:dance|dancing|boogie)(?: around| moves?)?$AT|boogie|bust a move|show me your (?:dance )?moves",
+    Gesture.Jump to "(?:do a )?(?:jump|hop|bounce)(?: (?:up and down|around|up|for joy))?$AT",
+    Gesture.Spin to "(?:do a )?(?:spin|twirl)(?: (?:a)?round)?$AT|turn (?:a)?round|turn yourself (?:a)?round|roll over|do a (?:flip|roll)",
+    Gesture.Rest to "relax(?: your face)?|stop|stop (?:smiling|frowning|grinning|staring|laughing|crying|blinking|winking|nodding|dancing|jumping|hopping|bouncing|spinning|twirling|shaking $HEAD|wiggling your eyebrows|moving|it|that|now|that face|doing (?:it|that|this)|looking (?:at me|sad|angry|happy))|(?:you can|you may) (?:stop|rest|relax)|that's enough|enough|(?:go )?back to normal|(?:look|be|act) normal|(?:have|make) a (?:normal|straight|neutral) face|close (?:your|the) mouth|wake up|(?:open|you can open) $EYES again",
 ).map { (gesture, words) -> gesture to whole(words) }
 
 /** Without "be", because "be funny" asks for a joke. */
@@ -91,6 +95,7 @@ private val KEPT = listOf(
     Gesture.Mouth to whole("your mouth open"), Gesture.Stern to whole("frowning|looking (?:angry|serious|stern)"), Gesture.Sad to whole("looking sad"),
     Gesture.Left to whole("looking left"), Gesture.Right to whole("looking right"), Gesture.Up to whole("looking up"), Gesture.Down to whole("looking down"), Gesture.AtYou to whole("looking at me"),
     Gesture.Blink to whole("blinking(?: $EYES)?$AT"), Gesture.Wink to whole("winking$AT"), Gesture.Nod to whole("nodding(?: $HEAD)?$AT"), Gesture.Shake to whole("shaking $HEAD"),
+    Gesture.Dance to whole("dancing(?: around)?$AT"), Gesture.Jump to whole("(?:jumping|hopping|bouncing)(?: up and down| around)?$AT"), Gesture.Spin to whole("(?:spinning|twirling)(?: round| around)?$AT"),
     Gesture.Brows to whole("(?:raising|lifting|wiggling|moving) (?:your |the )?(?:eye ?)?brows"),
 )
 
@@ -199,7 +204,7 @@ private val tongue = whole("(?:stick|poke|put) (?:out )?your tongue(?: out)?$AT|
 private val asksWhat = whole("what (?:can|could) (?:you do with )?your face(?: do)?|what (?:faces|expressions|gestures|face expressions|facial expressions) can you (?:do|make|pull)|what can you do with your (?:face|eyes?|head)|can you (?:move your face|make (?:faces|expressions)|control your (?:face|eyes?|own face|character|body))")
 
 /** Some things only look like something on a face. */
-private fun can(eye: Boolean, gesture: Gesture) = !eye || gesture != Gesture.Mouth && gesture != Gesture.Kiss && gesture != Gesture.Brows
+private fun can(ball: Boolean, gesture: Gesture) = !ball || gesture != Gesture.Mouth && gesture != Gesture.Kiss && gesture != Gesture.Brows
 
 private val COUNTED = "No One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve".split(' ')
 private val NOUNS = mapOf(Gesture.Blink to "blinks", Gesture.Wink to "winks", Gesture.WinkOther to "winks", Gesture.Nod to "nods", Gesture.Smile to "smiles", Gesture.Kiss to "kisses")
@@ -212,16 +217,16 @@ private fun asksAgain(request: String) = sameAgain.matches(plain(request).replac
 internal fun repeated(request: String, before: List<String>): String =
     if (!asksAgain(request)) request else before.lastOrNull { !asksAgain(it) }?.takeIf { gesturesAsked(it) != null } ?: request
 
-/** What a character says and does when he is asked to move his face, or null. An [eye] has less to move. */
-internal fun moved(request: String, eye: Boolean = false): Pair<String, List<Move>>? {
+/** What a character says and does when he is asked to move, or null. A [ball] has less to move. */
+internal fun moved(request: String, ball: Boolean = false): Pair<String, List<Move>>? {
     val said = plain(request).replace(opening, "").replace(ending, "")
-    val able = if (eye) "blink, wink, smile, look sad, cross or surprised, nod, shake my head and look around" else "blink, wink, smile, frown, look sad or surprised, raise my eyebrows, open my mouth, nod, shake my head and look around"
+    val able = if (ball) "nod, wink, dance, jump, spin, look happy, sad, cross or surprised, and look around" else "blink, wink, smile, frown, look sad or surprised, raise my eyebrows, open my mouth, nod, shake my head and look around"
     if (tongue.matches(said)) return "I can’t stick my tongue out, but I can $able." to emptyList()
     if (asksWhat.matches(said) || asksWhat.matches(plain(request))) return "I can $able. Just say so, and join them up if you like, such as “blink twice and then smile”." to listOf(Move(Gesture.Smile))
     val asked = performanceAsked(request) ?: return null
     val moves = asked.moves
-    val done = moves.filter { can(eye, it.gesture) }
-    if (done.isEmpty()) return "I’m an eye, so I haven’t got one of those. I can $able, though." to emptyList()
+    val done = moves.filter { can(ball, it.gesture) }
+    if (done.isEmpty()) return "I’m a ball of dots, so I haven’t got one of those. I can $able, though." to emptyList()
     val text = when {
         moves.any { it.keep } -> "Of course. Tell me when to stop."
         moves.last().gesture == Gesture.Rest -> "All right."
@@ -243,7 +248,7 @@ private val faceWords = Regex("\\b(?:smil(?:e|ing)|blink|wink|nod|frown|grin|lau
 
 /** Told to the model only when the owner speaks of his face. A small one would otherwise pull a face in every reply. */
 internal fun faceNote(request: String) =
-    if (faceWords.containsMatchIn(request)) "(Your face is on the screen. It moves when you write one of these in your reply, asterisks included: *blink* *wink* *smile* *frown* *look sad* *look surprised* *nod* *shake head* *look left* *look right*. Use one only if the owner wants it.)" else null
+    if (faceWords.containsMatchIn(request)) "(You are on the screen. You move when you write one of these in your reply, asterisks included: *nod* *shake head* *wink* *smile* *frown* *look sad* *look surprised* *dance* *spin* *look left* *look right*. Use one only if the owner wants it.)" else null
 
 /**
  * Takes what a model writes between asterisks about its own face, such as "*smiles*", out of a reply. [show] gets the

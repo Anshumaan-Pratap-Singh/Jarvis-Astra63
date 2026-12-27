@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.jarvis.astra63.chat.words
+import dev.jarvis.astra63.look.figure.Nerves
 import dev.jarvis.astra63.visual.watch
 import kotlin.coroutines.resume
 import kotlin.math.exp
@@ -84,10 +85,11 @@ internal fun World(stage: FaceStage?, room: Room, watches: Boolean, content: @Co
 /**
  * Keeps a place free for him and tells him where it is, so that he goes there.
  *
+ * @param nerves What else of the tissue belongs here. Given in dp.
  * @param reach How far he may reach from the middle of a place this wide and this high, in dp.
  */
 @Composable
-internal fun HisPlace(modifier: Modifier, reach: (wide: Float, high: Float) -> Float = { wide, high -> minOf(wide, high) / 2 }) {
+internal fun HisPlace(modifier: Modifier, nerves: FaceStage.(left: Float, top: Float, wide: Float, high: Float) -> Unit = AROUND_HIM, reach: (wide: Float, high: Float) -> Float = { wide, high -> minOf(wide, high) / 2 }) {
     val stage = LocalStage.current
     val here = LocalHere.current
     val density = LocalDensity.current.density
@@ -103,11 +105,20 @@ internal fun HisPlace(modifier: Modifier, reach: (wide: Float, high: Float) -> F
             if (high > 1f) light?.at = Light.Place(Offset(at.x + it.size.width / 2f, at.y + it.size.height / 2f), reach(wide, high) * density)
             stage ?: return@onGloballyPositioned
             stage.area(top + high / 2, reach(wide, high), top + high + FADES, at.x / density + wide / 2 - (room ?: wide) / 2)
-            // The words begin where his place ends. What is above it is the row of names.
-            stage.words(top - 4, top + high)
+            stage.nerves(at.x / density, top, wide, high)
         },
     )
 }
+
+/** At home the cells of the places are somewhere round him. The words begin where his place ends, and what is above it is the row of names. */
+private val AROUND_HIM: FaceStage.(Float, Float, Float, Float) -> Unit = { _, top, _, high ->
+    words(top - 4, top + high)
+    cells(null)
+}
+
+/** What the cell of [where] tells the stage while the owner is in it, [x], [y] is its middle and [r] its size. All others are gone. */
+internal fun FaceStage.only(where: Living, x: Float, y: Float, r: Float) =
+    cells(FloatArray(Nerves.PLACES * 5).also { floatArrayOf(x, y, r, 0.6f, 1f).copyInto(it, where.ordinal * 5) }, 0.8f)
 
 /** There is no room for him here, so he waits above the screen. */
 @Composable
@@ -118,6 +129,7 @@ internal fun NoPlace() {
         if (stage == null || !here) return@LaunchedEffect
         stage.area(-AWAY * 2, AWAY, 0f)
         stage.words(-AWAY, 0f)
+        stage.cells(FloatArray(Nerves.PLACES * 5), 0f)
     }
 }
 
@@ -182,5 +194,5 @@ private fun Sky(room: Room, light: Light, covered: Boolean, modifier: Modifier) 
 private const val STEPS = 17
 private const val FAR = 2.6f
 
-/** His hair and halo end a little below his place. */
+/** What he sends out ends a little below his place. */
 private const val FADES = 14

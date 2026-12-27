@@ -26,17 +26,21 @@ class LooksTest {
         )) check(request, "I’m purple now.", "all: #8c3cd8")
     }
 
-    @Test fun eachPartHasItsOwnColour() {
-        check("Can you make your hair green and your eyes red?", "My hair is green and my eyes are red now.", "hair: #2fae4e; eyes: #e0202c")
-        check("make your hair and beard purple", "My hair and beard are purple now.", "hair: #8c3cd8; beard: #8c3cd8")
-        check("dye your beard dark blue", "My beard is dark blue now.", "beard: #18387c")
-        check("put on red lipstick", "My lips are red now.", "lips: #e0202c")
+    @Test fun eachPartOfAHeadHasItsOwnColour() {
+        fun head(request: String, answer: String, look: String) = assertEquals(request, answer to "face: aurelius; $look", asked("change into Marcus Aurelius", request))
+        head("Can you make your hair green and your eyes red?", "My hair is green and my eyes are red now.", "hair: #2fae4e; eyes: #e0202c")
+        head("make your hair and beard purple", "My hair and beard are purple now.", "hair: #8c3cd8; beard: #8c3cd8")
+        head("dye your beard dark blue", "My beard is dark blue now.", "beard: #18387c")
+        head("put on red lipstick", "My lips are red now.", "lips: #e0202c")
+        assertEquals("I haven’t got a crown, but I can put one on.", asked("change into Marcus Aurelius", "Make your crown silver").first)
+    }
+
+    @Test fun theBackgroundHasColoursToo() {
         check("change the background to green", "My background is green now.", "background: #2fae4e")
         // What is behind him has no patterns, so he doesn't say that it had.
         check("make your background red and blue", "My background is fading from red to blue now.", "background: fading #e0202c #2f6cf0")
         check("make the background red and white stripes", "My background is fading from red to white now.", "background: fading #e0202c #ffffff")
         check("give yourself a rainbow background", "My background is in rainbow colours now.", "background: fading #e8202c #ff8a1e #ffdc32 #2fae4e #2f6cf0 #4b2cc0 #a03ce0")
-        check("Make your crown silver", "My crown is silver now.", "crown: #c8d0dc", "Brahma")
     }
 
     @Test fun severalColoursAndPatterns() {
@@ -62,7 +66,8 @@ class LooksTest {
     @Test fun sizes() {
         check("make your dots bigger", "My dots are bigger now.", "dots: 1.35")
         check("make yourself 20% bigger", "I’m bigger now.", "size: 1.20")
-        check("make your nose huge", "My nose is bigger now.", "nose: 1.90")
+        assertEquals("My nose is bigger now." to "face: lincoln; nose: 1.90", asked("change into Lincoln", "make your nose huge"))
+        assertEquals("I’m a ball of dots, so I haven’t got a nose." to "", asked("make your nose huge"))
         check("turn upside down", "I’m upside down now.", "upside down: yes")
         assertEquals("That’s as far as I can go.", asked(*Array(9) { "make your dots smaller" }).first)
     }
@@ -70,7 +75,7 @@ class LooksTest {
     @Test fun costumes() {
         val (answer, look) = asked("look like a pirate")
         assertEquals("Now I look like a pirate.", answer)
-        assertTrue(look, "wear: pirate hat" in look && "beard: #402614" in look)
+        assertTrue(look, "wear: pirate hat" in look && "all: " in look && "beard" !in look)
         // The next costume leaves nothing of it.
         assertFalse(asked("look like a pirate", "dress up as Santa").second.contains("pirate"))
         assertEquals("Now I look like Santa.", asked("dress up as santa").first)
@@ -82,42 +87,43 @@ class LooksTest {
 
     @Test fun backAgain() {
         assertEquals("I look like myself again." to "", asked("turn purple", "wear a hat", "go back to normal"))
-        assertEquals("I’ve changed it back." to "all: #8c3cd8", asked("turn purple", "make your eyes green", "undo that"))
+        assertEquals("I’ve changed it back." to "all: #8c3cd8", asked("turn purple", "wear a hat", "undo that"))
         // There is nothing to go back from, so it means something else, such as his gestures.
         assertNull(asked("go back to normal").first)
     }
 
-    @Test fun neverClaimsWhatHeCannotDo() {
-        assertEquals("" to true, asked("shave off your beard").let { (answer, look) -> look to answer!!.startsWith("My beard is carved") })
-        check("shave off your beard", "My beard is gone.", "without: beard", "Brahma")
-        assertEquals("My beard and moustache are carved from the same stone as the rest of me, so I can’t take them off. I can change the colour, though." to "", asked("go clean shaven"))
-        assertEquals("I’m an eye, so I haven’t got hair." to "", asked("make your hair red", name = "Iris"))
-        assertEquals("I’m an eye, so I can’t wear glasses. A hat or a monocle would fit, though." to "", asked("wear glasses", name = "Iris"))
+    @Test fun neverClaimsWhatTheyCannotDo() {
+        assertEquals("I’m a ball of dots, so I haven’t got hair." to "", asked("make your hair red"))
+        assertEquals("I’m a ball of dots, so I haven’t got a beard." to "", asked("shave off your beard"))
         assertEquals("I look like that already.", asked("turn blue", "turn blue").first)
+        // A head was carved, so nothing of it comes off.
+        assertEquals("My beard is carved from the same stone as the rest of me, so I can’t take it off. I can change the colour, though." to "face: lincoln", asked("change into Lincoln", "shave off your beard"))
+        for (request in listOf("what is the best shave", "tell me about bald eagles", "should I shave")) assertNull(request, asked(request).first)
     }
 
-    @Test fun shavesAndGoesBald() {
+    @Test fun aHeadCanGoBald() {
         // As the owner said it, and as speech recognition wrote it down.
-        for (request in listOf("Remove your hair, though clean shaven", "remove your hair and go clean-shaven", "shave your head, get rid of your facial hair", "go bald and clean shaven")) {
-            val (answer, look) = asked(request, name = "Brahma")
-            assertEquals(request, "I’m bald now. My beard and moustache are gone.", answer)
-            assertEquals(request, "wear: bald cap; without: crown; without: beard; without: moustache", look)
-        }
-        check("clean shaven", "My beard and moustache are gone.", "without: beard; without: moustache", "Brahma")
-        check("shave your head and beard", "I’m bald now. My beard is gone.", "wear: bald cap; without: crown; without: beard", "Brahma")
-        for (request in listOf("what is the best shave", "tell me about bald eagles", "should I shave")) assertNull(request, asked(request, name = "Brahma").first)
+        for (request in listOf("go bald", "shave your head")) assertEquals(request, "I’m bald now." to "face: socrates; wear: bald cap", asked("change into Socrates", request))
+        assertEquals("I’m a ball of dots, so I haven’t got hair to lose." to "", asked("go bald"))
+    }
+
+    @Test fun aBallTakesOnTheColoursOfSomeone() {
+        val looks = looks()
+        assertEquals("This is my idea of it. I’m blue and orange.", looks.take("skin: orange\nhair: blue", "look like Picasso painted you", "Plato"))
+        assertEquals("all: fading #2f6cf0 #ff8a1e", looks.of("Plato").toString())
     }
 
     @Test fun aLanguageModelChangesOnlyWhatWasSpokenOf() {
         val looks = looks()
         val wrote = "all: black\neyes: black\nbackground: white\nsolid: 0.2"
+        looks.command("change into Lincoln", "Brahma")
+        val before = looks.of("Brahma")
         assertNull(looks.take(wrote, "remove your hair but do it like a monk would", "Brahma"))
         assertNull(looks.take(wrote, "trim your beard", "Brahma"))
-        assertTrue(looks.of("Brahma").plain)
-        assertEquals("This is my idea of it. My beard is brown.", looks.take("$wrote\nbeard: brown", "trim your beard like a hipster", "Brahma"))
-        // Whoever dresses up changes as a whole, but he stays in his own room and can be seen.
-        assertEquals("This is my idea of it. I’m black all over. My eyes are black.", looks.take(wrote, "look like a shadow", "Brahma"))
-        assertEquals("This is my idea of it. I’m without my beard and moustache.", looks.take("without: beard, moustache", "look like a schoolboy", "Brahma"))
+        assertEquals(before, looks.of("Brahma"))
+        assertEquals("This is my idea of it. I have Abraham Lincoln’s face. My beard is brown.", looks.take("$wrote\nbeard: brown", "trim your beard like a hipster", "Brahma"))
+        // Whoever dresses up changes as a whole, but stays in the same room and can be seen.
+        assertEquals("This is my idea of it. I’m black.", looks.take(wrote, "look like a shadow", "Plato"))
     }
 
     @Test fun someoneElse() {
@@ -128,7 +134,7 @@ class LooksTest {
 
     @Test fun answersWhatHeLooksLike() {
         assertEquals("I’m wearing a red hat.", asked("wear a red hat", "What are you wearing?").first)
-        assertEquals("I’m purple all over. My eyes are green.", asked("turn purple", "make your eyes green", "what do you look like?").first)
+        assertEquals("I have Abraham Lincoln’s face. I’m purple all over. My eyes are green.", asked("change into Lincoln", "turn purple", "make your eyes green", "what do you look like?").first)
     }
 
     @Test fun picksSomethingHimself() {
@@ -157,13 +163,15 @@ class LooksTest {
             assertNull(request, looks.command(request, "Plato"))
             assertTrue(request, looks.wishes(request, "Plato"))
         }
-        assertEquals("This is my idea of it. My skin is orange and my hair is blue. I’m wearing a black tie.", looks.take("Sure!\nskin: orange\n- hair: **blue**\nwear: black tie\nshoes: brown\n", "look like Picasso painted you", "Plato"))
-        assertEquals("skin: #ff8a1e\nhair: #2f6cf0\nwear: tie | #16161c", looks.of("Plato").toString())
+        assertEquals("This is my idea of it. I’m orange. I’m wearing a black tie.", looks.take("Sure!\nall: orange\n- wear: **black tie**\nshoes: brown\n", "look like Picasso painted you", "Plato"))
+        assertEquals("all: #ff8a1e\nwear: tie | #16161c", looks.of("Plato").toString())
         // Nothing of this can be drawn, so nothing is claimed.
         assertNull(looks.take("jacket: black\nshoes: brown", "wear a tuxedo", "Plato"))
         assertNull(looks.take("nothing", "make your eyes bigger", "Plato"))
-        assertTrue("top hat" in looks.writing("Plato") && "\nhair:" in looks.writing("Plato"))
-        assertFalse("\nhair:" in looks.writing("Iris"))
+        assertTrue("top hat" in looks.writing("Plato"))
+        assertFalse("\nhair:" in looks.writing("Plato"))
+        looks.command("change into Lincoln", "Plato")
+        assertTrue("\nhair:" in looks.writing("Plato"))
         // What the model is shown must work itself.
         for (name in listOf("Iris", "Plato", "Brahma")) for ((asked, lines) in looks.samples(name)) {
             assertTrue(asked, looks.wishes(asked, name))
@@ -206,9 +214,8 @@ class LooksTest {
             assertEquals(request, "face: lincoln", look)
         }
         assertEquals("Now I have Albert Einstein’s face, as it was carved. I can have it in natural colours too.", asked("change into the face of Einstein").first)
-        assertEquals("Now I look like Isaac Newton, as near as my own face allows.", asked("change into the face of Newton").first)
+        assertEquals("Now I look like Isaac Newton, as near as a ball of dots can.", asked("change into the face of Newton").first)
         assertEquals("Now I look like a pirate.", asked("change into a pirate").first)
-        assertEquals("Now I look like David Bowie, as far as an eye can.", asked("become David Bowie", name = "Iris").first)
         for (request in listOf("Change your face to green", "make your face purple")) assertTrue(request, asked(request).first!!.contains(" now."))
         for (request in listOf("Tell me about Abraham Lincoln", "Who was Abraham Lincoln?", "Show me the face of a clock", "get jobs", "Do you like Mozart?", "make a list of presidents", "change into something else")) assertNull(request, looks().command(request, "Plato"))
     }
@@ -219,7 +226,7 @@ class LooksTest {
             val lines = person.lines.lines()
             assertEquals(person.name, lines.size, linesRead(person.lines).size)
             val face = linesRead(person.lines).filterIsInstance<Change.TakeFace>().firstOrNull()?.face
-            val answer = if (face != null) "Now I have ${face.name}’s face, as it was carved. I can have it in natural colours too." else "Now I look like ${person.name}, as near as my own face allows."
+            val answer = if (face != null) "Now I have ${face.name}’s face, as it was carved. I can have it in natural colours too." else "Now I look like ${person.name}, as near as a ball of dots can."
             assertEquals(person.name, answer, looks().command("look like ${person.name}", "Brahma"))
         }
     }
@@ -254,9 +261,9 @@ class LooksTest {
         assertTrue(looks.of("Brahma").plain)
     }
 
-    @Test fun withAFaceIrisIsNoEye() {
+    @Test fun withAFaceTheyHaveMoreParts() {
         val looks = looks()
-        assertTrue(looks.command("wear glasses", "Iris")!!.startsWith("I’m an eye"))
+        assertTrue(looks.command("make your beard red", "Iris")!!.startsWith("I’m a ball of dots"))
         looks.command("change into Socrates", "Iris")
         assertEquals("I’m wearing round glasses now.", looks.command("wear glasses", "Iris")!!.replace("wearing glasses", "wearing round glasses"))
         assertEquals("My beard is red now.", looks.command("make your beard red", "Iris"))

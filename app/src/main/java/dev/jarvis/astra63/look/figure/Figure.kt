@@ -18,6 +18,9 @@ internal class Feel {
     var chant = 0f
     var level = 0f
 
+    /** How loud it was in the last second and a half, the newest first. */
+    val heard = FloatArray(BallFigure.HEARD)
+
     /** Jaw, wide, round, pressed, lip bitten, tongue. */
     val mouth = FloatArray(6)
 

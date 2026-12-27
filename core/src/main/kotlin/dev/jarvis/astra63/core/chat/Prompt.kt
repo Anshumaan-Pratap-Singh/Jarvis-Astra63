@@ -82,12 +82,12 @@ private val aboutBody = Regex("""\b(?:look like|what (?:exactly )?are you|(?:see
 internal fun bodyNote(request: String, name: String, face: String = ""): String? {
     val taken = faceCalled(face)
     val look = if (taken != null) "a 3D head made of dots with the face of ${taken.name}, after a statue. You are still $name" else when (name) {
-        "Iris" -> "a living 3D eye made of fine coloured fibres"
-        "Plato" -> "a 3D stone head made of dots"
-        "Brahma" -> "a 3D face made of dots, with a white beard and a gold crown"
+        "Iris" -> "a pink 3D ball of dots that ripples quickly, with nerves growing out of it"
+        "Plato" -> "a blue 3D ball of dots that moves in even waves, with nerves growing out of it"
+        "Brahma" -> "an orange 3D ball of dots that moves in high, slow waves, with nerves growing out of it"
         else -> null
     }
-    val body = if (look != null && aboutBody.containsMatchIn(request)) "(The owner sees you on the screen as $look. You blink, smile, nod and look around when the owner asks, and you become a 3D picture of anything when the owner says \"turn into\" it.)" else null
+    val body = if (look != null && aboutBody.containsMatchIn(request)) "(The owner sees you on the screen as $look. You wink, nod, dance and spin when the owner asks, and you become a 3D picture of anything when the owner says \"turn into\" it.)" else null
     return listOfNotNull(body, faceNote(request)).joinToString("\n").ifEmpty { null }
 }
 

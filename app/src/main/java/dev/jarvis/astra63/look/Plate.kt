@@ -61,8 +61,8 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// Everything that can be pressed is glass. What is chosen or matters most is a drop of it in the colour of the room, and
-// everything else is a dark sheet. What a character says never lies on any, because he is in the room and the glass belongs to the owner.
+// Everything that can be pressed is a cell. What matters most is full of the colour of the place, what is chosen has a skin of it, and
+// everything else is a dark card. What a character says never lies on any, because he is in the room and the cards belong to the owner.
 
 /** What a plate is made of. Only one at a time should be [Live]: what the owner hears or is heard through right now. */
 internal enum class Stuff { Soft, Solid, Live }
@@ -127,7 +127,7 @@ internal fun Modifier.plate(stuff: Stuff, touch: InteractionSource? = null, enab
 /** What [Modifier.plate] draws, filling the whole of what it is on. */
 private fun DrawScope.glassOf(glass: Glass, stuff: Stuff, alpha: Float, light: Float) = with(glass) {
     if (stuff == Stuff.Soft) sheet(corner = minOf(size.minDimension / 2, Look.round.toPx()), alpha = alpha, light = light)
-    else drop(center, size.width / 2, size.height / 2, alpha, stuff == Stuff.Live, light)
+    else solid(minOf(size.minDimension / 2, High.toPx() / 2), alpha, stuff == Stuff.Live, light)
 }
 
 /** A word to press that lies on nothing, for the ways out of a place. */
@@ -185,7 +185,7 @@ internal class PlatesScope(private val row: RowScope?) {
     }
 }
 
-/** One of a few, on one piece of glass. A drop lies on the chosen one, and rolls to the next. */
+/** One of a few, each with a skin of its own. The colour lies on the chosen one, and rolls to the next. */
 @Composable
 internal fun <T> Choice(all: List<T>, chosen: T, name: (T) -> String, choose: (T) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val glass = rememberGlass()
@@ -201,20 +201,22 @@ internal fun <T> Choice(all: List<T>, chosen: T, name: (T) -> String, choose: (T
                 .heightIn(min = Low).padding(horizontal = 10.dp, vertical = 8.dp),
             Alignment.Center,
         ) {
-            val words by animateColorAsState((if (on) glass?.words(false) ?: Look.on else Look.line.copy(alpha = 0.72f)).let { if (enabled) it else it.copy(alpha = 0.42f) }, tween(200), label = "words")
-            Text(name(one), color = words, textAlign = TextAlign.Center, style = if (all.size > 2) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium)
+            val words by animateColorAsState(Look.line.copy(alpha = if (!enabled) 0.42f else if (on || !beside) 1f else 0.86f), tween(200), label = "words")
+            val style = if (all.size > 2) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium
+            Text(name(one), color = if (on && !beside) Stuff.Solid.words else words, textAlign = TextAlign.Center, style = if (on) style.copy(fontWeight = FontWeight.SemiBold) else style)
         }
     }
     if (!beside) Column(modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(Look.gap)) { for (one in all) each(one, Modifier.fillMaxWidth()) }
     else Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).drawBehind {
-            val r = size.height / 2
             glass?.run {
-                sheet(corner = r, alpha = if (enabled) 1f else 0.5f)
                 val wide = size.width / all.size
+                val apart = if (all.size > 1) 3.5.dp.toPx() else 0f
+                val alpha = if (enabled) 1f else 0.5f
+                for (i in all.indices) sheet(wide * i + if (i > 0) apart else 0f, 0f, wide * (i + 1) - if (i < all.lastIndex) apart else 0f, size.height, size.height / 2, alpha)
                 // On its way it is longer, as a drop that rolls is.
-                val stretch = 1 + 0.5f * abs(at.value - at.value.roundToInt())
-                drop(Offset(wide * (at.value + 0.5f), r), wide / 2 * stretch - 4.dp.toPx(), r - 4.dp.toPx(), there.value)
+                val stretch = wide * 0.25f * abs(at.value - at.value.roundToInt())
+                chosen((wide * at.value + (if (at.value > 0.5f) apart else 0f) - stretch).coerceAtLeast(0f), 0f, (wide * (at.value + 1) - (if (at.value < all.lastIndex - 0.5f) apart else 0f) + stretch).coerceAtMost(size.width), size.height, there.value)
             }
         }.selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
@@ -225,7 +227,7 @@ internal fun <T> Choice(all: List<T>, chosen: T, name: (T) -> String, choose: (T
 internal fun YesOrNo(on: Boolean, change: (Boolean) -> Unit, yes: String = "Yes", no: String = "No", enabled: Boolean = true) =
     Choice(listOf(true, false), on, { if (it) yes else no }, change, enabled = enabled)
 
-/** One of a longer list, with a second line about it. The bead before it is full of colour when it is chosen. */
+/** One of a longer list, with a second line about it. The cell before it lights up when it is chosen. */
 @Composable
 internal fun ChoicePlate(name: String, chosen: Boolean, onClick: () -> Unit, about: String? = null, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val touch = remember { MutableInteractionSource() }
@@ -247,15 +249,15 @@ internal fun ChoicePlate(name: String, chosen: Boolean, onClick: () -> Unit, abo
     }
 }
 
-/** A small bead of dark glass that fills with a drop of colour. */
+/** A small cell, which rests until there is something in it. */
 @Composable
 internal fun Bead(full: () -> Float, wide: Dp, modifier: Modifier = Modifier, stuff: Stuff = Stuff.Solid) {
     val glass = rememberGlass()
     Spacer(
         modifier.size(wide).drawBehind {
             glass?.run {
-                sheet(corner = size.width / 2)
                 val now = full()
+                if (now < 1f) rest(center, size.width / 2)
                 if (now > 0f) drop(center, 0f, size.width / 2 * (0.35f + 0.65f * now), now.coerceIn(0f, 1f), stuff == Stuff.Live)
             }
         },

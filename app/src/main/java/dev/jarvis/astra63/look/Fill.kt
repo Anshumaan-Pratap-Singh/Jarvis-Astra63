@@ -49,16 +49,16 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-// An amount is a drop of glass that is drawn out along a line: how far a download is, or a value that the owner sets by pulling its end.
+// An amount is a nerve that is sheathed as far as it goes: how far a download is, or a value that the owner sets by pulling the cell at its end.
 
-/** So far the line of a gauge keeps from both sides, for the knob at its end. */
-internal val GaugeEdge = 15.dp
+/** So far the line of a gauge keeps from both sides, for the cell at its end. */
+internal val GaugeEdge = 19.dp
 
 /**
- * A fine line, with glass on it as far as [share].
+ * A nerve, with a sheath on it as far as [share].
  *
  * @param share Read while drawing.
- * @param held How firmly the knob at its end is held, from 0 to 1, or null when there is none. Read while drawing too.
+ * @param held How firmly the cell at its end is held, from 0 to 1, or null when there is none. Read while drawing too.
  */
 @Composable
 internal fun Gauge(share: () -> Float, modifier: Modifier = Modifier, held: (() -> Float)? = null) {
@@ -69,11 +69,10 @@ internal fun Gauge(share: () -> Float, modifier: Modifier = Modifier, held: (() 
             val y = size.height / 2
             val edge = if (held == null) 5.dp.toPx() else GaugeEdge.toPx()
             val end = edge + (size.width - 2 * edge) * share().coerceIn(0f, 1f)
-            val thick = 4.5.dp.toPx()
-            drawLine(line, Offset(edge, y), Offset(size.width - edge, y), 1.5.dp.toPx(), StrokeCap.Round)
+            drawLine(line, Offset(edge, y), Offset(size.width - edge, y), 3.dp.toPx(), StrokeCap.Round)
             glass?.run {
-                if (end > edge) drop(Offset((edge + end) / 2, y), (end - edge) / 2 + thick, thick)
-                if (held != null) drop(Offset(end, y), 0f, (13 + 4 * held()).dp.toPx(), light = held())
+                if (end > edge) sheath(Offset(edge, y), Offset(end, y), 9.dp.toPx())
+                if (held != null) drop(Offset(end, y), 0f, (16 + 3 * held()).dp.toPx(), light = held())
             }
         },
     )

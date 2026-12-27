@@ -168,7 +168,7 @@ internal fun colourAsked(request: String): Pair<Dye, String>? {
 private val IT = Regex("(?:make|paint|turn|colour|dye|change) (?:it|that|this|him|her|the \\w+)(?: colour)?(?: into| to)? (.+)")
 
 /** The changes that [request] asks for, in order, or null when it is about something else or not all of it is clear. */
-internal fun changesAsked(request: String, look: Look, eye: Boolean = false): List<Change>? {
+internal fun changesAsked(request: String, look: Look, ball: Boolean = false): List<Change>? {
     val text = plain(request)
     if (text.isEmpty() || text.length > 200) return null
     if (UNDO.matches(text)) return listOf(Change.Undo)
@@ -186,7 +186,7 @@ internal fun changesAsked(request: String, look: Look, eye: Boolean = false): Li
     val out = ArrayList<Change>()
     var open = Pieces()
     var off = false
-    fun close(): Boolean { if (!open.empty) out += open.changes(eye) ?: return false; open = Pieces(); return true }
+    fun close(): Boolean { if (!open.empty) out += open.changes(ball) ?: return false; open = Pieces(); return true }
     for (segment in text.split(Regex("\\s*,\\s*(?:and\\s+)?(?:then\\s+)?|\\s+and(?: then)?\\s+|\\s+but\\s+|\\s+plus\\s+|\\s*&\\s*"))) {
         if (segment.isBlank()) continue
         if (TURNING.matches(segment) || FLIP.matches(segment)) {
@@ -243,12 +243,14 @@ private class Pieces {
     fun said() = listed(words)
 
     /** What they ask for together. A part alone, as in "change your hair", doesn't say into what, and that is null. */
-    fun changes(eye: Boolean): List<Change>? {
+    fun changes(ball: Boolean): List<Change>? {
         val out = ArrayList<Change>()
         val dye = if (dyes.isEmpty()) null else joined(dyes, pattern)
         val garments = things.filterIsInstance<Garment>().distinct()
-        val parts = things.filterIsInstance<Part>().distinct().let { if (eye) it.map { part -> if (part == Part.Eyes || part == Part.Skin) Part.All else part }.distinct() else it }
+        val parts = things.filterIsInstance<Part>().distinct().let { if (ball) it.map { part -> if (part == Part.Eyes || part == Part.Skin) Part.All else part }.distinct() else it }
         val features = things.filterIsInstance<Size>()
+        // A ball can be blue where eyes were meant, but eyes it hasn't got can't be bigger.
+        if (ball && amounts.isNotEmpty() && Part.Eyes in things) return null
         for (garment in garments) out += Change.PutOn(Wear(garment, dye), if (dye != null) said() else "")
         // "Wear a hat on your green hair" says something of both, and nobody asks for that.
         if (garments.isNotEmpty() && dye != null && parts.any { it != Part.All && it != Part.Skin }) return null

@@ -1,6 +1,6 @@
 <resources>
     <!-- What shows for a moment before any code has run. The app then takes the colours of whoever is on. -->
-    <style name="Theme.Jarvis" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.Jarvis" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>
         <item name="android:colorBackground">@color/ground</item>
         <item name="android:colorAccent">@color/line</item>
@@ -9,7 +9,7 @@
         <item name="android:textColorSecondary">@color/quiet</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>

@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.chat.key
 import dev.jarvis.astra63.core.PartFailure
@@ -97,7 +96,7 @@ internal fun AlarmsScreen(alerts: List<Alert>?, problem: String?, back: () -> Un
             if (problem != null) News(problem, Modifier.padding(horizontal = Look.inset))
             if (alerts?.isEmpty() == true) Quiet(
                 "Nothing is set. Say “wake me at seven”, “set a timer for ten minutes” or “remind me tomorrow to call Sam”.",
-                Modifier.fillMaxWidth().padding(horizontal = Look.inset).padding(top = 12.dp), MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.Center),
+                Modifier.fillMaxWidth().padding(horizontal = Look.inset).padding(top = 12.dp), MaterialTheme.typography.bodyLarge,
             )
             alerts?.forEachIndexed { i, alert ->
                 ReadingPlate(Modifier.padding(bottom = Look.gap).rises(i + 1)) {

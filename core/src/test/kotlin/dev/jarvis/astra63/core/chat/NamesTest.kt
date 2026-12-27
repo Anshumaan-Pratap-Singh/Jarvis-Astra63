@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 
 class NamesTest {
     @Test fun eachKnowsItsBody() {
-        for ((name, body) in listOf("Iris" to "a living 3D eye", "Plato" to "a 3D stone head", "Brahma" to "a 3D face made of dots")) {
+        for ((name, body) in listOf("Iris" to "a pink 3D ball of dots", "Plato" to "a blue 3D ball of dots", "Brahma" to "an orange 3D ball of dots")) {
             assertTrue(name, body in bodyNote("What do you look like?", name)!!)
             assertFalse("a small model would describe itself in every reply", "3D" in systemText("Monday", "", name))
         }

@@ -107,7 +107,6 @@ internal class Stage(private val draws: Boolean = true, private val talking: Tal
     fun show(who: Persona, room: Room) = ask {
         it.sky = room.numbers()
         it.round = room.round
-        it.air = room.palette.air()
         it.who = who.name
     }
 

@@ -36,7 +36,7 @@ internal class CallNotes(private val context: Context) {
     /** For as long as the service runs. */
     fun waiting(title: String, text: String): Notification = Notification.Builder(context, WAITS)
         .setSmallIcon(R.drawable.jarvis_mark)
-        .setColor(context.getColor(R.color.line))
+        .setColor(context.getColor(R.color.main))
         .setContentTitle(title)
         .setContentText(text)
         .setStyle(Notification.BigTextStyle().bigText(text))
@@ -55,7 +55,7 @@ internal class CallNotes(private val context: Context) {
         ANSWER_ID,
         Notification.Builder(context, ANSWERS)
             .setSmallIcon(R.drawable.jarvis_mark)
-            .setColor(context.getColor(R.color.line))
+            .setColor(context.getColor(R.color.main))
             .setContentTitle(entry.request)
             .setContentText(entry.reply)
             .setStyle(Notification.BigTextStyle().bigText(if (entry.picture != null) "${entry.reply}\n\nTap to see the picture." else entry.reply))
@@ -74,7 +74,7 @@ internal class CallNotes(private val context: Context) {
             ASKS_ID,
             Notification.Builder(context, WAITS)
                 .setSmallIcon(R.drawable.jarvis_mark)
-                .setColor(context.getColor(R.color.line))
+                .setColor(context.getColor(R.color.main))
                 .setContentTitle("“Hey ${who.name}” doesn’t work yet")
                 .setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text))

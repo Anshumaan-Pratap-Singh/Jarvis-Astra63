@@ -65,6 +65,12 @@ internal class Acting {
     val smile get() = this[Gesture.Smile] - this[Gesture.Sad] * 0.6f
     val brow get() = this[Gesture.Brows] + this[Gesture.Wide] * 0.5f
     val frown get() = this[Gesture.Stern]
+    val sad get() = this[Gesture.Sad]
+    val surprised get() = this[Gesture.Surprised]
+    val curious get() = this[Gesture.Curious]
+    val dance get() = this[Gesture.Dance]
+    val jump get() = this[Gesture.Jump]
+    val spin get() = this[Gesture.Spin]
     val pitch get() = this[Gesture.Nod] * sin(at * 2 * PI.toFloat() / 0.85f) * 0.17f + (this[Gesture.Down] - this[Gesture.Up]) * 0.24f
     val yaw get() = this[Gesture.Shake] * sin(at * 2 * PI.toFloat() / 0.9f) * 0.30f + (this[Gesture.Right] - this[Gesture.Left]) * 0.42f
     val roll get() = this[Gesture.Tilt] * -0.24f

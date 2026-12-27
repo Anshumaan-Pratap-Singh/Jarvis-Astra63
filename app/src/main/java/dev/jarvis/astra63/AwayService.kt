@@ -130,7 +130,7 @@ internal class AwayNotes(private val context: Context) {
 
     private fun builder(channel: String) = Notification.Builder(context, channel)
         .setSmallIcon(R.drawable.jarvis_mark)
-        .setColor(context.getColor(R.color.line))
+        .setColor(context.getColor(R.color.main))
         .setContentIntent(PendingIntent.getActivity(context, WORKING, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE))
 
     companion object {
