@@ -56,6 +56,14 @@ class SpeedScreenTest : ScreenTest() {
         compose.onNodeWithText("Busiest", substring = true).assertIsDisplayed()
     }
 
+    /** On a slow phone every step has a cause to tell. */
+    @Test fun afterEverythingWasSlow() {
+        val late = Frames(16.2, 19.4, 167.0, 0.49)
+        val slow = result.seen.map { it.copy(ball = late, page = late, fine = 0.6, lowest = 9.0, chipGuessed = true, delays = listOf(Delay("the page waited for the graphics chip", 235.0, 112))) }
+        shoot("speed-after-slow", afterMs = 2_000) { JarvisTheme { InTheRoom { SpeedScreen(SpeedResult(slow, result.hindrances, result.facts, result.steps), {}, {}) } } }
+        compose.onNodeWithText("Busiest", substring = true).assertIsDisplayed()
+    }
+
     @Test fun afterWithLargeLetters() {
         shoot("speed-after-large", textScale = 1.15f) { JarvisTheme { InTheRoom { SpeedScreen(result, {}, {}) } } }
         compose.onNodeWithText("Busiest", substring = true).assertIsDisplayed()

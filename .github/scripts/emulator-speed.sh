@@ -27,9 +27,9 @@ for place in Home Loading Hearing Thinking Speaking Menu Pages Scrolling Memorie
 dump | grep -q 'text="Busiest: [^"]*%' || { echo "The numbers don't fit on one screen." >&2; exit 1; }
 no_crash "$package"
 
-# He goes through a whole request, with everything loaded anew, and understands himself.
+# He goes through a whole request, with everything loaded anew, and understands himself where the files for hearing are.
 dump | grep -q 'text="Language model [0-9.]* s, voice' || { echo "The loading wasn't timed." >&2; exit 1; }
-dump | grep -q 'text="Every word right\|text="Heard “' || { echo "The question wasn't heard." >&2; exit 1; }
+dump | grep -q 'text="Every word right\|text="Heard “\|text="No hearing here' || { echo "The question wasn't heard." >&2; exit 1; }
 dump | grep -q 'I began to answer [0-9.]* s after a question' || { echo "There was no answer aloud." >&2; exit 1; }
 
 # Stopping it half way keeps what was found so far. A model that has begun to load does so to the end.

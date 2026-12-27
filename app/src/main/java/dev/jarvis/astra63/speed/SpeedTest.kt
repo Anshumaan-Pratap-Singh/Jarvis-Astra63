@@ -125,8 +125,9 @@ internal class SpeedTest(private val activity: Activity, private val stage: Face
 
     private fun result(seen: List<Stretch>, began: Long) = SpeedResult(seen, hindrances(), facts(SystemClock.elapsedRealtime() - began), request.steps)
 
-    /** Measures for as long as [work] takes, which says what it found. */
+    /** Measures for as long as [work] takes, which says what it found, or a little longer when that was too short to say anything. */
     private suspend fun step(name: String, work: suspend () -> String): Stretch = coroutineScope {
+        val began = SystemClock.elapsedRealtime()
         gauge.start()
         val looking = launch(Dispatchers.IO) {
             while (isActive) {
@@ -139,6 +140,7 @@ internal class SpeedTest(private val activity: Activity, private val stage: Face
         } catch (failure: PartFailure) {
             failure.message.orEmpty()
         }
+        delay(began + LEAST_MS - SystemClock.elapsedRealtime())
         looking.cancelAndJoin()
         gauge.stop(name).copy(found = found)
     }
@@ -278,6 +280,7 @@ internal class SpeedTest(private val activity: Activity, private val stage: Face
         const val SETTLES_MS = 1_500L
         const val WATCHED_MS = 5_000L
         const val LOOKS = 20
+        const val LEAST_MS = 2_500L
         const val CHANGES_MS = 900L
         const val GLIDES_MS = 380L
         const val PUSH_STEPS = 16

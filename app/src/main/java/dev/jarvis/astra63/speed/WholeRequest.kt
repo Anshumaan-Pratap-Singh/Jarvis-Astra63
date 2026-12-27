@@ -40,8 +40,8 @@ internal class WholeRequest(private val parts: Parts) {
     private var hearing = emptyList<Step>()
     private var answering = emptyList<Step>()
 
-    /** From the last word of the question to the first one of the answer. Null when either is missing. */
-    val steps get() = (hearing + answering).takeIf { hearing.isNotEmpty() && answering.isNotEmpty() }
+    /** From the last word of the question to the first one of the answer. Null when there was none. A phone without hearing begins with the thinking. */
+    val steps get() = (hearing + answering).takeIf { answering.isNotEmpty() }
 
     /** How loud the question is just now, from 0 to 1. */
     val loudness get() = asked?.loudness ?: 0f

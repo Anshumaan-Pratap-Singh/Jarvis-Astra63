@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.speed
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -12,10 +13,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -50,20 +57,25 @@ import kotlin.math.roundToInt
 @Composable
 internal fun SpeedScreen(result: SpeedResult?, start: () -> Unit, back: () -> Unit) {
     Page("Speed test", Living.Settings.key, back, plates = { Plate(if (result == null) "Start" else "Test again", start, share = 2f, stuff = Stuff.Solid) }, low = result != null) {
-        Scrolling {
+        val scroll = rememberScrollState()
+        Scrolling(scroll) {
             if (result == null) {
                 News("I’ll go through the app by myself for about two minutes. First I load, hear a question, think and answer it aloud. Then I measure how evenly everything moves.", Modifier.asWords())
                 Quiet("Keep your fingers off the screen until I’m done. For a fair result, close other apps, and test without the charger. Then take a screenshot of the result. It has only numbers in it, and nothing about you.", Modifier.asWords().padding(top = 10.dp))
-            } else Result(result)
+            } else Result(result, scroll)
         }
     }
 }
 
 @Composable
-private fun Result(result: SpeedResult) {
+private fun Result(result: SpeedResult, scroll: ScrollState) {
     // However large the letters are elsewhere, all of this has to fit on one screenshot.
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1f))) {
+    var share by remember(result) { mutableFloatStateOf(1f) }
+    // It isn't known before it is laid out for the first time.
+    val over = scroll.maxValue in 1 until Int.MAX_VALUE
+    LaunchedEffect(over, share) { if (over && share > SMALLEST) share -= 0.04f }
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1f) * share)) {
         Column {
             Text(verdict(result.seen, result.hindrances, result.steps.orEmpty()), Modifier.asWords(), Look.line, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 17.sp))
             result.steps?.let { Text(it.said(), Modifier.asWords().padding(top = 4.dp), Look.quiet, style = small) }
@@ -93,6 +105,9 @@ private fun Seen(seen: Stretch) = Column(Modifier.padding(top = 3.dp)) {
     Line(listOf(seen.name) + numbers, MaterialTheme.typography.bodyMedium.copy(color = if (seen.jerks) Look.palette.hot else Look.line, fontFeatureSettings = "tnum", lineHeight = 16.sp))
     Text(seen.details, color = Look.quiet, style = small)
 }
+
+/** Smaller letters than this, as a share of their usual size, nobody could read on a photo. */
+private const val SMALLEST = 0.74f
 
 private val small @Composable get() = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp, lineHeight = 12.sp)
 
