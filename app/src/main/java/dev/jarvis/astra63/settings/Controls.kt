@@ -535,15 +535,16 @@ private fun Backup(state: SettingsState, calls: SettingsCalls, removeSnapshots: 
     )
     Why((state.cloudTakenAtMs?.let { "Android last took a copy on ${day(it)}." } ?: "Android hasn’t taken a copy yet.") + " It does so about once a day, while the phone rests on Wi-Fi.")
     var password by remember { mutableStateOf("") }
-    Part("A backup", "The snapshots are lost with your phone, and a backup isn’t. It is one file with our chat, what I remember, and your notes with their PDFs and pictures, wherever you choose. Models, settings and your Tavily key aren’t in it.")
+    Part("A backup", "The snapshots are lost with your phone, and a backup isn’t. It is one .zip file with our chat, what I remember, and your notes with their PDFs and pictures, wherever you choose. Models, settings and your Tavily key aren’t in it.")
     WritingPlate(
         password, { password = it }, "Password (optional)", singleLine = true, hide = PasswordVisualTransformation(),
         keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
     )
     Plates {
         Plate("Save a backup", { calls.saveBackup(password); password = "" }, stuff = Stuff.Solid, enabled = !state.busy)
-        Plate("Restore a backup", { calls.restoreBackup(password); password = "" }, enabled = !state.busy)
+        Plate("Share a backup", { calls.shareBackup(password); password = "" }, enabled = !state.busy)
     }
+    Plate("Restore a backup", { calls.restoreBackup(password); password = "" }, Modifier.fillMaxWidth(), enabled = !state.busy)
     Why(if (password.isEmpty()) "Without a password, anyone with the file can read it." else "Nobody can open the file without this password, and it can’t be recovered.", below = true)
-    Why("Restoring adds to what is here and deletes nothing. It also brings back anything you’ve deleted since the backup.")
+    Why("I can restore any .zip that I saved, and the .jarvis files from before. Restoring adds to what is here and deletes nothing. It also brings back anything you’ve deleted since the backup.")
 }

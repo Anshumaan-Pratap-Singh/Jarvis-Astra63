@@ -3,4 +3,5 @@
     <cache-path name="camera" path="camera/" />
     <files-path name="notes" path="notes/" />
     <cache-path name="images" path="images/" />
+    <cache-path name="backups" path="backups/" />
 </paths>

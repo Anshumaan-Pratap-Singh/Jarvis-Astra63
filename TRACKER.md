@@ -17,6 +17,9 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 
 ## Saraswati, and real shapes
 
+- [ ] Preview 45 on the phone: ball 33 at home, 43 to 49 in a request, all on the processor. Preview 47 gives it back to the chip; the phone has to confirm it
+- [ ] Backups are .zip files, can be shared, and any older or repacked one can be restored (preview 47). Core and app tests pass. Not yet tried on a phone
+- [ ] The app is called Saraswati, without "Test" (preview 46)
 - [ ] No images or videos are made for now, the app says so, and the settings can delete the files for it (preview 45). Core and app tests pass. Not yet seen on a phone
 - [ ] The new name in every text, in what is said and in the call (preview 43). Core and app tests pass. Not yet seen on a phone
 - [ ] A listener for "Hey Saraswati" (preview 43). With made-up voices that it never heard: 85 in 100 calls in English, 94 in Hindi, 67 when very fast, 85 and 92 with noise 10 dB below. Two mistakes in 4.3 hours of talk and reading. Not yet tried on a phone

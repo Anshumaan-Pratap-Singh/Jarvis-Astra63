@@ -6,6 +6,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -13,6 +14,7 @@ import java.io.PushbackInputStream
 import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -22,23 +24,46 @@ import javax.crypto.spec.SecretKeySpec
 
 // Since 0.4.7 a backup is a zip with the words in one file and the PDFs and pictures beside it. With a password, the zip is
 // locked piece by piece, so that hundreds of megabytes never have to be in the phone's memory at once. Each piece has a
-// number and says whether it is the last, so none can be left out or moved.
+// number and says whether it is the last, so none can be left out or moved. The owner wants every backup to be a zip, so a
+// locked one lies in a zip of its own.
 
 private val LOCKED = "JARVIS-BACKUP-2\n".toByteArray()
 private const val PIECE = 1024 * 1024
 private const val TAG = 16
+private const val SEALED = "saraswati-backup.jarvis"
+
+/** A zip that somebody unpacked and packed again can have a folder around it all. */
+private const val AROUND = "(?:[^/.][^/]*/)?"
+/** A locked backup lies in a zip, and that can lie in another one. */
+private const val DEEPEST = 2
+private const val NO_BACKUP = "That isn’t a Saraswati backup, so nothing was restored."
 private const val WORDS = "jarvis.json"
+private val WORDS_WITHIN = Regex("${AROUND}jarvis\\.json")
+private val BACKUP_WITHIN = Regex("$AROUND[^/.][^/]*\\.(?:jarvis|zip)", RegexOption.IGNORE_CASE)
 
 /** Whatever doesn't look like a note's file is left out, so nothing can be written anywhere else. */
-private val FILE = Regex("files/([0-9A-Za-z-]{1,64}\\.[0-9A-Za-z]{1,10})")
+private val FILE = Regex("${AROUND}files/([0-9A-Za-z-]{1,64}\\.[0-9A-Za-z]{1,10})")
 
 /** Stops a hostile file from filling the phone. */
 private const val LARGEST_FILE = 512L * 1024 * 1024
 
 /** Writes [words] and [files] to [out], locked with [password] unless it is empty. */
 fun writeArchive(out: OutputStream, words: String, files: List<File>, password: String) {
-    val inner = if (password.isEmpty()) out else LockedOutput(out, password)
-    ZipOutputStream(inner).use { zip ->
+    if (password.isEmpty()) return writeZip(out, words, files)
+    ZipOutputStream(out).use { zip ->
+        // What is locked can't be squeezed any more.
+        zip.setLevel(Deflater.NO_COMPRESSION)
+        zip.putNextEntry(ZipEntry(SEALED))
+        val locked = LockedOutput(object : FilterOutputStream(zip) {
+            override fun write(from: ByteArray, at: Int, count: Int) = zip.write(from, at, count)
+            override fun close() = Unit
+        }, password)
+        writeZip(locked, words, files)
+    }
+}
+
+private fun writeZip(out: OutputStream, words: String, files: List<File>) {
+    ZipOutputStream(out).use { zip ->
         zip.putNextEntry(ZipEntry(WORDS))
         zip.write(words.toByteArray())
         for (file in files) if ("files/${file.name}".matches(FILE)) {
@@ -49,10 +74,13 @@ fun writeArchive(out: OutputStream, words: String, files: List<File>, password: 
 }
 
 /**
- * Reads a backup of any age. [words] is called once, before any [file], which gets a file's name and what is in it.
+ * Reads a backup of any age, also one that lies in a zip. [words] is called once, before any [file], which gets a file's name and what is in it.
  * Throws [PartFailure] with what to do about it.
  */
-suspend fun readArchive(input: InputStream, password: String, words: suspend (String) -> Unit, file: suspend (name: String, content: InputStream) -> Unit) {
+suspend fun readArchive(input: InputStream, password: String, words: suspend (String) -> Unit, file: suspend (name: String, content: InputStream) -> Unit) =
+    read(input, password, deep = 0, words, file)
+
+private suspend fun read(input: InputStream, password: String, deep: Int, words: suspend (String) -> Unit, file: suspend (name: String, content: InputStream) -> Unit) {
     val start = PushbackInputStream(input.buffered(), LOCKED.size)
     val mark = start.readUpTo(LOCKED.size).also(start::unread)
     val locked = mark.contentEquals(LOCKED)
@@ -62,22 +90,42 @@ suspend fun readArchive(input: InputStream, password: String, words: suspend (St
         return words(unsealed(all, password))
     }
     if (locked && password.isEmpty()) throw PartFailure("This backup has a password. Write it in the box, then choose the file again.")
+    // Whoever packs a backup anew can put the files before the words, so those wait.
+    val early = ArrayList<Pair<String, File>>()
+    var trouble: PartFailure? = null
     try {
         val zip = ZipInputStream(if (locked) LockedInput(start, password) else start)
         var told = false
         while (true) {
             val entry = zip.nextEntry ?: break
             val name = FILE.matchEntire(entry.name)?.groupValues?.get(1)
-            if (entry.name == WORDS && !told) {
+            if (!told && entry.name.matches(WORDS_WITHIN)) {
                 val text = zip.readUpTo(LARGEST_BACKUP + 1)
                 if (text.size > LARGEST_BACKUP) throw PartFailure("This backup is too large to restore.")
                 told = true
                 words(text.decodeToString())
-            } else if (name != null && told) file(name, Limited(zip, LARGEST_FILE))
+                for ((called, kept) in early) kept.inputStream().use { file(called, it) }
+            } else if (name != null) {
+                if (told) file(name, Limited(zip, LARGEST_FILE)) else {
+                    val kept = File.createTempFile("backup", null)
+                    early += name to kept
+                    kept.outputStream().use { Limited(zip, LARGEST_FILE).copyTo(it) }
+                }
+            } else if (!told && deep < DEEPEST && !locked && entry.name.matches(BACKUP_WITHIN)) {
+                try {
+                    read(zip, password, deep + 1, words, file)
+                    told = true
+                } catch (failure: PartFailure) {
+                    // Another file in there may be the one.
+                    if (trouble == null || trouble.message == NO_BACKUP) trouble = failure
+                }
+            }
         }
-        if (!told) throw PartFailure("That isn’t a Saraswati backup, so nothing was restored.")
+        if (!told) throw trouble ?: PartFailure(NO_BACKUP)
     } catch (failure: IOException) {
         throw PartFailure("This backup is damaged, so some of it may be missing.", failure)
+    } finally {
+        early.forEach { it.second.delete() }
     }
 }
 

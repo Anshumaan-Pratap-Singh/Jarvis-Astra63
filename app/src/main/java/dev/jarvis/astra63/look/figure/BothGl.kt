@@ -116,7 +116,7 @@ internal class BothGl(private val hand: Gl, private val chip: Gl, private val la
 /**
  * When the chip draws and when the processor does. The chip has him, also while the language model works on it, and loses
  * him for a while when it turns out to be slow, when his pictures come late, or when it draws nothing. While both are too
- * busy for him, he stays with the one that is late less often.
+ * busy for him, he stays with the one that is late less often, whether the language model works or not.
  */
 internal class Turns {
     var onChip = false
@@ -138,6 +138,15 @@ internal class Turns {
     private var handLate = 0.0
     private var known = 0.0
     private var rest = FIRST_REST_MS
+
+    /** The same three while the chip is his alone. */
+    private var aloneChip = 0.0
+    private var aloneHand = 0.0
+    private var aloneKnown = 0.0
+
+    /** Why the chip lost him last, for the speed test. */
+    var why = ""
+        private set
 
     /**
      * Before a frame at [ms]. True when the other one draws from now on. With [always] the chip keeps him however long each
@@ -163,15 +172,25 @@ internal class Turns {
 
     /** The last frame took so long, with the wait for the chip, and may have come [late]. The first ones are always slow. */
     fun took(ms: Double, now: Double, late: Boolean = false) {
-        if (!onChip && !shared) return
+        // Only a processor that has him because the chip was slow has to show that it does better.
+        if (!onChip && !shared && now >= maxOf(refused, behind)) return
         seen++
         if (seen <= WARMING) return
         spent += ms
         if (late) this.late++
-        if (seen < WARMING + TRIED && (this.late < MOST_LATE || !onChip || shared && now < known)) return
+        // The processor first has to find out how many points it can draw in time. See [Work].
+        val group = if (!onChip && !shared) TRIED_LONG else TRIED
+        if (seen < WARMING + group && (this.late < MOST_LATE || !onChip || now < if (shared) known else aloneKnown)) return
         val tooLate = this.late >= MOST_LATE
         val share = this.late.toDouble() / (seen - WARMING)
         when {
+            !onChip && !shared -> if (share >= aloneChip) {
+                refused = now
+                behind = now
+                aloneHand = share
+                aloneKnown = now + KNOWN_MS
+                patience = FIRST_PATIENCE_MS
+            }
             // The processor is no better, so he goes back at once, and doesn't come here again for a while.
             !onChip -> if (share >= chipLate) {
                 crowded = now
@@ -183,8 +202,12 @@ internal class Turns {
                 chipLate = share
                 crowded = now + rest
                 rest = (rest * 2).coerceAtMost(LONGEST_REST_MS)
+                why = "${this.late} of ${seen - WARMING} pictures late beside the model"
             } else if (!tooLate) rest = FIRST_REST_MS
-            tooLate || spent / (seen - WARMING) > MOST_MS -> {
+            (tooLate || spent / (seen - WARMING) > MOST_MS) && (now >= aloneKnown || share > aloneHand + 0.1) -> {
+                // A chip that was only slow, and not late, still has to be beaten clearly.
+                aloneChip = maxOf(share, 0.1)
+                why = if (tooLate) "${this.late} of ${seen - WARMING} pictures late" else "${(spent / (seen - WARMING)).toInt()} ms a picture"
                 if (tooLate) behind = now + patience else refused = now + patience
                 patience *= 4
             }
@@ -193,8 +216,18 @@ internal class Turns {
         seen = WARMING
     }
 
+    /** The chip draws in another way from now on, so what is known about it no longer holds. */
+    fun again() {
+        refused = 0.0
+        behind = 0.0
+        crowded = 0.0
+        blank = 0.0
+        patience = FIRST_PATIENCE_MS
+    }
+
     /** The chip has left the whole picture empty, without a word. Then it doesn't get him however much the owner wants it. */
     fun sawNothing(now: Double) {
+        why = "it drew nothing"
         blank = now + patience
         patience *= 4
     }
@@ -202,6 +235,7 @@ internal class Turns {
     private companion object {
         const val WARMING = 5
         const val TRIED = 15
+        const val TRIED_LONG = 90
         const val MOST_LATE = 4
         const val MOST_MS = 22
         const val FIRST_PATIENCE_MS = 60_000.0

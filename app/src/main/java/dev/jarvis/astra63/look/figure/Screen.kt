@@ -136,11 +136,18 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
     /** Before a frame at [ms]. True when the other one draws from now on. See [Turns.choose]. */
     fun choose(ms: Double, free: Boolean, always: Boolean, shared: Boolean) = turns.choose(ms, free && chip.open && gl.ready(), always, shared).also {
         if (!it) return@also
+        if (!turns.onChip && turns.why.isNotEmpty()) Log.i("Face", "The processor draws him: ${turns.why}")
         gl.onChip = turns.onChip
         chip.ahead?.begin()
         since = 0
         seen = false
     }
+
+    /** Why the chip lost him last, or nothing. */
+    val why get() = turns.why
+
+    /** The chip may draw each picture only when it is due, because drawing them before their time didn't work out. True if that is news. */
+    fun plainly() = (chip.ahead != null && chip.plainly()).also { if (it) turns.again() }
 
     fun took(ms: Double, now: Double, late: Boolean) {
         if (empty) turns.sawNothing(now) else turns.took(ms, now, late)
@@ -289,6 +296,9 @@ internal class ChipScreen(private val most: Int = 0, private val broken: () -> U
         if (error == EGL_BAD_SURFACE || error == EGL_BAD_NATIVE_WINDOW) leave()
         return error != EGL_CONTEXT_LOST && error != EGL_BAD_CONTEXT
     }
+
+    /** From now on it draws each picture when it is due. */
+    fun plainly(): Boolean = works.also { works = false }
 
     /** Known once there was something to draw on. */
     val soft by lazy { glGetString(GL_RENDERER).orEmpty().let { "SwiftShader" in it || "llvmpipe" in it } }

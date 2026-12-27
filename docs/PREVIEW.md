@@ -1,8 +1,18 @@
-# Saraswati 0.4.6, preview 46
+# Saraswati 0.4.6, preview 47
 
 Saraswati, called Jarvis Test and then Saraswati Test until now, for 64-bit ARM phones with Android 10 or newer. Install it over the app you have to keep your chats, memories and models.
 
 ## New in this preview
+
+- **Backups are .zip files.** Settings, Backup saves one with our chat, your memories, and your notes with their PDFs and pictures. With a password there is a locked file inside the .zip.
+- **Share a backup** sends the same .zip to another app that you choose, such as Drive or an email.
+- **Restoring takes any of them:** the new .zip, the older .jarvis files, a .jarvis file inside a .zip, and a backup that was unpacked and zipped again.
+- **The ball no longer stays with the processor when that is slower.** The speed test of preview 45 showed 33 to 49 pictures a second, because the graphics chip had lost the ball and never got it back. Now the two are compared, and the better one keeps it.
+- **The speed test says why** the chip lost the ball, if it did, and how full the battery is.
+
+Not tested yet: any of this on a real phone. Older versions of the app can't restore a new backup that has a password.
+
+## New in preview 46
 
 - **The app is called Saraswati now**, without "Test", and so are these releases. It is still the same app, so your chats, memories and settings stay.
 

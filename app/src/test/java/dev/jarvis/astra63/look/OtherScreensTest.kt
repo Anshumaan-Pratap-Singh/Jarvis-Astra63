@@ -28,10 +28,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.jarvis.astra63.core.notes.TEMPLATES
 import dev.jarvis.astra63.settings.Scribing
@@ -192,6 +195,14 @@ class OtherScreensTest : LookTest() {
     @Test fun pcThere() = topic(Topic.Pc, quiet.copy(sharing = shared, pc = Pc.Here("STUDY-PC", "Gemma 4 E4B", true, "key")), name = "pc-here", light = true)
     @Test fun pcAway() = topic(Topic.Pc, quiet.copy(pc = Pc.Away("STUDY-PC")), name = "pc-away")
     @Test fun backup() = topic(Topic.Backup, fresh)
+
+    /** Where a backup is saved, shared and restored is further down. */
+    @Test fun backupButtons() {
+        backup()
+        compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 3_000f) }
+        save("settings-backup-buttons", 1_500)
+        for (name in listOf("Save a backup", "Share a backup", "Restore a backup")) compose.onNodeWithText(name).assertIsDisplayed()
+    }
     @Test fun snapshots() = topic(Topic.Backup, fresh.copy(snapshots = listOf(Kept(1_797_900_000_000, 41, 128), Kept(1_795_300_000_000, 1, 96))), name = "backup-snapshots")
     @Test fun licences() = topic(Topic.Licences, fresh)
 

@@ -244,6 +244,7 @@ internal class SpeedTest(private val activity: Activity, private val stage: Face
         val chip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else Build.HARDWARE
         val battery = activity.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val warmth = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)?.takeIf { it > 0 }?.let { "battery ${said(it / 10.0)} °C" }
+        val left = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)?.takeIf { it >= 0 }?.let { "$it% full" }
         val power = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
         val room = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) power.getThermalHeadroom(0).takeIf { !it.isNaN() }?.let { "heat ${(it * 100).roundToInt()}% of the limit" } else null
         val current = activity.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
@@ -253,8 +254,8 @@ internal class SpeedTest(private val activity: Activity, private val stage: Face
         val memory = Debug.MemoryInfo().also(Debug::getMemoryInfo).totalPss / 1024
         return listOf(
             "Saraswati ${BuildConfig.VERSION_NAME}. ${Build.MANUFACTURER} ${Build.MODEL}, $chip, Android ${Build.VERSION.RELEASE}.",
-            "Screen ${display?.mode?.physicalWidth} by ${display?.mode?.physicalHeight} at ${display?.refreshRate?.roundToInt()} Hz, can do ${rates.joinToString()}. Ball ${Pace.size}, on ${usual().name.lowercase()}.",
-            listOfNotNull(warmth, room, drawn, plugged, "$memory MB of memory", speeds()).joinToString(", ").replaceFirstChar(Char::uppercase) + ".",
+            "Screen ${display?.mode?.physicalWidth} by ${display?.mode?.physicalHeight} at ${display?.refreshRate?.roundToInt()} Hz, can do ${rates.joinToString()}. Ball ${Pace.size}, on ${usual().name.lowercase()}${Pace.why.ifEmpty { null }?.let { ", chip: $it" }.orEmpty()}.",
+            listOfNotNull(warmth, left, room, drawn, plugged, "$memory MB of memory", speeds()).joinToString(", ").replaceFirstChar(Char::uppercase) + ".",
             "Busiest: ${gauge.busiest(ms).joinToString { (name, share) -> "$name ${(share * 100).roundToInt()}%" }}.",
         )
     }
