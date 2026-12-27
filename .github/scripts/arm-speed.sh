@@ -12,9 +12,9 @@ adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity" | grep Total
 wait_free 120
 open_menu
 open_page 'Settings'
-open_part '(I|We all) speak with [^"]*'
-scroll_to 'Our own'
-tap 'Our own'
+open_part 'I speak with [^"]*'
+scroll_to 'Plato'
+tap 'Plato'
 sleep 5
 to_chat
 adb logcat -c

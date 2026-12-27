@@ -268,8 +268,9 @@ internal class ChipScreen(private val most: Int = 0, private val broken: () -> U
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && over != null && most > 0 && works) {
             val format = IntArray(1)
             eglGetConfigAttrib(display, config, EGL_NATIVE_VISUAL_ID, format, 0)
-            ahead = Ahead(over.control, over.wide, over.high, format[0], most) {
-                works = false
+            ahead = Ahead(over.control, over.wide, over.high, if (alpha) PixelFormat.RGBA_8888 else format[0], most) { error ->
+                // Some chips hand over pictures with alpha, whatever they were asked for. The layer is opaque either way.
+                if (error is UnsupportedOperationException && !alpha) alpha = true else works = false
                 broken()
             }
         }
@@ -372,6 +373,9 @@ internal class ChipScreen(private val most: Int = 0, private val broken: () -> U
     private companion object {
         /** This phone has shown pictures that were drawn before their time without a fault so far. */
         @Volatile var works = true
+
+        /** Whether this chip draws with alpha although its format has none. */
+        @Volatile var alpha = false
         const val ES3 = 0x40
         const val PRIORITY = 0x3100
         const val PRIORITY_HIGH = 0x3101
