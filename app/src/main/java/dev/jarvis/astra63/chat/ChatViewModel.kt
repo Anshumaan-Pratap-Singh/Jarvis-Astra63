@@ -798,12 +798,15 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * From 0 to 1: Jarvis's voice while it speaks, and the owner's while it listens. His face reads it for every
      * frame, so it stays out of [state], where each change would build the screen again.
      */
-    fun loudness() = maxOf(parts.voice.level.value, microphoneLevel)
+    fun loudness() = loudness(0)
+
+    /** The same for a picture that is seen [ahead] ns from now. Only what Jarvis says himself is known so early. */
+    fun loudness(ahead: Long) = maxOf(parts.voice.mouth.loudness(ahead) ?: parts.voice.level.value, microphoneLevel)
 
     @Volatile private var microphoneLevel = 0f
 
-    /** The mouth for this moment and the look on the face, as [dev.jarvis.astra63.core.speaking.Mouth.now] gives them, or null. */
-    fun mouth(): FloatArray? = parts.voice.mouth.now()
+    /** The mouth [ahead] ns from now and the look on the face, as [dev.jarvis.astra63.core.speaking.Mouth.now] gives them, or null. */
+    fun mouth(ahead: Long): FloatArray? = parts.voice.mouth.now(ahead = ahead)
 
     private suspend fun save() {
         try {

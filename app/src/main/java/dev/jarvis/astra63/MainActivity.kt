@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
     private val learned by viewModels<LearnedViewModel>()
 
     /** He keeps everything that he is made of while the owner visits other screens. */
-    private val stage by lazy { FaceStage(this, { maxOf(chat.loudness(), tester?.loudness ?: 0f) }, chat::mouth) }
+    private val stage by lazy { FaceStage(this, { maxOf(chat.loudness(it), tester?.loudness ?: 0f) }, chat::mouth) }
 
     /** What the owner wanted when he opened Jarvis, until the main screen has done it. */
     private var wanted by mutableStateOf<Opening?>(null)

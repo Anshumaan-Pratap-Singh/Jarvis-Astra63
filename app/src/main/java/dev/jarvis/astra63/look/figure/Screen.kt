@@ -40,6 +40,9 @@ internal interface Screen : AutoCloseable {
     /** How many ms of drawing the last [show] did itself, without waiting for the screen. */
     val worked get() = 0.0
 
+    /** The pictures that are drawn before their time, where that is possible. */
+    val ahead: Early? get() = null
+
     /** Lets go of the place on the screen, and keeps everything that was made. */
     fun leave()
 
@@ -51,7 +54,7 @@ internal interface Screen : AutoCloseable {
         @Volatile var plain = false
 
         /** The graphics chip draws, and the processor does while that is too busy. See [Turns]. */
-        fun make(over: Over?): Screen {
+        fun make(over: Over?, ahead: Int = 0, broken: () -> Unit = {}): Screen {
             val hand = try {
                 System.loadLibrary("face")
                 HandScreen(HandGl(THREADS))
@@ -60,7 +63,7 @@ internal interface Screen : AutoCloseable {
             }
             if (plain || over == null) return hand
             return try {
-                BothScreen(hand, ChipScreen())
+                BothScreen(hand, ChipScreen(ahead, broken))
             } catch (_: IllegalStateException) {
                 hand
             }
@@ -72,8 +75,8 @@ internal interface Screen : AutoCloseable {
  * A layer of the screen right above that of [below], as large as that. A layer that the processor has drawn on can't
  * be drawn on by the chip any more, so each of them needs one of its own.
  */
-internal class Over private constructor(below: SurfaceView, wide: Int, high: Int) : AutoCloseable {
-    private val control = SurfaceControl.Builder().setName("Character").setParent(below.surfaceControl).setBufferSize(wide, high).setFormat(PixelFormat.RGBX_8888).setOpaque(true).build()
+internal class Over private constructor(below: SurfaceView, val wide: Int, val high: Int) : AutoCloseable {
+    val control = SurfaceControl.Builder().setName("Character").setParent(below.surfaceControl).setBufferSize(wide, high).setFormat(PixelFormat.RGBX_8888).setOpaque(true).build()
     val surface = Surface(control)
 
     init {
@@ -108,7 +111,13 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
     private val turns = Turns()
     private var over: Over? = null
     private var since = 0
+    private var seen = false
     private var empty = false
+
+    override val ahead get() = if (gl.onChip) early else null
+
+    /** The same, whoever draws just now. */
+    val early get() = chip.ahead
     override val open get() = hand.open
 
     override fun open(on: Surface, over: Over?) {
@@ -117,17 +126,20 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
         check(over != null && over.surface.isValid) { "No layer for the chip" }
         this.over = over
         hand.open(on, null)
-        chip.open(over.surface, null)
+        chip.open(over.surface, over)
         // Nothing is on it yet, so it hides nothing, and the first frame is seen as soon as it is there.
         over.show(true)
         since = 0
+        seen = false
     }
 
     /** Before a frame at [ms]. True when the other one draws from now on. See [Turns.choose]. */
     fun choose(ms: Double, free: Boolean, always: Boolean, shared: Boolean) = turns.choose(ms, free && chip.open && gl.ready(), always, shared).also {
         if (!it) return@also
         gl.onChip = turns.onChip
+        chip.ahead?.begin()
         since = 0
+        seen = false
     }
 
     fun took(ms: Double, now: Double, late: Boolean) {
@@ -143,7 +155,11 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
         }
         val fine = if (gl.onChip) chip.show() else hand.show()
         // What was on the other layer is old, so it is only shown, or uncovered, when the new frames have arrived there.
-        if (++since == ARRIVED) over?.show(gl.onChip)
+        since++
+        if (!seen && (ahead?.shown ?: since) >= ARRIVED) {
+            over?.show(gl.onChip)
+            seen = true
+        }
         return fine
     }
 
@@ -213,13 +229,15 @@ private fun evenly(on: Surface) {
 }
 
 /** Connects the graphics chip to a part of the screen. Throws [IllegalStateException] when the phone can't. */
-internal class ChipScreen : Screen {
+internal class ChipScreen(private val most: Int = 0, private val broken: () -> Unit = {}) : Screen {
     override val gl = AndroidGl()
     private val display: EGLDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY)
     private val config: EGLConfig
     private val context: EGLContext
     private var surface: EGLSurface = EGL_NO_SURFACE
     private val workshop: Workshop?
+    override var ahead: Early? = null
+        private set
 
     override val open get() = surface != EGL_NO_SURFACE
 
@@ -247,13 +265,24 @@ internal class ChipScreen : Screen {
 
     override fun open(on: Surface, over: Over?) {
         leave()
-        surface = eglCreateWindowSurface(display, config, on, intArrayOf(EGL_NONE), 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && over != null && most > 0 && works) {
+            val format = IntArray(1)
+            eglGetConfigAttrib(display, config, EGL_NATIVE_VISUAL_ID, format, 0)
+            ahead = Ahead(over.control, over.wide, over.high, format[0], most) {
+                works = false
+                broken()
+            }
+        }
+        surface = eglCreateWindowSurface(display, config, ahead?.surface ?: on, intArrayOf(EGL_NONE), 0)
         check(open && eglMakeCurrent(display, surface, surface, context)) { "No surface: ${eglGetError()}" }
         evenly(on)
     }
 
     override fun show(): Boolean {
-        if (eglSwapBuffers(display, surface)) return true
+        if (eglSwapBuffers(display, surface)) {
+            ahead?.show()
+            return true
+        }
         val error = eglGetError()
         // The place on the screen went away a moment before the app was told. A new one will come.
         if (error == EGL_BAD_SURFACE || error == EGL_BAD_NATIVE_WINDOW) leave()
@@ -283,6 +312,8 @@ internal class ChipScreen : Screen {
         eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)
         eglDestroySurface(display, surface)
         surface = EGL_NO_SURFACE
+        ahead?.close()
+        ahead = null
     }
 
     override fun close() {
@@ -339,6 +370,8 @@ internal class ChipScreen : Screen {
     }
 
     private companion object {
+        /** This phone has shown pictures that were drawn before their time without a fault so far. */
+        @Volatile var works = true
         const val ES3 = 0x40
         const val PRIORITY = 0x3100
         const val PRIORITY_HIGH = 0x3101

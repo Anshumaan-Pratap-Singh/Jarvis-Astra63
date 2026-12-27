@@ -44,6 +44,8 @@ open class Mouth {
 
     private val score = AtomicReference(EMPTY)
     @Volatile private var clock: Clock? = null
+    private class Loud(val steps: FloatArray, val each: Int)
+    @Volatile private var loud: Loud? = null
 
     internal fun begin(from: Long, sentence: String) {
         score.updateAndGet { Score(it.cues, it.stresses, it.moods + Mood(from, feelingOf(sentence))) }
@@ -71,21 +73,34 @@ open class Mouth {
 
     internal fun heard(sample: Long, rate: Int) { clock = Clock(sample, rate, System.nanoTime()) }
 
+    /** How loud the reply is, as far as it was made: one of [steps] for [each] samples, from 0 to 1. */
+    internal fun sounds(steps: FloatArray, each: Int) { loud = Loud(steps, each) }
+
+    /** How loud the voice is [ahead] ns after [nanos]. Null when nobody speaks. */
+    fun loudness(ahead: Long, nanos: Long = System.nanoTime()): Float? {
+        val loud = loud ?: return null
+        val sample = clock?.sample(nanos, ahead) ?: return null
+        return loud.steps.getOrElse((sample / loud.each).toInt()) { 0f }
+    }
+
     internal open fun rest() {
         clock = null
+        loud = null
         score.set(EMPTY)
     }
 
     /**
      * The mouth now: the jaw, wide, round, pressed, bitten and tongue, each from 0 to 1, then how much this word is
-     * stressed, and then the number of the [Feeling]. Null when nobody speaks or the sounds aren't known yet.
+     * stressed, and then the number of the [Feeling]. Null when nobody speaks or the sounds aren't known yet. With [ahead] it is
+     * the mouth so many ns later, for a picture that is drawn before its time.
      */
-    fun now(nanos: Long = System.nanoTime()): FloatArray? {
+    fun now(nanos: Long = System.nanoTime(), ahead: Long = 0): FloatArray? {
         val clock = clock ?: return null
-        // The narrator looks only 25 times a second, so this goes on from there.
-        val since = min(nanos - clock.nanos, LONGEST_GUESS).coerceAtLeast(0)
-        return at(clock.sample + since * clock.rate / 1_000_000_000, clock.rate)
+        return at(clock.sample(nanos, ahead), clock.rate)
     }
+
+    /** The narrator looks only 25 times a second, so this goes on from there. */
+    private fun Clock.sample(now: Long, ahead: Long) = sample + (min(now - nanos, LONGEST_GUESS).coerceAtLeast(0) + ahead) * rate / 1_000_000_000
 
     /** The mouth at one [sample] of the reply, which has [rate] of them in a second. See [now]. */
     internal fun at(sample: Long, rate: Int): FloatArray? {

@@ -314,6 +314,7 @@ class Narrator(
                 loudness[place] = maxOf(loudness[place], min(1.0, LOUDNESS * sqrt(energy / (to - from))).toFloat())
             }
             queued += samples.size
+            mouth?.sounds(loudness.toFloatArray(), step)
         }
 
         private fun leftMs() = (queued - (output?.heard() ?: 0)) * 1000 / rate
