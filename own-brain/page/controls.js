@@ -1,0 +1,182 @@
+// What only the owner can do, on their own page: write, sort and delete memories, change categories, let AIs in, undo, keep
+// backups and look after the locks. All of it goes through lib/control.js. Nothing here is on the page that an AI shows.
+{
+  const C = { all: null, at: 0, said: '', open: null, key: null, busy: '' };
+  const V = () => window.VIEW, control = (name, given) => HOST.control(name, given);
+  const button = (words, onclick, kind = '') => V().h('button', { class: ('chip ' + kind).trim(), type: 'button', onclick }, words);
+  const field = (label, input) => V().h('label', { class: 'field' }, label, input);
+
+  /** A form in the sheet. [save] does the work, and what goes wrong stands above the buttons. */
+  function form(title, parts, save, { words = 'Save', more = [], back = () => V().close() } = {}) {
+    const { h, icon, lay } = V(), said = h('p', { class: 'said', role: 'alert', hidden: true }), go = h('button', { class: 'chip solid', type: 'submit' }, words);
+    const made = h('form', { onsubmit: async (e) => {
+      e.preventDefault(); if (go.disabled) return; go.disabled = true; said.hidden = true;
+      try { await save(); V().close(); await DOOR.renew(); } catch (problem) { said.textContent = problem.message; said.hidden = false; go.disabled = false; }
+    } }, parts, said, h('div', { class: 'acts' }, go, button('Cancel', back), more));
+    lay(h('div', { class: 'head' }, h('h2', { tabindex: -1 }, title), icon('Close', 'M6 6l12 12M18 6L6 18', () => V().close())), made);
+    made.querySelector('input,textarea')?.focus({ preventScroll: true });
+    return said;
+  }
+
+  /** Every category as something to press. [chosen] is a set of ids, which changes with it. */
+  function picker(chosen) {
+    const { h, shelves, path } = V();
+    return h('div', { class: 'pick', role: 'group', 'aria-label': 'Categories' }, shelves().map((shelf) => { const chip = button(path(shelf), () => { if (!chosen.delete(shelf.id)) chosen.add(shelf.id); chip.setAttribute('aria-pressed', String(chosen.has(shelf.id))); }); chip.setAttribute('aria-pressed', String(chosen.has(shelf.id))); return chip; }));
+  }
+
+  /** Writes a new memory, or changes the one with this [index]. */
+  async function write(index) {
+    const { h, memory, shelves, open } = V(), one = index === null ? null : memory(index);
+    // The page may have only the beginning of it.
+    let text = one?.text;
+    if (one && text === undefined) try { text = await whole(one.id); } catch (problem) { V().lay(h('p', {}, problem.message)); return; }
+    const title = h('input', { maxlength: 200, value: one?.title ?? '' }), words = h('textarea', { maxlength: 20000 }), chosen = new Set(one ? shelves().filter((shelf) => shelf.members.includes(index)).map((shelf) => shelf.id) : []), before = [...chosen].sort().join();
+    words.value = text ?? '';
+    form(one ? 'Change this memory' : 'New memory', [field('What to remember', words), field('Title, if it needs one', title), h('div', { class: 'field' }, 'Categories', picker(chosen))], async () => {
+      let id = one?.id;
+      if (!one) id = (await control('add', { text: words.value, title: title.value })).id;
+      else if (words.value.trim() !== text.trim() || title.value.trim() !== (one.title ?? '')) await control('edit', { id, text: words.value, title: title.value });
+      if ([...chosen].sort().join() !== before) await control('sort', { id, shelves: [...chosen] });
+    }, { back: () => (one ? open(index) : V().close()) });
+  }
+
+  /** All the words of a memory, however long. */
+  async function whole(id) {
+    let text = '', from = 0;
+    do { const part = JSON.parse((await HOST.tool('read_memory', { id, from })).content[0].text); text += part.text; from = part.goesOnAt; } while (from);
+    return text;
+  }
+
+  /** Chooses another memory to link this one to, or to take a link away from. */
+  function join(index, beside) {
+    const { h, S, memory, open } = V(), id = memory(index).id, chosen = new Set(beside), list = h('div', { class: 'pick' }), find = h('input', { type: 'search', placeholder: 'Search your memories' });
+    const fill = () => {
+      const words = find.value.toLowerCase().split(/\s+/).filter(Boolean), found = S.brain.memories.map((_, at) => at).filter((at) => at !== index && (words.length ? words.every((word) => `${memory(at).name} ${memory(at).begins}`.toLowerCase().includes(word)) : chosen.has(at) || at < 12)).slice(0, 30);
+      list.replaceChildren(...found.map((at) => { const chip = button(memory(at).name, () => { if (!chosen.delete(at)) chosen.add(at); chip.setAttribute('aria-pressed', String(chosen.has(at))); }); chip.setAttribute('aria-pressed', String(chosen.has(at))); return chip; }));
+    };
+    find.oninput = fill; fill();
+    form('Link it to', [field('Press a memory to link it, or again to unlink it', find), list], () => {
+      const pairs = (some) => some.map((at) => [id, memory(at).id]);
+      return control('link', { add: pairs([...chosen].filter((at) => !beside.includes(at))), away: pairs(beside.filter((at) => !chosen.has(at))) });
+    }, { back: () => open(index) });
+  }
+
+  /** What stands below a memory. */
+  function acts(index, beside) {
+    const { h, memory } = V(), made = h('div', { class: 'acts' });
+    const rest = () => made.replaceChildren(button('Change', () => write(index)), button('Link', () => join(index, beside)), button('Delete', () => made.replaceChildren(
+      button('Delete it', async () => { try { await control('forget', { ids: [memory(index).id] }); V().close(); await DOOR.renew(); } catch (problem) { made.replaceChildren(h('p', { class: 'said' }, problem.message)); } }, 'solid'), button('Keep it', rest)), 'danger'));
+    rest(); return made;
+  }
+
+  /** Makes a category, or changes this one. */
+  function shelf(one) {
+    const { h, shelves, inside, path } = V(), text = (value, more = {}) => h('input', { maxlength: 300, value: value ?? '', ...more });
+    const below = (from) => [from, ...inside(from.id).flatMap(below)], own = one ? below(one) : [], deep = (from) => path(from).split(' › ').length;
+    const name = text(one?.name, { maxlength: 60, required: true }), into = h('select', {}, h('option', { value: '' }, 'Nothing, it stands by itself'), shelves().filter((other) => !own.includes(other) && deep(other) < 3).map((other) => h('option', { value: other.id, selected: other.id === one?.parent }, path(other))));
+    const goal = text(one?.goal), step = text(one?.step), due = text(one?.due, { type: 'date' });
+    const drop = one && button('Remove', () => drop.replaceWith(h('span', { class: 'quiet' }, 'The memories in it stay, but aren’t sorted any more.'), button('Remove it', async () => { try { await control('dropShelf', { id: one.id }); V().close(); await DOOR.renew(); } catch (problem) { said.textContent = problem.message; said.hidden = false; } }, 'solid')), 'danger');
+    const said = form(one ? 'Change ' + one.name : 'New category', [field('Name', name), field('Inside', into), ...(one ? [field('Goal', goal), field('Next step', step), field('Deadline', due)] : [])], () =>
+      (one ? control('changeShelf', { id: one.id, name: name.value, inside: into.value || null, goal: goal.value, step: step.value, due: due.value }) : control('makeShelf', { name: name.value, inside: into.value || null })), { more: drop ? [drop] : [] });
+  }
+
+  // ---- The controls ----
+  const redraw = () => { if (V().S.view === 'controls') V().show('controls'); };
+  async function look() {
+    C.at = Date.now();
+    try { C.all = await control('look'); } catch (problem) { C.said = problem.message; }
+    redraw();
+    // What couldn't be placed in meaning when it was saved, such as after a backup came back, is placed now.
+    if (C.all?.status.notYetSearchedByMeaning && !C.placing) { C.placing = true; try { while ((await control('place')).left); } catch { /* The next time, then. */ } C.placing = false; }
+  }
+  /** Does something and shows how things stand then. */
+  const does = (work, words = '') => async () => { try { await work(); C.said = words; } catch (problem) { C.said = problem.message; } C.open = null; await look(); DOOR.renew(); };
+  const ask = (name) => () => { C.open = name; C.said = ''; redraw(); };
+
+  /** Asks for a new code before something that can't be undone or that changes the locks. */
+  function withCode(words, name, work) {
+    const { h } = V(), code = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7, required: true });
+    return h('div', { class: 'ask' }, h('p', {}, words), h('form', { onsubmit: async (e) => { e.preventDefault(); const typed = code.value.replace(/\D/g, ''); C.open = null; await does(() => work(typed))(); } }, field('A new 6-digit code from your authenticator app', code), h('div', { class: 'acts' }, h('button', { class: 'chip solid', type: 'submit' }, name), button('Cancel', ask(null)))));
+  }
+
+  const copied = (text) => { const made = button('Copy', async () => { try { await navigator.clipboard.writeText(text); made.textContent = 'Copied'; } catch { made.textContent = 'Select it and copy it by hand'; } }); return made; };
+
+  function ais() {
+    const { h, said, key } = V(), { guests } = C.all, address = location.origin + '/mcp', when = (time) => said(key(new Date(time)));
+    const one = (guest) => h('div', { class: 'file' }, h('div', {}, h('b', {}, guest.name), h('small', {}, `${guest.mayAdd ? 'May read and change' : 'May only read'}. ${guest.used ? 'Last here ' + when(guest.used) : 'Not here yet'}.`)), C.open === guest.id ?
+      h('div', { class: 'acts' }, button('Disconnect it', does(() => control('sendAway', { id: guest.id }), `${guest.name} can’t get in any more.`), 'solid'), button('Keep it', ask(null))) :
+      h('div', { class: 'acts' }, button(guest.mayAdd ? 'Let it only read' : 'Let it change too', does(() => control('allow', { id: guest.id, mayAdd: !guest.mayAdd }))), button('Disconnect', ask(guest.id), 'danger')));
+    const name = h('input', { maxlength: 40, required: true, placeholder: 'Such as Cursor' });
+    const make = (mayAdd) => async () => { if (!name.value.trim()) return name.focus(); try { C.key = { name: name.value.trim(), ...(await control('letIn', { name: name.value, mayAdd })) }; C.open = null; C.said = ''; } catch (problem) { C.said = problem.message; } await look(); };
+    return h('section', { class: 'group' }, h('h2', {}, 'AIs that can use your brain'), h('p', { class: 'quiet' }, 'Give an AI this address as a custom connector or MCP server. It sends you back here, and you decide.'), h('code', { class: 'address' }, address), h('div', { class: 'acts' }, copied(address), C.open !== 'key' && button('Make a key instead', ask('key'))),
+      C.key && h('div', { class: 'ask', style: 'margin-top:18px' }, h('h2', {}, `The key for ${C.key.name}`), h('p', {}, 'It is shown only now. It goes in as a bearer token: a header called Authorization, with “Bearer ”, a space and this key.'), h('code', { class: 'address' }, C.key.key), h('div', { class: 'acts' }, copied(C.key.key), button('Done', () => { C.key = null; redraw(); }))),
+      C.open === 'key' && h('div', { class: 'ask', style: 'margin-top:18px' }, h('form', { onsubmit: (e) => { e.preventDefault(); make(false)(); } }, h('p', {}, 'Only for a program that can’t send you here to sign in.'), field('Which AI is it for?', name), h('div', { class: 'acts' }, button('It may read and change', make(true), 'solid'), button('It may only read', make(false)), button('Cancel', ask(null))))),
+      h('div', { class: 'files' }, guests.map(one), !guests.length && h('p', { class: 'none' }, 'No AI is connected yet.')));
+  }
+
+  function waiting() {
+    const { h } = V(), { requests } = C.all;
+    return requests.length > 0 && h('section', { class: 'group' }, h('h2', {}, 'Waiting for your yes'), requests.map((one) => h('div', { class: 'ask' }, h('p', {}, `${one.by} wants to delete ${V().many(one.items.length, 'memory', 'memories')}:`), one.items.map((item) => h('p', { class: 'row' }, h('span', {}, item.title ?? item.text))),
+      h('div', { class: 'acts' }, button('Delete them', does(() => control('settle', { id: one.id, yes: true }), 'They are deleted.'), 'solid'), button('Keep them', does(() => control('settle', { id: one.id, yes: false }), 'They stay.'))))));
+  }
+
+  function rule() {
+    const { h } = V(), { freely } = C.all.settings, chip = (words, value) => { const made = button(words, does(() => control('set', { freely: value }))); made.setAttribute('aria-pressed', String(freely === value)); return made; };
+    return h('section', { class: 'group' }, h('h2', {}, 'When AIs may use it'), h('p', { class: 'quiet' }, 'This is what your AIs are told. A chat that is already open may still go by the old rule.'), h('div', { class: 'acts' }, chip('Only when I ask', false), chip('Whenever it helps me', true)));
+  }
+
+  function past() {
+    const { h, said, key } = V(), { past } = C.all, some = C.more ? past : past.slice(0, 5);
+    return h('section', { class: 'group' }, h('h2', {}, 'Changed and deleted'), h('p', { class: 'quiet' }, 'You can put these back for 30 days.'), h('div', { class: 'files' }, some.map((one) => h('div', { class: 'file' }, h('div', {}, h('b', {}, one.title ?? (one.text.length > 90 ? one.text.slice(0, 90) + '…' : one.text)), h('small', {}, `${one.what === 'deleted' ? 'Deleted' : 'Changed'} by ${one.by ?? 'you'}, ${said(key(new Date(one.at)))}`)), button(one.what === 'deleted' ? 'Put it back' : 'Undo the change', does(() => control('putBack', { id: one.id }), 'It is back.')))), !past.length && h('p', { class: 'none' }, 'Nothing yet.')),
+      h('div', { class: 'acts' }, some.length < past.length && button(`Show all ${past.length}`, () => { C.more = true; redraw(); }), past.length > 0 && (C.open === 'past' ? [button('Forget them for good', does(() => control('emptyPast'), 'They are gone for good.'), 'solid'), button('Keep them', ask(null))] : button('Forget all of these', ask('past'), 'danger'))));
+  }
+
+  // ---- Backup ----
+  async function save() {
+    C.busy = 'Fetching everything…'; redraw();
+    try {
+      const all = { brain: 1, made: new Date().toISOString(), memories: [] };
+      for (let from = ''; from !== undefined;) { const { memories, next, ...more } = await control('backup', { from }); all.memories.push(...memories); Object.assign(all, more); from = next; }
+      const from = URL.createObjectURL(new Blob([JSON.stringify(all)], { type: 'application/json' })), link = V().h('a', { href: from, download: `my-brain-${all.made.slice(0, 10)}.json` }); document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(from), 60_000);
+      C.said = `The backup has ${V().many(all.memories.length, 'memory', 'memories')} in it. Anyone who has the file can read it, so keep it safe.`;
+    } catch (problem) { C.said = problem.message; }
+    C.busy = ''; redraw();
+  }
+  async function restore(file) {
+    C.busy = 'Putting it back…'; redraw();
+    try {
+      let all; try { all = JSON.parse(await file.text()); } catch { /* Said below. */ }
+      if (all?.brain !== 1 || !Array.isArray(all.memories)) throw new Error('That isn’t a backup of a brain.');
+      for (let at = 0; at < all.memories.length;) { const some = []; let size = 0; while (at < all.memories.length && some.length < 200 && size < 1e6) { size += (all.memories[at].text?.length ?? 0) * 3 + 400; some.push(all.memories[at++]); } await control('restore', { memories: some }); }
+      await control('restore', { links: all.links, layers: all.layers, settings: all.settings });
+      C.said = `${V().many(all.memories.length, 'memory is', 'memories are')} back.`;
+    } catch (problem) { C.said = problem.message; }
+    C.busy = ''; await look(); DOOR.renew();
+  }
+  function backup() {
+    const { h } = V(), pick = h('input', { type: 'file', accept: '.json,application/json', hidden: true, 'aria-label': 'Backup file' }); pick.onchange = () => { if (pick.files[0]) restore(pick.files[0]); };
+    return h('section', { class: 'group' }, h('h2', {}, 'Backup'), h('p', { class: 'quiet' }, 'This brain is the only copy of your memories, so save a backup now and then. Files that you uploaded aren’t in it. Download those under Files.'), C.busy ? h('p', { role: 'status' }, C.busy) : h('div', { class: 'acts' }, button('Save a backup', save, 'solid'), button('Put a backup back', () => pick.click()), pick));
+  }
+
+  function locks() {
+    const { h } = V();
+    return h('section', { class: 'group' }, h('h2', {}, 'Locks'), h('p', { class: 'quiet' }, 'Your link and your authenticator app open this page. Nobody else has either.'),
+      C.open === 'link' ? withCode('Your old link stops working at once, on every device. Your AIs stay connected.', 'Make a new link', (code) => DOOR.link(code)) :
+      C.open === 'wipe' ? withCode('This deletes every memory, category and file for good, and disconnects every AI. It can’t be undone.', 'Delete everything', async (code) => { await control('wipe', { code }); C.key = null; C.said = ''; }) :
+      h('div', { class: 'acts' }, button('Show my link', HOST.mine), button('Sign out other devices', does(() => DOOR.signOutOthers(), 'Every other device is signed out.')), button('Make a new link', ask('link')), button('Delete everything', ask('wipe'), 'danger')));
+  }
+
+  function state() {
+    const { h, many } = V(), { status } = C.all;
+    return h('p', { class: 'quiet' }, `${many(status.memories, 'memory', 'memories')} and ${many(status.files, 'file')}. ${status.searchByMeaning === 'on' ? 'Search finds what means the same in other words.' : 'Search only goes by words, because the search model didn’t arrive when this was built. Redeploy in Vercel to try again.'}`);
+  }
+
+  function controls() {
+    const { h } = V();
+    if (Date.now() - C.at > 20_000 && !C.busy && !C.open) look();
+    if (!C.all) return [h('p', { class: 'none' }, C.said || 'Looking…')];
+    return [C.said && h('p', { class: 'said', role: 'status' }, C.said), waiting(), ais(), rule(), past(), backup(), locks(), state()];
+  }
+
+  window.OWNER = { write, acts, shelf, controls };
+}
