@@ -419,9 +419,18 @@ internal class FaceStage(private val context: Context, private val loudness: (Lo
                 theatre.enter()
                 // A chip that is only a program has nothing to give while the language model works.
                 val open = wishes.drawsOn == WorksOn.Automatic && (free || both?.soft == false)
+                val was = both?.gl?.onChip == true
                 if (both?.choose(ms, always || open, always, shared = !free) == true) {
                     cost = 0.0
                     theatre.changed()
+                    // With pictures ahead of their time the chip was too slow, so before the processor gets him it shows what it can do without.
+                    if (was && both.plainly()) {
+                        Pace.why = "drawing ahead stopped: ${both.why}"
+                        Log.i("Face", Pace.why)
+                        size?.let(::start)
+                        return
+                    }
+                    if (was) Pace.why = both.why
                 }
                 val apart = screen?.gl?.apart == true
                 Pace.fine = theatre.fine
@@ -465,7 +474,10 @@ internal class FaceStage(private val context: Context, private val loudness: (Lo
                 present()
                 took = now() - began
                 if (screen?.ahead !== ahead) return
-                both?.took(took, ms, late = ahead.late.getAndSet(0) > 0 && !soft)
+                // Drawing many at once lets this thread wait for the chip, so how long it takes says nothing here. Under a
+                // finger only a few wait, and a late one doesn't mean that the chip is too slow.
+                val late = ahead.late.getAndSet(0) > 0
+                both?.took(0.0, ms, late = late && !soft && !ahead.quick)
             }
             cost = if (soft) SOFT_MS else 0.0
         }
@@ -506,7 +518,10 @@ internal class FaceStage(private val context: Context, private val loudness: (Lo
 
         private fun failed(error: Exception) {
             Log.w("Face", "He can't be drawn", error)
-            if (screen is BothScreen) Screen.plain = true
+            val both = screen as? BothScreen
+            Pace.why = error.message.orEmpty()
+            // Without pictures ahead of their time the chip may still do it.
+            if (both != null && !both.plainly()) Screen.plain = true
             end()
             val size = size
             if (++falls <= MOST_FALLS && size != null) hand.postDelayed({ if (size === this.size && theatre == null) trying { start(size) } }, 1_000)
@@ -623,6 +638,9 @@ internal object Pace {
     var size = ""
         private set
     private var tallies = emptyList<Tally>()
+
+    /** Why the chip lost him last, or draws him without pictures ahead of their time. Empty when neither happened. */
+    @Volatile var why = ""
 
     /** How fine the last picture was, as a share of the points of his layer in each direction. */
     @Volatile var fine = 1f

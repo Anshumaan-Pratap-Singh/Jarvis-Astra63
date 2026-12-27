@@ -4,6 +4,7 @@ import dev.jarvis.astra63.core.PartFailure
 import java.io.ByteArrayOutputStream
 import java.util.Random
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -53,11 +54,42 @@ class ArchiveTest {
         assertTrue("has a password" in why(sealed(words, "old"), ""))
     }
 
+    private fun zipped(vararg parts: Pair<String, ByteArray>) = ByteArrayOutputStream().also { out ->
+        ZipOutputStream(out).use { zip -> for ((name, content) in parts) { zip.putNextEntry(ZipEntry(name)); zip.write(content) } }
+    }.toByteArray()
+
+    @Test fun everyBackupIsAZip() {
+        for (password in listOf("", "x")) assertEquals("PK", packed(password).copyOf(2).decodeToString())
+        val inside = ZipInputStream(packed("x").inputStream())
+        assertEquals("saraswati-backup.jarvis", inside.nextEntry!!.name)
+        // Versions before this one saved what lies in there, without the zip around it.
+        assertEquals(listOf(words), read(inside.readBytes(), "x").first)
+    }
+
+    @Test fun readsABackupThatLiesInAZip() {
+        val note = "read me".toByteArray()
+        for ((within, password) in listOf(packed("") to "", packed("old") to "old", sealed(words, "old") to "old", sealed(words, "") to "")) {
+            for (name in listOf("jarvis-backup-2026-12-27.jarvis", "My backups/memories.zip")) {
+                assertEquals(name, listOf(words), read(zipped("other.zip" to zipped("a.txt" to note), "__MACOSX/._a.jarvis" to note, "note.txt" to note, name to within), password).first)
+            }
+        }
+        assertEquals("Sam’s paper", read(zipped("a.jarvis" to packed("")), "").second.getValue("b.pdf").decodeToString())
+        assertTrue("has a password" in why(zipped("a.jarvis" to packed("old")), ""))
+        assertTrue("doesn’t open" in why(zipped("a.jarvis" to packed("old")), "wrong"))
+    }
+
+    @Test fun readsABackupThatWasPackedAnew() {
+        val (told, found) = read(zipped("My backup/files/b.pdf" to "paper".toByteArray(), "My backup/jarvis.json" to words.toByteArray(), "My backup/files/c.pdf" to "more".toByteArray()), "")
+        assertEquals(listOf(words), told)
+        assertEquals(mapOf("b.pdf" to "paper", "c.pdf" to "more"), found.mapValues { it.value.decodeToString() })
+    }
+
     @Test fun saysWhatIsWrong() {
         val file = packed("right")
         assertTrue("has a password" in why(file, ""))
         assertTrue("doesn’t open" in why(file, "wrong"))
-        assertTrue("damaged" in why(file.copyOf(20), "right"))
+        assertTrue("Too short to say what it was", "isn’t a Saraswati backup" in why(file.copyOf(20), "right"))
+        assertTrue("damaged" in why(file.copyOf(80), "right"))
         assertTrue("A piece is missing at the end", "damaged" in why(file.copyOf(file.size - 300_000), "right"))
         assertTrue("damaged" in why(file.copyOf().also { it[1_500_000] = (it[1_500_000] + 1).toByte() }, "right"))
     }
@@ -71,7 +103,7 @@ class ArchiveTest {
             }
         }
         val (told, found) = read(file.toByteArray(), "")
-        assertEquals(1 to listOf("fine.jpg"), told.size to found.keys.toList())
+        assertEquals(1 to listOf("early.jpg", "fine.jpg"), told.size to found.keys.toList())
         assertTrue("isn’t a Saraswati backup" in why(ByteArrayOutputStream().also { ZipOutputStream(it).use { zip -> zip.putNextEntry(ZipEntry("other")) } }.toByteArray(), ""))
     }
 }

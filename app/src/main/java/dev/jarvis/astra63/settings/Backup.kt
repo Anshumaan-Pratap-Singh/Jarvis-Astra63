@@ -22,6 +22,10 @@ import dev.jarvis.astra63.memory.NoteFiles
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.LocalDate
+
+/** What a backup is called that is made today. */
+internal fun backupName() = "saraswati-backup-${LocalDate.now()}.zip"
 
 private const val KIND = "jarvis-backup"
 private const val SCHEMA = 1

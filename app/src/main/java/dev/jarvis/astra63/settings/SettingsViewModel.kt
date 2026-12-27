@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.jarvis.astra63.BuildConfig
@@ -198,6 +199,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         falls = withContext(Dispatchers.IO) { Falls.describe(getApplication()) }
         val learned = learning.library.progress()
         val snapshots = withContext(Dispatchers.IO) { parts.snapshots.all() }
+        withContext(Dispatchers.IO) { dropShared() }
         val cloud = withContext(Dispatchers.IO) { File(getApplication<Application>().noBackupFilesDir, CloudCopy.TAKEN).takeIf { it.exists() }?.readText()?.toLongOrNull() }
         val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.guests, asked = asked()) }
         current.update {
@@ -735,6 +737,23 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         if (password.isEmpty()) "Your backup is saved. It has no password, so anyone with the file can read it." else "Your backup is saved. You’ll need the password to restore it."
     }
 
+    /** Makes the same file and hands it to [send], for another app that the owner chooses. */
+    fun shareBackup(password: String, send: (Uri) -> Unit) = work("Packing your backup…") {
+        val address = withContext(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val file = File(sharedBackups().apply { mkdirs() }, backupName())
+            file.outputStream().use { parts.backup.write(it, password) }
+            FileProvider.getUriForFile(app, "${app.packageName}.camera", file)
+        }
+        send(address)
+        if (password.isEmpty()) "Your backup is ready to share. It has no password, so anyone who gets the file can read it." else "Your backup is ready to share. You’ll need the password to restore it."
+    }
+
+    private fun sharedBackups() = File(getApplication<Application>().cacheDir, "backups")
+
+    /** Whoever got one has read it by now. */
+    private fun dropShared() = sharedBackups().listFiles().orEmpty().filter { System.currentTimeMillis() - it.lastModified() > SHARED_MS }.forEach { it.delete() }
+
     fun restoreBackup(uri: Uri, password: String) = work("Restoring your backup…") {
         withContext(Dispatchers.IO) {
             (getApplication<Application>().contentResolver.openInputStream(uri) ?: throw PartFailure("Saraswati couldn’t open that file.")).use { parts.backup.read(it, password) }
@@ -810,6 +829,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val SHARES = "Your server has your memories now. Make a key for each AI that may use them."
         const val FEW_PAGES = 20
+        const val SHARED_MS = 3_600_000L
 
         /** So many ways to say one call are kept. After [ENOUGH_WAYS], more hardly help. */
         const val MOST_WAYS = 6

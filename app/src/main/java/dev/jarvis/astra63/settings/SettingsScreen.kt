@@ -2,6 +2,7 @@ package dev.jarvis.astra63.settings
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -72,7 +73,6 @@ import dev.jarvis.astra63.look.asWords
 import dev.jarvis.astra63.look.edges
 import dev.jarvis.astra63.look.lastOf
 import dev.jarvis.astra63.look.rises
-import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** What they can do about hearing that is even more careful. */
@@ -127,6 +127,7 @@ internal class SettingsCalls(
     val openLearned: () -> Unit = {},
     val removeLearned: () -> Unit = {},
     val saveBackup: (password: String) -> Unit = {},
+    val shareBackup: (password: String) -> Unit = {},
     val restoreBackup: (password: String) -> Unit = {},
     val bringBack: (Snapshot) -> Unit = {},
     val removeSnapshots: () -> Unit = {},
@@ -205,7 +206,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
     }
     // Kept in memory only while the owner chooses a file. If Android closes the app meanwhile, nothing is saved at all.
     var password by remember { mutableStateOf<String?>(null) }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val chosen = password
         if (uri != null && chosen != null) settings.saveBackup(uri, chosen)
         password = null
@@ -244,7 +245,14 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
         settings::setLearning, settings::setLearningLimit, settings::learnNow, openLearned, settings::removeLearned,
         saveBackup = {
             password = it
-            save.launch("jarvis-backup-${LocalDate.now()}.jarvis")
+            save.launch(backupName())
+        },
+        shareBackup = { password ->
+            settings.shareBackup(password) { address ->
+                val send = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, address).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                send.clipData = ClipData.newRawUri(null, address)
+                context.opens(Intent.createChooser(send, null))
+            }
         },
         restoreBackup = {
             password = it

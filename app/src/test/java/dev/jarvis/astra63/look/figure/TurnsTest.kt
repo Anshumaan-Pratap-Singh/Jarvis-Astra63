@@ -46,20 +46,20 @@ class TurnsTest {
         assertTrue("without his wish it is too slow", turns.choose(1_032.0, free = true))
     }
 
-    /** Draws for so many seconds while the language model works, with these shares of late pictures. Says how much of the time the chip drew, and how often they changed. */
-    private fun Turns.share(seconds: Int, chip: Double, hand: Double, from: Double = 0.0): Pair<Double, Int> {
+    /** Draws for so many seconds, while the language model works on the chip if it is [shared], with these shares of late pictures. Says how much of the time the chip drew, and how often they changed. */
+    private fun Turns.share(seconds: Int, chip: Double, hand: Double, from: Double = 0.0, shared: Boolean = true, always: Boolean = false): Pair<Double, Int> {
         var on = 0
         var changes = 0
         var sum = 0.0
         val frames = seconds * 60
         repeat(frames) {
             val ms = from + it * 16.6
-            if (choose(ms, free = true, shared = true)) changes++
+            if (choose(ms, free = true, always, shared)) changes++
             if (onChip) on++
             sum += if (onChip) chip else hand
             val late = sum >= 1
             if (late) sum -= 1
-            took(30.0, ms, late)
+            took(if (shared) 30.0 else 8.0, ms, late)
         }
         return on.toDouble() / frames to changes
     }
@@ -79,6 +79,30 @@ class TurnsTest {
         val (share, changes) = Turns().share(120, chip = 0.4, hand = 1.0)
         assertTrue("$share", share > 0.95)
         assertTrue("$changes", changes < 10)
+    }
+
+    @Test fun `alone on the chip he doesn't stay with a processor that is slower still`() {
+        // The owner's phone with preview 45: 45% late on the processor, and it kept him for the whole test.
+        for (always in listOf(false, true)) {
+            val turns = Turns()
+            val (share, changes) = turns.share(120, chip = 0.35, hand = 0.45, shared = false, always = always)
+            assertTrue("$share", share > 0.9)
+            assertTrue("$changes", changes < 8)
+            assertTrue(turns.why, "late" in turns.why)
+        }
+    }
+
+    @Test fun `alone on the chip a processor that is better keeps him`() {
+        val (share, _) = Turns().share(120, chip = 0.6, hand = 0.0, shared = false)
+        assertTrue("$share", share < 0.1)
+    }
+
+    @Test fun `when the chip draws in another way it is tried at once`() {
+        val turns = Turns()
+        turns.share(2, chip = 1.0, hand = 0.0, shared = false)
+        assertFalse(turns.onChip)
+        turns.again()
+        assertTrue(turns.choose(2_000.0, free = true))
     }
 
     @Test fun `a chip that was busy for a moment soon has him again`() {

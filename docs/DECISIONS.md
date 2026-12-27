@@ -1,5 +1,24 @@
 # Decisions
 
+## The better one keeps the ball (preview 47)
+
+The fifth result from the owner's phone, preview 45, at 8% battery on the charger: the ball at 33 at home and 43 to 49 while he loads, hears, thinks and speaks. Every step was drawn on the processor, at 60% of the points, in 9 to 15 ms. With preview 40 the chip had drawn him at 53 to 59.
+
+- **Why the chip lost him isn't known**, because the test didn't say. Drawing ahead (preview 41) is what changed there. It fills up to 14 pictures at once, so its thread waits for the chip, and that counted as slow drawing. After a touch only two pictures wait, so one is soon late, and four of those took him from the chip for a minute, then four, then sixteen.
+- **Neither counts any more.** Only pictures that really come late do, and not under a finger.
+- **Drawing ahead goes first.** When the chip is too slow with it, the chip draws each picture when it is due, as in preview 40, before the processor gets him.
+- **The processor has to be better.** Until now that was only checked while the language model worked. Now he goes back to the chip after a second and a half if the processor is late as often.
+- **The test writes down why** the chip lost him.
+
+## Every backup is a zip (preview 47)
+
+The owner, on 27 December 2026: "share memory file as zip and allow it to restore from zip."
+
+- **Without a password** a backup already was a zip with another ending. Now it is called `saraswati-backup-<day>.zip`.
+- **With one,** the locked file lies as `saraswati-backup.jarvis` in a zip. Java can't make zips with a password, and the usual kind is easy to break, so the lock stays our own.
+- **Restoring** finds a `.jarvis` or a zip up to two levels down, and a folder around everything, as computers make when they pack something. Files that come before the words wait in the cache until the words are restored.
+- **Sharing** puts the zip into the cache, where it is deleted when the settings are opened an hour later or more.
+
 ## No images and videos for now (preview 45)
 
 The owner, on 27 December 2026: "remove image and video creating capabilities for now."
@@ -21,7 +40,7 @@ The finished work is in commit a27730d, with its reasons in this file there: FLU
 The owner, on 27 December 2026: "Rename Jarvis to Saraswati."
 
 - **Everything that is read, heard or said has the new name:** screens, settings, notifications, the widget, the app's own name, new files in the gallery, and the prompt. The app answers to "Hey Saraswati" and no longer to "Hey Jarvis". "Jarvis" in front of a request is still left out of it, because habits last.
-- **What only the app sees keeps the old name:** the package and the signing key, on which updates and the Gmail sign-in depend, all stored data, `.jarvis` backups, the link to the PC, the folder on a PC, the memory server and the names of releases on GitHub. Renaming those would lose memories or sign-ins and gain nothing.
+- **What only the app sees keeps the old name:** the package and the signing key, on which updates and the Gmail sign-in depend, all stored data, the locked file inside a backup, the link to the PC, the folder on a PC, the memory server and the names of releases on GitHub. Renaming those would lose memories or sign-ins and gain nothing.
 - **Saraswati is also a goddess, a river and a first name.** So the name is only taken for a call after a greeting, in front of an order, or behind a comma at the end. "Remind me about Saraswati" and "Who is Saraswati?" stay whole.
 - **Without "Test" since preview 46.** The owner, on 27 December 2026: "Also change it from Saraswati test to Saraswati." The package stays `dev.jarvis.astra63.compare`, so it goes over the app on the phone. An app built from main has the same name but another package.
 - **The text says neither he nor she** where that was easy to avoid. The comments in the code still say he.
