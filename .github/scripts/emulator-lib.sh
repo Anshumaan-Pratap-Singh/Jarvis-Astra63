@@ -63,6 +63,8 @@ with_model() {
   tap 'LFM3 1.7B'
   wait_for 'text="Download \(989.MB\)"'
   tap 'Download \(989.MB\)'
+  # An emulator that has only just started can build the screen anew at this moment, and the touch is lost.
+  sleep 5; if dump | grep -qE 'text="Download \(989.MB\)"'; then echo 'The touch was lost, so once more.'; tap 'Download \(989.MB\)'; fi
   wait_for 'text="On this phone"' 600
   tap 'Talk to Iris'
   wait_free 180
