@@ -1392,7 +1392,7 @@ class LinkedNotes(
     }
 
     /** Adds the categories of a backup, with what was in them. What is here now stays. Call it after [restore]. */
-    suspend fun restoreShelves(old: List<Shelf>, sameAs: Map<String, String> = emptyMap()) = use { sql ->
+    suspend fun restoreShelves(old: List<Shelf>, sameAs: Map<String, String> = emptyMap(), exactly: Boolean = false) = use { sql ->
         val ids = everything(sql).mapTo(HashSet()) { it.id }
         sql.transaction {
             val here = HashMap<String, String>()
@@ -1407,6 +1407,12 @@ class LinkedNotes(
                     continue
                 }
                 here[shelf.id] = id
+                // Jarvis's own name for it only stands there because this phone was set up anew.
+                if (known != null && known.name in BUILT_IN && shelfKey(known.name) != shelfKey(shelf.name)) sql.run("UPDATE shelves SET name = ? WHERE id = ?", shelf.name, id)
+                if (exactly) {
+                    val members = shelf.members.mapTo(HashSet()) { sameAs[it] ?: it }
+                    for (one in all.find { it.id == id }?.let { sql.read("SELECT note FROM shelved WHERE shelf = ?", id) { row -> row.text(0) } }.orEmpty()) if (one in ids && one !in members) sql.run("DELETE FROM shelved WHERE note = ? AND shelf = ?", one, id)
+                }
                 sql.run("UPDATE shelves SET goal = coalesce(goal, ?), step = coalesce(step, ?), due = coalesce(due, ?) WHERE id = ?", shelf.goal, shelf.nextStep, shelf.due, id)
                 for (member in shelf.members) (sameAs[member] ?: member).let { if (it in ids) sql.shelve(it, id, byJarvis = member !in shelf.byHand) }
             }

@@ -56,6 +56,12 @@ internal class Backup(
     /** Writes everything, with the PDFs and pictures, locked with [password] unless it is empty. */
     suspend fun write(out: OutputStream, password: String) = writeArchive(out, text(), files(), password)
 
+    /** Writes only the words, without the chat. */
+    suspend fun writeWords(out: OutputStream) = writeArchive(out, text(withChat = false), emptyList(), "")
+
+    /** Whether there is nothing to lose. The chat doesn't count. */
+    suspend fun nothing() = memories().isEmpty() && notes().notes.isEmpty() && templates?.own().isNullOrEmpty()
+
     /** Adds what is missing from a backup of any age, and returns what to tell the owner. */
     suspend fun read(input: InputStream, password: String): String {
         var said = ""
@@ -77,11 +83,12 @@ internal class Backup(
         return "Brought back " + listOfNotNull(count(memories, "memory", "memories").takeIf { memories > 0 }, count(notes, "note", "notes").takeIf { notes > 0 }).joinToString(" and ") + "."
     }
 
-    suspend fun text(): String {
-        history.load()
+    /** @param withChat Without it, this doesn't leave out anything that Jarvis remembers. */
+    suspend fun text(withChat: Boolean = true): String {
+        if (withChat) history.load()
         val kept = notes()
         val saved = Saved(
-            KIND, SCHEMA, BuildConfig.VERSION_NAME, System.currentTimeMillis(), history.entries.value, memories(),
+            KIND, SCHEMA, BuildConfig.VERSION_NAME, System.currentTimeMillis(), if (withChat) history.entries.value else emptyList(), memories(),
             kept.notes.filterNot { it.fact }, kept.links.map { listOf(it.first, it.second) }, kept.made.map { listOf(it.first, it.second) }, templates?.own(), kept.shelves,
         )
         return Gson().toJson(saved)

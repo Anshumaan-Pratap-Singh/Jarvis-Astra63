@@ -30,8 +30,11 @@
     </queries>
     <application
         android:name=".JarvisApp"
-        android:allowBackup="false"
+        android:allowBackup="true"
+        android:backupAgent=".settings.CloudAgent"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_content"
+        android:fullBackupOnly="true"
         android:icon="@drawable/jarvis_icon"
         android:label="${appLabel}"
         android:supportsRtl="true"

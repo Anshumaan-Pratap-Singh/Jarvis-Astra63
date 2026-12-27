@@ -116,7 +116,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
     Topic.Web -> WebSearch(state, calls, remove)
     Topic.Learning -> LearningByMyself(state, calls, remove)
     Topic.Email -> Email(state.mail, state.busy, calls.mail)
-    Topic.Sharing -> Sharing(state.sharing, state.busy, calls.sharing) { remove(Removal.Sharing) }
+    Topic.Sharing -> Sharing(state.sharing, state.busy, calls.sharing, { remove(Removal.Occupied) }) { remove(Removal.Sharing) }
     Topic.Images -> {
         Extra(
             if (state.images) "Say “Make me an image of a lighthouse in a storm”, then “make it night” or “animate it”. Or ask for a film: “Make a short film about a lonely robot”. It happens on this phone, and nobody else sees it." else "Ask for an image or a film of anything and I’ll make it, on this phone and without a connection. While I use it, it takes another ${bytesName(PhonePainter.PACKED_BYTES)} of storage.",
@@ -396,7 +396,7 @@ private fun Email(signedIn: Boolean, busy: Boolean, calls: MailCalls) {
 private const val MOST_LISTED = 50
 
 @Composable
-private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, stop: () -> Unit) {
+private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, startAfresh: () -> Unit, stop: () -> Unit) {
     if (state.address == null) {
         var address by remember { mutableStateOf("") }
         Why(
@@ -408,6 +408,10 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sto
         Part("2. Start sharing", "Paste the server’s address. It ends in “vercel.app”.")
         WritingPlate(address, { address = it }, "Address", singleLine = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
         Plate("Start sharing", { calls.start(address) }, Modifier.fillMaxWidth(), Stuff.Solid, address.isNotBlank() && !busy)
+        if (state.occupied != null) {
+            Part("The server has other memories", "They were sent before Jarvis was set up on this phone, and I can’t open them. An AI that you let in earlier may still read them. If you miss any here, restore a backup or copy them from there first.")
+            Plate("Delete them and start afresh", startAfresh, Modifier.fillMaxWidth(), enabled = !busy)
+        }
         return
     }
     val made = state.newKey
@@ -497,6 +501,12 @@ private fun Backup(state: SettingsState, calls: SettingsCalls, removeSnapshots: 
         Why("An earlier version of one note is on its own page, under Memories.", below = true)
         Plate("Delete the snapshots", removeSnapshots, Modifier.fillMaxWidth(), enabled = !state.busy)
     }
+    Part(
+        "After a new installation",
+        "If Google’s backup is on in your phone’s settings and your phone has a screen lock, Android keeps what I remember, your notes with the newest 20 MB of their PDFs and pictures, and the key to your own server in your Google account. " +
+            "When you delete me and install me again, they come back by themselves. It’s encrypted with your screen lock. Our chat isn’t in it.",
+    )
+    Why((state.cloudTakenAtMs?.let { "Android last took a copy on ${day(it)}." } ?: "Android hasn’t taken a copy yet.") + " It does so about once a day, while the phone rests on Wi-Fi.")
     var password by remember { mutableStateOf("") }
     Part("A backup", "The snapshots are lost with your phone, and a backup isn’t. It is one file with our chat, what I remember, and your notes with their PDFs and pictures, wherever you choose. Models, settings and your Tavily key aren’t in it.")
     WritingPlate(

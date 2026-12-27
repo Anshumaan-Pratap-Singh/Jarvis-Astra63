@@ -76,6 +76,7 @@ import dev.jarvis.astra63.memory.openNotes
 import dev.jarvis.astra63.opening.offerShortcuts
 import dev.jarvis.astra63.pc.YourPc
 import dev.jarvis.astra63.settings.Backup
+import dev.jarvis.astra63.settings.CloudCopy
 import dev.jarvis.astra63.settings.LockedSharing
 import dev.jarvis.astra63.settings.SettingsViewModel
 import dev.jarvis.astra63.speaking.JarvisVoice
@@ -209,6 +210,12 @@ internal class Parts(private val app: Application) {
     /** Off until the owner switches it on, and does nothing until then. */
     val sharing = Sharing(notes, LockedSharing(app), memory, pictures = SeenByOthers(app, noteFiles, pictureWords))
     val backup = Backup(history, memory, notes, noteFiles, templates)
+
+    /** What survives when Jarvis is deleted and installed again. */
+    val cloud = CloudCopy(
+        File(app.filesDir, CloudCopy.PLACE), File(app.noBackupFilesDir, CloudCopy.MINE), backup, noteFiles::all, noteFiles::putBack, sharing::copy, sharing::goOn,
+        { listOf(memory.changes(), notes.changes(), templates.own(), sharing.copy(), noteFiles.all().map { it.name to it.lastModified() }.sortedBy { it.first }) },
+    )
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
     private var meaning: GemmaEmbedder? = null
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))

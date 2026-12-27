@@ -255,6 +255,14 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             current.update { it.copy(notice = "Jarvis speaks with your phone’s own voice now. For the voices of Iris, Plato and Brahma, download ${bytesName(VoiceModels.totalBytes)} in the menu, under Voice.") }
         }
         viewModelScope.launch {
+            val back = try {
+                withContext(Dispatchers.IO) { parts.cloud.news() }
+            } catch (_: PartFailure) {
+                null
+            } catch (_: IOException) {
+                null
+            }
+            if (back != null) current.update { it.copy(notice = back) }
             val asks = try {
                 withContext(Dispatchers.IO) { parts.sharing.asked() }
             } catch (_: PartFailure) {

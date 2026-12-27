@@ -59,6 +59,9 @@ fun vercelPage(phoneCode: String): String {
         "&stores=" + coded("[{\"type\":\"integration\",\"integrationSlug\":\"tursocloud\",\"productSlug\":\"database\",\"protocol\":\"storage\"}]")
 }
 
+/** The server holds what another phone sent, or this one before it was set up anew. It keeps that until the owner says otherwise. */
+class OtherPhone : PartFailure("The server still holds memories from before, and this phone can’t open them. I’ve left them as they are.")
+
 /** Where [Sharing] and [OnPc] keep what they know between runs. It holds the device's key, so it must be stored encrypted. */
 interface SharingStore {
     fun read(): String?
@@ -91,12 +94,13 @@ class Sharing(
      * @property removed Which AI had something forgotten without asking, and when, so that many small deletions count as one large one.
      * @property done What other AIs changed and removed since the owner was last told. Only numbers, so that nothing is left of what was forgotten.
      * @property shown A hash of the pictures that the server has.
+     * @property back This phone was set up anew, so it has to fetch what the server has before it may tell the server what there is.
      * @property answered Requests that the owner has answered or that make no sense any more, and what was done to the categories, until the server has heard of it.
      */
     private data class State(
         val key: String, val address: String? = null, val on: Boolean = false, val guests: List<Guest> = emptyList(), val handled: List<String> = emptyList(),
         val sent: String? = null, val pc: String? = null, val settled: List<Long>? = null,
-        val requests: List<Request>? = null, val answered: List<String>? = null, val removed: List<Removed>? = null, val done: List<Done>? = null, val shown: String? = null,
+        val requests: List<Request>? = null, val answered: List<String>? = null, val removed: List<Removed>? = null, val done: List<Done>? = null, val shown: String? = null, val back: Boolean? = null,
     )
 
     private data class Removed(val source: String, val at: Long)
@@ -116,14 +120,38 @@ class Sharing(
     /** What the server must know to recognise this phone. It is no secret: the phone's key can't be worked out from it. */
     suspend fun phoneCode(): String = lock.withLock { hash(state().key) }
 
-    /** Starts sharing through the server at [address], and sends it everything. */
-    suspend fun start(address: String): List<Note> = lock.withLock {
+    /** What a phone that is set up anew needs to go on with the same server, or null while sharing is off. It holds the phone's key. */
+    suspend fun copy(): String? = lock.withLock { saved()?.takeIf { it.on }?.let { gson.toJson(it.carried()) } }
+
+    /** Goes on with the server from a [copy], unless this phone shares already. The next [sync] first fetches what the server has. */
+    suspend fun goOn(copy: String): Unit = lock.withLock {
+        if (saved()?.on == true) return@withLock
+        val state = try {
+            gson.fromJson(copy, State::class.java)
+        } catch (_: JsonParseException) {
+            null
+        }
+        @Suppress("SENSELESS_COMPARISON", "USELESS_ELVIS")
+        if (state?.key == null || state.address == null) return@withLock
+        write(state.copy(guests = state.guests ?: emptyList(), handled = emptyList(), on = true, back = true))
+    }
+
+    private fun State.carried() = State(key, address, true, guests.map { it.copy(usedAtMs = null) }, pc = pc)
+
+    /**
+     * Starts sharing through the server at [address], and sends it everything. Throws [OtherPhone] when the server holds
+     * something that this phone can't open.
+     *
+     * @param afresh The owner has said that this may be deleted.
+     */
+    suspend fun start(address: String, afresh: Boolean = false): List<Note> = lock.withLock {
         val place = serverAddress(address)
         val before = state()
         blind = false
         // Kept first, so that a sync that is cut off can still be found and deleted.
         write(before.copy(address = place, on = true))
         try {
+            if (afresh) ask(sharing(), "{\"afresh\":true}")
             exchange()
         } catch (failure: Exception) {
             write(before)
@@ -297,6 +325,7 @@ class Sharing(
         val added = mutableListOf<Note>()
         var asked = emptyList<Request>()
         var orders = emptyList<LayerOrder>()
+        if (sharing().back == true) comeBack()
         // The second round tells the server what the first one took. More rounds are only needed after a flood.
         for (round in 1..MOST_ROUNDS) {
             val state = sharing()
@@ -324,6 +353,43 @@ class Sharing(
             write(sharing().copy(answered = null))
         }
         return added
+    }
+
+    /**
+     * Takes over everything from the server. A backup can be days old, and telling the server only what was in it would
+     * delete whatever came later. For the same reason nothing is told while this fails.
+     */
+    private suspend fun comeBack() {
+        val state = sharing()
+        val items = ArrayList<Note>()
+        var first: Map<*, *>? = null
+        var from: String? = ""
+        while (from != null) {
+            val reply = ask(state, gson.toJson(mapOf("back" to from)), mayRefuse = true) ?: throw PartFailure("The server that shares your memory has to be updated first.")
+            if (first == null) first = reply
+            items += (reply["items"] as? List<*>).orEmpty().mapNotNull(::noteFrom)
+            from = (reply["next"] as? String)?.takeIf { it > from.orEmpty() }
+        }
+        val told = first ?: return
+        val gone = ids(told["gone"]).toSet()
+        val old = notes.whole()
+        val here = old.notes.associateBy { it.id }
+        val (facts, others) = here.values.filter { it.id in gone }.partition { it.fact }
+        if (facts.isNotEmpty()) memory?.drop(facts.map { it.memory() })
+        if (others.isNotEmpty()) notes.drop(others)
+        memory?.turnDown(gone.toList())
+        val (newFacts, newNotes) = items.filter { it.id !in gone && here[it.id]?.hash != it.hash && it.updatedAtMs >= (here[it.id]?.updatedAtMs ?: 0) }.map { it to here[it.id] }.partition { it.first.fact }
+        if (newFacts.isNotEmpty()) memory?.place(newFacts.map { (new, before) -> new.memory() to before?.memory() }, asIs = true)
+        if (newNotes.isNotEmpty()) notes.place(newNotes, asIs = true)
+        val known = items.mapTo(HashSet()) { it.id }
+        val links = pairs(told["links"])
+        val linked = old.links.mapNotNull { pair(it.toList()) }.toSet()
+        notes.relink(links - linked, pairs(told["made"]), linked.filter { it !in links && it.first in known && it.second in known })
+        notes.group((told["topics"] as? List<*>).orEmpty().mapNotNull(::topicFrom))
+        val on = old.shelves.associate { it.id to it.byHand }
+        val shelves = ((told["layers"] as? Map<*, *>)?.get("shelves") as? List<*>).orEmpty().mapNotNull { shelfFrom(it, on) }
+        if (shelves.isNotEmpty()) notes.restoreShelves(shelves, exactly = true)
+        write(sharing().copy(back = null))
     }
 
     /** Does what other AIs did to the categories. Nothing is lost by it, so the owner is only told. Returns whether there was anything. */
@@ -442,6 +508,7 @@ class Sharing(
         web.ask("${state.address}/owner", mapOf("Authorization" to "Bearer ${state.key}", "Content-Type" to "application/json"), body)
     } catch (refused: Refused) {
         if (mayRefuse && refused.status == 400) null
+        else if (refused.status == 409) throw OtherPhone()
         else throw PartFailure(if (refused.status == 401) "The server doesn’t know this phone. Give it the phone’s code first." else NOT_WORKING)
     }
 

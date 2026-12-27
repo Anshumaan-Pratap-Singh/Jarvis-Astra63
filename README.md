@@ -55,7 +55,7 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 - Your calendar and emails can only be read. Android and Google refuse Jarvis anything else. An email goes from Google to the phone, never to another service, and questions about them are left out of what Jarvis learns about online.
 - A web search sends only the words of the question, after removing emails, long numbers, postcodes, street addresses and "my …" phrases. It cannot recognise a friend's name, so take care what you ask it to search for.
 - Audio is never stored. The microphone closes when you leave the chat, unless you switch on **Being called** in Settings. Then a small model on the phone waits for "Hey Jarvis" and understands nothing else.
-- Chats and memories are left out of Android's backup. Deleting the app deletes them, so export your memories first if you want to keep them.
+- Memories, notes, the newest 20 MB of their files, and the key to your own server are in Android's backup, so that they come back when you install Jarvis again. That goes to your Google account, only if Google's backup is on, and only encrypted with your screen lock. Chats aren't in it.
 - Text from Wikipedia and the web can never trigger an action or become a memory.
 - Reminders appear in full over the lock screen when they ring.
 

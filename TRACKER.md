@@ -15,6 +15,10 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
 | Jarvis on a PC, and the phone thinking with it | Built, waiting for the owner's PC and phone |
 
+## Surviving a new installation
+
+- [ ] Memories, notes and the key to the server come back by themselves from the owner's Google backup, and a new key never deletes the server's copy (server 3.8). Core, app and server tests pass, with the phone's real code against the real server. Not yet tried on a phone, and the new server isn't live
+
 ## The brain in other AIs
 
 - [ ] One interactive page with the brain map, layers, tasks, calendar, charts and search, the same in every AI (memory server 3.4, 26 December 2026). Tested with made-up memories in the reference host for MCP Apps and, with a link, in a browser the size of a phone. Not yet seen inside Claude or ChatGPT

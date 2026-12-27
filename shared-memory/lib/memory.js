@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { Layers } from "./layers.js";
 import { meaning, MODEL, partsOf } from "./meaning.js";
-import { Refused } from "./refused.js";
+import { OtherPhone, Refused } from "./refused.js";
 import { holdsSecret } from "./secrets.js";
 import { brainOf, lookedAt, nameOf } from "./seen.js";
 import { isPass, isSecret, passFor, stepOf } from "./codes.js";
@@ -104,12 +104,16 @@ export class SharedMemory {
     this.seen = 0;
   }
 
-  /** Opens it with the phone's key. The first time, whatever was readable is locked or deleted. */
-  async forPhone(key) {
+  /**
+   * Opens it with the phone's key. The first time, whatever was readable is locked or deleted.
+   *
+   * @param afresh The owner wants the memories of another phone deleted, which is the only way for this one to get in then.
+   */
+  async forPhone(key, afresh = false) {
     const memories = new Memories(this, Vault.ofPhone(key));
     await this.prepared();
     // Once for each time that the server wakes up is enough.
-    if (this.checked !== memories.vault.mark("phone")) await memories.lockUp();
+    if (this.checked !== memories.vault.mark("phone")) await memories.lockUp(afresh);
     this.checked = memories.vault.mark("phone");
     await this.letIn(memories.vault);
     if (Date.now() - this.seen > SEEN_MS) {
@@ -246,7 +250,7 @@ class Memories {
   // ---- For the phone ----
 
   /** Locks what an older server left readable. Only additions are kept, because the phone sends the rest again. */
-  async lockUp() {
+  async lockUp(afresh) {
     const old = (await this.shared.read("SELECT name FROM sqlite_master WHERE type = 'table'")).map((table) => table.name).filter((name) => READABLE.includes(name));
     if (old.includes("items")) {
       await this.shared.whole(async (sql) => {
@@ -257,12 +261,13 @@ class Memories {
         for (const table of old) await sql(`DROP TABLE ${table}`);
       });
     }
-    // With another phone's key there is nothing here to read, so the phone starts afresh.
+    // A phone that was set up anew has another key and may be empty, while this may be the only copy that is left.
     const [page] = await this.shared.read("SELECT name, box FROM pages LIMIT 1");
     if (page) {
       try {
         this.vault.open(page.name, page.box);
       } catch {
+        if (!afresh) throw new OtherPhone();
         await this.shared.whole(async (sql) => {
           for (const table of ["boxes", "pages", "changes", "shelves", "requests", "orders", "views", "pictures"]) await sql(`DELETE FROM ${table}`);
           await sql("UPDATE keys SET vault = NULL");
@@ -332,6 +337,27 @@ class Memories {
       if (fresh) await sql("UPDATE keys SET vault = unhex(?), lock = unhex(?) WHERE hash = ?", hex(this.vault.behind(lockOf(fresh.key))), hex(lockOf(fresh.key)), fresh.hash);
     });
     return { missing, ...(await this.news()) };
+  }
+
+  /**
+   * Everything that the phone last sent, for one that was set up anew with the key that it had. Changes nothing. What the PC
+   * and other AIs did since comes with [news] as always. As much as fits comes at once, and `next` says where to go on.
+   */
+  async back(from) {
+    const rest = (await this.shared.read("SELECT id FROM boxes WHERE added = 0 AND id > ? ORDER BY id", from)).map((box) => box.id);
+    const items = [];
+    let size = 0;
+    for (let at = 0; at < rest.length && size < MOST_AT_ONCE; at += 20) {
+      const some = await this.items(rest.slice(at, at + 20));
+      items.push(...some);
+      size += some.reduce((sum, item) => sum + weight(item), 0);
+    }
+    const last = items.at(-1)?.id;
+    const page = (name) => this.page(this.read, name, []);
+    return {
+      items, next: last !== undefined && last !== rest.at(-1) ? last : undefined,
+      ...(from === "" && { links: await page("links"), made: await page("made"), topics: await page("topics"), gone: await page("gone"), layers: await this.page(this.read, "layers", null) }),
+    };
   }
 
   /** The words of what [compare] asked for, in as many goes as the phone needs. */
