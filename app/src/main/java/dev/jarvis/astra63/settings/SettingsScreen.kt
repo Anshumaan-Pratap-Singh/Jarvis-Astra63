@@ -159,7 +159,7 @@ internal enum class Removal(val title: String, val text: String, val button: Str
     Checking("Remove the checker?", "I’ll go by the second hearing alone, and mishear you more often when it’s noisy or you’re further away."),
     Filter("Remove the filter for your voice?", "I’ll forget your voice, and may write down what a television says."),
     WorldHearing("Remove the other languages?", "Saraswati will only hear English. You can still type in other languages."),
-    Images("Remove image making?", "You’ll need to download it again before I can make new ones. The images in our chat stay."),
+    Images("Delete the files for making images?", "If I make images again one day, you’ll need to download them again. The images in our chat stay.", "Delete"),
     Voices("Remove the extra voices?", "Saraswati will use your phone’s own voice until you download them again."),
     Meaning("Remove better memory search?", "Saraswati keeps your memories and still searches them by their words."),
     Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),

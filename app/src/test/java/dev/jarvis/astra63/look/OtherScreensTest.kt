@@ -158,6 +158,7 @@ class OtherScreensTest : LookTest() {
         SettingsScreen(fresh, AlarmNeeds(SetupNeed.entries.take(2), XiaomiStep.entries), SettingsCalls())
     }
 
+    @Test fun imageFiles() = topic(Topic.Images, quiet.copy(imageFileBytes = 1_270_000_000))
     @Test fun ears() = topic(Topic.Ears, fresh, light = true)
     @Test fun silence() = topic(Topic.Wait, quiet, light = true)
     @Test fun twice() = topic(Topic.Twice, settled.copy(sharpBytes = 139_000_000, meaningBytes = null, message = "Downloading sharper hearing…"))
@@ -165,8 +166,6 @@ class OtherScreensTest : LookTest() {
     @Test fun ownerBefore() = topic(Topic.Owner, quiet.copy(sharpHearing = true), name = "owner-before")
     @Test fun ownerSpeaks() = topic(Topic.Owner, quiet.copy(sharpHearing = true, filters = true, learningVoice = 0.6f, busy = true), name = "owner-speaks", light = true)
     @Test fun ownerKnown() = topic(Topic.Owner, quiet.copy(sharpHearing = true, filters = true, knowsVoice = true), name = "owner-known")
-    @Test fun imagesBefore() = topic(Topic.Images, quiet, name = "images-before", light = true)
-    @Test fun images() = topic(Topic.Images, quiet.copy(images = true))
     @Test fun callsBefore() = topic(Topic.Calls, quiet, name = "calls-before", light = true)
     @Test @Config(qualifiers = TALL) fun calls() = topic(
         Topic.Calls, quiet.copy(callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Saraswati to listOf("▁HE Y ▁JA R V"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000),

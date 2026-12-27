@@ -46,6 +46,7 @@ import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.notes.brief
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.core.things.makersOfThings
+import dev.jarvis.astra63.images.MAKES_IMAGES
 import dev.jarvis.astra63.images.PhonePainter
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.Choice
@@ -123,7 +124,10 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
     Topic.Learning -> LearningByMyself(state, calls, remove)
     Topic.Email -> Email(state.mail, state.busy, calls.mail)
     Topic.Sharing -> Sharing(state.sharing, state.busy, calls.sharing, { remove(Removal.Occupied) }) { remove(Removal.Sharing) }
-    Topic.Images -> {
+    Topic.Images -> if (!MAKES_IMAGES) {
+        Why("I don’t make images or videos at the moment, so you can free this space. The ones I’ve already made stay in our chat.")
+        Plate("Delete the files (${bytesName(state.imageFileBytes)})", { remove(Removal.Images) }, Modifier.fillMaxWidth(), Stuff.Solid, !state.busy)
+    } else {
         Extra(
             if (state.images) "Say “Make me an image of a lighthouse in a storm”, then “make it night” or “animate it”. Or ask for a film: “Make a short film about a lonely robot”. It happens on this phone, and nobody else sees it." else "Ask for an image or a film of anything and I’ll make it, on this phone and without a connection. While I use it, it takes another ${bytesName(PhonePainter.PACKED_BYTES)} of storage.",
             state.images, state.imageBytes, ImageModels.totalBytes, "Download image making", "Remove image making", state, calls.installImages, calls.cancel,

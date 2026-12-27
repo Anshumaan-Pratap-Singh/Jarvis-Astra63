@@ -891,6 +891,7 @@ class Assistant(
             page.show(answer)
             return Outcome.Answered(page.text)
         }
+        filmer.resting?.let { why -> return if (wish is FilmWish.New && !wish.sure) null else say(why) }
         if (wish is FilmWish.Drawn || !wish.isNew && drawnIn(showing) != null) return filmDrawing(id, request, wish, filmer, history, showing, page, foreign)
         if (wish is FilmWish.Spoken || !wish.isNew && spokenIn(showing) != null) return filmSpeech(id, wish, filmer, last, showing, page, foreign)
         filmer.unable()?.let { why -> return if (wish is FilmWish.New && !wish.sure) null else say(why) }

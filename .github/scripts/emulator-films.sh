@@ -16,6 +16,14 @@ adb shell am force-stop "$package"
 adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
 wait_free 120
+# While the app makes none (MAKES_IMAGES in Resting.kt), it has to say so and make nothing.
+if ! grep -q 'MAKES_IMAGES = true' "$(dirname "$0")/../../app/src/main/java/dev/jarvis/astra63/images/Resting.kt"; then
+  type_message 'Make a 12 second film about a lonely robot'
+  wait_for 'text="I don’t make videos at the moment[^"]*"' 60
+  no_crash "$package"
+  echo "Emulator films test passed: it makes none, and says so."
+  exit 0
+fi
 type_message 'Make me an image of a lighthouse in a storm'
 wait_for 'content-desc="Save to photos"' 900
 wait_free 60

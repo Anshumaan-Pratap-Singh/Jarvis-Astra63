@@ -62,7 +62,9 @@ import dev.jarvis.astra63.hearing.CallSettings
 import dev.jarvis.astra63.hearing.SecondEarsFiles
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.images.ImageStore
+import dev.jarvis.astra63.images.MAKES_IMAGES
 import dev.jarvis.astra63.images.PhonePainter
+import dev.jarvis.astra63.images.Resting
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.mail.GoogleMail
@@ -226,8 +228,15 @@ internal class Parts(private val app: Application) {
     /** What the filter knows about the owner's voice. */
     val ownerVoice = File(app.noBackupFilesDir, "owner-voice")
     val worldHearing = WorldHearingModels(File(app.noBackupFilesDir, "hearing"))
-    val imageModels = ImageModels(File(app.noBackupFilesDir, "images-model"))
-    val painter = PhonePainter(app, imageModels, images, File(prepared, "images-packed"))
+    private val imageFolders = listOf(File(app.noBackupFilesDir, "images-model"), File(prepared, "images-packed"))
+    val imageModels = ImageModels(imageFolders[0])
+    val painter = PhonePainter(app, imageModels, images, imageFolders[1])
+
+    /** How much storage is taken by what makes images, and not by the images themselves. */
+    fun imageFileBytes() = imageFolders.sumOf { folder -> folder.walk().filter { it.isFile }.sumOf { it.length() } }
+
+    /** Deletes all of that. */
+    fun deleteImageFiles() = imageFolders.forEach { it.deleteRecursively() }
     val filmer = PhoneFilmer(app, painter, images, voice, looks)
     val cinema = PhoneCinema(images, filmer::premieres) { voice.quiet() }
     val callModels = CallModels(File(app.noBackupFilesDir, "hearing"))
@@ -344,8 +353,8 @@ internal class Parts(private val app: Application) {
         corrections = corrections,
         today = ::today,
         looks = looks,
-        painter = painter,
-        filmer = filmer,
+        painter = if (MAKES_IMAGES) painter else Resting,
+        filmer = if (MAKES_IMAGES) filmer else Resting,
     )
 
     /** Answers whoever calls while the phone is locked. He knows nothing about the owner, so he can't give anything away. */

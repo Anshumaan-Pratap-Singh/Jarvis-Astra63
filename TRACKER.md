@@ -17,6 +17,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 
 ## Saraswati, and real shapes
 
+- [ ] No images or videos are made for now, the app says so, and the settings can delete the files for it (preview 45). Core and app tests pass. Not yet seen on a phone
 - [ ] The new name in every text, in what is said and in the call (preview 43). Core and app tests pass. Not yet seen on a phone
 - [ ] A listener for "Hey Saraswati" (preview 43). With made-up voices that it never heard: 85 in 100 calls in English, 94 in Hindi, 67 when very fast, 85 and 92 with noise 10 dB below. Two mistakes in 4.3 hours of talk and reading. Not yet tried on a phone
 - [ ] 1,469 things from real models, each looked at by eye, with their makers named under Licences, and anything else read up before it is drawn (preview 43, and from 44 on another colour goes to a flower's petals and not to its stem). Core tests open every one. Not yet seen on a phone
