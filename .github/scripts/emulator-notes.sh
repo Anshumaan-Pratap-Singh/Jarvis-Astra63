@@ -79,7 +79,8 @@ no_crash "$package"
 open_menu; open_page 'Memories'
 if dump | grep -q 'text="List"'; then tap 'List'; sleep 2; fi
 shot n4-memories
-tap 'Tasks'; says 'Due tomorrow'; shot n5-tasks; go_back
+# Said after midnight and before four, "tomorrow" is the day that has just begun.
+tap 'Tasks'; if [ "$(adb shell date +%H | tr -d '\r')" -lt 4 ]; then says 'Due (today|tomorrow)'; else says 'Due tomorrow'; fi; shot n5-tasks; go_back
 sideways_to 'Calendar' 'Tasks'; tap 'Calendar'; sleep 2; shot n6-calendar; go_back
 
 tap 'Write a note'; sleep 2
