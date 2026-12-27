@@ -6,6 +6,7 @@ Jarvis for a Windows PC, 10 or later. He thinks with a language model on the PC,
 - **Your phone gets its images from here too** while it is connected, with a phone app newer than preview 44. When the PC is off, the phone makes them by itself as before.
 - **Images need a graphics card with Vulkan**, which is nearly every one with a current driver. If the language model is on the card too, it leaves while an image is made and loads again after it, so the next answer takes a little longer.
 - **He is called Saraswati** in the app now, and is one ball of dots in a web of nerves. Iris, Plato and Brahma are his voices.
+- **He always appears.** Once in a while the window opened without him, because the part that draws him started a moment too early.
 - **Debates are spoken**, since 0.5.13. Ask "Let Plato and Brahma argue about tea or coffee". Before, you could only read them.
 - **His voice is made more than twice as fast**, since 0.5.12, and he starts to speak sooner. That leaves more of the processor for thinking. The first time, Jarvis writes a second copy of the voices (79 MB), tries both on your PC and keeps the faster one.
 - **English stays English.** A sum with two "plus" in it was read aloud in French.

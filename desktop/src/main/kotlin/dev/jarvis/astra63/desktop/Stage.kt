@@ -82,16 +82,17 @@ internal class Stage(private val draws: Boolean = true, private val talking: Tal
 
     private data class Size(val pixelsWide: Int, val pixelsHigh: Int, val wide: Float, val high: Float)
 
-    private val thread = Thread(::run, "Face").apply {
-        isDaemon = true
-        start()
-    }
-
     private val house = object : House {
         override val loudness get() = talking?.loudness ?: 0f
         override val mouth get() = talking?.mouth
         override val alone = true
         override fun tapped() = Unit
+    }
+
+    // The last of all, because it uses everything above as soon as it starts.
+    private val thread = Thread(::run, "Face").apply {
+        isDaemon = true
+        start()
     }
 
     fun act(work: (Theatre) -> Unit) {
