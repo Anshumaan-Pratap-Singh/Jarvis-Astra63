@@ -10,6 +10,12 @@ The owner, on 27 December 2026: "remove image and video creating capabilities fo
 - **The files on the phone** aren't deleted without the owner. The settings show their size for as long as there are any, and delete them. A download that was under way is given up.
 - **"For now":** the code stays. `MAKES_IMAGES` in `Resting.kt` brings everything back, with the emulator's tests of it.
 
+## Images on the PC, built and set aside
+
+On 27 December 2026 the owner asked for the best image model that a PC with an 8 GB graphics card can handle, and later that day: "remove image and video creating capabilities for now." It was never released.
+
+The finished work is in commit a27730d, with its reasons in this file there: FLUX 3 Image Klein through stable-diffusion.cpp, and the phone having its images made on the PC. To bring it back, revert the commit that took it out. It has never run on a graphics card, nor completed its test on Windows.
+
 ## Saraswati (preview 43)
 
 The owner, on 27 December 2026: "Rename Jarvis to Saraswati."

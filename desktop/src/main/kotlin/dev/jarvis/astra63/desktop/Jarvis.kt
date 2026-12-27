@@ -22,6 +22,9 @@ import dev.jarvis.astra63.core.notes.lookBack
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Assistant
+import dev.jarvis.astra63.core.hearing.Corrections
+import dev.jarvis.astra63.core.hearing.OwnNames
+import dev.jarvis.astra63.core.speaking.Sayings
 import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Progress
@@ -124,9 +127,21 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
     val looks = Looks({ settings.getString("look_$it", null) }, { name, look -> settings.edit().putString("look_$name", look).apply() })
     private val current = MutableStateFlow(PcState(speaks = ChosenVoice.named(settings.getString(VOICE, null)) ?: ChosenVoice.before(settings.getString("character", null), one = false, speaker = null)))
     val state = current.asStateFlow()
-    val talking = Talking(folder, context, scope, { current.value.speaks }, ::tell)
+
+    /** The words that he misheard and the owner put right. */
+    private val corrections = Corrections(settings.getString(CORRECTIONS, null).orEmpty()) { settings.edit().putString(CORRECTIONS, it).apply() }
+
+    /** So that he writes the people that the owner talks about the way the owner does. */
+    private val names = OwnNames({ memory.changes() to notes.changes() }, corrections = corrections) {
+        // What others wrote is full of names that the owner never says.
+        notes.map().notes.asSequence().filter { it.file == null && !it.byJarvis }.flatMap { listOfNotNull(it.title, it.text) }
+    }
+
+    /** How the owner wants words to be said. */
+    private val sayings = Sayings(settings.getString(SAYINGS, null).orEmpty(), { settings.edit().putString(SAYINGS, it).apply() }) { talking.state.value.aloud }
+    val talking: Talking = Talking(folder, context, scope, names, sayings::all, { current.value.speaks }, ::tell)
     private val assistant = Assistant(
-        brain = brain, voice = talking.voice, memory = memory, notes = notes, looks = looks,
+        brain = brain, voice = talking.voice, memory = memory, notes = notes, sayings = sayings, corrections = corrections, looks = looks,
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
     )
     private val moving = MutableSharedFlow<List<Move>>(extraBufferCapacity = 16)
@@ -498,10 +513,12 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
         private const val MOST_FACTS = 100_000
         const val THINKS_ON = "model_on"
         const val NONSENSE = "nonsense"
+        private const val CORRECTIONS = "corrections"
+        private const val SAYINGS = "sayings"
 
         /** The voice that the owner chose. */
         private const val VOICE = "voice"
-        private val version = System.getProperty("jpackage.app-version") ?: "here"
+        val version = System.getProperty("jpackage.app-version") ?: "here"
         private const val NOTICED = "noticed_up_to"
         private const val QUIET_MS = 15_000L
         private const val FORM_DOTS = 48_000
