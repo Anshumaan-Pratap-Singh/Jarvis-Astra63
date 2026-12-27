@@ -97,7 +97,7 @@
     for (const n of notes) { const quiet = near ? n !== note && !near.has(n) : only !== null && !only.has(n.id); if (toward(n, 'heat', n === note ? 2 : quiet ? .25 : near ? 1.4 : 1, k)) busy = true; }
     for (const { alive: a } of notes) { if (still) a.jump(a.to); if (!a.calm) { a.step(dt); busy = true; } else if (a.at !== a.to) a.jump(a.to); } for (const l of links) { if (toward(l, 'lit', near && (l.a === note || l.b === note) ? 1 : 0, k)) busy = true; const a = l.grown; if (still) a.jump(a.to); if (!a.calm) { a.step(dt); busy = true; } else if (a.at !== a.to) a.jump(a.to); }
     cx.to = free.x + free.w / 2; cy.to = free.y + free.h / 2; fit.to = Math.max(20, Math.min((free.w / 2 - 18) / mind.wide, (free.h / 2 - 12) / mind.tall)); if (!placed || still) { for (const s of [cx, cy, fit]) s.jump(s.to); placed = true; } for (const s of [cx, cy, fit, zoom, px, py]) s.step(dt); if (still) arrived.jump(arrived.to); const show = clamp(arrived.step(dt), 0, 1); mind.u.show.value = show;
-    const r = fit.at, ball = 11.6 * clamp(r / 200, .8, 1.7) / r * clamp(6 / Math.sqrt(Math.max(36, notes.length)), .45, 1); if (Math.abs(ball - S.ball) > ball * .002) { S.ball = ball; busy = true; } mind.move(dt, S);
+    const r = fit.at, ball = 11.6 * clamp(r / 200, .8, 1.7) / r * clamp(6 / Math.sqrt(Math.max(36, notes.length)), .45, 1) * Math.min(1, Math.sqrt(1000 / notes.length)); if (Math.abs(ball - S.ball) > ball * .002) { S.ball = ball; busy = true; } mind.move(dt, S);
     // While the web only turns, everything keeps its place in it, and nothing has to be sent to the graphics chip.
     if (busy || !arrived.calm || !settled()) stirred = 2;
     if (note) { v.copy(note.at).applyQuaternion(mind.group.quaternion); px.to = -v.x * .75; py.to = -v.y * .75; } else px.to = py.to = 0;
@@ -109,9 +109,10 @@
   /** Whether every cell lies where it did when it was last sent. */
   function settled() { let calm = true; for (const n of notes) { const was = n.sent ??= new T.Vector3(9, 9, 9); if (was.distanceToSquared(n.at) > 1e-7) { was.copy(n.at); calm = false; } } return calm; }
   function send(show) {
-    const { bodies, axons, arms, light, twigs } = cells;
+    // The light of many cells adds up, so each gives less of it the more there are.
+    const { bodies, axons, arms, light, twigs } = cells, shine = .42 * Math.min(1, 150 / notes.length);
     notes.forEach((n, i) => { const lit = clamp(n.heat - 1, 0, 1); n.big = S.ball * (.3 + .7 * clamp(n.alive.at, 0, 1)) * (1 + .35 * lit) * show; bodies.setMatrixAt(i, m4.compose(n.at, q.identity(), full.set(n.big, n.big, n.big))); bodies.look.setXYZ(i, lit, clamp(n.heat, 0, 1), 0);
-      light.at.setXYZ(i, n.at.x, n.at.y, n.at.z); light.look.setXY(i, n.big * 3.5, .42 * clamp(n.heat, .1, 1.8) * show); }); for (const one of [bodies.instanceMatrix, bodies.look, light.at, light.look]) one.needsUpdate = true;
+      light.at.setXYZ(i, n.at.x, n.at.y, n.at.z); light.look.setXY(i, n.big * 3.5, shine * clamp(n.heat, .1, 1.8) * show); }); for (const one of [bodies.instanceMatrix, bodies.look, light.at, light.look]) one.needsUpdate = true;
     twigs.forEach(({ n }, i) => { arms.root.setXYZ(i, n.at.x, n.at.y, n.at.z); arms.look.setXYZ(i, clamp(n.heat - 1, 0, 1), clamp(n.heat, 0, 1), n.big); }); arms.root.needsUpdate = arms.look.needsUpdate = true;
     links.forEach((l, i) => { const a = l.a.at, b = l.b.at; axons.from.setXYZ(i, a.x, a.y, a.z); axons.to.setXYZ(i, b.x, b.y, b.z); axons.look.setXYZW(i, l.lit, clamp(l.grown.at, 0, 1), .085, clamp(l.lit > .3 ? 1 : Math.min(l.a.heat, l.b.heat), 0, 1)); });
     axons.from.needsUpdate = axons.to.needsUpdate = axons.look.needsUpdate = true; u.size.value = S.ball;
