@@ -21,6 +21,17 @@ filmed() {
 
 adb shell am force-stop "$package"
 with_model "$apk"
+# While the app makes none (MAKES_IMAGES in Resting.kt), it has to say so and make nothing.
+if ! grep -q 'MAKES_IMAGES = true' "$(dirname "$0")/../../app/src/main/java/dev/jarvis/astra63/images/Resting.kt"; then
+  type_message 'Make a video of the graph of x squared minus 3'
+  wait_for 'text="I don’t make videos at the moment[^"]*"' 60
+  type_message 'Draw the graph of x squared minus 3'
+  wait_free 120
+  shot v1-graph
+  no_crash "$package"
+  echo "Emulator portraits test passed: it makes no films, and says so."
+  exit 0
+fi
 open_menu
 open_page 'Settings'
 open_part 'I speak with [^"]*'

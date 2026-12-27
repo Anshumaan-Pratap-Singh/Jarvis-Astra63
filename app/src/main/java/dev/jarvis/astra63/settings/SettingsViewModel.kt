@@ -41,6 +41,7 @@ import dev.jarvis.astra63.hearing.CallChoices
 import dev.jarvis.astra63.hearing.CallService
 import dev.jarvis.astra63.hearing.learnOwner
 import dev.jarvis.astra63.hearing.listenOnce
+import dev.jarvis.astra63.images.MAKES_IMAGES
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.look.Pace
@@ -90,6 +91,9 @@ internal data class SettingsState(
     /** Whether Jarvis can make images, and how much of what it needs for that is here while it downloads. */
     val images: Boolean = false,
     val imageBytes: Long? = null,
+
+    /** How much storage the files for that take. */
+    val imageFileBytes: Long = 0,
     /** How Jarvis can be called by name, whether the listener for that is here, and how long it took so far. */
     val calls: CallChoices = CallChoices(),
     val callsHere: Boolean = false,
@@ -186,6 +190,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val filters = parts.filter.installed() != null
         val knowsVoice = withContext(Dispatchers.IO) { parts.ownerVoice.exists() }
         val images = parts.imageModels.installed() != null
+        val imageFileBytes = withContext(Dispatchers.IO) { parts.imageFileBytes() }
         val meaning = parts.meaningDownload.installed() != null
         val moreVoices = parts.voices.installed() != null
         val callsHere = parts.callModels.installed() != null
@@ -196,7 +201,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val cloud = withContext(Dispatchers.IO) { File(getApplication<Application>().noBackupFilesDir, CloudCopy.TAKEN).takeIf { it.exists() }?.readText()?.toLongOrNull() }
         val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.guests, asked = asked()) }
         current.update {
-            it.copy(images = images, callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, cloudTakenAtMs = cloud, sharing = sharing.copy(newKey = it.sharing.newKey, occupied = it.sharing.occupied), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, checks = checks, filters = filters, knowsVoice = knowsVoice, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
+            it.copy(images = images, imageFileBytes = imageFileBytes, callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, cloudTakenAtMs = cloud, sharing = sharing.copy(newKey = it.sharing.newKey, occupied = it.sharing.occupied), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, checks = checks, filters = filters, knowsVoice = knowsVoice, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
         }
     }
 
@@ -490,7 +495,8 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         wanted.forget(listOf(IMAGES))
         parts.imageModels.delete()
         parts.painter.forget()
-        "I can’t make new images now. Those in our chat are still there."
+        withContext(Dispatchers.IO) { parts.deleteImageFiles() }
+        "The files are gone. The images in our chat are still there."
     }
 
     /** Downloads the listener for his name if it isn't here yet, and begins to listen. */
@@ -766,7 +772,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 WORLD -> installWorldHearing()
                 MEANING -> installMeaning()
                 CALLS -> installCalls()
-                IMAGES -> installImages()
+                IMAGES -> if (MAKES_IMAGES) installImages() else wanted.forget(listOf(IMAGES))
                 VOICES -> installVoices()
                 PACK -> withContext(Dispatchers.IO) { packs.unfinished() }?.let(::install) ?: wanted.forget(listOf(PACK))
             }

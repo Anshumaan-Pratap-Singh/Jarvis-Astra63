@@ -22,6 +22,7 @@ import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.Said
+import dev.jarvis.astra63.images.MAKES_IMAGES
 import dev.jarvis.astra63.look.bytesName
 import java.util.Locale
 
@@ -48,6 +49,8 @@ internal enum class Topic(val about: About, val title: String) {
         Wait, Interrupt, Calls, Twice, Languages -> state.hearing && state.hearingBytes == null
         Opening -> state.hearing && state.hearingBytes == null && state.aloud && state.moreVoices
         Checked, Owner -> state.hearing && state.sharpHearing && state.sharpBytes == null
+        // While he makes none, only for as long as there is something to delete.
+        Images -> MAKES_IMAGES || state.imageFileBytes > 0
         else -> true
     }
 }
@@ -83,7 +86,7 @@ internal fun SettingsState.says(topic: Topic, alarms: AlarmNeeds): Said {
             sharing.guests.isEmpty() -> Said("I share your memories with ", "nobody yet")
             else -> Said("I share your memories with ", if (sharing.guests.size < 3) sharing.guests.joinToString(" and ") { it.name } else "${sharing.guests.size} other AIs")
         }
-        Topic.Images -> if (coming != null) Said("What I need for images is ", coming) else Said("I ", if (images) "can" else "can’t", if (images) " make images for you." else " make images yet.")
+        Topic.Images -> if (!MAKES_IMAGES) Said("The files for making images take up ", bytesName(imageFileBytes)) else if (coming != null) Said("What I need for images is ", coming) else Said("I ", if (images) "can" else "can’t", if (images) " make images for you." else " make images yet.")
         Topic.Detail -> Said("I show you ", if (detail == 100) "every dot" else "$detail% of my dots")
         Topic.Drawing -> Said("I’m drawn by ", when (drawsOn) {
             WorksOn.Automatic -> "whatever is free"

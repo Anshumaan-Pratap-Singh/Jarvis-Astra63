@@ -7,6 +7,9 @@ interface Filmer {
     /** What to tell the owner when it can't make one now, or null when it can. */
     fun unable(): String?
 
+    /** What to tell the owner while no films are made at all, not even of a drawing. */
+    val resting: String? get() = null
+
     /**
      * Makes the film called [name] from a [script], and keeps it together with an image from it under the same name.
      *

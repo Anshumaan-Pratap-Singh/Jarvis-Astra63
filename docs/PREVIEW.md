@@ -1,8 +1,15 @@
-# Jarvis Test 0.4.6, preview 44
+# Jarvis Test 0.4.6, preview 45
 
 Saraswati Test, until now called Jarvis Test, for 64-bit ARM phones with Android 10 or newer. Install it over Jarvis Test to keep your chats, memories and models.
 
 ## New in this preview
+
+- **No images and videos for now.** Saraswati no longer makes images, or videos of any kind, also none of graphs or of itself speaking. Ask for one, and it says so and offers to draw it instead. The ball's shapes, drawings, graphs, diagrams and 3D pictures stay, and so does looking at photos that you send.
+- **Free the space they took.** If the files for making images are on your phone, **Settings, Making images** shows how much they take and deletes them. Images and videos already in your chat stay, and can still be saved and shared.
+
+Not tested yet: any of this on a real phone.
+
+## New in previews 43 and 44
 
 - **Jarvis is now Saraswati.** The name has changed on every screen, in everything it says and in the app's own name. The app answers to "Hey Saraswati" and no longer to "Hey Jarvis". If you taught it your own way of saying the call, teach it the new one once. Your memories, chats and settings stay.
 - **Shapes are real models now.** 1,469 things, from a tiger and a lotus flower to the Colosseum and Ganesha, come from models that people made or scanned and share freely. Each was looked at by eye before it went in, and wrong ones were taken out. **Settings, Licences** names every maker.

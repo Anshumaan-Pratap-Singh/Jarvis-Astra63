@@ -408,7 +408,7 @@ class AssistantPicturesTest {
     // ---- Films ----
 
     /** Notes what it is asked to film. */
-    private class NotingFilmer(private val why: String? = null) : Filmer {
+    private class NotingFilmer(private val why: String? = null, override val resting: String? = null) : Filmer {
         val filmed = ArrayList<Pair<String, Script>>()
         override fun unable() = why
         override suspend fun film(name: String, script: Script, show: (place: Int?) -> Unit) {
@@ -441,6 +441,18 @@ class AssistantPicturesTest {
         } finally {
             Paintings.find = { null }
         }
+    }
+
+    @Test fun whileNoFilmsAreMadeItSaysSoAndStillDraws() {
+        val filmer = NotingFilmer(resting = "Not at the moment.")
+        val graph = "title A graph\ncurve x^2 red"
+        for ((request, showing) in listOf(
+            "Make a short film about a lonely robot" to null, "Make a video of the graph of x squared" to null, "Make a video of you saying good night" to null, "Make a video" to null, "Make a video of it" to graph,
+            "Animate it" to painting("1-5", "a cat on a wall"), "Make it longer" to film("1-5", "a cat on a wall", told = false), "Another one" to film("1-5", "a cat on a wall", told = false),
+        )) assertEquals(request, "Not at the moment.", film(filmer, ScriptedBrain(), request, showing).text)
+        assertTrue(filmer.filmed.isEmpty() && filmer.drawings.isEmpty() && filmer.said.isEmpty())
+        assertTrue("circle" in (film(filmer, ScriptedBrain(says(DRAGON)), "Make an animation of a gremlin") as Outcome.Answered).picture!!)
+        assertTrue("sin" in (film(filmer, ScriptedBrain(), "Draw the graph of sin x") as Outcome.Answered).picture!!)
     }
 
     private val story = says("Tell: A robot lived alone.\nShow: a rusty robot on a hill, oil painting\nTell: Then a bird came.\nShow: a rusty robot with a bird, oil painting\n")

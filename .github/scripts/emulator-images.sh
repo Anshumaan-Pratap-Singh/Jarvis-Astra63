@@ -11,6 +11,17 @@ made() { wait_for 'content-desc="Save to photos"' "$1"; wait_free 60; sleep 2; s
 
 mkdir -p "$out"
 with_model "$apk"
+# While the app makes none (MAKES_IMAGES in Resting.kt), it has to say so and make nothing.
+if ! grep -q 'MAKES_IMAGES = true' "$(dirname "$0")/../../app/src/main/java/dev/jarvis/astra63/images/Resting.kt"; then
+  type_message 'Make me an image of a fox'
+  wait_for 'text="I don’t make images at the moment[^"]*"' 60
+  type_message 'Draw a tiger'
+  wait_free 120
+  shot i1-instead
+  no_crash "$package"
+  echo "Emulator images test passed: it makes none, and says so."
+  exit 0
+fi
 # Until it is here, he says how to get it.
 type_message 'Make me an image of a fox'
 wait_for 'text="[^"]*open Settings, and then “Making images”' 30

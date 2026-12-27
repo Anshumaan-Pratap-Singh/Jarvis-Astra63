@@ -154,7 +154,7 @@ class UseTest : ScreenTest() {
     }
     @Test @Config(qualifiers = "w393dp-h3800dp-320dpi") fun settingsAreEasyToPress() {
         var topic by mutableStateOf<Topic?>(null)
-        val state = SettingsState(hearing = true, sharpHearing = true, moreVoices = true, chosen = ChosenVoice.System, hasKey = true, learning = true, learned = Progress(12, 3_000_000, 0),
+        val state = SettingsState(imageFileBytes = 1_270_000_000, hearing = true, sharpHearing = true, moreVoices = true, chosen = ChosenVoice.System, hasKey = true, learning = true, learned = Progress(12, 3_000_000, 0),
             callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Saraswati to listOf("▁HE Y ▁JA R V"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000)
         val alarms = AlarmNeeds(SetupNeed.entries, XiaomiStep.entries, opensAnywhere = false)
         open { key(topic) { SettingsScreen(state, alarms, SettingsCalls(), topic) } }
@@ -166,6 +166,19 @@ class UseTest : ScreenTest() {
             compose.onNodeWithContentDescription(state.says(each, alarms).toString()).assertIsDisplayed()
             checkEverything()
         }
+    }
+
+    /** What was downloaded for images can go while he makes none, and then there is nothing about it any more. */
+    @Test @Config(qualifiers = "w393dp-h3300dp-320dpi") fun theFilesForImagesCanBeDeleted() {
+        var bytes by mutableStateOf(1_270_000_000L)
+        open { SettingsScreen(SettingsState(imageFileBytes = bytes), AlarmNeeds(), SettingsCalls(removeImages = { bytes = 0 }), Topic.Images) }
+        pass(900)
+        compose.onNodeWithText("Delete the files (1.27\u00A0GB)").performClick()
+        pass(900)
+        compose.onNodeWithText("Delete").performClick()
+        pass(900)
+        assertEquals(0L, bytes)
+        assertTrue(Topic.Images !in Topic.entries.filter { it.shows(SettingsState()) })
     }
 
     /** A sentence can open and close as often as the owner likes, at any moment. */

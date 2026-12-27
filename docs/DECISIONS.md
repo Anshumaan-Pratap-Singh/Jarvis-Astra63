@@ -1,5 +1,15 @@
 # Decisions
 
+## No images and videos for now (preview 45)
+
+The owner, on 27 December 2026: "remove image and video creating capabilities for now."
+
+- **What goes:** images from the image model, films of images, of drawings and of the ball speaking, and the download in the settings.
+- **What stays:** the ball's shapes, drawings, graphs, diagrams, 3D pictures and photos that the owner sends. Images and films in the chat are still shown, saved and shared.
+- **It says so.** Without an answer of its own a small language model would claim to have made one. An "animation" is still a drawing that moves.
+- **The files on the phone** aren't deleted without the owner. The settings show their size for as long as there are any, and delete them. A download that was under way is given up.
+- **"For now":** the code stays. `MAKES_IMAGES` in `Resting.kt` brings everything back, with the emulator's tests of it.
+
 ## Saraswati (preview 43)
 
 The owner, on 27 December 2026: "Rename Jarvis to Saraswati."
