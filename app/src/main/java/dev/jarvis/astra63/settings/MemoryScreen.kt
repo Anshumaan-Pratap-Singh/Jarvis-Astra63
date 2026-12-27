@@ -2,6 +2,7 @@ package dev.jarvis.astra63.settings
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import androidx.activity.compose.BackHandler
@@ -177,6 +178,7 @@ internal class MemoryCalls(
     val readKept: (Note) -> Unit = {},
     val pdf: PdfCalls = PdfCalls(),
     val sketches: SketchCalls = SketchCalls(),
+    val files: FileCalls = FileCalls(),
 )
 
 /** The brain only shows in the dark, so when the owner has asked for a pale room it hangs in the usual one. */
@@ -185,10 +187,11 @@ private fun MemoryView.fits(room: Room) = this == MemoryView.List || room.field.
 /**
  * Connects the memories to the phone.
  *
+ * @param ask Takes a file to the chat, to ask about it.
  * @param dress Changes the room, or gives it back his own colours when null.
  */
 @Composable
-internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Room?) -> Unit) {
+internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, ask: (Uri) -> Unit, dress: (Room?) -> Unit) {
     val state by memories.state.collectAsState()
     val context = LocalContext.current
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -198,6 +201,8 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
         if (uri != null) memories.exportMarkdown(uri)
     }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) memories.addFile(it) }
+    val kept by memories.files.state.collectAsState()
+    val fileCalls = fileCalls(memories.files, ask)
     val stage = remember { MemoryStage(context) }
     DisposableEffect(stage) {
         stage.failed = memories::cannotDraw
@@ -214,10 +219,10 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
         if (here) dress(room)
         onDispose { dress(null) }
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { memories.scribing.listen(true) }
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { memories.scribing.listen(true) }
     val scribe = remember(memories) {
         memories.scribing.run {
-            ScribeCalls({ on -> if (on && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.RECORD_AUDIO) else listen(on) }, write, tidy, change, leave, save)
+            ScribeCalls({ on -> if (on && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) microphone.launch(Manifest.permission.RECORD_AUDIO) else listen(on) }, write, tidy, change, leave, save)
         }
     }
     // The microphone closes when the owner looks at something else.
@@ -230,9 +235,9 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
             { export.launch("jarvis-memories.json") }, memories::tick, memories::keepTemplate, memories::deleteTemplate,
             LookCalls({}, memories::another, { one, other -> memories.link(one, other, true) }, memories::answer, memories::turnedOut, memories::fine),
             { exportMarkdown.launch("jarvis-notes.zip") }, { memories.save(it) }, memories::linkMention,
-            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put, memories::locate, memories::decide), memories::settle, memories.tasks, memories::log, scribe, memories::split, memories::readPicture, memories::readKept, memories.pdf, memories.sketches,
+            ShelfCalls(memories::addShelf, memories::renameShelf, memories::moveShelf, memories::removeShelf, memories::put, memories::locate, memories::decide), memories::settle, memories.tasks, memories::log, scribe, memories::split, memories::readPicture, memories::readKept, memories.pdf, memories.sketches, fileCalls,
         ),
-        stage,
+        stage, files = kept,
     )
 }
 
@@ -267,12 +272,12 @@ internal interface MemorySheet {
  * @param stage Draws the brain. Without it only its place is empty.
  */
 @Composable
-internal fun MemoryScreen(state: MemoryState, calls: MemoryCalls, stage: MemoryStage? = null, opened: String? = null, sheet: MemorySheet? = null) {
+internal fun MemoryScreen(state: MemoryState, calls: MemoryCalls, stage: MemoryStage? = null, opened: String? = null, sheet: MemorySheet? = null, files: FilesState = FilesState()) {
     var pad by remember { mutableStateOf<OpenPad?>(null) }
     val pads = remember(state.sketched, calls) { Pads(state.sketched, calls.sketches.read) { id, saved -> pad = OpenPad(id, saved) } }
     CompositionLocalProvider(LocalKept provides state.map, LocalPads provides pads) {
         val all: @Composable () -> Unit = {
-            Box(if (pad == null) Modifier else Modifier.clearAndSetSemantics {}) { Memories(state, calls, stage, opened, sheet) }
+            Box(if (pad == null) Modifier else Modifier.clearAndSetSemantics {}) { Memories(state, calls, stage, opened, sheet, files) }
             pad?.let { now ->
                 val begun by produceState<Result<Sketch?>?>(if (now.id == null) Result.success(null) else null, now) { if (now.id != null) value = Result.success(calls.sketches.read(now.id)) }
                 begun?.let { was ->
@@ -290,9 +295,11 @@ internal fun MemoryScreen(state: MemoryState, calls: MemoryCalls, stage: MemoryS
 }
 
 @Composable
-private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?, opened: String?, sheet: MemorySheet?) {
+private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?, opened: String?, sheet: MemorySheet?, files: FilesState) {
     var openId by remember { mutableStateOf(opened) }
     var over by remember { mutableStateOf(sheet) }
+    // Files that another app shared wait for the owner's yes.
+    LaunchedEffect(files.picked) { if (files.picked.isNotEmpty()) over = FileSheet }
     var only by remember { mutableStateOf<Kind?>(null) }
     // The brain can also show a single category, by its id.
     var part by remember { mutableStateOf<String?>(null) }
@@ -404,6 +411,7 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             }
             val shelf = lastOf(over as? ShelfSheet)
             Rising(over is ShelfSheet, shelf?.title(state).orEmpty(), { over = null }) { shelf?.let { ShelfSheets(it, state, calls, { next -> over = next }) { id -> over = null; openId = id } } }
+            Rising(over is FileSheet, "Files", { over = null; calls.files.leave() }) { Files(files, calls.files) }
             val number = lastOf(over as? NumberSheet)
             Rising(over is NumberSheet, number?.name ?: "Numbers", { over = null }) { number?.let { Numbers(it, state, calls.log, { next -> over = next }) { id -> over = null; openId = id } } }
             val task = lastOf(over as? TaskSheet)
@@ -467,10 +475,11 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
 /** The ways into the memories, and how many there are of each kind. Touching a kind leaves only those. */
 @Composable
 private fun Counts(state: MemoryState, only: Kind?, go: (MemorySheet) -> Unit, choose: (Kind?) -> Unit, more: @Composable () -> Unit = {}) {
-    if (state.notes.isEmpty()) return
+    if (state.notes.isEmpty()) return Row(Modifier.padding(horizontal = Look.edge)) { Way("Files") { go(FileSheet) } }
     val links = state.map?.links.orEmpty().size
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Look.edge), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
         Way("Categories") { go(ShelfSheet.Open()) }
+        Way("Files") { go(FileSheet) }
         Way("Tasks") { go(TaskSheet.All()) }
         Way("Calendar") { go(TaskSheet.All(TaskView.Calendar)) }
         Way("Projects") { go(TaskSheet.Projects) }

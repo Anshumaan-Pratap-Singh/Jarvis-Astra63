@@ -38,6 +38,9 @@ private const val PHOTO_SIDE = 896
 private val pictures = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "gif")
 private val texts = setOf("txt", "md", "markdown", "text", "csv", "tsv", "json", "log", "xml", "html", "htm", "yaml", "yml", "ini", "srt")
 
+/** Whether [readAttached] can read a file with this name. */
+internal fun readable(name: String) = name.substringAfterLast('.', "").lowercase().let { it == "pdf" || it in pictures || it in texts }
+
 /** What the file picker offers. Some apps give Markdown no type of its own. */
 internal val FILE_TYPES = arrayOf("application/pdf", "text/*", "application/json", "application/octet-stream")
 
@@ -80,7 +83,7 @@ internal fun readAttached(context: Context, uri: Uri, scans: Boolean = false): A
     }
 }
 
-private fun nameOf(resolver: ContentResolver, uri: Uri): String = try {
+internal fun nameOf(resolver: ContentResolver, uri: Uri): String = try {
     resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 } catch (_: RuntimeException) {
     null

@@ -129,6 +129,12 @@
       if (answer.state !== 'in') { mark = undefined; meet(answer); throw new Error('Sign in again.'); }
       return answer.result;
     },
+    /** Does something with the owner's files, see lib/files.js. */
+    async file(what) {
+      const answer = await knock({ do: 'file', file: what });
+      if (answer.state !== 'in') { mark = undefined; meet(answer); throw new Error('Sign in again.'); }
+      return answer.result;
+    },
     /** The owner's link, which the address bar doesn't show, and the way out. The browser keeps the key, so coming back takes only a code. */
     mine() {
       const out = async () => { try { await knock({ do: 'leave' }); } finally { location.reload(); } };

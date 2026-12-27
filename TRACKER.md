@@ -18,6 +18,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 ## Saraswati, and real shapes
 
 - [ ] Preview 45 on the phone: ball 33 at home, 43 to 49 in a request, all on the processor. Preview 47 gives it back to the chip; the phone has to confirm it
+- [ ] Any file can be uploaded to the memory server after a yes, from the app, the share menu and the brain page (server 3.9, preview 49). Core, app and server tests pass. Not yet tried on a phone
 - [ ] Backups are .zip files, can be shared, and any older or repacked one can be restored (preview 47). Core and app tests pass. Not yet tried on a phone
 - [ ] The app is called Saraswati, without "Test" (preview 46)
 - [ ] No images or videos are made for now, the app says so, and the settings can delete the files for it (preview 45). Core and app tests pass. Not yet seen on a phone

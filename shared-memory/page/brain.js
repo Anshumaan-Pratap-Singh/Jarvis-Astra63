@@ -1,7 +1,7 @@
 // The page around the brain map: its views, and the sheet with one memory. What memories say is only ever put in as text.
 {
   const $ = (id) => document.getElementById(id), page = $('page'), sheet = $('sheet'), tip = $('tip'), wait = $('wait');
-  const VIEWS = { map: 'Map', layers: 'Layers', tasks: 'Tasks', calendar: 'Calendar', charts: 'Charts', pictures: 'Pictures' };
+  const VIEWS = { map: 'Map', layers: 'Layers', tasks: 'Tasks', calendar: 'Calendar', charts: 'Charts', pictures: 'Pictures', files: 'Files' };
   /** A colour for each category, in their order: how it glows on the map, and as it is written on the page. */
   const TONES = [['#ff4f98', '#ff6aa8'], ['#ffa233', '#ffb24d'], ['#33bdff', '#52cbff'], ['#62db84', '#7fe39a'], ['#a77bff', '#bd9cff'], ['#ff6f52', '#ff8b72'], ['#e3dc4a', '#ece673'], ['#3fdcc8', '#67e6d6']], LOOSE = ['#93a5c4', '#a9b8d2'];
   const S = { brain: null, view: 'map', open: null, kind: null, month: null, day: null, whole: new Set(), tables: new Set(), stage: false, broken: false };
@@ -179,6 +179,62 @@
     return [grid];
   }
 
+  // ---- Files that the owner uploaded ----
+  const F = { all: null, used: 0, room: 0, largest: 0, at: 0, picked: null, sending: null, said: '', deleting: null };
+  const size = (bytes) => (bytes < 1000 ? many(bytes, 'byte') : bytes < 1e6 ? `${Math.round(bytes / 1000)} kB` : bytes < 1e9 ? `${number(bytes / 1e6)} MB` : `${number(bytes / 1e9)} GB`);
+  const redraw = () => { if (S.view === 'files') show('files'); };
+  const coding = (bytes) => { let text = ''; for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192)); return btoa(text); };
+  async function listFiles() {
+    F.at = Date.now();
+    try { const got = await HOST.file({ list: {} }); Object.assign(F, { all: got.files, used: got.used, room: got.room, largest: got.largest }); } catch (problem) { F.said = problem.message; F.all ??= []; }
+    redraw();
+  }
+  /** Sends what the owner picked, after they said yes to exactly these. */
+  async function send() {
+    const some = F.picked; F.picked = null; F.said = ''; let sent = 0;
+    for (const one of some) {
+      const step = { name: one.name, part: 0, of: `${sent + 1} of ${some.length}`, stop: false }; F.sending = step; redraw(); let id;
+      try {
+        const begun = await HOST.file({ begin: { name: one.name.slice(0, 200), type: one.type, size: one.size } }); id = begun.id;
+        for (let at = 0; at < one.size; at += begun.piece) {
+          if (step.stop) throw new Error('You stopped it.');
+          const put = { id, number: at / begun.piece, data: coding(new Uint8Array(await one.slice(at, at + begun.piece).arrayBuffer())) };
+          // A connection may drop for a moment, and the same piece may come twice.
+          for (let turn = 0; ; turn++) try { await HOST.file({ put }); break; } catch (problem) { if (turn === 2 || step.stop) throw problem; await new Promise((done) => setTimeout(done, 1500)); }
+          step.part = Math.min(1, (at + begun.piece) / one.size); redraw();
+        }
+        await HOST.file({ finish: { id } }); sent++;
+      } catch (problem) { if (id) HOST.file({ drop: { id } }).catch(() => {}); F.said = `${one.name} wasn’t uploaded. ${problem.message}`; if (step.stop) break; }
+    }
+    F.sending = null; if (sent) F.said = [`${many(sent, 'file is', 'files are')} uploaded.`, F.said].filter(Boolean).join(' '); await listFiles();
+  }
+  async function download(file) {
+    try {
+      const parts = []; let had = 0; F.sending = { name: file.name, part: 0, down: true }; redraw();
+      for (let number = 0; had < file.size; number++) { const { data } = await HOST.file({ get: { id: file.id, number } }), bytes = Uint8Array.from(atob(data), (one) => one.charCodeAt(0)); if (F.sending.stop) throw new Error('You stopped it.'); parts.push(bytes); had += bytes.length; F.sending.part = had / file.size; redraw(); }
+      // Never opened here, whatever is in it, so it is only ever saved.
+      const from = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' })), link = h('a', { href: from, download: file.name }); document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(from), 60_000); F.said = '';
+    } catch (problem) { F.said = `${file.name} wasn’t downloaded. ${problem.message}`; }
+    F.sending = null; redraw();
+  }
+  function files() {
+    if (!HOST.file) return [h('p', { class: 'none' }, 'Your files open on your own brain page and in the app, not here. You can ask the AI what is in one of them.')];
+    // Something may have come from the phone since.
+    if (Date.now() - F.at > 20_000 && !F.sending) listFiles();
+    if (!F.all) return [h('p', { class: 'none' }, 'Looking for your files…')];
+    const pick = h('input', { type: 'file', multiple: true, hidden: true, 'aria-label': 'Files to upload' }), words = [];
+    pick.onchange = () => { const some = [...pick.files], fine = some.filter((one) => one.size > 0 && one.size <= F.largest); F.picked = fine.length ? fine : null; F.said = fine.length < some.length ? `${some.filter((one) => !fine.includes(one)).map((one) => one.name).join(', ')} can’t be uploaded. A file can’t be empty or larger than ${size(F.largest)}.` : ''; redraw(); };
+    if (F.sending) words.push(h('div', { class: 'ask', role: 'status' }, h('p', {}, `${F.sending.down ? 'Downloading' : 'Uploading'} ${F.sending.name}` + (F.sending.of && !F.sending.of.endsWith(' of 1') ? `, ${F.sending.of}` : '')), h('i', { class: 'part', style: `--part:${F.sending.part}` }), h('div', { class: 'acts' }, h('button', { class: 'chip', onclick: () => { F.sending.stop = true; } }, 'Stop'))));
+    else if (F.picked) words.push(h('div', { class: 'ask' }, h('h2', { tabindex: -1 }, F.picked.length === 1 ? 'Upload this file?' : `Upload these ${F.picked.length} files?`), F.picked.map((one) => h('p', { class: 'row' }, h('span', {}, one.name), h('small', {}, size(one.size)))),
+      h('p', { class: 'quiet' }, 'They are stored locked on your memory server. AIs that you gave a key can read them when you ask.'), h('div', { class: 'acts' }, h('button', { class: 'chip solid', onclick: send }, 'Upload'), h('button', { class: 'chip', onclick: () => { F.picked = null; redraw(); } }, 'Cancel'))));
+    else words.push(h('div', { class: 'acts' }, h('button', { class: 'chip solid', onclick: () => pick.click() }, 'Choose files to upload'), pick));
+    if (F.said) words.push(h('p', { class: 'said', role: 'status' }, F.said));
+    const row = (file) => h('div', { class: 'file' }, h('div', {}, h('b', {}, file.name), h('small', {}, `${size(file.size)}, uploaded ${said(key(new Date(file.added)))}`)), F.deleting === file.id ?
+      h('div', { class: 'acts' }, h('button', { class: 'chip solid', onclick: async () => { F.deleting = null; try { await HOST.file({ drop: { id: file.id } }); F.said = `${file.name} is deleted.`; } catch (problem) { F.said = problem.message; } await listFiles(); } }, 'Delete for good'), h('button', { class: 'chip', onclick: () => { F.deleting = null; redraw(); } }, 'Keep')) :
+      h('div', { class: 'acts' }, h('button', { class: 'chip', 'aria-label': 'Download ' + file.name, disabled: Boolean(F.sending), onclick: () => download(file) }, 'Download'), h('button', { class: 'chip', 'aria-label': 'Delete ' + file.name, disabled: Boolean(F.sending), onclick: () => { F.deleting = file.id; redraw(); } }, 'Delete')));
+    return [...words, F.all.length ? h('div', { class: 'files' }, F.all.map(row)) : h('p', { class: 'none' }, 'No files yet. Whatever you upload here also shows in the app.'), F.all.length > 0 && h('p', { class: 'quiet' }, `${size(F.used)} of ${size(F.room)} used.`)];
+  }
+
   // ---- Search ----
   function search() {
     const list = h('div', { class: 'found', 'aria-live': 'polite' }), field = h('input', { id: 'find', type: 'search', placeholder: 'Search your memories', 'aria-label': 'Search your memories', autocomplete: 'off', enterkeyhint: 'search' });
@@ -225,7 +281,7 @@
     for (const tab of $('tabs').children) tab.setAttribute('aria-selected', String(tab.dataset.view === view)); if (!S.brain) return;
     const isMap = view === 'map'; $('map').hidden = S.broken; $('below').hidden = !isMap || S.broken; page.hidden = isMap && !S.broken; document.body.classList.toggle('flat', S.broken); if (S.stage && !same && S.kind) { S.kind = null; kinds(); only(); } area();
     if (isMap && S.broken) fill('Map', h('p', { class: 'none' }, 'The map can’t be drawn here. These are your memories, those with the most links first.'), ...S.brain.memories.map((_, index) => [index, S.brain.links.filter((link) => link.includes(index)).length]).sort((a, b) => b[1] - a[1]).map(([index, count]) => row(index, many(count, 'link'))));
-    else if (!isMap) { later = []; fill(view === 'calendar' ? null : VIEWS[view] ?? 'Search', ...{ layers, tasks, calendar, charts, pictures, search }[view]().flat().filter(Boolean)); for (const draw of later) draw(); page.scrollTop = same ? at : 0; }
+    else if (!isMap) { later = []; fill(view === 'calendar' ? null : VIEWS[view] ?? 'Search', ...{ layers, tasks, calendar, charts, pictures, files, search }[view]().flat().filter(Boolean)); for (const draw of later) draw(); page.scrollTop = same ? at : 0; }
     wait.hidden = !isMap || S.brain.memories.length > 0; if (!wait.hidden) wait.textContent = 'Nothing is saved yet.';
   }
 

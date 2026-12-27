@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { createClient } from "@libsql/client";
 import { codeAt, isPass, passFor, stepAt, stepOf } from "../lib/codes.js";
+import { LARGEST_FILE, PIECE } from "../lib/files.js";
 import { brainDoor, guestDoor, ownerDoor, seeDoor } from "../lib/doors.js";
 import { meaning } from "../lib/meaning.js";
 import { SharedMemory } from "../lib/memory.js";
@@ -134,7 +135,7 @@ test("refuses secrets, unknown links and AIs that may only read", async () => {
   assert.ok((await rpc(reader, "tools/call", { name: "remember", arguments: { text: "Hats" } })).error);
   const told = [(await rpc(reader, "initialize")).result.instructions, ...(await rpc(claude, "tools/list")).result.tools.map((tool) => tool.description)];
   for (const text of told) assert.match(text, /[Oo]nly .*when the owner asks for it in this chat/);
-  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "show_brain", "see_picture", "brain_page_data", "list_categories", "read_category", "list_topics", "read_topic", "read_memory", "memory_status"]);
+  assert.deepEqual((await rpc(reader, "tools/list")).result.tools.map((tool) => tool.name), ["search_memory", "recent_memories", "show_brain", "see_picture", "brain_page_data", "list_categories", "read_category", "list_topics", "read_topic", "read_memory", "list_files", "read_file", "memory_status"]);
 });
 
 test("speaks the protocol", async () => {
@@ -240,7 +241,7 @@ test("an AI is let in once the phone has been there, and at once with a new key"
   const first = (await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result;
   assert.equal(first.isError, true);
   assert.match(first.content[0].text, /open Jarvis/);
-  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 16);
+  assert.equal((await rpc(claude, "tools/list")).result.tools.length, 18);
   await owner({ news: true });
   assert.match((await rpc(claude, "tools/call", { name: "search_memory", arguments: { query: "cake" } })).result.content[0].text, /lemon/);
 
@@ -271,7 +272,7 @@ test("locks a database from an older release, and asks the phone for everything 
   assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
   assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
   const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).rows.map((row) => row.name);
-  assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "orders", "pages", "pictures", "requests", "shelves", "views"]);
+  assert.deepEqual(tables.sort(), ["boxes", "changes", "files", "keys", "orders", "pages", "pictures", "pieces", "requests", "shelves", "views"]);
 });
 
 test("keeps everything when a phone with another key comes, until the owner starts afresh", async () => {
@@ -994,4 +995,119 @@ test("a picture goes when it changes or its memory is forgotten", async () => {
   assert.equal((await send("/owner", claude, { pictures: [] })).status, 401);
   await send("/owner", phone, { wipe: true });
   assert.equal((await database.execute("SELECT count(*) AS n FROM pictures")).rows[0].n, 0);
+});
+
+// ---- Files ----
+
+const file = async (what, key = phone) => {
+  const reply = await send("/owner", key, { file: what });
+  return { status: reply.status, ...(await reply.json()) };
+};
+const upload = async (name, type, bytes, words) => {
+  const { id } = await file({ begin: { name, type, size: bytes.length } });
+  for (let number = 0; number * PIECE < bytes.length; number++) await file({ put: { id, number, data: bytes.subarray(number * PIECE, (number + 1) * PIECE).toString("base64") } });
+  assert.equal((await file({ finish: { id, words } })).status, 200);
+  return id;
+};
+const listedFiles = async () => (await file({ list: {} })).files;
+
+test("a file comes back exactly as it was put here, and the database shows nothing of it", async () => {
+  await sync([cake]);
+  const bytes = Buffer.concat([randomBytes(PIECE), randomBytes(PIECE), Buffer.from("the end of my holiday")]);
+  const id = await upload("Holiday in Crete.bin", "application/octet-stream", bytes);
+  const [kept, ...others] = await listedFiles();
+  assert.equal(others.length, 0);
+  assert.deepEqual([kept.id, kept.name, kept.size, kept.from, kept.words], [id, "Holiday in Crete.bin", bytes.length, "phone", false]);
+  const pieces = [];
+  for (let number = 0; number < 3; number++) pieces.push(Buffer.from((await file({ get: { id, number } })).data, "base64"));
+  assert.ok(Buffer.concat(pieces).equals(bytes));
+  assert.equal((await file({ get: { id, number: 3 } })).status, 400);
+  for (const table of ["files", "pieces"]) for (const row of (await database.execute(`SELECT box FROM ${table}`)).rows) assert.ok(!/Crete|holiday/i.test(Buffer.from(row.box).toString("latin1")));
+  assert.equal((await file({ drop: { id } })).status, 200);
+  assert.deepEqual(await listedFiles(), []);
+  assert.equal((await database.execute("SELECT count(*) AS n FROM pieces")).rows[0].n, 0);
+});
+
+test("a file is only seen once all of it is here", async () => {
+  await sync([cake]);
+  const bytes = randomBytes(PIECE + 5), { id } = await file({ begin: { name: "half.bin", type: "", size: bytes.length } });
+  const first = { id, number: 0, data: bytes.subarray(0, PIECE).toString("base64") };
+  await file({ put: first });
+  assert.equal((await file({ finish: { id } })).status, 400, "The last piece is missing");
+  assert.deepEqual(await listedFiles(), []);
+  assert.equal((await file({ get: { id, number: 0 } })).status, 400);
+  for (const wrong of [{ number: 1, data: "AAAA" }, { number: 2, data: "" }, { number: -1, data: first.data }, { number: 1, data: "no base64!" }]) assert.equal((await file({ put: { id, ...wrong } })).status, 400);
+  // The same piece may come again.
+  await file({ put: first });
+  await file({ put: { id, number: 1, data: bytes.subarray(PIECE).toString("base64") } });
+  assert.equal((await file({ finish: { id } })).status, 200);
+  assert.equal((await file({ finish: { id } })).status, 200, "Nor does it matter that the answer was lost");
+  assert.equal((await file({ put: first })).status, 400, "What is whole stays as it is");
+  assert.equal((await listedFiles())[0].type, "application/octet-stream");
+});
+
+test("refuses files that are too large or have no name, and one that was left half sent goes", async () => {
+  await sync([cake]);
+  for (const wrong of [{ name: "a", type: "", size: LARGEST_FILE + 1 }, { name: "a", type: "", size: 0 }, { name: " ", type: "", size: 5 }, { name: "a\nb", type: "", size: 5 }, { name: "a", type: "", size: 1.5 }]) assert.equal((await file({ begin: wrong })).status, 400);
+  assert.equal((await file({ erase: {} })).status, 400);
+  assert.equal((await file({ list: {}, drop: { id: "a" } })).status, 400);
+  const { id } = await file({ begin: { name: "left", type: "", size: 5 } });
+  await file({ put: { id, number: 0, data: Buffer.from("later").toString("base64") } });
+  await database.execute("UPDATE files SET at = at - 90000000");
+  await file({ begin: { name: "next", type: "", size: 5 } });
+  assert.deepEqual((await database.execute("SELECT (SELECT count(*) FROM files) AS files, (SELECT count(*) FROM pieces) AS pieces")).rows.map((row) => [row.files, row.pieces]), [[1, 0]]);
+});
+
+test("an AI can list and read the owner's files, and never add or delete one", async () => {
+  await sync([cake]);
+  const rows = "day,café\n" + Array.from({ length: 6_000 }, (_, at) => `${at},café crème\n`).join("");
+  const csv = await upload("Spending.csv", "text/csv", Buffer.from(rows));
+  const pdf = await upload("Lease.pdf", "application/pdf", randomBytes(900), "The rent is due on the first.");
+  const other = await upload("Song.mp3", "audio/mpeg", randomBytes(900));
+  const png = await upload("Cat.png", "image/png", Buffer.from("not really a cat"));
+  const odd = await upload("Odd.txt", "text/plain", Buffer.from([1, 0, 2, 0]));
+  const listed = JSON.parse((await use(reader, "list_files", {})).text);
+  assert.deepEqual(listed.map((one) => one.name).sort(), ["Cat.png", "Lease.pdf", "Odd.txt", "Song.mp3", "Spending.csv"]);
+  assert.deepEqual(JSON.parse((await use(reader, "list_files", { name: "spend" })).text).map((one) => one.id), [csv]);
+  let text = "", from = 0;
+  do {
+    const part = JSON.parse((await use(reader, "read_file", { id: csv, from })).text);
+    text += part.text;
+    from = part.goesOnAt;
+  } while (from);
+  assert.equal(text, rows, "No letter is lost or cut in two");
+  assert.match((await use(reader, "read_file", { id: pdf })).text, /The rent is due on the first/);
+  for (const id of [other, odd]) assert.equal((await use(reader, "read_file", { id })).failed, true);
+  const seen = (await rpc(reader, "tools/call", { name: "read_file", arguments: { id: png } })).result.content;
+  assert.deepEqual([seen[1].type, seen[1].mimeType, Buffer.from(seen[1].data, "base64").toString()], ["image", "image/png", "not really a cat"]);
+  assert.equal((await use(claude, "read_file", { id: "nothing" })).failed, true);
+  // Not even one that may add memories has a tool for files that changes anything, and its key opens no other door.
+  for (const tool of (await rpc(claude, "tools/list")).result.tools.filter((one) => /file/.test(one.name))) assert.equal(tool.annotations.readOnlyHint, true);
+  assert.equal((await send("/owner", claude, { file: { begin: { name: "a", type: "", size: 5 } } })).status, 401);
+  assert.equal(JSON.parse((await use(claude, "memory_status", {})).text).files, 5);
+});
+
+test("the files stay through a sync, go with everything else, and stay shut to another phone", async () => {
+  await sync([cake]);
+  await upload("Kept.txt", "text/plain", Buffer.from("still here"));
+  await sync([]);
+  assert.equal((await listedFiles()).length, 1);
+  const other = newKey(), knock = (body) => ownerDoor(new Request("https://example.com/owner", { method: "POST", headers: { Authorization: `Bearer ${other}` }, body: JSON.stringify(body) }), new SharedMemory(database), hash(other));
+  assert.equal((await knock({ file: { list: {} } })).status, 409);
+  assert.equal((await send("/owner", phone, { wipe: true })).status, 200);
+  assert.deepEqual((await database.execute("SELECT (SELECT count(*) FROM files) + (SELECT count(*) FROM pieces) AS n")).rows[0].n, 0);
+});
+
+test("the owner can put files on the lasting page, but only once the code was right", async () => {
+  await sync([]);
+  const { ask, secret } = await setUp();
+  const list = { do: "file", file: { list: {} } };
+  assert.equal((await ask(list)).result, undefined, "The link alone isn't enough");
+  assert.equal((await ask({ do: "protect", secret, code: codeAt(secret, now()) })).state, "in");
+  const { id, piece } = (await ask({ do: "file", file: { begin: { name: "From the PC.txt", type: "text/plain", size: 5 } } })).result;
+  assert.equal(piece, PIECE);
+  await ask({ do: "file", file: { put: { id, number: 0, data: Buffer.from("hello").toString("base64") } } });
+  assert.deepEqual((await ask({ do: "file", file: { finish: { id } } })).result, {});
+  assert.deepEqual((await listedFiles()).map((one) => [one.name, one.from]), [["From the PC.txt", "brain page"]]);
+  assert.equal((await browser(webKey)(list)).result, undefined, "Another browser with the link has to give a code");
 });

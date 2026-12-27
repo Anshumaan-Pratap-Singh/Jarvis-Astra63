@@ -1,5 +1,19 @@
 # Decisions
 
+## Files that the owner uploads (preview 49, memory server 3.9)
+
+The owner asked on 27 December 2026 for a way to "upload files and then you store the files up there", and a minute later: "Ensure Jarvis doesn't upload a bunch of files in there without asking me."
+
+**Asking.** A file goes up only when the owner has picked it and then said yes to a list of the exact names and sizes. That holds for the Files page in the app, for "Upload to Saraswati" in Android's share menu, which only opens that list, and for the brain page. No sync, background job, language model or AI tool can upload or delete a file. The code for it, `FileShelf.upload`, has one caller.
+
+**Where.** On the memory server only, in its Turso database, encrypted like everything else there. Vercel's own file storage would have been a second service, with its own key and limits. One file can be 100 MB and all together 3 GB, because Turso's free plan ends at 5 GB and the memories need room too.
+
+**In pieces.** Vercel takes at most 4.5 MB in one request, so a file goes in pieces of 1 MiB. Each is locked for its own place in its own file, so none can be swapped. If an upload fails or is stopped, what was sent is deleted, and the server clears anything older than a day that was never finished.
+
+**Who can read them.** The owner, and any AI that has a key, which can list files and read text, a CSV or a picture. For a PDF the phone reads its words during the upload. One uploaded on the web page has none, and the AI is told so.
+
+**What it costs.** Files aren't on the phone, in its backup or in the .zip, so the owner should keep the originals. "Stop sharing" and starting afresh on a server delete them, and both questions in the settings say so.
+
 ## The better one keeps the ball (preview 47)
 
 The fifth result from the owner's phone, preview 45, at 8% battery on the charger: the ball at 33 at home and 43 to 49 while he loads, hears, thinks and speaks. Every step was drawn on the processor, at 60% of the points, in 9 to 15 ms. With preview 40 the chip had drawn him at 53 to 59.

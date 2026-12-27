@@ -86,6 +86,9 @@ private enum class Screen { Chat, Menu, Models, Settings, Memories, Learned, Pic
 /** The second name of [MainActivity] in the manifest, for what the owner shares to keep it. */
 private const val KEEPS = ".SaveToMemories"
 
+/** The third, for files that the owner shares to upload them. */
+private const val UPLOADS = ".UploadFiles"
+
 class MainActivity : ComponentActivity() {
     private val setup by lazy { (application as JarvisApp).setup }
     private val chat by lazy { (application as JarvisApp).chat }
@@ -122,6 +125,16 @@ class MainActivity : ComponentActivity() {
     private fun take(intent: Intent) {
         // Opened again from the list of recent apps, which repeats the last request.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent.component?.className?.endsWith(UPLOADS) == true) {
+            val files = if (intent.action == Intent.ACTION_SEND_MULTIPLE) IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            // They only wait there for the owner's yes.
+            if (files.isNotEmpty()) {
+                memories.files.pick(files)
+                keeps++
+            }
+            return
+        }
         if (intent.action == Intent.ACTION_SEND) {
             val file = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
@@ -280,7 +293,7 @@ class MainActivity : ComponentActivity() {
                                     VoiceCalls(back, settings::choose, settings::tryVoice, { parts.looks.reset(Persona.NAME) }, settings::installVoices),
                                 )
                                 Screen.Learned -> LearnedRoute(learned, back)
-                                Screen.Memories -> MemoryRoute(memories, back) { theirs = it }
+                                Screen.Memories -> MemoryRoute(memories, back, { file -> chat.attach(file); wanted = Opening.Type; home++ }) { theirs = it }
                             }
                         }
                         if (tested) Box(Modifier.fillMaxSize()) { Testing(speed) { testing?.cancel() } }
