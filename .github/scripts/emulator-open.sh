@@ -23,8 +23,8 @@ nudge
 tap 'Download the characters’ voices \([0-9]+.MB\)'
 close_message 300
 to_chat
-# The words are made ahead, one after the other.
-sleep 60
+# The words are made ahead, one after the other, and a busy emulator makes them no faster than they are said.
+sleep 150
 # A voice that can't keep up with speech isn't used, and the phone's own has no such words.
 if adb logcat -d -s JarvisVoice | grep -q 'TooSlow'; then
   echo "::warning::This emulator is too slow for the characters' voices, so the word before the answer wasn't tested."
@@ -42,6 +42,8 @@ for _ in 1 2 3; do
   if wait_for 'text="[^"]*[Cc]apital o[fn] Italy' 25; then heard=yes; break; fi
 done
 [ -n "$heard" ] || { echo "Jarvis never heard the question." >&2; exit 1; }
+# What he heard decides whether a word before the answer fits at all.
+dump | grep -oE 'text="[^"]*[Cc]apital o[fn] Italy[^"]*"' | head -1 || true
 wait_for 'text="[^"]*Rome' 420
 wait_free 120
 end_talk
