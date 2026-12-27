@@ -8,6 +8,7 @@ import org.junit.Test
 
 class SpeedTest {
     private val smooth = Frames(60.0, 4.0, 20.0, 0.0)
+    private val steps = listOf(Step("being sure", 0.5), Step("waiting", 0.0), Step("thinking", 1.6))
     private fun stretch(name: String, ball: Frames? = smooth, page: Frames? = null, chip: Double? = 0.3, onProcessor: Boolean = false) = Stretch(name, ball, onProcessor, 3.2, page, 0.6, chip)
 
     @Test fun countsPicturesAndTheirWork() {
@@ -28,20 +29,39 @@ class SpeedTest {
         assertEquals(1 / 21.0, seen.late, 0.001)
     }
 
-    @Test fun anEvenHalfPaceIsFineForHimButNotForAPage() {
-        val half = smooth.copy(perSecond = 30.0)
-        assertFalse(stretch("Home", ball = half).jerks)
-        assertTrue(stretch("Scrolling", page = half).jerks)
+    @Test fun nothingMayFallBelowSixty() {
+        assertFalse(stretch("Home", page = smooth.copy(perSecond = 59.1)).jerks)
+        val less = smooth.copy(perSecond = 52.0)
+        assertTrue(stretch("Home", ball = less).jerks)
+        assertTrue(stretch("Scrolling", page = less).jerks)
+    }
+
+    @Test fun aMomentOfStandingStillIsntHiddenByTheRest() {
+        assertEquals(30 * 1000 / (29 * 16.0 + 300), lowest(List(200) { 16.0 } + 300.0 + List(200) { 16.0 })!!, 0.01)
+        assertNull(lowest(List(10) { 16.0 }))
+    }
+
+    @Test fun namesWhatHeldItUpMost() {
+        val found = delays(listOf("the screen" to 20.0, "the chip" to 40.0, "the chip" to 90.0, "the screen" to 21.0, "the screen" to 22.0))
+        assertEquals(listOf(Delay("the chip", 90.0, 2), Delay("the screen", 22.0, 3)), found)
+        val slow = stretch("Thinking", smooth.copy(perSecond = 41.0)).copy(delays = found)
+        assertEquals("ball 3.2 ms, slow because the chip, 2 times, for up to 90 ms", slow.details)
+        assertEquals("ball 3.2 ms, at 72% sharpness, lowest 44/s, late: the chip, 2 times, for up to 90 ms", stretch("Menu").copy(delays = found, fine = 0.72, lowest = 44.0).details)
     }
 
     @Test fun saysWhatIsWrongAndWhy() {
-        assertEquals("Everything ran smoothly.", verdict(listOf(stretch("Home")), Hindrances()))
+        assertEquals("Everything kept to 60 pictures a second.", verdict(listOf(stretch("Home")), Hindrances()))
         val slow = smooth.copy(perSecond = 20.0, work = 41.0)
         assertEquals(
-            "Home and Thinking jerked: the processor needs 41 ms to draw me. Menu jerked: the graphics chip seems to have too much to do. The battery saver is on and slows the phone down.",
+            "Home, Thinking and Menu fell below 60 pictures a second. The battery saver is on and slows the phone down.",
             verdict(listOf(stretch("Home", slow, onProcessor = true), stretch("Thinking", slow, onProcessor = true), stretch("Menu", slow, chip = 0.97)), Hindrances(saving = true)),
         )
-        assertEquals("Everything ran smoothly. I began to answer 2.1 s after a question.", verdict(listOf(stretch("Home")), Hindrances(), 2.1))
+        assertEquals(
+            "Everything kept to 60 pictures a second. I began to answer 2.1 s after a question. Most of that went into thinking.",
+            verdict(listOf(stretch("Home")), Hindrances(), steps),
+        )
+        assertEquals("From question to answer: 0.5 s being sure, 1.6 s thinking.", steps.said())
+        assertEquals("ball 41.0 ms on the processor, slow because the processor needs 41 ms to draw me", stretch("Home", slow, onProcessor = true).details)
         assertTrue(verdict(emptyList(), Hindrances(developer = true)).endsWith("Install the one from GitHub."))
     }
 

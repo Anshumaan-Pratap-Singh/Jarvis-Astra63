@@ -20,9 +20,9 @@ import androidx.compose.ui.unit.dp
 import dev.jarvis.astra63.look.Look
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlinx.coroutines.delay
 
 /** A few fine lines that swing as loudly as the microphone or his voice is right now. In silence they lie still, and cost nothing. */
 @Composable
@@ -32,17 +32,19 @@ internal fun Wave(loudness: () -> Float, colour: Color, modifier: Modifier = Mod
     var time by remember { mutableFloatStateOf(0f) }
     val still = Look.still
     LaunchedEffect(still) {
+        var last = 0L
         while (true) {
+            val passed = withFrameNanos { frame -> ((frame - last) / 1e6f).coerceAtMost(PACE_MS).also { last = frame } }
+            // As much of the way as it takes in this time.
+            fun part(share: Float) = 1 - (1 - share).pow(passed / PACE_MS)
             val aim = sqrt(read().coerceIn(0f, 1f))
             val before = level.floatValue
-            val now = before + (aim - before) * if (aim > before) 0.55f else 0.22f
+            val now = before + (aim - before) * part(if (aim > before) 0.55f else 0.22f)
             // What nobody can see isn't worth a new picture.
             if (abs(now - before) > 0.004f || now > 0.03f) {
                 level.floatValue = now
-                if (!still) time += PACE_MS / 1000f * (4 + 5 * now)
+                if (!still) time += passed / 1000f * (4 + 5 * now)
             }
-            delay(PACE_MS)
-            withFrameNanos {}
         }
     }
     val lines = remember { Array(LINES) { Path() } }
@@ -69,5 +71,5 @@ internal fun Wave(loudness: () -> Float, colour: Color, modifier: Modifier = Mod
 private const val LINES = 4
 private const val POINTS = 26
 
-/** About 25 steps a second are enough for the eye, and cost the graphics chip next to nothing. */
-private const val PACE_MS = 36L
+/** For which the steps below are made, in ms. */
+private const val PACE_MS = 36f

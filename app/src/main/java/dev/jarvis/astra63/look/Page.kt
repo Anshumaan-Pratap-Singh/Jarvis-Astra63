@@ -63,22 +63,23 @@ import kotlin.math.roundToInt
  * @param key What its name is called on the way from another place. See [travels].
  * @param plates Beside the way back.
  * @param above Lies right above those plates.
- * @param under Fills the whole room behind all of this, and moves too, so he holds still meanwhile.
+ * @param low He and the name take less room, because all of [content] should be seen at once.
+ * @param under Fills the whole room behind all of this, and may move too.
  */
 @Composable
 internal fun Page(
     title: String, key: String, back: () -> Unit, covered: Boolean = false, canLeave: Boolean = true,
     plates: (@Composable PlatesScope.() -> Unit)? = null, above: (@Composable () -> Unit)? = null, under: (@Composable BoxScope.() -> Unit)? = null, over: @Composable BoxScope.() -> Unit = {},
-    content: @Composable () -> Unit,
-) = InPlace(Living.entries.find { it.name == key } ?: Living.Settings) { PageOf(title, key, back, covered, canLeave, plates, above, under, over, content) }
+    low: Boolean = false, content: @Composable () -> Unit,
+) = InPlace(Living.entries.find { it.name == key } ?: Living.Settings) { PageOf(title, key, back, covered, canLeave, plates, above, under, over, low, content) }
 
 @Composable
 private fun PageOf(
     title: String, key: String, back: () -> Unit, covered: Boolean, canLeave: Boolean, plates: (@Composable PlatesScope.() -> Unit)?, above: (@Composable () -> Unit)?, under: (@Composable BoxScope.() -> Unit)?,
-    over: @Composable BoxScope.() -> Unit, content: @Composable () -> Unit,
+    over: @Composable BoxScope.() -> Unit, low: Boolean, content: @Composable () -> Unit,
 ) = Box(Modifier.fillMaxSize()) {
     val where = Living.entries.find { it.name == key } ?: Living.Settings
-    HisPart("idle", Mood.Idle, aside = under != null, rests = under != null)
+    HisPart("idle", Mood.Idle)
     Behind(covered) {
         under?.invoke(this)
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -93,7 +94,7 @@ private fun PageOf(
                 }
             }
             // Large letters and small screens need the room more than he does.
-            val his = if (LocalDensity.current.fontScale > 1.45f) 0.dp else minOf(maxHeight * 0.15f, 128.dp).takeIf { it > 84.dp } ?: 0.dp
+            val his = if (LocalDensity.current.fontScale > 1.45f) 0.dp else minOf(maxHeight * 0.15f, 128.dp).takeIf { it > 84.dp }?.let { if (low) it * 0.55f else it } ?: 0.dp
             // A low and wide screen has no height to give away, so there he stands beside the page.
             if (maxWidth > maxHeight * 1.2f && maxHeight < 520.dp) Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -121,7 +122,7 @@ private fun PageOf(
                             only(where, left + wide - room * 0.64f, top + high * 0.42f, high * 0.23f)
                         },
                     ) { _, high -> high * 0.52f } else NoPlace()
-                    PageName(title, key, Modifier.fillMaxWidth().padding(top = if (his > 0.dp) 8.dp else 14.dp, bottom = 14.dp))
+                    PageName(title, key, Modifier.fillMaxWidth().padding(top = if (his > 0.dp) 8.dp else 14.dp, bottom = if (low) 6.dp else 14.dp), low)
                     Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                 }
                 deck(Modifier)
@@ -147,8 +148,8 @@ private class Fold(private val most: Float) : NestedScrollConnection {
 }
 
 @Composable
-private fun PageName(title: String, key: String, modifier: Modifier) = Box(modifier.padding(horizontal = Look.edge)) {
-    val style = MaterialTheme.typography.displayMedium
+private fun PageName(title: String, key: String, modifier: Modifier, low: Boolean = false) = Box(modifier.padding(horizontal = Look.edge)) {
+    val style = if (low) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displayMedium
     Text(
         title, Modifier.travels(key).semantics { heading() }, Look.line, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(26.sp, style.fontSize, 1.sp),
         style = style,

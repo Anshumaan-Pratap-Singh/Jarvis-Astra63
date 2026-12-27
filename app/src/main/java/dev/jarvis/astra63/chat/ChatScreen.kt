@@ -239,7 +239,7 @@ internal fun ChatScreen(
             earlierShown()
         }
     }
-    HisPart(if (now.mood == Mood.Speaking && who == Persona.Brahma && isHymn(subject.orEmpty(), now.words)) "chant" else now.mood.pose, now.mood, aside = shown != null)
+    HisPart(if (now.mood == Mood.Speaking && who == Persona.Brahma && isHymn(subject.orEmpty(), now.words)) "chant" else now.mood.pose, now.mood)
 
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         val low = maxHeight < 420.dp * density.fontScale.coerceAtLeast(1f)

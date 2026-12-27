@@ -395,11 +395,19 @@ static Dots ball(const Uniforms& U, Given in) {
     const float th = w[1]; F y = (one.y * .5f + .5f) * 7.f, b = min(floor(y), 6.f), q = (b + .5f + (y - b - .5f) * (1.f - .46f * th)) / 7.f * 2.f - 1.f, r = mix((F)1.f, sqrt(1.f - q * q) / max(sqrt(1.f - one.y * one.y), .02f), (F)th) * (1.f + th * .13f * sin(b * 2.3f + t * 1.7f));
     p = swung(vec3{one.x * r, mix(one.y, q, (F)th), one.z * r}, u1(spin) * (mod(b, 2.f) * 2.f - 1.f) * (1.f + step(1.5f, mod(b, 3.f)))); u = normalize(p); glow = th * .22f * (.5f + .5f * sin(b * 2.3f + t * 1.7f));
   }
+  if (w[2] > .002f) {
+    const float seeks = w[2]; F turn = atan(p.x, p.z), page = (floor(turn * 1.90986f) + .5f) / 1.90986f, d = mod(page * 2.f - t * 3.f + 3.14159f, (F)6.28318f) - 3.14159f, open = exp(d * d * -1.6f) * seeks;
+    p = swung(p, (page - turn) * (.30f * seeks)); u = normalize(p); p.x *= 1.f + open * .34f; p.z *= 1.f + open * .34f; glow += open * .55f;
+  }
   const vec3 n = u; const F front = atan(sqrt(1.f - u.z * u.z), u.z) * (1.f / 3.14159f); const float quick = t * moves[1], fine = moves[2];
   F sea = sin(u.x * (2.4f * fine) + quick * 1.1f) * cos(u.y * (3.1f * fine) - quick * .8f) + .6f * sin((u.z + u.y) * (2.7f * fine) + quick * .65f) + .35f * sin((u.x - u.z) * (5.3f * fine) - quick * 1.4f), off = moves[0] * (1.f - .8f * w[0]) * (1.f - .6f * w[1]) * sea;
   if (w[0] > .002f) { F in_ = said(U, 1.f - front * 2.f) * step(front, .5f) * w[0]; off += in_ * .17f; glow += in_ * .75f; }
   if (w[3] > .002f) { F away = said(U, front * 1.15f) * w[3]; off += away * (.30f - .16f * front) + w[3] * level * .085f * sin(u.x * (6.f * fine) + t * 5.f) * sin(u.y * (7.f * fine) - t * 6.f); glow += away * .55f; }
-  if (w[2] > .002f) { F comb = (dot(p, rgb(.33f, .92f, .2f)) - u1(beam)) / .075f, hit = exp(-comb * comb) * w[2]; off += hit * .10f; glow += hit * 1.3f; }
+  if (w[2] > .002f) { F comb = (dot(p, rgb(.33f, .92f, .2f)) - u1(beam)) / .075f, hit = exp(-comb * comb) * w[2]; off += hit * .06f; glow += hit * 1.1f; }
+  if (const float chants = U.u[U_chant][0]; chants > .002f) {
+    F inner = 1.f - smoothstep(.24f, .30f, front), leaf = abs(cos((atan(u.y, u.x) + t * .12f) * 4.f + inner * 1.5708f)), side = smoothstep(.02f, .16f, front) * (1.f - smoothstep(.52f, .62f, front));
+    off += chants * side * (leaf * .36f - .15f + inner * .10f) * (.75f + level * .6f); glow += chants * side * (.10f + level * .35f) * leaf * leaf;
+  }
   if (act[2] > .002f) { off += act[2] * .42f * pow(max(.5f + .5f * sin(u.x * 8.f + t * 9.f) * sin(u.y * 9.f - t * 7.f) * sin(u.z * 8.f + t * 6.f), 1e-5f), 2.6f); glow += act[2] * .25f; }
   p += n * off; if (act[0] > .002f) p += u * (act[0] * (.12f + id.z * id.z * 1.25f));
   if (act[3] > .002f) { F by = 1.f - act[3] * (.62f * smoothstep(-.5f, 1.05f, p.y) - .10f); p.x *= by; p.z *= by; p.y += act[3] * (.22f * smoothstep(.1f, 1.f, p.y) - .12f); }
@@ -421,7 +429,7 @@ static Dots ball(const Uniforms& U, Given in) {
   F h = clamp(u.y * .5f + .5f, 0.f, 1.f) * 2.f, first = clamp(h, 0.f, 1.f), then = clamp(h - 1.f, 0.f, 1.f); vec3 low = mix(mix(u3(low2), u3(low1), first), u3(low0), then), up = mix(mix(u3(up2), u3(up1), first), u3(up0), then);
   F cx = p.x - .13f, cy = p.y - .10f, core = exp((cx * cx + cy * cy) * -9.f) * step(0.f, p.z) * (.55f + level * .9f + w[1] * .25f * (1.f + std::sin(t * 5.f)));
   const F shows = u1(see) * there(own);
-  if (solid) { o.c = dyed(low * (F).42f, own, .30f) + u3(up1) * (core * .55f); o.a = shows * (1.f - loose) * smoothstep(.12f, .55f, faces); o.m.z -= .05f * scale(U); o.wide = dotSize(U, u1(fill) * 4.2f, o.m); return o; }
+  if (solid) { o.c = dyed(low * (F).42f, own, .30f) + u3(up1) * (core * .55f); o.a = shows * (1.f - loose) * smoothstep(.12f, .55f, faces); o.m.z -= .05f * scale(U); o.wide = dotSize(U, u1(fill) * (4.2f + U.u[U_chant][0] * 3.f), o.m); return o; }
   F lit = dot(N, rgb(-.5077f, .6295f, .6092f) / (F)1.0111f), x = smoothstep(-.35f, .92f, lit), rim = 1.f - clamp(faces, 0.f, 1.f);
   vec3 v = dyed(mix(low, up, x), own, .42f + .72f * x) + mix(up, rgb(1.f, 1.f, 1.f), (F).3f) * (rim * rim * rim * .35f); o.c = mix(v, u3(hot), clamp(glow + core * .62f, 0.f, .88f)) * (F)(1.f - U.u[U_dimmed][0] * .5f);
   o.a = shows * mix(smoothstep(-.02f, .22f, faces), (F)1.f, loose); o.wide = dotSize(U, u1(fill) * (.80f + .26f * x + .45f * min(glow, 1.f)) * (1.f - .25f * loose), o.m); return o;

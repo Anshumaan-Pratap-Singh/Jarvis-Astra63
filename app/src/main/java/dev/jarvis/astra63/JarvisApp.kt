@@ -17,7 +17,6 @@ import dev.jarvis.astra63.chat.LiteRtBrain
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.PartFailure
-import dev.jarvis.astra63.core.Sparing
 import dev.jarvis.astra63.core.backup.Snapshots
 import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.chat.Waited
@@ -165,7 +164,6 @@ internal class Parts(private val app: Application) {
     val prepared = prepared(app)
     val brain = LiteRtBrain(
         prepared,
-        sparing = Sparing({ model -> settings.getString("$PACE$model", null) }, { model, found -> settings.edit().putString("$PACE$model", found).apply() }, { Chip.drawnBeside }) { Chip.eases = it },
     )
 
     /** The owner's PC, if there is one. */
@@ -400,8 +398,6 @@ internal class Parts(private val app: Application) {
         /** Until 0.4.6-preview25 "Find the fastest setup" could give the graphics chip to both, although thinking got far slower by it. */
         private const val CHIP_FOR_BOTH = "chip_for_both_undone"
 
-        /** Before the name of a language model: how much moving the character slows it down. */
-        private const val PACE = "pace_beside_"
 
         /** Undoes that once. Whoever chooses it again keeps it. True when there was something to undo. */
         fun giveBackChip(settings: SharedPreferences): Boolean {

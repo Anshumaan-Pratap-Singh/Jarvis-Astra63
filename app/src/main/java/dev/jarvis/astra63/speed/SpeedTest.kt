@@ -19,6 +19,7 @@ import dev.jarvis.astra63.WorksOn
 import dev.jarvis.astra63.chat.BrainState
 import dev.jarvis.astra63.core.Hindrances
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.Step
 import dev.jarvis.astra63.core.Stretch
 import dev.jarvis.astra63.core.chat.Prompt
 import dev.jarvis.astra63.look.FaceStage
@@ -44,9 +45,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * What the speed test found. Nothing in it says anything about the owner.
  *
  * @property facts About the phone.
- * @property waited How many seconds after a question his answer began.
+ * @property steps What he did from the end of a question to the first word of his answer.
  */
-internal class SpeedResult(val seen: List<Stretch>, val hindrances: Hindrances, val facts: List<String>, val waited: Double? = null)
+internal class SpeedResult(val seen: List<Stretch>, val hindrances: Hindrances, val facts: List<String>, val steps: List<Step>? = null)
 
 /** Keeps the last result, also when the app falls over in the middle of the test, which says a lot about where to look. */
 internal class SpeedLog(private val file: File) {
@@ -58,7 +59,7 @@ internal class SpeedLog(private val file: File) {
     }
 
     fun read(): SpeedResult? = try {
-        Gson().fromJson(file.readText(), Kept::class.java)?.run { if (next == null) result else SpeedResult(result.seen, result.hindrances, listOf("Jarvis closed or was stopped while testing $next.") + result.facts, result.waited) }
+        Gson().fromJson(file.readText(), Kept::class.java)?.run { if (next == null) result else SpeedResult(result.seen, result.hindrances, listOf("Jarvis closed or was stopped while testing $next.") + result.facts, result.steps) }
     } catch (_: IOException) {
         null
     } catch (_: JsonParseException) {
@@ -122,7 +123,7 @@ internal class SpeedTest(private val activity: Activity, private val stage: Face
         }
     }
 
-    private fun result(seen: List<Stretch>, began: Long) = SpeedResult(seen, hindrances(), facts(SystemClock.elapsedRealtime() - began), request.waited)
+    private fun result(seen: List<Stretch>, began: Long) = SpeedResult(seen, hindrances(), facts(SystemClock.elapsedRealtime() - began), request.steps)
 
     /** Measures for as long as [work] takes, which says what it found. */
     private suspend fun step(name: String, work: suspend () -> String): Stretch = coroutineScope {
@@ -139,7 +140,7 @@ internal class SpeedTest(private val activity: Activity, private val stage: Face
             failure.message.orEmpty()
         }
         looking.cancelAndJoin()
-        gauge.stop(name, shared = true).copy(found = found)
+        gauge.stop(name).copy(found = found)
     }
 
     /** Measures for a few seconds, while [work] goes on if there is any. */

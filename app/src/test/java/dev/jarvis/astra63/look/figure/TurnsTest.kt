@@ -46,6 +46,34 @@ class TurnsTest {
         assertTrue("without his wish it is too slow", turns.choose(1_032.0, free = true))
     }
 
+    @Test fun `whoever thinks on the chip too makes him late there, so the processor takes over`() {
+        val turns = Turns()
+        turns.choose(0.0, free = true, always = true, shared = true)
+        repeat(9) { turns.took(8.0, 1_000.0, late = true) }
+        assertTrue("even against the owner's wish", turns.choose(1_016.0, free = true, always = true, shared = true))
+        assertFalse(turns.onChip)
+        assertTrue("nobody thinks any more", turns.choose(2_000.0, free = true, always = true))
+        assertTrue("the next thought", turns.choose(60_000.0, free = true, always = true, shared = true))
+        assertFalse(turns.onChip)
+        assertTrue("another try", turns.choose(902_000.0, free = true, always = true, shared = true))
+    }
+
+    @Test fun `a picture that is late now and then doesn't matter`() {
+        val turns = Turns()
+        turns.choose(0.0, free = true, always = true, shared = true)
+        repeat(300) { turns.took(8.0, 1_000.0, late = it % 10 == 0) }
+        assertFalse(turns.choose(1_016.0, free = true, always = true, shared = true))
+    }
+
+    @Test fun `a chip on which he is always late loses him for a while`() {
+        val turns = Turns()
+        turns.choose(0.0, free = true, always = true)
+        repeat(9) { turns.took(8.0, 1_000.0, late = true) }
+        assertTrue(turns.choose(1_016.0, free = true, always = true))
+        assertFalse("not yet", turns.choose(30_000.0, free = true, always = true))
+        assertTrue("another try", turns.choose(62_000.0, free = true, always = true))
+    }
+
     @Test fun `a chip that draws nothing loses him even against the owner's wish`() {
         val turns = Turns()
         turns.choose(0.0, free = true, always = true)

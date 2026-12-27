@@ -159,9 +159,9 @@ internal class Stage(private val draws: Boolean = true, private val talking: Tal
         var bytes = ByteArray(0)
         while (open) {
             val ms = now()
-            val rests = hidden || size == null || theatre.rests(ms)
+            val rests = hidden || size == null || theatre.rests()
             // Sleeps until the next picture is due, or until something happens.
-            val wait = if (rests) 60_000.0 else drawn + theatre.gap(ms, cost) - ms
+            val wait = if (rests) 60_000.0 else drawn + theatre.gap(cost) - ms
             val work = if (wait <= 0.5) works.poll() else works.poll(wait.roundToInt().coerceAtLeast(1).toLong(), TimeUnit.MILLISECONDS)
             if (work != null) {
                 theatre.wake(now())
@@ -169,7 +169,7 @@ internal class Stage(private val draws: Boolean = true, private val talking: Tal
                 while (true) (works.poll() ?: break)(theatre)
             }
             val to = size ?: continue
-            if (hidden || now() - drawn < theatre.gap(ms, cost) - 1) continue
+            if (hidden || now() - drawn < theatre.gap(cost) - 1) continue
             if (to != fits) {
                 fits = to
                 theatre.size(to.pixelsWide, to.pixelsHigh, to.wide, to.high)

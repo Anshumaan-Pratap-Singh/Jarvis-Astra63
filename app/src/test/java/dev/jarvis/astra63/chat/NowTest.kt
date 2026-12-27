@@ -196,10 +196,9 @@ class NowTest {
             assertEquals(Step.GotIt, step)
             assertEquals(Main.Mute, main)
         }
-        val calm = apart.copy(pictures = 30.0, words = 12.4, waits = 1.23, eased = true)
-        with(ready.copy(tuning = Tuning(tried = listOf(calm), best = calm)).now(false)) {
-            assertEquals("I think fastest when I move half as often, so I’ll do that while I think.", words)
-            assertEquals("Processor for me at half the pace, graphics chip for thinking: 30 pictures a second and 12 words a second, the first after 1.2 s.", more)
+        val slow = apart.copy(words = 12.4, waits = 1.23)
+        with(ready.copy(tuning = Tuning(tried = listOf(slow), best = slow)).now(false)) {
+            assertEquals("Processor for me, graphics chip for thinking: 58 pictures a second and 12 words a second, the first after 1.2 s.", more)
         }
         assertEquals("Nothing has changed. Keep this screen open while I try, and then start again.", ready.copy(tuning = Tuning()).now(false).more)
         assertEquals("I’m smoothest on the graphics chip.", ready.copy(tuning = Tuning(best = both.copy(words = null))).now(false).words)

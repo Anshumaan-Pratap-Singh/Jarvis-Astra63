@@ -1,5 +1,16 @@
 # Decisions
 
+## Never below 60 (preview 39)
+
+The second result from the owner's phone, with preview 38: the ball at 60 at home and the pages at 60, but the ball at an even 30 everywhere else, with 5 to 8 ms for each picture. The owner: "make the drawing more optimized so that the ball stays at 60 frames per second no matter what. Same with the rest of the app, even if he's thinking or doing whatever."
+
+- **Nothing asks for 30 any more.** `Sparing`, which tried out whether moving half as often made the model write faster, is gone, and so are the calm pace, the rest after a few quiet minutes, and holding still over the web of memories. That gives up some speed of thinking on a shared chip, and some battery.
+- **Fewer points instead of fewer pictures.** On the processor `Work` lowers the points of the layer in four steps, down to 60% each way, and the screen stretches them. No dot goes missing. While the voice shares the cores, it is 72% at most.
+- **The processor takes over from a chip on which he is late** (`Turns`), four late pictures of fifteen, for a quarter of an hour of thinking if the language model is on it. That goes before the owner's choice of "always the graphics chip", which the setting says. A chip that is only software keeps to 30, or an emulator gets nowhere.
+- **10.4 s from question to answer.** The first sentence was held back until the second was made, so that no pause would follow. It now begins as soon as the second one will be ready in time by the pace seen so far. How much of the 10.4 s that was isn't known, because the test didn't measure it. Now it does.
+- **The speed test explains itself.** Each late picture is put down to what held it up: his own drawing, other threads (how late his thread got its turn), the screen, or the part of a page's way that took longest. A moving line on the test's plate gives every step a page to measure. The chip's load is read where the phone allows it, and otherwise worked out from his pictures, the page and the time the model worked. The chip time of a page contains waiting, so that number is rather too high.
+- **"Each animation should be distinct."** All were put side by side. Searching looked like resting for half of the time, and chanting always did, so the first leafs through the ball from pole to pole, and the second is a lotus.
+
 ## What the first speed test showed (preview 38)
 
 The owner's phone is a Redmi Note 13 Pro+ 5G: MediaTek MT6886 with a Mali-G610, 1220 by 2712 points, at 60 pictures a second while it was tested. Results of preview 37, sent on 27 December 2026: the ball at 52 a second at home, 30 while he spoke and in the menu, with 5 to 9 ms of the graphics chip for each picture; pages at 43 to 48, with 15 to 20 ms.
@@ -119,11 +130,11 @@ The owner said on 24 December 2026 that thinking takes "very long", and that the
 
 **What was wrong.** With "Automatic" they never shared it: while the model works, the processor draws. But "Find the fastest setup" multiplied the square of how smooth the character is by the root of how fast the model writes. So a perfectly smooth character won even when the model wrote at half its speed, and the search then chose the chip for both. Whether that happened on the owner's phone isn't known. Now the ways that answer about as quickly as the quickest one are compared, with the wait for the first word included, and the smoothest of those wins. A setting that gives the chip to both is put back to "Automatic" once, and the chat says so. Whoever chooses it again keeps it.
 
-**What the processor's drawing costs.** One picture of a character takes 9 to 15 ms of one core of a server, so 60 a second keep most of one core busy, and more on a phone. That takes memory speed and power from the graphics chip, and nobody has measured how much on a phone. So `Sparing` finds out there: the first eight long answers with each model alternate between 60 and 30 pictures a second, and 30 stay only if the model writes at least 8% faster with them. Nothing changes while he doesn't think, and nothing is taken away from how he looks.
+**What the processor's drawing costs.** One picture of a character takes 9 to 15 ms of one core of a server, so 60 a second keep most of one core busy, and more on a phone. That takes memory speed and power from the graphics chip, and nobody has measured how much on a phone. So `Sparing` finds out there: the first eight long answers with each model alternate between 60 and 30 pictures a second, and 30 stay only if the model writes at least 8% faster with them. Nothing changes while he doesn't think, and nothing is taken away from how he looks. (Taken out again in preview 39, see "Never below 60".)
 
 **Judging memories** may take 2.5 s instead of 5 before the answer begins. The nearest ones come first, and what isn't judged in time is left out, as before.
 
-**The speed report** now says how much the model had to read before its first word, how long looking things up and judging them took, and what `Sparing` found.
+**The speed report** now says how much the model had to read before its first word, and how long looking things up and judging them took.
 
 ### The lines of air were asked for in every strip
 

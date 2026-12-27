@@ -215,13 +215,13 @@ class PictureTouchTest : PictureTest() {
         assertTrue("${orbit.frames.distinct().size} frames out of sight", orbit.frames.distinct().size <= 1)
     }
 
-    @Test fun itDrawsHalfAsOftenWhileTheModelWrites() {
+    @Test fun itKeepsToSixtyWhileTheModelWrites() {
         val orbit = orbit()
         show("touch-writing", { orbit }, writing = { true })
         watch(1_000)
         orbit.frames.clear()
         watch(1_000)
-        assertTrue("${orbit.frames.distinct().size} frames", orbit.frames.distinct().size in 25..34)
+        assertTrue("${orbit.frames.distinct().size} frames", orbit.frames.distinct().size in 55..62)
     }
 
     @Test fun withAnimationsOffItWaitsToBePlayed() {

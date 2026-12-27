@@ -131,6 +131,7 @@ internal class BallFigure(private val gl: Gl, files: Files, private val temper: 
         dials.set("moves", temper.swell * (1 + joy * 0.4f) * (1 - sleeps * 0.6f), temper.quick, temper.fine)
         dials.set("spin", spin)
         dials.set("load", feel.load)
+        dials.set("chant", feel.chant)
         dials.set("dimmed", max(low * 0.5f, sleeps * 0.75f))
         feel.heard.copyInto(dials.of("heard", HEARD))
         for ((n, name) in COLOURS.withIndex()) temper.colours[n].copyInto(dials.of(name, 3))

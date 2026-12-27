@@ -104,12 +104,6 @@ internal class FaceStage(private val context: Context, private val loudness: () 
 
     fun still(still: Boolean) = ask { wishes.still = still }
 
-    /** Something lies over most of him, so he needn't hurry, or he should hold still as soon as he is where he belongs. */
-    fun aside(aside: Boolean, rests: Boolean = false) = ask {
-        wishes.aside = aside
-        wishes.rests = rests
-    }
-
     /** What draws him. While that is left open, the processor does it for as long as the language model works on the chip. */
     fun drawsOn(place: WorksOn) = ask { wishes.drawsOn = place }
 
@@ -380,23 +374,22 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             val theatre = theatre
             if (held || !shows || theatre == null) return
             val ms = nanos / 1e6
+            val held = (System.nanoTime() - nanos) / 1e6
             // A fast screen asks two or four times for each frame of his.
-            if (ms - drawn >= theatre.gap(ms, cost) - EARLY_MS) trying {
+            if (ms - drawn >= theatre.gap(cost) - EARLY_MS) trying {
                 val both = screen as? BothScreen
                 val free = Chip.free
                 val always = wishes.drawsOn == WorksOn.Chip
-                // On the chip that a language model works on, every picture of his makes its answer wait.
-                theatre.ease(!free && (Chip.eases || always))
-                haste?.eases(wishes.eases)
                 theatre.enter()
-                if (both?.choose(ms, always || free && wishes.drawsOn == WorksOn.Automatic, always) == true) {
+                if (both?.choose(ms, always || free && wishes.drawsOn == WorksOn.Automatic, always, shared = !free) == true) {
                     cost = 0.0
                     theatre.changed()
                 }
                 val apart = screen?.gl?.apart == true
+                Pace.fine = theatre.fine
                 if (apart) processor?.keep(Processor.free)
                 val began = now()
-                val gap = theatre.gap(ms, cost)
+                val gap = theatre.gap(cost)
                 theatre.frame(ms, cost)
                 // Without the wait for the screen, which says nothing about him.
                 var took = now() - began
@@ -405,13 +398,12 @@ internal class FaceStage(private val context: Context, private val loudness: () 
                 // The chip lets this thread wait for the screen, and that says nothing about how long he takes. Whether his
                 // pictures come late does. A chip that is only a program takes the processor from everything else.
                 cost = if (apart) cost + (took - cost) * 0.1 else if (both?.soft == true) SOFT_MS else 0.0
-                if (apart) haste?.took(took) else both?.took(now() - began, ms)
-                Pace.add(took, ms - drawn, gap, if (apart) Pace.Drawer.Processor else if (free) Pace.Drawer.Chip else Pace.Drawer.SharedChip)
-                if (apart && Chip.working) Chip.drawnBeside++
+                if (apart) haste?.took(took) else both?.took(now() - began, ms, late = ms - drawn - gap > 12)
+                Pace.add(took, ms - drawn, gap, if (apart) Pace.Drawer.Processor else if (free) Pace.Drawer.Chip else Pace.Drawer.SharedChip, held)
                 drawn = ms
                 cover(true)
             }
-            if (!theatre.rests(ms)) next()
+            if (!theatre.rests()) next()
         }
 
         private var drawn = 0.0
@@ -448,6 +440,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         override val loudness get() = this@FaceStage.loudness()
         override val mouth get() = this@FaceStage.mouth()
         override val alone get() = Processor.shared
+        override val stretches get() = true
         override fun tapped() {
             main.post { this@FaceStage.tapped() }
         }
@@ -464,7 +457,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         const val MOST_FALLS = 5
 
         /** Too much to draw 60 a second. */
-        const val SOFT_MS = 14.0
+        const val SOFT_MS = 17.0
         fun now() = System.nanoTime() / 1e6
     }
 }
@@ -497,15 +490,6 @@ private class Haste(context: Context, threads: IntArray) {
         null
     }
 
-    private var eased = false
-
-    /** With twice the time for each picture the processor needn't run as fast, which leaves more power to the graphics chip. */
-    fun eases(eases: Boolean) {
-        if (eases == eased) return
-        eased = eases
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) session?.updateTargetWorkDuration(if (eases) CALM_NS else WISH_NS)
-    }
-
     fun took(ms: Double) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ms > 0) session?.reportActualWorkDuration((ms * 1e6).toLong())
     }
@@ -518,8 +502,6 @@ private class Haste(context: Context, threads: IntArray) {
         /** That leaves time for the screen in a sixtieth of a second. */
         const val WISH_NS = 9_000_000L
 
-        /** The same in a thirtieth, below what makes the stage slow down any further. */
-        const val CALM_NS = 14_000_000L
     }
 }
 
@@ -539,24 +521,37 @@ internal object Pace {
         )
     }
 
-    /** Hears of every picture while the speed test runs: how long it took, how long after the one before it came and should have come, and whether the processor drew it. */
-    @Volatile var log: ((took: Double, after: Double, gap: Double, processor: Boolean) -> Unit)? = null
+    /**
+     * One picture of him, in ms.
+     *
+     * @property took How long it took.
+     * @property after How long after the one before it came, and [gap] how long that should have been.
+     * @property held How long his thread waited until it was let on the processor.
+     * @property fine See [Pace.fine].
+     */
+    class Drawn(val took: Double, val after: Double, val gap: Double, val processor: Boolean, val held: Double, val fine: Float)
+
+    /** Hears of every picture while the speed test runs. */
+    @Volatile var log: ((Drawn) -> Unit)? = null
 
     /** How large his layer is. */
     var size = ""
         private set
     private var tallies = emptyList<Tally>()
 
+    /** How fine the last picture was, as a share of the points of his layer in each direction. */
+    @Volatile var fine = 1f
+
     @Synchronized fun start(wide: Int, high: Int) {
         size = "$wide by $high points"
         tallies = Drawer.entries.map { Tally(it.title) }
     }
 
-    /** One frame of [drawer] [took] so many ms to draw, [after] the one before it, which should have been [gap]. */
-    @Synchronized fun add(took: Double, after: Double, gap: Double, drawer: Drawer) {
+    /** One frame of [drawer] [took] so many ms to draw, [after] the one before it, which should have been [gap]. It began [held] ms late. */
+    @Synchronized fun add(took: Double, after: Double, gap: Double, drawer: Drawer, held: Double = 0.0) {
         // He rests between moves, and that is no delay.
         if (after > 1_000) return
-        log?.invoke(took, after, gap, drawer == Drawer.Processor)
+        log?.invoke(Drawn(took, after, gap, drawer == Drawer.Processor, held, fine))
         for (tally in listOfNotNull(tallies.getOrNull(drawer.ordinal), watched)) {
             tally.frames++
             if (after - gap > 12) tally.late++

@@ -1,16 +1,24 @@
-# Jarvis Test 0.4.6, preview 38
+# Jarvis Test 0.4.6, preview 39
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
+
+- **Everything aims for 60 pictures a second, whatever Jarvis is doing.** The rules that let the ball move half as often are gone: while he thinks or speaks, in the menu, over your memories and beside pictures. If the phone is ever too busy, the ball gets a little coarser for a moment instead. If the graphics chip makes him late while he thinks on it, the processor takes over, also with "Always the graphics chip".
+- **Pictures, memories, the wave and the small living drawings** move at 60 too.
+- **Each animation is its own.** While he searches, the ball leafs through itself like a book. When Brahma chants, it opens as a lotus. Both looked too much like resting before.
+- **He begins to speak sooner.** His first sentence no longer waits until the second one is finished.
+- **The speed test says what is wrong.** It names what held up each step, how low it fell, and where every part of the wait for an answer went. Its table has no gaps any more. A ~ marks how busy the graphics chip was where the phone doesn't say so itself, worked out from what Jarvis had on it.
+
+Not tested yet: whether a phone keeps to 60 throughout. Thinking and drawing at once may make answers a little slower.
+
+## New in preview 38
 
 - **The ball no longer drops to 30 pictures a second** on phones like the owner's Xiaomi. Time that it only spent waiting for the screen was counted as work, so it slowed itself down. While the language model has the same graphics chip, it still keeps to 30, so that answers come sooner.
 - **Pages and lists cost the graphics chip less.** They look the same.
 - **A loading animation.** While Jarvis loads, a bright ring climbs the ball over and over. Before it the dots come loose, and at the ring they fall into place.
 - **The speed test goes through a whole request.** Jarvis loads everything anew, hears a question in his own voice, thinks, and answers aloud. The result says how long each step takes, and how long after a question the answer begins. Nothing of it gets into your chat or memories, and the microphone stays off. The test takes about two minutes now, and the result still fits on one screenshot.
 - **The result is kept** when you close Jarvis. If the test is cut short, it says where.
-
-Not tested yet: how much faster it is on a phone.
 
 ## New in preview 37
 

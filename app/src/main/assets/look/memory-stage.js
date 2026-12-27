@@ -3,7 +3,7 @@
 {
   const { T, Spring, clamp, smooth, ease } = MEMORY, app = window.Jarvis, canvas = document.getElementById('c'), names = document.getElementById('names');
   const S = { open: null, only: -1, still: false, ball: .04 }, zoom = new Spring(1, 60), v = new T.Vector3(), top = new Spring(0, 70), floor = new Spring(600, 70), pen = document.createElement('canvas').getContext('2d');
-  let gl, scene, eye, mind, stage, arrived = new Spring(0, 7), W = 1, H = 1, unit = 1, nodes = [], links = [], near = [], byId = new Map(), openId = '', placed = false, last = 0, drawn = 0, moved = 0, running = 0, lag = 16, dress = null, ratio = Math.min(1.75, devicePixelRatio || 1), quick = false;
+  let gl, scene, eye, mind, stage, arrived = new Spring(0, 7), W = 1, H = 1, unit = 1, nodes = [], links = [], near = [], byId = new Map(), openId = '', placed = false, last = 0, drawn = 0, moved = 0, running = 0, lag = 16, count = 0, dress = null, ratio = Math.min(1.75, devicePixelRatio || 1);
   /** Half as wide as every ball on a phone, in dp. A larger screen has larger ones. */
   const BALL = 6.5;
   const neighbours = (n) => links.filter((l) => l.a === n || l.b === n).map((l) => (l.a === n ? l.b : l.a));
@@ -68,13 +68,13 @@
     name(c); gl.render(scene, eye);
   }
   const settled = () => !down.size && mind.calm() && arrived.calm && floor.calm && top.calm && zoom.calm && nodes.every((n) => n.alive.calm);
-  /** A phone that can't keep up draws fewer pixels, in a few steps, until it can. */
-  function simpler() { lag = 16; if (ratio <= 1) return; ratio = Math.max(1, ratio * .8); size(); }
+  /** It keeps to 60 pictures a second. A phone that can't draws fewer pixels, in a few steps, until it can. */
+  function simpler() { lag = 16; if (ratio <= 1) return; ratio = Math.max(1, ratio * .84); size(); }
   function tick(ms) {
     running = 0; if (document.hidden || !mind) return; const quiet = settled(), since = ms - moved;
     // It drifts slowly while someone looks, and holds still after a minute or when animations are off.
-    if (quiet && (S.still ? since > 500 : since > 6e4)) return; running = requestAnimationFrame(tick); if (quiet && ms - last < (lag < 20 ? 12 : 30)) return;
-    const gap = ms - last; last = ms; frame(clamp(gap / 1000, .001, .05)); if (!quiet && quick && gap < 400) { lag += (Math.min(gap, 120) - lag) * .09; if (lag > 24) simpler(); } quick = !quiet;
+    if (quiet && (S.still ? since > 500 : since > 6e4)) return; running = requestAnimationFrame(tick); if (ms - last < 12) return;
+    const gap = ms - last; last = ms; frame(clamp(gap / 1000, .001, .05)); if (++count > 90 && gap < 400) { lag += (Math.min(gap, 50) - lag) * .06; if (lag > 19) simpler(); }
   }
   function wake() { moved = performance.now(); if (!running && gl) { last = Math.max(last, moved - 30); running = requestAnimationFrame(tick); } }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });

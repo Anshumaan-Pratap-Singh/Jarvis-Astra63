@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 26 December 2026.
+What is done and what is left. Updated on 27 December 2026.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -10,7 +10,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | --- | --- |
 | Chat, models, voices, timers, memory, offline Wikipedia | Working, sent up to 0.4.5 |
 | Graphs and pictures | Working. Zoom, asymptotes and more ready-made pictures are left |
-| Speed on the owner's phone | First result from the owner's phone on 27 December 2026 (preview 37): ball 30 to 52 pictures a second, pages 43 to 48. Preview 38 mends the causes that were found, adds a whole request to the test and a loading animation. Waiting for the second result |
+| Speed on the owner's phone | Second result on 27 December 2026 (preview 38): 60 pictures a second at home and in the pages, but the ball at 30 while he works, and 10.4 s until an answer. Preview 39 takes out every rule that allowed 30, begins to speak sooner, and tells in the speed test what held each step up. Waiting for the third result |
 | New look: Neurons | In the app since preview 36, waiting for the owner's phone |
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
 | Jarvis on a PC, and the phone thinking with it | Built, waiting for the owner's PC and phone |

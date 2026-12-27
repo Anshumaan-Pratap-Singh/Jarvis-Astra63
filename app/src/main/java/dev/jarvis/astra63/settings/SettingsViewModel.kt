@@ -216,7 +216,6 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         FrameCount.describe(),
         parts.brain.lastReply?.let { "Language model: $it" },
         parts.assistant.lastLook,
-        parts.brain.sparing?.describe(),
         Pace.describe(),
         falls,
     )

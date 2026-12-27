@@ -64,7 +64,7 @@ internal enum class Living(private val draws: Painter.() -> Unit) {
     fun draw(painter: Painter) = painter.draws()
 }
 
-/** The seconds that have passed in this place, about thirty times in each of them. They stand still where nothing should move. */
+/** The seconds that have passed in this place, about sixty times in each of them. They stand still where nothing should move. */
 @Composable
 internal fun rememberLife(): FloatState {
     val time = remember { mutableFloatStateOf((System.nanoTime() / 1_000_000_000.0 % 1000).toFloat()) }
@@ -75,8 +75,8 @@ internal fun rememberLife(): FloatState {
         var before = 0L
         while (true) withFrameNanos { now ->
             if (before == 0L) before = now
-            // Lines this fine move just as smoothly at half the pace of the screen.
-            if (now - before >= 30_000_000L) {
+            // On a faster screen that is every second picture.
+            if (now - before >= 14_000_000L) {
                 time.floatValue += ((now - before) / 1e9f).coerceAtMost(0.1f)
                 before = now
             }

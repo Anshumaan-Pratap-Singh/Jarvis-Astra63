@@ -125,6 +125,20 @@ class NarratorTest {
         assertTrue("only sound that is heard counts for the pace, not ${report.pace}", report.pace in 1.5f..3.2f)
     }
 
+    @Test fun theFirstSoundDoesntWaitUntilTheNextPieceIsMade() = runBlocking {
+        // 420 ms of sound, and then about 1.1 s of work for a long sentence.
+        val made = ArrayList<Long>()
+        val slow = SlowEngine(startMs = 120, workMs = 10, letterMs = 14)
+        val engine = object : SpeechEngine {
+            override fun make(text: String): Flow<Utterance> = flow { slow.make(text).collect { emit(it) }; made += System.nanoTime() }
+        }
+        val report = narrator(engine, marginMs = 40).speak(flowOf("It is the city of Rome, yes. Green tea is steamed soon after it was picked while black tea is left to darken in the air first."))
+        assertTrue("${speaker.gapsMs} ms of gaps", speaker.gapsMs < 60)
+        val ahead = (made[1] - speaker.startedPlaying) / 1_000_000
+        assertTrue("begins only $ahead ms before the next piece is made", ahead > 100)
+        assertTrue("${report.before.held} ms", report.before.held > 0 && report.before.made > 300)
+    }
+
     private val opening = Opening("Let's see.", Utterance.Sound(ShortArray(RATE / 10) + ShortArray(RATE / 2) { 9_000 } + ShortArray(RATE / 10), RATE))
 
     @Test fun aWordIsHeardAtOnceWhileTheReplyIsStillBeingMade() = runBlocking {

@@ -114,41 +114,61 @@ internal class BothGl(private val hand: Gl, private val chip: Gl, private val la
 }
 
 /**
- * When the chip draws and when the processor does. The chip only gets him while it is free, and loses him for a while
- * when it turns out to be slow or draws nothing.
+ * When the chip draws and when the processor does. The chip only gets him while it is free, or while the owner wants that
+ * anyway. It loses him for a while when it turns out to be slow, when his pictures come late, or when it draws nothing.
  */
 internal class Turns {
     var onChip = false
         private set
     private var seen = 0
+    private var late = 0
     private var spent = 0.0
     private var refused = 0.0
+    private var crowded = 0.0
+    private var behind = 0.0
     private var blank = 0.0
     private var patience = FIRST_PATIENCE_MS
+    private var shared = false
 
-    /** Before a frame at [ms]. True when the other one draws from now on. With [always] the chip keeps him however slow it is. */
-    fun choose(ms: Double, free: Boolean, always: Boolean = false): Boolean {
-        val chip = free && ms >= blank && (always || ms >= refused)
+    /**
+     * Before a frame at [ms]. True when the other one draws from now on. With [always] the chip keeps him however long each
+     * picture takes it, as long as they come in time. [shared] says that the language model works on it as well.
+     */
+    fun choose(ms: Double, free: Boolean, always: Boolean = false, shared: Boolean = false): Boolean {
+        if (shared != this.shared) {
+            this.shared = shared
+            begin()
+        }
+        val chip = free && ms >= blank && (always || ms >= refused) && ms >= behind && !(shared && ms < crowded)
         if (chip == onChip) return false
         onChip = chip
-        seen = 0
-        spent = 0.0
+        begin()
         return true
     }
 
-    /** The last frame took so long, with the wait for the chip. The first ones are always slow. */
-    fun took(ms: Double, now: Double) {
+    private fun begin() {
+        seen = 0
+        late = 0
+        spent = 0.0
+    }
+
+    /** The last frame took so long, with the wait for the chip, and may have come [late]. The first ones are always slow. */
+    fun took(ms: Double, now: Double, late: Boolean = false) {
         if (!onChip) return
         seen++
         if (seen <= WARMING) return
         spent += ms
-        if (seen < WARMING + TRIED) return
-        if (spent / TRIED > MOST_MS) {
-            refused = now + patience
+        if (late) this.late++
+        if (seen < WARMING + TRIED && this.late < MOST_LATE) return
+        val tooLate = this.late >= MOST_LATE
+        // The language model leaves too little of it, and will do so the next time too.
+        if (tooLate && shared) crowded = now + CROWDED_MS
+        else if (tooLate || spent / (seen - WARMING) > MOST_MS) {
+            if (tooLate) behind = now + patience else refused = now + patience
             patience *= 4
         }
+        begin()
         seen = WARMING
-        spent = 0.0
     }
 
     /** The chip has left the whole picture empty, without a word. Then it doesn't get him however much the owner wants it. */
@@ -160,7 +180,9 @@ internal class Turns {
     private companion object {
         const val WARMING = 5
         const val TRIED = 15
+        const val MOST_LATE = 4
         const val MOST_MS = 22
         const val FIRST_PATIENCE_MS = 60_000.0
+        const val CROWDED_MS = 900_000.0
     }
 }

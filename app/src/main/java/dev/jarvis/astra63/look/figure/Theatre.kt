@@ -14,6 +14,7 @@ import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Everything that the app has asked for. The app writes it at any time, and the stage reads it for each frame. */
@@ -27,15 +28,6 @@ internal class Wishes {
     @Volatile var pose = "idle"
     @Volatile var still = false
     @Volatile var mood = 0
-
-    /** The language model needs what he would use for moving at the full pace. */
-    @Volatile var eases = false
-
-    /** Something else needs the phone more. */
-    @Volatile var aside = false
-
-    /** He holds still when he has nothing to do, because something else on the screen moves. */
-    @Volatile var rests = false
 
     /** What the owner wants to draw him. */
     @Volatile var drawsOn = WorksOn.Automatic
@@ -83,6 +75,9 @@ internal interface House {
 
     /** The voice doesn't work where he is drawn. */
     val alone: Boolean
+
+    /** A picture with fewer points than his place has is stretched to fill it. */
+    val stretches: Boolean get() = false
     fun tapped()
 }
 
@@ -142,6 +137,9 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     private var wide = 1f
     private var high = 1f
+    /** The points of his layer, and those that are drawn. */
+    private var fullWide = 1
+    private var fullHigh = 1
     private var pixelsWide = 1
     private var pixelsHigh = 1
     private var now = 0f
@@ -150,9 +148,8 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     private var beside = 0f
     private var placed = false
 
-    /** The time of the last frame and of the last thing that happened, in ms. */
+    /** The time of the last frame, in ms. */
     private var last = 0.0
-    private var moved = 0.0
     private var steady = false
 
     /** How far a finger turns what he has become. Himself nobody turns. */
@@ -174,6 +171,8 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     private var dragged = 0f
 
     fun size(pixelsWide: Int, pixelsHigh: Int, wide: Float, high: Float) {
+        fullWide = pixelsWide
+        fullHigh = pixelsHigh
         this.pixelsWide = pixelsWide
         this.pixelsHigh = pixelsHigh
         this.wide = wide
@@ -183,33 +182,25 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     /** Something happened, so he moves again if he was still. */
     fun wake(ms: Double) {
-        moved = ms
         last = maxOf(last, ms - 33)
         steady = false
     }
 
     /**
-     * Milliseconds from one frame to the next, when each takes [cost] to draw. A phone that needs longer than that rests
-     * half of the time, so that the rest of it can still move.
+     * Milliseconds from one frame to the next, when each takes [cost] to draw. He never moves less often than 60 times a
+     * second, because the owner wants that whatever else goes on. See [Work] for what happens instead. Only what is too slow
+     * even then rests half of the time, or nothing else would get anywhere.
      */
-    fun gap(ms: Double, cost: Double = 0.0) = when {
-        cost > 16 -> max(SLOW, cost * 2)
-        work.calm || wishes.aside || wishes.eases || gl.apart && (!house.alone && wishes.pose == "speak" || !busy() && ms - moved > QUIET_MS) -> SLOW
-        else -> QUICK
-    }
+    fun gap(cost: Double = 0.0) = if (cost > 16 && (!gl.apart || !house.stretches || work.coarsest)) max(SLOW, cost * 2) else QUICK
+
+    /** How fine he is, as a share of all the points of his layer in each direction. */
+    val fine get() = if (!gl.apart || !house.stretches) 1f else if (!house.alone && wishes.pose == "speak") min(work.fine, Work.HALF) else work.fine
 
     /** Something else draws him now, so what is known about the pace no longer holds. */
     fun changed() = work.begin()
 
-    /** Moves half as often from now on, or no longer. What was seen of the pace until now was another one. */
-    fun ease(eases: Boolean) {
-        if (eases == wishes.eases) return
-        wishes.eases = eases
-        steady = false
-    }
-
-    /** After a few quiet minutes he holds still, and so he does when the phone shows no animations. */
-    fun rests(ms: Double) = swarm.gone || !busy() && (wishes.still || wishes.rests || ms - moved > STILL_MS)
+    /** He only holds still when the phone shows no animations. */
+    fun rests() = swarm.gone || wishes.still && !busy()
 
     private fun busy(): Boolean {
         val area = wishes.area
@@ -393,8 +384,10 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     /** Draws him as he is at [ms]. */
     fun frame(ms: Double, cost: Double = 0.0) {
-        if (steady && show >= 0.98f) work.judge(ms - last - gap(ms, cost), cost)
+        if (gl.apart && steady && show >= 0.98f) work.judge(ms - last - gap(cost), cost)
         steady = true
+        pixelsWide = (fullWide * fine).roundToInt()
+        pixelsHigh = (fullHigh * fine).roundToInt()
         val dt = min(0.07, (ms - last) / 1000).coerceAtLeast(0.001).toFloat()
         last = ms
         val still = wishes.still
@@ -599,8 +592,6 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         val POSES = listOf("idle", "hear", "think", "search", "speak")
         const val QUICK = 16.6
         const val SLOW = 33.3
-        const val QUIET_MS = 45_000
-        const val STILL_MS = 180_000
         const val DOTS = 4_500
 
         /** A finger there touches nobody. */
@@ -622,26 +613,27 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 }
 
 /**
- * How often he can move on this phone. When frames keep coming late he moves half as often, because an even pace looks
- * better than an uneven one, and after a while he tries again. Nothing is ever taken away from him instead: up to
- * 0.4.6-preview7 a phone that was busy for a moment, as it is right after the app has opened, left him with a coarser
- * picture for good, and the owner saw that dots were missing.
+ * How finely he can be drawn on the processor, so that there are 60 pictures of him in every second. When they come late, or
+ * nearly do, the next ones have fewer points, and the screen stretches them. No dot is ever missing: up to 0.4.6-preview7 a phone
+ * that was busy for a moment lost some for good, and the owner saw it. So he also gets finer again as soon as there is time
+ * for it, and after a try that came too early only waits longer.
  */
 internal class Work {
+    private var step = 0
     private var late = 0
     private var seen = 0
     private var good = 0
     private var patience = FIRST_PATIENCE
 
-    var calm = false
-        private set
+    /** The share of all points in each direction. */
+    val fine get() = STEPS[step]
+    val coarsest get() = step == STEPS.lastIndex
 
+    /** Something else has drawn him meanwhile. How fine he can be here is still the best guess. */
     fun begin() {
         late = 0
         seen = 0
         good = 0
-        calm = false
-        patience = FIRST_PATIENCE
     }
 
     /** One frame came [ms] later than it should have, and each takes about [cost] to draw. */
@@ -649,26 +641,38 @@ internal class Work {
         if (ms > 1000) return
         seen++
         if (ms > 12) late++
-        if (seen < 60 && late < 15) return
-        val part = late.toFloat() / seen
+        if (seen < GROUP && late < MOST_LATE) return
+        val slow = late >= MOST_LATE || cost > MOST_MS
+        val calm = late <= 1 && step > 0 && cost * (STEPS[step - 1] / fine).let { it * it } < MOST_MS * 0.9
         late = 0
         seen = 0
-        if (!calm) {
-            if (part < 0.2f && cost < 13) return
-            calm = true
+        if (slow) {
+            // It was only just made finer, and that was too early.
+            if (good < 0) patience = min(patience * 2, 60)
             good = 0
-        } else if (part > 0.05f || cost > 10) {
-            good = 0
-        } else if (++good >= patience) {
-            calm = false
-            // Each time that it was too early he waits longer.
-            patience = min(patience * 2, 60)
+            if (!coarsest) step++
+        } else if (!calm) good = 0
+        else if (++good >= patience) {
+            step--
+            good = -patience
         }
     }
 
-    private companion object {
-        /** In groups of 60 frames, which are two seconds each. */
-        const val FIRST_PATIENCE = 3
+    companion object {
+        private val STEPS = floatArrayOf(1f, 0.85f, 0.72f, 0.6f)
+
+        /** Half of all points. */
+        const val HALF = 0.72f
+
+        /** Half a second of frames is looked at together, or fewer when these come late. */
+        private const val GROUP = 30
+        private const val MOST_LATE = 4
+
+        /** In such groups. */
+        private const val FIRST_PATIENCE = 6
+
+        /** What is left of a sixtieth of a second belongs to the rest of the phone. */
+        private const val MOST_MS = 12.0
     }
 }
 

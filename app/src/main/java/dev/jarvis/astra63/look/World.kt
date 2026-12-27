@@ -142,19 +142,13 @@ internal const val HIS_PLACE = "his place"
 /** How wide the whole screen is, in dp. */
 internal val LocalRoomWidth = staticCompositionLocalOf<Float?> { null }
 
-/**
- * What he does while the owner is in this place.
- *
- * @param aside He is small or half hidden, so he needn't hurry.
- * @param rests Something else moves here and needs what the phone can do, so he holds still.
- */
+/** What he does while the owner is in this place. */
 @Composable
-internal fun HisPart(pose: String, mood: Mood, aside: Boolean, rests: Boolean = false) {
+internal fun HisPart(pose: String, mood: Mood) {
     val stage = LocalStage.current ?: return
     if (!LocalHere.current) return
     LaunchedEffect(stage, pose) { stage.pose(pose) }
     LaunchedEffect(stage, mood) { stage.mood(mood) }
-    LaunchedEffect(stage, aside, rests) { stage.aside(aside, rests) }
 }
 
 /** Where the light of the room is. */

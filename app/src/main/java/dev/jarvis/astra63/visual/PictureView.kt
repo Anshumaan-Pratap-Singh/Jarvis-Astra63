@@ -139,34 +139,23 @@ internal fun PictureView(
             }
             Controls(scene, picture, wide, close, writing)
         }
-        Motion(scene, picture, writing)
+        Motion(scene, picture)
     }
 }
 
+private const val GAP_NS = 1_000_000_000L / 60 - 2_000_000L
+
 /** Asks for frames only while something changes by itself. */
 @Composable
-private fun Motion(scene: Scene, picture: Picture, writing: Boolean) {
+private fun Motion(scene: Scene, picture: Picture) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val runs = scene.runs && scene.onScreen && lifecycle.isAtLeast(Lifecycle.State.STARTED)
-    LaunchedEffect(scene, picture, runs, writing, scene.held, scene.onScreen) {
-        // The language model shares the graphics chip. The margin allows for screens that aren't quite regular.
-        // A phone that keeps missing its frames shows half as many instead, because even steps look smoother than uneven ones.
-        var fast = !writing
-        var late = 0f
-        var before = 0L
-        var frame = 1_000_000_000L / 60
+    LaunchedEffect(scene, picture, runs, scene.held, scene.onScreen) {
         var last = 0L
         while (runs || scene.settling) {
             withFrameNanos { now ->
-                val since = now - before
-                if (before != 0L && since in 4_000_000L..200_000_000L) {
-                    frame = minOf(frame, since)
-                    late += ((if (since > frame * 1.6f) 1f else 0f) - late) * 0.08f
-                    if (late > 0.35f) fast = false
-                }
-                before = now
-                val gap = 1_000_000_000L / (if (fast) 60 else 30) - 2_000_000L
-                if (last == 0L || now - last >= gap) {
+                // Sixty a second also on a faster screen. The margin allows for screens that aren't quite regular.
+                if (last == 0L || now - last >= GAP_NS) {
                     scene.advance(now, if (runs && last != 0L) now - last else 0)
                     last = now
                 }

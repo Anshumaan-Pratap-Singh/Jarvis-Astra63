@@ -123,15 +123,15 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
         since = 0
     }
 
-    /** Before a frame at [ms]. True when the other one draws from now on. With [always] the chip keeps him however slow it is. */
-    fun choose(ms: Double, free: Boolean, always: Boolean) = turns.choose(ms, free && chip.open && gl.ready(), always).also {
+    /** Before a frame at [ms]. True when the other one draws from now on. See [Turns.choose]. */
+    fun choose(ms: Double, free: Boolean, always: Boolean, shared: Boolean) = turns.choose(ms, free && chip.open && gl.ready(), always, shared).also {
         if (!it) return@also
         gl.onChip = turns.onChip
         since = 0
     }
 
-    fun took(ms: Double, now: Double) {
-        if (empty) turns.sawNothing(now) else turns.took(ms, now)
+    fun took(ms: Double, now: Double, late: Boolean) {
+        if (empty) turns.sawNothing(now) else turns.took(ms, now, late)
         empty = false
     }
 

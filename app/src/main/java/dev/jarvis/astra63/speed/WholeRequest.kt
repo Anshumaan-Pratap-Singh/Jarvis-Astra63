@@ -6,6 +6,8 @@ import dev.jarvis.astra63.chat.BrainState
 import dev.jarvis.astra63.chat.ChatViewModel
 import dev.jarvis.astra63.core.HearingEvent
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.Step
+import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
 import dev.jarvis.astra63.core.films.Said
 import dev.jarvis.astra63.core.hearing.SAMPLE_RATE
@@ -21,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -34,11 +37,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal class WholeRequest(private val parts: Parts) {
     private var heard = QUESTION
     private var asked: Asked? = null
-    private var hearingMs: Long? = null
-    private var firstSoundMs: Long? = null
+    private var hearing = emptyList<Step>()
+    private var answering = emptyList<Step>()
 
-    /** From the last word of the question to the first one of the answer, in seconds. Null when either is missing. */
-    val waited get() = hearingMs?.let { hearing -> firstSoundMs?.let { (hearing + it) / 1000.0 } }
+    /** From the last word of the question to the first one of the answer. Null when either is missing. */
+    val steps get() = (hearing + answering).takeIf { hearing.isNotEmpty() && answering.isNotEmpty() }
 
     /** How loud the question is just now, from 0 to 1. */
     val loudness get() = asked?.loudness ?: 0f
@@ -56,9 +59,12 @@ internal class WholeRequest(private val parts: Parts) {
         val speaks = now()
         val ears = parts.ears()?.also { it.load() }
         val hears = now()
+        // As in the chat, where he has read his orders long before anybody asks him something.
+        parts.brain.practise(MANNERS, BEFORE)
+        val knows = now()
         return listOfNotNull(
             if (parts.brain.state.value is BrainState.Ready) "language model ${said(thinks - began)} s" else "no language model here",
-            "voice ${said(speaks - thinks)} s", if (ears == null) "no hearing here" else "hearing ${said(hears - speaks)} s",
+            "voice ${said(speaks - thinks)} s", if (ears == null) "no hearing here" else "hearing ${said(hears - speaks)} s", "reading my orders ${said(knows - hears)} s",
         ).joinToString(", ")
     }
 
@@ -70,14 +76,16 @@ internal class WholeRequest(private val parts: Parts) {
     suspend fun hear(): String = coroutineScope {
         val ears = parts.ears() ?: throw PartFailure("no hearing here")
         val sound = asked ?: throw PartFailure("no voice here to ask with")
-        val words = CompletableDeferred<String>()
+        val words = CompletableDeferred<HearingEvent.Heard>()
         val listening = launch {
-            ears.listen(parts.settings.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS), sound) { if (it is HearingEvent.Heard) words.complete(it.text) }
+            ears.listen(parts.settings.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS), sound) { if (it is HearingEvent.Heard) words.complete(it) }
         }
         try {
-            heard = withTimeoutOrNull(HEARS_MS) { words.await() } ?: throw PartFailure("heard nothing")
+            val turn = withTimeoutOrNull(HEARS_MS) { words.await() } ?: throw PartFailure("heard nothing")
+            heard = turn.text
             val took = now() - sound.overMs
-            hearingMs = took
+            val sure = min(turn.quietMs.toLong(), took)
+            hearing = listOf(step("being sure you had finished", sure), step("working out your words", took - sure))
             "${if (bare(heard) == bare(QUESTION)) "every word right" else "heard “$heard”"}, ${said(took)} s after the last one"
         } finally {
             asked = null
@@ -88,19 +96,29 @@ internal class WholeRequest(private val parts: Parts) {
     /** Answers what [hear] understood. [begins] is called with the first sound. */
     suspend fun answer(begins: () -> Unit): String = coroutineScope {
         val words: Flow<String> =
-            if (parts.brain.state.value is BrainState.Ready) parts.brain.reply(Prompt(System.nanoTime(), MANNERS, emptyList(), heard, aside = true)) else flowOf(ANSWER)
+            if (parts.brain.state.value is BrainState.Ready) parts.brain.reply(Prompt(System.nanoTime(), MANNERS, BEFORE, heard, aside = true)) else flowOf(ANSWER)
+        val earlier = parts.voice.lastReport
         val began = now()
+        var firstWord = 0L
+        var firstSound = 0L
         val listening = launch {
             parts.voice.level.first { it > 0f }
-            firstSoundMs = now() - began
+            firstSound = now() - began
             begins()
         }
         try {
-            withTimeoutOrNull(SPEAKS_MS) { parts.voice.speak(words) }
+            withTimeoutOrNull(SPEAKS_MS) { parts.voice.speak(words.onEach { if (firstWord == 0L) firstWord = now() - began }) }
         } finally {
             listening.cancelAndJoin()
         }
-        listOfNotNull(firstSoundMs?.let { "first sound after ${said(it)} s" }, parts.voice.lastReply?.let { SPOKEN.find(it) }?.destructured?.let { (pace, pauses) -> "made $pace times as fast as spoken, $pauses pauses" }).joinToString(", ")
+        val report = parts.voice.lastReport.takeIf { it !== earlier } ?: throw PartFailure("the answer didn’t end in time")
+        val before = report.before
+        answering = listOf(
+            step("thinking until my first word", firstWord), step("writing enough to say", before.gathered), step("turning it into speech", before.made),
+            step("waiting so that no pause follows", before.held), step("reaching the loudspeaker", (firstSound - firstWord - before.gathered - before.made - before.held).coerceAtLeast(0)),
+        )
+        "speech made ${String.format(Locale.UK, "%.1f", report.pace)} times as fast as spoken, " +
+            if (report.gaps == 0) "no pauses" else "pauses: ${said(report.voiceGapMs)} s for the voice, ${said(report.textGapMs)} s for the words"
     }
 
     private companion object {
@@ -110,10 +128,11 @@ internal class WholeRequest(private val parts: Parts) {
         const val HEARS_MS = 20_000L
         const val SPEAKS_MS = 40_000L
 
-        /** From [dev.jarvis.astra63.speaking.JarvisVoice.lastReply]. */
-        val SPOKEN = Regex("made at ([0-9.]+) times .*?([0-9]+) pauses")
+        /** What was said before the question. */
+        val BEFORE = listOf(Exchange(0, "Hello.", "Hello! It’s good to hear from you."))
 
         fun now() = SystemClock.elapsedRealtime()
+        fun step(what: String, ms: Long) = Step(what, ms / 1000.0)
         fun said(ms: Long) = String.format(Locale.UK, "%.1f", ms / 1000.0)
         fun bare(words: String) = words.lowercase().filter { it.isLetter() || it == ' ' }.trim()
     }

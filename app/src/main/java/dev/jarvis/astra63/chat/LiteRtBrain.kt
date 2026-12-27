@@ -27,7 +27,6 @@ import dev.jarvis.astra63.benchmark.speculation
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.LocalModel
 import dev.jarvis.astra63.core.PartFailure
-import dev.jarvis.astra63.core.Sparing
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.NonsenseGuard
@@ -134,12 +133,11 @@ private class Clock {
  * @param cache Where the runtime may keep compiled files.
  * @param context How many tokens a model may have before it at once.
  * @param longest How many tokens a reply in words may have.
- * @param sparing Finds out how much the character slows it down. Null where nobody draws beside it.
  * @param nonsense Told when a model writes nonsense on the graphics chip, which then goes on on the processor. Null to never look.
  */
 internal class LiteRtBrain(
     private val cache: File, private val context: (LocalModel) -> Int = { CONTEXT_TOKENS }, private val longest: Int = REPLY_TOKENS,
-    val sparing: Sparing? = null, private val nonsense: ((LocalModel) -> Unit)? = null,
+    private val nonsense: ((LocalModel) -> Unit)? = null,
 ) : Brain {
     /** A live conversation. [lastId] is the newest exchange the model has read. */
     private class Talk(val conversation: Conversation, val system: String, var lastId: Long?) {
@@ -599,7 +597,7 @@ internal class LiteRtBrain(
     }
 
     /** While a model works on the graphics chip nothing else should. One that the processor runs doesn't mind. */
-    private inline fun <T> working(work: () -> T): T = if ((current.value as? BrainState.Ready)?.backend == "GPU") Chip.busy(work) else work()
+    private inline fun <T> working(work: () -> T): T = if ((current.value as? BrainState.Ready)?.backend == "GPU") Chip.thinks(work) else work()
 
     /** Only a copy of the chat can be thrown away. */
     override val tries get() = keeps && current.value is BrainState.Ready
@@ -643,9 +641,6 @@ internal class LiteRtBrain(
                 val picture = if (prompt.drawing) PictureEnd() else null
                 // One word says too little about whether it makes sense.
                 val sense = if (retreat != null && !prompt.brief) NonsenseGuard() else null
-                // What takes turns must be a whole reply in words, or the two couldn't be compared.
-                val spares = sparing?.takeIf { !beside && (current.value as? BrainState.Ready)?.backend == "GPU" }
-                (current.value as? BrainState.Ready)?.let { spares?.begin(it.model.id) }
                 val known = open.conversation.getTokenCount()
                 val clock = Clock()
                 open.write(prompt.contents(), most)
@@ -667,7 +662,6 @@ internal class LiteRtBrain(
                         throw PartFailure("The rest came out as nonsense, so I’ve moved to the processor. Please ask me again.")
                     }
                 }
-                spares?.wrote(clock.written, clock.rate)
                 // One that was stopped may still be at work, and must not be asked now.
                 val read = if (guard.finished) 0 else open.conversation.getTokenCount() - known - clock.written
                 if (!beside) clock.describe(read)?.let { lastReply = "$it on the ${if ((current.value as? BrainState.Ready)?.backend == "GPU") "graphics chip" else "processor"}." }

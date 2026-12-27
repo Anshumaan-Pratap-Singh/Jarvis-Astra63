@@ -3,7 +3,7 @@
 #use heard
 // The ball of dots that each of them is. It waves, turns and beats with what it does.
 // act: how far it bursts, twists, bristles and sags. moves: how high and how quick its waves are, and how finely it ripples. up and low: its colours in the light and in the shade, from the top down.
-uniform vec4 act; uniform vec3 moves, up0, up1, up2, low0, low1, low2, hot; uniform float spin, fill, solid, dimmed, see, load; attribute vec3 at, id; varying vec3 c; varying float a;
+uniform vec4 act; uniform vec3 moves, up0, up1, up2, low0, low1, low2, hot; uniform float spin, fill, solid, dimmed, see, load, chant; attribute vec3 at, id; varying vec3 c; varying float a;
 vec3 swung(vec3 p, float a) { float c_ = cos(a), s = sin(a); return vec3(p.x * c_ + p.z * s, p.y, p.z * c_ - p.x * s); }
 void main() {
   vec3 u = at, p = at; float glow = 0.;
@@ -12,14 +12,21 @@ void main() {
     float y = (at.y * .5 + .5) * 7., b = min(floor(y), 6.), q = (b + .5 + (y - b - .5) * (1. - .46 * w.y)) / 7. * 2. - 1., r = mix(1., sqrt(max(0., 1. - q * q)) / max(sqrt(max(0., 1. - at.y * at.y)), .02), w.y) * (1. + w.y * .13 * sin(b * 2.3 + t * 1.7));
     p = swung(vec3(at.x * r, mix(at.y, q, w.y), at.z * r), spin * (mod(b, 2.) * 2. - 1.) * (1. + step(1.5, mod(b, 3.)))); u = normalize(p); glow = w.y * .22 * (.5 + .5 * sin(b * 2.3 + t * 1.7));
   }
+  // While it searches it leafs through itself: it comes apart into pages from pole to pole, and they swing out one after the other.
+  if (w.z > .002) {
+    float turn_ = atan(p.x, p.z), page = (floor(turn_ * 1.90986) + .5) / 1.90986, d_ = mod(page * 2. - t * 3. + 3.14159, 6.28318) - 3.14159, open_ = exp(-d_ * d_ * 1.6) * w.z;
+    p = swung(p, (page - turn_) * .30 * w.z); u = normalize(p); p.xz *= 1. + open_ * .34; glow += open_ * .55;
+  }
   vec3 n = u; float front = acos(clamp(u.z, -1., 1.)) / 3.14159, quick = t * moves.y, fine = moves.z;
   // At rest it breathes in long waves, and it holds still to listen.
   float sea = sin(u.x * 2.4 * fine + quick * 1.1) * cos(u.y * 3.1 * fine - quick * .8) + .6 * sin((u.z + u.y) * 2.7 * fine + quick * .65) + .35 * sin((u.x - u.z) * 5.3 * fine - quick * 1.4);
   // The owner's voice runs in from the rim, and its own runs out over it from the front.
   float in_ = said(1. - front * 2.) * step(front, .5) * w.x, away = said(front * 1.15) * w.w, o = moves.x * sea * (1. - .8 * w.x) * (1. - .6 * w.y);
   o += in_ * .17 + away * (.30 - .16 * front) + w.w * level * .085 * sin(u.x * 6. * fine + t * 5.) * sin(u.y * 7. * fine - t * 6.); glow += in_ * .75 + away * .55;
-  // While it searches a line of light combs through it.
-  float comb = (dot(p, vec3(.33, .92, .2)) - beam) / .075, hit = exp(-comb * comb) * w.z; o += hit * .10; glow += hit * 1.3;
+  // Meanwhile a line of light combs through it.
+  float comb = (dot(p, vec3(.33, .92, .2)) - beam) / .075, hit = exp(-comb * comb) * w.z; o += hit * .06; glow += hit * 1.1;
+  // While it chants it is a lotus with two rows of petals, which open with every sound.
+  if (chant > .002) { float round_ = atan(u.y, u.x) + t * .12, inner = 1. - smoothstep(.24, .30, front), leaf = abs(cos(round_ * 4. + inner * 1.5708)), side = smoothstep(.02, .16, front) * (1. - smoothstep(.52, .62, front)); o += chant * side * (leaf * .36 - .15 + inner * .10) * (.75 + level * .6); glow += chant * side * (.10 + level * .35) * leaf * leaf; }
   o += act.z * .42 * pow(.5 + .5 * sin(u.x * 8. + t * 9.) * sin(u.y * 9. - t * 7.) * sin(u.z * 8. + t * 6.), 2.6); glow += act.z * .25;
   p += n * o + u * act.x * (.12 + id.z * id.z * 1.25);
   p.xz *= 1. - act.w * (.62 * smoothstep(-.5, 1.05, p.y) - .10); p.y += act.w * (.22 * smoothstep(.1, 1., p.y) - .12); p = swung(p, p.y * act.y);
@@ -40,7 +47,7 @@ void main() {
   // First where it is solid, so that nothing behind it shows through the gaps.
   if (solid > .5) {
     c = dyed(low * .42, dye, .30) + up1 * core * .55; a = see * there(dye) * (1. - loose) * smoothstep(.12, .55, faces); m.z -= .05 * length(modelViewMatrix[0].xyz);
-    gl_PointSize = dotSize(fill * 4.2, m); gl_Position = a < .015 ? NOWHERE : projectionMatrix * m; return;
+    gl_PointSize = dotSize(fill * (4.2 + chant * 3.), m); gl_Position = a < .015 ? NOWHERE : projectionMatrix * m; return;
   }
   float rim = 1. - clamp(faces, 0., 1.); vec3 v = dyed(mix(low, up, x), dye, .42 + .72 * x) + mix(up, vec3(1.), .3) * rim * rim * rim * .35; v = mix(v, hot, clamp(glow + core * .62, 0., .88)); c = v * (1. - dimmed * .5);
   a = see * there(dye) * mix(smoothstep(-.02, .22, faces), 1., loose);
