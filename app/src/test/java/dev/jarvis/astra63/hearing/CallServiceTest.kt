@@ -70,13 +70,12 @@ class CallServiceTest {
         AlertReceiver().onReceive(app, boot)
         assertTrue("Nobody asked for it", titles().none { "Hey" in it })
         wants(true)
-        Persona.Plato.save(app.parts.settings)
         AlertReceiver().onReceive(app, boot)
-        assertEquals(listOf("“Hey Plato” doesn’t work yet"), titles().filter { "Hey" in it })
+        assertEquals(listOf("“Hey Saraswati” doesn’t work yet"), titles().filter { "Hey" in it })
     }
 
     @Test fun keepsWhatTheOwnerChose() {
-        val chosen = CallChoices(true, false, CallEase.Easy, WhenLocked.Nothing, false, false, mapOf(Callee.Brahma to listOf("▁HE Y ▁BRO M ▁HA", "▁HE Y ▁B RU M")))
+        val chosen = CallChoices(true, false, CallEase.Easy, WhenLocked.Nothing, false, false, mapOf(Callee.Saraswati to listOf("▁HE Y ▁JA R VI S", "▁HE Y ▁JA R V")))
         calls.change(chosen)
         calls.took(5_000, 40)
         calls.took(5_000, 2)
@@ -120,13 +119,5 @@ class CallServiceTest {
         delay(20)
         sound.end()
         assertEquals(1, microphone.ended)
-    }
-
-    @Test fun aSecondCharacterCanTakeOver() {
-        app.become(Persona.Iris)
-        app.become(Persona.Brahma)
-        assertEquals(Persona.Brahma, app.persona.value)
-        assertEquals(Persona.Brahma, Persona.saved(app.parts.settings))
-        assertNull(app.chat.state.value.form)
     }
 }

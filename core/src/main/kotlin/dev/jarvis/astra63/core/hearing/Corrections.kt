@@ -11,7 +11,7 @@ import kotlin.math.abs
  */
 class Corrected(val request: String?, val said: String = "")
 
-private const val LEAD = "^(?:(?:no|nope|sorry|wait|hey|well|actually|oh|jarvis|iris|plato|brahma)[,.! ]+)*"
+private const val LEAD = "^(?:(?:no|nope|sorry|wait|hey|well|actually|oh|saraswati|jarvis|iris|plato|brahma)[,.! ]+)*"
 private const val WRONG = "(?:(?:you (?:heard|got|have) (?:me|it|that|this) wrong|(?:you )?misheard(?: me| it| that)?)[,.:; ]+)"
 private const val SAID = "(?:i (?:just )?said|i was saying|i(?:['’]m| am) saying)"
 private const val MEANT = "(?:i (?:just )?(?:meant|mean))"

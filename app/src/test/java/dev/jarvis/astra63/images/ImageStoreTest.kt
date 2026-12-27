@@ -35,7 +35,7 @@ class ImageStoreTest {
         // Also after the app was closed.
         assertArrayEquals(pixels(90).colours, ImageStore(folder.root).find("1-5")!!.colours)
         assertNull(store.find("2-5"))
-        assertNull("Only names that Jarvis gives", store.find("../1-5"))
+        assertNull("Only names that Saraswati gives", store.find("../1-5"))
     }
 
     @Test fun deletesWhatTheChatNoLongerShows() {
@@ -59,7 +59,7 @@ class ImageStoreTest {
         val address = runCatching { store.address(context, "1-5") }
         val copy = File(context.cacheDir, "images/Jarvis.jpg")
         assertEquals(8, BitmapFactory.decodeFile(copy.path).width)
-        assertTrue("made by Jarvis with SD-Turbo" in String(copy.readBytes(), Charsets.ISO_8859_1))
+        assertTrue("made by Saraswati with SD-Turbo" in String(copy.readBytes(), Charsets.ISO_8859_1))
         assertNotNull(address)
     }
 

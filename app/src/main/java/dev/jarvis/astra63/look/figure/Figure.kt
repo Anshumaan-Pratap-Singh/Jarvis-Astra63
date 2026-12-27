@@ -16,6 +16,9 @@ internal class Feel {
     val search get() = does[3]
     val speak get() = does[4]
     var chant = 0f
+
+    /** How much he waits for what he thinks with to load. He is idle otherwise meanwhile. */
+    var load = 0f
     var level = 0f
 
     /** How loud it was in the last second and a half, the newest first. */

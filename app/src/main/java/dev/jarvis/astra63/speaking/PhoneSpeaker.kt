@@ -29,7 +29,7 @@ internal class PhoneSpeaker(samplesPerSecond: Int, attributes: AudioAttributes) 
                 it.play()
             }
     } catch (error: RuntimeException) {
-        throw PartFailure("Your phone couldn’t play Jarvis’s voice. The reply is on your screen.", error)
+        throw PartFailure("Your phone couldn’t play Saraswati’s voice. The reply is on your screen.", error)
     }
 
     private val feeder = thread(name = "jarvis-speaker") {

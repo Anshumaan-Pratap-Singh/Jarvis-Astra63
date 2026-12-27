@@ -11,35 +11,25 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * How one of them is as a ball.
- *
- * @property up Its colours in the light from the top down, and [low] the same in the shade.
- * @property tone The colour of its nerves.
- * @property swell How high its waves are at rest, [quick] how fast they run, and [fine] how close together they are.
- */
-internal class Temper(up: List<Int>, low: List<Int>, val tone: Int, val swell: Float, val quick: Float, val fine: Float) {
-    val colours = (up + low).map(::parts)
+/** How he is as a ball. */
+internal object Temper {
+    /** His colours in the light from the top down, and then the same in the shade. */
+    val colours = listOf(0xf2fbff, 0x9fe4ff, 0x3cc0ff, 0x2f86d8, 0x1f5fb4, 0x173f86).map(::parts)
 
-    companion object {
-        val PLATO = Temper(listOf(0xf2fbff, 0x9fe4ff, 0x3cc0ff), listOf(0x2f86d8, 0x1f5fb4, 0x173f86), 0x3cc0ff, 0.034f, 0.8f, 1f)
-        val IRIS = Temper(listOf(0xfff1f7, 0xffa3c9, 0xff5c9f), listOf(0xc43f8a, 0x83307c, 0x4a2262), 0xff5c9f, 0.022f, 1.5f, 1.45f)
-        val BRAHMA = Temper(listOf(0xfff6e4, 0xffce85, 0xffa233), listOf(0xd8702c, 0x983f30, 0x5a2640), 0xffa233, 0.052f, 0.5f, 0.72f)
+    /** The colour of his nerves. */
+    const val TONE = 0x3cc0ff
 
-        fun of(name: String) = when (name) {
-            "Plato" -> PLATO
-            "Iris" -> IRIS
-            "Brahma" -> BRAHMA
-            else -> null
-        }
-    }
+    /** How high his waves are at rest, how fast they run, and how close together they are. */
+    const val SWELL = 0.034f
+    const val QUICK = 0.8f
+    const val FINE = 1f
 }
 
 /** Red, green and blue from 0 to 1. */
 internal fun parts(rgb: Int) = FloatArray(3) { (rgb shr (16 - 8 * it) and 255) / 255f }
 
-/** What each of the characters is: a ball of dots that waves, turns and beats with what it does. */
-internal class BallFigure(private val gl: Gl, files: Files, private val temper: Temper) : Figure {
+/** What he is: a ball of dots that waves, turns and beats with what it does. */
+internal class BallFigure(private val gl: Gl, files: Files) : Figure {
     override val size = 1.42f
     private val dials = Dials()
     private val shader = Shader(gl, files, "ball", "at", "id", "dye")
@@ -90,7 +80,7 @@ internal class BallFigure(private val gl: Gl, files: Files, private val temper: 
         clock += dt * (1 - 0.7f * sleeps)
         time = clock
         // Its slabs come together again in the place that they had.
-        spin = if (feel.think < 0.004f) 0f else spin + dt * (0.10f + feel.think * 1.05f) * temper.quick * 1.3f
+        spin = if (feel.think < 0.004f) 0f else spin + dt * (0.10f + feel.think * 1.05f) * Temper.QUICK * 1.3f
 
         val joy = max(max(act.smile, 0f), feel.happy * 0.45f)
         val low = max(act.sad, feel.sad * 0.8f)
@@ -128,11 +118,13 @@ internal class BallFigure(private val gl: Gl, files: Files, private val temper: 
         dials.set("w", feel.hear, feel.think, feel.search, feel.speak)
         dials.set("poke", feel.poke[0], feel.poke[1], feel.poke[2] * (1 - feel.think * 0.6f))
         dials.set("act", ((wow - startled.at) * 1.5f).coerceIn(0f, 1f), twist.at, bristles.at, sags.at)
-        dials.set("moves", temper.swell * (1 + joy * 0.4f) * (1 - sleeps * 0.6f), temper.quick, temper.fine)
+        dials.set("moves", Temper.SWELL * (1 + joy * 0.4f) * (1 - sleeps * 0.6f), Temper.QUICK, Temper.FINE)
         dials.set("spin", spin)
+        dials.set("load", feel.load)
+        dials.set("chant", feel.chant)
         dials.set("dimmed", max(low * 0.5f, sleeps * 0.75f))
         feel.heard.copyInto(dials.of("heard", HEARD))
-        for ((n, name) in COLOURS.withIndex()) temper.colours[n].copyInto(dials.of(name, 3))
+        for ((n, name) in COLOURS.withIndex()) Temper.colours[n].copyInto(dials.of(name, 3))
         dials.set("hot", 1f, 1f, 1f)
         dials.set("see", ramp(feel.whole, 0.05f, 1f))
         outfit.tell(dials)
@@ -151,16 +143,7 @@ internal class BallFigure(private val gl: Gl, files: Files, private val temper: 
         dials.set("ratio", ratio)
         dials.set("fill", APART * wider(detail) * outfit.fill)
         gl.blend(true)
-        // It is behind its dots, but where it is nearly on edge it would come through between them.
-        gl.depth(test = true, write = false)
-        // A ghost has no inside.
-        if (outfit.clearer < 0.05f) {
-            dials.set("solid", 1f)
-            shader.use(dials, eye, whole)
-            gl.draw(Gl.Shape.Points, layout, 0, many / 4)
-        }
         gl.depth(test = true, write = true)
-        dials.set("solid", 0f)
         shader.use(dials, eye, whole)
         gl.draw(Gl.Shape.Points, layout, 0, many)
         outfit.draw(eye, whole, there * ramp(gather, 0.5f, 1f), time, detail, 0f, 0f, pixel, ratio)
@@ -180,7 +163,7 @@ internal class BallFigure(private val gl: Gl, files: Files, private val temper: 
             val light = (0.55f - dab.x * 0.3f + dab.y * 0.4f).coerceIn(0f, 1f)
             val high = (dab.y + 1).coerceIn(0f, 2f)
             for (k in 0..2) {
-                fun along(first: Int) = if (high > 1) mix(temper.colours[first + 1][k], temper.colours[first][k], high - 1) else mix(temper.colours[first + 2][k], temper.colours[first + 1][k], high)
+                fun along(first: Int) = if (high > 1) mix(Temper.colours[first + 1][k], Temper.colours[first][k], high - 1) else mix(Temper.colours[first + 2][k], Temper.colours[first + 1][k], high)
                 spot[k] = mix(along(3), along(0), light)
             }
             paint.over(i, spot, 0.42f + 0.72f * light)

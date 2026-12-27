@@ -18,19 +18,20 @@ class VoicesTest {
         }
     }
 
-    @Test fun `only Jarvis needs no download, and stands in for a voice that is gone`() {
-        assertEquals(listOf(Speaker.Jarvis), Speaker.entries.filter { it.id == null })
-        assertEquals(Speaker.entries.size, Speaker.entries.map { it.id }.toSet().size)
-        assertEquals(Speaker.Clara, Speaker.named("Clara"))
-        assertEquals(Speaker.Jarvis, Speaker.named("George"))
-        assertEquals(Speaker.Jarvis, Speaker.named(null))
+    @Test fun `three downloaded voices and the phone's own`() {
+        assertEquals(listOf("Iris", "Plato", "Brahma", "System"), ChosenVoice.entries.map { it.name })
+        assertEquals(listOf(ChosenVoice.System), ChosenVoice.entries.filter { it.manner.speaker.id == null })
+        assertEquals(4, ChosenVoice.entries.map { it.manner.speaker }.toSet().size)
+        assertTrue(Manner.Brahma.pitch < Manner.Plato.pitch && Manner.Plato.pitch < Manner.Iris.pitch)
+        for (voice in ChosenVoice.entries) assertEquals(voice, ChosenVoice.named(voice.name))
+        assertEquals(null, ChosenVoice.named("George"))
     }
 
-    @Test fun `each character has a voice of its own`() {
-        val all = listOf(Manner.Iris, Manner.Plato, Manner.Brahma)
-        assertEquals(3, all.map { it.speaker }.toSet().size)
-        assertTrue(all.all { it.speaker.id != null })
-        assertTrue(Manner.Brahma.pitch < Manner.Plato.pitch && Manner.Plato.pitch < Manner.Iris.pitch)
+    @Test fun `after an update he sounds as he did before`() {
+        for (voice in ChosenVoice.entries - ChosenVoice.System) assertEquals(voice, ChosenVoice.before(voice.name, one = false, speaker = "Marcus"))
+        assertEquals(ChosenVoice.Iris, ChosenVoice.before(null, one = false, speaker = null))
+        assertEquals("One voice for everybody", ChosenVoice.Plato, ChosenVoice.before("Brahma", one = true, speaker = "Arthur"))
+        for (gone in listOf(null, "Saraswati", "George")) assertEquals(ChosenVoice.System, ChosenVoice.before("Brahma", one = true, speaker = gone))
     }
 
     private val rate = 24_000

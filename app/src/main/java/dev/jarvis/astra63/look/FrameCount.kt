@@ -18,6 +18,9 @@ internal object FrameCount {
         fun describe() = if (all.get() < ENOUGH) "not measured yet" else "${(late.get() * 100f / all.get()).toInt()}% late"
     }
 
+    /** Sees every update while the speed test runs. */
+    @Volatile var log: ((FrameMetrics) -> Unit)? = null
+
     private val replying = Tally()
     private val otherwise = Tally()
 
@@ -25,6 +28,7 @@ internal object FrameCount {
         val thread = HandlerThread("frames").apply { start() }
         window.addOnFrameMetricsAvailableListener({ _, frame, _ ->
             if (frame.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@addOnFrameMetricsAvailableListener
+            log?.invoke(frame)
             val tally = if (isReplying()) replying else otherwise
             tally.all.incrementAndGet()
             if (frame.getMetric(FrameMetrics.TOTAL_DURATION) > LATE_NS) tally.late.incrementAndGet()

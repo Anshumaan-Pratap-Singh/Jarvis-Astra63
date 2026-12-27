@@ -43,12 +43,11 @@ internal class Field(val ground: Color, val line: Color, val quiet: Color, val m
     val soft = line.copy(alpha = if (dark) 0.14f else 0.10f).compositeOver(ground)
 }
 
-private val LocalField = staticCompositionLocalOf { Persona.Iris.field }
-private val LocalWho = staticCompositionLocalOf { Persona.Iris }
-private val LocalRoom = staticCompositionLocalOf { Persona.Iris.room }
+private val LocalField = staticCompositionLocalOf { Persona.field }
+private val LocalRoom = staticCompositionLocalOf { Persona.room }
 private val LocalHis = staticCompositionLocalOf { HisLook() }
 
-/** How a character looks where he differs from how he always did, as opposed to the [Look] of the app. */
+/** How he looks where he differs from how he always did, as opposed to the [Look] of the app. */
 internal typealias HisLook = dev.jarvis.astra63.core.looks.Look
 
 /** The owner has turned animations off, so shapes keep still and things fade instead of moving. */
@@ -56,9 +55,7 @@ internal val LocalStill = staticCompositionLocalOf { false }
 
 /** The colours, sizes and habits that every place in the app shares. */
 internal object Look {
-    val who: Persona @Composable @ReadOnlyComposable get() = LocalWho.current
-
-    /** What the owner has asked of [who], which the characters themselves show, and [room], what is behind them. */
+    /** What the owner has asked of him, which he shows himself, and [room], what is behind him. */
     val his: HisLook @Composable @ReadOnlyComposable get() = LocalHis.current
     val room: Room @Composable @ReadOnlyComposable get() = LocalRoom.current
     val palette: Palette @Composable @ReadOnlyComposable get() = LocalRoom.current.palette
@@ -100,7 +97,7 @@ private val Text = FontFamily(
     Font(R.font.sans_light, FontWeight.Light), Font(R.font.sans_regular, FontWeight.Normal), Font(R.font.sans_medium, FontWeight.Medium), Font(R.font.sans_semibold, FontWeight.SemiBold),
 )
 
-/** For the name of the place that the owner is in, and for what the characters say. */
+/** For the name of the place that the owner is in, and for what he says. */
 private val Display = FontFamily(Font(R.font.sans_display, FontWeight.SemiBold))
 
 private fun words(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = -0.006, family: FontFamily = Text) = TextStyle(
@@ -146,13 +143,12 @@ private fun Field.scheme(): ColorScheme {
 
 @Composable
 internal fun JarvisTheme(
-    who: Persona = Persona.Iris,
     still: Boolean = !ValueAnimator.areAnimatorsEnabled(),
     his: HisLook = HisLook(),
     content: @Composable () -> Unit,
 ) {
-    val room = remember(who, his) { who.room(his) }
-    CompositionLocalProvider(LocalWho provides who, LocalHis provides his, LocalRoom provides room) { OnField(room.field, still, content) }
+    val room = remember(his) { Persona.room(his) }
+    CompositionLocalProvider(LocalHis provides his, LocalRoom provides room) { OnField(room.field, still, content) }
 }
 
 /** One of the places of the app, where its own cell gives everything its colour. */

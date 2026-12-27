@@ -35,16 +35,17 @@ internal class Nerves(private val gl: Gl, files: Files) {
         fun draw(count: Int = many) = gl.draw(Gl.Shape.Points, layout, 0, min(count, many))
     }
 
-    private fun arms(seed: Double, count: Int, forks: Int, own: Boolean, fine: Float) =
-        Heap(grown(seed, count, forks, own, fine), "at" to 3, "side" to 3, "e" to 1, "way" to 1, "luck" to 1, "thick" to 1)
+    private fun arms(seed: Double, count: Int, forks: Int, own: Boolean, grain: Float) =
+        Heap(grown(seed, count, forks, own, grain), "at" to 3, "side" to 3, "e" to 1, "way" to 1, "luck" to 1, "thick" to 1)
 
-    private val large = arms(3.7, 11, 6, own = true, fine = 0.5f)
-    private val small = List(PLACES) { arms((it + 1) * 5.31, 7, 2, own = false, fine = 0.62f) }
+    private val large = arms(3.7, 11, 6, own = true, grain = 1 / 240f)
+
+    /** The arms of the cell of each place, in as many dots as there are points for them on the screen when it is so large. */
+    private val small = List(PLACES) { i -> SIZES.map { r -> lazy(LazyThreadSafetyMode.NONE) { arms((i + 1) * 5.31, 7, 2, own = false, grain = 0.6f / r) } } }
     private val web = Heap(woven(), "at" to 3, "side" to 3, "e" to 1, "way" to 1, "luck" to 1, "thick" to 1)
 
     /** A nerve in its sheath, in dots that lie so far apart that they fit a short one up to those that fit a long one. */
-    private val sheaths = List(4) { n ->
-        val long = SHORTEST shl n
+    private val sheaths = SHEATHS.map { long ->
         // Its edges come first, so that what is drawn last is its middle.
         Heap(listOf(-1f, 1f, -0.5f, 0.5f, 0f).flatMap { e -> (0 until long).flatMap { listOf(it / (long - 1f), e) } }.toFloatArray(), "place" to 2)
     }
@@ -78,7 +79,7 @@ internal class Nerves(private val gl: Gl, files: Files) {
             it.set("room", wide, high)
             it.set("ratio", ratio)
             it.set("t", time)
-            it.set("w", feel.hear, feel.think, feel.search, feel.speak)
+            it.set("w", feel.hear, max(feel.think, feel.load * 0.7f), feel.search, feel.speak)
             it.set("quiet", calm[0], calm[1], 0.35f, 0f)
             behind.copyInto(it.of("behind", 3))
             feel.heard.copyInto(it.of("heard", BallFigure.HEARD))
@@ -155,7 +156,7 @@ internal class Nerves(private val gl: Gl, files: Files) {
         if (tied > 0.02f) for ((i, cell) in cells.withIndex()) {
             if (cell[4] < 0.02f) continue
             val far = hypot(cell[0] - me[0], cell[1] - me[1]).coerceAtLeast(1f)
-            val from = me[2] * 0.80f / far
+            val from = me[2] * 0.92f / far
             axonDials.set("body", me[0] + (cell[0] - me[0]) * from, me[1] + (cell[1] - me[1]) * from, cell[0], cell[1])
             val half = if (cell[2] > 12) 2.4f else 1.9f
             axonDials.set("stream", luck(i, 4), half, lit(i, feel, time).coerceAtMost(1f), 0f)
@@ -164,7 +165,7 @@ internal class Nerves(private val gl: Gl, files: Files) {
             tint.copyInto(axonDials.of("tone", 3))
             axonDials.set("see", min(1f, 0.25f + cell[4] * 0.8f) * tied * ramp(cell[4], 0f, 0.3f))
             axon.use(axonDials, NOBODY, still)
-            sheaths.first { it === sheaths.last() || it.many / 5 > far * 1.25f / (half * 0.42f) }.draw()
+            sheaths.first { it === sheaths.last() || it.many / 5 > far * 1.15f / (half * 0.55f) }.draw()
         }
         nerveDials.set("be", 1f)
         nerveDials.set("sways", 0.045f)
@@ -178,7 +179,7 @@ internal class Nerves(private val gl: Gl, files: Files) {
             nerveDials.set("pose", cos(a), sin(a), cos(a * 1.4f), sin(a * 1.4f))
             dress(nerveDials, lit, see)
             thread.use(nerveDials, NOBODY, still)
-            small[i].draw()
+            small[i][SIZES.indexOfFirst { cell[2] <= it }.let { if (it < 0) SIZES.lastIndex else it }].value.draw()
             bodyDials.set("me", cell[0], cell[1], cell[2] * (1 + 0.10f * lit))
             dress(bodyDials, lit * 0.6f, see)
             body.use(bodyDials, NOBODY, still)
@@ -198,14 +199,14 @@ internal class Nerves(private val gl: Gl, files: Files) {
 
     private fun lit(i: Int, feel: Feel, time: Float) = min(
         1.2f,
-        cells[i][3] + 0.9f * (feel.speak * feel.heard[13 + i] + feel.hear * feel.heard[i] + feel.think * max(0f, sin(time * 3.1f + i * 2.4f)).pow(6) * 0.8f),
+        cells[i][3] + 0.9f * (feel.speak * feel.heard[13 + i] + feel.hear * feel.heard[i] + max(feel.think, feel.load) * max(0f, sin(time * 3.1f + i * 2.4f)).pow(6) * 0.8f),
     )
 
     /** The arms of whoever is at [me], with [be] of them grown and [see] of them to be seen. */
     fun arms(time: Float, me: FloatArray, own: FloatArray, feel: Feel, be: Float, see: Float) {
         if (be < 0.02f || see < 0.02f) return
         nerveDials.set("me", me[0], me[1], me[2])
-        nerveDials.set("w", feel.hear, feel.think, feel.search, feel.speak)
+        nerveDials.set("w", feel.hear, max(feel.think, feel.load * 0.7f), feel.search, feel.speak)
         feel.heard.copyInto(nerveDials.of("heard", BallFigure.HEARD))
         val a = sin(time * 0.27f) * 0.10f + feel.think * sin(time * 1.3f) * 0.08f
         val b = sin(time * 0.4f) * 0.16f
@@ -222,15 +223,22 @@ internal class Nerves(private val gl: Gl, files: Files) {
     companion object {
         const val PLACES = 7
 
-        /** The colours of the places, in the order of [dev.jarvis.astra63.look.Living]: memories, pictures, earlier, alarms, characters, models and settings. */
+        /** The colours of the places, in the order of [dev.jarvis.astra63.look.Living]: memories, pictures, earlier, alarms, voice, models and settings. */
         val TONES = intArrayOf(0xff4f98, 0xffa233, 0x33bdff, 0x62db84, 0xa77bff, 0xff6f52, 0x3fdcc8)
 
         /** Where the cells are at home: across the screen, and between the names and the words. */
         private val SPOTS = floatArrayOf(0.10f, 0.12f, 0.93f, 0.19f, 0.05f, 0.62f, 0.95f, 0.70f, 0.17f, 0.95f, 0.80f, 0.97f, 0.05f, 0.36f)
         private val NOBODY = Eye().apply { shape(1f) }
 
-        /** So many dots lie behind each other in the shortest nerve. */
-        private const val SHORTEST = 80
+        /** So many dots lie behind each other in a nerve, for short ones up to long ones. */
+        private val SHEATHS = intArrayOf(80, 120, 160, 240, 320, 480, 640).toList()
+
+        /** The cells of the places are made for these sizes, in dp: at home, in the menu, and at the top of a place. */
+        private val SIZES = listOf(11.5f, 21f, 60f)
+
+        /** So far apart are the dots of an arm, as shares of its thickness, along it and across. */
+        private const val ALONG = 0.25
+        private const val ACROSS = 0.29
         /** So far from the middle the arms of the largest cell begin. */
         private const val ROOT = 0.42
         private const val WOVEN_WIDE = 411f
@@ -252,8 +260,11 @@ internal class Nerves(private val gl: Gl, files: Files) {
         /** One piece of an arm: from where to where, the way of the piece before it and its own, how thick at both ends, and how far from the cell. */
         private class Piece(val a: DoubleArray, val b: DoubleArray, val was: DoubleArray, val d: DoubleArray, val thick: Double, val thin: Double, val way: Double, val end: Double)
 
-        /** Grows [count] arms that fork, and covers them with dots. The dots of its [own] arms, which are long and bend softly, or of the short ones of a small cell. */
-        private fun grown(seed: Double, count: Int, forks: Int, own: Boolean, fine: Float): FloatArray {
+        /** Grows [count] arms that fork, and covers them with dots. The dots of its [own] arms, which are long and bend softly, or of the short ones of a small cell.
+         *
+         * @param grain How large a point of the screen is beside the cell. Dots any closer than that would only be work.
+         */
+        private fun grown(seed: Double, count: Int, forks: Int, own: Boolean, grain: Float): FloatArray {
             val arms = List(count) { ArrayList<Piece>() }
             fun add(arm: Int, a: DoubleArray, d: DoubleArray, long: Double, thick: Double, deep: Int, way: Double, s: Double, was: DoubleArray) {
                 val b = DoubleArray(3) { a[it] + d[it] * long }
@@ -288,7 +299,7 @@ internal class Nerves(private val gl: Gl, files: Files) {
             val out = Dots()
             for ((k, arm) in arms.withIndex()) {
                 // First its edges and then its middle, so that what is drawn last has no steps in it.
-                val rows = List(5) { ArrayList<FloatArray>() }
+                val rows = sortedMapOf<Double, ArrayList<FloatArray>>(reverseOrder())
                 for (piece in arm) {
                     val g = piece.end - piece.way
                     fun at(s: Double): DoubleArray {
@@ -296,27 +307,31 @@ internal class Nerves(private val gl: Gl, files: Files) {
                         val s3 = s2 * s
                         return DoubleArray(3) { (2 * s3 - 3 * s2 + 1) * piece.a[it] + (s3 - 2 * s2 + s) * g * piece.was[it] + (3 * s2 - 2 * s3) * piece.b[it] + (s3 - s2) * g * piece.d[it] }
                     }
-                    val step = (piece.thick + piece.thin) / 2 * 0.34 * fine
-                    val many = ceil(g / step).toInt().coerceIn(3, 60)
-                    for (j in 0 until many) {
-                        val s = j / many.toDouble()
-                        val here = at(s)
-                        val then = at(s + 0.02)
-                        val dx = then[0] - here[0]
-                        val dy = then[1] - here[1]
-                        val long = hypot(dx, dy).coerceAtLeast(1e-6)
-                        // An arm that comes towards the eye is as thick as any other.
-                        val thick = piece.thick + (piece.thin - piece.thick) * s
-                        for (row in 0 until 9) {
-                            val e = row / 4.0 - 1
-                            rows[4 - abs(row - 4)] += floatArrayOf(
-                                here[0].toFloat(), here[1].toFloat(), here[2].toFloat(), (-dy / long * thick).toFloat(), (dx / long * thick).toFloat(), 0f,
-                                (e * 0.86).toFloat(), (piece.way + g * s).toFloat(), luck(k.toDouble(), 3.0).toFloat(), (thick * 0.52).toFloat(),
-                            )
+                    val middling = (piece.thick + piece.thin) / 2
+                    val half = ceil(middling * 0.86 / max(middling * ACROSS, grain * 1.6)).toInt().coerceAtLeast(1)
+                    // Its outline is seen against what is behind it, so the dots there are twice as close.
+                    for (edge in listOf(true, false)) {
+                        val many = ceil(g / max(middling * if (edge) ALONG / 2 else ALONG, grain.toDouble())).toInt().coerceIn(3, 60)
+                        for (j in 0 until many) {
+                            val s = j / many.toDouble()
+                            val here = at(s)
+                            val then = at(s + 0.02)
+                            val dx = then[0] - here[0]
+                            val dy = then[1] - here[1]
+                            val long = hypot(dx, dy).coerceAtLeast(1e-6)
+                            // An arm that comes towards the eye is as thick as any other.
+                            val thick = piece.thick + (piece.thin - piece.thick) * s
+                            for (row in if (edge) listOf(-half, half) else (1 - half until half).toList()) {
+                                val e = row / half.toDouble()
+                                rows.getOrPut(abs(e)) { ArrayList() } += floatArrayOf(
+                                    here[0].toFloat(), here[1].toFloat(), here[2].toFloat(), (-dy / long * thick).toFloat(), (dx / long * thick).toFloat(), 0f,
+                                    (e * 0.86).toFloat(), (piece.way + g * s).toFloat(), luck(k.toDouble(), 3.0).toFloat(), (thick * 0.52).toFloat(),
+                                )
+                            }
                         }
                     }
                 }
-                for (row in rows) for (dot in row) out.add(dot)
+                for (row in rows.values) for (dot in row) out.add(dot)
             }
             return out.done()
         }
@@ -335,7 +350,7 @@ internal class Nerves(private val gl: Gl, files: Files) {
                 val (a, b) = knots[tie.first] to knots[tie.second]
                 val long = hypot(b[0] - a[0], b[1] - a[1])
                 val bend = (luck(n, 7) - 0.5f) * 0.34f
-                val many = (long / 0.85f).toInt()
+                val many = (long / 1.05f).toInt()
                 for (j in 0..many) {
                     val s = j / many.toFloat()
                     val out_ = bend * sin(s * PI.toFloat())

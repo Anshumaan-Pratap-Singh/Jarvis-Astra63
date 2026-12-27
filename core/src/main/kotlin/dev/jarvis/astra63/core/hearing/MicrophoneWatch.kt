@@ -33,10 +33,10 @@ class MicrophoneWatch(openedAtMs: Long) {
     }
 
     companion object {
-        const val NO_PERMISSION = "Jarvis needs permission to use the microphone. You can allow it in the app’s settings."
+        const val NO_PERMISSION = "Saraswati needs permission to use the microphone. You can allow it in the app’s settings."
         const val BUSY = "Another app is using the microphone. Close it and try again."
         const val STOPPED = "The microphone stopped working. Try again."
-        const val NOTHING = "Jarvis can’t hear anything. Check that microphone access is on in Quick Settings."
+        const val NOTHING = "Saraswati can’t hear anything. Check that microphone access is on in Quick Settings."
         private const val STALL_MS = 2_000L
         private const val SILENT_MS = 3_000L
         private const val BLOCKED_MS = 1_000L

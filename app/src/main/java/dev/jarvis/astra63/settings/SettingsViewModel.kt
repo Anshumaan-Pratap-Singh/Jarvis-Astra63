@@ -34,7 +34,8 @@ import dev.jarvis.astra63.core.mail.Search
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.sharing.Asked
 import dev.jarvis.astra63.core.sharing.Guest
-import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.sharing.OtherPhone
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.hearing.CallChoices
 import dev.jarvis.astra63.hearing.CallService
@@ -46,6 +47,7 @@ import dev.jarvis.astra63.look.Pace
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.pc.codeInPhoto
 import dev.jarvis.astra63.speaking.OwnTalker
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.Locale
@@ -102,13 +104,12 @@ internal data class SettingsState(
     val speed: Float = Parts.DEFAULT_SPEED,
     /** Describes the voice in use once it has been heard. */
     val voice: String? = null,
-    val speaker: Speaker = Speaker.Jarvis,
-    /** Each character speaks with a voice of its own, instead of [speaker]. */
-    val ownVoices: Boolean = true,
-    /** What draws the characters, and what the language model runs on. */
+    /** The voice that the owner chose. */
+    val chosen: ChosenVoice = ChosenVoice.Iris,
+    /** What draws him, and what the language model runs on. */
     val drawsOn: WorksOn = WorksOn.Automatic,
     val thinksOn: WorksOn = WorksOn.Automatic,
-    /** How much of the characters there is to see, in percent. */
+    /** How much of him there is to see, in percent. */
     val detail: Int = 100,
     /** The four extra voices are downloaded. */
     val moreVoices: Boolean = false,
@@ -132,6 +133,8 @@ internal data class SettingsState(
     val exchanges: Int = 0,
     /** What there was in each of the last months, newest first. */
     val snapshots: List<Snapshot> = emptyList(),
+    /** When Android last took a copy for the owner's Google account. */
+    val cloudTakenAtMs: Long? = null,
     val busy: Boolean = false,
     val message: String? = null,
 )
@@ -148,11 +151,10 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         SettingsState(
             webSearch = web.enabled, hasKey = web.hasKey, learning = learning.on, learningLimit = learning.limit,
             speed = saved.getFloat(Parts.SPEED, Parts.DEFAULT_SPEED),
-            ownVoices = saved.getBoolean(Parts.OWN_VOICES, true),
             drawsOn = Parts.drawsOn(saved),
             thinksOn = Parts.thinksOn(saved),
             detail = saved.getInt(Parts.DETAIL, 100),
-            speaker = Speaker.named(saved.getString(Parts.SPEAKER, null)),
+            chosen = parts.chosen,
             silenceMs = saved.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS),
             overhears = saved.getBoolean(ChatViewModel.OVERHEARS, true),
             opens = saved.getBoolean(ChatViewModel.OPENS, true),
@@ -191,9 +193,10 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         falls = withContext(Dispatchers.IO) { Falls.describe(getApplication()) }
         val learned = learning.library.progress()
         val snapshots = withContext(Dispatchers.IO) { parts.snapshots.all() }
+        val cloud = withContext(Dispatchers.IO) { File(getApplication<Application>().noBackupFilesDir, CloudCopy.TAKEN).takeIf { it.exists() }?.readText()?.toLongOrNull() }
         val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.guests, asked = asked()) }
         current.update {
-            it.copy(images = images, callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, sharing = sharing.copy(newKey = it.sharing.newKey), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, checks = checks, filters = filters, knowsVoice = knowsVoice, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
+            it.copy(images = images, callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, cloudTakenAtMs = cloud, sharing = sharing.copy(newKey = it.sharing.newKey, occupied = it.sharing.occupied), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, checks = checks, filters = filters, knowsVoice = knowsVoice, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
         }
     }
 
@@ -205,7 +208,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun report() = listOfNotNull(
-        "Jarvis ${BuildConfig.VERSION_NAME}.",
+        "Saraswati ${BuildConfig.VERSION_NAME}.",
         listOfNotNull(parts.brain.lastLoad, parts.voice.loadMs?.let { "The voice took ${seconds(it)} s." }, parts.earsMs()?.let { "The ears took ${seconds(it)} s." }).joinToString(" ").takeIf { it.isNotEmpty() },
         parts.voice.lastReply?.let { "Last speech: $it" } ?: "Speech: nothing spoken yet.",
         parts.voice.ownVoiceProblem,
@@ -216,7 +219,6 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         FrameCount.describe(),
         parts.brain.lastReply?.let { "Language model: $it" },
         parts.assistant.lastLook,
-        parts.brain.sparing?.describe(),
         Pace.describe(),
         falls,
     )
@@ -239,12 +241,12 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** Google lets the owner sign in before Gmail is switched on for this app, so only looking shows whether it works. */
     private suspend fun lookIn(): String {
         withContext(Dispatchers.IO) { parts.mailbox.find(Search(), 1) }
-        return "Jarvis can read your emails now. Ask “any new emails?” in the chat."
+        return "Saraswati can read your emails now. Ask “any new emails?” in the chat."
     }
 
     fun signOut() = work("Signing out…") {
         parts.mail.leave()
-        "Jarvis can’t read your emails any more. To take the permission away at Google too, open your Google account, Security, Third-party connections."
+        "Saraswati can’t read your emails any more. To take the permission away at Google too, open your Google account, Security, Third-party connections."
     }
 
     /** Gives [open] what the owner's new server needs to recognise this phone. */
@@ -254,8 +256,25 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startSharing(address: String) = work("Sending your memories and notes…") {
-        withContext(Dispatchers.IO) { parts.sharing.start(address) }
-        "Your server has your memories now. Make a key for each AI that may use them."
+        current.update { it.copy(sharing = it.sharing.copy(occupied = null)) }
+        try {
+            withContext(Dispatchers.IO) {
+                parts.cloud.comeBack()
+                parts.sharing.start(address)
+            }
+        } catch (other: OtherPhone) {
+            current.update { it.copy(sharing = it.sharing.copy(occupied = address)) }
+            throw other
+        }
+        SHARES
+    }
+
+    /** Deletes what the server holds from another phone, which the owner has said yes to. */
+    fun startAfresh() = work("Starting afresh…") {
+        val address = current.value.sharing.occupied ?: return@work null
+        withContext(Dispatchers.IO) { parts.sharing.start(address, afresh = true) }
+        current.update { it.copy(sharing = it.sharing.copy(occupied = null)) }
+        SHARES
     }
 
     fun stopSharing() = work("Deleting the server’s copy…") {
@@ -320,7 +339,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             // Without a connection the server hears of it later.
             parts.sharing.shutPcOut()
         }
-        "Jarvis only thinks on this phone now. To take this phone off the PC’s list too, do it there."
+        "Saraswati only thinks on this phone now. To take this phone off the PC’s list too, do it there."
     }
 
     fun lookForPc() = parts.pc.side.look()
@@ -340,7 +359,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         // One hearing alone makes about twice as many mistakes, so both come together. The first already works meanwhile.
         current.update { it.copy(hearing = true, hearingBytes = null) }
         downloadSharpHearing()
-        "Jarvis can listen now. Tap Talk in the chat."
+        "Saraswati can listen now. Tap Talk in the chat."
     }
 
     fun removeHearing() = work("Removing speech recognition…") {
@@ -357,7 +376,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun installSharpHearing() = download("Downloading sharper hearing…", SHARP, "Sharper hearing") {
         downloadSharpHearing()
-        "Jarvis now checks every sentence you say. The first one takes a few seconds longer."
+        "Saraswati now checks every sentence you say. The first one takes a few seconds longer."
     }
 
     private suspend fun downloadSharpHearing() {
@@ -376,7 +395,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         wanted.forget(listOf(SHARP))
         parts.closeEars()
         parts.secondHearing.delete()
-        "Sharper hearing removed. Jarvis can still listen."
+        "Sharper hearing removed. Saraswati can still listen."
     }
 
     fun installChecking() = download("Downloading the checker…", CHECKING, "The checker") {
@@ -388,14 +407,14 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         parts.closeEars()
-        "Jarvis checks what he heard with a second model now."
+        "Saraswati checks what you said with a second model now."
     }
 
     fun removeChecking() = work("Removing the checker…") {
         wanted.forget(listOf(CHECKING))
         parts.closeEars()
         parts.checking.delete()
-        "The checker is removed. Jarvis still hears each sentence twice."
+        "The checker is removed. Saraswati still hears each sentence twice."
     }
 
     fun installFilter() = download("Downloading the filter for your voice…", FILTER, "The filter for your voice") {
@@ -407,7 +426,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         parts.closeEars()
-        if (current.value.knowsVoice) "Jarvis listens only to you now." else "Now read the sentence aloud, so that Jarvis knows your voice."
+        if (current.value.knowsVoice) "Saraswati listens only to you now." else "Now read the sentence aloud, so that Saraswati knows your voice."
     }
 
     fun removeFilter() = work("Removing the filter for your voice…") {
@@ -446,14 +465,14 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         parts.closeEars()
-        "You can speak Hindi and other languages now. Jarvis answers in the language that you use."
+        "You can speak Hindi and other languages now. Saraswati answers in the language that you use."
     }
 
     fun removeWorldHearing() = work("Removing the other languages…") {
         wanted.forget(listOf(WORLD))
         parts.closeEars()
         parts.worldHearing.delete()
-        "Jarvis only hears English now. You can still type in other languages."
+        "Saraswati only hears English now. You can still type in other languages."
     }
 
     fun installImages() = download("Downloading what I need for images…", IMAGES, "Making images") {
@@ -474,7 +493,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         "I can’t make new images now. Those in our chat are still there."
     }
 
-    /** Downloads the listener for the characters' names if it isn't here yet, and begins to listen. */
+    /** Downloads the listener for his name if it isn't here yet, and begins to listen. */
     fun installCalls() = if (parts.callModels.installed() != null) setCalls(parts.calls.now.value.copy(on = true)) else download("Learning my name…", CALLS, "The listener for its name") {
         current.update { it.copy(callBytes = parts.callModels.downloadedBytes()) }
         parts.callModels.download { progress ->
@@ -484,7 +503,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         setCalls(parts.calls.now.value.copy(on = true))
-        "You can call me now. Say “Hey ${Persona.saved(saved).name}”, and then what you want."
+        "You can call me now. Say “Hey ${Persona.NAME}”, and then what you want."
     }
 
     fun setCalls(calls: CallChoices) {
@@ -526,7 +545,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun removeMeaning() = work("Removing better memory search…") {
         wanted.forget(listOf(MEANING))
         parts.removeMeaning()
-        "Better memory search removed. Jarvis still searches your memories by their words."
+        "Better memory search removed. Saraswati still searches your memories by their words."
     }
 
     fun setSpeed(speed: Float) {
@@ -535,19 +554,9 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Changes the voice and lets the owner hear it. */
-    fun setSpeaker(speaker: Speaker) {
-        saved.edit().putString(Parts.SPEAKER, speaker.name).apply()
-        current.update { it.copy(speaker = speaker) }
-        viewModelScope.launch {
-            if (trying) job?.cancelAndJoin()
-            tryVoice()
-        }
-    }
-
-    /** Gives each character a voice of its own, or one voice to all of them, and lets the owner hear it. */
-    fun setOwnVoices(own: Boolean) {
-        saved.edit().putBoolean(Parts.OWN_VOICES, own).apply()
-        current.update { it.copy(ownVoices = own) }
+    fun choose(voice: ChosenVoice) {
+        saved.edit().putString(Parts.VOICE, voice.name).apply()
+        current.update { it.copy(chosen = voice) }
         viewModelScope.launch {
             if (trying) job?.cancelAndJoin()
             tryVoice()
@@ -569,15 +578,15 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         current.update { it.copy(detail = percent) }
     }
 
-    fun installVoices() = download("Downloading the characters’ voices…", VOICES, "The characters’ voices") {
+    fun installVoices() = download("Downloading the voices…", VOICES, "The voices") {
         current.update { it.copy(voiceBytes = parts.voices.downloadedBytes()) }
         parts.voices.download { progress ->
             if (progress is DownloadProgress.Transferring) {
                 current.update { it.copy(voiceBytes = progress.bytes) }
-                wanted.report("The characters’ voices", progress.bytes, VoiceModels.totalBytes)
+                wanted.report("The voices", progress.bytes, VoiceModels.totalBytes)
             }
         }
-        "Iris, Plato and Brahma have their own voices now."
+        "The real voices of Iris, Plato and Brahma are here now."
     }
 
     fun removeVoices() = work("Removing the extra voices…") {
@@ -585,9 +594,8 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.voice.close()
         parts.voices.delete()
         parts.voice.forget()
-        saved.edit().remove(Parts.SPEAKER).apply()
-        current.update { it.copy(voice = null, speaker = Speaker.Jarvis) }
-        "Jarvis now uses your phone’s own voice."
+        current.update { it.copy(voice = null) }
+        "Saraswati now uses your phone’s own voice."
     }
 
     private var trying = false
@@ -701,29 +709,29 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             current.update { it.copy(message = "Read “$title”.") }
         }
         when {
-            pages > 0 -> "Jarvis read $pages ${if (pages == 1) "page" else "pages"}. It carries on at night."
+            pages > 0 -> "Saraswati read $pages ${if (pages == 1) "page" else "pages"}. It carries on at night."
             ending == Ending.NoAnswer -> "None of the sites answered. Try again later."
             ending == Ending.Full -> "The space for learning is full. Choose more, or delete something."
             else -> "There is nothing new to read just now."
         }
     }
 
-    fun removeLearned() = work("Deleting what Jarvis learned…") {
+    fun removeLearned() = work("Deleting what Saraswati learned…") {
         learning.library.removeAll()
-        "Everything that Jarvis learned by itself is deleted."
+        "Everything that Saraswati learned by itself is deleted."
     }
 
     /** Writes the chat and memories to [uri], locked with [password] unless it is empty. */
     fun saveBackup(uri: Uri, password: String) = work("Saving your backup…") {
         withContext(Dispatchers.IO) {
-            (getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: throw PartFailure("Jarvis couldn’t write to that place. Choose another.")).use { parts.backup.write(it, password) }
+            (getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: throw PartFailure("Saraswati couldn’t write to that place. Choose another.")).use { parts.backup.write(it, password) }
         }
         if (password.isEmpty()) "Your backup is saved. It has no password, so anyone with the file can read it." else "Your backup is saved. You’ll need the password to restore it."
     }
 
     fun restoreBackup(uri: Uri, password: String) = work("Restoring your backup…") {
         withContext(Dispatchers.IO) {
-            (getApplication<Application>().contentResolver.openInputStream(uri) ?: throw PartFailure("Jarvis couldn’t open that file.")).use { parts.backup.read(it, password) }
+            (getApplication<Application>().contentResolver.openInputStream(uri) ?: throw PartFailure("Saraswati couldn’t open that file.")).use { parts.backup.read(it, password) }
         }
     }
 
@@ -733,7 +741,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeSnapshots() = work("Deleting the snapshots…") {
         withContext(Dispatchers.IO) { parts.snapshots.delete(null) }
-        "The snapshots are deleted. The next one is made when Jarvis is opened again."
+        "The snapshots are deleted. The next one is made when Saraswati is opened again."
     }
 
     fun cancel() {
@@ -782,7 +790,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             } catch (failure: DownloadFailure) {
                 message = failure.message
             } catch (_: FileNotFoundException) {
-                message = "Jarvis couldn’t open that file. Choose another."
+                message = "Saraswati couldn’t open that file. Choose another."
             } catch (_: IOException) {
                 message = "The connection failed. Check it, then try again."
             } finally {
@@ -794,6 +802,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
+        const val SHARES = "Your server has your memories now. Make a key for each AI that may use them."
         const val FEW_PAGES = 20
 
         /** So many ways to say one call are kept. After [ENOUGH_WAYS], more hardly help. */

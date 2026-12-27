@@ -1,7 +1,7 @@
 package dev.jarvis.astra63.core.hearing
 
 /** Kind words that change nothing about what was asked. */
-private val POLITE = Regex("""\W*(?:(?:please|thanks|thank you|cheers|okay|ok|now|then|mate|iris|plato|brahma|jarvis)\W*)+""", RegexOption.IGNORE_CASE)
+private val POLITE = Regex("""\W*(?:(?:please|thanks|thank you|cheers|okay|ok|now|then|mate|iris|plato|brahma|saraswati|jarvis)\W*)+""", RegexOption.IGNORE_CASE)
 
 /** Words that only have a capital because the hearing took them for the beginning of a sentence. */
 private val SMALL = setOf(

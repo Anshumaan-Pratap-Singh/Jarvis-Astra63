@@ -1,15 +1,73 @@
-# Jarvis Test 0.4.6, preview 36
+# Jarvis Test 0.4.6, preview 44
 
-Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
+Saraswati Test, until now called Jarvis Test, for 64-bit ARM phones with Android 10 or newer. Install it over Jarvis Test to keep your chats, memories and models.
 
 ## New in this preview
+
+- **Jarvis is now Saraswati.** The name has changed on every screen, in everything it says and in the app's own name. The app answers to "Hey Saraswati" and no longer to "Hey Jarvis". If you taught it your own way of saying the call, teach it the new one once. Your memories, chats and settings stay.
+- **Shapes are real models now.** 1,469 things, from a tiger and a lotus flower to the Colosseum and Ganesha, come from models that people made or scanned and share freely. Each was looked at by eye before it went in, and wrong ones were taken out. **Settings, Licences** names every maker.
+- **"A blue tulip" has blue petals.** Another colour goes to the petals of a flower and leaves the stem green.
+- **What isn't among them is read up first.** Saraswati looks at Wikipedia, on the phone or online, before drawing something it doesn't know, and says when it had to draw from memory.
+- **"Hey Saraswati" has its own trained listener.** With made-up voices that it had never heard, it caught 85 in 100 calls in English and 94 in Hindi, and 67 when they were said very fast. In 4.3 hours of other people talking and reading it answered twice by mistake.
+
+Some places keep the old name, because your data depends on them or because they are separate programs: these release pages, the installed program on a PC, and the memory page on the web.
+
+Not tested yet: all of this on a real phone, above all how well "Hey Saraswati" is heard there.
+
+## New in preview 42
+
+- **Your memories survive a new installation.** Delete Jarvis and install him again, and your memories, notes, categories and the connection to your own server come back by themselves. They are kept in your Google account's phone backup, only if that is on, and only encrypted with your screen lock. PDFs and pictures are in it up to 20 MB.
+- **Settings, Backup says when Android last took a copy.** It does so about once a day, while the phone rests on Wi-Fi. Look there before you delete Jarvis.
+- **Anything newer comes from your server.** If you share your memories, the new installation fetches what the copy doesn't have yet.
+- **A phone with a new code no longer erases the server.** Jarvis says that there are other memories on it, and deletes them only once you say so.
+
+Our chat isn't in the copy, and neither are models, settings and the link to your PC.
+
+Not tested yet: a Xiaomi or another real phone, and a real Google account. On an emulator, Android's own test backup stood in for it.
+
+## New in preview 41
+
+- **There is one Jarvis.** Iris, Plato and Brahma are no longer characters to switch between. He is blue, says "Hello, I'm Jarvis", and answers only to "Hey Jarvis". If you taught him your own way to call one of the others, teach him "Hey Jarvis" once.
+- **Only dots.** The solid inside of the ball is gone, so you look right through it, and his nerves end at its edge.
+- **You choose his voice:** Iris, Plato, Brahma, or System, which is your phone's own. It is under **Voice** in the menu and in the settings, and you hear it when you tap it. He keeps the voice that you heard last before the update.
+- **A lotus flower is a lotus.** He knew the lotus, but not with "flower" behind it, so the language model had to make one up. The same goes for other things named with their kind, and "a wedding cake" is at least a cake now.
+- **The ball is drawn ahead.** Android 13 and newer can keep a few finished pictures and show each at its time, so the ball should move on at 60 while the language model holds the graphics chip. His mouth and the sound are matched to that.
+- He can still argue with himself ("Let Plato and Brahma argue about tea or coffee"). It is one ball now, with a voice for each side.
+
+Not tested yet: all of this on a real phone, above all whether the ball now keeps to 60 while Jarvis loads, thinks and speaks, and how well he hears "Hey Jarvis" there.
+
+## New in preview 40
+
+- **The graphics chip draws the ball while Jarvis loads, thinks and speaks too.** On the owner's phone the processor did that in preview 39 and only managed 20 to 47 pictures a second, while the pages kept to 60 on the chip. Whichever of the two keeps up better has the ball now, and that is checked again and again. When both are busy, he no longer rests between pictures.
+- **The speed test's result fits on one screen** however much there is to say. It also measures the ball where a step is over at once, says how long after a question the answer begins without the files for hearing too, and says how often the chip drew the ball where the two took turns.
+
+## New in preview 39
+
+- **Everything aims for 60 pictures a second, whatever Jarvis is doing.** The rules that let the ball move half as often are gone: while he thinks or speaks, in the menu, over your memories and beside pictures. If the phone is ever too busy, the ball gets a little coarser for a moment instead. If the graphics chip makes him late while he thinks on it, the processor takes over, also with "Always the graphics chip".
+- **Pictures, memories, the wave and the small living drawings** move at 60 too.
+- **Each animation is its own.** While he searches, the ball leafs through itself like a book. When Brahma chants, it opens as a lotus. Both looked too much like resting before.
+- **The speed test says what is wrong.** It names what held up each step, how low it fell, and where every part of the wait for an answer went. Its table has no gaps any more. A ~ marks how busy the graphics chip was where the phone doesn't say so itself, worked out from what Jarvis had on it.
+
+## New in preview 38
+
+- **The ball no longer drops to 30 pictures a second** on phones like the owner's Xiaomi. Time that it only spent waiting for the screen was counted as work, so it slowed itself down. While the language model has the same graphics chip, it still keeps to 30, so that answers come sooner.
+- **Pages and lists cost the graphics chip less.** They look the same.
+- **A loading animation.** While Jarvis loads, a bright ring climbs the ball over and over. Before it the dots come loose, and at the ring they fall into place.
+- **The speed test goes through a whole request.** Jarvis loads everything anew, hears a question in his own voice, thinks, and answers aloud. The result says how long each step takes, and how long after a question the answer begins. Nothing of it gets into your chat or memories, and the microphone stays off. The test takes about two minutes now, and the result still fits on one screenshot.
+- **The result is kept** when you close Jarvis. If the test is cut short, it says where.
+
+## New in preview 37
+
+- **Lighter nerves.** A picture of the ball and its nerves takes about 40% less work, and looks the same.
+- **The menu and the pages move twice as smoothly**, at 60 pictures a second instead of 30, while the graphics chip is free.
+- **A speed test for your phone**, in Settings under "Speed test".
+
+## New in preview 36
 
 - **A whole new look, Neurons.** Iris, Plato and Brahma are balls of dots now, and each is the largest cell in a web of nerves. The menu, all seven places, the alarm and the app icon are made of the same tissue.
 - **They move with all they are.** The ball shows what it hears in rings, comes apart into turning slabs while it thinks, has light run over it while it searches, and beats with its own words. Ask it to dance, jump or spin.
 - **They still turn into what you ask for**, take on colours, wear things and become famous faces. What a ball hasn't got, such as a beard, they say.
 - Names and voices are the same as before.
-
-Not tested yet: how smooth it is on a phone. The tests on emulators were still running when this came out.
 
 ## New in preview 35
 

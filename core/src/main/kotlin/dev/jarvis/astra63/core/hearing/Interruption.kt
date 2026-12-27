@@ -5,7 +5,7 @@ private val CALLS = Regex(
     RegexOption.IGNORE_CASE,
 )
 private val ONLY_CALLS = Regex(
-    "(?:(?:ok|okay|please|now|just|iris|plato|brahma|jarvis|hey|oh|no|yes|it|that|talking|speaking|a|minute|second|moment|there|thanks|thank|you|for|me|stop|wait|hold|hang|on|pause|shut|up|be|quiet|enough|excuse|listen|never|mind|nevermind|cancel|ruko|bas|chup) ?)+",
+    "(?:(?:ok|okay|please|now|just|iris|plato|brahma|saraswati|jarvis|hey|oh|no|yes|it|that|talking|speaking|a|minute|second|moment|there|thanks|thank|you|for|me|stop|wait|hold|hang|on|pause|shut|up|be|quiet|enough|excuse|listen|never|mind|nevermind|cancel|ruko|bas|chup) ?)+",
     RegexOption.IGNORE_CASE,
 )
 

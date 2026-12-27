@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 26 December 2026.
+What is done and what is left. Updated on 27 December 2026.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -10,9 +10,20 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | --- | --- |
 | Chat, models, voices, timers, memory, offline Wikipedia | Working, sent up to 0.4.5 |
 | Graphs and pictures | Working. Zoom, asymptotes and more ready-made pictures are left |
+| Speed on the owner's phone | Fourth result on 27 December 2026 (preview 40): 59 or 60 pictures a second at home, while he hears and in all pages, but the ball at 53 while he loads and speaks and 55 while he thinks. Preview 41 draws the ball ahead for that. Waiting for the fifth result |
 | New look: Neurons | In the app since preview 36, waiting for the owner's phone |
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
 | Jarvis on a PC, and the phone thinking with it | Built, waiting for the owner's PC and phone |
+
+## Saraswati, and real shapes
+
+- [ ] The new name in every text, in what is said and in the call (preview 43). Core and app tests pass. Not yet seen on a phone
+- [ ] A listener for "Hey Saraswati" (preview 43). With made-up voices that it never heard: 85 in 100 calls in English, 94 in Hindi, 67 when very fast, 85 and 92 with noise 10 dB below. Two mistakes in 4.3 hours of talk and reading. Not yet tried on a phone
+- [ ] 1,469 things from real models, each looked at by eye, with their makers named under Licences, and anything else read up before it is drawn (preview 43, and from 44 on another colour goes to a flower's petals and not to its stem). Core tests open every one. Not yet seen on a phone
+
+## Surviving a new installation
+
+- [ ] Memories, notes and the key to the server come back by themselves from the owner's Google backup, and a new key never deletes the server's copy (server 3.8, live since 27 December 2026, and preview 42). Core, app and server tests pass, with the phone's real code against the real server. On an emulator the notes came back after deleting and installing, and nothing was backed up without encryption ([run 52114013502](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/52114013502)). Not yet tried on a phone
 
 ## The brain in other AIs
 
@@ -40,6 +51,8 @@ Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESK
 - [ ] The phone and the PC share one memory (version 0.5.5, and the phone app from preview 21). Built: both against the real server, with changes made apart, broken connections and lost databases, and the finished PC app with a real connection on Linux. Not tried on the owner's phone and PC
 - [ ] Speaking and listening on the PC, in 0.5.6 (asked for on 24 December 2026). On a Linux computer with made-up sound devices the whole app heard a question, answered it and said the answer aloud. Not tried with a real loudspeaker, microphone or human voice on a PC
 - [ ] Names without a stutter on the PC, in 0.5.7 (asked for on 24 December 2026). 0.5.6 had the phone's fault: of 15 sentences with names, "Dharma" lost its start in all three voices and one name was swallowed. With the phone's fix, Brahma's name came out whole in all nine of its sentences and nothing was swallowed. The recogniser still writes "Harma" for Dharma, and no person has listened to it on a PC
+- [ ] The faster voices, learned names, "Undo that" and the owner's own sounds for words on the PC, in 0.5.12 (24 December 2026). On a Linux computer the copy made 7.4 seconds of speech in a second, and the download 3.1. On an imitation of a processor with AVX only, the copy also works and took half as long. The finished app answered a sum, a spoken question and "No, I said Euston", took back a memory, and spoke for 18 seconds without a gap. Not timed on a real old processor, so Jarvis tries both there and keeps the faster one
+- [ ] Debates aloud on the PC, in 0.5.13 (24 December 2026). In 0.5.12 a debate could only be read: the part before the first speaker has no words, and the voice gave up there. On a Linux computer Plato and Brahma argued aloud for the 60 seconds that were recorded, one after the other. Not heard on a real PC
 - [ ] Processors from before about 2013. On the owner's PC 0.5.1 ended at once, at an instruction for multiplying and adding in one step that his processor doesn't have. 0.5.2 has a second way of drawing for those. An imitation of such a processor ended at the same place before. With the finished 0.5.2 for Windows it opens the window, and LFM3 answers. Its speed on a real one isn't known
 - [ ] Photos and the text of files go along with a question
 - [ ] Installer for Windows
@@ -52,6 +65,10 @@ Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESK
 - [x] Balls of dots instead of the eye, the stone head and the face, with movements for all they do, and "dance", "jump" and "spin"
 - [x] The nerve web behind every screen, the menu as seven cells, a cell for each place, the full-screen alarm and the icon
 - [x] What the three say about their looks is true for balls of dots
+- [ ] One Jarvis instead of the three, a ball of only dots, who answers only to "Hey Jarvis" (built, preview 41)
+- [ ] The voice is chosen by itself: Iris, Plato, Brahma or System (built, preview 41)
+- [ ] "A lotus flower" and other things named with their kind become the ready-made shape (built, preview 41)
+- [ ] The owner may choose another name than Jarvis
 - [ ] The owner's verdict, and how many pictures a second his phone draws
 - [ ] Remove the code for the old figures from `cpp/shaders.h` and `cpp/face.cpp`
 

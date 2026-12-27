@@ -49,7 +49,7 @@ wait_for 'content-desc="Play the film"' 120
 no_crash "$package"
 tap 'Save to photos'
 wait_for 'text="Saved"' 30
-adb pull /sdcard/Movies/Jarvis "$out/films"
+adb pull /sdcard/Movies/Saraswati "$out/films"
 [[ $(find "$out/films" -name '*.mp4' -size +200k | wc -l) == 2 ]] || { echo "The films were not saved." >&2; ls -la "$out/films" >&2; exit 1; }
 play=$(place 'Play the film')
 adb shell input tap $play

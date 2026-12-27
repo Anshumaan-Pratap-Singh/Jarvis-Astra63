@@ -123,6 +123,9 @@ class NarratorTest {
         assertEquals("no pause in ${speaker.gapsMs} ms", 0, report.gaps)
         assertTrue("${speaker.gapsMs} ms of gaps", speaker.gapsMs < 30)
         assertTrue("only sound that is heard counts for the pace, not ${report.pace}", report.pace in 1.5f..3.2f)
+        // 120 ms, and 4 for each letter of the first piece, which is all that there was to wait for.
+        assertTrue("${report.before.gathered} ms until there was enough", report.before.gathered < 100)
+        assertTrue("${report.before.made} ms to make it", report.before.made >= 120)
     }
 
     private val opening = Opening("Let's see.", Utterance.Sound(ShortArray(RATE / 10) + ShortArray(RATE / 2) { 9_000 } + ShortArray(RATE / 10), RATE))

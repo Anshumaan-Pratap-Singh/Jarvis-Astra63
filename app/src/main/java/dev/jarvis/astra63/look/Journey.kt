@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import kotlin.coroutines.cancellation.CancellationException
@@ -77,8 +78,9 @@ internal fun <T : Any> Journey(path: List<T>, canLeave: Boolean, back: () -> Uni
                 LocalHere provides (transition.targetState == EnterExitState.Visible),
                 LocalTravels provides Travels(travels, this),
             ) {
+                // Fading each thing by itself saves the graphics chip two copies of the whole screen for every picture.
                 // What doesn't come up line by line is there quickly, and gone just as quickly.
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = (arrival.floatValue * 5).coerceIn(0f, 1f) }) { content(shown) }
+                Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = (arrival.floatValue * 5).coerceIn(0f, 1f) }) { content(shown) }
             }
         }
     }

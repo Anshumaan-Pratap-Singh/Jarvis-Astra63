@@ -40,19 +40,18 @@ class OpeningsTest {
     }
 
     /** Draws the widget as the home screen would, for people to look at. */
-    @Test fun widgetTakesTheColoursOfWhoeverIsOn() {
+    @Test fun widgetHasHisColours() {
         val density = context.resources.displayMetrics.density
-        for (who in Persona.entries) for (wide in listOf(180, 330)) {
-            who.save(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
+        for (wide in listOf(180, 330)) {
             val view = JarvisWidget.strip(context).apply(context, FrameLayout(context))
-            assertEquals("Ask ${who.name}", view.findViewById<TextView>(R.id.widget_ask).text.toString())
+            assertEquals("Ask Saraswati", view.findViewById<TextView>(R.id.widget_ask).text.toString())
             val width = (wide * density).toInt()
             val height = (64 * density).toInt()
             view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
             view.layout(0, 0, width, height)
             val picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(picture))
-            val file = File("build/screens/widget-${who.name.lowercase()}-$wide.png")
+            val file = File("build/screens/widget-$wide.png")
             file.parentFile?.mkdirs()
             file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }

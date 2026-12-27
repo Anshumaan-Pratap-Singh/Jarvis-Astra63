@@ -12,7 +12,7 @@ class SumsTest {
     @Test fun sums() = check(
         "What is 12 x 13?" to "12 × 13 = 156.",
         "what's 0.1 + 0.2" to "0.1 + 0.2 = 0.3.",
-        "Hey Jarvis, what is seventeen times twenty-three" to "17 × 23 = 391.",
+        "Hey Saraswati, what is seventeen times twenty-three" to "17 × 23 = 391.",
         "what's 1/3 + 1/4" to "1/3 + 1/4 = 7/12, which is about 0.5833333.",
         "calculate (3 + 4) * 2^10" to "(3 + 4) × 2¹⁰ = 7168.",
         "what is the square root of 144" to "√144 = 12.",

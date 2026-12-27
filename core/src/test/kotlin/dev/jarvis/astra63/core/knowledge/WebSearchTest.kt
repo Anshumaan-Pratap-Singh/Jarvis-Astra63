@@ -50,7 +50,7 @@ class WebSearchTest {
 
     @Test fun sendsTheKeyOnlyAsAHeaderAndOnlyAMinimalQuery() {
         val web = reply(results("""{"title":"t","url":"https://example.org","content":"d"}"""))
-        search(web, "Hey Jarvis, my name is Sam. Search the web for train times to Leeds because I'm visiting my mum")
+        search(web, "Hey Saraswati, my name is Sam. Search the web for train times to Leeds because I'm visiting my mum")
         val request = web.requests.single()
         assertEquals("https://api.tavily.com/search", request.url.toString())
         assertEquals("POST", request.requestMethod)

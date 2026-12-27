@@ -60,7 +60,7 @@ class ModelDownload(
     suspend fun delete() = withContext(Dispatchers.IO) {
         mutex.withLock {
             for (file in listOf(finalFile, partial)) {
-                if (file.exists() && !file.delete()) throw DownloadFailure("Jarvis couldn’t delete the model.")
+                if (file.exists() && !file.delete()) throw DownloadFailure("Saraswati couldn’t delete the model.")
             }
         }
     }
@@ -69,15 +69,15 @@ class ModelDownload(
         mutex.withLock {
             installed()?.let { return@withLock it }
             if (!folder.isDirectory && !folder.mkdirs()) {
-                throw DownloadFailure("Jarvis couldn’t create its model folder.")
+                throw DownloadFailure("Saraswati couldn’t create its model folder.")
             }
             if (partial.length() > model.bytes && !partial.delete()) {
-                throw DownloadFailure("Jarvis couldn’t clear the incomplete download.")
+                throw DownloadFailure("Saraswati couldn’t clear the incomplete download.")
             }
             carryOn(progress)
             verify(progress)
             if (!partial.renameTo(finalFile)) {
-                throw DownloadFailure("Jarvis couldn’t save the verified model.")
+                throw DownloadFailure("Saraswati couldn’t save the verified model.")
             }
             finalFile
         }
@@ -103,7 +103,7 @@ class ModelDownload(
                 furthest = partial.length()
                 failures = 0
             }
-            if (failures++ >= patience) throw ConnectionLost("The connection keeps breaking. Nothing is lost, and Jarvis tries again by itself.")
+            if (failures++ >= patience) throw ConnectionLost("The connection keeps breaking. Nothing is lost, and Saraswati tries again by itself.")
             wait((1_000L shl minOf(failures - 1, 5)).coerceAtMost(25_000))
         }
     }
@@ -196,7 +196,7 @@ class ModelDownload(
         }
         val expected = model.sha256.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         if (!MessageDigest.isEqual(digest.digest(), expected)) {
-            if (!partial.delete()) throw DownloadFailure("The checksum failed and Jarvis couldn’t clear the download.")
+            if (!partial.delete()) throw DownloadFailure("The checksum failed and Saraswati couldn’t clear the download.")
             throw DownloadFailure("The checksum failed. Download a fresh copy.")
         }
     }

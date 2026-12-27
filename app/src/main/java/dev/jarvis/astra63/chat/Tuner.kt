@@ -51,7 +51,7 @@ internal val Trial.draws
 
 /** Tries the graphics chip and the processor for a few seconds each, with the character on the screen and the language model at work. */
 internal class Tuner(private val brain: LiteRtBrain) {
-    private class Way(val draws: WorksOn, val thinks: WorksOn, val eased: Boolean = false)
+    private class Way(val draws: WorksOn, val thinks: WorksOn)
 
     /**
      * Tells [show] how far it is, and returns the result.
@@ -61,29 +61,22 @@ internal class Tuner(private val brain: LiteRtBrain) {
     suspend fun run(model: Pair<LocalModel, File>?, show: (Tuning) -> Unit): Tuning {
         val ways = if (model == null) listOf(Way(WorksOn.Processor, WorksOn.Chip), Way(WorksOn.Chip, WorksOn.Chip)) else {
             // Loading takes longest, so it starts with whatever is loaded already.
-            listOf(Way(WorksOn.Processor, WorksOn.Chip), Way(WorksOn.Processor, WorksOn.Chip, eased = true), Way(WorksOn.Chip, WorksOn.Chip), Way(WorksOn.Chip, WorksOn.Processor)).sortedByDescending { brain.fits(it.thinks) }
+            listOf(Way(WorksOn.Processor, WorksOn.Chip), Way(WorksOn.Chip, WorksOn.Chip), Way(WorksOn.Chip, WorksOn.Processor)).sortedByDescending { brain.fits(it.thinks) }
         }
         val tried = ArrayList<Trial>()
-        try {
-            for ((step, way) in ways.withIndex()) {
-                val now = Tuning(way.draws, way.thinks.takeIf { model != null }, model != null, step, ways.size, tried.toList())
-                show(now)
-                if (model != null) {
-                    brain.load(model.first, model.second, way.thinks)
-                    val ready = brain.state.value as? BrainState.Ready ?: continue
-                    // The chip refused the model, so there is nothing to compare.
-                    if ((ready.backend == "GPU") != (way.thinks == WorksOn.Chip)) continue
-                    show(now.copy(loading = false))
-                }
-                brain.sparing?.force(way.eased)
-                measure(way, model != null)?.let { tried += it }
+        for ((step, way) in ways.withIndex()) {
+            val now = Tuning(way.draws, way.thinks.takeIf { model != null }, model != null, step, ways.size, tried.toList())
+            show(now)
+            if (model != null) {
+                brain.load(model.first, model.second, way.thinks)
+                val ready = brain.state.value as? BrainState.Ready ?: continue
+                // The chip refused the model, so there is nothing to compare.
+                if ((ready.backend == "GPU") != (way.thinks == WorksOn.Chip)) continue
+                show(now.copy(loading = false))
             }
-        } finally {
-            brain.sparing?.force(null)
+            measure(way, model != null)?.let { tried += it }
         }
         val best = fastest(tried)
-        // The other ways say nothing about the pace, so then he goes on finding that out by himself.
-        if (model != null && best != null && best.thinksOnChip && !best.drawsOnChip) brain.sparing?.settle(model.first.id, best.eased)
         return Tuning(step = ways.size, steps = ways.size, tried = tried, best = best)
     }
 
@@ -118,7 +111,7 @@ internal class Tuner(private val brain: LiteRtBrain) {
         val wrote = (words.get() - before) * 1000.0 / TRIED_MS
         writing?.cancelAndJoin()
         if (seen == null || talks && wrote == 0.0) null
-        else Trial(way.draws == WorksOn.Chip, way.thinks == WorksOn.Chip, seen.first, seen.second, wrote.takeIf { talks }, first.get() / 1e9, way.eased)
+        else Trial(way.draws == WorksOn.Chip, way.thinks == WorksOn.Chip, seen.first, seen.second, wrote.takeIf { talks }, first.get() / 1e9)
     }
 
     /** As long as what the model has to read for an ordinary question when it doesn't know the chat yet. */

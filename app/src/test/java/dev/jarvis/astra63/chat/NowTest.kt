@@ -54,7 +54,6 @@ class NowTest {
         with(at(0, "Plato: ")) {
             assertEquals("Plato", turn?.who)
             assertEquals(Mood.Thinking, now(false).mood)
-            assertEquals(company, this.company)
         }
         with(at(7 + 6).now(false)) {
             assertEquals(Mood.Speaking, mood)
@@ -76,13 +75,12 @@ class NowTest {
         }
     }
 
-    @Test fun theOneOnTheScreenIsHimselfAgainAfterADebate() {
+    @Test fun heIsHimselfAgainAfterADebate() {
         val speaking = ended(Outcome.Answered(argued), busy = true).copy(turns = turns, spoken = turns[2].at + 4)
         assertEquals("The voice goes on after the last word is written", "Iris", speaking.now(true).caption)
         assertEquals("Both are hot.", speaking.now(true).words)
         val done = speaking.copy(busy = false, spoken = null)
         assertNull(done.turn)
-        assertEquals("All three stay for as long as it can be read", company, done.company)
         assertEquals(argued, done.now(true).words)
     }
 
@@ -96,9 +94,9 @@ class NowTest {
     }
 
     @Test fun saysHelloOnlyOnceItKnowsThereIsNoModel() {
-        for (who in Persona.entries) assertEquals("Hello, I’m ${who.name}.", ChatState(visible = true).now(false, who).words)
-        assertEquals("Plato couldn’t speak that.", ready.copy(notice = "Jarvis couldn’t speak that.").now(false, Persona.Plato).more)
-        assertEquals("Open Settings, Apps, Jarvis.", ready.copy(notice = "Open Settings, Apps, Jarvis.").now(false, Persona.Plato).more)
+        assertEquals("Hello, I’m Saraswati.", ChatState(visible = true).now(false).words)
+        assertEquals("Saraswati couldn’t speak that.", ready.copy(notice = "Saraswati couldn’t speak that.").now(false).more)
+        assertEquals("Open Settings, Apps, Saraswati.", ready.copy(notice = "Open Settings, Apps, Saraswati.").now(false).more)
         assertFalse("Hello" in ChatState().now(false).words)
     }
 
@@ -133,7 +131,7 @@ class NowTest {
 
     @Test fun saysHowToCallHim() {
         val waits = ready.copy(microphone = false, listening = false, awaitsCall = true)
-        assertEquals("Say “Hey Plato”", waits.now(false, Persona.Plato).standing)
+        assertEquals("Say “Hey Saraswati”", waits.now(false).standing)
         assertEquals(Mood.Idle, waits.now(false).mood)
         assertEquals("Ready when you are.", waits.now(false).words)
         assertEquals(Main.Talk, waits.now(false).main)
@@ -155,7 +153,7 @@ class NowTest {
         fun said(vararg alerts: Alert) = ready.copy(ringing = alerts.toList()).now(false).let { it.caption to it.words }
         assertEquals("" to "Time’s up", said(Alert(1, AlertKind.Timer, 0)))
         assertEquals("Ringing now" to "Time’s up\nLeave", said(Alert(1, AlertKind.Timer, 0), Alert(2, AlertKind.Alarm, 0, label = "Leave")))
-        assertEquals("Reminder" to "Unlock your phone and open Jarvis to read it.", said(Alert(1, AlertKind.Reminder, 0, labelLocked = true)))
+        assertEquals("Reminder" to "Unlock your phone and open Saraswati to read it.", said(Alert(1, AlertKind.Reminder, 0, labelLocked = true)))
     }
 
     @Test fun aNewReplyLeavesNoTraceOfTheOldOne() {
@@ -196,10 +194,9 @@ class NowTest {
             assertEquals(Step.GotIt, step)
             assertEquals(Main.Mute, main)
         }
-        val calm = apart.copy(pictures = 30.0, words = 12.4, waits = 1.23, eased = true)
-        with(ready.copy(tuning = Tuning(tried = listOf(calm), best = calm)).now(false)) {
-            assertEquals("I think fastest when I move half as often, so I’ll do that while I think.", words)
-            assertEquals("Processor for me at half the pace, graphics chip for thinking: 30 pictures a second and 12 words a second, the first after 1.2 s.", more)
+        val slow = apart.copy(words = 12.4, waits = 1.23)
+        with(ready.copy(tuning = Tuning(tried = listOf(slow), best = slow)).now(false)) {
+            assertEquals("Processor for me, graphics chip for thinking: 58 pictures a second and 12 words a second, the first after 1.2 s.", more)
         }
         assertEquals("Nothing has changed. Keep this screen open while I try, and then start again.", ready.copy(tuning = Tuning()).now(false).more)
         assertEquals("I’m smoothest on the graphics chip.", ready.copy(tuning = Tuning(best = both.copy(words = null))).now(false).words)

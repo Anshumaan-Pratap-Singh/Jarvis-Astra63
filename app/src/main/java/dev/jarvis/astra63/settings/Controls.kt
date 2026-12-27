@@ -14,8 +14,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -41,8 +44,8 @@ import dev.jarvis.astra63.core.images.ImageModels
 import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.notes.brief
-import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
+import dev.jarvis.astra63.core.things.makersOfThings
 import dev.jarvis.astra63.images.PhonePainter
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.Choice
@@ -56,6 +59,7 @@ import dev.jarvis.astra63.look.ProgressPlate
 import dev.jarvis.astra63.look.Quiet
 import dev.jarvis.astra63.look.ReadingPlate
 import dev.jarvis.astra63.look.Stuff
+import dev.jarvis.astra63.look.VoiceChoices
 import dev.jarvis.astra63.look.WritingPlate
 import dev.jarvis.astra63.look.YesOrNo
 import dev.jarvis.astra63.look.asWords
@@ -65,7 +69,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 
 /** What changes [topic]. It opens right under his sentence. */
 @Composable
@@ -116,13 +122,13 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
     Topic.Web -> WebSearch(state, calls, remove)
     Topic.Learning -> LearningByMyself(state, calls, remove)
     Topic.Email -> Email(state.mail, state.busy, calls.mail)
-    Topic.Sharing -> Sharing(state.sharing, state.busy, calls.sharing) { remove(Removal.Sharing) }
+    Topic.Sharing -> Sharing(state.sharing, state.busy, calls.sharing, { remove(Removal.Occupied) }) { remove(Removal.Sharing) }
     Topic.Images -> {
         Extra(
             if (state.images) "Say “Make me an image of a lighthouse in a storm”, then “make it night” or “animate it”. Or ask for a film: “Make a short film about a lonely robot”. It happens on this phone, and nobody else sees it." else "Ask for an image or a film of anything and I’ll make it, on this phone and without a connection. While I use it, it takes another ${bytesName(PhonePainter.PACKED_BYTES)} of storage.",
             state.images, state.imageBytes, ImageModels.totalBytes, "Download image making", "Remove image making", state, calls.installImages, calls.cancel,
         ) { remove(Removal.Images) }
-        Why("Graphs, diagrams, 3D pictures and the three of us I can film without that: “Make a video of the graph”, “Make a video of Plato saying good night”.", below = true)
+        Why("Graphs, diagrams, 3D pictures and myself I can film without that: “Make a video of the graph”, “Make a video of you saying good night”.", below = true)
         Why("Powered by Stability AI", below = true)
     }
     Topic.Detail -> FillSlider(
@@ -131,8 +137,8 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
     Topic.Drawing -> {
         Why(
             when (state.drawsOn) {
-                WorksOn.Automatic -> "The graphics chip draws me while it is free. While I think on it, the processor does."
-                WorksOn.Chip -> "Always the graphics chip, also while I think on it. That can make my answers much slower. Automatic keeps the chip for thinking."
+                WorksOn.Automatic -> "The graphics chip draws me, also while I think on it. If I would move less smoothly there, the processor takes over."
+                WorksOn.Chip -> "The graphics chip, even if each picture takes it long. Only if my pictures come late does the processor take over for a while."
                 WorksOn.Processor -> "Always the processor. I have the graphics chip to think on, all for myself."
             },
         )
@@ -148,6 +154,10 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
         )
         Choice(listOf(WorksOn.Chip, WorksOn.Processor), if (state.thinksOn == WorksOn.Processor) WorksOn.Processor else WorksOn.Chip, { it.label }, calls.setThinksOn)
     }
+    Topic.Test -> {
+        Why("I go through the app by myself for a minute and count pictures, and what the processor and the graphics chip do. The result fits on one page, for a screenshot.")
+        Plate("Open the speed test", calls.openTest, Modifier.fillMaxWidth(), enabled = !state.busy)
+    }
     Topic.Pc -> YourPc(state.pc, state.sharing.address != null, state.busy, calls.pc) { remove(Removal.Pc) }
     Topic.Ringing -> Ringing(alarms, calls)
     Topic.Quick -> QuickOpening(calls.quick)
@@ -159,6 +169,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
     Topic.Licences -> {
         Why("The famous faces come from scans of statues, turned into dots and made to move. Under CC BY 4.0, from sketchfab.com: Abraham Lincoln by Brad Short, Albert Einstein by ewa_podermanska, Charles Darwin by Manun, Benjamin Franklin by Wes Bedrosian, Leonardo da Vinci by Mario Stocco, Shakespeare by Huuxloc, Mozart by pixelsound, Beethoven by Moshe Caine, Napoleon by the Virtual Museums of Małopolska, Socrates by nikolettarok, and Marcus Aurelius and Augustus by Geoffrey Marchal. George Washington is by the Smithsonian Institution (CC0).")
         Why("Powered by Stability AI. This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved. It is SD-Turbo, made ready for phones by frankdu, with TAESD by Ollin Boer Bohan (MIT) for the last step.")
+        MadeBy()
         Why("The memories are drawn with three.js (MIT).")
         Why("The letters are cut from Bricolage Grotesque by Mathieu Triay and Hanken Grotesk by Alfredo Marco Pradil, both under the SIL Open Font License 1.1.")
     }
@@ -172,6 +183,22 @@ private val WorksOn.label get() = when (this) {
     WorksOn.Processor -> "Processor"
     WorksOn.Chip -> "Graphics chip"
 }
+
+/** Who made the things that the ball becomes, a few at a time, because there are more than a thousand. */
+@Composable
+private fun MadeBy() {
+    val all by produceState(emptyList()) { value = withContext(Dispatchers.IO) { makersOfThings() } }
+    if (all.isEmpty()) return
+    var wanted by rememberSaveable { mutableStateOf("") }
+    var shown by rememberSaveable { mutableIntStateOf(MAKERS_AT_ONCE) }
+    val found = remember(all, wanted) { all.filter { it.contains(wanted.trim(), ignoreCase = true) } }
+    Why("The ${all.size} real things that I can become were made or scanned by the people below, and turned into dots. From sketchfab.com through Objaverse, under CC BY 4.0 (creativecommons.org/licenses/by/4.0) or CC0.")
+    WritingPlate(wanted, { wanted = it; shown = MAKERS_AT_ONCE }, "Find a thing or a maker", singleLine = true)
+    Why(found.take(shown).joinToString("\n").ifEmpty { "Nothing with that name." }, below = true)
+    if (found.size > shown) Plate("Show more", { shown += MAKERS_AT_ONCE }, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+}
+
+private const val MAKERS_AT_ONCE = 40
 
 private fun several(count: Int, one: String, many: String) = if (count == 0) null else "$count ${if (count == 1) one else many}"
 
@@ -230,7 +257,7 @@ private const val READ_ALOUD = "Good evening. Today I’d like to look at a few 
 @Composable
 private fun Calling(state: SettingsState, alarms: AlarmNeeds, calls: SettingsCalls) {
     val now = state.calls
-    Why("Say “Hey Plato”, “Hey Iris”, “Hey Brahma” or “Hey Jarvis”, and then what you want. I answer aloud, also while you use another app. Until then I understand nothing else, and nothing is saved or leaves this phone.")
+    Why("Say “Hey Saraswati”, and then what you want. I answer aloud, also while you use another app. Until then I understand nothing else, and nothing is saved or leaves this phone.")
     if (state.callBytes != null) return Coming(state.callBytes, CallModels.totalBytes, calls.cancel)
     if (!state.callsHere) return Plate("Listen for my name (${bytesName(CallModels.totalBytes)})", calls.call.install, Modifier.fillMaxWidth(), Stuff.Solid, !state.busy)
     YesOrNo(now.on, { on -> if (on) calls.call.install() else calls.call.change(now.copy(on = false)) }, "Listen", "Don’t listen", !state.busy)
@@ -265,14 +292,12 @@ private fun Calling(state: SettingsState, alarms: AlarmNeeds, calls: SettingsCal
     Part("Which listener decides", "The new one misses far fewer calls. In an hour or two of talk without a break it may come once when nobody called. The old one hardly ever does.")
     YesOrNo(now.judged, { calls.call.change(now.copy(judged = it)) }, "The new one", "The old one")
 
-    Part("Your way of saying it", "If I miss a name, tap it and say the call once. Three times is best.")
-    for (pair in Callee.entries.chunked(2)) Plates {
-        for (callee in pair) Plate(callee.call, { calls.call.teach(callee) }, enabled = !state.busy, says = "Teach me how you say “${callee.call}”")
-    }
-    if (now.own.isNotEmpty()) Plate("Forget how I say them", calls.call.forget, Modifier.fillMaxWidth(), enabled = !state.busy)
+    Part("Your way of saying it", "If I miss my name, press this and say the call once. Three times is best.")
+    for (callee in Callee.entries) Plate(callee.call, { calls.call.teach(callee) }, Modifier.fillMaxWidth(), enabled = !state.busy, says = "Teach me how you say “${callee.call}”")
+    if (now.own.isNotEmpty()) Plate("Forget how I say it", calls.call.forget, Modifier.fillMaxWidth(), enabled = !state.busy)
 
     if (!alarms.opensAnywhere) {
-        Part("Opening things for you", "“Hey Plato, open Spotify” only works from another app once Android lets me show something over it.")
+        Part("Opening things for you", "“Hey Saraswati, open Spotify” only works from another app once Android lets me show something over it.")
         Plate("Allow it in Android", calls.call.openAnywhere, Modifier.fillMaxWidth())
     }
     if (XiaomiStep.Battery in alarms.xiaomi) {
@@ -305,20 +330,14 @@ private fun HearIt(state: SettingsState, calls: SettingsCalls) {
 
 @Composable
 private fun Voices(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) {
+    VoiceChoices(state.chosen, calls.choose)
     if (!state.moreVoices) {
         Extra(
-            "There are natural voices for Iris, Plato and Brahma. They are free, run on this phone and work offline.",
-            false, state.voiceBytes, VoiceModels.totalBytes, "Download the characters’ voices", "", state, calls.installVoices, calls.cancel,
+            "Until you download them, Iris, Plato and Brahma are only your phone’s own voice, as near as it gets. The real ones are free, run on this phone and work offline.",
+            false, state.voiceBytes, VoiceModels.totalBytes, "Download the real voices", "", state, calls.installVoices, calls.cancel,
         ) {}
         HearIt(state, calls)
         return
-    }
-    Why(if (state.ownVoices) "Iris is a calm woman, Plato a warm old teacher, and Brahma is deep and slow." else "One voice for all of us.")
-    YesOrNo(state.ownVoices, calls.setOwnVoices, "Our own", "One for all")
-    Opening(!state.ownVoices) {
-        Column(Modifier.selectableGroup(), Arrangement.spacedBy(Look.gap)) {
-            for (speaker in Speaker.entries) ChoicePlate(speaker.name, speaker == state.speaker, { calls.setSpeaker(speaker) }, speaker.manner)
-        }
     }
     HearIt(state, calls)
     Plate("Remove the extra voices", { remove(Removal.Voices) }, Modifier.fillMaxWidth(), enabled = !state.busy)
@@ -400,7 +419,7 @@ private fun Email(signedIn: Boolean, busy: Boolean, calls: MailCalls) {
 private const val MOST_LISTED = 50
 
 @Composable
-private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, stop: () -> Unit) {
+private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, startAfresh: () -> Unit, stop: () -> Unit) {
     if (state.address == null) {
         var address by remember { mutableStateOf("") }
         Why(
@@ -412,6 +431,10 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sto
         Part("2. Start sharing", "Paste the server’s address. It ends in “vercel.app”.")
         WritingPlate(address, { address = it }, "Address", singleLine = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
         Plate("Start sharing", { calls.start(address) }, Modifier.fillMaxWidth(), Stuff.Solid, address.isNotBlank() && !busy)
+        if (state.occupied != null) {
+            Part("The server has other memories", "They were sent before Saraswati was set up on this phone, and I can’t open them. An AI that you let in earlier may still read them. If you miss any here, restore a backup or copy them from there first.")
+            Plate("Delete them and start afresh", startAfresh, Modifier.fillMaxWidth(), enabled = !busy)
+        }
         return
     }
     val made = state.newKey
@@ -443,7 +466,7 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sto
             Plate("Leave it", { calls.answer(one, false) }, enabled = !busy)
         }
     }
-    Why("The server’s copy follows this phone each time you open or leave Jarvis, so what you forget here goes there too. That includes your sketches, pictures and the first 40 pages of each PDF, with everything that can be read on them.")
+    Why("The server’s copy follows this phone each time you open or leave Saraswati, so what you forget here goes there too. That includes your sketches, pictures and the first 40 pages of each PDF, with everything that can be read on them.")
     for (guest in state.guests) {
         val used = guest.usedAtMs?.let { "Last used: ${DateUtils.getRelativeTimeSpanString(it)}" } ?: "Not used yet"
         Part(guest.name, "${if (guest.mayAdd) "Can read, add and change, and delete up to four a day without asking" else "Can only read"}. $used.")
@@ -483,8 +506,8 @@ private fun QuickOpening(calls: QuickCalls) {
     Why("Hold the app’s icon to talk or type at once. Or put me somewhere closer.")
     calls.addWidget?.let { Plate("Add a widget to the home screen", it, Modifier.fillMaxWidth()) }
     calls.addTile?.let { Plate("Add a tile to the quick settings", it, Modifier.fillMaxWidth()) }
-        ?: Why("For a tile, pull down the quick settings, tap Edit, and drag “Talk to Jarvis” in.", below = true)
-    Part("With the assistant gesture", "Choose Jarvis as the phone’s digital assistant app. I then replace Gemini or Google there.")
+        ?: Why("For a tile, pull down the quick settings, tap Edit, and drag “Talk to Saraswati” in.", below = true)
+    Part("With the assistant gesture", "Choose Saraswati as the phone’s digital assistant app. I then replace Gemini or Google there.")
     Plate("Choose the assistant app", calls.chooseAssistant, Modifier.fillMaxWidth())
 }
 
@@ -501,6 +524,12 @@ private fun Backup(state: SettingsState, calls: SettingsCalls, removeSnapshots: 
         Why("An earlier version of one note is on its own page, under Memories.", below = true)
         Plate("Delete the snapshots", removeSnapshots, Modifier.fillMaxWidth(), enabled = !state.busy)
     }
+    Part(
+        "After a new installation",
+        "If Google’s backup is on in your phone’s settings and your phone has a screen lock, Android keeps what I remember, your notes with the newest 20 MB of their PDFs and pictures, and the key to your own server in your Google account. " +
+            "When you delete me and install me again, they come back by themselves. It’s encrypted with your screen lock. Our chat isn’t in it.",
+    )
+    Why((state.cloudTakenAtMs?.let { "Android last took a copy on ${day(it)}." } ?: "Android hasn’t taken a copy yet.") + " It does so about once a day, while the phone rests on Wi-Fi.")
     var password by remember { mutableStateOf("") }
     Part("A backup", "The snapshots are lost with your phone, and a backup isn’t. It is one file with our chat, what I remember, and your notes with their PDFs and pictures, wherever you choose. Models, settings and your Tavily key aren’t in it.")
     WritingPlate(

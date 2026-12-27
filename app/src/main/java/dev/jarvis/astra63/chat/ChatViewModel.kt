@@ -38,6 +38,7 @@ import dev.jarvis.astra63.core.hearing.withCall
 import dev.jarvis.astra63.core.link.Pc
 import dev.jarvis.astra63.core.memory.learnable
 import dev.jarvis.astra63.core.memory.mayBePersonal
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.core.speaking.openingFor
@@ -46,7 +47,6 @@ import dev.jarvis.astra63.core.things.Form
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.hearing.Chime
 import dev.jarvis.astra63.hearing.Sound
-import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.look.bytesName
 import dev.jarvis.astra63.look.figure.Over
 import dev.jarvis.astra63.visual.Drawn
@@ -145,8 +145,6 @@ internal data class ChatState(
     /** There is a language model to answer with. */
     val thinks get() = chosen != null || onPc != null
 
-    /** The two who argue and the one who sums up, while they are all on the screen. */
-    val company get() = turns.firstOrNull()?.company.orEmpty()
 
     /** Who has the word in a debate, and what he says. Only while it goes on. */
     val turn: Turn? get() {
@@ -250,13 +248,21 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         ready(visible = true)
         if (current.value.canHear && !settings.getBoolean(TOLD_SHARP, false) && parts.secondHearing.installed() == null) {
             settings.edit().putBoolean(TOLD_SHARP, true).apply()
-            current.update { it.copy(notice = "Jarvis mishears about half as often with sharper hearing. You can download it in Settings, under Talking to Jarvis.") }
+            current.update { it.copy(notice = "Saraswati mishears about half as often with sharper hearing. You can download it in Settings, under Talking to Saraswati.") }
         }
-        if (current.value.speaks && current.value.notice == null && !settings.getBoolean(TOLD_VOICES, false) && settings.getBoolean(Parts.OWN_VOICES, true) && parts.voices.installed() == null) {
+        if (current.value.speaks && current.value.notice == null && !settings.getBoolean(TOLD_VOICES, false) && parts.chosen != ChosenVoice.System && parts.voices.installed() == null) {
             settings.edit().putBoolean(TOLD_VOICES, true).apply()
-            current.update { it.copy(notice = "Iris, Plato and Brahma use your phone’s own voices now. For their real ones, download ${bytesName(VoiceModels.totalBytes)} in Settings, under Jarvis’s voice.") }
+            current.update { it.copy(notice = "Saraswati speaks with your phone’s own voice now. For the voices of Iris, Plato and Brahma, download ${bytesName(VoiceModels.totalBytes)} in the menu, under Voice.") }
         }
         viewModelScope.launch {
+            val back = try {
+                withContext(Dispatchers.IO) { parts.cloud.news() }
+            } catch (_: PartFailure) {
+                null
+            } catch (_: IOException) {
+                null
+            }
+            if (back != null) current.update { it.copy(notice = back) }
             val asks = try {
                 withContext(Dispatchers.IO) { parts.sharing.asked() }
             } catch (_: PartFailure) {
@@ -516,15 +522,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Someone else is on, with another name and another voice, so the model reads the conversation again. */
-    fun renamed() {
-        comeBack()
-        // He stands alone again, unless they are still at it.
-        current.update { if (it.busy) it else it.copy(turns = emptyList()) }
-        viewModelScope.launch { prepareVoice() }
-        if (!current.value.busy) viewModelScope.launch { readAhead() }
-    }
-
+    
     private val moving = MutableSharedFlow<List<Move>>(extraBufferCapacity = 16)
 
     /** What the character on screen should do with his face now. */
@@ -579,7 +577,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         calledAt = System.currentTimeMillis()
         wentOn = 0
         current.update { it.copy(called = true, awaitsCall = false, notice = null) }
-        meet(callee)
         jarvis.nearPc(true)
         viewModelScope.launch { prepareVoice() }
         viewModelScope.launch {
@@ -587,12 +584,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             delay(UNHEARD_MS)
             if (begun === sound) hangUp()
         }
-    }
-
-    /** The one whom the owner called comes on. */
-    private fun meet(callee: Callee) {
-        val next = Persona.entries.find { it.name == callee.name } ?: return
-        if (next != jarvis.persona.value) jarvis.become(next)
     }
 
     /** Jarvis waits for his name again. */
@@ -616,7 +607,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun take(heard: String, opens: Boolean) {
         val callee = calledIn(heard)
-        if (callee != null) meet(callee)
         if (!current.value.called) return send(withCall(heard), said = true)
         val request = if (opens || callee != null) afterCall(heard) else heard
         when {
@@ -734,7 +724,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             add(id, request, progress.outcome, parts.pc.side.answered ?: model, parts.history.timesForgotten > forgotten, lastAlert)
                         }
                         Progress.VoiceFailed -> current.update {
-                            it.copy(spoken = null, notice = "Jarvis couldn’t speak that. Check the phone’s text-to-speech settings.")
+                            it.copy(spoken = null, notice = "Saraswati couldn’t speak that. Check the phone’s text-to-speech settings.")
                         }
                     }
                 } }
@@ -798,12 +788,15 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * From 0 to 1: Jarvis's voice while it speaks, and the owner's while it listens. His face reads it for every
      * frame, so it stays out of [state], where each change would build the screen again.
      */
-    fun loudness() = maxOf(parts.voice.level.value, microphoneLevel)
+    fun loudness() = loudness(0)
+
+    /** The same for a picture that is seen [ahead] ns from now. Only what Jarvis says himself is known so early. */
+    fun loudness(ahead: Long) = maxOf(parts.voice.mouth.loudness(ahead) ?: parts.voice.level.value, microphoneLevel)
 
     @Volatile private var microphoneLevel = 0f
 
-    /** The mouth for this moment and the look on the face, as [dev.jarvis.astra63.core.speaking.Mouth.now] gives them, or null. */
-    fun mouth(): FloatArray? = parts.voice.mouth.now()
+    /** The mouth [ahead] ns from now and the look on the face, as [dev.jarvis.astra63.core.speaking.Mouth.now] gives them, or null. */
+    fun mouth(ahead: Long): FloatArray? = parts.voice.mouth.now(ahead = ahead)
 
     private suspend fun save() {
         try {
@@ -811,7 +804,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: IOException) {
-            current.update { it.copy(notice = "Jarvis couldn’t save this chat. Free some storage.") }
+            current.update { it.copy(notice = "Saraswati couldn’t save this chat. Free some storage.") }
         }
     }
 
@@ -991,7 +984,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Android has asked the owner whether Jarvis may read the calendar. Yes answers the question that needed it. */
     fun calendarAnswered(allowed: Boolean) {
-        if (!allowed) return tell("I can’t answer questions about your calendar without this. You can allow it later in the phone’s settings, under Apps, Jarvis, Permissions.")
+        if (!allowed) return tell("I can’t answer questions about your calendar without this. You can allow it later in the phone’s settings, under Apps, Saraswati, Permissions.")
         val request = parts.history.entries.value.lastOrNull()?.request ?: return
         // Jarvis may still be saying why it asked.
         stop()

@@ -81,6 +81,10 @@ internal class JarvisVoice(
     @Volatile var lastReply: String? = null
         private set
 
+    /** The same as it was measured. */
+    @Volatile var lastReport: SpeechReport? = null
+        private set
+
     /** How long the downloaded voices took to load the last time, in milliseconds, or null before that. */
     @Volatile var loadMs: Long? = null
         private set
@@ -205,7 +209,7 @@ internal class JarvisVoice(
 
     /** Frees the speech engine and ends any reply in progress. The next reply starts the engine again. */
     override fun close() {
-        interrupt?.invoke("Jarvis stopped speaking.")
+        interrupt?.invoke("Saraswati stopped speaking.")
         val old = talker
         talker = null
         old?.close()
@@ -229,6 +233,7 @@ internal class JarvisVoice(
     }
 
     private fun note(engine: Talker, report: SpeechReport) {
+        lastReport = report
         lastReply = String.format(
             Locale.UK, "%s. %d pieces, made at %.1f times the speed of speech. %d pauses: %.1f s for the voice, %.1f s for the model.",
             engine.name, report.pieces, report.pace, report.gaps, report.voiceGapMs / 1000f, report.textGapMs / 1000f,

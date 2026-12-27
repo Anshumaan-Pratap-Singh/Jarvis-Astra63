@@ -20,11 +20,11 @@ class PortraitsTest {
         override fun make(text: String): Flow<Utterance> = flowOf(Utterance.Sound(ShortArray(RATE) { 5_000 }, RATE))
     }
 
-    private fun part(who: Persona, words: String) = Part(who, HisLook(), words, runBlocking { recite(engine, words) })
+    private fun part(words: String) = Part(words, runBlocking { recite(engine, words) })
 
     @Test fun oneSpeaksAfterTheOther() {
         val captions = ArrayList<Pair<String, ClosedFloatingPointRange<Float>>>()
-        val film = Portraits({ error("Nothing is drawn yet") }, listOf(part(Persona.Plato, "Tea is better."), part(Persona.Brahma, "Coffee made the world.")), threads = 1) { words, from, to ->
+        val film = Portraits({ error("Nothing is drawn yet") }, listOf(part("Tea is better."), part("Coffee made the world.")), HisLook(), threads = 1) { words, from, to ->
             captions += words to from..to
             Caption(from, to, 0, 0, 0, 0, IntArray(0))
         }

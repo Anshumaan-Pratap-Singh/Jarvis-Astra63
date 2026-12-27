@@ -85,7 +85,7 @@ import dev.jarvis.astra63.core.sharing.Asked
 import dev.jarvis.astra63.core.sharing.Guest
 import dev.jarvis.astra63.core.sharing.Request
 import dev.jarvis.astra63.core.sharing.Sharing
-import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.visual.exactPicture
 import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.hearing.CallChoices
@@ -130,66 +130,67 @@ class OtherScreensTest : LookTest() {
     @Test fun downloading() = both("models-downloading") {
         ModelsScreen(some.copy(operation = Operation.Download, busyId = Lfm3.id, status = "Downloading LFM3 1.7B…"), ModelCalls())
     }
-    @Test @Config(qualifiers = TALL) fun allModels() = both("models-tall", alsoDark = false) {
+    @Test @Config(qualifiers = TALL) fun allModels() = both("models-tall", alsoLight = false) {
         ModelsScreen(some.copy(selectedId = GemmaE2B.id, status = "Ready for offline use."), ModelCalls())
     }
-    @Test fun testing() = both("models-testing", alsoDark = false) {
+    @Test fun testing() = both("models-testing", alsoLight = false) {
         ModelsScreen(some.copy(selectedId = GemmaE2B.id, operation = Operation.Benchmark, busyId = GemmaE2B.id, status = "Testing Gemma 4 E2B on the GPU, run 2 of 5…"), ModelCalls())
     }
-    @Test fun downloadFailed() = both("models-failed", textScale = 2f, alsoDark = false) {
+    @Test fun downloadFailed() = both("models-failed", textScale = 2f, alsoLight = false) {
         ModelsScreen(some.copy(error = "The download stopped. Check your connection, then resume."), ModelCalls())
     }
 
     private val settled = SettingsState(
-        hearing = true, moreVoices = true, speaker = Speaker.Arthur, webSearch = true, hasKey = true, mail = true, voice = "Using Arthur, in 8 steps.",
+        hearing = true, moreVoices = true, chosen = ChosenVoice.Plato, webSearch = true, hasKey = true, mail = true, voice = "Using Plato, in 8 steps.",
         learning = true, learned = Progress(1_284, 96_000_000, 0),
         meaningBytes = 98_000_000, busy = true, message = "Downloading better memory search…",
     )
 
-    private fun topic(topic: Topic, state: SettingsState = settled, alarms: AlarmNeeds = AlarmNeeds(), name: String = topic.name.lowercase(), dark: Boolean = false) =
-        both("settings-$name", alsoDark = dark) { SettingsScreen(state, alarms, SettingsCalls(), topic) }
+    private fun topic(topic: Topic, state: SettingsState = settled, alarms: AlarmNeeds = AlarmNeeds(), name: String = topic.name.lowercase(), light: Boolean = false) =
+        both("settings-$name", alsoLight = light) { SettingsScreen(state, alarms, SettingsCalls(), topic) }
 
     private val quiet = settled.copy(busy = false, message = null, meaningBytes = null)
     private val fresh = SettingsState()
 
     @Test fun settings() = both("settings") { SettingsScreen(settled, AlarmNeeds(), SettingsCalls()) }
     @Test @Config(qualifiers = TALL) fun wholeSettings() = both("settings-tall") { SettingsScreen(quiet, AlarmNeeds(), SettingsCalls()) }
-    @Test @Config(qualifiers = TALL) fun newSettings() = both("settings-new-tall", alsoDark = false) {
+    @Test @Config(qualifiers = TALL) fun newSettings() = both("settings-new-tall", alsoLight = false) {
         SettingsScreen(fresh, AlarmNeeds(SetupNeed.entries.take(2), XiaomiStep.entries), SettingsCalls())
     }
 
-    @Test fun ears() = topic(Topic.Ears, fresh, dark = true)
-    @Test fun silence() = topic(Topic.Wait, quiet, dark = true)
+    @Test fun ears() = topic(Topic.Ears, fresh, light = true)
+    @Test fun silence() = topic(Topic.Wait, quiet, light = true)
     @Test fun twice() = topic(Topic.Twice, settled.copy(sharpBytes = 139_000_000, meaningBytes = null, message = "Downloading sharper hearing…"))
-    @Test fun checked() = topic(Topic.Checked, quiet.copy(sharpHearing = true), dark = true)
+    @Test fun checked() = topic(Topic.Checked, quiet.copy(sharpHearing = true), light = true)
     @Test fun ownerBefore() = topic(Topic.Owner, quiet.copy(sharpHearing = true), name = "owner-before")
-    @Test fun ownerSpeaks() = topic(Topic.Owner, quiet.copy(sharpHearing = true, filters = true, learningVoice = 0.6f, busy = true), name = "owner-speaks", dark = true)
+    @Test fun ownerSpeaks() = topic(Topic.Owner, quiet.copy(sharpHearing = true, filters = true, learningVoice = 0.6f, busy = true), name = "owner-speaks", light = true)
     @Test fun ownerKnown() = topic(Topic.Owner, quiet.copy(sharpHearing = true, filters = true, knowsVoice = true), name = "owner-known")
-    @Test fun imagesBefore() = topic(Topic.Images, quiet, name = "images-before", dark = true)
+    @Test fun imagesBefore() = topic(Topic.Images, quiet, name = "images-before", light = true)
     @Test fun images() = topic(Topic.Images, quiet.copy(images = true))
-    @Test fun callsBefore() = topic(Topic.Calls, quiet, name = "calls-before", dark = true)
+    @Test fun callsBefore() = topic(Topic.Calls, quiet, name = "calls-before", light = true)
     @Test @Config(qualifiers = TALL) fun calls() = topic(
-        Topic.Calls, quiet.copy(callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Brahma to listOf("▁HE Y ▁BRO M ▁HA"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000),
-        AlarmNeeds(xiaomi = XiaomiStep.entries, opensAnywhere = false), dark = true,
+        Topic.Calls, quiet.copy(callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Saraswati to listOf("▁HE Y ▁JA R V"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000),
+        AlarmNeeds(xiaomi = XiaomiStep.entries, opensAnywhere = false), light = true,
     )
-    @Test fun voices() = topic(Topic.Voice, quiet, dark = true)
-    @Test fun oneVoice() = topic(Topic.Voice, quiet.copy(ownVoices = false), name = "voice-one")
+    @Test fun voices() = topic(Topic.Voice, quiet, light = true)
+    @Test fun phoneVoice() = topic(Topic.Voice, quiet.copy(chosen = ChosenVoice.System), name = "voice-phone")
     @Test fun noVoices() = topic(Topic.Voice, fresh, name = "voice-before")
     @Test fun opening() = topic(Topic.Opening, quiet)
     @Test fun speed() = topic(Topic.Speed, quiet)
     @Test fun memory() = topic(Topic.Memory)
     @Test fun wikipedia() = topic(Topic.Wikipedia, quiet)
     @Test fun web() = topic(Topic.Web, quiet)
-    @Test @Config(qualifiers = TALL) fun learning() = topic(Topic.Learning, quiet, dark = true)
+    @Test @Config(qualifiers = TALL) fun learning() = topic(Topic.Learning, quiet, light = true)
     @Test @Config(qualifiers = TALL) fun email() = topic(Topic.Email, fresh)
     @Test fun emailSignedIn() = topic(Topic.Email, quiet, name = "email-in")
     @Test @Config(qualifiers = TALL) fun ringing() = topic(Topic.Ringing, fresh, AlarmNeeds(SetupNeed.entries.take(2), XiaomiStep.entries))
     @Test fun quick() = topic(Topic.Quick, fresh)
     @Test fun detail() = topic(Topic.Detail, quiet.copy(detail = 70))
-    @Test fun drawing() = topic(Topic.Drawing, quiet.copy(report = listOf("Characters: 58 pictures a second, 6.2 ms each", "Language model: graphics chip")), dark = true)
+    @Test fun drawing() = topic(Topic.Drawing, quiet.copy(report = listOf("Characters: 58 pictures a second, 6.2 ms each", "Language model: graphics chip")), light = true)
     @Test fun thinking() = topic(Topic.Thinking, quiet)
+    @Test fun speedTest() = topic(Topic.Test, quiet, name = "speed-test")
     @Test fun noPc() = topic(Topic.Pc, quiet, name = "pc-none")
-    @Test fun pcThere() = topic(Topic.Pc, quiet.copy(sharing = shared, pc = Pc.Here("STUDY-PC", "Gemma 4 E4B", true, "key")), name = "pc-here", dark = true)
+    @Test fun pcThere() = topic(Topic.Pc, quiet.copy(sharing = shared, pc = Pc.Here("STUDY-PC", "Gemma 4 E4B", true, "key")), name = "pc-here", light = true)
     @Test fun pcAway() = topic(Topic.Pc, quiet.copy(pc = Pc.Away("STUDY-PC")), name = "pc-away")
     @Test fun backup() = topic(Topic.Backup, fresh)
     @Test fun snapshots() = topic(Topic.Backup, fresh.copy(snapshots = listOf(Kept(1_797_900_000_000, 41, 128), Kept(1_795_300_000_000, 1, 96))), name = "backup-snapshots")
@@ -212,7 +213,7 @@ class OtherScreensTest : LookTest() {
     @Test fun aWordTravels() {
         var path by mutableStateOf(listOf("menu"))
         shoot("journey-0") {
-            JarvisTheme(Persona.Plato) {
+            JarvisTheme {
                 InTheRoom {
                     Journey(path, true, {}) { place ->
                         if (place == "menu") MenuScreen(emptyMap(), MenuCalls(open = { path = path + it.name }))
@@ -235,7 +236,7 @@ class OtherScreensTest : LookTest() {
         Examples.entry("Plot arcsin x", "Here it is.", 3).copy(picture = exactPicture("Plot arcsin x")),
     )
     @Test fun pictures() = both("pictures") { PicturesScreen(pictured, { it.picture?.let(::readPicture) }, {}, opened = 2) }
-    @Test fun noPictures() = both("pictures-none", alsoDark = false) { PicturesScreen(emptyList(), { null }, {}) }
+    @Test fun noPictures() = both("pictures-none", alsoLight = false) { PicturesScreen(emptyList(), { null }, {}) }
 
     private val hour = 3_600_000L
     @Test fun alarms() = both("alarms") {
@@ -247,15 +248,17 @@ class OtherScreensTest : LookTest() {
             ), null, {}, {}, { at },
         )
     }
-    @Test fun noAlarms() = both("alarms-none", alsoDark = false) { AlarmsScreen(emptyList(), null, {}, {}) }
-    @Test fun characters() = both("characters") { CharactersScreen(setOf(Persona.Brahma), null, false, CharacterCalls()) }
+    @Test fun noAlarms() = both("alarms-none", alsoLight = false) { AlarmsScreen(emptyList(), null, {}, {}) }
+    @Test fun voiceToChoose() = both("voice") { VoiceScreen(ChosenVoice.Plato, true, "Speaking 5 times as fast as it talks.", false, VoiceCalls()) }
+    @Test fun voiceBefore() = both("voice-before-download", alsoLight = false) { VoiceScreen(ChosenVoice.Brahma, false, null, false, VoiceCalls()) }
+    @Test @Config(qualifiers = SMALL) fun smallVoice() = both("voice-small-large-text", textScale = 2f, alsoLight = false) { VoiceScreen(ChosenVoice.Iris, false, null, false, VoiceCalls()) }
 
     private val shared = SharingState(
         "https://jarvis-memory.vercel.app/mcp",
         listOf(Guest("a", "Claude", true, System.currentTimeMillis() - 7_200_000), Guest("b", "A reader", false)),
     )
-    @Test @Config(qualifiers = TALL) fun sharingOff() = topic(Topic.Sharing, fresh, name = "sharing-off", dark = true)
-    @Test @Config(qualifiers = TALL) fun sharingOn() = topic(Topic.Sharing, quiet.copy(sharing = shared), name = "sharing-on", dark = true)
+    @Test @Config(qualifiers = TALL) fun sharingOff() = topic(Topic.Sharing, fresh, name = "sharing-off", light = true)
+    @Test @Config(qualifiers = TALL) fun sharingOn() = topic(Topic.Sharing, quiet.copy(sharing = shared), name = "sharing-on", light = true)
     @Test @Config(qualifiers = TALL) fun sharingAsked() = topic(
         Topic.Sharing,
         quiet.copy(
@@ -266,23 +269,23 @@ class OtherScreensTest : LookTest() {
                 ),
             ),
         ),
-        name = "sharing-asked", dark = true,
+        name = "sharing-asked", light = true,
     )
     @Test @Config(qualifiers = TALL) fun sharingMany() = topic(
         Topic.Sharing, quiet.copy(sharing = shared.copy(asked = listOf("The party is on 4 March", "Buy candles", "Order a lemon cake", "Ask Maya about music", "Book the hall", "Send the invitations")
             .mapIndexed { index, text -> Asked(Request("$index", "$index", null, "", "Claude", 1), Note("$index", text, 1, 1)) })),
-        name = "sharing-many", dark = true,
+        name = "sharing-many", light = true,
     )
     @Test @Config(qualifiers = TALL) fun sharingKey() = topic(Topic.Sharing, fresh.copy(sharing = shared.copy(newKey = NewKey("Claude", "made-up"))), name = "sharing-key")
 
     @Test fun settingsMessage() {
         var state by mutableStateOf(SettingsState(hearing = true))
-        both("settings-before", alsoDark = false) { SettingsScreen(state, AlarmNeeds(), SettingsCalls()) }
-        state = state.copy(message = "Jarvis can listen now. Tap Talk in the chat.")
+        both("settings-before", alsoLight = false) { SettingsScreen(state, AlarmNeeds(), SettingsCalls()) }
+        state = state.copy(message = "Saraswati can listen now. Tap Talk in the chat.")
         Snapshot.sendApplyNotifications()
         save("settings-message", 600)
     }
-    @Test @Config(qualifiers = SMALL) fun smallSettings() = both("settings-small-large-text", textScale = 2f, alsoDark = false) {
+    @Test @Config(qualifiers = SMALL) fun smallSettings() = both("settings-small-large-text", textScale = 2f, alsoLight = false) {
         SettingsScreen(SettingsState(hearing = true), AlarmNeeds(), SettingsCalls())
     }
 
@@ -312,9 +315,9 @@ class OtherScreensTest : LookTest() {
     private val brain = MemoryState(kept, found = kept.notes.asReversed())
     private val list = brain.copy(view = MemoryView.List)
 
-    /** The brain hangs in the dark, whoever is on. */
+    /** The brain hangs in the dark. */
     private fun dark(name: String, textScale: Float = 1f, content: @Composable () -> Unit) =
-        shoot(name, textScale = textScale) { JarvisTheme(Persona.Brahma) { InTheRoom(content = content) } }
+        shoot(name, textScale = textScale) { JarvisTheme { InTheRoom(content = content) } }
 
     @Test fun memoryBrain() = dark("memory-brain") { MemoryScreen(brain, MemoryCalls()) }
     @Test fun memoryBrainOpen() = dark("memory-brain-open") { MemoryScreen(brain, MemoryCalls(), opened = "2") }
@@ -508,7 +511,7 @@ class OtherScreensTest : LookTest() {
     @Test @Config(qualifiers = WIDE) fun alarmWide() = alarm("alarm-wide", true, four[2])
     @Test @Config(qualifiers = SMALL) fun alarmSmall() = alarm("alarm-small", false, four[2])
 
-    @Test fun icon() = both("icon", alsoDark = false) {
+    @Test fun icon() = both("icon", alsoLight = false) {
         AndroidView({ context ->
             ImageView(context).apply { setImageDrawable(context.getDrawable(R.drawable.jarvis_icon)); setPadding(200, 200, 200, 200) }
         }, Modifier.fillMaxSize())

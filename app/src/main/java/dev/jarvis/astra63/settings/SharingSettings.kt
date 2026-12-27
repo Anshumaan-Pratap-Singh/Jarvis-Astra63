@@ -20,13 +20,15 @@ internal data class NewKey(val name: String, val key: String)
 /**
  * @property address Where other AIs connect, or null while sharing is off.
  * @property asked What they ask to have forgotten or corrected.
+ * @property occupied A server that holds memories which this phone can't open. The owner decides what happens to them.
  */
-internal data class SharingState(val address: String? = null, val guests: List<Guest> = emptyList(), val newKey: NewKey? = null, val asked: List<Asked> = emptyList())
+internal data class SharingState(val address: String? = null, val guests: List<Guest> = emptyList(), val newKey: NewKey? = null, val asked: List<Asked> = emptyList(), val occupied: String? = null)
 
 /** What the owner can do about other AIs using the memory. */
 internal class SharingCalls(
     val openVercel: () -> Unit = {},
     val start: (address: String) -> Unit = {},
+    val startAfresh: () -> Unit = {},
     val stop: () -> Unit = {},
     val allow: (name: String, mayAdd: Boolean) -> Unit = { _, _ -> },
     val cancel: (Guest) -> Unit = {},
@@ -56,7 +58,7 @@ internal fun sharingCalls(context: Context, settings: SettingsViewModel): Sharin
     }
     return SharingCalls(
         openVercel = { settings.withPhoneCode { context.opens(Intent(Intent.ACTION_VIEW, vercelPage(it).toUri())) } },
-        start = settings::startSharing, stop = settings::stopSharing, allow = settings::letIn, cancel = settings::shutOut, answer = settings::answer, answerAll = settings::answer,
+        start = settings::startSharing, startAfresh = settings::startAfresh, stop = settings::stopSharing, allow = settings::letIn, cancel = settings::shutOut, answer = settings::answer, answerAll = settings::answer,
         copyAddress = { settings.state.value.sharing.address?.let { copy("Address", it, secret = false) } },
         copyKey = { settings.state.value.sharing.newKey?.let { copy("Key", it.key, secret = true) } },
         hideKey = settings::hideKey,

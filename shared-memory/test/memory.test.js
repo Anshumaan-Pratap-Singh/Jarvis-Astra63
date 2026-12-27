@@ -274,12 +274,38 @@ test("locks a database from an older release, and asks the phone for everything 
   assert.deepEqual(tables.sort(), ["boxes", "changes", "keys", "orders", "pages", "pictures", "requests", "shelves", "views"]);
 });
 
-test("starts afresh for a phone with another key", async () => {
+test("keeps everything when a phone with another key comes, until the owner starts afresh", async () => {
   await update([cake]);
   const other = newKey();
-  const reply = await ownerDoor(new Request("https://example.com/owner", { method: "POST", headers: { Authorization: `Bearer ${other}` }, body: '{"news":true}' }), memory, hash(other));
-  assert.equal(reply.status, 400);
-  assert.equal((await database.execute("SELECT count(*) AS n FROM boxes")).rows[0].n, 0);
+  const come = async (body) => (await ownerDoor(new Request("https://example.com/owner", { method: "POST", headers: { Authorization: `Bearer ${other}` }, body: JSON.stringify(body) }), memory, hash(other))).status;
+  const count = async () => (await database.execute("SELECT count(*) AS n FROM boxes")).rows[0].n;
+  for (const body of [{ news: true }, { back: "" }, { wipe: true }, { all: [], links: [], keys: [], topics: [], taken: [] }]) {
+    assert.equal(await come(body), 409);
+    assert.equal(await count(), 1);
+  }
+  assert.equal((await search("cake"))[0]?.id, cake.id, "The AIs that were let in still find it");
+  assert.equal(await come({ afresh: true }), 200);
+  assert.equal(await count(), 0);
+  assert.equal(await come({ news: true }), 400);
+});
+
+test("gives a phone that was set up anew everything back, and changes nothing", async () => {
+  const many = Array.from({ length: 70 }, (_, at) => item(`n${String(at).padStart(3, "0")}`, `${at} ${"long ".repeat(9_000)}`));
+  await update([cake, ...many], { gone: ["old"] });
+  const seen = [];
+  let from = "", rounds = 0, first;
+  do {
+    const reply = await (await send("/owner", phone, { back: from })).json();
+    first ??= reply;
+    seen.push(...reply.items);
+    from = reply.next;
+    rounds++;
+  } while (from !== undefined);
+  assert.ok(rounds > 1);
+  assert.deepEqual(seen.map((one) => one.id).sort(), [cake, ...many].map((one) => one.id).sort());
+  assert.equal(seen.find((one) => one.id === cake.id).text, cake.text);
+  assert.deepEqual(first.gone, ["old"]);
+  assert.equal((await database.execute("SELECT count(*) AS n FROM boxes")).rows[0].n, 71);
 });
 
 test("finds what is meant in other words", { skip: !(await meaning()) && "The model isn't here: npm run postinstall" }, async () => {

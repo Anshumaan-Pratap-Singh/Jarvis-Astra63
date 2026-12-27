@@ -13,7 +13,7 @@ class AskingSamplesTest {
             "Could you draw a random histogram for me, please?", "Would you draw a random histogram for me, please?", "draw a proper histogram",
             "generate a histogram", "make me a bar chart", "show me a random pie chart", "draw a line graph with random data",
             "give me a scatter plot of some random numbers", "draw a normal distribution", "show me a bell curve", "a random histogram",
-            "Hey Jarvis, can you create a sample bar graph",
+            "Hey Saraswati, can you create a sample bar graph",
         )) {
             assertNotNull(request, pictureWish(request))
             val source = exactPicture(request)
@@ -66,7 +66,7 @@ class AskingSamplesTest {
     }
 
     @Test fun `draw is understood when it is misheard`() {
-        for (request in listOf("Jarvis, drew arc tangent of x", "drawer arctan of x", "Plop arctan x", "plotted arctan of x")) {
+        for (request in listOf("Saraswati, drew arc tangent of x", "drawer arctan of x", "Plop arctan x", "plotted arctan of x")) {
             assertEquals(request, Wish.New, pictureWish(request))
             assertTrue(request, "plot atan(x) from -5 to 5" in exactPicture(request)!!)
         }
@@ -84,9 +84,9 @@ class AskingSamplesTest {
     }
 
     @Test fun `waiting for a picture asks for it again`() {
-        val chat = listOf("Jarvis, drew arc tangent of x" to "Here is the plot of the arc tangent of x.")
+        val chat = listOf("Saraswati, drew arc tangent of x" to "Here is the plot of the arc tangent of x.")
         for (request in listOf("I'm waiting", "Where is it?", "I can't see it", "I don't see a graph", "nothing happened", "where's the picture")) {
-            assertEquals(request, "Jarvis, drew arc tangent of x", agreedPicture(request, chat))
+            assertEquals(request, "Saraswati, drew arc tangent of x", agreedPicture(request, chat))
         }
         assertEquals("draw the graph of arctan of x", agreedPicture("I'm still waiting", listOf("I want arctan" to "Here is the graph of arctan of x.")))
         assertNull(agreedPicture("I'm waiting for the bus", chat))

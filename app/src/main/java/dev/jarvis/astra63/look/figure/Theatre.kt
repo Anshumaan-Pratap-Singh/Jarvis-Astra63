@@ -14,28 +14,17 @@ import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Everything that the app has asked for. The app writes it at any time, and the stage reads it for each frame. */
 internal class Wishes {
     @Volatile var who = ""
 
-    /** The two who argue and the one who sums up, in this order, while all of them are on the stage. [who] speaks. Otherwise empty. */
-    @Volatile var company = emptyList<String>()
-
     /** idle, hear, think, search, speak or chant. */
     @Volatile var pose = "idle"
     @Volatile var still = false
     @Volatile var mood = 0
-
-    /** The language model needs what he would use for moving at the full pace. */
-    @Volatile var eases = false
-
-    /** Something else needs the phone more. */
-    @Volatile var aside = false
-
-    /** He holds still when he has nothing to do, because something else on the screen moves. */
-    @Volatile var rests = false
 
     /** What the owner wants to draw him. */
     @Volatile var drawsOn = WorksOn.Automatic
@@ -43,7 +32,7 @@ internal class Wishes {
     /** How much of him the owner wants to see, as a share of all his dots. */
     @Volatile var detail = 1f
 
-    /** What each character should look like, by name. */
+    /** What he should look like, by his name. */
     @Volatile var looks = emptyMap<String, Look>()
 
     /** What his dots should be instead of him, if anything. */
@@ -83,22 +72,21 @@ internal interface House {
 
     /** The voice doesn't work where he is drawn. */
     val alone: Boolean
+
+    /** A picture with fewer points than his place has is stretched to fill it. */
+    val stretches: Boolean get() = false
     fun tapped()
 }
 
 /**
- * One of those who are on the stage.
+ * He who is on the stage.
  *
- * @param feel What he goes on with when he takes the place of another.
+ * @param feel What he goes on with when he gets another face.
  */
 private class Actor(val name: String, val face: String, val figure: Figure, val feel: Feel, tone: Int) {
     /** How far he has come in. */
     var show = 0f
     var fresh = true
-
-    /** How far he is from the middle of the place for all of them, to the right and up in dp, his share of its size, and his share of the dots. */
-    val seat = FloatArray(4)
-    var seated = false
 
     /** The colour of his nerves, and how far they have grown. */
     val own = parts(tone)
@@ -106,7 +94,7 @@ private class Actor(val name: String, val face: String, val figure: Figure, val 
 }
 
 /**
- * The stage on which one of the characters lives, or all three while they argue. Everything here happens on one thread, which has the graphics chip for itself.
+ * The stage on which he lives. Everything here happens on one thread, which has the graphics chip for itself.
  *
  * He always has all of his dots, and they are always as sharp. On a phone that can't draw him in time he moves less often.
  *
@@ -115,18 +103,15 @@ private class Actor(val name: String, val face: String, val figure: Figure, val 
 internal class Theatre(private val gl: Gl, private val files: Files, private val wishes: Wishes, private val house: House, private val later: (() -> Unit) -> Unit = { it() }) {
     private val cast = HashMap<Pair<String, String>, Figure>()
 
-    /** What each of them was last asked to look like. */
+    /** What each of his figures was last asked to look like. */
     private val fittings = HashMap<Figure, Fitting>()
 
-    /** Everybody who is here. The one who has the word comes last. */
-    private val actors = ArrayList<Actor>()
-    private val front get() = actors.lastOrNull()
+    private var front: Actor? = null
     private val on get() = front?.figure
     private val who get() = front?.name.orEmpty()
     private val show get() = front?.show ?: 0f
     private val nobody = Feel()
     private val feel get() = front?.feel ?: nobody
-    private val goal = FloatArray(4)
     private val eye = Eye()
     private val at = Place()
     private val sky = Shader(gl, files, "sky", "position")
@@ -142,6 +127,9 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     private var wide = 1f
     private var high = 1f
+    /** The points of his layer, and those that are drawn. */
+    private var fullWide = 1
+    private var fullHigh = 1
     private var pixelsWide = 1
     private var pixelsHigh = 1
     private var now = 0f
@@ -150,9 +138,8 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     private var beside = 0f
     private var placed = false
 
-    /** The time of the last frame and of the last thing that happened, in ms. */
+    /** The time of the last frame, in ms. */
     private var last = 0.0
-    private var moved = 0.0
     private var steady = false
 
     /** How far a finger turns what he has become. Himself nobody turns. */
@@ -174,6 +161,8 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
     private var dragged = 0f
 
     fun size(pixelsWide: Int, pixelsHigh: Int, wide: Float, high: Float) {
+        fullWide = pixelsWide
+        fullHigh = pixelsHigh
         this.pixelsWide = pixelsWide
         this.pixelsHigh = pixelsHigh
         this.wide = wide
@@ -183,91 +172,41 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     /** Something happened, so he moves again if he was still. */
     fun wake(ms: Double) {
-        moved = ms
         last = maxOf(last, ms - 33)
         steady = false
     }
 
     /**
-     * Milliseconds from one frame to the next, when each takes [cost] to draw. A phone that needs longer than that rests
-     * half of the time, so that the rest of it can still move.
+     * Milliseconds from one frame to the next, when each takes [cost] to draw. He never moves less often than 60 times a
+     * second, because the owner wants that whatever else goes on. See [Work] and [Turns] for what happens instead. Only what
+     * would keep the processor busy all the time rests between two pictures, or nothing else would get anywhere.
      */
-    fun gap(ms: Double, cost: Double = 0.0) = when {
+    fun gap(cost: Double = 0.0) = when {
+        gl.apart && house.stretches -> if (cost > SLOW && work.coarsest) cost * 1.5 else QUICK
         cost > 16 -> max(SLOW, cost * 2)
-        work.calm || wishes.aside || wishes.eases || gl.apart && (!house.alone && wishes.pose == "speak" || !busy() && ms - moved > QUIET_MS) -> SLOW
         else -> QUICK
     }
+
+    /** How fine he is, as a share of all the points of his layer in each direction. */
+    val fine get() = if (!gl.apart || !house.stretches) 1f else if (!house.alone && wishes.pose == "speak") min(work.fine, Work.HALF) else work.fine
 
     /** Something else draws him now, so what is known about the pace no longer holds. */
     fun changed() = work.begin()
 
-    /** Moves half as often from now on, or no longer. What was seen of the pace until now was another one. */
-    fun ease(eases: Boolean) {
-        if (eases == wishes.eases) return
-        wishes.eases = eases
-        steady = false
-    }
-
-    /** After a few quiet minutes he holds still, and so he does when the phone shows no animations. */
-    fun rests(ms: Double) = swarm.gone || !busy() && (wishes.still || wishes.rests || ms - moved > STILL_MS)
+    /** He only holds still when the phone shows no animations. */
+    fun rests() = swarm.gone || wishes.still && !busy()
 
     private fun busy(): Boolean {
         val area = wishes.area
         return finger || feel.acting.busy || swarm.flying || shape.flying || wishes.form !== formed || wishes.pose != "idle" || who != wishes.who || abs(push[0]) > 0.002f ||
             area != null && abs(middle - area[0]) + abs(reach - area[1]) + abs(beside - area[3]) > 1 ||
-            actors.size != max(1, wishes.company.size) || actors.any(::changes)
+            front?.let(::changes) != false
     }
 
-    /** He is still on his way to where he belongs, or to what he should look like. */
+    /** He is still coming in, or on his way to what he should look like. */
     private fun changes(actor: Actor): Boolean {
         val figure = actor.figure
-        if (actor.show < 0.98f || figure.outfit.busy || (fittings[figure]?.look ?: Look()) != (wishes.looks[actor.name] ?: Look()) || fittings[figure]?.coat != null) return true
-        place(actor)
-        return abs(actor.seat[0] - goal[0]) + abs(actor.seat[1] - goal[1]) + abs(actor.seat[2] - goal[2]) * reach > 1
-    }
-
-    /** Works out the [goal] of [actor]: the middle and all of the room when he is alone. */
-    private fun place(actor: Actor) {
-        val place = wishes.company.indexOf(actor.name)
-        if (place < 0 || wishes.company.size < 3) {
-            goal.fill(1f)
-            goal[0] = 0f
-            goal[1] = 0f
-            return
-        }
-        val across = min(wide - 2 * abs(beside), reach * 3.9f)
-        val large = min(reach * 0.9f, across * 0.28f)
-        val side = if (place == 0) -1 else 1
-        val speaks = actor === front
-        val sumsUp = front?.name == wishes.company[2]
-        val size: Float
-        when {
-            // Those who argue stand side by side, and the one who listens steps back a little.
-            place < 2 && !sumsUp -> {
-                size = if (speaks) large else large * 0.8f
-                goal[0] = side * across * if (speaks) 0.21f else 0.265f
-                goal[1] = -reach * if (speaks) 0.08f else 0.06f
-            }
-            // The third one watches from above, between them, and comes down to the middle at the end.
-            place == 2 && !sumsUp -> {
-                size = min(reach * 0.32f, across * 0.105f)
-                goal[0] = 0f
-                goal[1] = min(reach * 1.02f - size, large * 0.95f)
-            }
-            place == 2 -> {
-                size = min(reach * 0.78f, across * 0.235f)
-                goal[0] = 0f
-                goal[1] = 0f
-            }
-            else -> {
-                size = min(reach * 0.6f, across * 0.17f)
-                goal[0] = side * across * 0.375f
-                goal[1] = 0f
-            }
-        }
-        goal[2] = size / reach
-        // Together they have about as many dots as one of them alone.
-        goal[3] = if (speaks) 0.65f else if (place == 2) 0.2f else if (sumsUp) 0.35f else 0.5f
+        return actor.show < 0.98f || figure.outfit.busy || (fittings[figure]?.look ?: Look()) != (wishes.looks[actor.name] ?: Look()) || fittings[figure]?.coat != null
     }
 
     /** Only the background, which is quick, so that nothing has to wait for him. */
@@ -303,8 +242,7 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         // The words may lie beside him, where the screen is wide.
         nerves.move(dt, now, wishes.cells, max(beside * 2, 0f) to wide - 2 * abs(beside), words, floatArrayOf(me[0], me[1], reach), still)
         nerves.web(wide, high, now, whom?.own ?: KNOT, KNOT, web * 0.34f)
-        // Among three there is no one for them to belong to.
-        nerves.places(now, me, whom?.own ?: KNOT, whom?.feel ?: nobody, pixelsWide / wide, if (wishes.company.isEmpty() && whom?.figure is BallFigure) show else 0f)
+        nerves.places(now, me, whom?.own ?: KNOT, whom?.feel ?: nobody, pixelsWide / wide, if (whom?.figure is BallFigure) show else 0f)
     }
 
     /** Moves everything by [ease] of its way to where the app wants it now. */
@@ -315,33 +253,24 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     private fun faceOf(name: String) = wishes.looks[name]?.face.orEmpty()
 
-    /** Lets the characters in whom the app wants to see now. Call it before each frame. */
+    /** Lets him in as the app wants to see him now. Call it before each frame. */
     fun enter() {
         val name = wishes.who
-        val company = wishes.company
         val old = front
-        if (old?.name != name || old.face != faceOf(name)) {
-            val next = actors.find { it.name == name && it.face == faceOf(name) } ?: actor(name, old?.feel.takeIf { company.isEmpty() }) ?: return
-            // Whoever is alone here makes room at once. Of several, each goes on his way.
-            if (company.isEmpty() && next !in actors) actors.clear()
-            actors.remove(next)
-            actors += next
-            work.begin()
-            steady = false
-        }
-        // One at a time, because it takes a moment to read what they are made of.
-        val missing = company.find { one -> actors.none { it.name == one && it.face == faceOf(one) } } ?: return
-        actors.add(0, actor(missing, null) ?: return)
+        if (old?.name == name && old.face == faceOf(name)) return
+        if (name.isEmpty()) return
+        front = actor(name, old?.feel)
+        work.begin()
         steady = false
     }
 
-    private fun actor(name: String, feel: Feel?): Actor? {
+    private fun actor(name: String, feel: Feel?): Actor {
         val whose = faceOf(name)
         // With somebody's face he is that head, whoever he was before.
         val figure = cast.getOrPut(name to whose) {
-            Head.ALL[whose]?.let { HeadFigure(gl, files, it) } ?: BallFigure(gl, files, Temper.of(name) ?: return null)
+            Head.ALL[whose]?.let { HeadFigure(gl, files, it) } ?: BallFigure(gl, files)
         }
-        return Actor(name, whose, figure, feel ?: Feel(), Temper.of(name)?.tone ?: 0x6fb2dc).also { if (wishes.still) it.show = 1f }
+        return Actor(name, whose, figure, feel ?: Feel(), Temper.TONE).also { if (wishes.still) it.show = 1f }
     }
 
     /** Gives [actor] the look that the app wants him to have, as soon as it is worked out. */
@@ -393,24 +322,26 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     /** Draws him as he is at [ms]. */
     fun frame(ms: Double, cost: Double = 0.0) {
-        if (steady && show >= 0.98f) work.judge(ms - last - gap(ms, cost), cost)
+        if (gl.apart && steady && show >= 0.98f) work.judge(ms - last - gap(cost), cost)
         steady = true
+        pixelsWide = (fullWide * fine).roundToInt()
+        pixelsHigh = (fullHigh * fine).roundToInt()
         val dt = min(0.07, (ms - last) / 1000).coerceAtLeast(0.001).toFloat()
         last = ms
         val still = wishes.still
         fun ease(speed: Float) = if (still) 1f else 1 - exp(-dt * speed)
         if (!still) now += dt
-        for (actor in actors) {
-            // The others listen to the one who has the word.
-            val does = if (actor === front || wishes.pose == "idle") wishes.pose else "hear"
+        front?.let { actor ->
+            val does = wishes.pose
             val feel = actor.feel
-            POSES.forEachIndexed { i, pose -> feel.does[i] += ((if (pose == does) 1 else 0) - feel.does[i]) * ease(4.2f) }
+            POSES.forEachIndexed { i, pose -> feel.does[i] += ((if (pose == does || i == 0 && does == "load") 1 else 0) - feel.does[i]) * ease(4.2f) }
+            feel.load += ((if (does == "load") 1 else 0) - feel.load) * ease(3f)
             feel.chant += ((if (does == "chant") 1 else 0) - feel.chant) * ease(4.2f)
             feel.acting.move(dt)
             listen(actor, dt)
+            feel.poke[2] += ((if (finger && touches) 1 else 0) - feel.poke[2]) * ease(9f)
         }
         for (i in 0..1) push[i] *= exp(-dt * 3)
-        for (actor in actors) if (actor === front) feel.poke[2] += ((if (finger && touches) 1 else 0) - feel.poke[2]) * ease(9f) else look(actor, ease(5f))
 
         // While he is a picture his old place stays, and on the way back he goes straight to the new one.
         val area = wishes.area
@@ -429,62 +360,48 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         }
         swarm.move(dt)
         shape.move(dt, push, finger, still)
-        for (actor in actors) {
-            val stays = actor === front || actor.name in wishes.company
-            actor.show += ((if (stays) 1 else 0) - actor.show) * ease(if (stays) 4f else 7f)
-            place(actor)
-            if (stays) for (i in goal.indices) actor.seat[i] += (goal[i] - actor.seat[i]) * if (actor.seated) ease(3.6f) else 1f
-            actor.seated = true
+        front?.let { actor ->
+            actor.show += (1 - actor.show) * ease(4f)
             val feel = actor.feel
-            feel.whole = if (stays) min(swarm.left, shape.left) else ramp(actor.show, 0.05f, 0.8f)
-            feel.detail = wishes.detail * actor.seat[3]
+            feel.whole = min(swarm.left, shape.left)
+            feel.detail = wishes.detail
             feel.floor = if (area == null) -1f else 1 - 2 * area[2] / high
         }
-        actors.removeAll { it !== front && it.name !in wishes.company && it.show < 0.05f }
 
         gl.begin(pixelsWide, pixelsHigh)
         backdrop(ease(6f))
         tissue(dt, still)
-        for (actor in actors) grow(actor, dt, still)
+        front?.let { grow(it, dt, still) }
         val unit = 2 * Eye.FAR * Eye.HALF / high
-        // The one who sums up is before the others, whose light reaches far.
-        val last = wishes.company.lastOrNull()
-        for (actor in actors) if (actor.name != last) draw(actor, dt, still, unit)
-        for (actor in actors) if (actor.name == last) draw(actor, dt, still, unit)
-        val seat = front?.seat ?: FloatArray(4)
-        val right = beside + seat[0]
-        val down = middle - seat[1]
-        val far = reach * seat[2]
+        front?.let { draw(it, dt, still, unit) }
         tints.mix(feel.does, tint)
-        shape.draw(eye, feel, now, tint, right * unit, (high / 2 - down) * unit, far * unit * (0.3f + 0.7f * show), unit / Eye.FAR, pixelsWide / wide)
-        swarm.draw(eye, at, wide, high, wide / 2 + right, down, far, wishes.there, pixelsWide / wide)
+        shape.draw(eye, feel, now, tint, beside * unit, (high / 2 - middle) * unit, reach * unit * (0.3f + 0.7f * show), unit / Eye.FAR, pixelsWide / wide)
+        swarm.draw(eye, at, wide, high, wide / 2 + beside, middle, reach, wishes.there, pixelsWide / wide)
         gl.end()
     }
 
     /** The nerves of [actor], in the colour that he has now. They go into him while he is something else. */
     private fun grow(actor: Actor, dt: Float, still: Boolean) {
-        val asked = wishes.looks[actor.name]?.dyes?.get(Part.All)?.colours?.firstOrNull() ?: Temper.of(actor.name)?.tone ?: return
+        val asked = wishes.looks[actor.name]?.dyes?.get(Part.All)?.colours?.firstOrNull() ?: Temper.TONE
         val ease = if (still) 1f else 1 - exp(-dt * 3)
         for (k in 0..2) actor.own[k] += ((asked shr (16 - 8 * k) and 255) / 255f - actor.own[k]) * ease
-        val goes = if (actor.figure !is BallFigure || shape.there && actor === front || swarm.leaving) 0f else 1f
+        val goes = if (actor.figure !is BallFigure || shape.there || swarm.leaving) 0f else 1f
         actor.arms += (goes - actor.arms) * if (still) 1f else 1 - exp(-dt * if (goes == 0f) 6 else 3)
-        me[0] = wide / 2 + beside + actor.seat[0]
-        me[1] = middle - actor.seat[1]
-        me[2] = reach * actor.seat[2] / BALL
-        val others = if (wishes.company.isEmpty() || actor === front) 1f else 0.6f
-        nerves.arms(now, me, actor.own, actor.feel, actor.arms, ramp(actor.show, 0.3f, 1f) * others * (1 - actor.figure.outfit.clearer))
+        me[0] = wide / 2 + beside
+        me[1] = middle
+        me[2] = reach / BALL
+        nerves.arms(now, me, actor.own, actor.feel, actor.arms, ramp(actor.show, 0.3f, 1f) * (1 - actor.figure.outfit.clearer))
     }
 
     private fun draw(actor: Actor, dt: Float, still: Boolean, unit: Float) {
         val figure = actor.figure
         val feel = actor.feel
-        val reach = reach * actor.seat[2]
         val size = reach * unit / figure.size * (0.3f + 0.7f * actor.show) * (if (figure.shrinks) feel.whole.coerceAtLeast(0.001f) else 1f)
         dress(actor)
         val outfit = figure.outfit
         outfit.move(dt, still)
         at.set(
-            (beside + actor.seat[0]) * unit, (high / 2 - middle + actor.seat[1] - outfit.down * reach) * unit, 0f,
+            beside * unit, (high / 2 - middle - outfit.down * reach) * unit, 0f,
             turnZ = outfit.turned, wide = size * outfit.across, tall = size * outfit.up, deep = size * outfit.deep,
         )
         for (k in 0..2) feel.behind[k] = light.of("near", 3)[k] * NEAR + light.of("far", 3)[k] * (1 - NEAR)
@@ -493,28 +410,13 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         if (feel.whole > 0.01f) figure.draw(eye, at, unit / Eye.FAR, pixelsWide / wide)
     }
 
-    /** Whoever listens looks at the one who has the word. */
-    private fun look(actor: Actor, ease: Float) {
-        val to = front ?: return
-        val across = to.seat[0] - actor.seat[0]
-        val up = to.seat[1] - actor.seat[1]
-        val far = hypot(across, up).coerceAtLeast(1f)
-        val feel = actor.feel
-        feel.gaze[0] += (across / far * 0.8f - feel.gaze[0]) * ease
-        feel.gaze[1] += (up / far * 0.8f - feel.gaze[1]) * ease
-        // Nothing touches him, only his eyes are led.
-        feel.poke[0] = FAR_OFF
-        feel.poke[1] = FAR_OFF
-        feel.poke[2] += ((if (wishes.pose == "idle") 0 else 1) - feel.poke[2]) * ease
-    }
-
     /** The app listens to the voice and knows the shape of the mouth for each sound. */
     private fun listen(actor: Actor, dt: Float) {
         val feel = actor.feel
-        val level = if (actor === front) house.loudness else 0f
-        val talks = actor === front && (wishes.pose == "speak" || wishes.pose == "chant")
+        val level = house.loudness
+        val talks = wishes.pose == "speak" || wishes.pose == "chant"
         // He may also say a word while he still thinks.
-        val said = if (actor === front) house.mouth else null
+        val said = house.mouth
         for (i in 0..5) {
             // Before the sounds are known, the jaw at least follows the loudness.
             val to = if (said != null) said[i] * (if (i > 0) 1f else 0.55f + 0.45f * min(1f, level * 2.4f)) else if (talks && i == 0) min(0.7f, level * 0.9f) else 0f
@@ -524,8 +426,6 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         val mood = feel.acting.mood ?: said?.get(7)?.toInt()?.takeIf { it > 0 } ?: wishes.mood
         for (i in feel.mood.indices) feel.mood[i] += ((if (i == mood) 1 else 0) - feel.mood[i]) * (1 - exp(-dt * 4))
         feel.level += (level - feel.level) * (1 - exp(-dt * (if (level > feel.level) 24 else 11)))
-        // The others hear the one who has the word, who comes last.
-        if (actor !== front) return front?.feel?.heard?.copyInto(feel.heard).let {}
         beat += dt
         while (beat > BEAT) {
             beat -= BEAT
@@ -584,63 +484,60 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         fingerX = x
         fingerY = y
         val actor = front ?: return
-        fun far(whom: Actor) = (x - wide / 2 - beside - whom.seat[0]) / (reach * whom.seat[2]) to (middle - whom.seat[1] - y) / (reach * whom.seat[2])
-        val (across, over) = far(actor)
-        val (right, up) = onHim(across, over)
+        val (right, up) = onHim((x - wide / 2 - beside) / reach, (middle - y) / reach)
         feel.poke[0] = right * actor.figure.size
         feel.poke[1] = up * actor.figure.size
         feel.gaze[0] = right.coerceIn(-1f, 1f)
         feel.gaze[1] = up.coerceIn(-1f, 1f)
-        touches = hypot(right, up) < 1.1f || actors.any { it !== actor && far(it).let { (a, b) -> hypot(a, b) < 1.1f } }
+        touches = hypot(right, up) < 1.1f
     }
 
-    private companion object {
-        val POSES = listOf("idle", "hear", "think", "search", "speak")
+    companion object {
+        /** From one picture to the next, in ms. */
         const val QUICK = 16.6
-        const val SLOW = 33.3
-        const val QUIET_MS = 45_000
-        const val STILL_MS = 180_000
-        const val DOTS = 4_500
+        private val POSES = listOf("idle", "hear", "think", "search", "speak")
+        private const val SLOW = 33.3
+        private const val DOTS = 4_500
 
         /** A finger there touches nobody. */
-        const val FAR_OFF = 9f
 
         /** So much farther than the ball itself its nerves reach. See [BallFigure.size]. */
-        const val BALL = 1.42f
+        private const val BALL = 1.42f
 
         /** So many seconds pass from one loudness that is written down to the next. */
-        const val BEAT = 1 / 34f
-        val KNOT = parts(0x6fb2dc)
+        private const val BEAT = 1 / 34f
+        private val KNOT = parts(0x6fb2dc)
 
         /** So much of what is behind him has the first colour of the background. */
-        const val NEAR = 0.7f
+        private const val NEAR = 0.7f
 
         /** From so many places on him the dots come that form something. */
-        const val FORMED = 24_000
+        private const val FORMED = 24_000
     }
 }
 
 /**
- * How often he can move on this phone. When frames keep coming late he moves half as often, because an even pace looks
- * better than an uneven one, and after a while he tries again. Nothing is ever taken away from him instead: up to
- * 0.4.6-preview7 a phone that was busy for a moment, as it is right after the app has opened, left him with a coarser
- * picture for good, and the owner saw that dots were missing.
+ * How finely he can be drawn on the processor, so that there are 60 pictures of him in every second. When they come late, or
+ * nearly do, the next ones have fewer points, and the screen stretches them. No dot is ever missing: up to 0.4.6-preview7 a phone
+ * that was busy for a moment lost some for good, and the owner saw it. So he also gets finer again as soon as there is time
+ * for it, and after a try that came too early only waits longer.
  */
 internal class Work {
+    private var step = 0
     private var late = 0
     private var seen = 0
     private var good = 0
     private var patience = FIRST_PATIENCE
 
-    var calm = false
-        private set
+    /** The share of all points in each direction. */
+    val fine get() = STEPS[step]
+    val coarsest get() = step == STEPS.lastIndex
 
+    /** Something else has drawn him meanwhile. How fine he can be here is still the best guess. */
     fun begin() {
         late = 0
         seen = 0
         good = 0
-        calm = false
-        patience = FIRST_PATIENCE
     }
 
     /** One frame came [ms] later than it should have, and each takes about [cost] to draw. */
@@ -648,26 +545,38 @@ internal class Work {
         if (ms > 1000) return
         seen++
         if (ms > 12) late++
-        if (seen < 60 && late < 15) return
-        val part = late.toFloat() / seen
+        if (seen < GROUP && late < MOST_LATE) return
+        val slow = late >= MOST_LATE || cost > MOST_MS
+        val calm = late <= 1 && step > 0 && cost * (STEPS[step - 1] / fine).let { it * it } < MOST_MS * 0.9
         late = 0
         seen = 0
-        if (!calm) {
-            if (part < 0.2f && cost < 13) return
-            calm = true
+        if (slow) {
+            // It was only just made finer, and that was too early.
+            if (good < 0) patience = min(patience * 2, 60)
             good = 0
-        } else if (part > 0.05f || cost > 10) {
-            good = 0
-        } else if (++good >= patience) {
-            calm = false
-            // Each time that it was too early he waits longer.
-            patience = min(patience * 2, 60)
+            if (!coarsest) step++
+        } else if (!calm) good = 0
+        else if (++good >= patience) {
+            step--
+            good = -patience
         }
     }
 
-    private companion object {
-        /** In groups of 60 frames, which are two seconds each. */
-        const val FIRST_PATIENCE = 3
+    companion object {
+        private val STEPS = floatArrayOf(1f, 0.85f, 0.72f, 0.6f)
+
+        /** Half of all points. */
+        const val HALF = 0.72f
+
+        /** Half a second of frames is looked at together, or fewer when these come late. */
+        private const val GROUP = 30
+        private const val MOST_LATE = 4
+
+        /** In such groups. */
+        private const val FIRST_PATIENCE = 6
+
+        /** What is left of a sixtieth of a second belongs to the rest of the phone. */
+        private const val MOST_MS = 12.0
     }
 }
 

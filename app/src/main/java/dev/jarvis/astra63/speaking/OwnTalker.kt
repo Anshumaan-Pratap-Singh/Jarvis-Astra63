@@ -11,6 +11,7 @@ import dev.jarvis.astra63.Processor
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.VOICE_CORES
 import dev.jarvis.astra63.core.language.Tongue
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.Manner
 import dev.jarvis.astra63.core.speaking.OPENINGS
 import dev.jarvis.astra63.core.speaking.Opening
@@ -53,7 +54,7 @@ internal class OwnTalker private constructor(
     private class Somebody(val manner: Manner, val speed: Float, val tongue: Tongue = Tongue())
 
     @Volatile private var now = Somebody(manner, speed)
-    override val name get() = "${now.manner.speaker.name}, in $steps steps"
+    override val name get() = "${ChosenVoice.entries.find { it.manner.speaker == now.manner.speaker }?.name}, in $steps steps"
 
     /** More steps sound smoother and take longer. */
     @Volatile var steps = steps
@@ -172,22 +173,8 @@ internal class OwnTalker private constructor(
 
     private fun key(part: Regional, who: Somebody) = "${part.code} ${part.native} ${who.manner} ${who.speed}"
 
-    /** Says the characters' own names ahead of time where they come from another language, or the first "I'm Brahma" would take longer. */
-    private fun practise(who: Somebody) {
-        try {
-            for (part in mixed(NAMES, own()).parts) {
-                val key = key(part, who)
-                words.getOrPut(key) { before?.sound(key) ?: word(part.native, part.code, who).also { before?.keep(key, it) } }
-            }
-        } catch (error: Exception) {
-            // Then it is said when it is needed, and what is wrong shows there.
-            Log.w("JarvisVoice", "No names ahead of time", error)
-        }
-        practise(who, OPENINGS)
-    }
-
-    /** The same for what he may say while he thinks. A reply that comes in between only waits for one of them. */
-    private fun practise(who: Somebody, openings: List<String>) {
+    /** Says ahead of time what he may say while he thinks. A reply that comes in between only waits for one of them. */
+    private fun practise(who: Somebody, openings: List<String> = OPENINGS) {
         val words = openings.firstOrNull() ?: return
         if (before == null || who !== now) return
         worker.launch {
@@ -292,7 +279,6 @@ internal class OwnTalker private constructor(
         private const val SLOWEST = 0.7f
 
         private const val ENGLISH = "en"
-        private const val NAMES = "Iris, Plato, Brahma"
 
         /** How much slower a word is said that stands alone, also one shorter than so many seconds, and how many are kept. */
         private const val WORD_PACE = 0.8f
@@ -305,7 +291,7 @@ internal class OwnTalker private constructor(
         private const val LONGEST_REST_MS = 240
         private const val START_LIMIT_MS = 60_000L
         private const val PATIENT_LIMIT_MS = 300_000L
-        private const val STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
+        private const val STOPPED = "Saraswati’s voice stopped working. The reply is on your screen."
 
         /**
          * Loads the voice, which takes a few seconds, so do it before the first reply.

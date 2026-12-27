@@ -61,8 +61,12 @@ internal const val OPENING_LETTERS = 60
  * @property pace Seconds of speech made in one second of work.
  * @property voiceGapMs Silence while the voice was still making the next words.
  * @property textGapMs Silence while the reply had not got any further.
+ * @property before What it did until the reply was heard.
  */
-class SpeechReport(val pieces: Int, val pace: Float, val gaps: Int, val voiceGapMs: Long, val textGapMs: Long)
+class SpeechReport(val pieces: Int, val pace: Float, val gaps: Int, val voiceGapMs: Long, val textGapMs: Long, val before: Before = Before(0, 0, 0)) {
+    /** In ms: [gathered] enough of the reply to say something, [made] the first piece, and [held] it back so that no pause would follow it. */
+    class Before(val gathered: Long, val made: Long, val held: Long)
+}
 
 /**
  * Reads a reply aloud while it is still being written.
@@ -129,6 +133,9 @@ class Narrator(
         private var making = false
         private var allMade = false
         private var firstText = 0L
+        private var enoughAt = 0L
+        private var madeAt = 0L
+        private var begunAt = 0L
 
         suspend fun speak(text: Flow<String>, opening: Opening?): SpeechReport = try {
             coroutineScope {
@@ -157,7 +164,7 @@ class Narrator(
                 finishPlaying()
                 follower.cancel()
             }
-            SpeechReport(pieces, soundMs.toFloat() / workMs.coerceAtLeast(1), gaps, voiceGapMs, textGapMs)
+            SpeechReport(pieces, soundMs.toFloat() / workMs.coerceAtLeast(1), gaps, voiceGapMs, textGapMs, SpeechReport.Before(between(firstText, enoughAt), between(enoughAt, madeAt), between(madeAt, begunAt)))
         } finally {
             output?.close()
             mouth?.rest()
@@ -210,6 +217,7 @@ class Narrator(
             held.forEach(speaker::play)
             held.clear()
             begun = true
+            begunAt = System.nanoTime()
             onSound(null)
         }
 
@@ -230,6 +238,7 @@ class Narrator(
         }
 
         private fun since(then: Long) = (System.nanoTime() - then) / 1_000_000
+        private fun between(from: Long, to: Long) = ((to - from) / 1_000_000).coerceAtLeast(0)
 
         private suspend fun say(piece: Piece) = coroutineScope {
             val text = piece.asSaid()
@@ -243,7 +252,10 @@ class Narrator(
             var parts = 0
             mouth?.begin(start, piece.raw)
             making = true
-            if (pieces == 0) onEnough()
+            if (pieces == 0) {
+                enoughAt = asked
+                onEnough()
+            }
             val made = engine.make(text).catch { throw it as? PartFailure ?: PartFailure(VOICE_STOPPED) }.produceIn(this)
             try {
                 while (true) {
@@ -268,7 +280,7 @@ class Narrator(
                 made.cancel()
                 making = false
             }
-            pieces++
+            if (pieces++ == 0) madeAt = System.nanoTime()
             workMs += since(asked)
             pacing.note(text.length, since(asked))
             // Without the silence around it, which nobody waits for.
@@ -302,6 +314,7 @@ class Narrator(
                 loudness[place] = maxOf(loudness[place], min(1.0, LOUDNESS * sqrt(energy / (to - from))).toFloat())
             }
             queued += samples.size
+            mouth?.sounds(loudness.toFloatArray(), step)
         }
 
         private fun leftMs() = (queued - (output?.heard() ?: 0)) * 1000 / rate
@@ -358,7 +371,7 @@ class Narrator(
         const val OPENING_REST_MS = 120
 
         val SPACES = Regex("\\s+")
-        const val VOICE_STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
+        const val VOICE_STOPPED = "Saraswati’s voice stopped working. The reply is on your screen."
     }
 }
 

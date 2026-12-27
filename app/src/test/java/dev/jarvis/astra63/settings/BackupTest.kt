@@ -56,7 +56,7 @@ class BackupTest {
     @Test fun refusesOtherFilesAndSkipsBrokenEntries() {
         val phone = Phone(File(folder.root, "chat"))
         fun why(text: String) = assertThrows(PartFailure::class.java) { runBlocking { phone.backup.restore(text) } }.message.orEmpty()
-        for (other in listOf("", "hello", "[1]", "{\"memories\":[]}", "null", "\u0000\u0001")) assertTrue(other, "isn’t a Jarvis backup" in why(other))
+        for (other in listOf("", "hello", "[1]", "{\"memories\":[]}", "null", "\u0000\u0001")) assertTrue(other, "isn’t a Saraswati backup" in why(other))
         assertTrue("newer version" in why("""{"kind":"jarvis-backup","schema":9}"""))
         val broken = """{"kind":"jarvis-backup","schema":1,"notes":[{"x":1}],"chat":[null,{"id":4},{"id":5,"request":"Hi","reply":"Hello"}],"memories":[{"text":"x"},null]}"""
         assertEquals("Restored 0 memories and 1 message from the chat.", runBlocking { phone.backup.restore(broken) })

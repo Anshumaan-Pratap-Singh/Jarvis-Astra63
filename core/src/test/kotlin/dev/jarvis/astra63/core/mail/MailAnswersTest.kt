@@ -40,7 +40,7 @@ class MailAnswersTest {
 
     @Test fun listsWhatIsNew() = runBlocking<Unit> {
         val two = "You have 2 unread emails:\nSam Patel: Lunch on Friday?\nHMRC: Your tax return is due"
-        for (request in listOf("Do I have any new emails?", "any emails", "Check my email", "check my inbox please", "Have I got any unread emails?", "Hey Jarvis, any new e-mails?", "How many unread emails do I have?", "show me my unread emails", "are there any emails for me", "any emails in my inbox"))
+        for (request in listOf("Do I have any new emails?", "any emails", "Check my email", "check my inbox please", "Have I got any unread emails?", "Hey Saraswati, any new e-mails?", "How many unread emails do I have?", "show me my unread emails", "are there any emails for me", "any emails in my inbox"))
             assertEquals(request, two, said(request))
         assertEquals("You have 3 emails:\nSam Patel: Lunch on Friday?\nHMRC: Your tax return is due\nPriya Rao: no subject", said("Show me my latest emails"))
         assertEquals("You have one email today, today at 9:14 am. Sam Patel: Lunch on Friday?", said("What emails did I get today?"))

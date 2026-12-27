@@ -79,6 +79,7 @@ import dev.jarvis.astra63.settings.MemoryCalls
 import dev.jarvis.astra63.settings.TaskCalls
 import dev.jarvis.astra63.settings.MemoryScreen
 import dev.jarvis.astra63.settings.MemoryState
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.settings.MemoryView
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
@@ -109,7 +110,7 @@ class UseTest : ScreenTest() {
             state,
             ChatCalls(
                 send = { done += "send $it" }, stop = { done += "stop" }, talk = { done += "talk" }, mute = { done += "mute" },
-                openMenu = { done += "menu" }, become = { done += it.name },
+                openMenu = { done += "menu" },
                 openModels = { done += "models" }, dismissMissed = { done += "got it" }, comeBack = { done += "come back" },
             ),
         )
@@ -153,8 +154,8 @@ class UseTest : ScreenTest() {
     }
     @Test @Config(qualifiers = "w393dp-h3800dp-320dpi") fun settingsAreEasyToPress() {
         var topic by mutableStateOf<Topic?>(null)
-        val state = SettingsState(hearing = true, sharpHearing = true, moreVoices = true, ownVoices = false, hasKey = true, learning = true, learned = Progress(12, 3_000_000, 0),
-            callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Brahma to listOf("▁HE Y ▁BRO M ▁HA"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000)
+        val state = SettingsState(hearing = true, sharpHearing = true, moreVoices = true, chosen = ChosenVoice.System, hasKey = true, learning = true, learned = Progress(12, 3_000_000, 0),
+            callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Saraswati to listOf("▁HE Y ▁JA R V"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000)
         val alarms = AlarmNeeds(SetupNeed.entries, XiaomiStep.entries, opensAnywhere = false)
         open { key(topic) { SettingsScreen(state, alarms, SettingsCalls(), topic) } }
         checkEverything()
@@ -251,7 +252,7 @@ class UseTest : ScreenTest() {
 
     @Test fun everyPictureOfTheMenuLeadsSomewhere() {
         menu()
-        for (word in listOf("Memories, 24", "Pictures", "Earlier", "Alarms", "Characters", "Models, Gemma 4 E2B", "Settings")) compose.onNodeWithContentDescription(word).performClick()
+        for (word in listOf("Memories, 24", "Pictures", "Earlier", "Alarms", "Voice", "Models, Gemma 4 E2B", "Settings")) compose.onNodeWithContentDescription(word).performClick()
         for (word in listOf("Write", "Talk", "Close")) compose.onNodeWithText(word).performClick()
         assertEquals(Living.entries.map { it.name } + listOf("write", "talk", "back"), done)
     }
@@ -263,20 +264,12 @@ class UseTest : ScreenTest() {
         assertEquals(listOf("cancel 7"), done)
     }
 
-    @Test fun someoneElseComesFromTheListToo() {
-        open { CharactersScreen(setOf(Persona.Iris), null, false, CharacterCalls(become = { done += it.name }, reset = { done += "reset ${it.name}" }, hear = { done += "hear" })) }
+    @Test fun anotherVoiceIsOneTapAway() {
+        open { JarvisTheme(his = HisLook.read("all: #8a2be2")) { VoiceScreen(ChosenVoice.Iris, false, null, false, VoiceCalls(choose = { done += it.name }, hear = { done += "hear" }, reset = { done += "reset" }, download = { done += "download" })) } }
         checkEverything()
-        for (word in listOf("Hear the voice", "Look as always")) compose.onNodeWithText(word).performClick()
-        compose.onNodeWithText("Brahma").performClick()
-        assertEquals(listOf("hear", "reset Iris", "Brahma"), done)
-    }
-
-    @Test fun anotherNameBringsSomeoneElse() {
-        chat()
-        // A screen reader hears the name from the button, because Android leaves out letters that nobody sees.
-        compose.onNode(hasText("Plato") and hasClickAction(), useUnmergedTree = true).assertExists()
-        compose.onAllNodesWithText("Plato").onFirst().performClick()
-        assertEquals(listOf("Plato"), done)
+        for (word in listOf("Hear the voice", "Download the real voices", "Look as always")) compose.onNodeWithText(word).performClick()
+        for (voice in listOf("Plato", "Brahma", "System")) compose.onNodeWithText(voice).performClick()
+        assertEquals(listOf("hear", "download", "reset", "Plato", "Brahma", "System"), done)
     }
 
     /** Changing your mind halfway must work, and the last choice counts. */
@@ -301,7 +294,7 @@ class UseTest : ScreenTest() {
 
     @Test fun oneTapBringsHimBackFromWhatHeTurnedInto() {
         chat(answered.copy(form = Shaped("a dragon", Cloud(FloatArray(3), FloatArray(3), IntArray(1), 0.1f))))
-        compose.onNodeWithText("Back to Iris").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Back to normal").assertIsDisplayed().performClick()
         assertEquals(listOf("come back"), done)
         checkEverything()
     }

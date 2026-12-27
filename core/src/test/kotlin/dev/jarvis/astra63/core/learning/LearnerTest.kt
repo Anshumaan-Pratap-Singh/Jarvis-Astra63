@@ -57,7 +57,7 @@ class LearnerTest {
 
     @Test fun readsWhatTheOwnerAskedAboutAndAnswersFromIt() = runBlocking {
         val learned = Learned(library) { true }
-        learned.wonder("Hey Jarvis, how far is the moon from the earth?")
+        learned.wonder("Hey Saraswati, how far is the moon from the earth?")
         assertEquals(Ending.Enough, learn(most = 1))
         assertEquals("moon earth", site.asked.single())
         assertEquals(setOf("Moon"), titles())

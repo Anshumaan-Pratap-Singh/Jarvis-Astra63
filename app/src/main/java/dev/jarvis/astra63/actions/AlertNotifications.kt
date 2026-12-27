@@ -26,7 +26,7 @@ internal class AlertNotifications(private val context: Context) {
                     enableVibration(false)
                 },
                 NotificationChannel(BACKUP, "Backup alarm sound", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Rings if Android stops Jarvis from playing its own alarm."
+                    description = "Rings if Android stops Saraswati from playing its own alarm."
                     setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
                     enableVibration(true)
                 },
@@ -45,7 +45,7 @@ internal class AlertNotifications(private val context: Context) {
         val open = PendingIntent.getActivity(
             context, 0, Intent(context, AlertActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
         )
-        val title = alerts.firstOrNull()?.title() ?: "Jarvis"
+        val title = alerts.firstOrNull()?.title() ?: "Saraswati"
         return Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.jarvis_mark)
             .setContentTitle(title)
@@ -123,7 +123,7 @@ internal fun List<Alert>.inWords(): AlertWords {
     return AlertWords(if (words == listOf(kinds)) "" else kinds, words.joinToString("\n"))
 }
 
-private const val UNREAD = "Unlock your phone and open Jarvis to read it."
+private const val UNREAD = "Unlock your phone and open Saraswati to read it."
 
 /** The owner's wording, or the time when there is none. */
 internal fun Alert.detail(context: Context): String = when {

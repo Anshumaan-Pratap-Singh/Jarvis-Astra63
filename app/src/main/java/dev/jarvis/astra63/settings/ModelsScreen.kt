@@ -78,10 +78,9 @@ internal fun ModelsScreen(state: SetupState, calls: ModelCalls) {
     val idle = state.operation == null
     val first = state.models.none { it.installed }
     var asking by remember { mutableStateOf(false) }
-    val who = Look.who.name
     Page(
         "Models", Living.Models.key, calls.back, covered = asking, canLeave = idle,
-        plates = if (first) null else ({ Plate("Talk to $who", calls.talk, share = 1.6f, stuff = Stuff.Solid, enabled = idle, tall = High) }),
+        plates = if (first) null else ({ Plate("Talk to me", calls.talk, share = 1.6f, stuff = Stuff.Solid, enabled = idle, tall = High) }),
         over = {
             Ask(asking, "Delete ${state.selected.model.name}?", "You’ll need to download it again to use it.", "Delete", { asking = false }, calls.delete)
         },
@@ -99,7 +98,7 @@ internal fun ModelsScreen(state: SetupState, calls: ModelCalls) {
                     Plate("Download all (${bytesName(missing.sumOf { it.model.file.bytes - it.bytes })})", calls.downloadAll, Modifier.fillMaxWidth(), enabled = idle)
                 }
                 if (missing.isNotEmpty()) {
-                    Quiet("Use Wi-Fi. A download goes on when you leave Jarvis, and the notification shows how far it is.", Modifier.asWords().padding(top = 14.dp))
+                    Quiet("Use Wi-Fi. A download goes on when you leave Saraswati, and the notification shows how far it is.", Modifier.asWords().padding(top = 14.dp))
                 }
             }
             if (!first) SpeedTests(state, calls)

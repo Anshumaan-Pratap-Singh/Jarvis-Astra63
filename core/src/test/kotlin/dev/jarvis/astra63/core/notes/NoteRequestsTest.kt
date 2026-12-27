@@ -12,7 +12,7 @@ class NoteRequestsTest {
     @Test fun understandsNoteRequests() {
         val expected = mapOf(
             "Note this: a set is a collection" to NoteCommand.Save("A set is a collection"),
-            "Jarvis, note this. The empty set is a subset of every set." to NoteCommand.Save("The empty set is a subset of every set."),
+            "Saraswati, note this. The empty set is a subset of every set." to NoteCommand.Save("The empty set is a subset of every set."),
             "Can you note this down please, continuity is about small changes" to NoteCommand.Save("Continuity is about small changes"),
             "note this: x = 3\nand y = 4" to NoteCommand.Save("x = 3\nand y = 4"),
             "Note this: -5 < x" to NoteCommand.Save("-5 < x"),
@@ -21,7 +21,7 @@ class NoteRequestsTest {
             "Save this as a note: every bounded sequence has a convergent subsequence" to NoteCommand.Save("Every bounded sequence has a convergent subsequence"),
             "Make a note: buy graph paper" to NoteCommand.Save("Buy graph paper"),
             "Note this" to NoteCommand.SaveLast,
-            "Hey Jarvis, please note this down" to NoteCommand.SaveLast,
+            "Hey Saraswati, please note this down" to NoteCommand.SaveLast,
             "Can you note that down?" to NoteCommand.SaveLast,
             "Make a note of that." to NoteCommand.SaveLast,
             "Save that as a note" to NoteCommand.SaveLast,

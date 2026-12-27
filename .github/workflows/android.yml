@@ -216,6 +216,9 @@ jobs:
       - name: Write, draw and mark in the notes
         if: ${{ !cancelled() && matrix.part == 'notes' }}
         run: .github/scripts/emulator-notes.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
+      - name: Delete him, install him again, and look for the memories
+        if: ${{ !cancelled() && matrix.part == 'notes' }}
+        run: .github/scripts/emulator-reinstall.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots
       - name: Make images with the real model
         if: ${{ !cancelled() && matrix.part == 'images' }}
         run: .github/scripts/emulator-images.sh dist/Jarvis-emulator.apk dev.jarvis.astra63.compare screenshots

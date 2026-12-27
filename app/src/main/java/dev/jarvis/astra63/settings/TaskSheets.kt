@@ -280,9 +280,9 @@ private fun OneTask(task: Task, from: MemorySheet, calls: TaskCalls, today: Loca
     WritingPlate(words, { words = it }, "Task", Modifier.fillMaxWidth(), keyboard = KEYS)
     WritingPlate(due, { due = it }, "When it is due", Modifier.fillMaxWidth(), "Friday at 5", singleLine = true)
     val understood = if (due.isBlank() || due == said) task.due.takeIf { due.isNotBlank() } else calls.understood(due)
-    if (due.isNotBlank() && due != said) Quiet(understood?.let { "That is ${it.said(today)}." } ?: "Jarvis doesn’t understand that as a day yet.", Modifier.padding(horizontal = Look.inset))
+    if (due.isNotBlank() && due != said) Quiet(understood?.let { "That is ${it.said(today)}." } ?: "Saraswati doesn’t understand that as a day yet.", Modifier.padding(horizontal = Look.inset))
     WritingPlate(repeat, { repeat = it }, "How often it repeats", Modifier.fillMaxWidth(), "Every week", singleLine = true)
-    if (task.due != null && task.due!!.time == null) ReadingPlate { Quiet("Jarvis reminds you at 9 in the morning. Add a time, such as “Friday at 5”, for another.") }
+    if (task.due != null && task.due!!.time == null) ReadingPlate { Quiet("Saraswati reminds you at 9 in the morning. Add a time, such as “Friday at 5”, for another.") }
     Plates {
         Plate("Remove", { calls.remove(task); go(from) }, tall = 64.dp)
         Plate("Open its note", { open(task.note.id) }, tall = 64.dp)
@@ -413,7 +413,7 @@ private fun Planning(shelf: Shelf, calls: TaskCalls, today: LocalDate, go: (Memo
     WritingPlate(goal, { goal = it }, "Goal", Modifier.fillMaxWidth(), "What it is for", keyboard = KEYS)
     WritingPlate(next, { next = it }, "Next step", Modifier.fillMaxWidth(), "Empty means the first open task", keyboard = KEYS)
     WritingPlate(due, { due = it }, "Deadline", Modifier.fillMaxWidth(), "1 March", singleLine = true)
-    if (due.isNotBlank() && due != said) Quiet(understood?.let { "That is ${Due(it.day).said(today)}." } ?: "Jarvis doesn’t understand that as a day yet.", Modifier.padding(horizontal = Look.inset))
+    if (due.isNotBlank() && due != said) Quiet(understood?.let { "That is ${Due(it.day).said(today)}." } ?: "Saraswati doesn’t understand that as a day yet.", Modifier.padding(horizontal = Look.inset))
     Plates {
         Plate("Leave it", { go(ShelfSheet.Open(shelf.id)) }, tall = 64.dp)
         Plate("Save the plan", { calls.plan(shelf, goal, next, if (due == said) KEEP else due); go(ShelfSheet.Open(shelf.id)) }, stuff = Stuff.Live, enabled = due.isBlank() || due == said || understood != null, tall = 64.dp)
@@ -426,7 +426,7 @@ internal fun Birthdays(map: NoteMap, today: LocalDate = LocalDate.now(), open: (
     val all = remember(map, today) { map.birthdays(today) }
     ReadingPlate {
         Heading("Birthdays", style = MaterialTheme.typography.titleMedium)
-        Quiet(if (all.isEmpty()) "Say “remember that Anna’s birthday is on 3 May”, and it appears here." else "Jarvis reminds you a week before and on the day.")
+        Quiet(if (all.isEmpty()) "Say “remember that Anna’s birthday is on 3 May”, and it appears here." else "Saraswati reminds you a week before and on the day.")
     }
     for (one in all.take(12)) ChoicePlate(one.who.replaceFirstChar(Char::uppercase), false, { open(one.note) }, one.next(today).let { day -> Due(day).said(today).replaceFirstChar(Char::uppercase) + (one.turns(day)?.let { ", turns $it" } ?: "") })
 }

@@ -54,7 +54,7 @@ import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.sharing.Sharing
-import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.hearing.CallChoices
 import dev.jarvis.astra63.hearing.CallService
 import dev.jarvis.astra63.look.Ask
@@ -105,8 +105,7 @@ internal class SettingsCalls(
     val setAloud: (Boolean) -> Unit = {},
     val clearChat: () -> Unit = {},
     val setSpeed: (Float) -> Unit = {},
-    val setSpeaker: (Speaker) -> Unit = {},
-    val setOwnVoices: (Boolean) -> Unit = {},
+    val choose: (ChosenVoice) -> Unit = {},
     val setDrawsOn: (WorksOn) -> Unit = {},
     val setThinksOn: (WorksOn) -> Unit = {},
     val setDetail: (Int) -> Unit = {},
@@ -138,6 +137,7 @@ internal class SettingsCalls(
     val forgetPc: () -> Unit = {},
     val allow: (SetupNeed) -> Unit = {},
     val open: (XiaomiStep) -> Unit = {},
+    val openTest: () -> Unit = {},
 )
 
 /** What the owner can do about being called. [install] also switches it on. */
@@ -154,18 +154,19 @@ internal class AlarmNeeds(val missing: List<SetupNeed> = emptyList(), val xiaomi
 
 /** Things in the settings that take a while to get back once they are gone. */
 internal enum class Removal(val title: String, val text: String, val button: String = "Remove") {
-    Hearing("Remove speech recognition?", "You’ll need to download it again before you can talk to Jarvis."),
-    SharpHearing("Remove sharper hearing?", "Jarvis will still listen, and will mishear you more often."),
+    Hearing("Remove speech recognition?", "You’ll need to download it again before you can talk to Saraswati."),
+    SharpHearing("Remove sharper hearing?", "Saraswati will still listen, and will mishear you more often."),
     Checking("Remove the checker?", "I’ll go by the second hearing alone, and mishear you more often when it’s noisy or you’re further away."),
     Filter("Remove the filter for your voice?", "I’ll forget your voice, and may write down what a television says."),
-    WorldHearing("Remove the other languages?", "Jarvis will only hear English. You can still type in other languages."),
+    WorldHearing("Remove the other languages?", "Saraswati will only hear English. You can still type in other languages."),
     Images("Remove image making?", "You’ll need to download it again before I can make new ones. The images in our chat stay."),
-    Voices("Remove the extra voices?", "Jarvis will use your phone’s own voice until you download them again."),
-    Meaning("Remove better memory search?", "Jarvis keeps your memories and still searches them by their words."),
+    Voices("Remove the extra voices?", "Saraswati will use your phone’s own voice until you download them again."),
+    Meaning("Remove better memory search?", "Saraswati keeps your memories and still searches them by their words."),
     Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),
-    Learned("Delete everything it learned?", "Every page that Jarvis saved by itself will be gone, and the topics it wanted to read about.", "Delete"),
+    Learned("Delete everything it learned?", "Every page that Saraswati saved by itself will be gone, and the topics it wanted to read about.", "Delete"),
     Sharing("Stop sharing your memory?", "The copy on the server is deleted, and every key stops working. Everything stays on this phone, and your PC keeps what it has.", "Stop sharing"),
-    Pc("Forget your PC?", "Jarvis will only think on this phone. To use the PC again, you’ll need a new code from it.", "Forget"),
+    Occupied("Delete what the server has?", "The memories there and every key for other AIs are gone for good. Then I send what is on this phone.", "Delete"),
+    Pc("Forget your PC?", "Saraswati will only think on this phone. To use the PC again, you’ll need a new code from it.", "Forget"),
     Chat("Clear this chat?", "This deletes the whole conversation from your phone. You can’t undo it.", "Clear chat"),
     Snapshots("Delete the snapshots?", "What you deleted or changed in the last year can’t be brought back after this. Everything that is here now stays.", "Delete"),
     Key("Remove your key?", "Web search still works without one, with a lower limit."),
@@ -173,7 +174,7 @@ internal enum class Removal(val title: String, val text: String, val button: Str
 
 /** Connects the settings to the phone. */
 @Composable
-internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAloud: (Boolean) -> Unit, clearChat: () -> Unit, openMemories: () -> Unit, openLearned: () -> Unit, findFastest: () -> Unit, back: () -> Unit) {
+internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAloud: (Boolean) -> Unit, clearChat: () -> Unit, openMemories: () -> Unit, openLearned: () -> Unit, findFastest: () -> Unit, openTest: () -> Unit, back: () -> Unit) {
     val state by settings.state.collectAsState()
     LaunchedEffect(Unit) { settings.open() }
     val context = LocalContext.current
@@ -193,7 +194,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
     // What to do with the microphone once the owner allows it.
     var forEars by remember { mutableStateOf<(() -> Unit)?>(null) }
     val askEars = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) forEars?.invoke() else settings.tell("I can’t listen without the microphone. You can allow it in the phone’s settings, under Apps, Jarvis, Permissions.")
+        if (granted) forEars?.invoke() else settings.tell("I can’t listen without the microphone. You can allow it in the phone’s settings, under Apps, Saraswati, Permissions.")
         forEars = null
     }
     val withEars = { then: () -> Unit ->
@@ -237,7 +238,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
             openAnywhere = { context.opens(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))) },
         ),
         settings::setSilence, settings::setOverhears, settings::setOpens, setAloud, clearChat,
-        settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::setDrawsOn, settings::setThinksOn, settings::setDetail, findFastest, settings::tryVoice, settings::installVoices, settings::removeVoices,
+        settings::setSpeed, settings::choose, settings::setDrawsOn, settings::setThinksOn, settings::setDetail, findFastest, settings::tryVoice, settings::installVoices, settings::removeVoices,
         settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
         settings::setWebSearch, settings::saveKey, settings::removeKey,
         settings::setLearning, settings::setLearningLimit, settings::learnNow, openLearned, settings::removeLearned,
@@ -264,6 +265,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
             }
         },
         open = { setup.open(it) },
+        openTest = openTest,
     )
     SettingsScreen(state.copy(aloud = talk.speaks, exchanges = talk.entries.size), AlarmNeeds(missing, setup.xiaomiSteps, opensAnywhere), calls)
 }
@@ -317,6 +319,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
                     Removal.Snapshots -> calls.removeSnapshots()
                     Removal.Learned -> calls.removeLearned()
                     Removal.Sharing -> calls.sharing.stop()
+                    Removal.Occupied -> calls.sharing.startAfresh()
                     Removal.Pc -> calls.forgetPc()
                     null -> Unit
                 }

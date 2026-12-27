@@ -295,7 +295,7 @@ class PhoneSide(private val name: String, private val reach: Reach, private val 
     }
 
     private companion object {
-        const val NOT_FOUND = "I can’t reach your PC. Check that Jarvis is open there and that both are online, then show a new code."
+        const val NOT_FOUND = "I can’t reach your PC. Check that Saraswati is open there and that both are online, then show a new code."
         const val NOT_THERE = "Your PC isn’t there just now."
         const val PAIRING_MS = 30_000L
         const val REACHING_MS = 10_000L

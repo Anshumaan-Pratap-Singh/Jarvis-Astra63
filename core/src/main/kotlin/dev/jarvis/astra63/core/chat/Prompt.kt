@@ -81,13 +81,8 @@ private val aboutBody = Regex("""\b(?:look like|what (?:exactly )?are you|(?:see
  */
 internal fun bodyNote(request: String, name: String, face: String = ""): String? {
     val taken = faceCalled(face)
-    val look = if (taken != null) "a 3D head made of dots with the face of ${taken.name}, after a statue. You are still $name" else when (name) {
-        "Iris" -> "a pink 3D ball of dots that ripples quickly, with nerves growing out of it"
-        "Plato" -> "a blue 3D ball of dots that moves in even waves, with nerves growing out of it"
-        "Brahma" -> "an orange 3D ball of dots that moves in high, slow waves, with nerves growing out of it"
-        else -> null
-    }
-    val body = if (look != null && aboutBody.containsMatchIn(request)) "(The owner sees you on the screen as $look. You wink, nod, dance and spin when the owner asks, and you become a 3D picture of anything when the owner says \"turn into\" it.)" else null
+    val look = if (taken != null) "a 3D head made of dots with the face of ${taken.name}, after a statue. You are still $name" else "a blue 3D ball of dots that moves in even waves, with nerves growing out of it"
+    val body = if (aboutBody.containsMatchIn(request)) "(The owner sees you on the screen as $look. You wink, nod, dance and spin when the owner asks, and you become a 3D picture of anything when the owner says \"turn into\" it.)" else null
     return listOfNotNull(body, faceNote(request)).joinToString("\n").ifEmpty { null }
 }
 
@@ -99,7 +94,7 @@ internal fun bodyNote(request: String, name: String, face: String = ""): String?
  *
  * @param owner What the owner is called, in sentences.
  */
-fun systemText(today: String, owner: String, name: String = "Jarvis"): String = buildString {
+fun systemText(today: String, owner: String, name: String = "Saraswati"): String = buildString {
     append("You are $name. You are talking with your owner, who knows you well. ")
     if (owner.isNotBlank()) append(owner.trim().replace(Regex("\\s*\\n\\s*"), " ")).append(' ')
     append("Reply in plain, natural British English, as if speaking. Give the answer first, in one short sentence, then explain it fully: ")
@@ -107,7 +102,7 @@ fun systemText(today: String, owner: String, name: String = "Jarvis"): String = 
     append("Greetings, small talk and simple facts need only a sentence or two. Do not use Markdown, lists or emoji. ")
     append("Never make up an answer, and never say that you have done something on the phone. ")
     append("Pictures appear when the owner says \"draw\", so never describe one instead. ")
-    if (name != "Jarvis") append("The owner sees you on the screen, and you move when asked. ")
+    append("The owner sees you on the screen, and you move when asked. ")
     append("Don't end with an offer or a question unless you need to know something. ")
     append("The owner speaks, and a word can be misheard, so go by what makes sense. ")
     append("Today is $today.")

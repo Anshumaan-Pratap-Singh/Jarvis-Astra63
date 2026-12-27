@@ -19,13 +19,13 @@ internal class CallNotes(private val context: Context) {
     init {
         manager.createNotificationChannels(
             listOf(
-                NotificationChannel(WAITS, "Listening for his name", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Shows for as long as Jarvis can be called by name."
+                NotificationChannel(WAITS, "Listening for the name", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Shows for as long as Saraswati can be called by name."
                     setShowBadge(false)
                 },
                 // Jarvis says it aloud, so the note needn't make a sound.
                 NotificationChannel(ANSWERS, "Answers to a call", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Shows what Jarvis answered when you called him from somewhere else."
+                    description = "Shows what Saraswati answered when you called from another app."
                     setSound(null, null)
                     enableVibration(false)
                 },
@@ -68,14 +68,14 @@ internal class CallNotes(private val context: Context) {
     )
 
     /** Android lets no app open the microphone unseen, so after a restart the owner has to open Jarvis once. */
-    private fun askToOpen(who: Persona) {
+    private fun askToOpen() {
         val text = "Android lets me listen for my name again once you have opened me. Tap here."
         manager.notify(
             ASKS_ID,
             Notification.Builder(context, WAITS)
                 .setSmallIcon(R.drawable.jarvis_mark)
                 .setColor(context.getColor(R.color.main))
-                .setContentTitle("“Hey ${who.name}” doesn’t work yet")
+                .setContentTitle("“Hey ${Persona.NAME}” doesn’t work yet")
                 .setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text))
                 .setContentIntent(opens())
@@ -100,7 +100,7 @@ internal class CallNotes(private val context: Context) {
         /** After a restart or an update. Does nothing unless the owner wants Jarvis to listen for his name. */
         fun askToOpen(context: Context) {
             val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-            if (CallSettings(settings).now.value.on) CallNotes(context).askToOpen(Persona.saved(settings))
+            if (CallSettings(settings).now.value.on) CallNotes(context).askToOpen()
         }
     }
 }

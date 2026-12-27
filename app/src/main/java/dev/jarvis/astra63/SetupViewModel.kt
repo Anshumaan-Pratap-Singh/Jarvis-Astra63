@@ -32,9 +32,9 @@ internal enum class Operation(val starting: String, val stopped: String, val fai
     Benchmark(
         "Starting the test…",
         "Test cancelled.",
-        "Jarvis couldn’t complete the test. Reopen the app and test one model at a time.",
+        "Saraswati couldn’t complete the test. Reopen the app and test one model at a time.",
     ),
-    Delete("Deleting the model…", "Deletion stopped.", "Jarvis couldn’t delete the model."),
+    Delete("Deleting the model…", "Deletion stopped.", "Saraswati couldn’t delete the model."),
 }
 
 internal data class ModelState(val model: LocalModel, val installed: Boolean, val bytes: Long)
@@ -172,7 +172,7 @@ internal class SetupViewModel(private val app: Application) : AndroidViewModel(a
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                current.update { it.copy(error = "Jarvis couldn’t save the report. Choose a different location.") }
+                current.update { it.copy(error = "Saraswati couldn’t save the report. Choose a different location.") }
             }
         }
     }

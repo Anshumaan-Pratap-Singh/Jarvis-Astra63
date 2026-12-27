@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.look
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Build
@@ -19,6 +20,9 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.getOrNull
 import dev.jarvis.astra63.Chip
@@ -30,6 +34,7 @@ import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.look.figure.Acting
 import dev.jarvis.astra63.look.figure.BothScreen
+import dev.jarvis.astra63.look.figure.Early
 import dev.jarvis.astra63.look.figure.Files
 import dev.jarvis.astra63.look.figure.Hand
 import dev.jarvis.astra63.look.figure.HandScreen
@@ -46,23 +51,27 @@ import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.map
 
 /** What Jarvis is doing, as his face shows it: what the whole figure does, and how he looks at it while he is silent. */
 internal enum class Mood(val pose: String, val look: Feeling = Feeling.Calm) {
     Idle("idle"), Muted("idle"), Acting("idle", Feeling.Happy), Error("idle", Feeling.Sad), Ringing("idle", Feeling.Surprised),
-    Listening("hear"), Loading("think"), Thinking("think"), Searching("search", Feeling.Curious), Speaking("speak"),
+    Listening("hear"), Loading("load"), Thinking("think"), Searching("search", Feeling.Curious), Speaking("speak"),
 }
 
 /**
- * Iris, Plato and Brahma. While the language model works the graphics chip is its alone, and the processor draws them.
- * The rest of the time the chip does. They have a thread and layers of the screen to themselves, below everything else,
+ * Jarvis himself. The graphics chip draws him, and the processor does while that is too busy.
+ * They have a thread and layers of the screen to themselves, below everything else,
  * so the rest of the app isn't painted again while they move and never waits for them.
  *
  * Call everything on the main thread.
+ *
+ * @param loudness How loud whoever speaks is, so many ns from now, as far as anybody knows that.
+ * @param mouth The mouth then, as [dev.jarvis.astra63.core.speaking.Mouth.now] gives it.
  */
-internal class FaceStage(private val context: Context, private val loudness: () -> Float, private val mouth: () -> FloatArray?) {
+internal class FaceStage(private val context: Context, private val loudness: (Long) -> Float, private val mouth: (Long) -> FloatArray?) {
     var tapped: () -> Unit = {}
     private val main = Handler(Looper.getMainLooper())
     internal val wishes = Wishes()
@@ -72,25 +81,35 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     private var stage: Stage? = null
     private var holds = false
 
-    /** [who] is to be seen, and [room] behind him. */
-    fun show(who: Persona, room: Room) = ask { wishes.dress(who, room) }
+    /** Something was drawn on his layer, so that nothing behind it can be seen. */
+    var covers by mutableStateOf(false)
+        private set
 
-    /** The two who argue and the one who sums up, while they are all to be seen. Otherwise nobody. */
-    fun company(names: List<String>) = ask { wishes.company = names }
+    /** He is to be seen, and [room] behind him. */
+    fun show(room: Room) = ask { wishes.dress(room) }
 
     /** How each of them should look, by name, where that isn't how they always did. */
     fun looks(looks: Map<String, HisLook>) = ask { wishes.looks = looks }
 
-    fun pose(pose: String) = ask { wishes.pose = pose }
-    fun still(still: Boolean) = ask { wishes.still = still }
+    private var posed = "idle"
+    private var played: String? = null
 
-    /** Something lies over most of him, so he needn't hurry, or he should hold still as soon as he is where he belongs. */
-    fun aside(aside: Boolean, rests: Boolean = false) = ask {
-        wishes.aside = aside
-        wishes.rests = rests
+    fun pose(pose: String) {
+        posed = pose
+        ask { wishes.pose = played ?: pose }
+        // Whoever speaks to him wants to see at once that he listens.
+        if (pose == "hear") stage?.hurry()
     }
 
-    /** What draws him. While that is left open, the processor does it for as long as the language model works on the chip. */
+    /** He does [pose] whatever else he has to do, until this is called with null. Only for tests. */
+    fun play(pose: String?) {
+        played = pose
+        ask { wishes.pose = pose ?: posed }
+    }
+
+    fun still(still: Boolean) = ask { wishes.still = still }
+
+    /** What draws him. While that is left open, the one that keeps up better does. */
     fun drawsOn(place: WorksOn) = ask { wishes.drawsOn = place }
 
     /** How much of him there is to see, as a share of all his dots or fibres. */
@@ -105,7 +124,12 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     }
 
     /** Where there is room for him, in dp: his middle, how far he may reach from it, where he fades out, and how far right of the middle of the screen he is. */
-    fun area(middle: Float, reach: Float, floor: Float, beside: Float = 0f) = ask { wishes.area = floatArrayOf(middle, reach, floor, beside) }
+    fun area(middle: Float, reach: Float, floor: Float, beside: Float = 0f) {
+        val old = wishes.area
+        ask { wishes.area = floatArrayOf(middle, reach, floor, beside) }
+        // He goes along with the page.
+        if (old != null && abs(old[0] - middle) + abs(old[1] - reach) + abs(old[3] - beside) > 4) stage?.hurry()
+    }
 
     /** Where the words above him end and those below him begin, in dp from the top. The nerves keep quiet there. */
     fun words(above: Float, below: Float) = ask { wishes.words = floatArrayOf(above, below) }
@@ -196,6 +220,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
 
         // Android takes the surface back as soon as this returns.
         override fun surfaceDestroyed(holder: SurfaceHolder) {
+            covers = false
             stage?.leave()
         }
 
@@ -209,10 +234,19 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             val x = event.x / density
             val y = event.y / density
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> stage?.act { it.down(x, y) }
+                MotionEvent.ACTION_DOWN -> {
+                    stage?.touched = true
+                    stage?.act { it.down(x, y) }
+                }
                 MotionEvent.ACTION_MOVE -> stage?.act { it.drag(x, y) }
-                MotionEvent.ACTION_UP -> stage?.act { it.up(tap = true) }
-                MotionEvent.ACTION_CANCEL -> stage?.act { it.up(tap = false) }
+                MotionEvent.ACTION_UP -> {
+                    stage?.touched = false
+                    stage?.act { it.up(tap = true) }
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    stage?.touched = false
+                    stage?.act { it.up(tap = false) }
+                }
             }
             return true
         }
@@ -241,10 +275,26 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         private var falls = 0
         private var size: Size? = null
 
+        /** A finger is on him. */
+        @Volatile var touched = false
+
+        /** Until when he should be quick to follow, in ms. */
+        @Volatile private var hurried = 0.0
+
+        /** The time in the picture that was drawn last, in ms. It may be ahead of the clock. */
+        private var scene = 0.0
+
+        /** For how many ns the next picture will wait until it is seen. */
+        private var lead = 0L
+
+        fun hurry() {
+            hurried = now() + HURRY_MS
+        }
+
         fun act(work: (Theatre) -> Unit) {
             hand.post {
                 val theatre = theatre ?: return@post
-                theatre.wake(now())
+                theatre.wake(scene)
                 work(theatre)
                 next()
             }
@@ -259,7 +309,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         fun hold(hold: Boolean) {
             hand.post {
                 held = hold
-                theatre?.wake(now())
+                theatre?.wake(scene)
                 next()
             }
         }
@@ -285,6 +335,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             val gone = CountDownLatch(1)
             hand.post {
                 shows = false
+                told = false
                 screen?.leave()
                 size?.over?.close()
                 size = null
@@ -305,12 +356,13 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             val old = this.size?.over
             this.size = size
             if (!size.surface.isValid) return
-            val screen = screen ?: Screen.make(size.over).also { screen = it }
+            val screen = screen ?: Screen.make(size.over, aheadOf(context), ::plainly).also { screen = it }
             screen.open(size.surface, size.over)
+            (screen as? BothScreen)?.early?.told = ::showed
             if (old !== size.over) old?.close()
             val theatre = theatre ?: Theatre(screen.gl, figures(context), wishes, this, ::later).also { theatre = it }
             theatre.size(size.pixelsWide, size.pixelsHigh, size.wide, size.high)
-            theatre.wake(now())
+            theatre.wake(scene)
             val hand = processor
             if (hand != null && haste == null) haste = Haste(context, Hand.threads(hand.self))
             shows = true
@@ -326,7 +378,17 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             else -> null
         }
 
+        private var told = false
+
+        /** Tells the rest of the screen, unless it knows already. */
+        private fun cover(covers: Boolean) {
+            if (covers == told) return
+            told = covers
+            main.post { this@FaceStage.covers = covers && shows }
+        }
+
         private fun end() {
+            cover(false)
             Choreographer.getInstance().removeFrameCallback(this)
             due = false
             shows = false
@@ -348,35 +410,76 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             val theatre = theatre
             if (held || !shows || theatre == null) return
             val ms = nanos / 1e6
+            val held = (System.nanoTime() - nanos) / 1e6
             // A fast screen asks two or four times for each frame of his.
-            if (ms - drawn >= theatre.gap(ms, cost) - EARLY_MS) trying {
+            if (ms - drawn >= theatre.gap(cost) - EARLY_MS) trying {
                 val both = screen as? BothScreen
                 val free = Chip.free
                 val always = wishes.drawsOn == WorksOn.Chip
-                theatre.ease(!free && Chip.eases)
-                haste?.eases(wishes.eases)
                 theatre.enter()
-                if (both?.choose(ms, always || free && wishes.drawsOn == WorksOn.Automatic, always) == true) {
+                // A chip that is only a program has nothing to give while the language model works.
+                val open = wishes.drawsOn == WorksOn.Automatic && (free || both?.soft == false)
+                if (both?.choose(ms, always || open, always, shared = !free) == true) {
                     cost = 0.0
                     theatre.changed()
                 }
                 val apart = screen?.gl?.apart == true
+                Pace.fine = theatre.fine
                 if (apart) processor?.keep(Processor.free)
-                val began = now()
-                val gap = theatre.gap(ms, cost)
-                theatre.frame(ms, cost)
-                // Without the wait for the screen, which says nothing about him.
-                var took = now() - began
-                present()
-                took += screen?.worked ?: 0.0
-                cost += (took - cost) * 0.1
-                if (apart) haste?.took(took) else both?.took(now() - began, ms)
-                Pace.add(took, ms - drawn, gap, if (apart) Pace.Drawer.Processor else if (free) Pace.Drawer.Chip else Pace.Drawer.SharedChip)
-                if (apart && Chip.working) Chip.drawnBeside++
+                val gap = theatre.gap(cost)
+                val ahead = screen?.ahead
+                if (ahead != null) prepare(theatre, ahead, ms, free) else {
+                    val began = now()
+                    scene += (ms - drawn).coerceAtLeast(0.0)
+                    lead = 0
+                    theatre.frame(scene, cost)
+                    // Without the wait for the screen, which says nothing about him.
+                    var took = now() - began
+                    present()
+                    took += screen?.worked ?: 0.0
+                    // The chip lets this thread wait for the screen, and that says nothing about how long he takes. Whether his
+                    // pictures come late does. A chip that is only a program takes the processor from everything else.
+                    cost = if (apart) cost + (took - cost) * 0.1 else if (both?.soft == true) SOFT_MS else 0.0
+                    if (apart) haste?.took(took)
+                    both?.took(now() - began, ms, late = ms - drawn - (if (apart) Theatre.QUICK else gap) > 12)
+                    Pace.add(took, ms - drawn, gap, if (apart) Pace.Drawer.Processor else if (free) Pace.Drawer.Chip else Pace.Drawer.SharedChip, held)
+                }
                 drawn = ms
+                cover(true)
             }
-            if (!theatre.rests(ms)) next()
+            if (!theatre.rests()) next()
         }
+
+        /** Draws the next pictures before their time, two at once while there are too few. */
+        private fun prepare(theatre: Theatre, ahead: Early, ms: Double, free: Boolean) {
+            val both = screen as? BothScreen
+            val soft = both?.soft == true
+            // While the language model works, being slow to follow is better than standing still.
+            ahead.quick = touched || free && now() < hurried
+            val many = ahead.room.coerceAtMost(if (soft) 1 else 2)
+            for (i in 0..<many) {
+                val began = now()
+                scene += Early.STEP_MS
+                lead = (ahead.lead * 1e6).toLong()
+                theatre.frame(scene)
+                present()
+                took = now() - began
+                if (screen?.ahead !== ahead) return
+                both?.took(took, ms, late = ahead.late.getAndSet(0) > 0 && !soft)
+            }
+            cost = if (soft) SOFT_MS else 0.0
+        }
+
+        /** A picture that was drawn ahead of its time is on the screen now, so many ms after the one before it. */
+        private fun showed(after: Double) = Pace.add(took, after, Early.STEP_MS, if (Chip.free) Pace.Drawer.Chip else Pace.Drawer.SharedChip)
+
+        /** Showing pictures ahead of their time went wrong, so the chip draws each one when it is due. */
+        private fun plainly() {
+            hand.post { size?.let { trying { start(it) } } }
+        }
+
+        /** How long the last picture that was drawn ahead took, in ms. */
+        @Volatile private var took = 0.0
 
         private var drawn = 0.0
 
@@ -409,9 +512,10 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             if (++falls <= MOST_FALLS && size != null) hand.postDelayed({ if (size === this.size && theatre == null) trying { start(size) } }, 1_000)
         }
 
-        override val loudness get() = this@FaceStage.loudness()
-        override val mouth get() = this@FaceStage.mouth()
+        override val loudness get() = this@FaceStage.loudness(lead)
+        override val mouth get() = this@FaceStage.mouth(lead)
         override val alone get() = Processor.shared
+        override val stretches get() = true
         override fun tapped() {
             main.post { this@FaceStage.tapped() }
         }
@@ -426,11 +530,24 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         /** Screens keep time only roughly. */
         const val EARLY_MS = 3
         const val MOST_FALLS = 5
+
+        /** Too much to draw 60 a second. */
+        const val SOFT_MS = 17.0
+
+        /** For so long he follows quickly when he has to go somewhere else. */
+        const val HURRY_MS = 900
+
+        /** How many pictures may be ready before their time. Each is as large as his layer, about 6 MB. */
+        fun aheadOf(context: Context): Int {
+            val memory = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem
+            // Phones keep some of what is on the box for themselves.
+            return if (memory > 7e9) 14 else if (memory > 5e9) 9 else 4
+        }
         fun now() = System.nanoTime() / 1e6
     }
 }
 
-/** What the characters are made of, from the app's own files. */
+/** What he is made of, from the app's own files. */
 internal fun figures(context: Context): Files = { name ->
     try {
         context.assets.open("figures/$name").use { it.readBytes() }
@@ -439,11 +556,11 @@ internal fun figures(context: Context): Files = { name ->
     }.let { ByteBuffer.allocateDirect(it.size).order(ByteOrder.nativeOrder()).put(it).apply { flip() } }
 }
 
-/** Lets [who] stand before the colours of [room]. */
-internal fun Wishes.dress(who: Persona, room: Room) {
+/** Lets him stand before the colours of [room]. */
+internal fun Wishes.dress(room: Room) {
     sky = room.numbers()
     round = room.round
-    this.who = who.name
+    who = Persona.NAME
 }
 
 /**
@@ -458,15 +575,6 @@ private class Haste(context: Context, threads: IntArray) {
         null
     }
 
-    private var eased = false
-
-    /** With twice the time for each picture the processor needn't run as fast, which leaves more power to the graphics chip. */
-    fun eases(eases: Boolean) {
-        if (eases == eased) return
-        eased = eases
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) session?.updateTargetWorkDuration(if (eases) CALM_NS else WISH_NS)
-    }
-
     fun took(ms: Double) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ms > 0) session?.reportActualWorkDuration((ms * 1e6).toLong())
     }
@@ -479,8 +587,6 @@ private class Haste(context: Context, threads: IntArray) {
         /** That leaves time for the screen in a sixtieth of a second. */
         const val WISH_NS = 9_000_000L
 
-        /** The same in a thirtieth, below what makes the stage slow down any further. */
-        const val CALM_NS = 14_000_000L
     }
 }
 
@@ -500,18 +606,37 @@ internal object Pace {
         )
     }
 
-    private var size = ""
+    /**
+     * One picture of him, in ms.
+     *
+     * @property took How long it took.
+     * @property after How long after the one before it came, and [gap] how long that should have been.
+     * @property held How long his thread waited until it was let on the processor.
+     * @property fine See [Pace.fine].
+     */
+    class Drawn(val took: Double, val after: Double, val gap: Double, val processor: Boolean, val held: Double, val fine: Float)
+
+    /** Hears of every picture while the speed test runs. */
+    @Volatile var log: ((Drawn) -> Unit)? = null
+
+    /** How large his layer is. */
+    var size = ""
+        private set
     private var tallies = emptyList<Tally>()
+
+    /** How fine the last picture was, as a share of the points of his layer in each direction. */
+    @Volatile var fine = 1f
 
     @Synchronized fun start(wide: Int, high: Int) {
         size = "$wide by $high points"
         tallies = Drawer.entries.map { Tally(it.title) }
     }
 
-    /** One frame of [drawer] [took] so many ms to draw, [after] the one before it, which should have been [gap]. */
-    @Synchronized fun add(took: Double, after: Double, gap: Double, drawer: Drawer) {
+    /** One frame of [drawer] [took] so many ms to draw, [after] the one before it, which should have been [gap]. It began [held] ms late. */
+    @Synchronized fun add(took: Double, after: Double, gap: Double, drawer: Drawer, held: Double = 0.0) {
         // He rests between moves, and that is no delay.
         if (after > 1_000) return
+        log?.invoke(Drawn(took, after, gap, drawer == Drawer.Processor, held, fine))
         for (tally in listOfNotNull(tallies.getOrNull(drawer.ordinal), watched)) {
             tally.frames++
             if (after - gap > 12) tally.late++

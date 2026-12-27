@@ -34,13 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -51,6 +52,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -60,22 +63,23 @@ import kotlin.math.roundToInt
  * @param key What its name is called on the way from another place. See [travels].
  * @param plates Beside the way back.
  * @param above Lies right above those plates.
- * @param under Fills the whole room behind all of this, and moves too, so he holds still meanwhile.
+ * @param low He and the name take less room, because all of [content] should be seen at once.
+ * @param under Fills the whole room behind all of this, and may move too.
  */
 @Composable
 internal fun Page(
     title: String, key: String, back: () -> Unit, covered: Boolean = false, canLeave: Boolean = true,
     plates: (@Composable PlatesScope.() -> Unit)? = null, above: (@Composable () -> Unit)? = null, under: (@Composable BoxScope.() -> Unit)? = null, over: @Composable BoxScope.() -> Unit = {},
-    content: @Composable () -> Unit,
-) = InPlace(Living.entries.find { it.name == key } ?: Living.Settings) { PageOf(title, key, back, covered, canLeave, plates, above, under, over, content) }
+    low: Boolean = false, content: @Composable () -> Unit,
+) = InPlace(Living.entries.find { it.name == key } ?: Living.Settings) { PageOf(title, key, back, covered, canLeave, plates, above, under, over, low, content) }
 
 @Composable
 private fun PageOf(
     title: String, key: String, back: () -> Unit, covered: Boolean, canLeave: Boolean, plates: (@Composable PlatesScope.() -> Unit)?, above: (@Composable () -> Unit)?, under: (@Composable BoxScope.() -> Unit)?,
-    over: @Composable BoxScope.() -> Unit, content: @Composable () -> Unit,
+    over: @Composable BoxScope.() -> Unit, low: Boolean, content: @Composable () -> Unit,
 ) = Box(Modifier.fillMaxSize()) {
     val where = Living.entries.find { it.name == key } ?: Living.Settings
-    HisPart("idle", Mood.Idle, aside = true, rests = under != null)
+    HisPart("idle", Mood.Idle)
     Behind(covered) {
         under?.invoke(this)
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -90,7 +94,7 @@ private fun PageOf(
                 }
             }
             // Large letters and small screens need the room more than he does.
-            val his = if (LocalDensity.current.fontScale > 1.45f) 0.dp else minOf(maxHeight * 0.15f, 128.dp).takeIf { it > 84.dp } ?: 0.dp
+            val his = if (LocalDensity.current.fontScale > 1.45f) 0.dp else minOf(maxHeight * 0.15f, 128.dp).takeIf { it > 84.dp }?.let { if (low) it * 0.55f else it } ?: 0.dp
             // A low and wide screen has no height to give away, so there he stands beside the page.
             if (maxWidth > maxHeight * 1.2f && maxHeight < 520.dp) Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -118,7 +122,7 @@ private fun PageOf(
                             only(where, left + wide - room * 0.64f, top + high * 0.42f, high * 0.23f)
                         },
                     ) { _, high -> high * 0.52f } else NoPlace()
-                    PageName(title, key, Modifier.fillMaxWidth().padding(top = if (his > 0.dp) 8.dp else 14.dp, bottom = 14.dp))
+                    PageName(title, key, Modifier.fillMaxWidth().padding(top = if (his > 0.dp) 8.dp else 14.dp, bottom = if (low) 6.dp else 14.dp), low)
                     Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                 }
                 deck(Modifier)
@@ -144,11 +148,11 @@ private class Fold(private val most: Float) : NestedScrollConnection {
 }
 
 @Composable
-private fun PageName(title: String, key: String, modifier: Modifier) = Box(modifier.padding(horizontal = Look.edge)) {
-    val style = MaterialTheme.typography.displayMedium
+private fun PageName(title: String, key: String, modifier: Modifier, low: Boolean = false) = Box(modifier.padding(horizontal = Look.edge)) {
+    val style = if (low) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displayMedium
     Text(
         title, Modifier.travels(key).semantics { heading() }, Look.line, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(26.sp, style.fontSize, 1.sp),
-        style = style.copy(shadow = Shadow(Look.ground, blurRadius = with(LocalDensity.current) { 9.dp.toPx() })),
+        style = style,
     )
 }
 
@@ -164,13 +168,25 @@ internal fun Scrolling(scroll: ScrollState = rememberScrollState(), content: @Co
 /** Words begin a little further in than plates. */
 internal fun Modifier.asWords() = padding(horizontal = Look.inset)
 
-/** Words fade at an edge that they can move past. The room shows through. */
-internal fun Modifier.edges(up: () -> Boolean, down: () -> Boolean, fade: Dp = 18.dp) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-    drawContent()
-    val long = fade.toPx()
-    if (up()) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, long), size = Size(size.width, long), blendMode = BlendMode.DstIn)
-    if (down()) {
-        val top = size.height - long
-        drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), top, size.height), Offset(0f, top), Size(size.width, long), blendMode = BlendMode.DstIn)
-    }
+/**
+ * Words fade at an edge that they can move past. The room shows through.
+ *
+ * Only the two strips at the edges are drawn aside. A copy of the whole page for every picture was the largest part of
+ * what scrolling cost the graphics chip.
+ */
+internal fun Modifier.edges(up: () -> Boolean, down: () -> Boolean, fade: Dp = 18.dp) = drawWithContent {
+    val long = ceil(fade.toPx().coerceAtMost(size.height / 2))
+    val top = if (up()) long else 0f
+    val bottom = if (down()) floor(size.height) - long else size.height
+    clipRect(top = top, bottom = bottom) { this@drawWithContent.drawContent() }
+    if (top > 0f) strip(0f, top, listOf(Color.Transparent, Color.Black))
+    if (bottom < size.height) strip(bottom, size.height, listOf(Color.Black, Color.Transparent))
+}
+
+private fun ContentDrawScope.strip(from: Float, to: Float, fade: List<Color>) {
+    val canvas = drawContext.canvas
+    canvas.saveLayer(Rect(0f, from, size.width, to), Paint())
+    clipRect(top = from, bottom = to) { this@strip.drawContent() }
+    drawRect(Brush.verticalGradient(fade, from, to), Offset(0f, from), Size(size.width, to - from), blendMode = BlendMode.DstIn)
+    canvas.restore()
 }

@@ -15,7 +15,7 @@ val OPENINGS = (ASKED + TO_DO + TOLD).distinct()
 
 private fun begins(words: String) = Regex("^\\W*(?:$words)\\b", RegexOption.IGNORE_CASE)
 
-private val CALLED = Regex("^\\W*(?:(?:hey|hi|ok|okay|so|and|now|please)\\W+)*(?:(?:iris|plato|brahma|jarvis)\\W+)?(?:please\\W+)?", RegexOption.IGNORE_CASE)
+private val CALLED = Regex("^\\W*(?:(?:hey|hi|ok|okay|so|and|now|please)\\W+)*(?:(?:iris|plato|brahma|saraswati|jarvis)\\W+)?(?:please\\W+)?", RegexOption.IGNORE_CASE)
 
 /** These get their answer at once, or one that an opening would spoil: "Let's see. I'm Plato." */
 private val AT_ONCE = begins(

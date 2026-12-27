@@ -52,6 +52,7 @@
 | sqlite-jdbc (test only) | [Apache-2.0](https://github.com/xerial/sqlite-jdbc/blob/master/LICENSE) |
 | Robolectric (test only) | [MIT](https://github.com/robolectric/robolectric/blob/master/LICENSE) |
 | JUnit 4 and Hamcrest (test only) | [EPL-1.0](https://github.com/junit-team/junit4/blob/r4.13.2/LICENSE-junit.txt) and [BSD-3-Clause](https://hamcrest.org/JavaHamcrest/) |
+| 1,465 models of things from Objaverse, turned into dots, some recoloured, turned or cropped | Each under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) or CC0, with maker, title and link in [credits.txt](core/src/main/resources/things/credits.txt) and in the app under Settings, Licences |
 
 The LFM licence does not grant commercial use to organisations with annual revenue of US$10 million or more. Jarvis does not bundle the model: the phone downloads it from Hugging Face.
 

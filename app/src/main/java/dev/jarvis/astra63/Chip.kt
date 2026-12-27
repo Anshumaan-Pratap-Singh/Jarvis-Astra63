@@ -13,14 +13,12 @@ internal object Chip {
     private const val QUIET_MS = 500
     private val works = AtomicInteger()
     @Volatile private var ended = 0L
+    private var thinking = 0
+    private var thinksSince = 0L
+    private var thought = 0L
 
-    /** The character moves half as often while a model works, because that makes it faster on this phone. See [dev.jarvis.astra63.core.Sparing]. */
-    @Volatile var eases = false
-
-    /** How many pictures of him the processor has drawn while a model had the chip. Only the thread that draws counts them. */
-    @Volatile var drawnBeside = 0
-
-    val working get() = works.get() > 0
+    /** For how many ms a language model has worked on it since the app opened. It leaves next to no breaks meanwhile. */
+    @get:Synchronized val thoughtMs get() = thought + if (thinking > 0) SystemClock.elapsedRealtime() - thinksSince else 0
 
     val free get() = works.get() == 0 && SystemClock.elapsedRealtime() - ended > QUIET_MS
 
@@ -32,6 +30,23 @@ internal object Chip {
         } finally {
             end()
         }
+    }
+
+    /** The same for a language model that is loaded already. */
+    inline fun <T> thinks(work: () -> T): T = busy {
+        think(1)
+        try {
+            work()
+        } finally {
+            think(-1)
+        }
+    }
+
+    @Synchronized fun think(more: Int) {
+        val now = SystemClock.elapsedRealtime()
+        if (thinking > 0) thought += now - thinksSince
+        thinksSince = now
+        thinking += more
     }
 
     fun begin() {

@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /**
- * What is behind a character, and the colours of the app that go with it.
+ * What is behind him, and the colours of the app that go with it.
  *
  * @property ways The colours that it goes through, from right behind him to its edges. They are two or four.
  * @property glow The light from two of its corners.
@@ -43,7 +43,7 @@ internal class Room(val ways: List<Color>, val glow: Color, val field: Field, va
     }
 }
 
-/** The deep sea that all of them live in, with nerves of the colour [main], its lighter companion [second], and what glows in it in [hot]. */
+/** The deep sea that he lives in, with nerves of the colour [main], its lighter companion [second], and what glows in it in [hot]. */
 internal fun nerves(main: Long, second: Long, hot: Long): Room {
     val palette = palette(0xEAF4FB, main, second, hot, 0x0A2140, 0x143C5E)
     val field = Field(palette.ground, palette.ink, solid(0xA9C1D5), palette.main, solid(0x041327), dark = true)
@@ -87,8 +87,8 @@ internal fun Persona.room(look: HisLook): Room {
     return Room(ways.map(::solid), around, field, room.palette.before(solid(ground), solid(line), dark), round = single)
 }
 
-/** What has been asked of [who], where these are the looks of all characters by name. */
-internal fun Map<String, HisLook>.his(who: Persona) = this[who.name] ?: HisLook()
+/** What has been asked of him, where these are looks by name. */
+internal fun Map<String, HisLook>.his() = this[Persona.NAME] ?: HisLook()
 
 /** This colour, or the nearest one on its way to [away] on which words in [words] can be read. */
 private fun Int.readable(words: Int, away: Int): Int {

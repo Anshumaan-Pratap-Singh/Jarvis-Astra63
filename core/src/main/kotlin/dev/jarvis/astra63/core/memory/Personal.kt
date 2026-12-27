@@ -70,7 +70,7 @@ private val aboutMe = pattern("\\b(?:i|i'm|i've|i'd|im|ive|my|mine|me|we|we're|w
 private val order = pattern("^(?:please |just |now |then |don't |never )*(?!my\\b|our\\b|mine\\b|we\\b|i\\b)[\\p{L}'-]+ (?:me|us)\\b(?!.*\\b(?:i|i'm|i've|my|our|we|we're)\\b)")
 /** "Hide from my screen" is an order as well, though it has a "my" in it. "Keep losing my keys" only lacks its "I". */
 private val told = pattern(
-    "^(?:(?:please|just|now|then|also|maybe|jarvis|iris|plato|brahma|don't|do not|never|always|(?:can|could|would|will) you|you (?:can|could|should|must|need to)) )*(?!(?:keep|stop|start|try) \\S+ing\\b)" +
+    "^(?:(?:please|just|now|then|also|maybe|saraswati|jarvis|iris|plato|brahma|don't|do not|never|always|(?:can|could|would|will) you|you (?:can|could|should|must|need to)) )*(?!(?:keep|stop|start|try) \\S+ing\\b)" +
         "(?:hide|show|open|close|shut|turn|switch|change|make|stop|start|pause|resume|play|set|call|ring|text|email|message|write|draw|paint|plot|keep|remove|delete|erase|clear|put|take|give|tell|find|look|read|send|" +
         "search|go|come|help|let|let's|add|move|use|be|get|wake|remind|check|fix|explain|describe|translate|spell|say|speak|sing|sum|summari[sz]e|repeat|correct|improve|save|store|forget|remember|ignore|leave|bring|" +
         "try|wait|cancel|book|guess|ask|answer|teach|compare|calculate|transform|become|stay|act|pretend|wear|rewrite|proofread|edit|shorten|disappear|appear|vanish|zoom|scroll|dim|brighten|mute|unmute|listen|return)\\b" +

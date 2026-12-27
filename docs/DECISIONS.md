@@ -1,5 +1,109 @@
 # Decisions
 
+## Images on the PC, built and set aside
+
+On 27 December 2026 the owner asked for the best image model that a PC with an 8 GB graphics card can handle, and later that day: "remove image and video creating capabilities for now." It was never released.
+
+The finished work is in commit a27730d, with its reasons in this file there: FLUX 3 Image Klein through stable-diffusion.cpp, and the phone having its images made on the PC. To bring it back, revert the commit that took it out. It has never run on a graphics card, nor completed its test on Windows.
+
+## Saraswati (preview 43)
+
+The owner, on 27 December 2026: "Rename Jarvis to Saraswati."
+
+- **Everything that is read, heard or said has the new name:** screens, settings, notifications, the widget, the app's own name, new files in the gallery, and the prompt. The app answers to "Hey Saraswati" and no longer to "Hey Jarvis". "Jarvis" in front of a request is still left out of it, because habits last.
+- **What only the app sees keeps the old name:** the package and the signing key, on which updates and the Gmail sign-in depend, all stored data, `.jarvis` backups, the link to the PC, the folder on a PC, the memory server and the names of releases on GitHub. Renaming those would lose memories or sign-ins and gain nothing.
+- **Saraswati is also a goddess, a river and a first name.** So the name is only taken for a call after a greeting, in front of an order, or behind a comma at the end. "Remind me about Saraswati" and "Who is Saraswati?" stay whole.
+- **The text says neither he nor she** where that was easy to avoid. The comments in the code still say he.
+
+- **Being called:** three small nets judge the sound together and the middle one of their three scores counts, as for the old names. They learned "Hey Saraswati" from made-up voices, English and Hindi, calm and fast. Thresholds 6, 3 and 1 for Strict, Normal and Easy. At 3, unheard made-up voices are caught 85 times in 100 in English, 94 in Hindi and 67 when very fast, with 2 mistakes in 4.3 hours. Fast calls with noise at 5 dB are the weak spot (36).
+
+## Shapes from real models (preview 43)
+
+The owner, on 27 December 2026: "Make sure that every shape that I ask for is properly researched and looked into, and then it's presented to the user."
+
+- **Why:** the language model on the phone guessed shapes it didn't know. A lotus came out as a ball with a box.
+- **Where they are from:** Objaverse, only models under CC BY 4.0 or CC0. For each word the models whose name, caption and picture (CLIP) fit best were compared, then every chosen one was looked at by eye. Characters that belong to somebody, brands, nudity and wrong or ugly ones went out. What was decided is in `tools/things/review.py`.
+- **How they are kept:** as about 12,000 boxes that the surface goes through, with direction, one of 96 colours and the exact place in the box, about 22 KB each and 32 MB together. The app makes 48,000 dots from that.
+- **Four are made by a program**, because nobody can scan them: a black hole, a galaxy, a comet and the solar system. The planets' distances and sizes are not to scale.
+- **Hand-made shapes stay** where no good model was found.
+- **Everything else** is looked up on Wikipedia first, and the page's description of its look goes to the language model.
+
+## Surviving a new installation
+
+On 27 December 2026 the owner's memories were gone after Jarvis had been deleted and installed again. The server still had them, but it didn't know the new installation's key, and would have deleted everything had it been told the new code. The owner chose their Google account's phone backup as the place for a copy.
+
+- **What is copied:** memories, notes with links, categories and templates, the newest 20 MB of PDFs and pictures, and the phone's key to the server with the list of AIs. It lies in `files/cloud`, the only folder that Android may back up. The key is there in plain text, because one that is locked by the Android Keystore can't be opened after a new installation. Other apps can't read that folder.
+- **What isn't:** the chat, which the owner wasn't asked about, models, settings, the monthly snapshots, and the link to the PC, which has to be made anew.
+- **Encrypted or not at all:** `disableIfNoEncryptionCapabilities` on Android 12 and newer, and `clientSideEncryption` before. So it needs a screen lock.
+- **Coming back:** Android restores the folder before the first start ([Auto Backup](https://developer.android.com/identity/data/autobackup)). A file outside the backup says that this installation has looked at it, so its absence means that the copy came from the backup. An installation that never had anything writes no copy, so it can't replace a good one.
+- **The server goes first:** a copy can be days old, and telling the server only what is in it would delete whatever came later. So the phone fetches everything once (`{"back": ""}`), newer wins, and only then syncs as always. While that fails, nothing is sent.
+- **Limits:** Android makes the copy about once a day, while the phone rests on Wi-Fi. The settings say when it last did. Whether Xiaomi's system does all this as Google describes hasn't been tried.
+
+## One Jarvis, only dots (preview 41)
+
+The owner, on 27 December 2026: "Remove all of the 3 models, character models, and remove the inner bit of the sphere. It should only be just the dots." "The voices, I should be able to choose from 3. Iris, Plato, and Brahma, as well as system." "The only name it should respond to is Jarvis."
+
+- **One figure.** `Persona` is one object, `Theatre` has one actor and `BallFigure` one temper. The names row, the page of characters and the company of a debate are gone.
+- **The solid pass is gone** from the GLSL and from the processor's drawing. It had hidden the roots of the nerves, which then looked like bars inside the ball, so arms and axons fade out at its edge.
+- **Voices are only voices** (`ChosenVoice`). Whoever updates keeps what he heard last: the voice of the character on the screen, or the one speaker chosen for all.
+- **Being called:** the small model that judges calls has learned four names, and stays as it is. Only its fourth, "Hey Jarvis", counts, and only when it is the likeliest of the four, so "Hey Plato" isn't taken for him.
+- **Debates stay**, because the owner asked for them before and they need no figures: one ball, and a voice and a caption for each side. Famous faces and other shapes on request stay too.
+- **Things are found by their kind as well.** "A lotus flower" went to the language model, which drew a box, because the ready lotus was only called "lotus" and "water lily". A kind behind a name, such as "flower" or "animal", is now left out, and the last of two or three words can name the nearest thing, which he says.
+
+## Pictures ahead of their time (preview 41)
+
+The fourth result from the owner's phone, preview 40: home and hearing 59, loading 53, thinking 55, speaking 53, everything else 59 or 60. The chip draws him in time, except while the language model has it for a whole step.
+
+- **The chip can't be shared more finely**, so the ball no longer waits for it. `Ahead` draws into buffers of its own and hands each to the screen with the time at which it is to be seen. Up to a few pictures lie ready, and the screen shows them while the chip is taken.
+- **Only from Android 13 on**, where a picture can be given its time. Older phones go on as before.
+- **Few of them wait under a finger**, so that touching him still feels at once.
+- **The mouth looks ahead too**: `Mouth` gives the shape for the moment at which a picture will be seen, not for now.
+- **Not measured on a phone yet.** The emulator can only show that it works, not how well.
+
+## The chip keeps the ball while he thinks (preview 40)
+
+The third result from the owner's phone, preview 39 with the drawing on "Automatic": pages, menu, lists and memories at 60, but the ball at 47 while he loads, 20 while he thinks and 40 while he speaks.
+
+- **The processor was the wrong place for him there.** It took 19 ms for each picture with 36% of the points, next to the threads of the language model and with only two fast cores. Fewer points hardly help, because most of the work is the dots.
+- **The chip can do it.** The pages were drawn on it at 60 in the same seconds, and one picture of the ball takes it 4 to 6 ms. So "Automatic" now begins on the chip while the language model works as well. `Turns` compares: when 4 of 15 pictures come late he goes to the processor for 4 s, and longer after each try that fails. When the processor is no better he goes back at once and stays for a minute, unless the chip gets clearly worse than that.
+- **He slowed himself down again.** From 16 ms on, `Theatre.gap` let the processor rest for as long as it had worked, which made 19 ms into 20 pictures a second. That rest is left only from 33 ms on.
+- **What it costs** is not known: with preview 38, where the chip drew him at 30 meanwhile, the model wrote 9 words a second, and 10 with preview 39.
+- **"No hearing here"** in that result means that the files for hearing aren't on the phone. The table then had dashes, because the step was over at once. Now it is watched for 2.5 s, and the wait for an answer begins with the thinking.
+
+## Never below 60 (preview 39)
+
+The second result from the owner's phone, with preview 38: the ball at 60 at home and the pages at 60, but the ball at an even 30 everywhere else, with 5 to 8 ms for each picture. The owner: "make the drawing more optimized so that the ball stays at 60 frames per second no matter what. Same with the rest of the app, even if he's thinking or doing whatever."
+
+- **Nothing asks for 30 any more.** `Sparing`, which tried out whether moving half as often made the model write faster, is gone, and so are the calm pace, the rest after a few quiet minutes, and holding still over the web of memories. That gives up some speed of thinking on a shared chip, and some battery.
+- **Fewer points instead of fewer pictures.** On the processor `Work` lowers the points of the layer in four steps, down to 60% each way, and the screen stretches them. No dot goes missing. While the voice shares the cores, it is 72% at most.
+- **The processor takes over from a chip on which he is late** (`Turns`), four late pictures of fifteen, for a quarter of an hour of thinking if the language model is on it. That goes before the owner's choice of "always the graphics chip", which the setting says. A chip that is only software keeps to 30, or an emulator gets nowhere.
+- **10.4 s from question to answer**, of which 8.7 s passed between the words that he had understood and his first sound. The cause isn't known. That the first sentence is held back until the second one is ready was a guess, and it was wrong: with a voice as fast as the one on that phone, simulated answers were held back for less than 0.1 s. The test now measures each step.
+- **The speed test explains itself.** Each late picture is put down to what held it up: his own drawing, other threads (how late his thread got its turn), the screen, or the part of a page's way that took longest. A moving line on the test's plate gives every step a page to measure. The chip's load is read where the phone allows it, and otherwise worked out from his pictures, the page and the time the model worked. The chip time of a page contains waiting, so that number is rather too high.
+- **"Each animation should be distinct."** All were put side by side. Searching looked like resting for half of the time, and chanting always did, so the first leafs through the ball from pole to pole, and the second is a lotus.
+
+## What the first speed test showed (preview 38)
+
+The owner's phone is a Redmi Note 13 Pro+ 5G: MediaTek MT6886 with a Mali-G610, 1220 by 2712 points, at 60 pictures a second while it was tested. Results of preview 37, sent on 27 December 2026: the ball at 52 a second at home, 30 while he spoke and in the menu, with 5 to 9 ms of the graphics chip for each picture; pages at 43 to 48, with 15 to 20 ms.
+
+- **The ball slowed itself down.** On this chip the drawing thread waits for the screen inside the drawing calls, so 5 ms of work looked like more than 13, which is where `Work` goes down to 30. On the chip only pictures that come late count now. A chip that is only software, as on an emulator, keeps the old rule, because there drawing takes the processor from the language model.
+- **30 while the language model has the same chip**, because every picture makes it wait.
+- **Pages:** fading the top and the bottom of a list put all of it on a layer as large as the screen. Now only the two strips are. Two more such layers are gone: under a page that opens, and behind its title. All screens were compared before and after.
+- **A gap in which nothing had to move isn't a delay.** The first test counted the pauses between two pushes of the list.
+- **The speed test goes through a whole request**, because the owner asked for "a test for Jarvis actually doing its thing for all stages". `WholeRequest` lets go of the language model, the voice and the ears, and loads them one after the other, which in daily use overlap. The question is spoken by his own voice and given to the ears at the pace of a microphone. The answer goes to the voice while it is being written. He has only a short instruction before the question, so a real one, with memories to read, can take longer.
+- **Loading has a movement of its own** (`load` in `ball.glsl` and `cpp/shaders.h`), because until then it looked like thinking. What is solid under the dots stays, or the cut ends of the nerves would show.
+
+## Lighter nerves and a speed test (preview 37)
+
+The owner asked on 27 December 2026 for the app to be as fast as it can be on their Xiaomi, and for a test whose result they can send as one screenshot.
+
+**The nerves were 190,000 of 236,000 dots.** Each arm had the same rows of dots however thin it was. Now the rows across an arm and the steps along it follow how thick it is on the screen, so about 60,000 are left on the main screen. The rows at the outline stay twice as close, because that is where gaps would show. On a computer, one thread, 822 by 1830 points: 15 to 21 ms a picture before, 9 to 10 after. Steps wider than a quarter of an arm's thickness made its outline wavy.
+
+**The room was painted twice.** Android painted the background of the page under the layer of the character with every update, although nobody can see it there. It leaves that out now as soon as something is drawn on the layer, and paints it again when the layer goes away.
+
+**The menu and the pages ran at 30 pictures a second**, from the time when the character stood aside there. The nerves are now what moves in them, so they run at 60. A 3D picture or the web of memories still has the chip to itself.
+
+**The speed test goes through the real app**, with real touches on the settings, because a scene made for a test would only measure itself. The language model works during "Thinking", in a conversation beside the chat. The microphone is off meanwhile. The chip's load comes from the phone where apps may read it (`gpu_busy_percentage`), and otherwise from the time of the app's own pictures, which leaves out the language model, so then nothing is said while it thinks. The result also says whether the app is a developer build, because Android runs those many times slower: the first file of preview 36 that the owner got was one by mistake.
+
 ## Neurons (after preview 35)
 
 The owner asked for full redesigns on 26 December 2026, for the characters to become "just a ball of dots that can transform into anything I ask" with movements for everything they do, and then chose this one of six designs.
@@ -96,11 +200,11 @@ The owner said on 24 December 2026 that thinking takes "very long", and that the
 
 **What was wrong.** With "Automatic" they never shared it: while the model works, the processor draws. But "Find the fastest setup" multiplied the square of how smooth the character is by the root of how fast the model writes. So a perfectly smooth character won even when the model wrote at half its speed, and the search then chose the chip for both. Whether that happened on the owner's phone isn't known. Now the ways that answer about as quickly as the quickest one are compared, with the wait for the first word included, and the smoothest of those wins. A setting that gives the chip to both is put back to "Automatic" once, and the chat says so. Whoever chooses it again keeps it.
 
-**What the processor's drawing costs.** One picture of a character takes 9 to 15 ms of one core of a server, so 60 a second keep most of one core busy, and more on a phone. That takes memory speed and power from the graphics chip, and nobody has measured how much on a phone. So `Sparing` finds out there: the first eight long answers with each model alternate between 60 and 30 pictures a second, and 30 stay only if the model writes at least 8% faster with them. Nothing changes while he doesn't think, and nothing is taken away from how he looks.
+**What the processor's drawing costs.** One picture of a character takes 9 to 15 ms of one core of a server, so 60 a second keep most of one core busy, and more on a phone. That takes memory speed and power from the graphics chip, and nobody has measured how much on a phone. So `Sparing` finds out there: the first eight long answers with each model alternate between 60 and 30 pictures a second, and 30 stay only if the model writes at least 8% faster with them. Nothing changes while he doesn't think, and nothing is taken away from how he looks. (Taken out again in preview 39, see "Never below 60".)
 
 **Judging memories** may take 2.5 s instead of 5 before the answer begins. The nearest ones come first, and what isn't judged in time is left out, as before.
 
-**The speed report** now says how much the model had to read before its first word, how long looking things up and judging them took, and what `Sparing` found.
+**The speed report** now says how much the model had to read before its first word, and how long looking things up and judging them took.
 
 ### The lines of air were asked for in every strip
 
@@ -520,4 +624,4 @@ Using the SHA-256-verified model on Linux, LiteRT-LM JVM 0.16.1 failed to initia
 
 ## Data and networking
 
-The explicit model download uses HTTPS and a resumable partial file in the private, no-backup directory. It verifies the complete file before publishing it to the runtime. The benchmark uses an embedded synthetic prompt and exports measurements without prompt text, output text, identifiers or timestamps. The manifest disables backup and applies explicit extraction exclusions on Android 12 and newer. The microphone permission arrived with v0.3.0.
+The explicit model download uses HTTPS and a resumable partial file in the private, no-backup directory. It verifies the complete file before publishing it to the runtime. The benchmark uses an embedded synthetic prompt and exports measurements without prompt text, output text, identifiers or timestamps. The manifest disables backup (until 0.4.6-preview42, see "Surviving a new installation") and applies explicit extraction exclusions on Android 12 and newer. The microphone permission arrived with v0.3.0.

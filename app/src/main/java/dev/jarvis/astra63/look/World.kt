@@ -51,7 +51,6 @@ internal val LocalHere = staticCompositionLocalOf { true }
  */
 @Composable
 internal fun World(stage: FaceStage?, room: Room, watches: Boolean, content: @Composable () -> Unit) {
-    val who = Look.who
     val density = LocalDensity.current.density
     val watching by rememberUpdatedState(watches)
     BoxWithConstraints(
@@ -67,10 +66,10 @@ internal fun World(stage: FaceStage?, room: Room, watches: Boolean, content: @Co
         ),
     ) {
         val light = remember { Light() }
-        Sky(room, light, covered = stage != null, Modifier.matchParentSize())
+        Sky(room, light, covered = stage != null, { stage?.covers == true }, Modifier.matchParentSize())
         if (stage != null) {
             val still = Look.still
-            LaunchedEffect(stage, who, room) { stage.show(who, room) }
+            LaunchedEffect(stage, room) { stage.show(room) }
             LaunchedEffect(stage, still) { stage.still(still) }
             LifecycleStartEffect(stage) {
                 stage.resume()
@@ -142,19 +141,13 @@ internal const val HIS_PLACE = "his place"
 /** How wide the whole screen is, in dp. */
 internal val LocalRoomWidth = staticCompositionLocalOf<Float?> { null }
 
-/**
- * What he does while the owner is in this place.
- *
- * @param aside He is small or half hidden, so he needn't hurry.
- * @param rests Something else moves here and needs what the phone can do, so he holds still.
- */
+/** What he does while the owner is in this place. */
 @Composable
-internal fun HisPart(pose: String, mood: Mood, aside: Boolean, rests: Boolean = false) {
+internal fun HisPart(pose: String, mood: Mood) {
     val stage = LocalStage.current ?: return
     if (!LocalHere.current) return
     LaunchedEffect(stage, pose) { stage.pose(pose) }
     LaunchedEffect(stage, mood) { stage.mood(mood) }
-    LaunchedEffect(stage, aside, rests) { stage.aside(aside, rests) }
 }
 
 /** Where the light of the room is. */
@@ -170,10 +163,12 @@ private val LocalLight = staticCompositionLocalOf<Light?> { null }
 
 /** The room on its own. Once he is there, his own picture of it lies on top. See figures/sky.glsl. */
 @Composable
-private fun Sky(room: Room, light: Light, covered: Boolean, modifier: Modifier) {
+private fun Sky(room: Room, light: Light, covered: Boolean, hidden: () -> Boolean, modifier: Modifier) {
     val colours = remember(room) { Array(STEPS) { room.at(it / (STEPS - 1f)) } }
     Spacer(
         modifier.drawBehind {
+            // The graphics chip would paint all of this again under every update of the screen.
+            if (hidden()) return@drawBehind
             if (!room.round) return@drawBehind drawRect(Brush.verticalGradient(colours.asList()))
             // What can't be seen needn't be drawn again whenever he moves.
             val at = if (covered) Snapshot.withoutReadObservation { light.at } else light.at

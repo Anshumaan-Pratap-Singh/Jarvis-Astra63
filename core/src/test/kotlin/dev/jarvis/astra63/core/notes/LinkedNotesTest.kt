@@ -102,7 +102,7 @@ class LinkedNotesTest {
         assertEquals(Outcome.Succeeded("Noted: “Every prime above two is odd”."), say("every prime above two is odd"))
         say("New note")
         assertNull("A new request is no note", say("Set a timer for five minutes"))
-        for (greeting in listOf("Hi Brahma", "hi Brahman", "Hello Brahman ji!", "Hey Jarvis, good morning", "thanks", "ok")) {
+        for (greeting in listOf("Hi Brahma", "hi Brahman", "Hello Brahman ji!", "Hey Saraswati, good morning", "thanks", "ok")) {
             say("New note")
             assertNull("“$greeting” is no note", say(greeting))
             assertTrue("Nor when it came before", say("Note this") is Outcome.NeedsClarification)

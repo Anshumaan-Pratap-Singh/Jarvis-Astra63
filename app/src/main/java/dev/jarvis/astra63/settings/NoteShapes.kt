@@ -202,7 +202,7 @@ private fun Live(words: String) {
     val found by produceState<Result<LiveTable?>?>(null, map, words) { value = withContext(Dispatchers.Default) { runCatching { map?.table(words, ZonedDateTime.now(), sure = true) } } }
     val table = found?.getOrNull()
     if (found == null || map == null) return Quiet("Table: $words")
-    if (table == null) return Quiet("Jarvis found nothing for “$words”. Try “my books with author and rating”, or “open tasks due this week”.")
+    if (table == null) return Quiet("Saraswati found nothing for “$words”. Try “my books with author and rating”, or “open tasks due this week”.")
     if (table.rows.isEmpty()) Quiet("Nothing fits “$words” now.") else Table(Shape.Table((listOf(table.columns) + table.rows.take(MOST_ROWS)).map { row -> row.map { listOf(Run(it)) } }))
     Quiet(if (table.rows.size > MOST_ROWS) "The first $MOST_ROWS of ${table.rows.size}. It stays up to date by itself." else "It stays up to date by itself.", style = MaterialTheme.typography.bodySmall)
 }

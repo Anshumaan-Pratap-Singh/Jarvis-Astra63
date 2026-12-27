@@ -179,7 +179,7 @@ class ShelvesTest {
         organiser.work()
 
         assertEquals(setOf("I want to build a shed behind the house", "Build the shed roof before June"), textsOn("The shed"))
-        assertEquals("Jarvis leaves it where the owner put it", setOf("Build a chess program"), textsOn("Fun"))
+        assertEquals("Saraswati leaves it where the owner put it", setOf("Build a chess program"), textsOn("Fun"))
         assertFalse(notes.map().shelves.any { it.name == "Chess program" })
         assertEquals(2, textsOn("Priya").size)
         assertEquals(listOf("The bins go out on Monday"), notes.map().unsorted().map { it.text })

@@ -32,7 +32,6 @@ import dev.jarvis.astra63.look.figure.HandGl
 import dev.jarvis.astra63.look.figure.House
 import dev.jarvis.astra63.look.figure.Theatre
 import dev.jarvis.astra63.look.figure.Wishes
-import java.io.File
 import java.io.IOException
 import java.lang.management.ManagementFactory
 import java.nio.ByteBuffer
@@ -53,7 +52,7 @@ import org.jetbrains.skia.MipmapMode
 import org.jetbrains.skia.Rect
 
 /**
- * Iris, Plato and Brahma behind everything else in the window. The processor draws them on a thread of its own, with the
+ * Jarvis himself behind everything else in the window. The processor draws him on a thread of its own, with the
  * same code as on the phone, so that the graphics card belongs to the language model.
  *
  * @param draws False when drawing him may have ended the last start.
@@ -83,16 +82,17 @@ internal class Stage(private val draws: Boolean = true, private val talking: Tal
 
     private data class Size(val pixelsWide: Int, val pixelsHigh: Int, val wide: Float, val high: Float)
 
-    private val thread = Thread(::run, "Face").apply {
-        isDaemon = true
-        start()
-    }
-
     private val house = object : House {
         override val loudness get() = talking?.loudness ?: 0f
         override val mouth get() = talking?.mouth
         override val alone = true
         override fun tapped() = Unit
+    }
+
+    // The last of all, because it uses everything above as soon as it starts.
+    private val thread = Thread(::run, "Face").apply {
+        isDaemon = true
+        start()
     }
 
     fun act(work: (Theatre) -> Unit) {
@@ -104,14 +104,11 @@ internal class Stage(private val draws: Boolean = true, private val talking: Tal
         act {}
     }
 
-    fun show(who: Persona, room: Room) = ask {
+    fun show(room: Room) = ask {
         it.sky = room.numbers()
         it.round = room.round
-        it.who = who.name
+        it.who = Persona.NAME
     }
-
-    /** The two who argue and the one who sums up, while they are all to be seen. Otherwise nobody. */
-    fun company(names: List<String>) = ask { it.company = names }
     fun looks(looks: Map<String, HisLook>) = ask { it.looks = looks }
     fun pose(pose: String, mood: Int) = ask {
         it.pose = pose
@@ -159,9 +156,9 @@ internal class Stage(private val draws: Boolean = true, private val talking: Tal
         var bytes = ByteArray(0)
         while (open) {
             val ms = now()
-            val rests = hidden || size == null || theatre.rests(ms)
+            val rests = hidden || size == null || theatre.rests()
             // Sleeps until the next picture is due, or until something happens.
-            val wait = if (rests) 60_000.0 else drawn + theatre.gap(ms, cost) - ms
+            val wait = if (rests) 60_000.0 else drawn + theatre.gap(cost) - ms
             val work = if (wait <= 0.5) works.poll() else works.poll(wait.roundToInt().coerceAtLeast(1).toLong(), TimeUnit.MILLISECONDS)
             if (work != null) {
                 theatre.wake(now())
@@ -169,7 +166,7 @@ internal class Stage(private val draws: Boolean = true, private val talking: Tal
                 while (true) (works.poll() ?: break)(theatre)
             }
             val to = size ?: continue
-            if (hidden || now() - drawn < theatre.gap(ms, cost) - 1) continue
+            if (hidden || now() - drawn < theatre.gap(cost) - 1) continue
             if (to != fits) {
                 fits = to
                 theatre.size(to.pixelsWide, to.pixelsHigh, to.wide, to.high)

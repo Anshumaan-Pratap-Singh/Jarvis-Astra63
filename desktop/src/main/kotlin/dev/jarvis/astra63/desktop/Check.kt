@@ -10,12 +10,12 @@ import dev.jarvis.astra63.core.chat.Prompt
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SAMPLE_RATE
 import dev.jarvis.astra63.core.hearing.echoes
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.droid.content.Context
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.hearing.Sound
-import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.speaking.OwnTalker
 import dev.jarvis.astra63.speaking.PcSpeaker
 import java.io.File
@@ -70,10 +70,13 @@ private suspend fun checkVoice(folder: File, aloud: Boolean): Int = coroutineSco
     useOwnLibraries()
     val voices = VoiceModels(File(folder, "voices")).run { installed() ?: download { }.let { installed() } } ?: return@coroutineScope 2
     val hearing = HearingModels(File(folder, "hearing")).run { installed() ?: download { } }
+    for ((name, files) in listOf("download" to voices, "quicker copy" to voices.quick(File(folder, "voice-quick.onnx")))) {
+        OwnTalker.start(files, ChosenVoice.Iris.manner, 1f, OwnTalker.BEST_STEPS, own = { emptyMap() }, patient = true).use { println("The $name makes ${"%.1f".format(it.pace)} seconds of speech in a second") }
+    }
     val ears = SherpaEars(Context(folder), hearing)
     var understood = 0
-    for ((who, says) in listOf(Persona.Iris to "Good morning. The weather is lovely outside.", Persona.Plato to "Every good answer begins with a question.", Persona.Brahma to "The river flows slowly to the sea.")) {
-        val talker = OwnTalker.start(voices, who.manner, 1f, OwnTalker.BEST_STEPS, own = { emptyMap() })
+    for ((who, says) in listOf(ChosenVoice.Iris to "Good morning. The weather is lovely outside.", ChosenVoice.Plato to "Every good answer begins with a question.", ChosenVoice.Brahma to "The river flows slowly to the sea.")) {
+        val talker = OwnTalker.start(voices.quick(File(folder, "voice-quick.onnx")), who.manner, 1f, OwnTalker.BEST_STEPS, own = { emptyMap() })
         val made = talker.make(says).filterIsInstance<Utterance.Sound>().first()
         println("${who.name} makes ${"%.1f".format(Locale.UK, talker.pace)} seconds of speech in a second")
         val heard = Channel<String>(Channel.UNLIMITED)

@@ -60,7 +60,7 @@ internal class PhoneDiary(private val context: Context) : Diary {
                 }
             }
         } catch (_: SecurityException) {
-            throw PartFailure("Android doesn’t let me read your calendar. You can allow it in the phone’s settings, under Apps, Jarvis, Permissions.")
+            throw PartFailure("Android doesn’t let me read your calendar. You can allow it in the phone’s settings, under Apps, Saraswati, Permissions.")
         } catch (failure: RuntimeException) {
             throw PartFailure(PROBLEM, failure)
         }

@@ -11,11 +11,10 @@ import kotlin.math.min
  * @property late The share of them that came later than they should have.
  * @property words How fast the language model wrote, in words a second. Null when there was none.
  * @property waits How many seconds its first word took.
- * @property eased The character moved half as often, to leave more of the phone to the language model.
  */
 data class Trial(
     val drawsOnChip: Boolean, val thinksOnChip: Boolean, val pictures: Double, val late: Double, val words: Double?,
-    val waits: Double = 0.0, val eased: Boolean = false,
+    val waits: Double = 0.0,
 ) {
     /** From 0 to 1. */
     val smooth get() = min(pictures / WISHED, 1.0) * (1 - late)

@@ -12,6 +12,20 @@ import org.junit.Test
 private const val RATE = 16_000
 
 class MouthTest {
+    @Test fun knowsHowLoudItWillBe() {
+        val mouth = Mouth()
+        assertNull(mouth.loudness(0))
+        mouth.sounds(floatArrayOf(0.1f, 0.2f, 0.3f, 0.4f), each = 100)
+        assertNull("nothing is heard yet", mouth.loudness(0))
+        mouth.heard(sample = 100, rate = 1_000)
+        val now = System.nanoTime()
+        assertEquals(0.2f, mouth.loudness(0, now)!!, 0f)
+        assertEquals("a picture that is seen in a fifth of a second", 0.4f, mouth.loudness(200_000_000, now)!!, 0f)
+        assertEquals("nobody knows that far", 0f, mouth.loudness(900_000_000, now)!!, 0f)
+        mouth.rest()
+        assertNull(mouth.loudness(0))
+    }
+
     private fun sounds(word: String) = soundsOf(word).joinToString(" ")
 
     @Test fun knowsHowWordsSound() {

@@ -14,16 +14,14 @@ adb install "$apk"
 adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
 # The first screen must say hello and lead to a download.
-wait_for 'text="Hello, I’m Iris\."' 60
+wait_for 'text="Hello, I’m Saraswati\."' 60
 wait_for 'text="Choose a model"' 5
 sleep 8
 shot 1a-welcome
 adb logcat -d -s Face
-peek iris
-for name in Plato Brahma; do tap "$name"; sleep 10; shot "1a-$name"; peek "$name"; done
+peek home
 open_menu; open_page 'Settings'; sleep 3; to_chat; sleep 5
 peek back-again
-tap 'Iris'; sleep 1
 tap 'Choose a model'
 for name in 'Gemma 4 E2B' 'LFM3 1.7B' 'Qwen3 1.7B' 'Gemma 4 E4B'; do wait_for "text=\"$name\"" 20; done
 sleep 1
@@ -39,7 +37,7 @@ wait_for 'text="Resume download"'
 
 # Chat must explain itself when no model is installed, and lead back to the downloads.
 to_chat
-wait_for 'text="Hello, I’m Iris\."'
+wait_for 'text="Hello, I’m Saraswati\."'
 shot 2b-chat-without-a-model
 tap 'Choose a model'
 wait_for 'text="Resume download"'
@@ -48,7 +46,7 @@ wait_for 'text="Resume download"'
 adb shell am force-stop "$package"
 adb shell cmd uimode night yes
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
-wait_for 'text="Hello, I’m Iris\."' 60
+wait_for 'text="Hello, I’m Saraswati\."' 60
 tap 'Choose a model'
 wait_for 'text="Resume download"' 60
 wait_for 'text="[1-9][0-9]*%"'

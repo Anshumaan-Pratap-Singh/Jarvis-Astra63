@@ -69,7 +69,6 @@ import dev.jarvis.astra63.look.Label
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Mood
 import dev.jarvis.astra63.look.Opening
-import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.look.Plate
 import dev.jarvis.astra63.look.Plates
 import dev.jarvis.astra63.look.Quiet
@@ -88,10 +87,10 @@ import kotlinx.coroutines.flow.map
  */
 @Composable
 internal fun TalkDeck(
-    now: Now, state: ChatState, calls: ChatCalls, who: Persona, typing: Boolean, setTyping: (Boolean) -> Unit, draft: String, setDraft: (String) -> Unit,
+    now: Now, state: ChatState, calls: ChatCalls, typing: Boolean, setTyping: (Boolean) -> Unit, draft: String, setDraft: (String) -> Unit,
 ) = Column(Modifier.fillMaxWidth().rises(1), horizontalAlignment = Alignment.CenterHorizontally) {
     Extra(now.step?.label.takeUnless { typing }) { Plate(it, { if (now.step == Step.GotIt) calls.dismissMissed() else calls.tryAgain() }) }
-    Extra("Back to ${who.name}".takeIf { state.form != null }) { Plate(it, calls.comeBack) }
+    Extra("Back to normal".takeIf { state.form != null }) { Plate(it, calls.comeBack) }
     Extra(state.attached?.name ?: "Opening…".takeIf { state.attaching }) { name ->
         if (state.attached == null) Label(name)
         else Plate(name, calls.detach, says = "Remove $name", apart = true) { Text("Remove", color = Look.palette.second, style = MaterialTheme.typography.titleSmall) }

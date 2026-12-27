@@ -17,7 +17,6 @@ import dev.jarvis.astra63.chat.LiteRtBrain
 import dev.jarvis.astra63.core.JarvisModels
 import dev.jarvis.astra63.core.ModelDownload
 import dev.jarvis.astra63.core.PartFailure
-import dev.jarvis.astra63.core.Sparing
 import dev.jarvis.astra63.core.backup.Snapshots
 import dev.jarvis.astra63.core.chat.Assistant
 import dev.jarvis.astra63.core.chat.Waited
@@ -51,9 +50,8 @@ import dev.jarvis.astra63.core.notes.Seen
 import dev.jarvis.astra63.core.notes.TaskBells
 import dev.jarvis.astra63.core.notes.Templates
 import dev.jarvis.astra63.core.sharing.Sharing
-import dev.jarvis.astra63.core.speaking.Manner
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.Sayings
-import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.core.visual.Paintings
 import dev.jarvis.astra63.core.visual.madeIn
@@ -67,7 +65,6 @@ import dev.jarvis.astra63.images.ImageStore
 import dev.jarvis.astra63.images.PhonePainter
 import dev.jarvis.astra63.knowledge.AndroidKnowledge
 import dev.jarvis.astra63.knowledge.Learning
-import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.mail.GoogleMail
 import dev.jarvis.astra63.memory.GemmaEmbedder
 import dev.jarvis.astra63.memory.NoteFiles
@@ -76,10 +73,10 @@ import dev.jarvis.astra63.memory.SeenByOthers
 import dev.jarvis.astra63.memory.Tending
 import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.memory.openNotes
-import dev.jarvis.astra63.opening.JarvisWidget
 import dev.jarvis.astra63.opening.offerShortcuts
 import dev.jarvis.astra63.pc.YourPc
 import dev.jarvis.astra63.settings.Backup
+import dev.jarvis.astra63.settings.CloudCopy
 import dev.jarvis.astra63.settings.LockedSharing
 import dev.jarvis.astra63.settings.SettingsViewModel
 import dev.jarvis.astra63.speaking.JarvisVoice
@@ -94,7 +91,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -113,19 +109,6 @@ class JarvisApp : Application(), ViewModelStoreOwner {
 
     /** Whoever calls Jarvis by name goes on with the same conversation, whether or not it is on the screen. */
     internal val chat by lazy { ViewModelProvider(this, AndroidViewModelFactory.getInstance(this))[ChatViewModel::class.java] }
-
-    private val shown by lazy { MutableStateFlow(Persona.saved(parts.settings)) }
-
-    /** Who is on. */
-    internal val persona: StateFlow<Persona> get() = shown
-
-    /** [next] takes over. Only for the main thread. */
-    internal fun become(next: Persona) {
-        shown.value = next
-        next.save(parts.settings)
-        JarvisWidget.refresh(this)
-        chat.renamed()
-    }
 
     internal val tending by lazy { Tending(this) }
 
@@ -165,7 +148,6 @@ internal class Parts(private val app: Application) {
     val prepared = prepared(app)
     val brain = LiteRtBrain(
         prepared,
-        sparing = Sparing({ model -> settings.getString("$PACE$model", null) }, { model, found -> settings.edit().putString("$PACE$model", found).apply() }, { Chip.drawnBeside }) { Chip.eases = it },
     )
 
     /** The owner's PC, if there is one. */
@@ -188,8 +170,11 @@ internal class Parts(private val app: Application) {
         VoiceChoice(settings.getFloat(SPEED, DEFAULT_SPEED), voices.installed(), manner(who))
     }
 
-    /** The voice of [who], or of the character on screen, unless the owner chose one voice for all of them. */
-    fun manner(who: String? = null) = if (settings.getBoolean(OWN_VOICES, true)) (Persona.entries.find { it.name == who } ?: Persona.saved(settings)).manner else Manner(Speaker.named(settings.getString(SPEAKER, null)))
+    /** The voice that the owner chose. */
+    val chosen get() = ChosenVoice.named(settings.getString(VOICE, null)) ?: ChosenVoice.before(settings.getString(CHARACTER, null), !settings.getBoolean(OWN_VOICES, true), settings.getString(SPEAKER, null))
+
+    /** How [who] speaks, who is one of the voices in a debate, or he himself. */
+    fun manner(who: String? = null) = (ChosenVoice.named(who) ?: chosen).manner
 
     val learning = Learning(app)
     val knowledge = AndroidKnowledge(app, learning.learned)
@@ -225,6 +210,12 @@ internal class Parts(private val app: Application) {
     /** Off until the owner switches it on, and does nothing until then. */
     val sharing = Sharing(notes, LockedSharing(app), memory, pictures = SeenByOthers(app, noteFiles, pictureWords))
     val backup = Backup(history, memory, notes, noteFiles, templates)
+
+    /** What survives when Jarvis is deleted and installed again. */
+    val cloud = CloudCopy(
+        File(app.filesDir, CloudCopy.PLACE), File(app.noBackupFilesDir, CloudCopy.MINE), backup, noteFiles::all, noteFiles::putBack, sharing::copy, sharing::goOn,
+        { listOf(memory.changes(), notes.changes(), templates.own(), sharing.copy(), noteFiles.all().map { it.name to it.lastModified() }.sortedBy { it.first }) },
+    )
     val meaningDownload = ModelDownload(File(app.noBackupFilesDir, "models"), MeaningModel)
     private var meaning: GemmaEmbedder? = null
     val hearing = HearingModels(File(app.noBackupFilesDir, "hearing"))
@@ -237,7 +228,7 @@ internal class Parts(private val app: Application) {
     val worldHearing = WorldHearingModels(File(app.noBackupFilesDir, "hearing"))
     val imageModels = ImageModels(File(app.noBackupFilesDir, "images-model"))
     val painter = PhonePainter(app, imageModels, images, File(prepared, "images-packed"))
-    val filmer = PhoneFilmer(app, painter, images, voice, looks) { Persona.saved(settings) }
+    val filmer = PhoneFilmer(app, painter, images, voice, looks)
     val cinema = PhoneCinema(images, filmer::premieres) { voice.quiet() }
     val callModels = CallModels(File(app.noBackupFilesDir, "hearing"))
     val calls = CallSettings(settings)
@@ -302,7 +293,7 @@ internal class Parts(private val app: Application) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            throw PartFailure("This phone couldn’t start better memory search. Jarvis still searches your memories by their words.")
+            throw PartFailure("This phone couldn’t start better memory search. Saraswati still searches your memories by their words.")
         }
         val shared = AskedOnce(embedder)
         memory.embedder = shared
@@ -352,7 +343,6 @@ internal class Parts(private val app: Application) {
         sayings = sayings,
         corrections = corrections,
         today = ::today,
-        name = { Persona.saved(settings).name },
         looks = looks,
         painter = painter,
         filmer = filmer,
@@ -365,7 +355,6 @@ internal class Parts(private val app: Application) {
         actions = WhileLocked(JarvisAlerts.actions(app)),
         knowledge = knowledge,
         today = ::today,
-        name = { Persona.saved(settings).name },
         looks = looks,
     )
 
@@ -382,16 +371,20 @@ internal class Parts(private val app: Application) {
         /** The id of the language model that the owner chose. */
         const val MODEL = "chat_model"
         const val SPEED = "voice_speed"
-        const val SPEAKER = "voice_speaker"
 
-        /** Whether each character has a voice of its own. */
-        const val OWN_VOICES = "voice_by_character"
+        /** The voice that the owner chose, by the name of a [ChosenVoice]. */
+        const val VOICE = "voice"
 
-        /** What draws the characters, and what the language model runs on, each the name of a [WorksOn]. */
+        /** Until 0.4.6-preview40 there were three characters, each with a voice of its own, or one speaker for all of them. */
+        private const val CHARACTER = "character"
+        private const val OWN_VOICES = "voice_by_character"
+        private const val SPEAKER = "voice_speaker"
+
+        /** What draws him, and what the language model runs on, each the name of a [WorksOn]. */
         const val DRAWS_ON = "characters_on"
         const val THINKS_ON = "model_on"
 
-        /** How much of the characters there is to see, in percent of their dots or fibres. */
+        /** How much of him there is to see, in percent of his dots. */
         const val DETAIL = "characters_detail"
 
         /** Until 0.4.6-preview13 there was only this choice: whether the chip draws also while the language model works on it. */
@@ -400,8 +393,6 @@ internal class Parts(private val app: Application) {
         /** Until 0.4.6-preview25 "Find the fastest setup" could give the graphics chip to both, although thinking got far slower by it. */
         private const val CHIP_FOR_BOTH = "chip_for_both_undone"
 
-        /** Before the name of a language model: how much moving the character slows it down. */
-        private const val PACE = "pace_beside_"
 
         /** Undoes that once. Whoever chooses it again keeps it. True when there was something to undo. */
         fun giveBackChip(settings: SharedPreferences): Boolean {

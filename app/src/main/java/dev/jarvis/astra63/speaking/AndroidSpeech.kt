@@ -87,7 +87,7 @@ internal class AndroidSpeech(private val tts: TextToSpeech, private val scratch:
 
     private companion object {
         val nextId = AtomicLong()
-        const val STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
+        const val STOPPED = "Saraswati’s voice stopped working. The reply is on your screen."
     }
 }
 

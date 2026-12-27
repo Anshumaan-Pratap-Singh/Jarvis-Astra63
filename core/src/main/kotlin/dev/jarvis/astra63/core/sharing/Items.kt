@@ -4,6 +4,8 @@ import com.google.gson.Gson
 import dev.jarvis.astra63.core.Memory
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteFile
+import dev.jarvis.astra63.core.Shelf
+import dev.jarvis.astra63.core.ShelfKind
 import dev.jarvis.astra63.core.Topic
 import java.security.MessageDigest
 
@@ -39,6 +41,17 @@ internal fun noteFrom(item: Any?): Note? {
 internal fun topicFrom(topic: Any?): Topic? {
     val here = topic as? Map<*, *> ?: return null
     return Topic(here.id("id") ?: return null, here["name"] as? String ?: return null, here["summary"] as? String ?: return null, ids(here["members"]))
+}
+
+/** @param byHand What the owner put on each shelf, as far as this phone knows, because the server isn't told. */
+internal fun shelfFrom(shelf: Any?, byHand: Map<String, Set<String>>): Shelf? {
+    val here = shelf as? Map<*, *> ?: return null
+    fun words(name: String) = here[name] as? String
+    val id = here.id("id") ?: return null
+    return Shelf(
+        id, words("name") ?: return null, here.id("parent"), here["byJarvis"] == true, ids(here["members"]), byHand[id].orEmpty(),
+        ShelfKind.entries.find { it.name == words("kind") } ?: ShelfKind.PLAIN, words("goal"), words("step"), words("due"),
+    )
 }
 
 internal fun Note.memory() = Memory(id, text, createdAtMs, updatedAtMs)

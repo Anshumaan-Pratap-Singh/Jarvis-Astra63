@@ -28,17 +28,15 @@ private val GOOGLE_BRITISH_WOMEN = listOf("gba", "gbc", "gbg")
 /** Which of Google's voices each speaker tries first, so that two of them don't sound the same. */
 private fun Speaker.order() = when (this) {
     Speaker.Iris -> GOOGLE_BRITISH_WOMEN
-    Speaker.Clara -> GOOGLE_BRITISH_WOMEN.reversed()
-    Speaker.Jarvis, Speaker.Arthur -> GOOGLE_BRITISH_MEN
+    Speaker.Phone, Speaker.Arthur -> GOOGLE_BRITISH_MEN
     Speaker.Marcus -> GOOGLE_BRITISH_MEN.reversed()
-    Speaker.Theo -> listOf("gbb", "rjs", "gbd")
 }
 
 /**
  * The installed offline English voice that suits [speaker] best: a British man or woman as the speaker is, then anyone
  * British, then any other English speaker so that a new phone can still talk. Null when every English voice needs a network.
  */
-fun chooseVoice(voices: Collection<PhoneVoice>, speaker: Speaker = Speaker.Jarvis): PhoneVoice? {
+fun chooseVoice(voices: Collection<PhoneVoice>, speaker: Speaker = Speaker.Phone): PhoneVoice? {
     val order = speaker.order()
     val woman = order.first() in GOOGLE_BRITISH_WOMEN
     return voices

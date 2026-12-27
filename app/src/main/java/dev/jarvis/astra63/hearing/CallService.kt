@@ -29,6 +29,7 @@ import dev.jarvis.astra63.core.hearing.callWords
 import dev.jarvis.astra63.core.hearing.knownCalls
 import java.io.File
 import kotlin.math.ceil
+import dev.jarvis.astra63.look.Persona
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -124,13 +125,13 @@ class CallService : Service() {
             stopSelf()
         }
         scope.launch {
-            combine(calls.now, calls.teaches, phone, app.chat.state.map { it.mayBeCalled }.distinctUntilChanged(), app.persona) { choices, teaches, phone, free, who ->
-                who to when {
+            combine(calls.now, calls.teaches, phone, app.chat.state.map { it.mayBeCalled }.distinctUntilChanged()) { choices, teaches, phone, free ->
+                when {
                     !CallTimes(choices.onlyWhenHandy, phone.charging, phone.screenOn).allow || phone.locked && choices.whenLocked == WhenLocked.Nothing -> Duty.Sleep
                     teaches || !free -> Duty.Pause
                     else -> Duty.Listen(callWords(choices.ease, choices.own, usual = !choices.judged), choices.ease, choices.judged)
                 }
-            }.distinctUntilChanged().collectLatest { (_, duty) ->
+            }.distinctUntilChanged().collectLatest { duty ->
                 notes.show(note(duty))
                 if (duty is Duty.Listen) try {
                     app.chat.awaitsCall(true)
@@ -230,8 +231,8 @@ class CallService : Service() {
     }
 
     private fun note(duty: Duty) = when (duty) {
-        is Duty.Listen -> notes.waiting("Say “Hey ${app.persona.value.name}”", "I listen for my name, on this phone only.")
-        Duty.Pause -> notes.waiting("${app.persona.value.name} is busy", "I listen for my name again when we have finished.")
+        is Duty.Listen -> notes.waiting("Say “Hey ${Persona.NAME}”", "I listen for my name, on this phone only.")
+        Duty.Pause -> notes.waiting("${Persona.NAME} is busy", "I listen for my name again when we have finished.")
         Duty.Sleep -> notes.waiting("I’m not listening", if (calls.now.value.onlyWhenHandy) "I listen for my name while the screen is on or the phone charges." else "I listen for my name again when the phone is unlocked.")
     }
 

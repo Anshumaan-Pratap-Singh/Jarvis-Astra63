@@ -18,6 +18,8 @@ import java.util.UUID
 const val PEOPLE = "People to remember"
 const val PROJECTS = "Projects I’m currently pursuing"
 
+internal val BUILT_IN = setOf(PEOPLE, PROJECTS)
+
 /** A category, a topic and a subtopic. */
 const val SHELVES_DEEP = 3
 private const val SHELF_NAME = 60

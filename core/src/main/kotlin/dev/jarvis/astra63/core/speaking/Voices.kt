@@ -8,23 +8,22 @@ import java.io.File
 import java.io.IOException
 
 /**
- * The voices that the owner can choose from. He picked four of the downloaded ones by ear and asked for the names.
- * Marcus came later, as the deepest one, for Brahma.
+ * The people behind the voices.
  *
- * @property manner How it sounds, in the words of the people who made it.
- * @property id Its number in the downloaded model, or null for the voice that is already on the phone.
+ * @property id Their number in the downloaded model, or null for the voice that is already on the phone.
  */
-enum class Speaker(val manner: String, val id: Int?) {
-    Jarvis("Your phone’s own voice.", null),
-    Arthur("A warm, soft-spoken man.", 9),
-    Clara("A gentle, soothing woman.", 4),
-    Iris("A calm woman with a lower voice.", 0),
-    Theo("A soft, youthful man.", 8),
-    Marcus("A deep, calm and serious man.", 6);
+enum class Speaker(val id: Int?) {
+    /** The phone’s own voice. */
+    Phone(null),
 
-    companion object {
-        fun named(name: String?) = entries.find { it.name == name } ?: Jarvis
-    }
+    /** A warm, soft-spoken man. */
+    Arthur(9),
+
+    /** A calm woman with a lower voice. */
+    Iris(0),
+
+    /** A deep, calm and serious man. */
+    Marcus(6),
 }
 
 /**
@@ -44,6 +43,29 @@ data class Manner(val speaker: Speaker, val pitch: Float = 1f, val pace: Float =
 
         /** Deep, calm and slow, in a stone hall. */
         val Brahma = Manner(Speaker.Marcus, pitch = 0.9f, pace = 0.86f, hall = true)
+    }
+}
+
+/** The voices that the owner can choose from. Before the downloaded ones are here, the phone's own voice speaks as nearly like them as it can. */
+enum class ChosenVoice(val about: String, val manner: Manner) {
+    Iris("A calm woman", Manner.Iris),
+    Plato("A warm old teacher", Manner.Plato),
+    Brahma("Deep and slow, in a stone hall", Manner.Brahma),
+    System("Your phone’s own voice", Manner(Speaker.Phone));
+
+    companion object {
+        fun named(name: String?) = entries.find { it.name == name }
+
+        /**
+         * The voice that spoke before the owner could choose one here. Then it was that of the [character] on the screen, or with
+         * [one] for all of them that of a [speaker].
+         */
+        fun before(character: String?, one: Boolean, speaker: String?) = if (!one) named(character) ?: Iris else when (speaker) {
+            "Iris", "Clara" -> Iris
+            "Arthur", "Theo" -> Plato
+            "Marcus" -> Brahma
+            else -> System
+        }
     }
 }
 

@@ -22,7 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], application = Application::class)
 class DrawnFootageTest {
     private fun filmed(picture: String, told: String? = null) =
-        DrawnFootage(RuntimeEnvironment.getApplication(), Drawn(readPicture(picture)!!, told, null), if (told == null) 0f else 4f, Persona.Plato.room, SIZE)
+        DrawnFootage(RuntimeEnvironment.getApplication(), Drawn(readPicture(picture)!!, told, null), if (told == null) 0f else 4f, Persona.room, SIZE)
 
     private fun DrawnFootage.at(second: Float) = IntArray(size * size).also { draw((second * Film.RATE).toInt(), it) }
 

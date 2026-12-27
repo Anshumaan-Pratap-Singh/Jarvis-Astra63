@@ -4,7 +4,7 @@ package dev.jarvis.astra63.core.memory
 
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 
-private const val NAMED = "(?:jarvis|iris|plato|brahmaa?n?|bramha)(?: ?ji)?"
+private const val NAMED = "(?:saraswath?i|jarvis|iris|plato|brahmaa?n?|bramha)(?: ?ji)?"
 
 private val greeting = pattern(
     "^(?:(?:hi+|hey+|hello+|hiya|yo|howdy|greetings|namaste|namaskar|good (?:morning|afternoon|evening|night|day)|morning|evening|bye+|goodbye|good ?bye|see you(?: (?:later|soon|tomorrow))?|" +
@@ -14,7 +14,7 @@ private val greeting = pattern(
 /** "Hi Brahma" and "thanks", with nothing else in it. */
 internal fun isGreeting(text: String) = greeting.matches(tidy(text).trimEnd('?', ' '))
 
-private val toHim = pattern("\\b(?:you|your|yours|yourself|you're|you've|you'll|you'd|jarvis)\\b")
+private val toHim = pattern("\\b(?:you|your|yours|yourself|you're|you've|you'll|you'd|saraswati|jarvis)\\b")
 private val called = pattern("^$NAMED\\s*[,.!:(-]")
 private val withHim = pattern(
     "\\b(?:talk|speak|spoke|chat|say|said)(?:s|ing|ting|ed|ted)?(?: \\w+)? (?:to |with |hi |hello |hey )+$NAMED[.!]?$|" +

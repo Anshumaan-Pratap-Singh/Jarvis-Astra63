@@ -157,7 +157,7 @@ class LongTermMemoryTest {
 
     @Test
     fun rememberKeepsTheOwnersWordsAndSaysWhatChanged() = runBlocking {
-        assertEquals("I’ll remember that the spare key is under the blue pot.", store.command("Hey Jarvis, can you remember that the spare key is under the blue pot please?")!!.text)
+        assertEquals("I’ll remember that the spare key is under the blue pot.", store.command("Hey Saraswati, can you remember that the spare key is under the blue pot please?")!!.text)
         assertEquals("I’ll remember that you live in Leeds.", store.command("Remember I live in Leeds")!!.text)
         assertEquals("I’ll remember that you live in York. That replaces: you live in Leeds.", store.command("Don't forget that I live in York.")!!.text)
         assertEquals("I already remember that you live in York.", store.command("remember that i live in york")!!.text)
@@ -319,7 +319,7 @@ class LongTermMemoryTest {
     @Test
     fun tellsTheOwnerWhatItKnows() = runBlocking {
         learnAll("My name is Rowan", "I live in Leeds", "My sister Priya is a vet")
-        for (words in listOf("What do you know about me?", "what have you remembered", "Jarvis, tell me what you know about me", "What do you remember about me", "Show me my memories")) {
+        for (words in listOf("What do you know about me?", "what have you remembered", "Saraswati, tell me what you know about me", "What do you remember about me", "Show me my memories")) {
             assertEquals(words, "You told me that your name is Rowan; you live in Leeds; and your sister Priya is a vet.", store.command(words)!!.text)
         }
         assertEquals("You told me that your sister Priya is a vet.", store.command("What do you know about Priya?")!!.text)
@@ -556,9 +556,9 @@ class LongTermMemoryTest {
             broken.profile()
             fail()
         } catch (expected: PartFailure) {
-            assertEquals("Jarvis couldn’t use its memory just now.", expected.message)
+            assertEquals("Saraswati couldn’t use its memory just now.", expected.message)
             // With assertions on, coroutines wrap a failure in a copy of itself.
-            generateSequence<Throwable>(expected) { it.cause }.forEach { assertEquals("Jarvis couldn’t use its memory just now.", it.message) }
+            generateSequence<Throwable>(expected) { it.cause }.forEach { assertEquals("Saraswati couldn’t use its memory just now.", it.message) }
         }
         store.close()
         JdbcSql(file).use { it.run("PRAGMA user_version=99") }

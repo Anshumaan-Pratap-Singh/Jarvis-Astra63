@@ -55,3 +55,6 @@ adb logcat -d -s Memory
 shot a5-noticed
 no_crash "$package"
 echo "Emulator questions test passed."
+
+# With a language model here, the speed test can measure him while he thinks.
+"$(dirname "$0")/emulator-speed.sh" "$package" "$out"

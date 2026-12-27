@@ -19,7 +19,7 @@ class CallJudge(numbers: ByteArray) {
     /** How sure each judge was lately. They don't make up their minds at the same moment. */
     private val lately = List(JUDGES) { ArrayDeque<FloatArray>() }
 
-    /** How sure the second surest judge is that each [Callee] has just been called. Above 0 is more likely than not. */
+    /** How sure the second surest judge is that each of the four names has just been called, by [Callee.judged]. Above 0 is more likely than not. */
     fun accept(heard: FloatArray): FloatArray {
         for (i in judges.indices) {
             lately[i].addLast(judges[i].accept(heard))
@@ -41,7 +41,9 @@ class CallJudge(numbers: ByteArray) {
 
         /** 0.8 seconds. */
         private const val LATELY = 20
-        internal val CALLEES = Callee.entries.size
+        
+        /** It also knows the calls of three characters that there once were. What sounds more like one of them isn't for Jarvis. */
+        internal const val CALLEES = 4
     }
 }
 

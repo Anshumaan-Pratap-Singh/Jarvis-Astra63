@@ -41,7 +41,7 @@ internal fun mustBeDrawn(about: String) = exactly.containsMatchIn(about) || expl
 
 // ---- Somebody says something ----
 
-private const val WHO = """(you(?:rself|rselves)?|him(?:self)?|her(?:self)?|plato|brahma|iris|jarvis)"""
+private const val WHO = """(you(?:rself|rselves)?|him(?:self)?|her(?:self)?|plato|brahma|iris|saraswati|jarvis)"""
 private const val SAYS =
     """((?:(?:say|tell|explain|talk|speak|introduc|recit|wish|greet|giv|answer|describ|thank|congratulat|ask|announc|present|welcom|apologi[sz]|invit|remind|discuss|prais|summari[sz]|warn|encourag|motivat|count)(?:e|es|s|ing|ting)?\b|read(?:s|ing)? (?:out|aloud|my|the news|(?:me |us )?(?:a|the) (?:\w+ )?(?:poem|story|tale|quote|prayer|letter|verse))\b).*)"""
 private val himself = pattern("""^(?:(?:$VERB|film|record|shoot) (?:me |us )?(?:an? |another |the |one )?$KIND (?:of|with|where|in which|that shows|showing|starring) $WHO(?: is| are)? $SAYS|(?:film|record|video) $WHO $SAYS|an? $KIND (?:of|with|where) $WHO(?: is| are)? $SAYS)$""")

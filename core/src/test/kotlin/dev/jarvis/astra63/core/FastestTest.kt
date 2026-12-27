@@ -18,7 +18,7 @@ class FastestTest {
     }
 
     @Test fun quickAnswersAreWorthALessLivelyCharacter() {
-        val calm = apart.copy(pictures = 30.0, late = 0.0, words = 13.0, eased = true)
+        val calm = apart.copy(pictures = 30.0, late = 0.0, words = 13.0)
         assertEquals("Slower thinking isn't worth more pictures", calm, fastest(listOf(slowWords, calm)))
         assertEquals("Nobody notices a tenth", apart, fastest(listOf(apart, calm.copy(words = 12.0), slowWords)))
         assertEquals("The chip for both costs half of the speed", apart.copy(pictures = 45.0), fastest(listOf(both.copy(pictures = 60.0, late = 0.0, words = 5.5), apart.copy(pictures = 45.0))))

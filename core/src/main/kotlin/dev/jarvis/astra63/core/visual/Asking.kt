@@ -31,12 +31,12 @@ fun pictureWish(request: String, showing: String? = null): Wish? {
 // ---- Tidying ----
 
 private val opening = pattern(
-    """^(?:\W+|(?:(?:hey|hi|hello|ok|okay|so|now|right|well|um|uh|er|oh|and then|then|alright|great|nice|cool|good|perfect|thanks|thank you|jarvis|please|kindly|quickly|just|actually|maybe|perhaps|no|yes|yeah|but)\b(?!['’])[\s,.!:]*)|""" +
+    """^(?:\W+|(?:(?:hey|hi|hello|ok|okay|so|now|right|well|um|uh|er|oh|and then|then|alright|great|nice|cool|good|perfect|thanks|thank you|saraswati|jarvis|please|kindly|quickly|just|actually|maybe|perhaps|no|yes|yeah|but)\b(?!['’])[\s,.!:]*)|""" +
         """(?:(?:can|could|would|will) (?:you|u|we)(?: please| kindly| just| quickly| maybe| also| now)*(?: help me)?(?: to)?\s+)|""" +
         """(?:(?:i(?:['’]?d| would) (?:like|love)|i want|i need|i wanna|i wish)\s+(?:for\s+)?(?:you to\s+|to (?=see|draw|make|have|get|plot))?)|""" +
         """(?:(?:let['’]?s|go ahead and|try to|try and|i was wondering if you could|do me a favour and|help me)\s+))""",
 )
-private val closing = pattern("""[\s,]*(?:\b(?:please|for me|for us|jarvis|thanks|thank you|if you can|if you could|if possible|mate|would you|could you|can you|will you|right now|quickly)\b[\s.!?]*|[.!?]+)$""")
+private val closing = pattern("""[\s,]*(?:\b(?:please|for me|for us|(?<=, )saraswati|jarvis|thanks|thank you|if you can|if you could|if possible|mate|would you|could you|can you|will you|right now|quickly)\b[\s.!?]*|[.!?]+)$""")
 
 /** Only as the first word, where nothing but an order to draw makes sense. */
 private val misheard = listOf(

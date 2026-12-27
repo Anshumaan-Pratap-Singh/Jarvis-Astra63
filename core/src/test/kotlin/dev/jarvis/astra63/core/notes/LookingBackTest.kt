@@ -121,7 +121,7 @@ class LookingBackTest {
 
     @Test fun understandsHowItIsAsked() {
         val asked = mapOf(
-            "Look back" to NoteCommand.LookBack, "Hey Jarvis, look back over my notes please" to NoteCommand.LookBack, "Surprise me with two notes" to NoteCommand.Spark,
+            "Look back" to NoteCommand.LookBack, "Hey Saraswati, look back over my notes please" to NoteCommand.LookBack, "Surprise me with two notes" to NoteCommand.Spark,
             "What are my open questions?" to NoteCommand.Questions, "Show me my decisions" to NoteCommand.Decisions, "Do any of my notes contradict each other?" to NoteCommand.Disagreeing,
             "What did I note last week?" to NoteCommand.During("last week"), "What did I note down in March 2025?" to NoteCommand.During("in march 2025"), "Show me my notes from yesterday" to NoteCommand.During("yesterday"),
             "How has my thinking about university changed?" to NoteCommand.Thinking("university"), "How have my views changed on meat?" to NoteCommand.Thinking("meat"),

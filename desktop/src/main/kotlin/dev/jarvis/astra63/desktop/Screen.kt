@@ -40,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -63,13 +62,13 @@ import dev.jarvis.astra63.chat.ChatEntry
 import dev.jarvis.astra63.core.ComputerModels
 import dev.jarvis.astra63.core.GemmaE4B
 import dev.jarvis.astra63.core.LocalModel
-import dev.jarvis.astra63.core.chat.Attached
 import dev.jarvis.astra63.core.link.PairedPhone
 import dev.jarvis.astra63.core.notes.ago
 import dev.jarvis.astra63.core.notes.answeredWith
 import dev.jarvis.astra63.core.notes.brief
 import dev.jarvis.astra63.core.notes.nameOf
 import dev.jarvis.astra63.core.notes.turnedOut
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.Feeling
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.core.visual.readPicture
@@ -118,8 +117,8 @@ internal fun Screen(jarvis: Jarvis, phones: Phones, stage: Stage?, choose: () ->
     val looks by jarvis.looks.now.collectAsState()
     val talk by jarvis.talking.state.collectAsState()
     var place by remember { mutableStateOf(first ?: if (state.installed.isEmpty() && state.entries.isEmpty()) Place.Models else Place.Chat) }
-    JarvisTheme(state.front, his = looks.his(state.front)) {
-        Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(listOf(stageGround(state.front), stageGround(state.front)))) }.then(if (stage == null) Modifier else with(stage) { Modifier.watched() })) {
+    JarvisTheme(his = looks.his()) {
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(listOf(Persona.room.far, Persona.room.far))) }.then(if (stage == null) Modifier else with(stage) { Modifier.watched() })) {
             if (stage != null) Him(stage, state, talk, looks)
             Row(Modifier.fillMaxSize()) {
                 Left(jarvis, state, talk, linked, stage, Modifier.weight(1f).fillMaxHeight())
@@ -147,20 +146,17 @@ internal fun Screen(jarvis: Jarvis, phones: Phones, stage: Stage?, choose: () ->
     }
 }
 
-private fun stageGround(who: Persona) = who.room.far
-
 /** What he does, and the picture of him behind everything. */
 @Composable
 private fun Him(stage: Stage, state: PcState, talk: TalkState, looks: Map<String, dev.jarvis.astra63.look.HisLook>) {
     val room = Look.room
     val still = Look.still
-    LaunchedEffect(stage, state.company) { stage.company(state.company) }
-    LaunchedEffect(stage, state.front, room) { stage.show(state.front, room) }
+    LaunchedEffect(stage, room) { stage.show(room) }
     LaunchedEffect(stage, looks) { stage.looks(looks) }
     LaunchedEffect(stage, still) { stage.still(still) }
     LaunchedEffect(stage, state.form) { stage.form(state.form?.cloud) }
     val thinks = state.busy && !state.finishes && state.partial.isEmpty() || state.brain is BrainState.Loading
-    val pose = if ((state.spoken ?: 0) > 0) "speak" else if (thinks) "think" else if (talk.listening) "hear" else "idle"
+    val pose = if ((state.spoken ?: 0) > 0) "speak" else if (state.brain is BrainState.Loading) "load" else if (thinks) "think" else if (talk.listening) "hear" else "idle"
     val mood = when {
         state.brain is BrainState.Failed -> Feeling.Sad
         state.busy && !thinks -> Feeling.Happy
@@ -188,9 +184,10 @@ private fun Left(jarvis: Jarvis, state: PcState, talk: TalkState, linked: Phones
         },
     )
     val name = MaterialTheme.typography.displayMedium
-    Text(state.front.name, Modifier.semantics { heading() }, Look.line, style = name)
+    Text(Persona.NAME, Modifier.semantics { heading() }, Look.line, style = name)
     Box(Modifier.padding(top = 4.dp, bottom = 16.dp).height(28.dp), Alignment.Center) { Text(doing(state, talk, linked), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Look.quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
-    Choice(Persona.entries, state.front, { it.name }, jarvis::meet, Modifier.widthIn(max = 420.dp))
+    // A PC has no voice of its own that would do.
+    Choice(ChosenVoice.entries - ChosenVoice.System, state.speaks, { it.name }, jarvis::choose, Modifier.widthIn(max = 420.dp))
 }
 
 /** What is going on, in one line. */
@@ -287,7 +284,7 @@ private fun Composer(jarvis: Jarvis, state: PcState, talk: TalkState, choose: ()
         ) {
             WritingPlate(
                 text, { text = it }, "What to ask",
-                hint = if (talk.listening) talk.heard.ifEmpty { "Listening" } else "Ask ${state.who.name}", tall = High, focus = focus,
+                hint = if (talk.listening) talk.heard.ifEmpty { "Listening" } else "Ask ${Persona.NAME}", tall = High, focus = focus,
             )
         }
         Plates {
@@ -411,12 +408,12 @@ private fun VoicePlace(talking: Talking, talk: TalkState, notice: String?) = Rea
 
 @Composable
 private fun PhonePlace(jarvis: Jarvis, phones: Phones, state: PhonesState, copy: (String) -> Unit, hasModel: Boolean) = Reading(
-    "Your phone", "While Jarvis is open here, your phone thinks with this PC’s language model, from anywhere. When it can’t reach the PC, it uses its own.", Living.Earlier,
+    "Your phone", "While Saraswati is open here, your phone thinks with this PC’s language model, from anywhere. When it can’t reach the PC, it uses its own.", Living.Earlier,
 ) {
     val code = lastOf(state.code)
     Opening(state.code != null) {
         ReadingPlate {
-            Heading("Show this to Jarvis on your phone", style = MaterialTheme.typography.titleLarge)
+            Heading("Show this to Saraswati on your phone", style = MaterialTheme.typography.titleLarge)
             Quiet("There, open Settings and choose “Your PC”. The code is good for ten minutes and for one phone.")
             Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) { if (code != null) Qr(code, Look.palette.ground, Modifier.widthIn(max = 340.dp)) }
             Plates {

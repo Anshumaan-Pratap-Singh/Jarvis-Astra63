@@ -114,41 +114,83 @@ internal class BothGl(private val hand: Gl, private val chip: Gl, private val la
 }
 
 /**
- * When the chip draws and when the processor does. The chip only gets him while it is free, and loses him for a while
- * when it turns out to be slow or draws nothing.
+ * When the chip draws and when the processor does. The chip has him, also while the language model works on it, and loses
+ * him for a while when it turns out to be slow, when his pictures come late, or when it draws nothing. While both are too
+ * busy for him, he stays with the one that is late less often.
  */
 internal class Turns {
     var onChip = false
         private set
     private var seen = 0
+    private var late = 0
     private var spent = 0.0
     private var refused = 0.0
+    private var crowded = 0.0
+    private var behind = 0.0
     private var blank = 0.0
     private var patience = FIRST_PATIENCE_MS
+    private var shared = false
 
-    /** Before a frame at [ms]. True when the other one draws from now on. With [always] the chip keeps him however slow it is. */
-    fun choose(ms: Double, free: Boolean, always: Boolean = false): Boolean {
-        val chip = free && ms >= blank && (always || ms >= refused)
+    /** While the language model works on the chip: the share of late pictures when it was last left, and for how long the next try waits. */
+    private var chipLate = 0.0
+
+    /** The same share on the processor meanwhile, which holds until [known]. */
+    private var handLate = 0.0
+    private var known = 0.0
+    private var rest = FIRST_REST_MS
+
+    /**
+     * Before a frame at [ms]. True when the other one draws from now on. With [always] the chip keeps him however long each
+     * picture takes it, as long as they come in time. [shared] says that the language model works on it as well.
+     */
+    fun choose(ms: Double, free: Boolean, always: Boolean = false, shared: Boolean = false): Boolean {
+        if (shared != this.shared) {
+            this.shared = shared
+            begin()
+        }
+        val chip = free && ms >= blank && (always || ms >= refused) && ms >= behind && !(shared && ms < crowded)
         if (chip == onChip) return false
         onChip = chip
-        seen = 0
-        spent = 0.0
+        begin()
         return true
     }
 
-    /** The last frame took so long, with the wait for the chip. The first ones are always slow. */
-    fun took(ms: Double, now: Double) {
-        if (!onChip) return
+    private fun begin() {
+        seen = 0
+        late = 0
+        spent = 0.0
+    }
+
+    /** The last frame took so long, with the wait for the chip, and may have come [late]. The first ones are always slow. */
+    fun took(ms: Double, now: Double, late: Boolean = false) {
+        if (!onChip && !shared) return
         seen++
         if (seen <= WARMING) return
         spent += ms
-        if (seen < WARMING + TRIED) return
-        if (spent / TRIED > MOST_MS) {
-            refused = now + patience
-            patience *= 4
+        if (late) this.late++
+        if (seen < WARMING + TRIED && (this.late < MOST_LATE || !onChip || shared && now < known)) return
+        val tooLate = this.late >= MOST_LATE
+        val share = this.late.toDouble() / (seen - WARMING)
+        when {
+            // The processor is no better, so he goes back at once, and doesn't come here again for a while.
+            !onChip -> if (share >= chipLate) {
+                crowded = now
+                handLate = share
+                known = now + KNOWN_MS
+            }
+            // How long a picture takes says nothing while it waits behind the steps of the language model.
+            shared -> if (tooLate && (now >= known || share > handLate + 0.1)) {
+                chipLate = share
+                crowded = now + rest
+                rest = (rest * 2).coerceAtMost(LONGEST_REST_MS)
+            } else if (!tooLate) rest = FIRST_REST_MS
+            tooLate || spent / (seen - WARMING) > MOST_MS -> {
+                if (tooLate) behind = now + patience else refused = now + patience
+                patience *= 4
+            }
         }
+        begin()
         seen = WARMING
-        spent = 0.0
     }
 
     /** The chip has left the whole picture empty, without a word. Then it doesn't get him however much the owner wants it. */
@@ -160,7 +202,11 @@ internal class Turns {
     private companion object {
         const val WARMING = 5
         const val TRIED = 15
+        const val MOST_LATE = 4
         const val MOST_MS = 22
         const val FIRST_PATIENCE_MS = 60_000.0
+        const val FIRST_REST_MS = 4_000.0
+        const val LONGEST_REST_MS = 60_000.0
+        const val KNOWN_MS = 60_000.0
     }
 }

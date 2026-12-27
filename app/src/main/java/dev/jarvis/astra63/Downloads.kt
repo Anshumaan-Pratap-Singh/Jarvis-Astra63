@@ -162,7 +162,7 @@ internal class Downloads(private val app: JarvisApp) {
         .setContentIntent(PendingIntent.getActivity(app, ONGOING, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
 
     private fun channel() = notifications.createNotificationChannel(
-        NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW).apply { description = "Shows while Jarvis downloads a model, a voice or Wikipedia." }
+        NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW).apply { description = "Shows while Saraswati downloads a model, a voice or Wikipedia." }
     )
 
     companion object {

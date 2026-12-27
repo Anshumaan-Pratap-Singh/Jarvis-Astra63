@@ -79,7 +79,7 @@ internal val Living.key get() = name
  */
 @Composable
 internal fun MenuScreen(stands: Map<Living, String>, calls: MenuCalls) {
-    HisPart("idle", Mood.Idle, aside = true)
+    HisPart("idle", Mood.Idle)
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         val tall = maxHeight
         val row: @Composable () -> Unit = {

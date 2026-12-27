@@ -166,7 +166,7 @@ internal val firstExamNoMemory = listOf(
     "Cancel my alarm", "Play the next song", "Stop", "How long is left on my timer?", "Open the camera please",
     "Mute", "Turn on Wi-Fi", "Search the web for train times",
     // Chat
-    "Hello Jarvis", "Good morning", "Thanks, that's really helpful", "Tell me a joke", "I'm bored",
+    "Hello Saraswati", "Good morning", "Thanks, that's really helpful", "Tell me a joke", "I'm bored",
     "How are you today?", "That's not what I asked", "Can you say that again?", "What can you do?",
     "Sing me a song", "Goodnight", "I had a really long day", "Never mind", "You're funny", "Let's play a word game",
     "Tell me a bedtime story about a dragon", "Write me a poem about autumn", "What do you think about robots?",
