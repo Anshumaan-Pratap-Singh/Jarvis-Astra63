@@ -75,7 +75,7 @@ private fun PageOf(
     over: @Composable BoxScope.() -> Unit, content: @Composable () -> Unit,
 ) = Box(Modifier.fillMaxSize()) {
     val where = Living.entries.find { it.name == key } ?: Living.Settings
-    HisPart("idle", Mood.Idle, aside = true, rests = under != null)
+    HisPart("idle", Mood.Idle, aside = under != null, rests = under != null)
     Behind(covered) {
         under?.invoke(this)
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {

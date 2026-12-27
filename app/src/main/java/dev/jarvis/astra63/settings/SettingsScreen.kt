@@ -138,6 +138,7 @@ internal class SettingsCalls(
     val forgetPc: () -> Unit = {},
     val allow: (SetupNeed) -> Unit = {},
     val open: (XiaomiStep) -> Unit = {},
+    val openTest: () -> Unit = {},
 )
 
 /** What the owner can do about being called. [install] also switches it on. */
@@ -173,7 +174,7 @@ internal enum class Removal(val title: String, val text: String, val button: Str
 
 /** Connects the settings to the phone. */
 @Composable
-internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAloud: (Boolean) -> Unit, clearChat: () -> Unit, openMemories: () -> Unit, openLearned: () -> Unit, findFastest: () -> Unit, back: () -> Unit) {
+internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAloud: (Boolean) -> Unit, clearChat: () -> Unit, openMemories: () -> Unit, openLearned: () -> Unit, findFastest: () -> Unit, openTest: () -> Unit, back: () -> Unit) {
     val state by settings.state.collectAsState()
     LaunchedEffect(Unit) { settings.open() }
     val context = LocalContext.current
@@ -264,6 +265,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
             }
         },
         open = { setup.open(it) },
+        openTest = openTest,
     )
     SettingsScreen(state.copy(aloud = talk.speaks, exchanges = talk.entries.size), AlarmNeeds(missing, setup.xiaomiSteps, opensAnywhere), calls)
 }

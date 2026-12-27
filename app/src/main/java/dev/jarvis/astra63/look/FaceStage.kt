@@ -19,6 +19,9 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.getOrNull
 import dev.jarvis.astra63.Chip
@@ -71,6 +74,10 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     private var picture: Picture? = null
     private var stage: Stage? = null
     private var holds = false
+
+    /** Something was drawn on his layer, so that nothing behind it can be seen. */
+    var covers by mutableStateOf(false)
+        private set
 
     /** [who] is to be seen, and [room] behind him. */
     fun show(who: Persona, room: Room) = ask { wishes.dress(who, room) }
@@ -196,6 +203,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
 
         // Android takes the surface back as soon as this returns.
         override fun surfaceDestroyed(holder: SurfaceHolder) {
+            covers = false
             stage?.leave()
         }
 
@@ -285,6 +293,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             val gone = CountDownLatch(1)
             hand.post {
                 shows = false
+                told = false
                 screen?.leave()
                 size?.over?.close()
                 size = null
@@ -326,7 +335,17 @@ internal class FaceStage(private val context: Context, private val loudness: () 
             else -> null
         }
 
+        private var told = false
+
+        /** Tells the rest of the screen, unless it knows already. */
+        private fun cover(covers: Boolean) {
+            if (covers == told) return
+            told = covers
+            main.post { this@FaceStage.covers = covers && shows }
+        }
+
         private fun end() {
+            cover(false)
             Choreographer.getInstance().removeFrameCallback(this)
             due = false
             shows = false
@@ -374,6 +393,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
                 Pace.add(took, ms - drawn, gap, if (apart) Pace.Drawer.Processor else if (free) Pace.Drawer.Chip else Pace.Drawer.SharedChip)
                 if (apart && Chip.working) Chip.drawnBeside++
                 drawn = ms
+                cover(true)
             }
             if (!theatre.rests(ms)) next()
         }
@@ -500,7 +520,12 @@ internal object Pace {
         )
     }
 
-    private var size = ""
+    /** Hears of every picture while the speed test runs: how long it took, how long after the one before it came and should have come, and whether the processor drew it. */
+    @Volatile var log: ((took: Double, after: Double, gap: Double, processor: Boolean) -> Unit)? = null
+
+    /** How large his layer is. */
+    var size = ""
+        private set
     private var tallies = emptyList<Tally>()
 
     @Synchronized fun start(wide: Int, high: Int) {
@@ -512,6 +537,7 @@ internal object Pace {
     @Synchronized fun add(took: Double, after: Double, gap: Double, drawer: Drawer) {
         // He rests between moves, and that is no delay.
         if (after > 1_000) return
+        log?.invoke(took, after, gap, drawer == Drawer.Processor)
         for (tally in listOfNotNull(tallies.getOrNull(drawer.ordinal), watched)) {
             tally.frames++
             if (after - gap > 12) tally.late++

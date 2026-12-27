@@ -9,11 +9,14 @@ import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -60,15 +64,21 @@ import dev.jarvis.astra63.settings.MemoryViewModel
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.SettingsRoute
+import dev.jarvis.astra63.speed.SpeedScreen
+import dev.jarvis.astra63.speed.SpeedState
+import dev.jarvis.astra63.speed.SpeedTest
+import dev.jarvis.astra63.speed.Stop
+import dev.jarvis.astra63.speed.Testing
 import dev.jarvis.astra63.visual.LocalCinema
 import dev.jarvis.astra63.visual.LocalKeeping
 import dev.jarvis.astra63.visual.share
 import dev.jarvis.astra63.visual.watch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 /** The places that the owner can be in. */
-private enum class Screen { Chat, Menu, Models, Settings, Memories, Learned, Pictures, Alarms, Characters }
+private enum class Screen { Chat, Menu, Models, Settings, Memories, Learned, Pictures, Alarms, Characters, Speed }
 
 /** The second name of [MainActivity] in the manifest, for what the owner shares to keep it. */
 private const val KEEPS = ".SaveToMemories"
@@ -85,6 +95,10 @@ class MainActivity : ComponentActivity() {
 
     /** What the owner wanted when he opened Jarvis, until the main screen has done it. */
     private var wanted by mutableStateOf<Opening?>(null)
+
+    /** How far the speed test is, and what it found. */
+    private var speed by mutableStateOf(SpeedState())
+    private var testing: Job? = null
 
     /** Shows the memories, where a page that was shared is being saved. */
     private var keeps by mutableIntStateOf(0)
@@ -158,8 +172,10 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(keeps) { if (keeps > 0) path = listOf(Screen.Chat, Screen.Memories) }
             // Whoever was called comes on, whatever the owner was looking at.
             LaunchedEffect(talk.called) { if (talk.called) path = listOf(Screen.Chat) }
-            LifecycleStartEffect(screen) {
-                if (screen == Screen.Chat) chat.open()
+            val tested = speed.doing != null
+            LifecycleStartEffect(screen, tested) {
+                // Nobody talks to him meanwhile, and a sound in the room mustn't make him answer.
+                if (screen == Screen.Chat && !tested) chat.open()
                 onStopOrDispose { chat.leave() }
             }
             val export = rememberLauncherForActivityResult(
@@ -169,7 +185,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(draws) { stage.drawsOn(draws) }
             LaunchedEffect(extras.detail) { stage.detail(extras.detail / 100f) }
             LaunchedEffect(extras.thinksOn) { chat.reload() }
-            val working = state.operation != null || talk.busy || talk.tries || extras.busy
+            val working = state.operation != null || talk.busy || talk.tries || extras.busy || tested
             DisposableEffect(working) {
                 if (working) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
@@ -184,6 +200,26 @@ class MainActivity : ComponentActivity() {
                 }
                 path = listOf(Screen.Chat)
             }
+            val test = {
+                testing?.cancel()
+                testing = lifecycleScope.launch {
+                    val runner = SpeedTest(this@MainActivity, stage, parts.brain, { extras.drawsOn }) { stop ->
+                        path = when (stop) {
+                            Stop.Home -> listOf(Screen.Chat)
+                            Stop.Menu -> listOf(Screen.Chat, Screen.Menu)
+                            Stop.Page -> listOf(Screen.Chat, Screen.Menu, Screen.Characters)
+                            Stop.List -> listOf(Screen.Chat, Screen.Menu, Screen.Settings)
+                            Stop.Memories -> listOf(Screen.Chat, Screen.Menu, Screen.Memories)
+                        }
+                    }
+                    try {
+                        speed = SpeedState(result = runner.run { speed = it })
+                    } finally {
+                        if (speed.doing != null) speed = SpeedState()
+                        path = listOf(Screen.Chat, Screen.Settings, Screen.Speed)
+                    }
+                }
+            }
             val talkTo = { path = listOf(Screen.Chat) }
 
             val become = (application as JarvisApp)::become
@@ -191,8 +227,8 @@ class MainActivity : ComponentActivity() {
             val keeping = remember { PhoneKeeping(this, parts.images, lifecycleScope) }
             JarvisTheme(who, his = his) {
                 CompositionLocalProvider(LocalKeeping provides keeping, LocalCinema provides parts.cinema) {
-                    World(stage, here, watches = screen != Screen.Chat) {
-                        Journey(path, canLeave = state.operation == null, back) { shown ->
+                    World(stage, here, watches = screen != Screen.Chat && !tested) {
+                        Journey(path, canLeave = state.operation == null && !tested, back) { shown ->
                             when (shown) {
                                 Screen.Chat -> ChatRoute(talk, chat, become, { open(Screen.Models) }, { open(Screen.Menu) }, { open(Screen.Settings) }, earlier, { earlier = false }, wanted) { wanted = null }
                                 Screen.Menu -> {
@@ -229,7 +265,8 @@ class MainActivity : ComponentActivity() {
                                         setup::quickTest, setup::compare, setup::sustainedTest, { export.launch("jarvis-comparison.json") }, back, talkTo,
                                     ),
                                 )
-                                Screen.Settings -> SettingsRoute(settings, talk, chat::setSpeaks, chat::clear, { open(Screen.Memories) }, { open(Screen.Learned) }, findFastest, back)
+                                Screen.Settings -> SettingsRoute(settings, talk, chat::setSpeaks, chat::clear, { open(Screen.Memories) }, { open(Screen.Learned) }, findFastest, { open(Screen.Speed) }, back)
+                                Screen.Speed -> SpeedScreen(speed.result, test, back)
                                 Screen.Pictures -> PicturesScreen(talk.entries, { it.picture?.let(::readPicture) }, back)
                                 Screen.Alarms -> AlarmsRoute(back)
                                 Screen.Characters -> CharactersScreen(
@@ -240,6 +277,8 @@ class MainActivity : ComponentActivity() {
                                 Screen.Memories -> MemoryRoute(memories, back) { theirs = it }
                             }
                         }
+                        if (tested) Box(Modifier.fillMaxSize()) { Testing(speed) { testing?.cancel() } }
+                        BackHandler(tested) { testing?.cancel() }
                     }
                 }
             }
@@ -268,6 +307,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        testing?.cancel()
         (application as JarvisApp).run {
             visible = false
             AwayService.start(this)

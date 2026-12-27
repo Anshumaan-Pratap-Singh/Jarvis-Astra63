@@ -1,5 +1,17 @@
 # Decisions
 
+## Lighter nerves and a speed test (preview 37)
+
+The owner asked on 27 December 2026 for the app to be as fast as it can be on their Xiaomi, and for a test whose result they can send as one screenshot.
+
+**The nerves were 190,000 of 236,000 dots.** Each arm had the same rows of dots however thin it was. Now the rows across an arm and the steps along it follow how thick it is on the screen, so about 60,000 are left on the main screen. The rows at the outline stay twice as close, because that is where gaps would show. On a computer, one thread, 822 by 1830 points: 15 to 21 ms a picture before, 9 to 10 after. Steps wider than a quarter of an arm's thickness made its outline wavy.
+
+**The room was painted twice.** Android painted the background of the page under the layer of the character with every update, although nobody can see it there. It leaves that out now as soon as something is drawn on the layer, and paints it again when the layer goes away.
+
+**The menu and the pages ran at 30 pictures a second**, from the time when the character stood aside there. The nerves are now what moves in them, so they run at 60. A 3D picture or the web of memories still has the chip to itself.
+
+**The speed test goes through the real app**, with real touches on the settings, because a scene made for a test would only measure itself. The language model works during "Thinking", in a conversation beside the chat. The microphone is off meanwhile. The chip's load comes from the phone where apps may read it (`gpu_busy_percentage`), and otherwise from the time of the app's own pictures, which leaves out the language model, so then nothing is said while it thinks. The result also says whether the app is a developer build, because Android runs those many times slower: the first file of preview 36 that the owner got was one by mistake.
+
 ## Neurons (after preview 35)
 
 The owner asked for full redesigns on 26 December 2026, for the characters to become "just a ball of dots that can transform into anything I ask" with movements for everything they do, and then chose this one of six designs.

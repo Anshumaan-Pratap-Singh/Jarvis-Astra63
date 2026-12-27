@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.look.figure
 
+import android.opengl.EGL14
 import android.opengl.GLES30.*
 import java.nio.ByteBuffer
 
@@ -110,10 +111,14 @@ internal class AndroidGl : Gl {
     }
 
     override fun begin(width: Int, height: Int) {
+        ChipClock.begin(EGL14.eglGetCurrentContext().nativeHandle)
         glViewport(0, 0, width, height)
         glDepthMask(true)
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
     }
 
-    override fun end() = glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, depthOnly, 0)
+    override fun end() {
+        glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, depthOnly, 0)
+        ChipClock.end()
+    }
 }

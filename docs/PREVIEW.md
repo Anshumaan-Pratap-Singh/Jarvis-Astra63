@@ -1,15 +1,22 @@
-# Jarvis Test 0.4.6, preview 36
+# Jarvis Test 0.4.6, preview 37
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
 
+- **Much lighter to draw.** The nerves were made of more than three times as many dots as anyone can see. A picture of the ball and its nerves now takes about 40% less work, and looks the same. This was measured on a computer, not on a phone.
+- **The menu and the pages move twice as smoothly**, at 60 pictures a second instead of 30, while the graphics chip is free.
+- **Less hidden work.** The background was painted a second time behind the ball whenever anything on the screen changed.
+- **A speed test for your phone**, in Settings under "Speed test". Jarvis goes through the app by himself for about a minute and measures pictures a second, the processor, the graphics chip and heat. The result fits on one screenshot, and has nothing about you in it.
+
+Not tested yet: how smooth it is on a phone. That is what the speed test is for.
+
+## New in preview 36
+
 - **A whole new look, Neurons.** Iris, Plato and Brahma are balls of dots now, and each is the largest cell in a web of nerves. The menu, all seven places, the alarm and the app icon are made of the same tissue.
 - **They move with all they are.** The ball shows what it hears in rings, comes apart into turning slabs while it thinks, has light run over it while it searches, and beats with its own words. Ask it to dance, jump or spin.
 - **They still turn into what you ask for**, take on colours, wear things and become famous faces. What a ball hasn't got, such as a beard, they say.
 - Names and voices are the same as before.
-
-Not tested yet: how smooth it is on a phone. The tests on emulators were still running when this came out.
 
 ## New in preview 35
 

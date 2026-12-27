@@ -148,6 +148,10 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
         )
         Choice(listOf(WorksOn.Chip, WorksOn.Processor), if (state.thinksOn == WorksOn.Processor) WorksOn.Processor else WorksOn.Chip, { it.label }, calls.setThinksOn)
     }
+    Topic.Test -> {
+        Why("I go through the app by myself for a minute and count pictures, and what the processor and the graphics chip do. The result fits on one page, for a screenshot.")
+        Plate("Open the speed test", calls.openTest, Modifier.fillMaxWidth(), enabled = !state.busy)
+    }
     Topic.Pc -> YourPc(state.pc, state.sharing.address != null, state.busy, calls.pc) { remove(Removal.Pc) }
     Topic.Ringing -> Ringing(alarms, calls)
     Topic.Quick -> QuickOpening(calls.quick)
