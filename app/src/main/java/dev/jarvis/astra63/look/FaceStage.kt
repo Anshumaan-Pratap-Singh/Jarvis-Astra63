@@ -62,7 +62,7 @@ internal enum class Mood(val pose: String, val look: Feeling = Feeling.Calm) {
 }
 
 /**
- * Iris, Plato and Brahma. The graphics chip draws them, and the processor does while that is too busy.
+ * Jarvis himself. The graphics chip draws him, and the processor does while that is too busy.
  * They have a thread and layers of the screen to themselves, below everything else,
  * so the rest of the app isn't painted again while they move and never waits for them.
  *
@@ -85,11 +85,8 @@ internal class FaceStage(private val context: Context, private val loudness: (Lo
     var covers by mutableStateOf(false)
         private set
 
-    /** [who] is to be seen, and [room] behind him. */
-    fun show(who: Persona, room: Room) = ask { wishes.dress(who, room) }
-
-    /** The two who argue and the one who sums up, while they are all to be seen. Otherwise nobody. */
-    fun company(names: List<String>) = ask { wishes.company = names }
+    /** He is to be seen, and [room] behind him. */
+    fun show(room: Room) = ask { wishes.dress(room) }
 
     /** How each of them should look, by name, where that isn't how they always did. */
     fun looks(looks: Map<String, HisLook>) = ask { wishes.looks = looks }
@@ -550,7 +547,7 @@ internal class FaceStage(private val context: Context, private val loudness: (Lo
     }
 }
 
-/** What the characters are made of, from the app's own files. */
+/** What he is made of, from the app's own files. */
 internal fun figures(context: Context): Files = { name ->
     try {
         context.assets.open("figures/$name").use { it.readBytes() }
@@ -559,11 +556,11 @@ internal fun figures(context: Context): Files = { name ->
     }.let { ByteBuffer.allocateDirect(it.size).order(ByteOrder.nativeOrder()).put(it).apply { flip() } }
 }
 
-/** Lets [who] stand before the colours of [room]. */
-internal fun Wishes.dress(who: Persona, room: Room) {
+/** Lets him stand before the colours of [room]. */
+internal fun Wishes.dress(room: Room) {
     sky = room.numbers()
     round = room.round
-    this.who = who.name
+    who = Persona.NAME
 }
 
 /**

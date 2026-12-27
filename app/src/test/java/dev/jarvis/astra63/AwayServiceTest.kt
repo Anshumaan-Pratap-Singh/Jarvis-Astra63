@@ -42,7 +42,7 @@ class AwayServiceTest {
         val service = Robolectric.buildService(AwayService::class.java).create()
         assertEquals(Service.START_NOT_STICKY, service.get().onStartCommand(Intent(), 0, 1))
         val note = shadowOf(service.get()).lastForegroundNotification
-        assertEquals("${app.persona.value.name} is busy with what you asked for", note.extras.getCharSequence("android.title").toString())
+        assertEquals("Jarvis is busy with what you asked for", note.extras.getCharSequence("android.title").toString())
         assertEquals("Stop", note.actions.single().title)
         assertFalse(shadowOf(service.get()).isStoppedBySelf)
         service.get().onStartCommand(AwayService.stop(app), 0, 2)

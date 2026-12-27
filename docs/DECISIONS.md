@@ -1,5 +1,26 @@
 # Decisions
 
+## One Jarvis, only dots (preview 41)
+
+The owner, on 27 December 2026: "Remove all of the 3 models, character models, and remove the inner bit of the sphere. It should only be just the dots." "The voices, I should be able to choose from 3. Iris, Plato, and Brahma, as well as system." "The only name it should respond to is Jarvis."
+
+- **One figure.** `Persona` is one object, `Theatre` has one actor and `BallFigure` one temper. The names row, the page of characters and the company of a debate are gone.
+- **The solid pass is gone** from the GLSL and from the processor's drawing. It had hidden the roots of the nerves, which then looked like bars inside the ball, so arms and axons fade out at its edge.
+- **Voices are only voices** (`ChosenVoice`). Whoever updates keeps what he heard last: the voice of the character on the screen, or the one speaker chosen for all.
+- **Being called:** the small model that judges calls has learned four names, and stays as it is. Only its fourth, "Hey Jarvis", counts, and only when it is the likeliest of the four, so "Hey Plato" isn't taken for him.
+- **Debates stay**, because the owner asked for them before and they need no figures: one ball, and a voice and a caption for each side. Famous faces and other shapes on request stay too.
+- **Things are found by their kind as well.** "A lotus flower" went to the language model, which drew a box, because the ready lotus was only called "lotus" and "water lily". A kind behind a name, such as "flower" or "animal", is now left out, and the last of two or three words can name the nearest thing, which he says.
+
+## Pictures ahead of their time (preview 41)
+
+The fourth result from the owner's phone, preview 40: home and hearing 59, loading 53, thinking 55, speaking 53, everything else 59 or 60. The chip draws him in time, except while the language model has it for a whole step.
+
+- **The chip can't be shared more finely**, so the ball no longer waits for it. `Ahead` draws into buffers of its own and hands each to the screen with the time at which it is to be seen. Up to a few pictures lie ready, and the screen shows them while the chip is taken.
+- **Only from Android 13 on**, where a picture can be given its time. Older phones go on as before.
+- **Few of them wait under a finger**, so that touching him still feels at once.
+- **The mouth looks ahead too**: `Mouth` gives the shape for the moment at which a picture will be seen, not for now.
+- **Not measured on a phone yet.** The emulator can only show that it works, not how well.
+
 ## The chip keeps the ball while he thinks (preview 40)
 
 The third result from the owner's phone, preview 39 with the drawing on "Automatic": pages, menu, lists and memories at 60, but the ball at 47 while he loads, 20 while he thinks and 40 while he speaks.

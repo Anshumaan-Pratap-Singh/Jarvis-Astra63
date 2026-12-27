@@ -30,11 +30,11 @@ import dev.jarvis.astra63.core.looks.Looks
 import dev.jarvis.astra63.core.memory.Personal
 import dev.jarvis.astra63.core.memory.learnable
 import dev.jarvis.astra63.core.memory.mayBePersonal
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.things.Cloud
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.droid.content.Context
-import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.memory.openMemory
 import dev.jarvis.astra63.memory.openNotes
 import dev.jarvis.astra63.visual.Drawn
@@ -73,7 +73,8 @@ internal data class PcState(
     val chosen: LocalModel? = null,
     val brain: BrainState = BrainState.Unloaded,
     val coming: Coming? = null,
-    val who: Persona = Persona.Iris,
+    /** The voice that he speaks with. */
+    val speaks: ChosenVoice = ChosenVoice.Iris,
     /** The request being answered. */
     val request: String? = null,
     val partial: String = "",
@@ -91,17 +92,11 @@ internal data class PcState(
     val map: NoteMap = NoteMap(),
     /** What is worth another look among them. */
     val back: LookBack? = null,
-    /** The two who argue and the one who sums up, until the next request, and who of them has the word. */
-    val company: List<String> = emptyList(),
-    val speaker: String? = null,
     /** How many characters of the reply he has said aloud, or null when he only writes. */
     val spoken: Int? = null,
 ) {
     /** The reply is written, and he is still saying it. */
     val finishes get() = busy && request == null
-
-    /** Whoever has the word is in front, and otherwise the one that the owner chose. */
-    val front get() = Persona.entries.find { busy && it.name == speaker } ?: who
 }
 
 /** Something that the character has turned into: what it is called, and all its dots. */
@@ -127,13 +122,12 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
     val oneMemory = OneMemory(File(folder, "one-memory"), memory, notes, scope, open) { if (current.value.memories != null) showMemories() }
     private val personal = Personal(brain, memory)
     val looks = Looks({ settings.getString("look_$it", null) }, { name, look -> settings.edit().putString("look_$name", look).apply() })
-    private val current = MutableStateFlow(PcState(who = Persona.saved(settings)))
+    private val current = MutableStateFlow(PcState(speaks = ChosenVoice.named(settings.getString(VOICE, null)) ?: ChosenVoice.before(settings.getString("character", null), one = false, speaker = null)))
     val state = current.asStateFlow()
-    val talking = Talking(folder, context, scope, { current.value.who }, ::tell)
+    val talking = Talking(folder, context, scope, { current.value.speaks }, ::tell)
     private val assistant = Assistant(
         brain = brain, voice = talking.voice, memory = memory, notes = notes, looks = looks,
         today = { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)) },
-        name = { current.value.who.name },
     )
     private val moving = MutableSharedFlow<List<Move>>(extraBufferCapacity = 16)
 
@@ -262,13 +256,9 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
         if (brain.state.value is BrainState.Ready) assistant.prepare(exchanges())
     }
 
-    fun meet(who: Persona) {
-        current.update { if (it.busy) it else it.copy(company = emptyList()) }
-        if (who == current.value.who) return
-        who.save(settings)
-        shaping?.cancel()
-        current.update { it.copy(who = who, form = null) }
-        if (!current.value.busy) scope.launch { readAhead() }
+    fun choose(voice: ChosenVoice) {
+        settings.edit().putString(VOICE, voice.name).apply()
+        current.update { it.copy(speaks = voice) }
     }
 
     fun send(text: String) {
@@ -284,7 +274,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
         }
         if (current.value.busy) return
         noticing?.cancel()
-        current.update { it.copy(request = request, partial = "", picture = null, busy = true, notice = null, outcome = null, company = emptyList(), speaker = null, spoken = if (talking.state.value.aloud) 0 else null) }
+        current.update { it.copy(request = request, partial = "", picture = null, busy = true, notice = null, outcome = null, spoken = if (talking.state.value.aloud) 0 else null) }
         scope.launch {
             try {
                 reading.join()
@@ -299,10 +289,7 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
                         when (progress) {
                             is Progress.Reading -> current.update { it.copy(reading = progress.part to progress.of) }
                             is Progress.Partial -> current.update { it.copy(partial = progress.text, reading = null) }
-                            is Progress.Speaks -> {
-                                current.update { it.copy(company = progress.company, form = null) }
-                                whenSaid(progress.at) { current.update { it.copy(speaker = progress.who) } }
-                            }
+                            is Progress.Speaks -> current.update { it.copy(form = null) }
                             is Progress.Moving -> whenSaid(progress.at) { moving.tryEmit(progress.moves) }
                             is Progress.Spoken -> {
                                 due(progress.characters)
@@ -511,6 +498,9 @@ internal class Jarvis(val folder: File, private val scope: CoroutineScope, open:
         private const val MOST_FACTS = 100_000
         const val THINKS_ON = "model_on"
         const val NONSENSE = "nonsense"
+
+        /** The voice that the owner chose. */
+        private const val VOICE = "voice"
         private val version = System.getProperty("jpackage.app-version") ?: "here"
         private const val NOTICED = "noticed_up_to"
         private const val QUIET_MS = 15_000L

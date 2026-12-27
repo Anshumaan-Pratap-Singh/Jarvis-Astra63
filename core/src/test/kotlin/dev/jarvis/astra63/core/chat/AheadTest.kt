@@ -131,7 +131,7 @@ class AheadTest {
 
     @Test fun `what needs no model is only tried by the voice`() = soon {
         val sum = listOf(Exchange(1, "do 5 plus 4", "5 + 4 = 9."))
-        for ((request, answer) in listOf("Iris, do 12 times 12" to "12 × 12 = 144.", "times that by 2" to "9 × 2 = 18.", "what's your name" to null)) {
+        for ((request, answer) in listOf("Jarvis, do 12 times 12" to "12 × 12 = 144.", "times that by 2" to "9 × 2 = 18.", "what's your name" to null)) {
             val voice = Speaker()
             val jarvis = assistant(Model(tries = false), voice)
             jarvis.expect(7, request, sum, speak = true)

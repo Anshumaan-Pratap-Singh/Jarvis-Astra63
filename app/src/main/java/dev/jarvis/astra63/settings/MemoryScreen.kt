@@ -52,7 +52,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,7 +97,6 @@ import dev.jarvis.astra63.core.visual.Words
 import dev.jarvis.astra63.look.Ask
 import dev.jarvis.astra63.look.ChoicePlate
 import dev.jarvis.astra63.look.Heading
-import dev.jarvis.astra63.look.HisLook
 import dev.jarvis.astra63.look.JarvisTheme
 import dev.jarvis.astra63.look.Kind
 import dev.jarvis.astra63.look.Label
@@ -178,13 +176,13 @@ internal class MemoryCalls(
     val sketches: SketchCalls = SketchCalls(),
 )
 
-/** The brain only shows in the dark, so for a pale character it is in Brahma's room. */
-private fun MemoryView.colours(chosen: Persona, his: HisLook) = if (this == MemoryView.List || chosen.room(his).field.dark) chosen else Persona.Brahma
+/** The brain only shows in the dark, so when the owner has asked for a pale room it hangs in the usual one. */
+private fun MemoryView.fits(room: Room) = this == MemoryView.List || room.field.dark
 
 /**
  * Connects the memories to the phone.
  *
- * @param dress Changes the room, or gives it back the colours of the chosen character when null.
+ * @param dress Changes the room, or gives it back his own colours when null.
  */
 @Composable
 internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Room?) -> Unit) {
@@ -207,8 +205,7 @@ internal fun MemoryRoute(memories: MemoryViewModel, back: () -> Unit, dress: (Ro
         // A screen reader can't see the brain, so it starts with the list.
         if (context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true) memories.show(MemoryView.List)
     }
-    val who = state.view.colours(Look.who, Look.his)
-    val room = if (who == Look.who) null else who.room
+    val room = if (state.view.fits(Look.room)) null else Persona.room
     val here = LocalHere.current
     DisposableEffect(room, here) {
         if (here) dress(room)
@@ -260,9 +257,6 @@ internal interface MemorySheet {
     data object LookingBack : MemorySheet
 }
 
-/** Who the owner talks to. The brain may lie in another one's room. */
-private val LocalName = staticCompositionLocalOf { Persona.Iris.name }
-
 /**
  * Everything that Jarvis has kept. The brain hangs in the room, and each of its dots is a memory or a note. The list has the
  * same in words. What is open lies on the plates below, so that the rest can still be touched.
@@ -271,11 +265,9 @@ private val LocalName = staticCompositionLocalOf { Persona.Iris.name }
  */
 @Composable
 internal fun MemoryScreen(state: MemoryState, calls: MemoryCalls, stage: MemoryStage? = null, opened: String? = null, sheet: MemorySheet? = null) {
-    val chosen = Look.who
-    val who = state.view.colours(chosen, Look.his)
     var pad by remember { mutableStateOf<OpenPad?>(null) }
     val pads = remember(state.sketched, calls) { Pads(state.sketched, calls.sketches.read) { id, saved -> pad = OpenPad(id, saved) } }
-    CompositionLocalProvider(LocalName provides chosen.name, LocalKept provides state.map, LocalPads provides pads) {
+    CompositionLocalProvider(LocalKept provides state.map, LocalPads provides pads) {
         val all: @Composable () -> Unit = {
             Box(if (pad == null) Modifier else Modifier.clearAndSetSemantics {}) { Memories(state, calls, stage, opened, sheet) }
             pad?.let { now ->
@@ -290,7 +282,7 @@ internal fun MemoryScreen(state: MemoryState, calls: MemoryCalls, stage: MemoryS
                 }
             }
         }
-        if (who == chosen) all() else JarvisTheme(who, Look.still) { all() }
+        if (state.view.fits(Look.room)) all() else JarvisTheme(Look.still) { all() }
     }
 }
 
@@ -434,7 +426,7 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             ) { openId = null; leaving?.let(calls.delete) }
             Ask(
                 deletingAll, "Delete every memory and note?",
-                "${LocalName.current} will forget everything it has learned about you, and your notes, their links, the snapshots and this chat will be gone. You can’t undo this.",
+                "${Persona.NAME} will forget everything it has learned about you, and your notes, their links, the snapshots and this chat will be gone. You can’t undo this.",
                 "Delete everything", { deletingAll = false }, calls.deleteAll,
             )
         },
@@ -559,7 +551,7 @@ private fun OpenNote(note: Note, state: MemoryState, calls: MemoryCalls, topic: 
             }
         }
     }
-    if (linked.any { state.madeByHim(note.id, it.id) }) Quiet("${LocalName.current} made some of these links. Under Link you can undo them.", style = MaterialTheme.typography.bodySmall)
+    if (linked.any { state.madeByHim(note.id, it.id) }) Quiet("${Persona.NAME} made some of these links. Under Link you can undo them.", style = MaterialTheme.typography.bodySmall)
     val own = state.map?.topics.orEmpty().firstOrNull { note.id in it.members }
     val changed = state.earlierOf(note).isNotEmpty()
     val mentioned = state.mentionsOf(note).size
@@ -608,7 +600,7 @@ internal fun Note.whose() = if (isPlace()) "A place" else from?.let { "Added by 
     NoteFile.PDF -> "A PDF you added"
     NoteFile.PICTURE -> "A picture you added"
     NoteFile.TEXT -> if (pageAddress(this) != null) "A web page you saved" else "A file you added"
-    null -> kind.words(LocalName.current)
+    null -> kind.words(Persona.NAME)
 }
 
 /** How long it has been here. Something without a date came from an old backup. */
@@ -628,7 +620,7 @@ private fun Topics(id: String?, state: MemoryState, choose: (String) -> Unit, op
     if (topic == null) {
         ReadingPlate {
             Heading("Groups")
-            Quiet("${LocalName.current} groups linked memories and names each group.")
+            Quiet("${Persona.NAME} groups linked memories and names each group.")
         }
         for (one in topics.sortedByDescending { it.members.size }) ChoicePlate(one.name, false, { choose(one.id) }, "${one.members.size} memories and notes")
         return
@@ -637,7 +629,7 @@ private fun Topics(id: String?, state: MemoryState, choose: (String) -> Unit, op
         Heading(topic.name)
         if (topic.summary.isNotBlank()) {
             Text(topic.summary, color = Look.line, style = MaterialTheme.typography.bodyLarge)
-            Quiet("${LocalName.current} wrote this from the ${topic.members.size} below.", style = MaterialTheme.typography.bodySmall)
+            Quiet("${Persona.NAME} wrote this from the ${topic.members.size} below.", style = MaterialTheme.typography.bodySmall)
         }
     }
     for (note in state.notes) if (note.id in topic.members) ChoicePlate(note.shown(90), false, { open(note.id) }, note.whose())
@@ -651,9 +643,9 @@ private fun AddPicture(picture: NewPicture, calls: MemoryCalls) {
         Heading("Add this picture")
         Quiet(
             when {
-                picture.words == null -> "${LocalName.current} is reading it. This can take a minute."
+                picture.words == null -> "${Persona.NAME} is reading it. This can take a minute."
                 picture.words.isEmpty() -> "Write what is in it, so that it can be found again."
-                else -> "Check what ${LocalName.current} read. The picture is found by these words."
+                else -> "Check what ${Persona.NAME} read. The picture is found by these words."
             },
         )
     }
@@ -703,7 +695,7 @@ private fun Links(note: Note, state: MemoryState, calls: MemoryCalls, close: () 
     if (others.isEmpty()) ReadingPlate { Quiet(if (query.isBlank()) "There is nothing else to link to yet." else "No matches.") }
     for (other in others.take(SHOWN)) {
         val on = other.id in linked
-        ChoicePlate(other.shown(90), on, { calls.link(note, other, !on) }, if (state.madeByHim(note.id, other.id)) "${LocalName.current} linked this. Tap to undo." else other.whose())
+        ChoicePlate(other.shown(90), on, { calls.link(note, other, !on) }, if (state.madeByHim(note.id, other.id)) "${Persona.NAME} linked this. Tap to undo." else other.whose())
     }
     if (others.size > SHOWN) ReadingPlate { Quiet("Search to see the other ${others.size - SHOWN}.") }
     Plate("Done", close, Modifier.fillMaxWidth(), Stuff.Live)

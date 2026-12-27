@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Lets the three characters argue in the app that emulator-chat.sh left installed, with its real model. It proves that all
-# of them can be drawn together and that each has his say. It says nothing about how smooth that is on a phone.
+# Lets him argue as two people in the app that emulator-chat.sh left installed, with its real model. It proves that
+# each of the three voices has its say. It says nothing about how smooth that is on a phone.
 set -euo pipefail
 package=$1
 out=$2

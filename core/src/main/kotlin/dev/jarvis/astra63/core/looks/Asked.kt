@@ -70,9 +70,8 @@ private val FILLERS = ("a|an|the|your|you|to|into|in|with|of|and|be|have|having|
     "let|me|us|your own|on|wearing|wear|wears|put|try|get|got|give|make|making|made|turn|turned|change|changed|go|become|paint|painted|dye|dyed|tint|set|switch|add|so|that|is|are|really|very|nice|good|cool|bit|slightly|more|as|pair|pairs|little bit|for|instead|again|entire|whole|" +
     "covered|in the dark|being|use|using|do|show|new|different|real|proper|same|also|too|then|both|at|up|own|fancy|stylish|from|cover|colourful look|out|by|over|this|time|how|about|maybe|have on|then|appear|yourself|self").split('|').map { it.split(' ') }
 
-private val NAMES = Regex("\\b(iris|plato|brahma|bramha|brahmaa|jarvis)\\b(?:['’]s)?")
-private val BEGINS = Regex("^(?:(?:and|also|then|now|so|ok|okay|but|actually|hey|please|no|yes|yeah|well|right|alright|oh|um|uh|just|quickly|jarvis|iris|plato|brahma|go ahead and|try to|i want you to|i'd like you to|i would like you to|i'd love you to|can you|could you|will you|would you|can u|why don't you|you should|you need to|you have to|you can|let's|let us|i want to see you|i'd like to see you|let me see you|show me you|how about you|i want your|i'd like your)[, ]+)+")
-private val ENDS = Regex("(?:[, ]+(?:please|now|for me|thanks|thank you|instead|right now|for once|for today|today|again|permanently|forever|from now on|will you|would you|ok|okay|if you can|if possible|immediately|quickly|then|jarvis|iris|plato|brahma))+$")
+private val BEGINS = Regex("^(?:(?:and|also|then|now|so|ok|okay|but|actually|hey|please|no|yes|yeah|well|right|alright|oh|um|uh|just|quickly|jarvis|go ahead and|try to|i want you to|i'd like you to|i would like you to|i'd love you to|can you|could you|will you|would you|can u|why don't you|you should|you need to|you have to|you can|let's|let us|i want to see you|i'd like to see you|let me see you|show me you|how about you|i want your|i'd like your)[, ]+)+")
+private val ENDS = Regex("(?:[, ]+(?:please|now|for me|thanks|thank you|instead|right now|for once|for today|today|again|permanently|forever|from now on|will you|would you|ok|okay|if you can|if possible|immediately|quickly|then|jarvis))+$")
 
 /** How a request begins. Anything else, such as "do you like purple", only speaks of it. */
 private val REQUEST = Regex(
@@ -141,18 +140,10 @@ internal fun plain(request: String): String {
     return text.trim(' ', ',')
 }
 
-/** Whom [request] is about, and the request as if he were the one who hears it. */
-internal fun addressed(request: String, name: String): Pair<List<String>, String> {
-    val text = request.lowercase()
-    val body = text.replace(Regex("^(?:hey |ok |okay )?(?:jarvis|$name)[, ]+", RegexOption.IGNORE_CASE), "")
-    if (Regex("\\b(?:all three(?: of you)?|all of you|both of you|every ?one of you|all the characters|everyone)\\b").containsMatchIn(body)) return listOf("Iris", "Plato", "Brahma") to body.replace(Regex("^(?:all three(?: of you)?|all of you|both of you|every ?one of you|everyone),? "), "").replace(Regex("\\b(?:all three(?: of you)?|all of you|both of you|every ?one of you|all the characters|everyone)\\b"), "yourself")
-    val others = NAMES.findAll(body).map { it.groupValues[1] }.filter { it != "jarvis" }.map { if (it.startsWith("br")) "Brahma" else it.replaceFirstChar(Char::uppercase) }.distinct().toList()
-    // "Plato, turn purple" said to Iris is still meant for Plato.
-    if (others.isEmpty()) return listOf(name) to body
-    // "Give Plato a hat and Brahma glasses" can't be read as if both got the same.
-    if (others.size > 1 && !Regex("(?:iris|plato|brah?mah?a*)(?:,? and |, )(?:iris|plato|brah?mah?a*)").containsMatchIn(body)) return listOf(name) to body
-    return others to body.replace(NAMES) { if (it.value.endsWith("s") && "'" in it.value || "’" in it.value) "your" else "yourself" }.replace("yourself and yourself", "yourself").replace(Regex("^yourself(?:, | (?!should|must|could|need|have))"), "")
-}
+/** [request] as it is said to him: without his [name] in front, and "yourself" where the name stands for him. */
+internal fun addressed(request: String, name: String): String = request.lowercase()
+    .replace(Regex("^(?:hey |ok |okay )?$name[, ]+", RegexOption.IGNORE_CASE), "")
+    .replace(Regex("^((?:can|could|please) (?:you )?)?(make|turn|paint|colour|dye) $name(?= )", RegexOption.IGNORE_CASE), "$1$2 yourself")
 
 /** Whether he should look as he always did. */
 internal fun asksBack(request: String) = plain(request).let { BACK.matches(it) || UNDO.matches(it) }

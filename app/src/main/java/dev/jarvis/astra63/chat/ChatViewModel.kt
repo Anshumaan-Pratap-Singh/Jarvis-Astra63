@@ -38,6 +38,7 @@ import dev.jarvis.astra63.core.hearing.withCall
 import dev.jarvis.astra63.core.link.Pc
 import dev.jarvis.astra63.core.memory.learnable
 import dev.jarvis.astra63.core.memory.mayBePersonal
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.Move
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.core.speaking.openingFor
@@ -46,7 +47,6 @@ import dev.jarvis.astra63.core.things.Form
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.hearing.Chime
 import dev.jarvis.astra63.hearing.Sound
-import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.look.bytesName
 import dev.jarvis.astra63.look.figure.Over
 import dev.jarvis.astra63.visual.Drawn
@@ -145,8 +145,6 @@ internal data class ChatState(
     /** There is a language model to answer with. */
     val thinks get() = chosen != null || onPc != null
 
-    /** The two who argue and the one who sums up, while they are all on the screen. */
-    val company get() = turns.firstOrNull()?.company.orEmpty()
 
     /** Who has the word in a debate, and what he says. Only while it goes on. */
     val turn: Turn? get() {
@@ -252,9 +250,9 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             settings.edit().putBoolean(TOLD_SHARP, true).apply()
             current.update { it.copy(notice = "Jarvis mishears about half as often with sharper hearing. You can download it in Settings, under Talking to Jarvis.") }
         }
-        if (current.value.speaks && current.value.notice == null && !settings.getBoolean(TOLD_VOICES, false) && settings.getBoolean(Parts.OWN_VOICES, true) && parts.voices.installed() == null) {
+        if (current.value.speaks && current.value.notice == null && !settings.getBoolean(TOLD_VOICES, false) && parts.chosen != ChosenVoice.System && parts.voices.installed() == null) {
             settings.edit().putBoolean(TOLD_VOICES, true).apply()
-            current.update { it.copy(notice = "Iris, Plato and Brahma use your phone’s own voices now. For their real ones, download ${bytesName(VoiceModels.totalBytes)} in Settings, under Jarvis’s voice.") }
+            current.update { it.copy(notice = "Jarvis speaks with your phone’s own voice now. For the voices of Iris, Plato and Brahma, download ${bytesName(VoiceModels.totalBytes)} in the menu, under Voice.") }
         }
         viewModelScope.launch {
             val asks = try {
@@ -516,15 +514,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Someone else is on, with another name and another voice, so the model reads the conversation again. */
-    fun renamed() {
-        comeBack()
-        // He stands alone again, unless they are still at it.
-        current.update { if (it.busy) it else it.copy(turns = emptyList()) }
-        viewModelScope.launch { prepareVoice() }
-        if (!current.value.busy) viewModelScope.launch { readAhead() }
-    }
-
+    
     private val moving = MutableSharedFlow<List<Move>>(extraBufferCapacity = 16)
 
     /** What the character on screen should do with his face now. */
@@ -579,7 +569,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         calledAt = System.currentTimeMillis()
         wentOn = 0
         current.update { it.copy(called = true, awaitsCall = false, notice = null) }
-        meet(callee)
         jarvis.nearPc(true)
         viewModelScope.launch { prepareVoice() }
         viewModelScope.launch {
@@ -587,12 +576,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
             delay(UNHEARD_MS)
             if (begun === sound) hangUp()
         }
-    }
-
-    /** The one whom the owner called comes on. */
-    private fun meet(callee: Callee) {
-        val next = Persona.entries.find { it.name == callee.name } ?: return
-        if (next != jarvis.persona.value) jarvis.become(next)
     }
 
     /** Jarvis waits for his name again. */
@@ -616,7 +599,6 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun take(heard: String, opens: Boolean) {
         val callee = calledIn(heard)
-        if (callee != null) meet(callee)
         if (!current.value.called) return send(withCall(heard), said = true)
         val request = if (opens || callee != null) afterCall(heard) else heard
         when {

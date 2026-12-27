@@ -34,7 +34,7 @@ import dev.jarvis.astra63.core.mail.Search
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.sharing.Asked
 import dev.jarvis.astra63.core.sharing.Guest
-import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.hearing.CallChoices
 import dev.jarvis.astra63.hearing.CallService
@@ -102,13 +102,12 @@ internal data class SettingsState(
     val speed: Float = Parts.DEFAULT_SPEED,
     /** Describes the voice in use once it has been heard. */
     val voice: String? = null,
-    val speaker: Speaker = Speaker.Jarvis,
-    /** Each character speaks with a voice of its own, instead of [speaker]. */
-    val ownVoices: Boolean = true,
-    /** What draws the characters, and what the language model runs on. */
+    /** The voice that the owner chose. */
+    val chosen: ChosenVoice = ChosenVoice.Iris,
+    /** What draws him, and what the language model runs on. */
     val drawsOn: WorksOn = WorksOn.Automatic,
     val thinksOn: WorksOn = WorksOn.Automatic,
-    /** How much of the characters there is to see, in percent. */
+    /** How much of him there is to see, in percent. */
     val detail: Int = 100,
     /** The four extra voices are downloaded. */
     val moreVoices: Boolean = false,
@@ -148,11 +147,10 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         SettingsState(
             webSearch = web.enabled, hasKey = web.hasKey, learning = learning.on, learningLimit = learning.limit,
             speed = saved.getFloat(Parts.SPEED, Parts.DEFAULT_SPEED),
-            ownVoices = saved.getBoolean(Parts.OWN_VOICES, true),
             drawsOn = Parts.drawsOn(saved),
             thinksOn = Parts.thinksOn(saved),
             detail = saved.getInt(Parts.DETAIL, 100),
-            speaker = Speaker.named(saved.getString(Parts.SPEAKER, null)),
+            chosen = parts.chosen,
             silenceMs = saved.getInt(ChatViewModel.SILENCE, ChatViewModel.DEFAULT_SILENCE_MS),
             overhears = saved.getBoolean(ChatViewModel.OVERHEARS, true),
             opens = saved.getBoolean(ChatViewModel.OPENS, true),
@@ -473,7 +471,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         "I can’t make new images now. Those in our chat are still there."
     }
 
-    /** Downloads the listener for the characters' names if it isn't here yet, and begins to listen. */
+    /** Downloads the listener for his name if it isn't here yet, and begins to listen. */
     fun installCalls() = if (parts.callModels.installed() != null) setCalls(parts.calls.now.value.copy(on = true)) else download("Learning my name…", CALLS, "The listener for its name") {
         current.update { it.copy(callBytes = parts.callModels.downloadedBytes()) }
         parts.callModels.download { progress ->
@@ -483,7 +481,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         setCalls(parts.calls.now.value.copy(on = true))
-        "You can call me now. Say “Hey ${Persona.saved(saved).name}”, and then what you want."
+        "You can call me now. Say “Hey ${Persona.NAME}”, and then what you want."
     }
 
     fun setCalls(calls: CallChoices) {
@@ -534,19 +532,9 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Changes the voice and lets the owner hear it. */
-    fun setSpeaker(speaker: Speaker) {
-        saved.edit().putString(Parts.SPEAKER, speaker.name).apply()
-        current.update { it.copy(speaker = speaker) }
-        viewModelScope.launch {
-            if (trying) job?.cancelAndJoin()
-            tryVoice()
-        }
-    }
-
-    /** Gives each character a voice of its own, or one voice to all of them, and lets the owner hear it. */
-    fun setOwnVoices(own: Boolean) {
-        saved.edit().putBoolean(Parts.OWN_VOICES, own).apply()
-        current.update { it.copy(ownVoices = own) }
+    fun choose(voice: ChosenVoice) {
+        saved.edit().putString(Parts.VOICE, voice.name).apply()
+        current.update { it.copy(chosen = voice) }
         viewModelScope.launch {
             if (trying) job?.cancelAndJoin()
             tryVoice()
@@ -568,15 +556,15 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         current.update { it.copy(detail = percent) }
     }
 
-    fun installVoices() = download("Downloading the characters’ voices…", VOICES, "The characters’ voices") {
+    fun installVoices() = download("Downloading the voices…", VOICES, "The voices") {
         current.update { it.copy(voiceBytes = parts.voices.downloadedBytes()) }
         parts.voices.download { progress ->
             if (progress is DownloadProgress.Transferring) {
                 current.update { it.copy(voiceBytes = progress.bytes) }
-                wanted.report("The characters’ voices", progress.bytes, VoiceModels.totalBytes)
+                wanted.report("The voices", progress.bytes, VoiceModels.totalBytes)
             }
         }
-        "Iris, Plato and Brahma have their own voices now."
+        "The real voices of Iris, Plato and Brahma are here now."
     }
 
     fun removeVoices() = work("Removing the extra voices…") {
@@ -584,8 +572,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.voice.close()
         parts.voices.delete()
         parts.voice.forget()
-        saved.edit().remove(Parts.SPEAKER).apply()
-        current.update { it.copy(voice = null, speaker = Speaker.Jarvis) }
+        current.update { it.copy(voice = null) }
         "Jarvis now uses your phone’s own voice."
     }
 

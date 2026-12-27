@@ -52,7 +52,7 @@ import kotlin.math.sin
  */
 @SuppressLint("ViewConstructor", "SetTextI18n")
 internal class AlertView(context: Context) : FrameLayout(context) {
-    private val palette = Persona.saved(context).room.palette
+    private val palette = Persona.room.palette
     private val glass = Glass.of(palette, resources.displayMetrics.density)
     private val line = palette.ink.toArgb()
     private val time = TimeView(context, line)

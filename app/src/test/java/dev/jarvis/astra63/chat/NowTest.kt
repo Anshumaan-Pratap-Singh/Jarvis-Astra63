@@ -54,7 +54,6 @@ class NowTest {
         with(at(0, "Plato: ")) {
             assertEquals("Plato", turn?.who)
             assertEquals(Mood.Thinking, now(false).mood)
-            assertEquals(company, this.company)
         }
         with(at(7 + 6).now(false)) {
             assertEquals(Mood.Speaking, mood)
@@ -76,13 +75,12 @@ class NowTest {
         }
     }
 
-    @Test fun theOneOnTheScreenIsHimselfAgainAfterADebate() {
+    @Test fun heIsHimselfAgainAfterADebate() {
         val speaking = ended(Outcome.Answered(argued), busy = true).copy(turns = turns, spoken = turns[2].at + 4)
         assertEquals("The voice goes on after the last word is written", "Iris", speaking.now(true).caption)
         assertEquals("Both are hot.", speaking.now(true).words)
         val done = speaking.copy(busy = false, spoken = null)
         assertNull(done.turn)
-        assertEquals("All three stay for as long as it can be read", company, done.company)
         assertEquals(argued, done.now(true).words)
     }
 
@@ -96,9 +94,9 @@ class NowTest {
     }
 
     @Test fun saysHelloOnlyOnceItKnowsThereIsNoModel() {
-        for (who in Persona.entries) assertEquals("Hello, I’m ${who.name}.", ChatState(visible = true).now(false, who).words)
-        assertEquals("Plato couldn’t speak that.", ready.copy(notice = "Jarvis couldn’t speak that.").now(false, Persona.Plato).more)
-        assertEquals("Open Settings, Apps, Jarvis.", ready.copy(notice = "Open Settings, Apps, Jarvis.").now(false, Persona.Plato).more)
+        assertEquals("Hello, I’m Jarvis.", ChatState(visible = true).now(false).words)
+        assertEquals("Jarvis couldn’t speak that.", ready.copy(notice = "Jarvis couldn’t speak that.").now(false).more)
+        assertEquals("Open Settings, Apps, Jarvis.", ready.copy(notice = "Open Settings, Apps, Jarvis.").now(false).more)
         assertFalse("Hello" in ChatState().now(false).words)
     }
 
@@ -133,7 +131,7 @@ class NowTest {
 
     @Test fun saysHowToCallHim() {
         val waits = ready.copy(microphone = false, listening = false, awaitsCall = true)
-        assertEquals("Say “Hey Plato”", waits.now(false, Persona.Plato).standing)
+        assertEquals("Say “Hey Jarvis”", waits.now(false).standing)
         assertEquals(Mood.Idle, waits.now(false).mood)
         assertEquals("Ready when you are.", waits.now(false).words)
         assertEquals(Main.Talk, waits.now(false).main)

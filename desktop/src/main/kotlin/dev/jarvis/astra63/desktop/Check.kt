@@ -10,12 +10,12 @@ import dev.jarvis.astra63.core.chat.Prompt
 import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SAMPLE_RATE
 import dev.jarvis.astra63.core.hearing.echoes
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.Utterance
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.droid.content.Context
 import dev.jarvis.astra63.hearing.SherpaEars
 import dev.jarvis.astra63.hearing.Sound
-import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.speaking.OwnTalker
 import dev.jarvis.astra63.speaking.PcSpeaker
 import java.io.File
@@ -72,7 +72,7 @@ private suspend fun checkVoice(folder: File, aloud: Boolean): Int = coroutineSco
     val hearing = HearingModels(File(folder, "hearing")).run { installed() ?: download { } }
     val ears = SherpaEars(Context(folder), hearing)
     var understood = 0
-    for ((who, says) in listOf(Persona.Iris to "Good morning. The weather is lovely outside.", Persona.Plato to "Every good answer begins with a question.", Persona.Brahma to "The river flows slowly to the sea.")) {
+    for ((who, says) in listOf(ChosenVoice.Iris to "Good morning. The weather is lovely outside.", ChosenVoice.Plato to "Every good answer begins with a question.", ChosenVoice.Brahma to "The river flows slowly to the sea.")) {
         val talker = OwnTalker.start(voices, who.manner, 1f, OwnTalker.BEST_STEPS, own = { emptyMap() })
         val made = talker.make(says).filterIsInstance<Utterance.Sound>().first()
         println("${who.name} makes ${"%.1f".format(Locale.UK, talker.pace)} seconds of speech in a second")

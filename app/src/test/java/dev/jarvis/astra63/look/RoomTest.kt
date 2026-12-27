@@ -14,14 +14,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RoomTest {
-    private fun room(vararg colours: Int, who: Persona = Persona.Iris) = who.room(HisLook(mapOf(Part.Room to Dye(colours.toList()))))
+    private fun room(vararg colours: Int) = Persona.room(HisLook(mapOf(Part.Room to Dye(colours.toList()))))
     private fun contrast(a: Color, b: Color) = contrast(light(a.toArgb()), light(b.toArgb()))
 
-    @Test fun `everybody keeps his own room until the owner asks for another`() {
-        for (who in Persona.entries) assertSame(who.room, who.room(HisLook(mapOf(Part.All to Dye(0xFF0000)))))
+    @Test fun `he keeps his own room until the owner asks for another`() {
+        assertSame(Persona.room, Persona.room(HisLook(mapOf(Part.All to Dye(0xFF0000)))))
         val numbers = room(0x2FAE4E).numbers()
         assertEquals(SKY.size * 3, numbers.size)
-        assertEquals(SKY.size * 3, Persona.Plato.room.numbers().size)
+        assertEquals(SKY.size * 3, Persona.room.numbers().size)
         // What lies between the ends of two colours changes nothing.
         assertArrayEquals(FloatArray(3) { numbers[it] + (numbers[3 + it] - numbers[it]) * 2 / 3 }, numbers.copyOfRange(12, 15), 1e-6f)
     }
@@ -38,8 +38,8 @@ class RoomTest {
         val several = listOf(
             intArrayOf(0x000000, 0xFFFFFF), intArrayOf(0xE0202C, 0xFF8C1A, 0xFFDC32, 0x2FAE4E, 0x2F6CF0, 0x8C3CD8), intArrayOf(0xFF9A2E, 0xFFFFFF, 0x138808), intArrayOf(0x0000FF, 0xFFFF00),
         )
-        for (who in Persona.entries) for (colours in single + several) {
-            val room = room(*colours, who = who)
+        for (colours in single + several) {
+            val room = room(*colours)
             val field = room.field
             for (ground in room.ways + field.ground) for (words in listOf(field.line, field.quiet)) {
                 assertTrue("${colours.joinToString { "%06x".format(it) }}: ${contrast(words, ground)}", contrast(words, ground) >= 4.45f)

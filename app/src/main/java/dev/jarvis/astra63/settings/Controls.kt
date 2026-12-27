@@ -41,7 +41,6 @@ import dev.jarvis.astra63.core.images.ImageModels
 import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.notes.brief
-import dev.jarvis.astra63.core.speaking.Speaker
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.images.PhonePainter
 import dev.jarvis.astra63.knowledge.Learning
@@ -56,6 +55,7 @@ import dev.jarvis.astra63.look.ProgressPlate
 import dev.jarvis.astra63.look.Quiet
 import dev.jarvis.astra63.look.ReadingPlate
 import dev.jarvis.astra63.look.Stuff
+import dev.jarvis.astra63.look.VoiceChoices
 import dev.jarvis.astra63.look.WritingPlate
 import dev.jarvis.astra63.look.YesOrNo
 import dev.jarvis.astra63.look.asWords
@@ -122,7 +122,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
             if (state.images) "Say “Make me an image of a lighthouse in a storm”, then “make it night” or “animate it”. Or ask for a film: “Make a short film about a lonely robot”. It happens on this phone, and nobody else sees it." else "Ask for an image or a film of anything and I’ll make it, on this phone and without a connection. While I use it, it takes another ${bytesName(PhonePainter.PACKED_BYTES)} of storage.",
             state.images, state.imageBytes, ImageModels.totalBytes, "Download image making", "Remove image making", state, calls.installImages, calls.cancel,
         ) { remove(Removal.Images) }
-        Why("Graphs, diagrams, 3D pictures and the three of us I can film without that: “Make a video of the graph”, “Make a video of Plato saying good night”.", below = true)
+        Why("Graphs, diagrams, 3D pictures and myself I can film without that: “Make a video of the graph”, “Make a video of you saying good night”.", below = true)
         Why("Powered by Stability AI", below = true)
     }
     Topic.Detail -> FillSlider(
@@ -234,7 +234,7 @@ private const val READ_ALOUD = "Good evening. Today I’d like to look at a few 
 @Composable
 private fun Calling(state: SettingsState, alarms: AlarmNeeds, calls: SettingsCalls) {
     val now = state.calls
-    Why("Say “Hey Plato”, “Hey Iris”, “Hey Brahma” or “Hey Jarvis”, and then what you want. I answer aloud, also while you use another app. Until then I understand nothing else, and nothing is saved or leaves this phone.")
+    Why("Say “Hey Jarvis”, and then what you want. I answer aloud, also while you use another app. Until then I understand nothing else, and nothing is saved or leaves this phone.")
     if (state.callBytes != null) return Coming(state.callBytes, CallModels.totalBytes, calls.cancel)
     if (!state.callsHere) return Plate("Listen for my name (${bytesName(CallModels.totalBytes)})", calls.call.install, Modifier.fillMaxWidth(), Stuff.Solid, !state.busy)
     YesOrNo(now.on, { on -> if (on) calls.call.install() else calls.call.change(now.copy(on = false)) }, "Listen", "Don’t listen", !state.busy)
@@ -269,14 +269,12 @@ private fun Calling(state: SettingsState, alarms: AlarmNeeds, calls: SettingsCal
     Part("Which listener decides", "The new one misses far fewer calls. In an hour or two of talk without a break it may come once when nobody called. The old one hardly ever does.")
     YesOrNo(now.judged, { calls.call.change(now.copy(judged = it)) }, "The new one", "The old one")
 
-    Part("Your way of saying it", "If I miss a name, tap it and say the call once. Three times is best.")
-    for (pair in Callee.entries.chunked(2)) Plates {
-        for (callee in pair) Plate(callee.call, { calls.call.teach(callee) }, enabled = !state.busy, says = "Teach me how you say “${callee.call}”")
-    }
-    if (now.own.isNotEmpty()) Plate("Forget how I say them", calls.call.forget, Modifier.fillMaxWidth(), enabled = !state.busy)
+    Part("Your way of saying it", "If I miss my name, press this and say the call once. Three times is best.")
+    for (callee in Callee.entries) Plate(callee.call, { calls.call.teach(callee) }, Modifier.fillMaxWidth(), enabled = !state.busy, says = "Teach me how you say “${callee.call}”")
+    if (now.own.isNotEmpty()) Plate("Forget how I say it", calls.call.forget, Modifier.fillMaxWidth(), enabled = !state.busy)
 
     if (!alarms.opensAnywhere) {
-        Part("Opening things for you", "“Hey Plato, open Spotify” only works from another app once Android lets me show something over it.")
+        Part("Opening things for you", "“Hey Jarvis, open Spotify” only works from another app once Android lets me show something over it.")
         Plate("Allow it in Android", calls.call.openAnywhere, Modifier.fillMaxWidth())
     }
     if (XiaomiStep.Battery in alarms.xiaomi) {
@@ -309,20 +307,14 @@ private fun HearIt(state: SettingsState, calls: SettingsCalls) {
 
 @Composable
 private fun Voices(state: SettingsState, calls: SettingsCalls, remove: (Removal) -> Unit) {
+    VoiceChoices(state.chosen, calls.choose)
     if (!state.moreVoices) {
         Extra(
-            "There are natural voices for Iris, Plato and Brahma. They are free, run on this phone and work offline.",
-            false, state.voiceBytes, VoiceModels.totalBytes, "Download the characters’ voices", "", state, calls.installVoices, calls.cancel,
+            "Until you download them, Iris, Plato and Brahma are only your phone’s own voice, as near as it gets. The real ones are free, run on this phone and work offline.",
+            false, state.voiceBytes, VoiceModels.totalBytes, "Download the real voices", "", state, calls.installVoices, calls.cancel,
         ) {}
         HearIt(state, calls)
         return
-    }
-    Why(if (state.ownVoices) "Iris is a calm woman, Plato a warm old teacher, and Brahma is deep and slow." else "One voice for all of us.")
-    YesOrNo(state.ownVoices, calls.setOwnVoices, "Our own", "One for all")
-    Opening(!state.ownVoices) {
-        Column(Modifier.selectableGroup(), Arrangement.spacedBy(Look.gap)) {
-            for (speaker in Speaker.entries) ChoicePlate(speaker.name, speaker == state.speaker, { calls.setSpeaker(speaker) }, speaker.manner)
-        }
     }
     HearIt(state, calls)
     Plate("Remove the extra voices", { remove(Removal.Voices) }, Modifier.fillMaxWidth(), enabled = !state.busy)

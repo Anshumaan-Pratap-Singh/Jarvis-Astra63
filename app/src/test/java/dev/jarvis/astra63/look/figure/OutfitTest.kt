@@ -21,7 +21,7 @@ class OutfitTest {
     }
     private val blue = 0x2A46BE
 
-    private fun ball(gl: Gl = Still(), of: Temper = Temper.PLATO) = BallFigure(gl, files, of)
+    private fun ball(gl: Gl = Still()) = BallFigure(gl, files)
     private fun head(gl: Gl = Still()) = HeadFigure(gl, files, Head.ALL.getValue("socrates"))
 
     private fun look(vararg lines: String) = Look.read(lines.joinToString("\n"))
@@ -34,12 +34,10 @@ class OutfitTest {
 
     private fun Colours.first() = (0..2).fold(0) { all, k -> all shl 8 or (bytes[k].toInt() and 255) }
 
-    @Test fun `each of them can be purple, but for the eyes and the inside of the mouth`() {
-        for (temper in listOf(Temper.PLATO, Temper.BRAHMA, Temper.IRIS)) {
-            val coat = ball(of = temper).coat(look("all: #8a2be2"), blue)
-            assertEquals("every dot of a ball", 0, coat.colours.sumOf { it.counted().first + it.counted().second })
-            assertEquals(emptyList<Worn>(), coat.worn)
-        }
+    @Test fun `he can be purple, but for the eyes and the inside of the mouth`() {
+        val round = ball().coat(look("all: #8a2be2"), blue)
+        assertEquals("every dot of the ball", 0, round.colours.sumOf { it.counted().first + it.counted().second })
+        assertEquals(emptyList<Worn>(), round.worn)
         val coat = head().coat(look("all: #8a2be2"), blue)
         val own = coat.colours.sumOf { it.counted().first }
         val dyed = coat.colours.sumOf { it.counted().third }

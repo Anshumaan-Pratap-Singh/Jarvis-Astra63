@@ -1,13 +1,22 @@
-# Jarvis Test 0.4.6, preview 40
+# Jarvis Test 0.4.6, preview 41
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
 
+- **There is one Jarvis.** Iris, Plato and Brahma are no longer characters to switch between. He is blue, says "Hello, I'm Jarvis", and answers only to "Hey Jarvis". If you taught him your own way to call one of the others, teach him "Hey Jarvis" once.
+- **Only dots.** The solid inside of the ball is gone, so you look right through it, and his nerves end at its edge.
+- **You choose his voice:** Iris, Plato, Brahma, or System, which is your phone's own. It is under **Voice** in the menu and in the settings, and you hear it when you tap it. He keeps the voice that you heard last before the update.
+- **A lotus flower is a lotus.** He knew the lotus, but not with "flower" behind it, so the language model had to make one up. The same goes for other things named with their kind, and "a wedding cake" is at least a cake now.
+- **The ball is drawn ahead.** Android 13 and newer can keep a few finished pictures and show each at its time, so the ball should move on at 60 while the language model holds the graphics chip. His mouth and the sound are matched to that.
+- He can still argue with himself ("Let Plato and Brahma argue about tea or coffee"). It is one ball now, with a voice for each side.
+
+Not tested yet: all of this on a real phone, above all whether the ball now keeps to 60 while Jarvis loads, thinks and speaks, and how well he hears "Hey Jarvis" there.
+
+## New in preview 40
+
 - **The graphics chip draws the ball while Jarvis loads, thinks and speaks too.** On the owner's phone the processor did that in preview 39 and only managed 20 to 47 pictures a second, while the pages kept to 60 on the chip. Whichever of the two keeps up better has the ball now, and that is checked again and again. When both are busy, he no longer rests between pictures.
 - **The speed test's result fits on one screen** however much there is to say. It also measures the ball where a step is over at once, says how long after a question the answer begins without the files for hearing too, and says how often the chip drew the ball where the two took turns.
-
-Not tested yet: whether the owner's phone keeps to 60 with this while Jarvis thinks, and how much slower that makes his answers.
 
 ## New in preview 39
 

@@ -10,7 +10,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | --- | --- |
 | Chat, models, voices, timers, memory, offline Wikipedia | Working, sent up to 0.4.5 |
 | Graphs and pictures | Working. Zoom, asymptotes and more ready-made pictures are left |
-| Speed on the owner's phone | Third result on 27 December 2026 (preview 39): 60 pictures a second in the pages and nearly everywhere, but the ball at 47 while he loads, 20 while he thinks and 40 while he speaks, because the processor drew it there. In preview 40 the graphics chip does. Waiting for the fourth result |
+| Speed on the owner's phone | Fourth result on 27 December 2026 (preview 40): 59 or 60 pictures a second at home, while he hears and in all pages, but the ball at 53 while he loads and speaks and 55 while he thinks. Preview 41 draws the ball ahead for that. Waiting for the fifth result |
 | New look: Neurons | In the app since preview 36, waiting for the owner's phone |
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
 | Jarvis on a PC, and the phone thinking with it | Built, waiting for the owner's PC and phone |
@@ -53,6 +53,10 @@ Built on 23 December 2026. How it is made is in [docs/DESKTOP_PLAN.md](docs/DESK
 - [x] Balls of dots instead of the eye, the stone head and the face, with movements for all they do, and "dance", "jump" and "spin"
 - [x] The nerve web behind every screen, the menu as seven cells, a cell for each place, the full-screen alarm and the icon
 - [x] What the three say about their looks is true for balls of dots
+- [ ] One Jarvis instead of the three, a ball of only dots, who answers only to "Hey Jarvis" (built, preview 41)
+- [ ] The voice is chosen by itself: Iris, Plato, Brahma or System (built, preview 41)
+- [ ] "A lotus flower" and other things named with their kind become the ready-made shape (built, preview 41)
+- [ ] The owner may choose another name than Jarvis
 - [ ] The owner's verdict, and how many pictures a second his phone draws
 - [ ] Remove the code for the old figures from `cpp/shaders.h` and `cpp/face.cpp`
 

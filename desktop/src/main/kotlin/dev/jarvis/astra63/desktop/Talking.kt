@@ -7,12 +7,12 @@ import dev.jarvis.astra63.core.hearing.HearingModels
 import dev.jarvis.astra63.core.hearing.SecondHearingModels
 import dev.jarvis.astra63.core.hearing.WorldHearingModels
 import dev.jarvis.astra63.core.hearing.echoes
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.desktop.Jarvis.Companion.onPc
 import dev.jarvis.astra63.droid.content.Context
 import dev.jarvis.astra63.hearing.SecondEarsFiles
 import dev.jarvis.astra63.hearing.SherpaEars
-import dev.jarvis.astra63.look.Persona
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -52,7 +52,7 @@ internal data class TalkState(
 }
 
 /** His voice and his ears. Everything about them happens on this PC, and no sound is ever kept. */
-internal class Talking(folder: File, private val context: Context, private val scope: CoroutineScope, private val who: () -> Persona, private val tell: (String?) -> Unit) {
+internal class Talking(folder: File, private val context: Context, private val scope: CoroutineScope, private val chosen: () -> ChosenVoice, private val tell: (String?) -> Unit) {
     private val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val voices = VoiceModels(File(folder, "voices"))
     private val hearing = HearingModels(File(folder, "hearing"))
@@ -64,7 +64,7 @@ internal class Talking(folder: File, private val context: Context, private val s
     val state = current.asStateFlow()
 
     val voice = PcVoice { name ->
-        voices.installed()?.let { HowToSpeak(it, (Persona.entries.find { one -> one.name == name } ?: who()).manner, current.value.speed) }
+        voices.installed()?.let { HowToSpeak(it, (ChosenVoice.named(name) ?: chosen()).manner, current.value.speed) }
     }
 
     @Volatile private var microphoneLevel = 0f

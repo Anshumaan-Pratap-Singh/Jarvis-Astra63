@@ -50,6 +50,7 @@ import dev.jarvis.astra63.core.notes.withSketchWords
 import dev.jarvis.astra63.core.notes.withoutOverride
 import dev.jarvis.astra63.core.notes.wordsIn
 import dev.jarvis.astra63.core.notes.writeMarkdown
+import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.memory.PdfPages
 import java.io.File
 import java.io.IOException
@@ -380,7 +381,7 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
             // Whoever waits for his name would hold the microphone.
             parts.calls.teaches.value = true
             try {
-                val ears = withContext(Dispatchers.IO) { parts.ears() } ?: throw PartFailure("${(app as JarvisApp).persona.value.name} can’t hear yet. Turn hearing on in the settings first, or write here.")
+                val ears = withContext(Dispatchers.IO) { parts.ears() } ?: throw PartFailure("${Persona.NAME} can’t hear yet. Turn hearing on in the settings first, or write here.")
                 ears.listen(PAUSE_MS) { event ->
                     when (event) {
                         is HearingEvent.Partial -> scribe { it.copy(hearing = event.text) }

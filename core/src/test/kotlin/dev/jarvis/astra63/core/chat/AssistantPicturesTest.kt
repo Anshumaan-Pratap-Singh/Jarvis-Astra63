@@ -120,6 +120,7 @@ class AssistantPicturesTest {
         assertEquals("Here I am as a red dragon." to listOf("a red dragon"), turned("Make it red", being = "a blue dragon"))
         assertEquals("Here I am as a cube." to listOf("a cube"), turned("Now turn yourself into a cube"))
         assertEquals("I haven’t got a wolf in me yet, so here’s a fox, the nearest I can do." to listOf("a fox"), turned("become a wolf"))
+        assertEquals("Here I am as a lotus." to listOf("a lotus"), turned("Could you morph into a lotus flower"))
         assertEquals("Here’s a cat, made of me." to listOf("a cat"), turned("Draw me a cat"))
         assertEquals("Here I am as a dragon." to listOf("a dragon"), turned("look like a dragon"))
         for (back in listOf("Turn back into yourself", "Go back to normal", "Change back")) assertEquals("Here I am again." to listOf(null), turned(back, being = "a dragon"))

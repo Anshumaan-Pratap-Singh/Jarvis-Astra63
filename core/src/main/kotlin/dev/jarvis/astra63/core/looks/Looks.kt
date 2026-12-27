@@ -7,15 +7,15 @@ import kotlinx.coroutines.flow.update
 import kotlin.random.Random
 
 /**
- * How the characters look, and how that changes when the owner asks them.
+ * How he looks, and how that changes when the owner asks him.
  *
- * @param saved What was kept under a character's name, and [keep] keeps it for next time.
+ * @param saved What was kept under his name, and [keep] keeps it for next time.
  * @param luck Picks a look when the owner leaves that to him.
  */
 class Looks(private val saved: (String) -> String? = { null }, private val keep: (String, String) -> Unit = { _, _ -> }, private val luck: Random = Random.Default) {
-    private val current = MutableStateFlow(NAMES.associateWith { Look.read(saved(it).orEmpty()) })
+    private val current = MutableStateFlow(mapOf(NAME to Look.read(saved(NAME).orEmpty())))
 
-    /** The look of each character, by name. */
+    /** His look, by his name. */
     val now: StateFlow<Map<String, Look>> = current.asStateFlow()
     private val before = HashMap<String, Look>()
 
@@ -27,21 +27,17 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
     /** What to answer when [request] asks [name] for another look, which he has then already, or null when it is about something else or needs the language model. */
     @Synchronized fun command(request: String, name: String): String? {
         if (request.length > LONGEST) return null
-        val (who, said) = addressed(request, name)
-        if (who.size == 1) told(said, who[0])?.let { return if (who[0] == name) it else null }
-        val changes = who.associateWith { surprise(said, it) ?: changesAsked(said, of(it), ball = ball(it)) ?: return null }
-        if (changes.values.all { it.size == 1 && (it[0] == Change.Back || it[0] == Change.Undo) } && who.all { of(it).plain && (changes.getValue(it)[0] == Change.Back || it !in before) }) return null
-        val answers = changes.map { (one, all) -> one to change(one, all) }
-        if (answers.size == 1 && answers[0].first == name) return answers[0].second
-        if (answers.size == 3 && answers.map { it.second }.distinct().size == 1 && answers[0].second.let { it.startsWith("I’m ") && it.indexOf("I’") == it.lastIndexOf("I’") }) return "We’re all " + answers[0].second.removePrefix("I’m ")
-        // Someone else changed, who can't say so himself.
-        return answers.joinToString(" ") { (one, answer) -> if (one == name) answer else ofAnother(one, answer) } + if (name in who) "" else " Choose ${who.joinToString(" or ")} at the top to see it."
+        val said = addressed(request, name)
+        told(said, name)?.let { return it }
+        val changes = surprise(said, name) ?: changesAsked(said, of(name), ball = ball(name)) ?: return null
+        if (changes.size == 1 && of(name).plain && (changes[0] == Change.Back || changes[0] == Change.Undo && name !in before)) return null
+        return change(name, changes)
     }
 
-    /** Whether [request] is about the look of a character, though not all of it could be read. Then the language model can put it into lines, as [question] asks for them. */
+    /** Whether [request] is about how he looks, though not all of it could be read. Then the language model can put it into lines, as [question] asks for them. */
     fun wishes(request: String, name: String): Boolean {
         if (request.length > LONGEST) return false
-        val said = plain(addressed(request, name).second)
+        val said = plain(addressed(request, name))
         if (OTHERWISE.containsMatchIn(said) || ASKS.containsMatchIn(said)) return false
         return LIKE.containsMatchIn(said) || PUTS.containsMatchIn(said) || CHANGES.containsMatchIn(said) && MINE.containsMatchIn(said) && LOOK.containsMatchIn(said)
     }
@@ -61,19 +57,17 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
 
     /** Takes on what a language model [wrote] about [request], and says what came of it. Null when that is nothing. */
     @Synchronized fun take(wrote: String, request: String, name: String): String? {
-        val target = addressed(request, name).first.singleOrNull() ?: name
         val said = request.lowercase()
         // Only someone who dresses up changes as a whole. What is behind him, and that he can be seen, stay unless they are spoken of.
         val whole = LIKE.containsMatchIn(said) || WHOLE.containsMatchIn(said)
-        val lines = (if (LIKE.containsMatchIn(said)) coloured(linesRead(wrote), Look()) else linesRead(wrote)).filter { it !is Change.TakeFace && possible(it, if (LIKE.containsMatchIn(said)) Look() else of(target)) == null && (whole && !(it is Change.Dyed && it.part == Part.Room || it is Change.Resize && it.of == Size.Cover) || speaksOf(request, it)) }.distinct()
+        val lines = (if (LIKE.containsMatchIn(said)) coloured(linesRead(wrote), Look()) else linesRead(wrote)).filter { it !is Change.TakeFace && possible(it, if (LIKE.containsMatchIn(said)) Look() else of(name)) == null && (whole && !(it is Change.Dyed && it.part == Part.Room || it is Change.Resize && it.of == Size.Cover) || speaksOf(request, it)) }.distinct()
         if (lines.isEmpty()) return null
-        val old = of(target)
+        val old = of(name)
         // Whoever dresses up starts anew.
         val new = lines.fold(if (LIKE.containsMatchIn(said)) old.bare() else old) { look, change -> applied(look, change, exact = true) }
         if (new == old) return null
-        set(target, new)
-        val told = "This is my idea of it. ${describe(new)}"
-        return if (target == name) told else ofAnother(target, told) + " Choose $target at the top to see it."
+        set(name, new)
+        return "This is my idea of it. ${describe(new)}"
     }
 
     /** What he answers when nothing of a wish for another look can be drawn. */
@@ -251,13 +245,14 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
         if (!QUESTION.matches(text)) return null
         val look = of(name)
         if ("wear" in text) return if (look.wears.isEmpty()) "Nothing special. You could give me a hat, though." else "I’m wearing ${listed(look.wears.filter { it.garment.name != "bald cap" }.map { worn(it) })}."
-        return if (look.plain) "I look as I always do: ${OWN.getValue(name)}. Tell me what to change, such as my colours or a hat." else describe(look)
+        return if (look.plain) "I look as I always do: $OWN. Tell me what to change, such as my colours or a hat." else describe(look)
     }
 
     private companion object {
-        val NAMES = listOf("Iris", "Plato", "Brahma")
+        /** The name that his look is kept under. */
+        const val NAME = "Jarvis"
         const val LONGEST = 300
-        val OWN = mapOf("Iris" to "a pink ball of dots with small, quick ripples", "Plato" to "a blue ball of dots with long, even waves", "Brahma" to "an orange ball of dots with high, slow waves")
+        const val OWN = "a blue ball of dots with long, even waves"
 
         val LIKE = Regex("\\b(?:look|dress(?:ed)?(?: yourself)?(?: up)?|disguise yourself|style yourself|cosplay|pose) (?:more )?(?:like|as)\\b")
         val WHOLE = Regex("\\b(?:costume|outfit|disguise|makeover|cosplay|redesign|transform|dress(?:ed)?|clothes|style|uniform|turn into|become|be (?:a|an|the|like))\\b")
@@ -318,8 +313,6 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
 
         /** With capital letters where they belong. */
         fun named(text: String) = text.split(' ').joinToString(" ") { if (it in PROPER) it.replaceFirstChar(Char::uppercase) else it }
-
-        fun ofAnother(name: String, answer: String) = answer.replace("I’m ", "$name is ").replace("I’ve ", "$name has ").replace("I look", "$name looks").replace("I can’t", "$name can’t").replace("I haven’t", "$name hasn’t").replace("My ", "$name’s ").replace(" my ", " $name’s ").replace("I can ", "$name can ").replace("like myself", "as usual").replace("through me", "through $name")
 
         /** Each of them is a ball of dots, unless they have somebody's head. That was carved, so nothing of it comes off. */
         fun ball(look: Look) = look.face.isEmpty()

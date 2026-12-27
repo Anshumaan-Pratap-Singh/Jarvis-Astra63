@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Asks a few questions with the characters' own voices and prints the speed report from the settings. It is a server's
+# Asks a few questions with the downloaded voices and prints the speed report from the settings. It is a server's
 # processor and no phone's, so only compare the numbers of one build with those of another.
 # The language model and the voices have to be there already.
 set -euo pipefail
@@ -48,7 +48,7 @@ for part in 'Last speech: ' 'From your tap on Send ' 'Language model: ' 'Charact
 adb logcat -d -s JarvisVoice Page
 no_crash "$package"
 
-# Two of them argue. Each has to say something, and all of it has to be heard.
+# He argues as two people. Each has to say something, and all of it has to be heard.
 to_chat
 adb logcat -c
 type_message 'Let Plato and Brahma argue about tea or coffee'

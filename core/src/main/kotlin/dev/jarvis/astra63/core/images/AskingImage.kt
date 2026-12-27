@@ -2,7 +2,6 @@ package dev.jarvis.astra63.core.images
 
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
-import dev.jarvis.astra63.core.films.FilmWish
 import dev.jarvis.astra63.core.films.filmWish
 import dev.jarvis.astra63.core.visual.Wish
 import dev.jarvis.astra63.core.visual.asked
@@ -150,9 +149,7 @@ internal fun ofTheOwner(description: String) = ofOwner.containsMatchIn(descripti
 
 private val oneself = pattern("""\b(?:you|yourself)\b(?! (?:can|could|like|want|think|know|see))""")
 private val looks = mapOf(
-    "Iris" to "a single glowing blue eye with a detailed iris, floating in the dark",
-    "Plato" to "the ancient Greek philosopher Plato, an old man with a full beard, made of glowing white dots",
-    "Brahma" to "the Hindu god Brahma with a long white beard and a golden crown, made of glowing dots",
+    "Jarvis" to "a glowing sphere made of thousands of tiny blue dots of light, with branching nerves growing out of it, floating in the deep blue dark",
 )
 
 /** "An image of you" as something that the model knows. */

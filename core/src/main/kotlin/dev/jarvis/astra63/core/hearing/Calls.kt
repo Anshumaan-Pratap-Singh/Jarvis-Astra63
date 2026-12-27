@@ -4,17 +4,13 @@ import dev.jarvis.astra63.core.chat.STARTS
 import kotlin.math.log10
 import kotlin.math.sqrt
 
-/** Whom the owner can call by name. [Jarvis] is whoever is on the screen. */
-enum class Callee(private vararg val spellings: String) {
-    Iris("▁HE Y ▁I RI S", "▁HE Y ▁I R RI S", "▁HE Y ▁I R ISH", "▁HE Y ▁I RE US", "▁HI ▁I RI S"),
-    Plato("▁HE Y ▁P LA T O", "▁HE Y ▁P LA T T O", "▁HE Y ▁P LA T TER", "▁HA Y ▁P LA T O", "▁HI ▁P LA T O"),
-
-    // At home he is said nearly like "brum-ha", which English ears write down in many ways.
-    Brahma(
-        "▁HE Y ▁B RA H MA", "▁HE Y ▁B RA M MA", "▁HE Y ▁B RU M MA", "▁HE Y ▁B RU MA", "▁HE Y ▁B RO MA", "▁HE Y ▁B RU H MA",
-        "▁HE Y ▁B RA M HA", "▁HE Y ▁B RU M ▁HA", "▁HE Y ▁B RO OM A", "▁HI ▁B RA H MA",
-    ),
-    Jarvis("▁HE Y ▁JA R VI S", "▁HI ▁JA R VI S");
+/**
+ * Whom the owner can call by name, which is only Jarvis.
+ *
+ * @property judged Which of the four names that the [CallJudge] has learned it is.
+ */
+enum class Callee(internal val judged: Int, private vararg val spellings: String) {
+    Jarvis(3, "▁HE Y ▁JA R VI S", "▁HI ▁JA R VI S");
 
     val call get() = "Hey $name"
 
@@ -28,7 +24,7 @@ enum class CallEase(internal val boost: Float, internal val least: Float, privat
     Strict(1f, 0.25f, 6f), Normal(1.6f, 0.15f, 4f), Easy(3f, 0.05f, 1f);
 
     /** Whom the [judge] takes the sound for, or null. */
-    fun called(judge: FloatArray): Callee? = Callee.entries.maxBy { judge[it.ordinal] }.takeIf { judge[it.ordinal] > sure }
+    fun called(judge: FloatArray): Callee? = Callee.entries.find { judge[it.judged] > sure && judge[it.judged] == judge.max() }
 }
 
 /**
@@ -72,14 +68,14 @@ const val CALL_SECONDS = 1.8f
 
 private const val GREETINGS = "hey|hay|hi|he|hei|hej|ay|eh|okay|ok|oh|a|हे|हेय|हाय|अरे|ए"
 
-/** The call as the recognition may have written it down: a greeting, one word, and what a long "Brahma" can leave behind. */
-private val GREETED = Regex("""^\W*(?:$GREETINGS)[\s,.!]+(?!(?:$STARTS)\b)[\p{L}\p{M}'’]+(?:[\s,]+(?:huh|her|ha|hah|ma|mah|hum|uh)\b)?""", RegexOption.IGNORE_CASE)
-private val RUN_TOGETHER = Regex("""^\W*he?y?(?:br|pl|jar|iri|ari)\p{L}+""", RegexOption.IGNORE_CASE)
-private val NAMED = Regex("""^\W*(?:iris|plato|platter|play-?to|brah?m+[aeo]?h?r?|br[ou]+m+[ae]?h?r?|jarvis|travis)\b(?=\s*(?:[,.!?]|$))""", RegexOption.IGNORE_CASE)
+/** The call as the recognition may have written it down: a greeting, and one word. */
+private val GREETED = Regex("""^\W*(?:$GREETINGS)[\s,.!]+(?!(?:$STARTS)\b)[\p{L}\p{M}'’]+""", RegexOption.IGNORE_CASE)
+private val RUN_TOGETHER = Regex("""^\W*he?y?jar\p{L}+""", RegexOption.IGNORE_CASE)
+private val NAMED = Regex("""^\W*(?:jarvis|travis)\b(?=\s*(?:[,.!?]|$))""", RegexOption.IGNORE_CASE)
 
 /**
  * What the owner said after the call, or null when nothing came after it. The sound begins with the call, so its words go
- * even when they were heard as something else, such as "Hey Platter".
+ * even when they were heard as something else, such as "Hey Travis".
  */
 fun afterCall(heard: String): String? {
     val call = callIn(heard)?.second ?: (GREETED.find(heard) ?: RUN_TOGETHER.find(heard) ?: NAMED.find(heard))?.range ?: return heard.takeIf { Transcript.isMeaningful(it) }
@@ -88,7 +84,7 @@ fun afterCall(heard: String): String? {
 }
 
 private val ENOUGH = Regex(
-    """^\W*(?:(?:no|okay|ok|great|good|alright|perfect),?\s+)?(?:never\s?mind|nothing|forget it|that['’]?s (?:all|it|enough)|that is all|(?:no,? )?(?:thanks|thank you|cheers)(?: a lot| very much| so much)?|stop(?: it| listening)?|go away|(?:good)?bye|good night|no|shush|be quiet)(?:,?\s+(?:thanks|thank you|then|now|mate|iris|plato|brahma|jarvis))*\W*$""",
+    """^\W*(?:(?:no|okay|ok|great|good|alright|perfect),?\s+)?(?:never\s?mind|nothing|forget it|that['’]?s (?:all|it|enough)|that is all|(?:no,? )?(?:thanks|thank you|cheers)(?: a lot| very much| so much)?|stop(?: it| listening)?|go away|(?:good)?bye|good night|no|shush|be quiet)(?:,?\s+(?:thanks|thank you|then|now|mate|jarvis))*\W*$""",
     RegexOption.IGNORE_CASE,
 )
 
@@ -99,32 +95,26 @@ private const val GREETS = "hey|heya|hay|hei|hej|hi|he|ey|ay|hello|okay|ok|ह�
 
 /**
  * What recognisers wrote down when ten voices called them, slowly and quickly, in English and in Hindi. A greeting in front
- * makes even a word like "platter" a call.
+ * makes even a word like "travis" a call.
  */
 private val SOUNDS = mapOf(
-    Callee.Iris to """(?:eye|ei|ai|[aei])[\s-]?r+(?:ie|[iey])?(?:sh?|ss|z)e?|आ[इय]रिस""",
-    Callee.Plato to """pl(?:ay|ai|ei|a|e)(?:-?t+|[\s-]?d+)(?:oh?|ow|er|or|a|eau)|playo|bl(?:a|ai|ay)[td]o|pluto|plateau|प्लेटो|प्लाटो""",
-    Callee.Brahma to """a?(?:[bgd]h?r(?:au|ou|ow|a+|o+|u+|e+|i)|pr[aeo])h?[\s-]?(?:nd)?m+[\s-]?(?:h?(?:a+h?|e+r?|o+r?|y|u+)r?)?(?:[\s,]+(?:huh|her|hah?|mah?|hum|uh)\b)?|r[au]h?ma+h?|ब्रह्मा|ब्रम्हा|ब्रह्म|ब्रामा""",
     Callee.Jarvis to """(?:j|ch|tr|dj)[aeo]r?a?[\s-]?v[iaeu]s+e?|जार्विस|जारविस""",
 )
 /** What can be left of a name when nothing comes after it. */
 private val CUT_SHORT = mapOf(
-    Callee.Iris to "ir[ai]|ris[kt]?|iren|eric", Callee.Plato to "play(?:ed|s)?|plo[wt]?|plate|blow|late", Callee.Brahma to "br[aou][hw]?|bram|bro[nck]+|branch|brandma?|b[ao]h?ma", Callee.Jarvis to "jar[tv]?|jarvi",
+    Callee.Jarvis to "jar[tv]?|jarvi",
 )
 private val CALLS = SOUNDS.mapValues { (callee, sounds) ->
     Regex("""^\W*(?:(?:oh|and|but|so|um|uh)[\s,]+)?(?:$GREETS)[\s,.!-]+(?:$sounds|(?:${CUT_SHORT[callee]})(?=\W*$))(?![\p{L}\p{M}'’])""", RegexOption.IGNORE_CASE)
 }
 
 /** Said so quickly that the greeting and the name became one word. */
-private val HURRIED = mapOf(
-    Callee.Iris to """hey?[ae]?r{1,2}i(?:e?s|ss)|harris(?=\W*$)""", Callee.Plato to """h[ae]y?pl[ae]i?y?[td]o""",
-    Callee.Brahma to """h?[aei]y?a?br(?:ah?|o|u|e)h?i?m+(?:[\s-]?h?(?:a+[hlwt]?|er?|o|y))""", Callee.Jarvis to """h[ae]y?j[ae]rvis""",
-).mapValues { (_, sounds) -> Regex("""^\W*(?:$sounds)(?![\p{L}\p{M}'’])""", RegexOption.IGNORE_CASE) }
+private val HURRIED = mapOf(Callee.Jarvis to """h[ae]y?j[ae]rvis""").mapValues { (_, sounds) -> Regex("""^\W*(?:$sounds)(?![\p{L}\p{M}'’])""", RegexOption.IGNORE_CASE) }
 
 private const val ASKS = "what|what['’]s|why|how|can|could|will|would|please|tell|show|draw|set|start|stop|remind|remember|open|turn|do you|did you|are you|i|explain|give|say|make|play|let|change|become|look|listen|come|wake"
 
 /** Without a greeting only the name itself will do, with nothing after it or something that asks for an answer. */
-private val PLAIN = mapOf(Callee.Iris to "iris", Callee.Plato to "plato", Callee.Brahma to "brah?mh?a", Callee.Jarvis to "jarvis").mapValues { (_, name) ->
+private val PLAIN = mapOf(Callee.Jarvis to "jarvis").mapValues { (_, name) ->
     Regex("""^\W*(?:$name)(?=\W*$|[,!?]\s+(?:$ASKS)\b)""", RegexOption.IGNORE_CASE)
 }
 
@@ -134,7 +124,7 @@ private fun callIn(heard: String): Pair<Callee, IntRange>? =
 /** Whom words that Jarvis heard while it was listening anyway are meant for, or null when they begin with no call. */
 fun calledIn(heard: String): Callee? = callIn(heard)?.first
 
-/** [heard] with the call in it written as it was meant, such as "Hey Plato" for "Hey platter". */
+/** [heard] with the call in it written as it was meant, such as "Hey Jarvis" for "Hey Travis". */
 fun withCall(heard: String): String {
     val (callee, where) = callIn(heard) ?: return heard
     return callee.call + heard.substring(where.last + 1)

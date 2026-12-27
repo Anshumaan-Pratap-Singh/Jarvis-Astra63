@@ -82,8 +82,8 @@ class AskingImageTest {
     @Test fun knowsHimselfButNotTheOwner() {
         assertTrue(ofTheOwner("me") && ofTheOwner("a photo of me on the moon"))
         assertFalse(ofTheOwner("a medal") || ofTheOwner("a photo of a melon"))
-        assertTrue("Plato" in asHimself("a photo of yourself", "Plato"))
-        assertEquals("a fox", asHimself("a fox", "Plato"))
+        assertTrue("dots" in asHimself("a photo of yourself", "Jarvis"))
+        assertEquals("a fox", asHimself("a fox", "Jarvis"))
     }
 
     @Test fun takesOnlyTheDescriptionFromWhatAModelWrites() {

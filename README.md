@@ -27,7 +27,7 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 - **Switch model in the chat.** Tap the model's name at the top. Every model sees the same conversation and the same memories.
 - **Ask for a picture:** "plot x cubed minus 3x", "chart Monday 3, Tuesday 5", "show me a pendulum", then "make it faster". Touch it, drag its dot or move its sliders. Say exactly what to draw and it appears at once. Anything looser goes to the model, which is good at charts and diagrams and poor at drawings.
 - **Hearing:** speech is recognised on the phone. An optional 663 MB download hears each sentence a second time and makes fewer mistakes.
-- **Voice:** Jarvis starts speaking after the first few words. It uses your phone’s own voice, or one of four natural voices that are an optional 145 MB download in **Settings**: Arthur, Clara, Iris and Theo.
+- **Voice:** Jarvis starts speaking after the first few words. It uses your phone’s own voice, or one of three natural voices that are an optional 145 MB download: Iris, Plato and Brahma. Choose it under **Voice** in the menu.
 - **Talk or type.** Jarvis listens only while the chat is on screen. It stops listening while it thinks or speaks, so tap **Stop** to interrupt.
 - **Commands** work without waiting for the language model: "set a timer for ten minutes", "remind me to call Mum at six", "what alarms do I have?", "torch on", "volume 40 per cent", "open Spotify".
 - **Memory:** "remember that my sister is called Priya", "what do you know about me?", "forget my old address", "don't save this". **Settings** has a screen to search, edit, export and delete memories.
@@ -54,7 +54,7 @@ Jarvis Test is a separate app from the v0.1.1 [diagnostic release](https://githu
 - Jarvis connects to the internet only to download files you ask for (from Hugging Face, GitHub and Kiwix), to search the web if you turned that on (with Tavily, Firecrawl, Wikipedia and Open-Meteo), to read your Gmail if you signed in, and to reach your own PC if you connected one. What goes to the PC is encrypted from one end to the other, also when it passes through one of iroh's relays.
 - Your calendar and emails can only be read. Android and Google refuse Jarvis anything else. An email goes from Google to the phone, never to another service, and questions about them are left out of what Jarvis learns about online.
 - A web search sends only the words of the question, after removing emails, long numbers, postcodes, street addresses and "my …" phrases. It cannot recognise a friend's name, so take care what you ask it to search for.
-- Audio is never stored. The microphone closes when you leave the chat, unless you switch on **Being called** in Settings. Then a small model on the phone waits for "Hey Plato", "Hey Iris", "Hey Brahma" or "Hey Jarvis" and understands nothing else.
+- Audio is never stored. The microphone closes when you leave the chat, unless you switch on **Being called** in Settings. Then a small model on the phone waits for "Hey Jarvis" and understands nothing else.
 - Chats and memories are left out of Android's backup. Deleting the app deletes them, so export your memories first if you want to keep them.
 - Text from Wikipedia and the web can never trigger an action or become a memory.
 - Reminders appear in full over the lock screen when they ring.

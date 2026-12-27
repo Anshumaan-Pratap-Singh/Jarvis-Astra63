@@ -73,16 +73,12 @@ internal data class Now(
     }
 }
 
-private val OWN_NAME = Regex("(?<!Apps, )(?<!allow )\\bJarvis\\b")
-
 /**
  * Works out the main screen from the state alone. Whatever needs the owner most comes first.
  *
  * @param fresh The newest request has only just ended, so the screen still shows how.
  */
-internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
-    // Whoever is on speaks of himself by his own name. The app itself is still Jarvis in the phone's settings.
-    val notice = notice?.replace(OWN_NAME, who.name)
+internal fun ChatState.now(fresh: Boolean): Now {
     val button = when {
         ringing.isNotEmpty() -> Main.StopAlert
         busy || tries -> Main.Stop
@@ -104,7 +100,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
         !canHear || !thinks -> null
         listening -> "Listening"
         mayListen -> "Getting ready to listen…"
-        awaitsCall -> "Say “Hey ${who.name}”"
+        awaitsCall -> "Say “Hey ${Persona.NAME}”"
         !microphone -> "Microphone off"
         else -> null
     }
@@ -153,7 +149,7 @@ internal fun ChatState.now(fresh: Boolean, who: Persona = Persona.Iris): Now {
         )
         heard.isNotEmpty() -> Now(Mood.Listening, heard, button, caption = "Listening", live = true, hears = true)
         !thinks && visible -> Now(
-            Mood.Idle, "Hello, I’m ${who.name}.", button,
+            Mood.Idle, "Hello, I’m ${Persona.NAME}.", button,
             more = "I listen, think and remember on this phone, and what you say stays here. To begin, choose a language model for me to think with.",
         )
         missed != null && !busy -> Now(rest, missed, button, caption = "While you were away", more = notice, status = status, step = Step.GotIt)

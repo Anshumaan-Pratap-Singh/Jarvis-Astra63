@@ -19,22 +19,23 @@ import dev.jarvis.astra63.look.room
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** What [who] says in a film, and how he looks. */
-internal class Part(val who: Persona, val look: HisLook, val words: String, val recital: Recital)
+/** What one of the voices says in a film. */
+internal class Part(val words: String, val recital: Recital)
 
 /**
- * The characters themselves while they speak, one after another, each before his own colours. The processor draws them, so
+ * He himself while he speaks, with one voice after another. The processor draws him, so
  * that the app can go on moving its own on the graphics chip.
  *
  * Its frames have to be asked for in their order, and from one thread, which also has to close it.
  *
- * @param files What the characters are made of.
+ * @param files What he is made of.
+ * @param look How he looks.
  * @param write Writes words over the film, from one second to another.
  */
 internal class Portraits(
-    private val files: Files, private val parts: List<Part>, private val threads: Int, override val size: Int = SIZE, write: (words: String, from: Float, to: Float) -> Caption,
+    private val files: Files, private val parts: List<Part>, private val look: HisLook, private val threads: Int, override val size: Int = SIZE, write: (words: String, from: Float, to: Float) -> Caption,
 ) : Footage, AutoCloseable {
-    /** When each of them begins to speak. */
+    /** When each of the voices begins to speak. */
     private val starts = parts.runningFold(BEFORE) { at, part -> at + part.recital.seconds + BETWEEN }
     override val seconds = starts.last() - BETWEEN + AFTER
 
@@ -45,7 +46,7 @@ internal class Portraits(
     private val wishes = Wishes().apply {
         area = floatArrayOf(WIDE * MIDDLE, WIDE * REACH, WIDE * FLOOR, 0f)
         words = floatArrayOf(0f, WIDE * WORDS)
-        looks = parts.associate { it.who.name to it.look }
+        looks = mapOf(Persona.NAME to look)
     }
 
     /** How far the voice of the one who speaks has come. */
@@ -71,7 +72,7 @@ internal class Portraits(
         val n = starts.indexOfLast { now >= it - BETWEEN / 2 }.coerceIn(parts.indices)
         if (n != shown) {
             shown = n
-            appear(parts[n])
+            if (n == 0) appear()
         }
         second = now - starts[n]
         speaking = parts[n].recital.takeIf { second in 0f..it.seconds }
@@ -86,8 +87,8 @@ internal class Portraits(
     }
 
     /** He doesn't come in, he is there. */
-    private fun appear(part: Part) {
-        wishes.dress(part.who, part.who.room(part.look))
+    private fun appear() {
+        wishes.dress(Persona.room(look))
         wishes.pose = "idle"
         speaking = null
         repeat(COMING) { step() }

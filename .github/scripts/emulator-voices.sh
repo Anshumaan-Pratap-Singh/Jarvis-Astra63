@@ -13,34 +13,32 @@ adb install -r "$apk"
 adb shell am force-stop "$package"
 adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
-wait_for 'text="Hello, I’m Iris\."' 60
+wait_for 'text="Hello, I’m Jarvis\."' 60
 open_menu
 open_page 'Settings'
 open_part 'I speak with [^"]*'
-scroll_to 'Download the characters’ voices \([0-9]+.MB\)'
+scroll_to 'Download the real voices \([0-9]+.MB\)'
 nudge
-tap 'Download the characters’ voices \([0-9]+.MB\)'
+tap 'Download the real voices \([0-9]+.MB\)'
 close_message 300
 scroll_to 'Remove the extra voices'
 shot voices-ready
-wait_for 'text="Iris is a calm woman' 5
-tap 'One for all'
-wait_for 'text="A warm, soft-spoken man\."|text="Your phone’s own voice\."' 30
-tap 'Arthur'
+scroll_to 'Plato'
+tap 'Plato'
 # What is said about it comes below the last button.
 nudge
-wait_for 'text="Using Arthur, in [58] steps\.|times the speed of speech here' 90
+wait_for 'text="Using Plato, in [58] steps\.|times the speed of speech here' 90
 # On a machine that was too busy just then, Jarvis tries the voices again after a minute.
-if dump | grep -q 'times the speed of speech here'; then sleep 90; tap 'Arthur'; wait_for 'text="Using Arthur, in [58] steps\.' 60; fi
-shot voices-arthur
+if dump | grep -q 'times the speed of speech here'; then sleep 90; tap 'Plato'; wait_for 'text="Using Plato, in [58] steps\.' 60; fi
+shot voices-plato
 sleep 20
-adb logcat -d -s JarvisVoice:V | tee "$out/voices-arthur.txt"
-if grep -q 'The voice stopped' "$out/voices-arthur.txt"; then echo "The voice failed." >&2; exit 1; fi
-tap 'Clara'
+adb logcat -d -s JarvisVoice:V | tee "$out/voices-plato.txt"
+if grep -q 'The voice stopped' "$out/voices-plato.txt"; then echo "The voice failed." >&2; exit 1; fi
+tap 'Brahma'
 sleep 15
 # The container on the ARM machine has no speech of its own.
 if ! adb shell cmd package query-services -a android.intent.action.TTS_SERVICE | grep -q 'No services'; then
-  tap 'Your phone’s own voice\.'
+  tap 'System'
   wait_for 'text="Using your phone’s own voice' 60
   sleep 12
 fi

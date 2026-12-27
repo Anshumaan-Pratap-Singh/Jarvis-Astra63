@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,8 +49,6 @@ import dev.jarvis.astra63.look.LocalHere
 import dev.jarvis.astra63.look.LocalStage
 import dev.jarvis.astra63.look.Look
 import dev.jarvis.astra63.look.Mood
-import dev.jarvis.astra63.look.Persona
-import dev.jarvis.astra63.look.rises
 import dev.jarvis.astra63.opening.Opening
 import dev.jarvis.astra63.visual.Drawn
 import dev.jarvis.astra63.visual.Readout
@@ -71,7 +70,6 @@ internal class ChatCalls(
     val dismissMissed: () -> Unit = {},
     val openModels: () -> Unit = {},
     val openMenu: () -> Unit = {},
-    val become: (Persona) -> Unit = {},
     val attachPhoto: () -> Unit = {},
     val takePhoto: () -> Unit = {},
     val attachFile: () -> Unit = {},
@@ -91,7 +89,6 @@ internal class ChatCalls(
 internal fun ChatRoute(
     state: ChatState,
     chat: ChatViewModel,
-    become: (Persona) -> Unit,
     openModels: () -> Unit,
     openMenu: () -> Unit,
     openSettings: () -> Unit,
@@ -128,7 +125,7 @@ internal fun ChatRoute(
         mute = { chat.setMicrophone(false) },
         tryAgain = { state.chosen?.let(chat::choose) },
         stopAlerts = chat::stopAlerts, snoozeAlerts = chat::snoozeAlerts, dismissMissed = { if (state.tuning != null) chat.dismissTuning() else chat.dismissMissed() },
-        openModels = openModels, openMenu = openMenu, become = become,
+        openModels = openModels, openMenu = openMenu,
         attachPhoto = { launching { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
         takePhoto = { launching { camera.launch(cameraFile(context)) } },
         attachFile = { launching { files.launch(FILE_TYPES) } },
@@ -185,7 +182,6 @@ internal fun ChatScreen(
     earlierNow: Boolean = false,
     earlierShown: () -> Unit = {},
 ) {
-    val who = Look.who
     val stage = LocalStage.current
     var typing by rememberSaveable { mutableStateOf(opensTyping) }
     var draft by rememberSaveable { mutableStateOf("") }
@@ -209,7 +205,7 @@ internal fun ChatScreen(
             fresh = false
         }
     }
-    val now = state.now(fresh, who)
+    val now = state.now(fresh)
     val view = LocalView.current
     LaunchedEffect(state.outcome) {
         // Jarvis reads replies aloud itself. Only when it doesn't should a screen reader do it, once, when it is finished.
@@ -231,7 +227,7 @@ internal fun ChatScreen(
     val density = LocalDensity.current
     val page = remember {
         // About right from the first moment, so that he doesn't start in the wrong place.
-        with(density) { PageState(list).also { it.index = earlier.size; it.top = 50.dp.roundToPx(); it.controls = 118.dp.roundToPx() } }
+        with(density) { PageState(list).also { it.index = earlier.size; it.controls = 118.dp.roundToPx() } }
     }
     LaunchedEffect(earlierNow) {
         if (earlierNow) {
@@ -239,19 +235,15 @@ internal fun ChatScreen(
             earlierShown()
         }
     }
-    HisPart(if (now.mood == Mood.Speaking && who == Persona.Brahma && isHymn(subject.orEmpty(), now.words)) "chant" else now.mood.pose, now.mood)
+    HisPart(if (now.mood == Mood.Speaking && isHymn(subject.orEmpty(), now.words)) "chant" else now.mood.pose, now.mood)
 
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        val low = maxHeight < 420.dp * density.fontScale.coerceAtLeast(1f)
-        // With the keyboard open there is no room for more than what is being written about.
-        val names: @Composable (Modifier) -> Unit = { modifier -> Box(modifier.padding(top = 2.dp)) { if (!low) Names(who, calls.become, Modifier.rises(0)) } }
         val exchanges: @Composable (Modifier) -> Unit = { modifier ->
             ExchangePage(now, earlier, page, shown, { closed = true }, readout, writing, pictureOf, state.chosen?.name, modifier, morph)
         }
-        val deck: @Composable () -> Unit = { TalkDeck(now, state, calls, who, typing, { typing = it }, draft) { draft = it } }
+        val deck: @Composable () -> Unit = { TalkDeck(now, state, calls, typing, { typing = it }, draft) { draft = it } }
         if (maxWidth > maxHeight * 1.2f && maxHeight < 520.dp) Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                names(Modifier)
                 HisPlace(Modifier.fillMaxWidth().weight(1f).padding(bottom = 8.dp)) { wide, high -> minOf(wide * 0.45f, high / AROUND) }
             }
             Column(Modifier.weight(1.2f).fillMaxHeight()) {
@@ -260,7 +252,7 @@ internal fun ChatScreen(
             }
         } else {
             // He is as large as the screen allows. Many words can shrink him to a third of the room, and a picture to a sixth.
-            val room = (maxHeight - with(density) { (page.top + page.controls).toDp() }).coerceAtLeast(0.dp)
+            val room = (maxHeight - TOP - with(density) { page.controls.toDp() }).coerceAtLeast(0.dp)
             val most = minOf(maxWidth.coerceAtMost(640.dp) * 0.455f, maxHeight * 0.245f) * AROUND
             val words = with(density) { page.text.toDp() }
             val target = when {
@@ -271,7 +263,7 @@ internal fun ChatScreen(
             }
             val height = animateDpAsState(target, tween(620, easing = Look.easeOut), label = "face")
             Column(Modifier.widthIn(max = 640.dp).fillMaxSize().align(Alignment.TopCenter)) {
-                names(Modifier.onSizeChanged { page.top = it.height })
+                Spacer(Modifier.height(TOP))
                 // Only measured again while it changes, not composed again, which would cost far more for each frame.
                 HisPlace(Modifier.fillMaxWidth().layout { place, limits ->
                     val tall = height.value.roundToPx()
@@ -288,6 +280,9 @@ internal fun ChatScreen(
 
 /** How tall his place is, compared with how far he reaches from its middle. The nearest lines pass in between. */
 private const val AROUND = 2.2f
+
+/** What stays free above him, so that nothing of him is cut off when he moves. */
+private val TOP = 14.dp
 
 /** How long the screen shows the way a request ended. */
 private const val RESULT_MS = 7_000L

@@ -9,7 +9,7 @@ import dev.jarvis.astra63.chat.ChatEntry
 import dev.jarvis.astra63.chat.HistoryFile
 import dev.jarvis.astra63.droid.LocalContext
 import dev.jarvis.astra63.look.Glass
-import dev.jarvis.astra63.look.Persona
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import java.io.File
 import java.nio.file.Files
 import javax.swing.SwingUtilities
@@ -27,10 +27,10 @@ class ScreenTest {
     @Test fun `every place can be drawn`() {
         Glass.atOnce = true
         val out = File("build/screens").apply { mkdirs() }
-        for ((who, place, chat) in listOf(
-            Triple(Persona.Plato, Place.Voice, false),
-            Triple(Persona.Iris, Place.Models, false), Triple(Persona.Iris, Place.Chat, true), Triple(Persona.Plato, Place.Phone, false),
-            Triple(Persona.Brahma, Place.Memories, false), Triple(Persona.Brahma, Place.Chat, false),
+        for ((voice, place, chat) in listOf(
+            Triple(ChosenVoice.Plato, Place.Voice, false),
+            Triple(ChosenVoice.Iris, Place.Models, false), Triple(ChosenVoice.Iris, Place.Chat, true), Triple(ChosenVoice.Plato, Place.Phone, false),
+            Triple(ChosenVoice.Brahma, Place.Memories, false), Triple(ChosenVoice.Brahma, Place.Chat, false),
         )) {
             val folder = Files.createTempDirectory("jarvis").toFile()
             if (chat) HistoryFile(File(folder, "chat/history.json")).apply {
@@ -40,7 +40,7 @@ class ScreenTest {
                 save()
             }
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-            val jarvis = Jarvis(folder, scope).apply { meet(who) }
+            val jarvis = Jarvis(folder, scope).apply { choose(voice) }
             val phones = Phones(jarvis, scope, alone = true, port = 0)
             if (place == Place.Memories) for (said in listOf("Remember that my sister Priya is allergic to nuts", "Note this: Birthday cake idea, lemon drizzle with almonds")) {
                 jarvis.send(said)
@@ -68,7 +68,7 @@ class ScreenTest {
                     Thread.sleep(33)
                 }
                 val picture = onScreen { scene.render(time) }
-                File(out, "${who.name}-${place.name}.png").writeBytes(picture.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                File(out, "${place.name}${if (chat) "-long" else ""}.png").writeBytes(picture.encodeToData(EncodedImageFormat.PNG)!!.bytes)
                 if (place == Place.Memories) {
                     onScreen {
                         scene.sendPointerEvent(PointerEventType.Press, LOOK_BACK)
@@ -79,9 +79,9 @@ class ScreenTest {
                         onScreen { scene.render(time).close() }
                         Thread.sleep(33)
                     }
-                    File(out, "${who.name}-LookBack.png").writeBytes(onScreen { scene.render(time) }.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                    File(out, "LookBack.png").writeBytes(onScreen { scene.render(time) }.encodeToData(EncodedImageFormat.PNG)!!.bytes)
                 }
-                println("${who.name} takes ${"%.1f".format(stage.cost)} ms")
+                println("${place.name}: he takes ${"%.1f".format(stage.cost)} ms")
                 assertTrue("He was never drawn", stage.cost > 0)
             } finally {
                 onScreen { scene.close() }

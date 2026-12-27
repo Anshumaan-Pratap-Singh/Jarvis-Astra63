@@ -15,6 +15,7 @@ import dev.jarvis.astra63.chat.ChatState
 import dev.jarvis.astra63.core.Outcome
 import dev.jarvis.astra63.core.visual.filmIn
 import dev.jarvis.astra63.core.visual.paintingIn
+import dev.jarvis.astra63.look.Persona
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,7 +43,7 @@ class AwayService : Service() {
             return START_NOT_STICKY
         }
         try {
-            val note = notes.working(app.persona.value.name, app.chat.state.value.errand())
+            val note = notes.working(Persona.NAME, app.chat.state.value.errand())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(AwayNotes.WORKING, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(AwayNotes.WORKING, note)
         } catch (_: RuntimeException) {
             // Android has had enough of this for today, so he only gets as far as it lets him.
@@ -53,7 +54,7 @@ class AwayService : Service() {
         awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:away").apply { acquire(LONGEST_MS) }
         scope.launch {
             combine(app.chat.state, app.onScreen) { chat, seen -> if (seen || !chat.busy) null else chat.errand() }.distinctUntilChanged().collect { errand ->
-                if (errand != null) return@collect notes.show(notes.working(app.persona.value.name, errand))
+                if (errand != null) return@collect notes.show(notes.working(Persona.NAME, errand))
                 if (!app.onScreen.value) app.chat.state.value.news()?.let(notes::tell)
                 finish()
             }

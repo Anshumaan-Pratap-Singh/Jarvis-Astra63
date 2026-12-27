@@ -42,8 +42,8 @@ import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.hearing.CallService
 import dev.jarvis.astra63.images.PhoneKeeping
-import dev.jarvis.astra63.look.CharacterCalls
-import dev.jarvis.astra63.look.CharactersScreen
+import dev.jarvis.astra63.look.VoiceCalls
+import dev.jarvis.astra63.look.VoiceScreen
 import dev.jarvis.astra63.look.FaceStage
 import dev.jarvis.astra63.look.FrameCount
 import dev.jarvis.astra63.look.JarvisTheme
@@ -72,7 +72,6 @@ import dev.jarvis.astra63.speed.Stop
 import dev.jarvis.astra63.speed.Testing
 import dev.jarvis.astra63.visual.LocalCinema
 import dev.jarvis.astra63.visual.LocalKeeping
-import dev.jarvis.astra63.visual.share
 import dev.jarvis.astra63.visual.watch
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +81,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The places that the owner can be in. */
-private enum class Screen { Chat, Menu, Models, Settings, Memories, Learned, Pictures, Alarms, Characters, Speed }
+private enum class Screen { Chat, Menu, Models, Settings, Memories, Learned, Pictures, Alarms, Voice, Speed }
 
 /** The second name of [MainActivity] in the manifest, for what the owner shares to keep it. */
 private const val KEEPS = ".SaveToMemories"
@@ -149,21 +148,17 @@ class MainActivity : ComponentActivity() {
         chat.wake()
         val saved = parts.settings
         val asked = parts.looks.now
-        dress(Persona.saved(saved).let { it.room(asked.value.his(it)) })
+        dress(Persona.room(asked.value.his()))
         stage.looks(asked.value)
         if (savedInstanceState == null) take(intent)
         FrameCount.watch(window) { chat.state.value.busy }
         lifecycleScope.launch { chat.moves.collect(stage::perform) }
         setContent {
-            val chosen by (application as JarvisApp).persona.collectAsState()
             val talk by chat.state.collectAsState()
-            // In a debate it is whoever has the word.
-            val who = talk.turn?.let { turn -> Persona.entries.find { it.name == turn.who } } ?: chosen
             val looks by asked.collectAsState()
-            val his = looks.his(who)
-            val room = remember(who, his) { who.room(his) }
+            val his = looks.his()
+            val room = remember(his) { Persona.room(his) }
             LaunchedEffect(looks) { stage.looks(looks) }
-            LaunchedEffect(talk.company) { stage.company(talk.company) }
             val state by setup.state.collectAsState()
             val extras by settings.state.collectAsState()
             // Where the owner came through, with the screen that is showing last.
@@ -215,7 +210,7 @@ class MainActivity : ComponentActivity() {
                         path = when (stop) {
                             Stop.Home -> listOf(Screen.Chat)
                             Stop.Menu -> listOf(Screen.Chat, Screen.Menu)
-                            Stop.Page -> listOf(Screen.Chat, Screen.Menu, Screen.Characters)
+                            Stop.Page -> listOf(Screen.Chat, Screen.Menu, Screen.Voice)
                             Stop.List -> listOf(Screen.Chat, Screen.Menu, Screen.Settings)
                             Stop.Memories -> listOf(Screen.Chat, Screen.Menu, Screen.Memories)
                         }
@@ -232,15 +227,13 @@ class MainActivity : ComponentActivity() {
             }
             val talkTo = { path = listOf(Screen.Chat) }
 
-            val become = (application as JarvisApp)::become
-
             val keeping = remember { PhoneKeeping(this, parts.images, lifecycleScope) }
-            JarvisTheme(who, his = his) {
+            JarvisTheme(his = his) {
                 CompositionLocalProvider(LocalKeeping provides keeping, LocalCinema provides parts.cinema) {
                     World(stage, here, watches = screen != Screen.Chat && !tested) {
                         Journey(path, canLeave = state.operation == null && !tested, back) { shown ->
                             when (shown) {
-                                Screen.Chat -> ChatRoute(talk, chat, become, { open(Screen.Models) }, { open(Screen.Menu) }, { open(Screen.Settings) }, earlier, { earlier = false }, wanted) { wanted = null }
+                                Screen.Chat -> ChatRoute(talk, chat, { open(Screen.Models) }, { open(Screen.Menu) }, { open(Screen.Settings) }, earlier, { earlier = false }, wanted) { wanted = null }
                                 Screen.Menu -> {
                                     LaunchedEffect(Unit) { memories.open() }
                                     val kept by memories.state.collectAsState()
@@ -259,7 +252,7 @@ class MainActivity : ComponentActivity() {
                                                     Living.Pictures -> open(Screen.Pictures)
                                                     Living.Earlier -> { earlier = true; talkTo() }
                                                     Living.Alarms -> open(Screen.Alarms)
-                                                    Living.Characters -> open(Screen.Characters)
+                                                    Living.Voice -> open(Screen.Voice)
                                                     Living.Models -> open(Screen.Models)
                                                     Living.Settings -> open(Screen.Settings)
                                                 }
@@ -282,9 +275,9 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Screen.Pictures -> PicturesScreen(talk.entries, { it.picture?.let(::readPicture) }, back)
                                 Screen.Alarms -> AlarmsRoute(back)
-                                Screen.Characters -> CharactersScreen(
-                                    Persona.entries.filterTo(HashSet()) { !looks.his(it).plain }, extras.voice, extras.busy,
-                                    CharacterCalls(back, become, { parts.looks.reset(it.name) }, settings::tryVoice),
+                                Screen.Voice -> VoiceScreen(
+                                    extras.chosen, extras.moreVoices, extras.voice, extras.busy,
+                                    VoiceCalls(back, settings::choose, settings::tryVoice, { parts.looks.reset(Persona.NAME) }, settings::installVoices),
                                 )
                                 Screen.Learned -> LearnedRoute(learned, back)
                                 Screen.Memories -> MemoryRoute(memories, back) { theirs = it }

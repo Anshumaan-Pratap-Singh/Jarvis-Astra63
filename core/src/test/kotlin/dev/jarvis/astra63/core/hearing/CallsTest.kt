@@ -20,7 +20,7 @@ class CallsTest {
     @Test
     fun everyCallIsOneLineWithItsName() {
         val lines = callWords(CallEase.Normal, emptyMap()).trimEnd().lines()
-        assertTrue("▁HE Y ▁P LA T O :1.6 #0.15 @Plato" in lines)
+        assertTrue("▁HE Y ▁JA R VI S :1.6 #0.15 @Jarvis" in lines)
         for (callee in Callee.entries) assertTrue(callee.name, lines.any { it.endsWith("@${callee.name}") })
         assertEquals(lines.size, lines.map { it.substringBefore(" :") }.toSet().size)
         assertTrue(callWords(CallEase.Easy, emptyMap()).contains(":3.0 #0.05"))
@@ -28,25 +28,25 @@ class CallsTest {
 
     @Test
     fun theOwnersOwnWayCountsFirst() {
-        val own = "▁HE Y ▁BRO M ▁HA"
-        assertEquals("$own :1.0 #0.25 @Brahma", callWords(CallEase.Strict, mapOf(Callee.Brahma to listOf(own))).lines().first { "@Brahma" in it })
-        // The way someone else is already called stays theirs or his, but never both.
-        val shared = "▁HE Y ▁P LA T O"
-        assertEquals(1, callWords(CallEase.Normal, mapOf(Callee.Iris to listOf(shared))).lines().count { it.startsWith("$shared :") })
+        val own = "▁HE Y ▁JA R V"
+        assertEquals("$own :1.0 #0.25 @Jarvis", callWords(CallEase.Strict, mapOf(Callee.Jarvis to listOf(own))).lines().first { "@Jarvis" in it })
+        // His usual call, taught once more, is there once.
+        val usual = "▁HE Y ▁JA R VI S"
+        assertEquals(1, callWords(CallEase.Normal, mapOf(Callee.Jarvis to listOf(usual))).lines().count { it.startsWith("$usual :") })
     }
 
     @Test
     fun onlyTheOwnersOwnWayIsSpelledOutForTheJudge() {
         assertEquals("", callWords(CallEase.Normal, emptyMap(), usual = false))
-        assertEquals("▁HE Y ▁BRO M ▁HA :3.0 #0.05 @Brahma\n", callWords(CallEase.Easy, mapOf(Callee.Brahma to listOf("▁HE Y ▁BRO M ▁HA")), usual = false))
+        assertEquals("▁HE Y ▁JA R V :3.0 #0.05 @Jarvis\n", callWords(CallEase.Easy, mapOf(Callee.Jarvis to listOf("▁HE Y ▁JA R V")), usual = false))
         assertEquals("", knownCalls("", sequenceOf("▁HE 1")))
     }
 
     @Test
     fun theJudgeMustBeSureEnough() {
-        val sure = floatArrayOf(-9f, 5f, 1f, -9f)
-        assertEquals(Callee.Plato, CallEase.Normal.called(sure))
-        assertEquals(Callee.Plato, CallEase.Easy.called(sure))
+        val sure = floatArrayOf(-9f, 1f, -9f, 5f)
+        assertEquals(Callee.Jarvis, CallEase.Normal.called(sure))
+        assertEquals(Callee.Jarvis, CallEase.Easy.called(sure))
         assertNull(CallEase.Strict.called(sure))
         assertNull(CallEase.Easy.called(floatArrayOf(-9f, -4f, -1f, -9f)))
     }
@@ -62,20 +62,19 @@ class CallsTest {
 
     @Test fun aPieceThatTheListenerDoesNotKnowIsLeftOut() {
         val tokens = sequenceOf("▁HE 1", "Y 2", "▁B 3", "RU 4", "M 5", "▁HA 6")
-        val words = "▁HE Y ▁B RU M ▁HA :1.6 #0.15 @Brahma\n▁HE Y ▁B XX :1.6 #0.15 @Brahma\n"
-        assertEquals("▁HE Y ▁B RU M ▁HA :1.6 #0.15 @Brahma\n", knownCalls(words, tokens))
+        val words = "▁HE Y ▁B RU M ▁HA :1.6 #0.15 @Jarvis\n▁HE Y ▁B XX :1.6 #0.15 @Jarvis\n"
+        assertEquals("▁HE Y ▁B RU M ▁HA :1.6 #0.15 @Jarvis\n", knownCalls(words, tokens))
     }
 
     @Test
     fun theCallIsCutOff() {
-        assertEquals("What is the weather tomorrow?", afterCall("Hey Platter, what is the weather tomorrow?"))
-        assertEquals("Set a timer for five minutes.", afterCall("Hey Brum, ha set a timer for five minutes."))
-        assertEquals("What time is it?", afterCall("Heybrama what time is it?"))
-        assertEquals("Tell me a story.", afterCall("Iris, tell me a story."))
-        assertEquals("मौसम कैसा है?", afterCall("हे ब्रह्मा, मौसम कैसा है?"))
-        assertNull(afterCall("Hey, Plato."))
-        assertNull(afterCall("Hey Brahma"))
-        assertNull(afterCall("Hey Bruh, ma."))
+        assertEquals("What is the weather tomorrow?", afterCall("Hey Travis, what is the weather tomorrow?"))
+        assertEquals("Set a timer for five minutes.", afterCall("Hey Jarvis set a timer for five minutes."))
+        assertEquals("What time is it?", afterCall("Heyjarvis what time is it?"))
+        assertEquals("Tell me a story.", afterCall("Jarvis, tell me a story."))
+        assertEquals("मौसम कैसा है?", afterCall("हे जार्विस, मौसम कैसा है?"))
+        assertNull(afterCall("Hey, Jarvis."))
+        assertNull(afterCall("Hey Jarvis"))
     }
 
     @Test
@@ -88,26 +87,25 @@ class CallsTest {
 
     @Test
     fun aCallIsFoundInWhatWasHeardAnyway() {
-        assertEquals(Callee.Brahma, calledIn("Hey Brahma, how old is the universe?"))
-        assertEquals(Callee.Plato, calledIn("Hey, Plato what is virtue?"))
-        assertEquals(Callee.Brahma, calledIn("हे ब्रह्मा, मौसम कैसा है?"))
-        assertEquals(Callee.Iris, calledIn("Hi Iris."))
-        assertNull(calledIn("Plato was a Greek philosopher."))
-        assertNull(calledIn("Hey Platonic love is what?"))
-        assertNull(calledIn("Who is Brahma?"))
+        assertEquals(Callee.Jarvis, calledIn("Hey Jarvis, how old is the universe?"))
+        assertEquals(Callee.Jarvis, calledIn("Hey, Jarvis what is virtue?"))
+        assertEquals(Callee.Jarvis, calledIn("हे जार्विस, मौसम कैसा है?"))
+        assertEquals(Callee.Jarvis, calledIn("Hi Jarvis."))
+        assertNull(calledIn("Jarvis was a butler."))
+        assertNull(calledIn("Hey, Jarvisburg is where?"))
+        assertNull(calledIn("Who is Jarvis?"))
     }
 
     @Test
     fun aCallIsFoundHoweverItWasWrittenDown() {
-        val heard = mapOf(
-            Callee.Brahma to listOf("Hey brama", "Hey broma, what is that?", "Hebramha", "Hebrema, what is the weather like?", "Hey Bramha.", "Hey broomer", "Hey, grandma.", "Hibrama", "But hey broomer", "Hey brah ma what time is it", "Hey Brumma", "Heybramha", "Hey Brahmaa!", "Hey brema"),
-            Callee.Plato to listOf("Hey Play-Doh.", "Hey play doh", "Hey playo, tell me a joke.", "Hey platter", "Hey Pluto, why is the sky blue?", "Hey blato", "Hi Plato", "But hey, Plato"),
-            Callee.Iris to listOf("Hey eris", "Hey Irish.", "Harris.", "Hey aris", "Hey iries", "Heyris", "Hey ires, set a timer."),
-            Callee.Jarvis to listOf("Hey Travis", "Hey Jervis.", "And hey, Jarvis"),
-        )
-        for ((callee, ways) in heard) for (way in ways) assertEquals(way, callee, calledIn(way))
-        assertEquals(Callee.Brahma, calledIn("Brahma?"))
-        assertEquals(Callee.Plato, calledIn("Plato, what is virtue?"))
+        for (way in listOf("Hey Travis", "Hey Jervis.", "And hey, Jarvis", "Okay Jarvis, set a timer.", "Heyjarvis", "Jarvis?", "Jarvis, what is virtue?")) assertEquals(way, Callee.Jarvis, calledIn(way))
+    }
+
+    @Test
+    fun nobodyAnswersToTheVoices() {
+        for (name in listOf("Iris", "Plato", "Brahma")) for (way in listOf("Hey $name.", "Hey $name, what is the weather?", "$name?", "$name, tell me a story.")) assertNull(way, calledIn(way))
+        // The sound for another of the names that the judge has learned is no call, however sure it is.
+        for (other in 0..2) assertNull(CallEase.Easy.called(FloatArray(4) { if (it == other) 9f else if (it == 3) 7f else -9f }))
     }
 
     @Test
@@ -121,9 +119,9 @@ class CallsTest {
 
     @Test
     fun theCallIsWrittenAsItWasMeant() {
-        assertEquals("Hey Plato, what is virtue?", withCall("Hey platter, what is virtue?"))
-        assertEquals("Hey Brahma", withCall("Hebrema"))
-        assertEquals("Hey Brahma what time is it", withCall("Hey brah ma what time is it"))
+        assertEquals("Hey Jarvis, what is virtue?", withCall("Hey travis, what is virtue?"))
+        assertEquals("Hey Jarvis", withCall("Heyjervis"))
+        assertEquals("Hey Jarvis what time is it", withCall("Hey jervis what time is it"))
         assertEquals("What is virtue?", withCall("What is virtue?"))
     }
 
@@ -196,7 +194,7 @@ class CallsTest {
 
     @Test
     fun theOwnerCanEndIt() {
-        for (words in listOf("Thanks.", "No, thank you", "Never mind", "That’s all.", "Okay, thanks Plato", "Stop", "Good night, Iris.", "No")) assertTrue(words, endsCall(words))
+        for (words in listOf("Thanks.", "No, thank you", "Never mind", "That’s all.", "Okay, thanks Jarvis", "Stop", "Good night, Jarvis.", "No")) assertTrue(words, endsCall(words))
         for (words in listOf("Stop the timer", "No, the other one", "Thanks, and what about tomorrow?", "What is nothing?", "Good night stories please", "")) assertFalse(words, endsCall(words))
     }
 

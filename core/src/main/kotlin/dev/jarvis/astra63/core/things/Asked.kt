@@ -32,7 +32,7 @@ private val NEAR = near(
 private val COLOURED = near(
     "bird=black" to "crow|raven|blackbird", "bird=green" to "parrot|parakeet", "bird=white" to "dove|white dove", "bird=blue" to "bluebird|kingfisher", "bear=white" to "polar bear", "duck=yellow" to "duckling|chick|rubber duck", "football=orange" to "basketball", "football=lime" to "tennis ball",
     "diamond=red" to "ruby", "diamond=green" to "emerald", "diamond=blue" to "sapphire", "submarine=yellow" to "yellow submarine", "car=red" to "ferrari", "car=yellow" to "lamborghini|taxi", "car=silver" to "tesla|aston martin|porsche", "apple=green" to "green apple|granny smith", "apple=red" to "red apple",
-    "rocket=silver" to "starship", "dog=gold" to "golden retriever|labrador", "person=marble" to "greek statue|marble statue", "person=gold" to "oscar|golden statue", "heart=gold" to "heart of gold", "horse=black" to "black beauty", "spider=black" to "black widow",
+    "rocket=silver" to "starship", "dog=gold" to "golden retriever|labrador", "person=marble" to "greek statue|marble statue", "person=gold" to "oscar|golden statue", "heart=gold" to "heart of gold", "horse=black" to "black beauty", "spider=black" to "black widow", "tree=pink" to "cherry blossom|cherry blossom tree|cherry tree|sakura",
 )
 
 private fun near(vararg all: Pair<String, String>) = buildMap { for ((to, names) in all) for (name in names.split('|')) put(name, to) }
@@ -44,6 +44,13 @@ private val ARTICLE = Regex("^(?:an?|the|some|one|my|your|his) ")
 /** What doesn't change which thing it is. */
 private val OPINION = Regex("^(?:(?:very|really|super|big|huge|giant|large|gigantic|massive|enormous|little|small|tiny|mini|cute|scary|fierce|friendly|beautiful|pretty|lovely|nice|cool|awesome|amazing|epic|majestic|magnificent|real|realistic|proper|detailed|3-?d|three dimensional|solid|flying|roaring|sitting|standing|old|young|baby|happy|angry|mighty|fluffy|fat|perfect|simple|single|whole|full|model|figure|wild) )+")
 private val SOLID = Regex(" (?:in (?:3-?d|three dimensions|space)|3-?d|model|shape|please|for me|now)$")
+
+/** What kind of thing it is, said behind it, as in "a lotus flower". */
+private val KIND = Regex(" (?:flower|blossom|plant|animal|bird|fruit|vegetable|creature|monster|insect|building|monument|instrument|toy|vehicle|symbol|sign|planet)s?$")
+/** Words that say it is more than one thing. */
+private val JOINS = setOf("a", "an", "the", "of", "on", "in", "at", "to", "with", "and", "or", "for", "from", "under", "over", "by", "my", "your")
+/** Their last word says nothing about how they look. */
+private val MISNAMED = setOf("hot dog", "corn dog", "prairie dog", "sea lion", "sea horse", "guinea pig", "ant lion", "tv star", "movie star", "pop star", "rock star", "film star", "book worm", "love letter")
 private val IN_COLOUR = Regex("^(.+?) (?:in|made (?:out )?of|made from|that is|which is|coloured|with) (.+)$")
 
 /** The thing that [words], such as "a big blue dragon", name. With [near] it may also be something that only looks like it. */
@@ -65,6 +72,10 @@ internal fun formNamed(words: String, near: Boolean = true): Found? {
         val dye = dyeSaid(match.groupValues[2]) ?: return null
         return thing(match.groupValues[1], article, near)?.dyed(dye, null, said)
     }
+    val bare = text.replace(KIND, "")
+    if (bare != text) formNamed(bare, near)?.let { return it }
+    // "A wedding cake" is at least a cake.
+    if (near && parts.size in 2..3 && text !in MISNAMED && parts.none(JOINS::contains)) thing(parts.last(), null, near = true)?.let { return Found(it.form, called(said, article)) }
     return null
 }
 

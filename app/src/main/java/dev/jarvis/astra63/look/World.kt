@@ -51,7 +51,6 @@ internal val LocalHere = staticCompositionLocalOf { true }
  */
 @Composable
 internal fun World(stage: FaceStage?, room: Room, watches: Boolean, content: @Composable () -> Unit) {
-    val who = Look.who
     val density = LocalDensity.current.density
     val watching by rememberUpdatedState(watches)
     BoxWithConstraints(
@@ -70,7 +69,7 @@ internal fun World(stage: FaceStage?, room: Room, watches: Boolean, content: @Co
         Sky(room, light, covered = stage != null, { stage?.covers == true }, Modifier.matchParentSize())
         if (stage != null) {
             val still = Look.still
-            LaunchedEffect(stage, who, room) { stage.show(who, room) }
+            LaunchedEffect(stage, room) { stage.show(room) }
             LaunchedEffect(stage, still) { stage.still(still) }
             LifecycleStartEffect(stage) {
                 stage.resume()

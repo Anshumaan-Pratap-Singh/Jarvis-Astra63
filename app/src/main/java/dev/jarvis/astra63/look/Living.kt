@@ -50,7 +50,7 @@ internal enum class Living(private val draws: Painter.() -> Unit) {
     Alarms(Painter::clock),
 
     /** A thousand dots that turn into one thing after the other. */
-    Characters(Painter::things),
+    Voice(Painter::things),
 
     /** Layers of a net, and a thought on its way through them. */
     Models(Painter::layers),

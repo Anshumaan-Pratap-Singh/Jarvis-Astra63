@@ -32,7 +32,6 @@ import dev.jarvis.astra63.look.figure.HandGl
 import dev.jarvis.astra63.look.figure.House
 import dev.jarvis.astra63.look.figure.Theatre
 import dev.jarvis.astra63.look.figure.Wishes
-import java.io.File
 import java.io.IOException
 import java.lang.management.ManagementFactory
 import java.nio.ByteBuffer
@@ -53,7 +52,7 @@ import org.jetbrains.skia.MipmapMode
 import org.jetbrains.skia.Rect
 
 /**
- * Iris, Plato and Brahma behind everything else in the window. The processor draws them on a thread of its own, with the
+ * Jarvis himself behind everything else in the window. The processor draws him on a thread of its own, with the
  * same code as on the phone, so that the graphics card belongs to the language model.
  *
  * @param draws False when drawing him may have ended the last start.
@@ -104,14 +103,11 @@ internal class Stage(private val draws: Boolean = true, private val talking: Tal
         act {}
     }
 
-    fun show(who: Persona, room: Room) = ask {
+    fun show(room: Room) = ask {
         it.sky = room.numbers()
         it.round = room.round
-        it.who = who.name
+        it.who = Persona.NAME
     }
-
-    /** The two who argue and the one who sums up, while they are all to be seen. Otherwise nobody. */
-    fun company(names: List<String>) = ask { it.company = names }
     fun looks(looks: Map<String, HisLook>) = ask { it.looks = looks }
     fun pose(pose: String, mood: Int) = ask {
         it.pose = pose

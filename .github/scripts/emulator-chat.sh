@@ -20,7 +20,7 @@ adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell cmd uimode night no
 open_app
-wait_for 'text="Hello, I’m Iris\."' 60
+wait_for 'text="Hello, I’m Jarvis\."' 60
 tap 'Choose a model'
 
 here=0
@@ -40,7 +40,7 @@ for model in 'LFM3 1.7B' 'Qwen3 1.7B'; do
   echo "Downloaded: $model"
 done
 shot 4a-models
-tap 'Talk to Iris'
+tap 'Talk to me'
 wait_free 120
 open_menu
 open_page 'Settings'
@@ -104,7 +104,7 @@ sleep 1
 shot 7-models
 tap 'Qwen3 1.7B'
 sleep 1
-tap 'Talk to Iris'
+tap 'Talk to me'
 wait_free 120
 type_message 'And of Spain?'
 # The emulator has only a slow processor, where the first try can reach Jarvis's limit. The second starts further on.

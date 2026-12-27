@@ -34,14 +34,13 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Makes films on the phone: from images that [painter] makes, of drawings, and of the characters.
+ * Makes films on the phone: from images that [painter] makes, of drawings, and of himself.
  *
  * @param voice Tells what there is to tell.
- * @param looks How each of the characters looks.
- * @param who The one on the screen, whose colours a film of a drawing has.
+ * @param looks How he looks.
  */
 internal class PhoneFilmer(
-    private val app: Application, private val painter: PhonePainter, private val store: ImageStore, private val voice: JarvisVoice, private val looks: Looks, private val who: () -> Persona,
+    private val app: Application, private val painter: PhonePainter, private val store: ImageStore, private val voice: JarvisVoice, private val looks: Looks,
 ) : Filmer {
     /** The film that was made last and that nobody has seen yet. */
     @Volatile private var unseen: String? = null
@@ -73,7 +72,7 @@ internal class PhoneFilmer(
     override suspend fun film(name: String, drawing: Drawn, show: (percent: Int) -> Unit) {
         making(name) {
             val said = drawing.told?.let { voice.record(it) }
-            val footage = DrawnFootage(app, drawing, said?.seconds ?: drawing.told?.let(::secondsToRead) ?: 0f, who().let { it.room(looks.of(it.name)) })
+            val footage = DrawnFootage(app, drawing, said?.seconds ?: drawing.told?.let(::secondsToRead) ?: 0f, Persona.room(looks.of(Persona.NAME)))
             val heard = if (footage.tells && said != null) listOf(Course.BEFORE to said) else emptyList()
             write(name, reelOf(footage, heard, seed = name.hashCode().toLong(), music = true), poster = 4f, show = show)
             footage
@@ -82,11 +81,10 @@ internal class PhoneFilmer(
 
     override suspend fun film(name: String, speeches: List<Speech>, show: (percent: Int) -> Unit): Boolean {
         val parts = speeches.map { speech ->
-            val who = Persona.valueOf(speech.who)
-            Part(who, looks.of(speech.who), speech.text, voice.recite(speech.who, speech.text) ?: return false)
+            Part(speech.text, voice.recite(speech.who, speech.text) ?: return false)
         }
         making(name) {
-            val portraits = Portraits(figures(app), parts, Processor.threads, write = Letterer(app, Portraits.SIZE)::write)
+            val portraits = Portraits(figures(app), parts, looks.of(Persona.NAME), Processor.threads, write = Letterer(app, Portraits.SIZE)::write)
             write(name, reelOf(portraits, portraits.said, seed = 0, music = false), poster = 1.2f, portraits::close, show)
             portraits
         }

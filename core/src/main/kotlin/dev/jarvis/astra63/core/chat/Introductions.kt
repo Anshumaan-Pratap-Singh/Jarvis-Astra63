@@ -1,6 +1,6 @@
 package dev.jarvis.astra63.core.chat
 
-// Small models love to begin with "I'm Plato, your private assistant", whatever they were asked, and take the owner's
+// Small models love to begin with "I'm Jarvis, your private assistant", whatever they were asked, and take the owner's
 // name for their own. No wording of the system text stops that for good, so what they write is put right on its way out.
 
 private const val WHO_AM_I = """(?:I['’]m|I am|my name is|my name['’]s|this is|it['’]s|it is|call me|you can call me|you may call me|I['’]m called|I am called|I go by)"""
@@ -21,7 +21,7 @@ private val called = Regex("""The owner['’]s (?:\w+ )?name(?: is|['’]s) ([^.
 internal fun ownerNames(system: String): List<String> = called.findAll(system)
     .flatMap { match -> match.groupValues.drop(1).first { it.isNotEmpty() }.split(Regex("""[^\p{L}'’-]+""")) }.filter { it.length > 1 && it[0].isUpperCase() }.distinct().toList()
 
-/** Whether [request] asks a character about himself, so that he may well say his name. */
+/** Whether [request] asks him about himself, so that he may well say his name. */
 internal fun asksWho(request: String) = speaksOfWho.containsMatchIn(request)
 
 /** Whether [request] asks for words that someone else would say. */
@@ -147,6 +147,7 @@ internal class Introductions(private val name: String, private val owner: List<S
 
     private companion object {
         const val MOST = 240
+        /** Whom older chats speak of, and whose voices he can have. */
         val CHARACTERS = listOf("iris", "plato", "brahma")
 
         /** What the models are called where they come from. */

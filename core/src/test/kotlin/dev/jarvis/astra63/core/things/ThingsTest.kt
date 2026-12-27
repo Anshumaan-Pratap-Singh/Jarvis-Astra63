@@ -23,6 +23,13 @@ class ThingsTest {
         assertNull(formNamed("a wolf", near = false))
     }
 
+    @Test fun theKindBehindANameChangesNothing() {
+        for ((words, name) in listOf(
+            "a lotus flower" to "a lotus", "a beautiful lotus flower" to "a lotus", "a blue lotus flower" to "a blue lotus", "a rose flower" to "a rose flower", "a cherry blossom" to "a cherry blossom", "a lion animal" to "a lion",
+            "a wedding cake" to "a cake for a wedding cake", "a hot dog" to null, "a cat on a car" to null,
+        )) assertEquals(words, name, named(words))
+    }
+
     @Test fun everyNearThingIsThere() {
         for (thing in Things.all) assertNotNull(thing.name, formNamed(thing.name, near = false))
         for (words in listOf("bull", "triceratops", "werewolf", "motorbike", "sphinx", "ruby", "raven", "tennis ball", "golden retriever", "throne")) assertTrue(words, formNamed(words)!!.form.cloud(400).size > 200)

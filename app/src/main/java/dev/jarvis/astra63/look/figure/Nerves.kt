@@ -156,7 +156,7 @@ internal class Nerves(private val gl: Gl, files: Files) {
         if (tied > 0.02f) for ((i, cell) in cells.withIndex()) {
             if (cell[4] < 0.02f) continue
             val far = hypot(cell[0] - me[0], cell[1] - me[1]).coerceAtLeast(1f)
-            val from = me[2] * 0.80f / far
+            val from = me[2] * 0.92f / far
             axonDials.set("body", me[0] + (cell[0] - me[0]) * from, me[1] + (cell[1] - me[1]) * from, cell[0], cell[1])
             val half = if (cell[2] > 12) 2.4f else 1.9f
             axonDials.set("stream", luck(i, 4), half, lit(i, feel, time).coerceAtMost(1f), 0f)
@@ -223,7 +223,7 @@ internal class Nerves(private val gl: Gl, files: Files) {
     companion object {
         const val PLACES = 7
 
-        /** The colours of the places, in the order of [dev.jarvis.astra63.look.Living]: memories, pictures, earlier, alarms, characters, models and settings. */
+        /** The colours of the places, in the order of [dev.jarvis.astra63.look.Living]: memories, pictures, earlier, alarms, voice, models and settings. */
         val TONES = intArrayOf(0xff4f98, 0xffa233, 0x33bdff, 0x62db84, 0xa77bff, 0xff6f52, 0x3fdcc8)
 
         /** Where the cells are at home: across the screen, and between the names and the words. */

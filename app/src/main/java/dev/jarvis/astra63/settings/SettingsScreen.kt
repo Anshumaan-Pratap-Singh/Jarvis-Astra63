@@ -54,7 +54,7 @@ import dev.jarvis.astra63.core.hearing.Callee
 import dev.jarvis.astra63.core.knowledge.PackOffer
 import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.sharing.Sharing
-import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.hearing.CallChoices
 import dev.jarvis.astra63.hearing.CallService
 import dev.jarvis.astra63.look.Ask
@@ -105,8 +105,7 @@ internal class SettingsCalls(
     val setAloud: (Boolean) -> Unit = {},
     val clearChat: () -> Unit = {},
     val setSpeed: (Float) -> Unit = {},
-    val setSpeaker: (Speaker) -> Unit = {},
-    val setOwnVoices: (Boolean) -> Unit = {},
+    val choose: (ChosenVoice) -> Unit = {},
     val setDrawsOn: (WorksOn) -> Unit = {},
     val setThinksOn: (WorksOn) -> Unit = {},
     val setDetail: (Int) -> Unit = {},
@@ -238,7 +237,7 @@ internal fun SettingsRoute(settings: SettingsViewModel, talk: ChatState, setAlou
             openAnywhere = { context.opens(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))) },
         ),
         settings::setSilence, settings::setOverhears, settings::setOpens, setAloud, clearChat,
-        settings::setSpeed, settings::setSpeaker, settings::setOwnVoices, settings::setDrawsOn, settings::setThinksOn, settings::setDetail, findFastest, settings::tryVoice, settings::installVoices, settings::removeVoices,
+        settings::setSpeed, settings::choose, settings::setDrawsOn, settings::setThinksOn, settings::setDetail, findFastest, settings::tryVoice, settings::installVoices, settings::removeVoices,
         settings::installMeaning, settings::removeMeaning, settings::findPacks, settings::install, settings::removePack,
         settings::setWebSearch, settings::saveKey, settings::removeKey,
         settings::setLearning, settings::setLearningLimit, settings::learnNow, openLearned, settings::removeLearned,

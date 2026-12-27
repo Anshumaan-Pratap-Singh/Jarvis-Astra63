@@ -18,7 +18,7 @@ import dev.jarvis.astra63.core.learning.Progress
 import dev.jarvis.astra63.core.looks.Looks
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.sharing.Sharing
-import dev.jarvis.astra63.core.speaking.Speaker
+import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.Said
@@ -68,10 +68,8 @@ internal fun SettingsState.says(topic: Topic, alarms: AlarmNeeds): Said {
         Topic.Opening -> Said("While I think, I ", if (opens) "say a word first" else "stay silent")
         Topic.Voice -> when {
             coming != null -> Said("My voice is ", coming)
-            !moreVoices -> Said("I speak with ", "the phone’s voice")
-            ownVoices -> Said("I speak with ", "a voice of my own")
-            speaker == Speaker.Jarvis -> Said("We all speak with ", "the phone’s voice")
-            else -> Said("We all speak with ", "${speaker.name}’s voice")
+            !moreVoices || chosen == ChosenVoice.System -> Said("I speak with ", "the phone’s voice")
+            else -> Said("I speak with ", "${chosen.name}’s voice")
         }
         Topic.Speed -> Said("I talk ", if (speed == 1f) "at normal speed" else "${number(speed)} times as fast")
         Topic.Memory -> if (coming != null) Said("Better memory search is ", coming) else Said("I find memories by ", if (meaning) "what they mean" else "their words")
