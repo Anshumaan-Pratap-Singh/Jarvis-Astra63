@@ -296,7 +296,6 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
     var only by remember { mutableStateOf<Kind?>(null) }
     // The brain can also show a single category, by its id.
     var part by remember { mutableStateOf<String?>(null) }
-    var brainy by remember { mutableStateOf<Boolean?>(null) }
     val tissues = remember(state.map) { state.map?.tissues().orEmpty() }
     val lit = remember(state.map, only, part) {
         val kind = only
@@ -340,7 +339,7 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             val shown = lastOf(open)
             Opening(open != null) { if (shown != null) OpenNote(shown, state, calls, { over = MemorySheet.Topics(it) }, { over = MemorySheet.Before(shown.id) }, { over = MemorySheet.Reading(shown.id) }, { over = MemorySheet.Mentions(shown.id) }, { over = it }, follow) { openId = it } }
         },
-        under = if (list) null else ({ if (stage != null) Drawing(stage, state, openId, lit, top, floor, { brain, either -> brainy = brain.takeIf { either } }) { openId = it } }),
+        under = if (list) null else ({ if (stage != null) Drawing(stage, state, openId, lit, top, floor) { openId = it } }),
         over = {
             Rising(over is MemorySheet.Writing, "New note", { over = null }) {
                 if (written.text.isBlank()) TemplateRow(state.templates, { if (blanksIn(it).isEmpty()) written = it.begins() else over = LongSheet.Blanks(it) }) { over = MemorySheet.OwnTemplates }
@@ -449,17 +448,13 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             },
         ) {
             Column(Modifier.onGloballyPositioned { top = (it.positionInRoot().y + it.size.height) / density }) {
-                Counts(state, only, { over = it }, { only = it; part = null }, {
-                    // Only the drawing knows whether it can be both.
-                    brainy?.let { brain -> Way(if (brain) "Show as a web" else "Show as a brain") { stage?.form(!brain) } }
-                }) {
+                Counts(state, only, { over = it }, { only = it; part = null }) {
                     for (tissue in tissues) Choice(tissue.shelf.name, part == tissue.shelf.id, tissue.tone) { part = tissue.shelf.id.takeIf { it != part }; only = null }
                 }
                 val hint = when {
                     state.map == null -> null
                     state.notes.isEmpty() -> "Nothing saved yet. Say “note this…” or “remember that…”, and it appears here."
                     state.notes.size > MOST_NODES -> "This shows the newest $MOST_NODES. The list has them all."
-                    brainy == true && open == null -> "The small dots are places for your next memories."
                     else -> null
                 }
                 if (hint != null) Quiet(hint, Modifier.padding(horizontal = Look.edge, vertical = 8.dp))
@@ -471,7 +466,7 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
 
 /** The ways into the memories, and how many there are of each kind. Touching a kind leaves only those. */
 @Composable
-private fun Counts(state: MemoryState, only: Kind?, go: (MemorySheet) -> Unit, choose: (Kind?) -> Unit, first: @Composable () -> Unit = {}, more: @Composable () -> Unit = {}) {
+private fun Counts(state: MemoryState, only: Kind?, go: (MemorySheet) -> Unit, choose: (Kind?) -> Unit, more: @Composable () -> Unit = {}) {
     if (state.notes.isEmpty()) return
     val links = state.map?.links.orEmpty().size
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Look.edge), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
@@ -483,7 +478,6 @@ private fun Counts(state: MemoryState, only: Kind?, go: (MemorySheet) -> Unit, c
         if (state.back != null) Way("Look back") { go(MemorySheet.LookingBack) }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Look.edge), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
-        first()
         for (kind in Kind.entries) {
             val many = state.notes.count { it.kind == kind }
             if (many == 0) continue
@@ -524,10 +518,9 @@ private fun Kind.count(many: Int) = when (this) {
 internal fun counted(count: Int, one: String, many: String) = "$count ${if (count == 1) one else many}"
 
 @Composable
-private fun Drawing(stage: MemoryStage, state: MemoryState, open: String?, lit: Set<String>?, top: Float, floor: Float, formed: (Boolean, Boolean) -> Unit, picked: (String?) -> Unit) {
+private fun Drawing(stage: MemoryStage, state: MemoryState, open: String?, lit: Set<String>?, top: Float, floor: Float, picked: (String?) -> Unit) {
     val still = Look.still
     stage.picked = picked
-    stage.formed = formed
     LaunchedEffect(stage, state.map) { state.map?.let(stage::load) }
     val ground = Look.ground
     LaunchedEffect(stage, ground) { stage.ground(ground) }

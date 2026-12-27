@@ -16,15 +16,11 @@ import java.util.Locale
 
 /**
  * What Jarvis keeps, in 3D and drawn by the same code as the owner's page on the web. Each nerve cell is one saved memory or
- * note, in the colour of its category. They hang together as a web or lie on a brain, where small dots are the places that are
- * still free. The page gets the first words of each and says which was tapped.
+ * note, in the colour of its category, and nothing else is drawn. A few hang together as a web, and hundreds make a brain. The page gets the first words of each and says which was tapped.
  */
 internal class MemoryStage(context: Context) : PageStage(context, "memory.html", "memory") {
     var picked: (String?) -> Unit = {}
     var failed: () -> Unit = {}
-
-    /** Hears whether it is a brain now, and whether the owner can choose. */
-    var formed: (brain: Boolean, either: Boolean) -> Unit = { _, _ -> }
 
     fun load(map: NoteMap) = wish("load", memoryJson(map))
     fun open(id: String?) = wish("open", Gson().toJson(id.orEmpty()))
@@ -36,9 +32,6 @@ internal class MemoryStage(context: Context) : PageStage(context, "memory.html",
     /** Everything but these steps back, or nothing does when it is null. */
     fun only(ids: Set<String>?) = wish("only", ids?.let { "new Set(${Gson().toJson(it)})" } ?: "null")
 
-    /** Shows a brain, or else a web. */
-    fun form(brain: Boolean) = wish("form", "$brain")
-
     /** The room between the buttons above and the panel below, in dp. */
     fun area(top: Float, floor: Float) = wish("area", String.format(Locale.ROOT, "{x:0,y:%.1f,w:innerWidth,h:%.1f}", top, floor - top))
 
@@ -47,7 +40,6 @@ internal class MemoryStage(context: Context) : PageStage(context, "memory.html",
 
     inner class Bridge {
         @JavascriptInterface fun picked(id: String) = onMain { this@MemoryStage.picked(id.ifEmpty { null }) }
-        @JavascriptInterface fun formed(brain: Boolean, either: Boolean) = onMain { this@MemoryStage.formed(brain, either) }
         @JavascriptInterface fun ready() = onMain(::isReady)
         @JavascriptInterface fun failed(why: String) {
             Log.w("Memory", why)

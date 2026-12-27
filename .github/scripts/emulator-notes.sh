@@ -77,8 +77,8 @@ shot n3-rundown
 no_crash "$package"
 
 open_menu; open_page 'Memories'
-# The cells need a moment to gather into a brain.
-if dump | grep -q 'text="List"'; then sleep 12; shot n4-brain; tap 'List'; sleep 2; fi
+# The cells need a moment to appear.
+if dump | grep -q 'text="List"'; then sleep 12; shot n4-map; tap 'List'; sleep 2; fi
 shot n4-memories
 # Said after midnight and before four, "tomorrow" is the day that has just begun.
 tap 'Tasks'; if [ "$(adb shell date +%H | tr -d '\r')" -lt 4 ]; then says 'Due (today|tomorrow)'; else says 'Due tomorrow'; fi; shot n5-tasks; go_back
