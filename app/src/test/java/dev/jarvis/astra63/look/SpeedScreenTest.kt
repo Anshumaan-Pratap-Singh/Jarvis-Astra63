@@ -38,7 +38,7 @@ class SpeedScreenTest : ScreenTest() {
             Step("turning it into speech", 1.1), Step("waiting so that no pause follows", 0.3), Step("reaching the loudspeaker", 0.2),
         ),
         facts = listOf(
-            "Jarvis 0.4.6-preview37. Xiaomi 25000XYZ, SM7635, Android 16.",
+            "Saraswati 0.4.6-preview37. Xiaomi 25000XYZ, SM7635, Android 16.",
             "Screen 1280 by 2772 at 120 Hz, can do 60, 90, 120. Ball 860 by 1862 points.",
             "Battery 36.4 °C, heat 61% of the limit, 812 mA, 934 MB of memory, cores at 1.8/2.1/2.7 of 1.8/2.4/2.7 GHz.",
             "Busiest: Face 61%, RenderThread 22%, main 18%, hand 12%, Chrome_InProcGp 9%.",

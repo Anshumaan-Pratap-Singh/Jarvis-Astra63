@@ -30,7 +30,7 @@ class CommandParserTest {
         Set a timer for ten minutes. => timer 10m
         set a timer for 10 minutes => timer 10m
         SET A TIMER FOR TEN MINUTES => timer 10m
-        Hey Jarvis, could you set a timer for 5 minutes please? => timer 5m
+        Hey Saraswati, could you set a timer for 5 minutes please? => timer 5m
         set a 10-minute timer => timer 10m
         start a ninety second timer => timer 1m30s
         timer for twenty five minutes => timer 25m
@@ -454,7 +454,7 @@ class CommandParserTest {
             run me through the plan
             I need to call Mum
             I want a story about a timer
-            can I call you Jarvis
+            can I call you Saraswati
             remind me of Christmas Day
             give it time for 5 minutes
             put an arm around her at 7

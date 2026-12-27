@@ -31,7 +31,7 @@ class VoicesTest {
         for (voice in ChosenVoice.entries - ChosenVoice.System) assertEquals(voice, ChosenVoice.before(voice.name, one = false, speaker = "Marcus"))
         assertEquals(ChosenVoice.Iris, ChosenVoice.before(null, one = false, speaker = null))
         assertEquals("One voice for everybody", ChosenVoice.Plato, ChosenVoice.before("Brahma", one = true, speaker = "Arthur"))
-        for (gone in listOf(null, "Jarvis", "George")) assertEquals(ChosenVoice.System, ChosenVoice.before("Brahma", one = true, speaker = gone))
+        for (gone in listOf(null, "Saraswati", "George")) assertEquals(ChosenVoice.System, ChosenVoice.before("Brahma", one = true, speaker = gone))
     }
 
     private val rate = 24_000

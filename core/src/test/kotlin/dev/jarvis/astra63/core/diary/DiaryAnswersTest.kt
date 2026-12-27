@@ -48,7 +48,7 @@ class DiaryAnswersTest {
     @Test fun listsADay() = runBlocking<Unit> {
         val tomorrow = "You have 2 things tomorrow:\n9:30 am: Team call, online\n3 pm: Dentist, at High Street Clinic"
         for (request in listOf(
-            "What's on my calendar tomorrow?", "what have I got on tomorrow", "What do I have tomorrow?", "Do I have anything on tomorrow?", "Hey Jarvis, what's on tomorrow?",
+            "What's on my calendar tomorrow?", "what have I got on tomorrow", "What do I have tomorrow?", "Do I have anything on tomorrow?", "Hey Saraswati, what's on tomorrow?",
             "Do I have any meetings tomorrow?", "what am I doing tomorrow", "what are my plans for tomorrow", "How does tomorrow look?", "what does my day look like tomorrow",
             "What's my schedule for tomorrow?", "Read my calendar for tomorrow", "show me my calendar for tomorrow", "have I got any appointments tomorrow",
         )) assertEquals(request, tomorrow, said(request))

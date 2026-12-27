@@ -94,7 +94,7 @@ class WikipediaPacks(
                 TitleIndex.build(zim, index(pack)) { context.ensureActive() }
             }
         } catch (_: IOException) {
-            throw DownloadFailure("Jarvis couldn’t read that Wikipedia pack. Free some space, then try again.")
+            throw DownloadFailure("Saraswati couldn’t read that Wikipedia pack. Free some space, then try again.")
         }
         mutex.withLock {
             closePack()
@@ -109,7 +109,7 @@ class WikipediaPacks(
         mutex.withLock {
             closePack()
             if (!directory.listFiles().orEmpty().map { it.delete() }.all { it }) {
-                throw DownloadFailure("Jarvis couldn’t delete the Wikipedia pack.")
+                throw DownloadFailure("Saraswati couldn’t delete the Wikipedia pack.")
             }
         }
     }
@@ -192,7 +192,7 @@ class WikipediaPacks(
             coroutineContext.ensureActive()
             val host = url.host.lowercase()
             if (url.protocol != "https" || (host != "kiwix.org" && !host.endsWith(".kiwix.org"))) {
-                throw DownloadFailure("Kiwix sent Jarvis to an unexpected address.")
+                throw DownloadFailure("Kiwix sent Saraswati to an unexpected address.")
             }
             var connection: HttpURLConnection? = null
             try {
@@ -224,7 +224,7 @@ class WikipediaPacks(
 
     private fun save(name: String, offer: PackOffer) {
         if (!directory.isDirectory && !directory.mkdirs()) {
-            throw DownloadFailure("Jarvis couldn’t create its Wikipedia folder.")
+            throw DownloadFailure("Saraswati couldn’t create its Wikipedia folder.")
         }
         val record = Properties()
         record["name"] = offer.file.name
@@ -233,7 +233,7 @@ class WikipediaPacks(
         record["mirrors"] = offer.mirrors.joinToString(" ")
         val partial = file("$name.part")
         partial.outputStream().use { record.store(it, null) }
-        if (!partial.renameTo(file(name))) throw DownloadFailure("Jarvis couldn’t save the Wikipedia pack’s details.")
+        if (!partial.renameTo(file(name))) throw DownloadFailure("Saraswati couldn’t save the Wikipedia pack’s details.")
     }
 
     private fun record(name: String): PackOffer? = try {
@@ -257,7 +257,7 @@ class WikipediaPacks(
         const val INSTALLED = "installed.properties"
         const val UNFINISHED = "unfinished.properties"
         const val NOT_LISTED = "Kiwix isn’t listing the Wikipedia packs right now. Try again later."
-        const val UNAVAILABLE = "Jarvis couldn’t reach Kiwix. Check your connection and try again."
+        const val UNAVAILABLE = "Saraswati couldn’t reach Kiwix. Check your connection and try again."
         const val TIMEOUT_MS = 15_000
         const val MAX_TEXT = 4 * 1024 * 1024
         const val MAX_REDIRECTS = 4

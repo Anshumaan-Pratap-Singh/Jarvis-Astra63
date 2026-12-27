@@ -56,7 +56,7 @@ with_model() {
   adb install -r "$1"
   adb logcat -b all -c
   adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
-  wait_for 'text="Hello, I’m Jarvis\."' 60
+  wait_for 'text="Hello, I’m Saraswati\."' 60
   # An emulator that has only just started builds the screen anew once, 3 to 30 seconds after the app opens, and a touch
   # at that moment is lost. So let that pass first.
   sleep 45; adb logcat -d -s Face; peek home

@@ -6,9 +6,9 @@ plugins {
 
 val liteRtLmVersion = "0.21.0"
 
-// A side-by-side build has its own name, storage and models, so it never touches an installed Jarvis.
+// A side-by-side build has its own name, storage and models, so it never touches an installed Saraswati.
 val sideBySide = providers.gradleProperty("sideBySide").isPresent
-val appLabel = if (sideBySide) "Jarvis Test" else "Jarvis"
+val appLabel = if (sideBySide) "Saraswati Test" else "Saraswati"
 
 android {
     namespace = "dev.jarvis.astra63"

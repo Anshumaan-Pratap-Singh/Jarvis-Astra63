@@ -248,11 +248,11 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         ready(visible = true)
         if (current.value.canHear && !settings.getBoolean(TOLD_SHARP, false) && parts.secondHearing.installed() == null) {
             settings.edit().putBoolean(TOLD_SHARP, true).apply()
-            current.update { it.copy(notice = "Jarvis mishears about half as often with sharper hearing. You can download it in Settings, under Talking to Jarvis.") }
+            current.update { it.copy(notice = "Saraswati mishears about half as often with sharper hearing. You can download it in Settings, under Talking to Saraswati.") }
         }
         if (current.value.speaks && current.value.notice == null && !settings.getBoolean(TOLD_VOICES, false) && parts.chosen != ChosenVoice.System && parts.voices.installed() == null) {
             settings.edit().putBoolean(TOLD_VOICES, true).apply()
-            current.update { it.copy(notice = "Jarvis speaks with your phone’s own voice now. For the voices of Iris, Plato and Brahma, download ${bytesName(VoiceModels.totalBytes)} in the menu, under Voice.") }
+            current.update { it.copy(notice = "Saraswati speaks with your phone’s own voice now. For the voices of Iris, Plato and Brahma, download ${bytesName(VoiceModels.totalBytes)} in the menu, under Voice.") }
         }
         viewModelScope.launch {
             val asks = try {
@@ -716,7 +716,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             add(id, request, progress.outcome, parts.pc.side.answered ?: model, parts.history.timesForgotten > forgotten, lastAlert)
                         }
                         Progress.VoiceFailed -> current.update {
-                            it.copy(spoken = null, notice = "Jarvis couldn’t speak that. Check the phone’s text-to-speech settings.")
+                            it.copy(spoken = null, notice = "Saraswati couldn’t speak that. Check the phone’s text-to-speech settings.")
                         }
                     }
                 } }
@@ -796,7 +796,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: IOException) {
-            current.update { it.copy(notice = "Jarvis couldn’t save this chat. Free some storage.") }
+            current.update { it.copy(notice = "Saraswati couldn’t save this chat. Free some storage.") }
         }
     }
 
@@ -976,7 +976,7 @@ internal class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Android has asked the owner whether Jarvis may read the calendar. Yes answers the question that needed it. */
     fun calendarAnswered(allowed: Boolean) {
-        if (!allowed) return tell("I can’t answer questions about your calendar without this. You can allow it later in the phone’s settings, under Apps, Jarvis, Permissions.")
+        if (!allowed) return tell("I can’t answer questions about your calendar without this. You can allow it later in the phone’s settings, under Apps, Saraswati, Permissions.")
         val request = parts.history.entries.value.lastOrNull()?.request ?: return
         // Jarvis may still be saying why it asked.
         stop()

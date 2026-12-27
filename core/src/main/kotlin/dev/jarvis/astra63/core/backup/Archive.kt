@@ -58,7 +58,7 @@ suspend fun readArchive(input: InputStream, password: String, words: suspend (St
     val locked = mark.contentEquals(LOCKED)
     if (!locked && !(mark.size > 1 && mark[0] == 'P'.code.toByte() && mark[1] == 'K'.code.toByte())) {
         val all = start.readUpTo(LARGEST_BACKUP + 1)
-        if (all.size > LARGEST_BACKUP) throw PartFailure("That file is too large to be a Jarvis backup.")
+        if (all.size > LARGEST_BACKUP) throw PartFailure("That file is too large to be a Saraswati backup.")
         return words(unsealed(all, password))
     }
     if (locked && password.isEmpty()) throw PartFailure("This backup has a password. Write it in the box, then choose the file again.")
@@ -75,7 +75,7 @@ suspend fun readArchive(input: InputStream, password: String, words: suspend (St
                 words(text.decodeToString())
             } else if (name != null && told) file(name, Limited(zip, LARGEST_FILE))
         }
-        if (!told) throw PartFailure("That isn’t a Jarvis backup, so nothing was restored.")
+        if (!told) throw PartFailure("That isn’t a Saraswati backup, so nothing was restored.")
     } catch (failure: IOException) {
         throw PartFailure("This backup is damaged, so some of it may be missing.", failure)
     }

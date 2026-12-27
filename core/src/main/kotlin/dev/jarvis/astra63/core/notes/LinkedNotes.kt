@@ -838,7 +838,7 @@ class LinkedNotes(
     // ---- For the owner's other device ----
 
     /** Like [linked], but never without the memories, which would then look forgotten. */
-    internal suspend fun whole(): NoteMap = use { sql -> linked(sql).also { if (!factsRead) throw PartFailure("Jarvis couldn’t use its memory just now.") } }
+    internal suspend fun whole(): NoteMap = use { sql -> linked(sql).also { if (!factsRead) throw PartFailure("Saraswati couldn’t use its memory just now.") } }
 
     /** Which notes were deleted here, by id. */
     internal suspend fun gone(): Set<String> = use { it.gone() }
@@ -946,7 +946,7 @@ class LinkedNotes(
             sql.run("PRAGMA secure_delete=ON")
             sql.run("PRAGMA temp_store=MEMORY")
             val version = sql.read("PRAGMA user_version") { it.long(0) }.single()
-            if (version > NOTES_SCHEMA) throw PartFailure("These notes were saved by a newer version of Jarvis. Update the app to use them.")
+            if (version > NOTES_SCHEMA) throw PartFailure("These notes were saved by a newer version of Saraswati. Update the app to use them.")
             if (version == 0L) sql.transaction {
                 sql.run(
                     "CREATE TABLE notes(row INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, text TEXT NOT NULL, " +

@@ -53,7 +53,7 @@ class ComputerSide(
             val asked = withTimeoutOrNull(ASKING_MS) { parcels.data() } ?: return line.drop()
             val known = phones.all().any { it.id == from }
             when {
-                asked.get("v")?.asString != "$LINK_VERSION" -> parcels.refuse("Jarvis on your phone and on your PC are different versions. Update both.")
+                asked.get("v")?.asString != "$LINK_VERSION" -> parcels.refuse("Saraswati on your phone and on your PC are different versions. Update both.")
                 asked.text("ask") == "pair" -> pair(from, asked, parcels)
                 !known -> parcels.refuse("Your PC doesn’t know this phone any more. Connect it again.", stranger = true)
                 asked.text("ask") == "status" -> parcels.send(thinker().let { mapOf("fine" to true, "name" to name, "model" to it.model, "ready" to it.ready, "sees" to it.sees, "place" to place(), "memory" to memory?.keyId(from)) })

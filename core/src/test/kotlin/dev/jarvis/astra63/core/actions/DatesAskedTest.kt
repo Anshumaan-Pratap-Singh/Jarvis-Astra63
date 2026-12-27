@@ -29,7 +29,7 @@ class DatesAskedTest {
 
     @Test fun countsTheHoursUntilOne() = check(
         "How long until 6 pm?" to "It’s 4 hours 49 minutes until 6 pm.",
-        "Hey Jarvis, how long until 6?" to "It’s 4 hours 49 minutes until 6 pm.",
+        "Hey Saraswati, how long until 6?" to "It’s 4 hours 49 minutes until 6 pm.",
         "How many hours until midnight?" to "It’s 10 hours 49 minutes until midnight tonight.",
         "How many minutes until 2 o'clock?" to "It’s 50 minutes until 2 pm.",
         "How long until 7 am tomorrow" to "It’s 17 hours 49 minutes until 7 am tomorrow.",

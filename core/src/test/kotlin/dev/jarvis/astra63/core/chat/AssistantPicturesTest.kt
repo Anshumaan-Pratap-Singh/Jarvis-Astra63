@@ -61,7 +61,7 @@ class AssistantPicturesTest {
     private val quick = Limits(commandMs = 500, lookUpMs = 500, recallMs = 500, loadMs = 500, firstWordMs = 500, betweenWordsMs = 500, replyMs = 2_000, slowMs = 5_000, speechPerCharacterMs = 0)
 
     private fun ask(brain: Brain, request: String, showing: String? = null, history: List<Exchange> = emptyList(), knowledge: Knowledge? = null, limits: Limits = quick, being: String? = null, looks: Looks? = null) = runBlocking {
-        Assistant(brain, voice, knowledge = knowledge, looks = looks, today = { "Tuesday" }, name = { if (looks == null) "Jarvis" else "Plato" }, limits = limits).answer(7, request, history, true, showing, being = being) { progress += it }
+        Assistant(brain, voice, knowledge = knowledge, looks = looks, today = { "Tuesday" }, name = { if (looks == null) "Saraswati" else "Plato" }, limits = limits).answer(7, request, history, true, showing, being = being) { progress += it }
     }.also { outcome ->
         assertEquals(listOf(outcome), progress.filterIsInstance<Progress.Finished>().map { it.outcome })
         assertTrue(outcome.text.isNotBlank())
@@ -131,16 +131,37 @@ class AssistantPicturesTest {
         assertTrue(none.prompts.isEmpty())
     }
 
-    @Test fun turnsIntoWhatOnlyTheModelKnows() {
-        val brain = ScriptedBrain(says("say A mermaid.\nspace\nball 0, 0, 1, 0.4 orange\nblock 0, 0, 0, 0.5, 0.4, 1.4 green\n"))
-        val outcome = ask(brain, "Turn into a mermaid", looks = Looks())
-        assertEquals(Outcome.Succeeded("Give me a moment to work out what a mermaid looks like. Here I am, as well as I can."), outcome)
-        assertEquals(listOf("a mermaid"), forms)
+    private fun reading(text: String, title: String = "Zorble") = object : Knowledge {
+        override suspend fun lookUp(request: String) = if (request.startsWith("What is")) listOf(Passage(text, Source(title, "Wikipedia"))) else emptyList()
+    }
+
+    @Test fun looksUpWhatHeHasNoModelOf() {
+        val brain = ScriptedBrain(says("say A zorble.\nspace\nball 0, 0, 1, 0.4 orange\nblock 0, 0, 0, 0.5, 0.4, 1.4 green\n"))
+        val outcome = ask(brain, "Turn into a zorble", looks = Looks(), knowledge = reading("A zorble has a green trunk and an orange crown.")) as Outcome.Answered
+        assertEquals("Give me a moment to look up what a zorble looks like. I built this from what I read, so it’s only roughly right.", outcome.text)
+        assertEquals("Zorble", outcome.sources.single().title)
+        assertTrue("a green trunk" in brain.prompts.single().message)
+        assertEquals(listOf("a zorble"), forms)
         assertTrue(progress.filterIsInstance<Progress.Forming>().single().form!!.cloud(2_000).size in 1_900..2_000)
         progress.clear(); spoken.clear()
-        val lost = ask(ScriptedBrain(says("sorry"), says("sorry"), says("It is a sea creature.")), "Turn into a mermaid", looks = Looks())
-        assertTrue(lost.text, lost.text.endsWith("No, I can’t make that one. Try something else."))
+        val lost = ask(ScriptedBrain(says("sorry"), says("sorry"), says("It is a sea creature.")), "Turn into a zorble", looks = Looks(), knowledge = reading("A zorble is round."))
+        assertTrue(lost.text, lost.text.endsWith("I can’t build that one. Try something else."))
         assertTrue(forms.isEmpty())
+    }
+
+    @Test fun takesTheNearestThingThatHeReadAbout() {
+        val outcome = ask(ScriptedBrain(), "Turn into a zorble", looks = Looks(), knowledge = reading("The zorble (Zorbus magnus), also called hill cat, is a species of large, flightless owl of the family Zorbidae, native to Peru."))
+        assertEquals("Give me a moment to look up what a zorble looks like. A zorble is a kind of owl, so here’s an owl. I have no model of the exact one.", outcome.text)
+        assertEquals(listOf("an owl"), forms)
+    }
+
+    @Test fun neverMakesUpWhatHeCouldNotFind() {
+        for (knowledge in listOf(null, reading("Henry VII became king in 1485.", "Henry VII"))) {
+            progress.clear(); spoken.clear()
+            val outcome = ask(ScriptedBrain(), "Turn into a zorble", looks = Looks(), knowledge = knowledge)
+            assertTrue(outcome.text, "I couldn’t find anything about it, so I won’t make it up." in outcome.text)
+            assertTrue(forms.isEmpty())
+        }
     }
 
     @Test fun neverSaysWhoHeIsUnasked() {

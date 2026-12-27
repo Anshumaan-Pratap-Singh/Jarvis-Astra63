@@ -23,12 +23,12 @@ internal sealed interface MemoryCommand {
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 
 internal val opening = pattern(
-    "^(?:(?:hey|hi|ok|okay|oh|and|so|well|right|please|jarvis|now|actually|also|just|then|" +
+    "^(?:(?:hey|hi|ok|okay|oh|and|so|well|right|please|saraswati|jarvis|now|actually|also|just|then|" +
         "(?:can|could|would|will) you(?: please| just)?|i(?:'d| would) like you to|i want you to|i need you to|you (?:can|should|need to|must))[ ,]+)+",
 )
-internal val closing = pattern("(?:[ ,]+(?:please|jarvis|thanks|thank you|for me|ok|okay|would you|will you|can you))+$")
+internal val closing = pattern("(?:[ ,]+(?:please|(?<=, )saraswati|jarvis|thanks|thank you|for me|ok|okay|would you|will you|can you))+$")
 
-private val politeOrder = pattern("^(?:(?:hey|hi|ok|okay|so|and|jarvis|please)[ ,]+)*(?:can|could|will|would) you\\b")
+private val politeOrder = pattern("^(?:(?:hey|hi|ok|okay|so|and|saraswati|jarvis|please)[ ,]+)*(?:can|could|will|would) you\\b")
 
 /** The request without greetings, politeness or a final full stop. */
 private fun bare(text: String): String {
@@ -124,7 +124,7 @@ private fun forgetCommand(rest: String): MemoryCommand? {
 internal enum class Need { NOTHING, FACT, PERSONAL }
 
 private val askingMe = pattern(
-    "^(?:(?:please|jarvis|hey jarvis|ok|okay|so|and|well|right|now|hey|hi)[ ,]+)*(?:(?:can|could|would|will) you (?:please )?(?:tell me|remind me|check|let me know|say)|tell me|remind me(?! to)|" +
+    "^(?:(?:please|saraswati|jarvis|hey saraswati|hey jarvis|ok|okay|so|and|well|right|now|hey|hi)[ ,]+)*(?:(?:can|could|would|will) you (?:please )?(?:tell me|remind me|check|let me know|say)|tell me|remind me(?! to)|" +
         "do you (?:know|remember|recall|happen to know)|(?:i )?can't remember|i(?:'ve)? forgot(?:ten)?|i want to know|i'd like to know|i was wondering|let me know|any idea)[ ,]+",
 )
 private val orders = pattern(

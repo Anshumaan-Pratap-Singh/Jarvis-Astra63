@@ -104,7 +104,7 @@ internal class AwayNotes(private val context: Context) {
     fun working(name: String, errand: Errand): Notification {
         manager.createNotificationChannel(
             NotificationChannel(BUSY, "Busy while you’re elsewhere", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shows while Jarvis goes on with what you asked for."
+                description = "Shows while Saraswati goes on with what you asked for."
                 setShowBadge(false)
             },
         )

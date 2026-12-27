@@ -160,7 +160,7 @@ class LongTermMemory(
         use { sql ->
             val plain = tidy(text)
             if (plain.isEmpty()) throw PartFailure("Write something to remember, or delete this memory instead.")
-            if (holdsSecret(plain)) throw PartFailure("Jarvis never keeps passwords, PINs or card numbers.")
+            if (holdsSecret(plain)) throw PartFailure("Saraswati never keeps passwords, PINs or card numbers.")
             if (plain.length > MAX_LENGTH) throw PartFailure("Shorten this to $MAX_LENGTH characters or fewer.")
             val row = sql.read("SELECT row FROM memories WHERE id = ?", id) { it.long(0) }.singleOrNull()
                 ?: throw PartFailure("That memory no longer exists.")
@@ -327,7 +327,7 @@ class LongTermMemory(
                 throw error
             } catch (_: Exception) {
                 // SQLite's own message could quote what the owner said.
-                throw PartFailure("Jarvis couldn’t use its memory just now.")
+                throw PartFailure("Saraswati couldn’t use its memory just now.")
             }
         }
     }
@@ -336,7 +336,7 @@ class LongTermMemory(
         val sql = open()
         var ready = false
         try {
-            if (!sql.prepareSchema()) throw PartFailure("These memories were saved by a newer version of Jarvis. Update the app to use them.")
+            if (!sql.prepareSchema()) throw PartFailure("These memories were saved by a newer version of Saraswati. Update the app to use them.")
             ready = true
             return sql.also { database = it }
         } finally {

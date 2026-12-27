@@ -106,8 +106,8 @@ fun main(arguments: Array<String>) {
         open(folder, start)
     } catch (failure: Throwable) {
         // Without this he would just not appear, and the owner couldn't know why.
-        Log.w("Start", "Jarvis couldn't open", failure)
-        JOptionPane.showMessageDialog(null, "Jarvis couldn’t open: ${failure.message ?: failure.javaClass.simpleName}\n\nMore about it is in ${Log.file}", "Jarvis", JOptionPane.ERROR_MESSAGE)
+        Log.w("Start", "Saraswati couldn't open", failure)
+        JOptionPane.showMessageDialog(null, "Saraswati couldn’t open: ${failure.message ?: failure.javaClass.simpleName}\n\nMore about it is in ${Log.file}", "Saraswati", JOptionPane.ERROR_MESSAGE)
         exitProcess(1)
     }
     exitProcess(0)
@@ -133,8 +133,8 @@ private fun open(folder: File, start: Start) {
             exitApplication()
         }
         // The window can be closed and Jarvis still answers the phone.
-        Tray(icon, tooltip = "Jarvis", onAction = { visible = true }) {
-            Item("Open Jarvis") { visible = true }
+        Tray(icon, tooltip = "Saraswati", onAction = { visible = true }) {
+            Item("Open Saraswati") { visible = true }
             Item("Quit") { leave() }
         }
         val state = rememberWindowState(size = DpSize(1240.dp, 840.dp), position = WindowPosition(Alignment.Center))
@@ -148,7 +148,7 @@ private fun open(folder: File, start: Start) {
                 delay(500)
             }
         }
-        Window({ if (phones.state.value.phones.isEmpty()) leave() else visible = false }, state, visible, "Jarvis", icon) {
+        Window({ if (phones.state.value.phones.isEmpty()) leave() else visible = false }, state, visible, "Saraswati", icon) {
             LaunchedEffect(Unit) {
                 Log.i("Start", "The window is open, drawn with ${window.renderApi}")
                 delay(OPEN_AFTER_MS)
@@ -172,7 +172,7 @@ private fun open(folder: File, start: Start) {
 }
 
 /** The owner picks one file in the window that Windows itself has for that. */
-private fun chosen(over: Frame): File? = FileDialog(over, "Give Jarvis a file", FileDialog.LOAD).run {
+private fun chosen(over: Frame): File? = FileDialog(over, "Give Saraswati a file", FileDialog.LOAD).run {
     file = if (onWindows) (PHOTOS + "pdf" + TEXTS).joinToString(";") { "*.$it" } else null
     isVisible = true
     files.firstOrNull()

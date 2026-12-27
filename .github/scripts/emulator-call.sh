@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Says "Hey Jarvis" to the app that emulator-chat.sh left installed, while another app is on the screen, and waits for the
+# Says "Hey Saraswati" to the app that emulator-chat.sh left installed, while another app is on the screen, and waits for the
 # spoken answer. The voice is a robot's, so this says nothing about how well Jarvis hears a person, or about the battery.
 set -euo pipefail
 package=$1
@@ -38,17 +38,17 @@ shot c1-settings
 to_chat
 # Being called works without a connection.
 adb shell cmd connectivity airplane-mode enable
-wait_for 'text="Say “Hey Jarvis”"' 60
+wait_for 'text="Say “Hey Saraswati”"' 60
 shot c2-waits
 
-espeak-ng -v en-gb -s 150 -w call.wav 'Hey Jarvis. What is the capital of Italy?'
+espeak-ng -v en-gb -s 150 -w call.wav 'Hey Saraswati. What is the capital of Italy?'
 adb shell input keyevent KEYCODE_HOME
-wait_note 'Say “Hey Jarvis”'
+wait_note 'Say “Hey Saraswati”'
 adb shell dumpsys activity services "$package" | grep -A25 CallService | grep -E 'isForeground|foregroundServiceType|types=' | head -3
 called=
 for _ in 1 2 3; do
   play call.wav
-  if wait_note 'Jarvis is busy' 20; then called=yes; break; fi
+  if wait_note 'Saraswati is busy' 20; then called=yes; break; fi
 done
 [ -n "$called" ] || { echo "Jarvis never noticed that he was called." >&2; exit 1; }
 shot c3-called-from-home
@@ -56,7 +56,7 @@ wait_note 'Rome' 420
 adb logcat -d -s TestVoice:I | grep -q 'say .*Rome' || { echo "The answer was not spoken." >&2; exit 1; }
 adb shell input keyevent KEYCODE_HOME
 # Nobody goes on talking, so he waits to be called again.
-wait_note 'Say “Hey Jarvis”' 60
+wait_note 'Say “Hey Saraswati”' 60
 
 # In a pocket the microphone is off.
 adb shell dumpsys battery unplug
@@ -64,7 +64,7 @@ adb shell input keyevent KEYCODE_SLEEP
 wait_note 'I’m not listening' 20
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-wait_note 'Say “Hey Jarvis”' 20
+wait_note 'Say “Hey Saraswati”' 20
 adb shell dumpsys battery reset
 
 open_app

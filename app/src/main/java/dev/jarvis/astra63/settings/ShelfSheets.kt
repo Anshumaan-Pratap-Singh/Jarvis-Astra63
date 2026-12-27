@@ -120,11 +120,11 @@ internal fun ShelfSheets(sheet: ShelfSheet, state: MemoryState, calls: MemoryCal
         is ShelfSheet.Placing -> map.notes.find { it.id == sheet.note }?.let { note ->
             ReadingPlate {
                 Heading("Where “${note.shown(40)}” is")
-                Quiet("It can be in several places. What you choose stays as it is, and Jarvis no longer moves it.")
+                Quiet("It can be in several places. What you choose stays as it is, and Saraswati no longer moves it.")
             }
             for (shelf in all) {
                 val on = note.id in shelf.members
-                ChoicePlate(all.pathOf(shelf), on, { calls.shelves.put(note, shelf, !on) }, if (on && note.id !in shelf.byHand) "Jarvis put it here. Tap to undo." else null)
+                ChoicePlate(all.pathOf(shelf), on, { calls.shelves.put(note, shelf, !on) }, if (on && note.id !in shelf.byHand) "Saraswati put it here. Tap to undo." else null)
             }
             Plates {
                 Plate("New category", { go(ShelfSheet.New(null)) }, tall = 64.dp)
@@ -140,7 +140,7 @@ private fun Categories(map: NoteMap, calls: ShelfCalls, go: (MemorySheet?) -> Un
     val all = map.shelves
     ReadingPlate {
         Heading("Categories")
-        Quiet("Jarvis sorts new notes into these. You can also put a note somewhere yourself, or ask, such as “put it in Recipes”.")
+        Quiet("Saraswati sorts new notes into these. You can also put a note somewhere yourself, or ask, such as “put it in Recipes”.")
     }
     Deciding(map, map.doubts(), calls, go)
     for (category in all.inside(null)) {
@@ -151,7 +151,7 @@ private fun Categories(map: NoteMap, calls: ShelfCalls, go: (MemorySheet?) -> Un
     }
     val left = map.unsorted().size
     if (left > 0) ChoicePlate("Not sorted", false, { go(ShelfSheet.Unsorted) }, counted(left, "note", "notes"))
-    if (map.topics.isNotEmpty()) ChoicePlate("Groups that Jarvis found", false, { go(MemorySheet.Topics()) }, "From how your notes are linked")
+    if (map.topics.isNotEmpty()) ChoicePlate("Groups that Saraswati found", false, { go(MemorySheet.Topics()) }, "From how your notes are linked")
     Plate("New category", { go(ShelfSheet.New(null)) }, Modifier.fillMaxWidth(), Stuff.Live)
 }
 
@@ -238,7 +238,7 @@ private fun Filling(shelf: Shelf, map: NoteMap, calls: MemoryCalls, go: (MemoryS
     if (map.notes.size > 6) WritingPlate(query, { query = it }, "Search", singleLine = true)
     for (note in fitting.take(MOST_SHOWN)) {
         val on = note.id in shelf.members
-        ChoicePlate(note.shown(90), on, { calls.shelves.put(note, shelf, !on) }, if (on && note.id !in shelf.byHand) "Jarvis put it here. Tap to undo." else note.whose())
+        ChoicePlate(note.shown(90), on, { calls.shelves.put(note, shelf, !on) }, if (on && note.id !in shelf.byHand) "Saraswati put it here. Tap to undo." else note.whose())
     }
     if (fitting.isEmpty()) ReadingPlate { Quiet("No matches.") }
     if (fitting.size > MOST_SHOWN) ReadingPlate { Quiet("Search to see the other ${fitting.size - MOST_SHOWN}.") }

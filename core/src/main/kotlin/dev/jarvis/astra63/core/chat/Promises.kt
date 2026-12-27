@@ -86,7 +86,7 @@ private fun topic(request: String) = request.trim().trimEnd('.', '?', '!').takeI
 
 private val asked = pattern("""\b(?:shall I|should I|would you like me to|do you want me to|want me to) ([^?]+)\?\s*$""")
 private val quoted = pattern("""^search the web for “(.+)”$""")
-private val agreeing = pattern("""^\W*(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|go (?:ahead|on|for it)|do (?:it|that|so)|absolutely|definitely|of course|sounds good|perfect|jarvis|then|i(?:['’]m| am)(?: still)? waiting)\b\W*)+$""")
+private val agreeing = pattern("""^\W*(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|go (?:ahead|on|for it)|do (?:it|that|so)|absolutely|definitely|of course|sounds good|perfect|saraswati|jarvis|then|i(?:['’]m| am)(?: still)? waiting)\b\W*)+$""")
 
 /** The command that a yes to the question at the end of [lastReply] stands for, in the owner's words, or null. */
 internal fun agreedOrder(request: String, lastReply: String?, now: ZonedDateTime): String? {

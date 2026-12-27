@@ -29,7 +29,7 @@ class SpeedLogTest {
     @Test fun saysWhereItFellOver() {
         val log = SpeedLog(folder.newFile())
         log.write(result, "Memories")
-        assertEquals(listOf("Jarvis closed or was stopped while testing Memories.", "A phone."), log.read()!!.facts)
+        assertEquals(listOf("Saraswati closed or was stopped while testing Memories.", "A phone."), log.read()!!.facts)
     }
 
     @Test fun nothingWasEverTested() = assertNull(SpeedLog(folder.root.resolve("none")).read())

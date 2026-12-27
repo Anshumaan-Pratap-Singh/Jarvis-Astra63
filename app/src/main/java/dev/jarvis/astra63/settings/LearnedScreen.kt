@@ -78,7 +78,7 @@ internal class LearnedViewModel(app: Application) : AndroidViewModel(app) {
         attempt {
             library.remove(page.id)
             find()
-            current.update { it.copy(message = "Deleted. Jarvis won’t learn that page again.") }
+            current.update { it.copy(message = "Deleted. Saraswati won’t learn that page again.") }
         }
     }
 

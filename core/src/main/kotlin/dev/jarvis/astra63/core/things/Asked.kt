@@ -98,6 +98,7 @@ private fun articled(name: String) = if (name.isEmpty()) "" else (if (name[0] in
 
 private fun thing(text: String, article: String?, near: Boolean): Found? {
     for (name in listOf(text, text.removeSuffix("s"), text.removeSuffix("es"), text.removeSuffix("ies") + "y", text.removeSuffix("ves") + "f").distinct()) {
+        KEPT[name]?.let { kept -> return Found(Form(called(name, article), kept::cloud), null) }
         COLOURED[name]?.split('=')?.let { (thing, colour) -> return Found(Form(called(name, article)) { BY_NAME.getValue(thing).cloud(it).recoloured(checkNotNull(dyeSaid(colour))) }, null) }
         NEAR[name]?.let { other -> return if (near) Found(Form(called(other, null)) { BY_NAME.getValue(other).cloud(it) }, called(name, article)) else null }
         BY_NAME[name]?.let { thing -> return Found(Form(called(name, article), thing::cloud), null) }

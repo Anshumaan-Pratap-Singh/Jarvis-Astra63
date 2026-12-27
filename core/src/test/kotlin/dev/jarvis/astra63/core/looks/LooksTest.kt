@@ -12,17 +12,17 @@ class LooksTest {
     private fun looks() = Looks(luck = Random(5))
 
     /** What [name] answers to the last of [requests], and how he looks then, in one line. */
-    private fun asked(vararg requests: String, name: String = "Jarvis", of: String = name): Pair<String?, String> {
+    private fun asked(vararg requests: String, name: String = "Saraswati", of: String = name): Pair<String?, String> {
         val looks = looks()
         return requests.map { looks.command(it, name) }.last() to looks.of(of).toString().replace("\n", "; ")
     }
 
-    private fun check(request: String, answer: String, look: String, name: String = "Jarvis") = assertEquals(request, answer to look, asked(request, name = name))
+    private fun check(request: String, answer: String, look: String, name: String = "Saraswati") = assertEquals(request, answer to look, asked(request, name = name))
 
     @Test fun whiteDotsBecomePurpleDots() {
         for (request in listOf(
             "Change your white dots into purple dots", "Can you change your dots to purple?", "Turn yourself purple please.", "make yourself purple but keep your face working", "go purple", "Purple dots, please",
-            "Jarvis, I want you to be purple", "I'd like your dots to be purple", "use purple dots instead of white", "Could you try being purple?",
+            "Saraswati, I want you to be purple", "I'd like your dots to be purple", "use purple dots instead of white", "Could you try being purple?",
         )) check(request, "I’m purple now.", "all: #8c3cd8")
     }
 
@@ -109,26 +109,26 @@ class LooksTest {
 
     @Test fun aBallTakesOnTheColoursOfSomeone() {
         val looks = looks()
-        assertEquals("This is my idea of it. I’m blue and orange.", looks.take("skin: orange\nhair: blue", "look like Picasso painted you", "Jarvis"))
-        assertEquals("all: fading #2f6cf0 #ff8a1e", looks.of("Jarvis").toString())
+        assertEquals("This is my idea of it. I’m blue and orange.", looks.take("skin: orange\nhair: blue", "look like Picasso painted you", "Saraswati"))
+        assertEquals("all: fading #2f6cf0 #ff8a1e", looks.of("Saraswati").toString())
     }
 
     @Test fun aLanguageModelChangesOnlyWhatWasSpokenOf() {
         val looks = looks()
         val wrote = "all: black\neyes: black\nbackground: white\nsolid: 0.2"
-        looks.command("change into Lincoln", "Jarvis")
-        val before = looks.of("Jarvis")
-        assertNull(looks.take(wrote, "remove your hair but do it like a monk would", "Jarvis"))
-        assertNull(looks.take(wrote, "trim your beard", "Jarvis"))
-        assertEquals(before, looks.of("Jarvis"))
-        assertEquals("This is my idea of it. I have Abraham Lincoln’s face. My beard is brown.", looks.take("$wrote\nbeard: brown", "trim your beard like a hipster", "Jarvis"))
+        looks.command("change into Lincoln", "Saraswati")
+        val before = looks.of("Saraswati")
+        assertNull(looks.take(wrote, "remove your hair but do it like a monk would", "Saraswati"))
+        assertNull(looks.take(wrote, "trim your beard", "Saraswati"))
+        assertEquals(before, looks.of("Saraswati"))
+        assertEquals("This is my idea of it. I have Abraham Lincoln’s face. My beard is brown.", looks.take("$wrote\nbeard: brown", "trim your beard like a hipster", "Saraswati"))
         // Whoever dresses up changes as a whole, but stays in the same room and can be seen.
-        assertEquals("This is my idea of it. I’m black.", looks.take(wrote, "look like a shadow", "Jarvis"))
+        assertEquals("This is my idea of it. I’m black.", looks.take(wrote, "look like a shadow", "Saraswati"))
     }
 
     @Test fun thereIsNobodyElse() {
         for (request in listOf("make Brahma blue", "turn Plato pink")) assertEquals(request, "", asked(request).second)
-        assertEquals("all: #2f6cf0", asked("make Jarvis blue").second)
+        assertEquals("all: #2f6cf0", asked("make Saraswati blue").second)
     }
 
     @Test fun answersWhatHeLooksLike() {
@@ -150,8 +150,8 @@ class LooksTest {
             "look like it's going to rain", "be quiet", "be funny", "turn left", "take a picture", "put it in the calendar", "paint a picture of a red hat", "make the graph blue", "write a poem about your beard", "give me tips for my hair", "what should I wear tomorrow",
             "how would you look with a beard", "go for a walk", "stop talking", "give Plato a hat and Brahma glasses", "turn off the red light", "show your teeth",
         )) {
-            assertNull(request, looks.command(request, "Jarvis"))
-            assertFalse(request, looks.wishes(request, "Jarvis"))
+            assertNull(request, looks.command(request, "Saraswati"))
+            assertFalse(request, looks.wishes(request, "Saraswati"))
         }
         assertTrue(looks.now.value.values.all { it.plain })
     }
@@ -159,20 +159,20 @@ class LooksTest {
     @Test fun theLanguageModelHelps() {
         val looks = looks()
         for (request in listOf("look like Picasso painted you", "wear a tuxedo", "get some green tattoos on your face", "make your eyes bigger", "grow a beard")) {
-            assertNull(request, looks.command(request, "Jarvis"))
-            assertTrue(request, looks.wishes(request, "Jarvis"))
+            assertNull(request, looks.command(request, "Saraswati"))
+            assertTrue(request, looks.wishes(request, "Saraswati"))
         }
-        assertEquals("This is my idea of it. I’m orange. I’m wearing a black tie.", looks.take("Sure!\nall: orange\n- wear: **black tie**\nshoes: brown\n", "look like Picasso painted you", "Jarvis"))
-        assertEquals("all: #ff8a1e\nwear: tie | #16161c", looks.of("Jarvis").toString())
+        assertEquals("This is my idea of it. I’m orange. I’m wearing a black tie.", looks.take("Sure!\nall: orange\n- wear: **black tie**\nshoes: brown\n", "look like Picasso painted you", "Saraswati"))
+        assertEquals("all: #ff8a1e\nwear: tie | #16161c", looks.of("Saraswati").toString())
         // Nothing of this can be drawn, so nothing is claimed.
-        assertNull(looks.take("jacket: black\nshoes: brown", "wear a tuxedo", "Jarvis"))
-        assertNull(looks.take("nothing", "make your eyes bigger", "Jarvis"))
-        assertTrue("top hat" in looks.writing("Jarvis"))
-        assertFalse("\nhair:" in looks.writing("Jarvis"))
-        looks.command("change into Lincoln", "Jarvis")
-        assertTrue("\nhair:" in looks.writing("Jarvis"))
+        assertNull(looks.take("jacket: black\nshoes: brown", "wear a tuxedo", "Saraswati"))
+        assertNull(looks.take("nothing", "make your eyes bigger", "Saraswati"))
+        assertTrue("top hat" in looks.writing("Saraswati"))
+        assertFalse("\nhair:" in looks.writing("Saraswati"))
+        looks.command("change into Lincoln", "Saraswati")
+        assertTrue("\nhair:" in looks.writing("Saraswati"))
         // What the model is shown must work itself.
-        for (name in listOf("Jarvis")) for ((asked, lines) in looks.samples(name)) {
+        for (name in listOf("Saraswati")) for ((asked, lines) in looks.samples(name)) {
             assertTrue(asked, looks.wishes(asked, name))
             assertEquals("$name: $lines", if (lines == "nothing") 0 else lines.lines().size, linesRead(lines).size)
         }
@@ -181,10 +181,10 @@ class LooksTest {
     @Test fun staysForNextTime() {
         val kept = HashMap<String, String>()
         val first = Looks(kept::get, kept::set)
-        first.command("make yourself a red and gold gradient and wear a crown", "Jarvis")
-        val look = first.of("Jarvis")
+        first.command("make yourself a red and gold gradient and wear a crown", "Saraswati")
+        val look = first.of("Saraswati")
         assertFalse(look.plain)
-        assertEquals(look, Looks(kept::get, kept::set).of("Jarvis"))
+        assertEquals(look, Looks(kept::get, kept::set).of("Saraswati"))
     }
 
     @Test fun everyGarmentHasItsOwnNames() {
@@ -206,7 +206,7 @@ class LooksTest {
         val lincoln = "Now I have Abraham Lincoln’s face, as it was carved. I can have it in natural colours too."
         for (request in listOf(
             "change into face of abe linc", "Change into the face of Abe Lincoln", "Can you change your face into Abraham Lincoln?", "change your face to Abraham Lincoln's", "Turn into Abraham Lincoln", "Become Abe Lincoln", "look like Abraham Lincoln",
-            "Show me Abraham Lincoln’s face", "put on the face of Lincoln", "take on the appearance of Abraham Lincoln", "make your face look like Abe Lincoln", "make yourself Abraham Lincon", "dress up as Abraham Lincoln", "Jarvis, do the face of Abraham Lincoln please",
+            "Show me Abraham Lincoln’s face", "put on the face of Lincoln", "take on the appearance of Abraham Lincoln", "make your face look like Abe Lincoln", "make yourself Abraham Lincon", "dress up as Abraham Lincoln", "Saraswati, do the face of Abraham Lincoln please",
         )) {
             val (answer, look) = asked(request)
             assertEquals(request, lincoln, answer)
@@ -216,7 +216,7 @@ class LooksTest {
         assertEquals("Now I look like Isaac Newton, as near as a ball of dots can.", asked("change into the face of Newton").first)
         assertEquals("Now I look like a pirate.", asked("change into a pirate").first)
         for (request in listOf("Change your face to green", "make your face purple")) assertTrue(request, asked(request).first!!.contains(" now."))
-        for (request in listOf("Tell me about Abraham Lincoln", "Who was Abraham Lincoln?", "Show me the face of a clock", "get jobs", "Do you like Mozart?", "make a list of presidents", "change into something else")) assertNull(request, looks().command(request, "Jarvis"))
+        for (request in listOf("Tell me about Abraham Lincoln", "Who was Abraham Lincoln?", "Show me the face of a clock", "get jobs", "Do you like Mozart?", "make a list of presidents", "change into something else")) assertNull(request, looks().command(request, "Saraswati"))
     }
 
     @Test fun everyoneCanBeDrawn() {
@@ -226,7 +226,7 @@ class LooksTest {
             assertEquals(person.name, lines.size, linesRead(person.lines).size)
             val face = linesRead(person.lines).filterIsInstance<Change.TakeFace>().firstOrNull()?.face
             val answer = if (face != null) "Now I have ${face.name}’s face, as it was carved. I can have it in natural colours too." else "Now I look like ${person.name}, as near as a ball of dots can."
-            assertEquals(person.name, answer, looks().command("look like ${person.name}", "Jarvis"))
+            assertEquals(person.name, answer, looks().command("look like ${person.name}", "Saraswati"))
         }
     }
 
@@ -241,23 +241,23 @@ class LooksTest {
 
     @Test fun aFaceHasTheColoursOfLife() {
         val looks = looks()
-        assertNull("he was never carved from anyone", looks.command("in natural colours", "Jarvis"))
-        looks.command("change into Lincoln", "Jarvis")
-        assertEquals("These are the colours of life, as far as anyone knows them.", looks.command("in natural colours", "Jarvis"))
-        val alive = looks.of("Jarvis")
+        assertNull("he was never carved from anyone", looks.command("in natural colours", "Saraswati"))
+        looks.command("change into Lincoln", "Saraswati")
+        assertEquals("These are the colours of life, as far as anyone knows them.", looks.command("in natural colours", "Saraswati"))
+        val alive = looks.of("Saraswati")
         assertEquals(faceCalled("lincoln")!!.natural, alive.dyes)
         for (request in listOf("Lincoln’s face in natural colours", "Look like Abraham Lincoln in real colours", "Change your face to Abe Lincoln, in colour", "Put on the face of Abraham Lincoln in true to life colours")) {
             val other = looks()
-            assertEquals(request, "Now I have Abraham Lincoln’s face, in the colours of life.", other.command(if (request.startsWith("Lincoln")) "Show me $request" else request, "Jarvis"))
-            assertEquals(request, alive, other.of("Jarvis"))
+            assertEquals(request, "Now I have Abraham Lincoln’s face, in the colours of life.", other.command(if (request.startsWith("Lincoln")) "Show me $request" else request, "Saraswati"))
+            assertEquals(request, alive, other.of("Saraswati"))
         }
         for (request in listOf("Use your real colours", "make it realistic", "look more human", "show me the real colours", "go to natural colours", "be more lifelike", "natural skin colours please")) {
-            val other = looks().also { it.command("change into Lincoln", "Jarvis") }
-            other.command(request, "Jarvis")
-            assertEquals(request, alive, other.of("Jarvis"))
+            val other = looks().also { it.command("change into Lincoln", "Saraswati") }
+            other.command(request, "Saraswati")
+            assertEquals(request, alive, other.of("Saraswati"))
         }
-        assertEquals("I look like myself again.", looks.command("go back to normal", "Jarvis"))
-        assertTrue(looks.of("Jarvis").plain)
+        assertEquals("I look like myself again.", looks.command("go back to normal", "Saraswati"))
+        assertTrue(looks.of("Saraswati").plain)
     }
 
     @Test fun withAFaceTheyHaveMoreParts() {
@@ -267,15 +267,15 @@ class LooksTest {
         assertEquals("I’m wearing round glasses now.", looks.command("wear glasses", "Iris")!!.replace("wearing glasses", "wearing round glasses"))
         assertEquals("My beard is red now.", looks.command("make your beard red", "Iris"))
         assertTrue(looks.command("shave off your beard", "Iris")!!.startsWith("My beard is carved from the same stone"))
-        assertTrue("he had none", looks().also { it.command("change into Mozart", "Jarvis") }.command("make your beard red", "Jarvis")!!.startsWith("I haven’t got a beard"))
+        assertTrue("he had none", looks().also { it.command("change into Mozart", "Saraswati") }.command("make your beard red", "Saraswati")!!.startsWith("I haven’t got a beard"))
     }
 
     @Test fun whatIsBehindHimStays() {
         for (person in people()) assertTrue(person.name, linesRead(person.lines).none { it is Change.Dyed && it.part == Part.Room })
         val looks = looks()
-        looks.command("make the background green", "Jarvis")
-        val green = looks.of("Jarvis").dyes.getValue(Part.Room)
-        for (request in listOf("dress up as a pirate", "change into Darth Vader", "look like Einstein", "look like the galaxy")) { looks.command(request, "Jarvis"); assertEquals(request, green, looks.of("Jarvis").dyes[Part.Room]) }
+        looks.command("make the background green", "Saraswati")
+        val green = looks.of("Saraswati").dyes.getValue(Part.Room)
+        for (request in listOf("dress up as a pirate", "change into Darth Vader", "look like Einstein", "look like the galaxy")) { looks.command(request, "Saraswati"); assertEquals(request, green, looks.of("Saraswati").dyes[Part.Room]) }
     }
 
     @Test fun someoneItDoesNotKnowIsWorkedOut() {

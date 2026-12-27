@@ -94,9 +94,9 @@ class NowTest {
     }
 
     @Test fun saysHelloOnlyOnceItKnowsThereIsNoModel() {
-        assertEquals("Hello, I’m Jarvis.", ChatState(visible = true).now(false).words)
-        assertEquals("Jarvis couldn’t speak that.", ready.copy(notice = "Jarvis couldn’t speak that.").now(false).more)
-        assertEquals("Open Settings, Apps, Jarvis.", ready.copy(notice = "Open Settings, Apps, Jarvis.").now(false).more)
+        assertEquals("Hello, I’m Saraswati.", ChatState(visible = true).now(false).words)
+        assertEquals("Saraswati couldn’t speak that.", ready.copy(notice = "Saraswati couldn’t speak that.").now(false).more)
+        assertEquals("Open Settings, Apps, Saraswati.", ready.copy(notice = "Open Settings, Apps, Saraswati.").now(false).more)
         assertFalse("Hello" in ChatState().now(false).words)
     }
 
@@ -131,7 +131,7 @@ class NowTest {
 
     @Test fun saysHowToCallHim() {
         val waits = ready.copy(microphone = false, listening = false, awaitsCall = true)
-        assertEquals("Say “Hey Jarvis”", waits.now(false).standing)
+        assertEquals("Say “Hey Saraswati”", waits.now(false).standing)
         assertEquals(Mood.Idle, waits.now(false).mood)
         assertEquals("Ready when you are.", waits.now(false).words)
         assertEquals(Main.Talk, waits.now(false).main)
@@ -153,7 +153,7 @@ class NowTest {
         fun said(vararg alerts: Alert) = ready.copy(ringing = alerts.toList()).now(false).let { it.caption to it.words }
         assertEquals("" to "Time’s up", said(Alert(1, AlertKind.Timer, 0)))
         assertEquals("Ringing now" to "Time’s up\nLeave", said(Alert(1, AlertKind.Timer, 0), Alert(2, AlertKind.Alarm, 0, label = "Leave")))
-        assertEquals("Reminder" to "Unlock your phone and open Jarvis to read it.", said(Alert(1, AlertKind.Reminder, 0, labelLocked = true)))
+        assertEquals("Reminder" to "Unlock your phone and open Saraswati to read it.", said(Alert(1, AlertKind.Reminder, 0, labelLocked = true)))
     }
 
     @Test fun aNewReplyLeavesNoTraceOfTheOldOne() {

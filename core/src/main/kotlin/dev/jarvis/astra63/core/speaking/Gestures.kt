@@ -101,12 +101,12 @@ private val KEPT = listOf(
 
 private val opening = Regex(
     "^(?:(?:please|now|ok|okay|and|then|just|hey|hi|hello|so|no|yes|well|right|alright|quickly|slowly|try to|try|can you|could you|will you|would you|can u|i want you to|i would like you to|i'd like you to|" +
-        "i said|i asked you to|i told you to|go on|go ahead and|let me see you|let's see you|show me how you|jarvis|iris|plato|brahma) )+",
+        "i said|i asked you to|i told you to|go on|go ahead and|let me see you|let's see you|show me how you|saraswati|jarvis|iris|plato|brahma) )+",
 )
-private val ending = Regex("(?: (?:please|now|again|for me|for us|then|quickly|slowly|fast|really fast|rapidly|properly|a bit|a little|once|one time|if you can|at the same time|a lot|in a row|on the trot|straight|back to back|without stopping|jarvis|iris|plato|brahma))+$")
+private val ending = Regex("(?: (?:please|now|again|for me|for us|then|quickly|slowly|fast|really fast|rapidly|properly|a bit|a little|once|one time|if you can|at the same time|a lot|in a row|on the trot|straight|back to back|without stopping|saraswati|jarvis|iris|plato|brahma))+$")
 
 /** What is left of a part that only makes the request polite, as in "Hey, blink, please". */
-private val polite = whole("please|now|ok|okay|hey|hi|hello|so|no|yes|well|right|alright|thanks|thank you|go on|come on|again|for me|jarvis|iris|plato|brahma")
+private val polite = whole("please|now|ok|okay|hey|hi|hello|so|no|yes|well|right|alright|thanks|thank you|go on|come on|again|for me|saraswati|jarvis|iris|plato|brahma")
 private val between = Regex("\\s*(?:,\\s*(?:and\\s+)?(?:then\\s+)?|\\.\\s+|;\\s*|\\band then\\b|\\bthen\\b|\\band\\b|\\bbefore you\\b)\\s*")
 
 private val untilTold = Regex(" (?:for (?:a (?:while|bit|long time)|ever)|forever|until i (?:say|tell you)(?: .*)?|and (?:hold|keep) it|non ?-?stop|continuously|constantly)$")

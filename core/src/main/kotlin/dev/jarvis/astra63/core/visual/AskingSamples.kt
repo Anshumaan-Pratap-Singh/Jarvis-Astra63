@@ -101,12 +101,12 @@ private val goOn = pattern(
         """(?:there(?:['’]s| is) )?nothing(?:['’]s)?(?: (?:there|here|happened|appeared|showed up|came up|is showing|showing|on (?:the|my) screen))?|""" +
         """(?:(?:jarvis|iris|plato|brahma),? )?you (?:(?:haven|didn|don|won)['’]?t|have not|did not|have|still haven['’]?t|never|said you (?:would|did|had|were going to)|promised to)(?: (?:actually|even|really|ever|still|not|just))* """ +
         """(?:show|showed|shown|showing|draw|drew|drawn|display|displayed|do|did|done|make|made|generate|generated|give|gave|given)(?: me| us)?(?: (?:it|this|that|one|anything|nothing|any (?:image|picture)s?|(?:a|the) (?:image|picture|graph|chart|histogram|diagram|plot|drawing)))?(?: yet| at all| though)?|""" +
-        """(?:there(?:['’]s| is) )?(?:still )?no (?:image|picture|graph|chart|histogram|diagram|plot|drawing)(?: (?:there|here|yet|on (?:the|my) screen))?|(?:it|that)(?:['’]s| is) (?:still )?not (?:there|showing|here|working|on (?:the|my) screen)|hurry up|yes|yeah|yep|sure|ok(?:ay)?|please|actually|well|no|but|so|then|now|right|come on|jarvis|and|just|properly|instead|again|for me|""" +
+        """(?:there(?:['’]s| is) )?(?:still )?no (?:image|picture|graph|chart|histogram|diagram|plot|drawing)(?: (?:there|here|yet|on (?:the|my) screen))?|(?:it|that)(?:['’]s| is) (?:still )?not (?:there|showing|here|working|on (?:the|my) screen)|hurry up|yes|yeah|yep|sure|ok(?:ay)?|please|actually|well|no|but|so|then|now|right|come on|saraswati|jarvis|and|just|properly|instead|again|for me|""" +
         """you can(?: actually)?(?: (?:draw|make|do|create|generate|show)(?: (?:images?|pictures?|graphs?|charts?|it|them|one|that|this))?)?|""" +
         """(?:please )?go (?:ahead|on|for it)|do (?:it|that|so|one)|try (?:again|it)|(?:$VERB)(?: me)? (?:it|one|that|this|the (?:image|picture|graph|chart|histogram|diagram|plot)))\b\W*)+$""",
 )
 private val wrongPicture = pattern(
-    """^(?:no|nope|wrong|jarvis|but|\W)*\b(?:that|this|it)(?:['’]s| is| was)?(?: (?:not|definitely not|still not)|n['’]t| isn['’]t| wasn['’]t) (?:how |what )?(?:(?:the|a|an|right|correct|actual|real) )*""" +
+    """^(?:no|nope|wrong|saraswati|jarvis|but|\W)*\b(?:that|this|it)(?:['’]s| is| was)?(?: (?:not|definitely not|still not)|n['’]t| isn['’]t| wasn['’]t) (?:how |what )?(?:(?:the|a|an|right|correct|actual|real) )*""" +
         """(?:graph|plot|curve|chart|picture|drawing|diagram|shape) (?:of|for) (.+?)[.!?]*$""",
 )
 private val aboutPictures = pattern("""\b(?:draw|drawing|shown?|showing|display(?:ed|ing)?|images?|pictures?|graphs?|charts?|histograms?|plots?|diagrams?|sketch|generate|visuals?|visuali[sz]e)\b""")

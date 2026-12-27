@@ -79,7 +79,7 @@ class DownloadsTest {
         download { throw ConnectionLost("Gone") }
         assertEquals(setOf("model:gemma"), downloads.wanted)
         assertNotNull(planned())
-        assertEquals("A new start of Jarvis still knows it", setOf("model:gemma"), Downloads(app).wanted)
+        assertEquals("A new start of Saraswati still knows it", setOf("model:gemma"), Downloads(app).wanted)
     }
 
     @Test fun whatTheOwnerOrAnErrorStoppedIsForgotten() {

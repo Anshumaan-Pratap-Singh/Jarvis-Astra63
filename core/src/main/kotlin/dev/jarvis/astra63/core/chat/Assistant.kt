@@ -63,6 +63,8 @@ import dev.jarvis.astra63.core.sums.exactAnswer
 import dev.jarvis.astra63.core.things.Form
 import dev.jarvis.astra63.core.things.Found
 import dev.jarvis.astra63.core.things.formNamed
+import dev.jarvis.astra63.core.things.kindOf
+import dev.jarvis.astra63.core.things.mentions
 import dev.jarvis.astra63.core.things.repainted
 import dev.jarvis.astra63.core.visual.Picture
 import dev.jarvis.astra63.core.visual.PictureReader
@@ -217,7 +219,7 @@ class Assistant(
     private val filmer: Filmer? = null,
     private val today: () -> String,
     /** What Jarvis calls himself now. */
-    private val name: () -> String = { "Jarvis" },
+    private val name: () -> String = { "Saraswati" },
     private val limits: Limits = Limits(),
     private val reader: (String?) -> PictureReader = ::pictureReader,
     // A stuck native call holds its thread, so use a pool with threads to spare.
@@ -799,23 +801,45 @@ class Assistant(
 
     /** He becomes something that the language model has to draw first. */
     private suspend fun imagine(id: Long, request: String, thing: String, page: Page): Outcome {
-        page.show("Give me a moment to work out what $thing looks like.")
+        page.show("Give me a moment to look up what $thing looks like.")
+        val about = looks(thing, page)
+        val sources = about.map { it.source }
+        // A guess is no use to somebody who wants to see the real thing.
+        if (about.isEmpty()) {
+            page.show(" I couldn’t find anything about it, so I won’t make it up. " + if (knowledge == null) "Try something else." else "With web search on and a connection I can look further, or call it by another name.")
+            return Outcome.Answered(page.text)
+        }
+        guarded { about.firstNotNullOfOrNull { kindOf(it.text) } }?.let { kind ->
+            page.form(kind.form)
+            page.show(" ${thing.replaceFirstChar(Char::uppercase)} is a kind of ${kind.form.name.substringAfter(' ')}, so here’s ${kind.form.name}. I have no model of the exact one.")
+            return Outcome.Answered(page.text, sources)
+        }
         var drawn: Picture? = null
         val words = StringBuilder()
         val quiet = Page({ words.append(it) }, { words }, { drawn = it }, page.reading, { _, _ -> }, null, {}, { _, _ -> }, page.searching)
-        val picture = (draw(id, request, Wish.New, emptyList(), null, null, quiet) as? Outcome.Answered)?.picture?.let(::readPicture)
+        val picture = (draw(id, request, Wish.New, emptyList(), null, null, quiet, about = about) as? Outcome.Answered)?.picture?.let(::readPicture)
         if (picture == null) {
-            page.show(" No, I can’t make that one. Try something else.")
-            return Outcome.Answered(page.text)
+            page.show(" I read about it, but I can’t build that one. Try something else.")
+            return Outcome.Answered(page.text, sources)
         }
         if (picture.turns) {
             page.form(Form(thing) { checkNotNull(picture.dots(it)) })
-            page.show(" Here I am, as well as I can.")
-            return Outcome.Succeeded(page.text)
+            page.show(" I built this from what I read, so it’s only roughly right.")
+            return Outcome.Answered(page.text, sources)
         }
         page.draw(picture)
-        page.show(" Here it is.")
-        return Outcome.Answered(page.text, picture = picture.source)
+        page.show(" Here it is, drawn from what I read.")
+        return Outcome.Answered(page.text, sources, picture.source)
+    }
+
+    /** What is known about [thing]: first what is on the phone, and then what the web says, if the owner lets him ask it. */
+    private suspend fun looks(thing: String, page: Page): List<Passage> {
+        val bare = thing.replace(Regex("^(?:an?|the) "), "")
+        for (question in listOf("What is $thing?", "Search the web for $bare")) {
+            val found = ignoringFailure { lookUp(question, page) }.orEmpty().filter { mentions(it, bare) }
+            if (found.isNotEmpty()) return found.take(2).map { it.copy(text = it.text.take(900)) }
+        }
+        return emptyList()
     }
 
     /** The language model puts a wish for another look into lines that can be drawn. Null when it was about something else after all. */
@@ -1102,12 +1126,13 @@ class Assistant(
         return Outcome.Answered(page.text, picture = picture.source)
     }
 
-    private suspend fun draw(id: Long, request: String, wish: Wish, history: List<Exchange>, showing: String?, paper: Extract?, page: Page, foreign: Foreign? = null): Outcome {
+    private suspend fun draw(id: Long, request: String, wish: Wish, history: List<Exchange>, showing: String?, paper: Extract?, page: Page, foreign: Foreign? = null, about: List<Passage>? = null): Outcome {
         val change = showing.takeIf { wish == Wish.Change }
         val (memories, passages) = coroutineScope {
             val memories = async { if (change == null) recall(request).take(3) else emptyList() }
             val passages = async {
-                if (change == null && paper != null) paper.parts.take(3).map { Passage(it.text, paper.paper.source(listOf(it))) }
+                if (about != null) about.map { it.copy(text = it.text.take(600)) }
+                else if (change == null && paper != null) paper.parts.take(3).map { Passage(it.text, paper.paper.source(listOf(it))) }
                 else if (change != null || !needsFacts(request)) emptyList()
                 else ignoringFailure { lookUp(request, page) }.orEmpty().take(2).map { it.copy(text = it.text.take(600)) }
             }

@@ -149,7 +149,7 @@ internal fun ofTheOwner(description: String) = ofOwner.containsMatchIn(descripti
 
 private val oneself = pattern("""\b(?:you|yourself)\b(?! (?:can|could|like|want|think|know|see))""")
 private val looks = mapOf(
-    "Jarvis" to "a glowing sphere made of thousands of tiny blue dots of light, with branching nerves growing out of it, floating in the deep blue dark",
+    "Saraswati" to "a glowing sphere made of thousands of tiny blue dots of light, with branching nerves growing out of it, floating in the deep blue dark",
 )
 
 /** "An image of you" as something that the model knows. */

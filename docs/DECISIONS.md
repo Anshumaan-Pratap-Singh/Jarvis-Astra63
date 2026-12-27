@@ -1,5 +1,14 @@
 # Decisions
 
+## Saraswati (preview 43)
+
+The owner, on 27 December 2026: "Rename Jarvis to Saraswati."
+
+- **Everything that is read, heard or said has the new name:** screens, settings, notifications, the widget, the app's own name, new files in the gallery, and the prompt. The app answers to "Hey Saraswati" and no longer to "Hey Jarvis". "Jarvis" in front of a request is still left out of it, because habits last.
+- **What only the app sees keeps the old name:** the package and the signing key, on which updates and the Gmail sign-in depend, all stored data, `.jarvis` backups, the link to the PC, the folder on a PC, the memory server and the names of releases on GitHub. Renaming those would lose memories or sign-ins and gain nothing.
+- **Saraswati is also a goddess, a river and a first name.** So the name is only taken for a call after a greeting, in front of an order, or behind a comma at the end. "Remind me about Saraswati" and "Who is Saraswati?" stay whole.
+- **The text says neither he nor she** where that was easy to avoid. The comments in the code still say he.
+
 ## One Jarvis, only dots (preview 41)
 
 The owner, on 27 December 2026: "Remove all of the 3 models, character models, and remove the inner bit of the sphere. It should only be just the dots." "The voices, I should be able to choose from 3. Iris, Plato, and Brahma, as well as system." "The only name it should respond to is Jarvis."

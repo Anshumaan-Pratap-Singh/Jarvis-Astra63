@@ -108,7 +108,7 @@ internal class HistoryFile(private val file: File, private val limit: Int = 500,
             if (added > 0) save()
         } catch (_: IOException) {
             current.value = before
-            throw PartFailure("Jarvis couldn’t save the restored chat. Free some storage, then try again.")
+            throw PartFailure("Saraswati couldn’t save the restored chat. Free some storage, then try again.")
         }
         return added
     }

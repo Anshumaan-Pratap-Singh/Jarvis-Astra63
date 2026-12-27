@@ -291,7 +291,7 @@ internal class OwnTalker private constructor(
         private const val LONGEST_REST_MS = 240
         private const val START_LIMIT_MS = 60_000L
         private const val PATIENT_LIMIT_MS = 300_000L
-        private const val STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
+        private const val STOPPED = "Saraswati’s voice stopped working. The reply is on your screen."
 
         /**
          * Loads the voice, which takes a few seconds, so do it before the first reply.

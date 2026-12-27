@@ -59,12 +59,12 @@ class AheadTest {
     @Test fun `what was begun in the pause is the answer`() = soon {
         val voice = Speaker()
         val jarvis = assistant(voice = voice)
-        jarvis.expect(7, "Jarvis $question", emptyList(), speak = true)
+        jarvis.expect(7, "Saraswati $question", emptyList(), speak = true)
         assertEquals("The sea is salty.", voice.tried.await().trim())
         assertEquals("", voice.said.toString())
-        assertEquals(7L, jarvis.expected("Jarvis, why is the sea salty?"))
+        assertEquals(7L, jarvis.expected("Saraswati, why is the sea salty?"))
         model.rest.complete(Unit)
-        assertEquals(Outcome.Answered("The sea is salty. Rivers bring the salt."), jarvis.answer(7, "Jarvis, why is the sea salty?", emptyList(), true) {})
+        assertEquals(Outcome.Answered("The sea is salty. Rivers bring the salt."), jarvis.answer(7, "Saraswati, why is the sea salty?", emptyList(), true) {})
         assertEquals("The sea is salty. Rivers bring the salt.", voice.said.toString())
         assertTrue(model.asked.single().tentative)
         assertNull(jarvis.expected(question))
@@ -131,7 +131,7 @@ class AheadTest {
 
     @Test fun `what needs no model is only tried by the voice`() = soon {
         val sum = listOf(Exchange(1, "do 5 plus 4", "5 + 4 = 9."))
-        for ((request, answer) in listOf("Jarvis, do 12 times 12" to "12 × 12 = 144.", "times that by 2" to "9 × 2 = 18.", "what's your name" to null)) {
+        for ((request, answer) in listOf("Saraswati, do 12 times 12" to "12 × 12 = 144.", "times that by 2" to "9 × 2 = 18.", "what's your name" to null)) {
             val voice = Speaker()
             val jarvis = assistant(Model(tries = false), voice)
             jarvis.expect(7, request, sum, speak = true)

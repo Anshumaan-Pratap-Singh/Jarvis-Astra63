@@ -21,7 +21,7 @@ data class PairingCode(val place: String, val secret: String) {
         /** Throws [PartFailure] when [text] isn't the code from Jarvis on a computer. */
         fun read(text: String): PairingCode {
             val parts = text.filterNot { it.isWhitespace() }.takeIf { it.startsWith(MARK, ignoreCase = true) }?.drop(MARK.length)?.split('.')
-            if (parts?.size != 2 || parts.any { it.isEmpty() }) throw PartFailure("That isn’t the code from Jarvis on your PC. There it’s under “Your phone”.")
+            if (parts?.size != 2 || parts.any { it.isEmpty() }) throw PartFailure("That isn’t the code from Saraswati on your PC. There it’s under “Your phone”.")
             return PairingCode(parts[0], parts[1])
         }
     }

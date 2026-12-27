@@ -371,7 +371,7 @@ class Narrator(
         const val OPENING_REST_MS = 120
 
         val SPACES = Regex("\\s+")
-        const val VOICE_STOPPED = "Jarvis’s voice stopped working. The reply is on your screen."
+        const val VOICE_STOPPED = "Saraswati’s voice stopped working. The reply is on your screen."
     }
 }
 

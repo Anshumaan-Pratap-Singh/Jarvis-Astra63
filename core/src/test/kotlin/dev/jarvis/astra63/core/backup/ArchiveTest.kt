@@ -72,6 +72,6 @@ class ArchiveTest {
         }
         val (told, found) = read(file.toByteArray(), "")
         assertEquals(1 to listOf("fine.jpg"), told.size to found.keys.toList())
-        assertTrue("isn’t a Jarvis backup" in why(ByteArrayOutputStream().also { ZipOutputStream(it).use { zip -> zip.putNextEntry(ZipEntry("other")) } }.toByteArray(), ""))
+        assertTrue("isn’t a Saraswati backup" in why(ByteArrayOutputStream().also { ZipOutputStream(it).use { zip -> zip.putNextEntry(ZipEntry("other")) } }.toByteArray(), ""))
     }
 }

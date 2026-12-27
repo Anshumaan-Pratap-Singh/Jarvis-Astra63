@@ -169,7 +169,7 @@ class OtherScreensTest : LookTest() {
     @Test fun images() = topic(Topic.Images, quiet.copy(images = true))
     @Test fun callsBefore() = topic(Topic.Calls, quiet, name = "calls-before", light = true)
     @Test @Config(qualifiers = TALL) fun calls() = topic(
-        Topic.Calls, quiet.copy(callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Jarvis to listOf("▁HE Y ▁JA R V"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000),
+        Topic.Calls, quiet.copy(callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Saraswati to listOf("▁HE Y ▁JA R V"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000),
         AlarmNeeds(xiaomi = XiaomiStep.entries, opensAnywhere = false), light = true,
     )
     @Test fun voices() = topic(Topic.Voice, quiet, light = true)
@@ -281,7 +281,7 @@ class OtherScreensTest : LookTest() {
     @Test fun settingsMessage() {
         var state by mutableStateOf(SettingsState(hearing = true))
         both("settings-before", alsoLight = false) { SettingsScreen(state, AlarmNeeds(), SettingsCalls()) }
-        state = state.copy(message = "Jarvis can listen now. Tap Talk in the chat.")
+        state = state.copy(message = "Saraswati can listen now. Tap Talk in the chat.")
         Snapshot.sendApplyNotifications()
         save("settings-message", 600)
     }

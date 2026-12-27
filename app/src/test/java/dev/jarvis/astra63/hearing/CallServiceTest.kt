@@ -71,11 +71,11 @@ class CallServiceTest {
         assertTrue("Nobody asked for it", titles().none { "Hey" in it })
         wants(true)
         AlertReceiver().onReceive(app, boot)
-        assertEquals(listOf("“Hey Jarvis” doesn’t work yet"), titles().filter { "Hey" in it })
+        assertEquals(listOf("“Hey Saraswati” doesn’t work yet"), titles().filter { "Hey" in it })
     }
 
     @Test fun keepsWhatTheOwnerChose() {
-        val chosen = CallChoices(true, false, CallEase.Easy, WhenLocked.Nothing, false, false, mapOf(Callee.Jarvis to listOf("▁HE Y ▁JA R VI S", "▁HE Y ▁JA R V")))
+        val chosen = CallChoices(true, false, CallEase.Easy, WhenLocked.Nothing, false, false, mapOf(Callee.Saraswati to listOf("▁HE Y ▁JA R VI S", "▁HE Y ▁JA R V")))
         calls.change(chosen)
         calls.took(5_000, 40)
         calls.took(5_000, 2)

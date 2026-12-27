@@ -44,7 +44,7 @@ class OpeningsTest {
         val density = context.resources.displayMetrics.density
         for (wide in listOf(180, 330)) {
             val view = JarvisWidget.strip(context).apply(context, FrameLayout(context))
-            assertEquals("Ask Jarvis", view.findViewById<TextView>(R.id.widget_ask).text.toString())
+            assertEquals("Ask Saraswati", view.findViewById<TextView>(R.id.widget_ask).text.toString())
             val width = (wide * density).toInt()
             val height = (64 * density).toInt()
             view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))

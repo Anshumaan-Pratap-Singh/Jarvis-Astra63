@@ -35,7 +35,7 @@ class IntroductionsTest {
     }
 
     @Test fun `never goes by another name`() {
-        for (reply in listOf("My name is Rowan Ashdown Hale.", "I'm Rowan.", "My name is Iris.", "I am Jarvis.", "My name is Gemma.", "My name is Rowen Ashdown Hale.")) {
+        for (reply in listOf("My name is Rowan Ashdown Hale.", "I'm Rowan.", "My name is Iris.", "I am Saraswati.", "My name is Gemma.", "My name is Rowen Ashdown Hale.")) {
             val heard = said(reply, "Which name do your friends use for you, what is your name?")
             assertEquals(reply, reply.substringBefore(if ("name" in reply) " is" else reply.split(' ')[if (reply.startsWith("I'm")) 1 else 2]).trim() + (if ("name" in reply) " is" else "") + " Plato.", heard)
         }

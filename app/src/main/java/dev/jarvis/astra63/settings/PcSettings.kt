@@ -31,11 +31,11 @@ internal fun YourPc(pc: Pc, shares: Boolean, busy: Boolean, calls: PcCalls, forg
     if (pc is Pc.Here || pc is Pc.Away) {
         Why(
             if (pc is Pc.Here) "Your questions, photos and files are encrypted all the way to your PC, so nobody in between can read them. When it goes off, I carry on here."
-            else "Is Jarvis open there, and are both online? I keep looking, and use the PC as soon as it’s back.",
+            else "Is Saraswati open there, and are both online? I keep looking, and use the PC as soon as it’s back.",
         )
         if (pc is Pc.Here) Why(
             when {
-                pc.memory == null -> "It doesn’t share my memory yet. For that it needs the newest version of Jarvis for PC."
+                pc.memory == null -> "It doesn’t share my memory yet. For that it needs the newest version of Saraswati for PC."
                 !shares -> "It has memories of its own. To have the same ones here and there, start sharing under “Other AIs”."
                 pc.memory.isNullOrEmpty() -> "I’m bringing the memories and notes on both together."
                 else -> "We share one memory. What you add, change or forget here is soon the same there, and the other way round. PDFs, pictures and sketches don’t go to the PC, only their words."
@@ -47,7 +47,7 @@ internal fun YourPc(pc: Pc, shares: Boolean, busy: Boolean, calls: PcCalls, forg
     }
     var typing by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
-    Why("With Jarvis on your PC too, I can think with its larger language model, from anywhere. There, open “Your phone” and show the code.")
+    Why("With Saraswati on your PC too, I can think with its larger language model, from anywhere. There, open “Your phone” and show the code.")
     Plate("Take a photo of the code", calls.photograph, Modifier.fillMaxWidth(), Stuff.Solid, !busy)
     if (typing) {
         WritingPlate(code, { code = it }, "The code from your PC", singleLine = true)

@@ -103,7 +103,7 @@ internal data class Debate(val topic: String, val first: String = "Plato", val s
         /** What Jarvis asks when nobody said what the debate is about. The next thing that the owner says is taken for it. */
         const val WHAT_ABOUT = "What should Plato and Brahma argue about?"
 
-        private const val BEFORE = """^\W*(?:(?:hey|hi|ok|okay|so|and|please|now|right|well|jarvis|you two|both|$NAMES)\W+)*"""
+        private const val BEFORE = """^\W*(?:(?:hey|hi|ok|okay|so|and|please|now|right|well|saraswati|jarvis|you two|both|$NAMES)\W+)*"""
         private const val WHO = """(?:you(?: (?:two|three|all|guys|both))?|we|they|them|(?:(?:$NAMES)(?:,? and |, )?)+|the (?:two|three)(?: of (?:you|them))?)"""
         private const val MAY = """(?:(?:can|could|would|will) $WHO (?:please )?|let['’]?s |let us |i (?:want|would like|['’]d like) (?:$WHO )?(?:to )?|i['’]d like (?:$WHO )?(?:to )?|please )?"""
         private const val HAVE = """(?:have|hold|start|do|hear|see|watch|run|stage|begin|give me|set up|listen to)"""

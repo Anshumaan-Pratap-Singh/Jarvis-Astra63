@@ -26,7 +26,7 @@ class AlertReceiver : BroadcastReceiver() {
         val due = try {
             JarvisAlerts.book(context).fire(id)
         } catch (_: PartFailure) {
-            AlertNotifications(context).showMissed("Something was due just now, but I couldn’t read what it was. Open Jarvis to check.")
+            AlertNotifications(context).showMissed("Something was due just now, but I couldn’t read what it was. Open Saraswati to check.")
             return
         }
         if (due) AlertService.start(context)

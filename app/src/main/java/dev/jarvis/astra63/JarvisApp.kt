@@ -286,7 +286,7 @@ internal class Parts(private val app: Application) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            throw PartFailure("This phone couldn’t start better memory search. Jarvis still searches your memories by their words.")
+            throw PartFailure("This phone couldn’t start better memory search. Saraswati still searches your memories by their words.")
         }
         val shared = AskedOnce(embedder)
         memory.embedder = shared

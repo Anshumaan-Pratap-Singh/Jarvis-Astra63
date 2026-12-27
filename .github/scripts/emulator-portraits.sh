@@ -33,7 +33,7 @@ filmed 'Make a video of the graph of x squared minus 3' v1-graph 600
 filmed 'Make a video of yourself saying know thyself, my friend, for it is the work of a lifetime' v2-saying 900
 # What he says about it comes from the language model.
 filmed 'Make a 10 second video of yourself talking about the rain' v3-talking 1200
-adb pull /sdcard/Movies/Jarvis "$out/portraits"
+adb pull /sdcard/Movies/Saraswati "$out/portraits"
 [[ $(find "$out/portraits" -name '*.mp4' -size +200k | wc -l) == 3 ]] || { echo "The films were not saved." >&2; ls -la "$out/portraits" >&2; exit 1; }
 open_menu
 open_page 'Settings'

@@ -99,7 +99,7 @@ class ChatScreensTest : LookTest() {
         Examples.alert(AlertKind.Alarm, "Leave for the station", 3), Examples.alert(AlertKind.Reminder, "Ring the dentist about Thursday", 4),
     ), listening = false))
     @Test fun notice() = chat("notice", Examples.answered("How far away is the Moon?", "About 384,000 kilometres.").copy(
-        notice = "Jarvis can’t hear anything. Another app may be using the microphone.", microphone = false, listening = false,
+        notice = "Saraswati can’t hear anything. Another app may be using the microphone.", microphone = false, listening = false,
     ))
 
     private fun debate(name: String, state: ChatState) = shoot("debate-$name") { JarvisTheme { InTheRoom(calm = false) { ChatScreen(state, ChatCalls(loudness = Examples.loudness())) } } }

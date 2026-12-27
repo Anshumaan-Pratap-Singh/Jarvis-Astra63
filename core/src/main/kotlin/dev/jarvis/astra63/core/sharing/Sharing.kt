@@ -262,7 +262,7 @@ class Sharing(
 
     private suspend fun carryOut(request: Request, note: Note) {
         if (note.fact) {
-            val memory = memory ?: throw PartFailure("Jarvis couldn’t use its memory just now.")
+            val memory = memory ?: throw PartFailure("Saraswati couldn’t use its memory just now.")
             if (request.text == null) memory.delete(note.id) else memory.edit(note.id, request.text)
         } else if (request.text == null) notes.delete(note.id) else notes.edit(note.id, request.text)
     }

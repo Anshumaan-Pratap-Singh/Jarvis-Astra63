@@ -30,7 +30,7 @@ class WebSearchSettings(context: Context) {
     suspend fun saveKey(key: String) = withContext(Dispatchers.IO) {
         val trimmed = key.trim()
         if (!looksLikeTavilyKey(trimmed)) throw PartFailure("That doesn’t look like a Tavily key. They start with “tvly-”.")
-        if (!locked.write(trimmed)) throw PartFailure("Jarvis couldn’t save your key safely, so it wasn’t kept.")
+        if (!locked.write(trimmed)) throw PartFailure("Saraswati couldn’t save your key safely, so it wasn’t kept.")
     }
 
     suspend fun removeKey() = withContext(Dispatchers.IO) { locked.remove() }
@@ -42,7 +42,7 @@ class WebSearchSettings(context: Context) {
     suspend fun key(): String? = withContext(Dispatchers.IO) {
         if (!enabled) throw PartFailure("Web search is switched off. You can turn it on in settings.")
         if (!locked.exists) return@withContext null
-        locked.read() ?: throw PartFailure("Jarvis couldn’t read your Tavily key. Remove it in settings, or add it again.")
+        locked.read() ?: throw PartFailure("Saraswati couldn’t read your Tavily key. Remove it in settings, or add it again.")
     }
 
     private companion object {

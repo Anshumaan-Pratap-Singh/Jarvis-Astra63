@@ -10,7 +10,7 @@ private val greeting = Regex("""^$GREETING(?: there| again| to you)?(?:,? \p{Lu}
 /** What an introduction is made of besides a name. Anything else in the sentence is worth hearing. */
 private const val SMALL_TALK = """(?:and|or|but|so|your|you['’]re|the owner['’]s|own|private|personal|helpful|friendly|trusted|trusty|loyal|ai|on-device|digital|virtual|voice|assistant|companion|helper|guide|friend|here|to|help|assist|ready|at|service|living|lives?|that|who|which|on|this|phone|device|with|anything|whatever|everything|you|need|want|ask|I['’]m|I am|I|for|always|today|any|time|in|just|a|an|the|as|always|glad|happy|be|of|made|dots|stone|head|eye|3D|face)"""
 
-private val speaksOfWho = Regex("""\b(?:(?:your|ur) name|who (?:exactly )?(?:are|r) (?:you|u)|who (?:am i|is) (?:talking|speaking)|about (?:yourself|you)|call(?:ed)? (?:you|yourself)|are you called|introduce yourself|describe yourself|are you (?:really )?(?:iris|plato|brahma|jarvis)|what are you|you(?:['’]re| are) (?:not )?(?:iris|plato|brahma|jarvis)|(?:what['’]?s|what is|and|what about) yours)\b""", RegexOption.IGNORE_CASE)
+private val speaksOfWho = Regex("""\b(?:(?:your|ur) name|who (?:exactly )?(?:are|r) (?:you|u)|who (?:am i|is) (?:talking|speaking)|about (?:yourself|you)|call(?:ed)? (?:you|yourself)|are you called|introduce yourself|describe yourself|are you (?:really )?(?:iris|plato|brahma|saraswati|jarvis)|what are you|you(?:['’]re| are) (?:not )?(?:iris|plato|brahma|saraswati|jarvis)|(?:what['’]?s|what is|and|what about) yours)\b""", RegexOption.IGNORE_CASE)
 
 /** Then "I'm" may well be someone else. */
 private val writes = Regex("""\b(?:write|rewrite|draft|compose|letter|e-?mail|bio|essay|speech|introduce me|introduction|poem|story|pretend|role ?-?play|act (?:as|like)|imagine you|speak as|translate|translation|caption|cv|cover|profile|sentence|example|quote|lyrics|script|dialogue|monologue|play)\b""", RegexOption.IGNORE_CASE)
@@ -54,7 +54,7 @@ internal class Introductions(private val name: String, private val owner: List<S
     /** Whether a sentence was left out just now, and the space after it with it. */
     private var skipping = false
 
-    private val others = CHARACTERS + "jarvis" + MAKERS
+    private val others = CHARACTERS + "saraswati" + "jarvis" + MAKERS
     private val openings = buildList {
         for (who in others + name.lowercase() + owner.map { it.lowercase() }) for (start in listOf("i'm ", "i am ", "this is ", "it's ", "it is ", "call me ", "you can call me ", "as ")) add(start + who)
         for (start in listOf("i'm ", "i am ", "as ", "")) for (mine in listOf("your private", "your personal", "your own", "your assistant", "you're private", "the owner's", "a private", "an ai")) add(start + mine)

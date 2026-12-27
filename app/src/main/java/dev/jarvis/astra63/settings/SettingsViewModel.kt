@@ -203,7 +203,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun report() = listOfNotNull(
-        "Jarvis ${BuildConfig.VERSION_NAME}.",
+        "Saraswati ${BuildConfig.VERSION_NAME}.",
         listOfNotNull(parts.brain.lastLoad, parts.voice.loadMs?.let { "The voice took ${seconds(it)} s." }, parts.earsMs()?.let { "The ears took ${seconds(it)} s." }).joinToString(" ").takeIf { it.isNotEmpty() },
         parts.voice.lastReply?.let { "Last speech: $it" } ?: "Speech: nothing spoken yet.",
         parts.voice.ownVoiceProblem,
@@ -236,12 +236,12 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** Google lets the owner sign in before Gmail is switched on for this app, so only looking shows whether it works. */
     private suspend fun lookIn(): String {
         withContext(Dispatchers.IO) { parts.mailbox.find(Search(), 1) }
-        return "Jarvis can read your emails now. Ask “any new emails?” in the chat."
+        return "Saraswati can read your emails now. Ask “any new emails?” in the chat."
     }
 
     fun signOut() = work("Signing out…") {
         parts.mail.leave()
-        "Jarvis can’t read your emails any more. To take the permission away at Google too, open your Google account, Security, Third-party connections."
+        "Saraswati can’t read your emails any more. To take the permission away at Google too, open your Google account, Security, Third-party connections."
     }
 
     /** Gives [open] what the owner's new server needs to recognise this phone. */
@@ -317,7 +317,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             // Without a connection the server hears of it later.
             parts.sharing.shutPcOut()
         }
-        "Jarvis only thinks on this phone now. To take this phone off the PC’s list too, do it there."
+        "Saraswati only thinks on this phone now. To take this phone off the PC’s list too, do it there."
     }
 
     fun lookForPc() = parts.pc.side.look()
@@ -337,7 +337,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         // One hearing alone makes about twice as many mistakes, so both come together. The first already works meanwhile.
         current.update { it.copy(hearing = true, hearingBytes = null) }
         downloadSharpHearing()
-        "Jarvis can listen now. Tap Talk in the chat."
+        "Saraswati can listen now. Tap Talk in the chat."
     }
 
     fun removeHearing() = work("Removing speech recognition…") {
@@ -354,7 +354,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun installSharpHearing() = download("Downloading sharper hearing…", SHARP, "Sharper hearing") {
         downloadSharpHearing()
-        "Jarvis now checks every sentence you say. The first one takes a few seconds longer."
+        "Saraswati now checks every sentence you say. The first one takes a few seconds longer."
     }
 
     private suspend fun downloadSharpHearing() {
@@ -373,7 +373,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         wanted.forget(listOf(SHARP))
         parts.closeEars()
         parts.secondHearing.delete()
-        "Sharper hearing removed. Jarvis can still listen."
+        "Sharper hearing removed. Saraswati can still listen."
     }
 
     fun installChecking() = download("Downloading the checker…", CHECKING, "The checker") {
@@ -385,14 +385,14 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         parts.closeEars()
-        "Jarvis checks what he heard with a second model now."
+        "Saraswati checks what you said with a second model now."
     }
 
     fun removeChecking() = work("Removing the checker…") {
         wanted.forget(listOf(CHECKING))
         parts.closeEars()
         parts.checking.delete()
-        "The checker is removed. Jarvis still hears each sentence twice."
+        "The checker is removed. Saraswati still hears each sentence twice."
     }
 
     fun installFilter() = download("Downloading the filter for your voice…", FILTER, "The filter for your voice") {
@@ -404,7 +404,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         parts.closeEars()
-        if (current.value.knowsVoice) "Jarvis listens only to you now." else "Now read the sentence aloud, so that Jarvis knows your voice."
+        if (current.value.knowsVoice) "Saraswati listens only to you now." else "Now read the sentence aloud, so that Saraswati knows your voice."
     }
 
     fun removeFilter() = work("Removing the filter for your voice…") {
@@ -443,14 +443,14 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         parts.closeEars()
-        "You can speak Hindi and other languages now. Jarvis answers in the language that you use."
+        "You can speak Hindi and other languages now. Saraswati answers in the language that you use."
     }
 
     fun removeWorldHearing() = work("Removing the other languages…") {
         wanted.forget(listOf(WORLD))
         parts.closeEars()
         parts.worldHearing.delete()
-        "Jarvis only hears English now. You can still type in other languages."
+        "Saraswati only hears English now. You can still type in other languages."
     }
 
     fun installImages() = download("Downloading what I need for images…", IMAGES, "Making images") {
@@ -523,7 +523,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun removeMeaning() = work("Removing better memory search…") {
         wanted.forget(listOf(MEANING))
         parts.removeMeaning()
-        "Better memory search removed. Jarvis still searches your memories by their words."
+        "Better memory search removed. Saraswati still searches your memories by their words."
     }
 
     fun setSpeed(speed: Float) {
@@ -573,7 +573,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         parts.voices.delete()
         parts.voice.forget()
         current.update { it.copy(voice = null) }
-        "Jarvis now uses your phone’s own voice."
+        "Saraswati now uses your phone’s own voice."
     }
 
     private var trying = false
@@ -687,29 +687,29 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             current.update { it.copy(message = "Read “$title”.") }
         }
         when {
-            pages > 0 -> "Jarvis read $pages ${if (pages == 1) "page" else "pages"}. It carries on at night."
+            pages > 0 -> "Saraswati read $pages ${if (pages == 1) "page" else "pages"}. It carries on at night."
             ending == Ending.NoAnswer -> "None of the sites answered. Try again later."
             ending == Ending.Full -> "The space for learning is full. Choose more, or delete something."
             else -> "There is nothing new to read just now."
         }
     }
 
-    fun removeLearned() = work("Deleting what Jarvis learned…") {
+    fun removeLearned() = work("Deleting what Saraswati learned…") {
         learning.library.removeAll()
-        "Everything that Jarvis learned by itself is deleted."
+        "Everything that Saraswati learned by itself is deleted."
     }
 
     /** Writes the chat and memories to [uri], locked with [password] unless it is empty. */
     fun saveBackup(uri: Uri, password: String) = work("Saving your backup…") {
         withContext(Dispatchers.IO) {
-            (getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: throw PartFailure("Jarvis couldn’t write to that place. Choose another.")).use { parts.backup.write(it, password) }
+            (getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: throw PartFailure("Saraswati couldn’t write to that place. Choose another.")).use { parts.backup.write(it, password) }
         }
         if (password.isEmpty()) "Your backup is saved. It has no password, so anyone with the file can read it." else "Your backup is saved. You’ll need the password to restore it."
     }
 
     fun restoreBackup(uri: Uri, password: String) = work("Restoring your backup…") {
         withContext(Dispatchers.IO) {
-            (getApplication<Application>().contentResolver.openInputStream(uri) ?: throw PartFailure("Jarvis couldn’t open that file.")).use { parts.backup.read(it, password) }
+            (getApplication<Application>().contentResolver.openInputStream(uri) ?: throw PartFailure("Saraswati couldn’t open that file.")).use { parts.backup.read(it, password) }
         }
     }
 
@@ -719,7 +719,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeSnapshots() = work("Deleting the snapshots…") {
         withContext(Dispatchers.IO) { parts.snapshots.delete(null) }
-        "The snapshots are deleted. The next one is made when Jarvis is opened again."
+        "The snapshots are deleted. The next one is made when Saraswati is opened again."
     }
 
     fun cancel() {
@@ -768,7 +768,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             } catch (failure: DownloadFailure) {
                 message = failure.message
             } catch (_: FileNotFoundException) {
-                message = "Jarvis couldn’t open that file. Choose another."
+                message = "Saraswati couldn’t open that file. Choose another."
             } catch (_: IOException) {
                 message = "The connection failed. Check it, then try again."
             } finally {

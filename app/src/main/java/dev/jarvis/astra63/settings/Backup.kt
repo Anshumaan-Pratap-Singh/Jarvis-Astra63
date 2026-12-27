@@ -94,8 +94,8 @@ internal class Backup(
         } catch (_: JsonParseException) {
             null
         }
-        if (saved?.kind != KIND) throw PartFailure("That isn’t a Jarvis backup, so nothing was restored.")
-        if (saved.schema > SCHEMA) throw PartFailure("A newer version of Jarvis made this backup. Update the app to restore it.")
+        if (saved?.kind != KIND) throw PartFailure("That isn’t a Saraswati backup, so nothing was restored.")
+        if (saved.schema > SCHEMA) throw PartFailure("A newer version of Saraswati made this backup. Update the app to restore it.")
         val chat = history.restore(saved.chat.orEmpty().mapNotNull { it?.whole() })
         val remembered = addMemories(saved.memories.orEmpty().mapNotNull { it?.whole() })
         templates?.add(saved.templates.orEmpty().filterNotNull())

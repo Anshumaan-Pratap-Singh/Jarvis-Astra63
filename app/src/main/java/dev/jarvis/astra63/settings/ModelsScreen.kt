@@ -98,7 +98,7 @@ internal fun ModelsScreen(state: SetupState, calls: ModelCalls) {
                     Plate("Download all (${bytesName(missing.sumOf { it.model.file.bytes - it.bytes })})", calls.downloadAll, Modifier.fillMaxWidth(), enabled = idle)
                 }
                 if (missing.isNotEmpty()) {
-                    Quiet("Use Wi-Fi. A download goes on when you leave Jarvis, and the notification shows how far it is.", Modifier.asWords().padding(top = 14.dp))
+                    Quiet("Use Wi-Fi. A download goes on when you leave Saraswati, and the notification shows how far it is.", Modifier.asWords().padding(top = 14.dp))
                 }
             }
             if (!first) SpeedTests(state, calls)

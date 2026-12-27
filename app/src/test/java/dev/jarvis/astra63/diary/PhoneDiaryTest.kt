@@ -36,9 +36,9 @@ class Rows : ContentProvider() {
         return MatrixCursor(columns).also { cursor -> rows.forEach { row -> cursor.addRow(columns!!.map { row[it] }) } }
     }
     override fun getType(uri: Uri): String? = null
-    override fun insert(uri: Uri, values: ContentValues?) = error("Jarvis only reads")
-    override fun delete(uri: Uri, where: String?, args: Array<String>?) = error("Jarvis only reads")
-    override fun update(uri: Uri, values: ContentValues?, where: String?, args: Array<String>?) = error("Jarvis only reads")
+    override fun insert(uri: Uri, values: ContentValues?) = error("Saraswati only reads")
+    override fun delete(uri: Uri, where: String?, args: Array<String>?) = error("Saraswati only reads")
+    override fun update(uri: Uri, values: ContentValues?, where: String?, args: Array<String>?) = error("Saraswati only reads")
 
     companion object {
         var rows = emptyList<Map<String, Any?>>()

@@ -36,7 +36,7 @@ dump | grep -q 'I began to answer [0-9.]* s after a question' || { echo "There w
 tap 'Test again'
 sleep 14
 adb shell input keyevent KEYCODE_BACK
-wait_for 'text="Jarvis closed or was stopped while testing [^"]*' 120
+wait_for 'text="Saraswati closed or was stopped while testing [^"]*' 120
 to_chat
 sleep 3; peek after-speed-test 0
 no_crash "$package"

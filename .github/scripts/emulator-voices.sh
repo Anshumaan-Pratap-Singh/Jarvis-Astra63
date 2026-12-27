@@ -13,7 +13,7 @@ adb install -r "$apk"
 adb shell am force-stop "$package"
 adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
-wait_for 'text="Hello, I’m Jarvis\."' 60
+wait_for 'text="Hello, I’m Saraswati\."' 60
 open_menu
 open_page 'Settings'
 open_part 'I speak with [^"]*'

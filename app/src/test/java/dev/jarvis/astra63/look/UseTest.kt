@@ -155,7 +155,7 @@ class UseTest : ScreenTest() {
     @Test @Config(qualifiers = "w393dp-h3800dp-320dpi") fun settingsAreEasyToPress() {
         var topic by mutableStateOf<Topic?>(null)
         val state = SettingsState(hearing = true, sharpHearing = true, moreVoices = true, chosen = ChosenVoice.System, hasKey = true, learning = true, learned = Progress(12, 3_000_000, 0),
-            callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Jarvis to listOf("▁HE Y ▁JA R V"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000)
+            callsHere = true, calls = CallChoices(on = true, own = mapOf(Callee.Saraswati to listOf("▁HE Y ▁JA R V"))), callsOpenMs = 7_500_000, callsWorkMs = 190_000)
         val alarms = AlarmNeeds(SetupNeed.entries, XiaomiStep.entries, opensAnywhere = false)
         open { key(topic) { SettingsScreen(state, alarms, SettingsCalls(), topic) } }
         checkEverything()

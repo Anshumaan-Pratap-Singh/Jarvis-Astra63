@@ -52,6 +52,6 @@ internal fun withoutDontSave(text: String): String? {
     val plain = tidy(text)
     val asked = dontSave.find(plain) ?: return null
     return plain.removeRange(asked.range).trim(' ', ',', '.', ':', ';', '-', '!')
-        .replace(Regex("^(?:and|but|so|because|please|ok(?:ay)?|jarvis|hey jarvis)\\b[ ,]*|[ ,]*\\b(?:please|jarvis|ok(?:ay)?)$", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("^(?:and|but|so|because|please|ok(?:ay)?|saraswati|jarvis|hey saraswati|hey jarvis)\\b[ ,]*|[ ,]*\\b(?:please|(?<=, )saraswati|jarvis|ok(?:ay)?)$", RegexOption.IGNORE_CASE), "")
         .trim(' ', ',', '.', ':')
 }

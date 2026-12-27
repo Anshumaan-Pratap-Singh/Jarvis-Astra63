@@ -71,9 +71,9 @@ internal class ImageStore(private val folder: File) {
         val copy = copy(context, name)
         val photos = context.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "Jarvis ${if (film) "AI film " else ""}${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss"))}.${copy.extension}")
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "Saraswati ${if (film) "AI film " else ""}${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss"))}.${copy.extension}")
             put(MediaStore.MediaColumns.MIME_TYPE, type(name))
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${if (film) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES}/Jarvis")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${if (film) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES}/Saraswati")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val place = photos.insert(if (film) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IOException("The phone has no place for photos")
@@ -103,7 +103,7 @@ internal class ImageStore(private val folder: File) {
         file.parentFile?.mkdirs()
         file.outputStream().use { bitmap(pixels).compress(Bitmap.CompressFormat.JPEG, 95, it) }
         ExifInterface(file).run {
-            setAttribute(ExifInterface.TAG_SOFTWARE, "AI image, made by Jarvis with SD-Turbo")
+            setAttribute(ExifInterface.TAG_SOFTWARE, "AI image, made by Saraswati with SD-Turbo")
             saveAttributes()
         }
         return file

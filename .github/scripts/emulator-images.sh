@@ -27,7 +27,7 @@ type_message 'Make me an image of a lighthouse in a storm'
 made 900 i1-lighthouse
 tap 'Save to photos'
 wait_for 'text="Saved"' 30
-adb pull /sdcard/Pictures/Jarvis "$out/saved"
+adb pull /sdcard/Pictures/Saraswati "$out/saved"
 [[ $(find "$out/saved" -name '*.jpg' -size +20k | wc -l) == 1 ]] || { echo "No image was saved." >&2; exit 1; }
 type_message 'Make it night'
 # The one before stays until there is something new to see.

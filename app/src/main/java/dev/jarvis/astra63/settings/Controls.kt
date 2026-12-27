@@ -14,8 +14,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -42,6 +45,7 @@ import dev.jarvis.astra63.core.learning.Learned
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.notes.brief
 import dev.jarvis.astra63.core.speaking.VoiceModels
+import dev.jarvis.astra63.core.things.makersOfThings
 import dev.jarvis.astra63.images.PhonePainter
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.look.Choice
@@ -65,7 +69,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 
 /** What changes [topic]. It opens right under his sentence. */
 @Composable
@@ -163,6 +169,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
     Topic.Licences -> {
         Why("The famous faces come from scans of statues, turned into dots and made to move. Under CC BY 4.0, from sketchfab.com: Abraham Lincoln by Brad Short, Albert Einstein by ewa_podermanska, Charles Darwin by Manun, Benjamin Franklin by Wes Bedrosian, Leonardo da Vinci by Mario Stocco, Shakespeare by Huuxloc, Mozart by pixelsound, Beethoven by Moshe Caine, Napoleon by the Virtual Museums of Małopolska, Socrates by nikolettarok, and Marcus Aurelius and Augustus by Geoffrey Marchal. George Washington is by the Smithsonian Institution (CC0).")
         Why("Powered by Stability AI. This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved. It is SD-Turbo, made ready for phones by frankdu, with TAESD by Ollin Boer Bohan (MIT) for the last step.")
+        MadeBy()
         Why("The memories are drawn with three.js (MIT).")
         Why("The letters are cut from Bricolage Grotesque by Mathieu Triay and Hanken Grotesk by Alfredo Marco Pradil, both under the SIL Open Font License 1.1.")
     }
@@ -176,6 +183,22 @@ private val WorksOn.label get() = when (this) {
     WorksOn.Processor -> "Processor"
     WorksOn.Chip -> "Graphics chip"
 }
+
+/** Who made the things that the ball becomes, a few at a time, because there are more than a thousand. */
+@Composable
+private fun MadeBy() {
+    val all by produceState(emptyList()) { value = withContext(Dispatchers.IO) { makersOfThings() } }
+    if (all.isEmpty()) return
+    var wanted by rememberSaveable { mutableStateOf("") }
+    var shown by rememberSaveable { mutableIntStateOf(MAKERS_AT_ONCE) }
+    val found = remember(all, wanted) { all.filter { it.contains(wanted.trim(), ignoreCase = true) } }
+    Why("The ${all.size} real things that I can become were made or scanned by the people below, and turned into dots. From sketchfab.com through Objaverse, under CC BY 4.0 (creativecommons.org/licenses/by/4.0) or CC0.")
+    WritingPlate(wanted, { wanted = it; shown = MAKERS_AT_ONCE }, "Find a thing or a maker", singleLine = true)
+    Why(found.take(shown).joinToString("\n").ifEmpty { "Nothing with that name." }, below = true)
+    if (found.size > shown) Plate("Show more", { shown += MAKERS_AT_ONCE }, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+}
+
+private const val MAKERS_AT_ONCE = 40
 
 private fun several(count: Int, one: String, many: String) = if (count == 0) null else "$count ${if (count == 1) one else many}"
 
@@ -234,7 +257,7 @@ private const val READ_ALOUD = "Good evening. Today I’d like to look at a few 
 @Composable
 private fun Calling(state: SettingsState, alarms: AlarmNeeds, calls: SettingsCalls) {
     val now = state.calls
-    Why("Say “Hey Jarvis”, and then what you want. I answer aloud, also while you use another app. Until then I understand nothing else, and nothing is saved or leaves this phone.")
+    Why("Say “Hey Saraswati”, and then what you want. I answer aloud, also while you use another app. Until then I understand nothing else, and nothing is saved or leaves this phone.")
     if (state.callBytes != null) return Coming(state.callBytes, CallModels.totalBytes, calls.cancel)
     if (!state.callsHere) return Plate("Listen for my name (${bytesName(CallModels.totalBytes)})", calls.call.install, Modifier.fillMaxWidth(), Stuff.Solid, !state.busy)
     YesOrNo(now.on, { on -> if (on) calls.call.install() else calls.call.change(now.copy(on = false)) }, "Listen", "Don’t listen", !state.busy)
@@ -274,7 +297,7 @@ private fun Calling(state: SettingsState, alarms: AlarmNeeds, calls: SettingsCal
     if (now.own.isNotEmpty()) Plate("Forget how I say it", calls.call.forget, Modifier.fillMaxWidth(), enabled = !state.busy)
 
     if (!alarms.opensAnywhere) {
-        Part("Opening things for you", "“Hey Jarvis, open Spotify” only works from another app once Android lets me show something over it.")
+        Part("Opening things for you", "“Hey Saraswati, open Spotify” only works from another app once Android lets me show something over it.")
         Plate("Allow it in Android", calls.call.openAnywhere, Modifier.fillMaxWidth())
     }
     if (XiaomiStep.Battery in alarms.xiaomi) {
@@ -439,7 +462,7 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sto
             Plate("Leave it", { calls.answer(one, false) }, enabled = !busy)
         }
     }
-    Why("The server’s copy follows this phone each time you open or leave Jarvis, so what you forget here goes there too. That includes your sketches, pictures and the first 40 pages of each PDF, with everything that can be read on them.")
+    Why("The server’s copy follows this phone each time you open or leave Saraswati, so what you forget here goes there too. That includes your sketches, pictures and the first 40 pages of each PDF, with everything that can be read on them.")
     for (guest in state.guests) {
         val used = guest.usedAtMs?.let { "Last used: ${DateUtils.getRelativeTimeSpanString(it)}" } ?: "Not used yet"
         Part(guest.name, "${if (guest.mayAdd) "Can read, add and change, and delete up to four a day without asking" else "Can only read"}. $used.")
@@ -479,8 +502,8 @@ private fun QuickOpening(calls: QuickCalls) {
     Why("Hold the app’s icon to talk or type at once. Or put me somewhere closer.")
     calls.addWidget?.let { Plate("Add a widget to the home screen", it, Modifier.fillMaxWidth()) }
     calls.addTile?.let { Plate("Add a tile to the quick settings", it, Modifier.fillMaxWidth()) }
-        ?: Why("For a tile, pull down the quick settings, tap Edit, and drag “Talk to Jarvis” in.", below = true)
-    Part("With the assistant gesture", "Choose Jarvis as the phone’s digital assistant app. I then replace Gemini or Google there.")
+        ?: Why("For a tile, pull down the quick settings, tap Edit, and drag “Talk to Saraswati” in.", below = true)
+    Part("With the assistant gesture", "Choose Saraswati as the phone’s digital assistant app. I then replace Gemini or Google there.")
     Plate("Choose the assistant app", calls.chooseAssistant, Modifier.fillMaxWidth())
 }
 

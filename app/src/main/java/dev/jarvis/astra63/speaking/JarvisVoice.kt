@@ -209,7 +209,7 @@ internal class JarvisVoice(
 
     /** Frees the speech engine and ends any reply in progress. The next reply starts the engine again. */
     override fun close() {
-        interrupt?.invoke("Jarvis stopped speaking.")
+        interrupt?.invoke("Saraswati stopped speaking.")
         val old = talker
         talker = null
         old?.close()

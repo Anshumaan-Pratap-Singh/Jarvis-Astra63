@@ -250,7 +250,7 @@ class Looks(private val saved: (String) -> String? = { null }, private val keep:
 
     private companion object {
         /** The name that his look is kept under. */
-        const val NAME = "Jarvis"
+        const val NAME = "Saraswati"
         const val LONGEST = 300
         const val OWN = "a blue ball of dots with long, even waves"
 

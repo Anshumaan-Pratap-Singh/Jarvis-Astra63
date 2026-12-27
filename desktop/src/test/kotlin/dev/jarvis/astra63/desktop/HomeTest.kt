@@ -22,7 +22,7 @@ class HomeTest {
     }
 
     @Test fun `a fresh app has nothing to move`() {
-        put("app/Jarvis.cfg")
+        put("app/Saraswati.cfg")
         moveOut(old, new)
         assertFalse(new.exists())
     }

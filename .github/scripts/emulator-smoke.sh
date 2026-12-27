@@ -14,7 +14,7 @@ adb install "$apk"
 adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
 # The first screen must say hello and lead to a download.
-wait_for 'text="Hello, I’m Jarvis\."' 60
+wait_for 'text="Hello, I’m Saraswati\."' 60
 wait_for 'text="Choose a model"' 5
 sleep 8
 shot 1a-welcome
@@ -37,7 +37,7 @@ wait_for 'text="Resume download"'
 
 # Chat must explain itself when no model is installed, and lead back to the downloads.
 to_chat
-wait_for 'text="Hello, I’m Jarvis\."'
+wait_for 'text="Hello, I’m Saraswati\."'
 shot 2b-chat-without-a-model
 tap 'Choose a model'
 wait_for 'text="Resume download"'
@@ -46,7 +46,7 @@ wait_for 'text="Resume download"'
 adb shell am force-stop "$package"
 adb shell cmd uimode night yes
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
-wait_for 'text="Hello, I’m Jarvis\."' 60
+wait_for 'text="Hello, I’m Saraswati\."' 60
 tap 'Choose a model'
 wait_for 'text="Resume download"' 60
 wait_for 'text="[1-9][0-9]*%"'

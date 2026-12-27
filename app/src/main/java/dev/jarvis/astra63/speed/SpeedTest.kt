@@ -59,7 +59,7 @@ internal class SpeedLog(private val file: File) {
     }
 
     fun read(): SpeedResult? = try {
-        Gson().fromJson(file.readText(), Kept::class.java)?.run { if (next == null) result else SpeedResult(result.seen, result.hindrances, listOf("Jarvis closed or was stopped while testing $next.") + result.facts, result.steps) }
+        Gson().fromJson(file.readText(), Kept::class.java)?.run { if (next == null) result else SpeedResult(result.seen, result.hindrances, listOf("Saraswati closed or was stopped while testing $next.") + result.facts, result.steps) }
     } catch (_: IOException) {
         null
     } catch (_: JsonParseException) {
@@ -252,7 +252,7 @@ internal class SpeedTest(private val activity: Activity, private val stage: Face
         val plugged = "charging".takeIf { (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0 }
         val memory = Debug.MemoryInfo().also(Debug::getMemoryInfo).totalPss / 1024
         return listOf(
-            "Jarvis ${BuildConfig.VERSION_NAME}. ${Build.MANUFACTURER} ${Build.MODEL}, $chip, Android ${Build.VERSION.RELEASE}.",
+            "Saraswati ${BuildConfig.VERSION_NAME}. ${Build.MANUFACTURER} ${Build.MODEL}, $chip, Android ${Build.VERSION.RELEASE}.",
             "Screen ${display?.mode?.physicalWidth} by ${display?.mode?.physicalHeight} at ${display?.refreshRate?.roundToInt()} Hz, can do ${rates.joinToString()}. Ball ${Pace.size}, on ${usual().name.lowercase()}.",
             listOfNotNull(warmth, room, drawn, plugged, "$memory MB of memory", speeds()).joinToString(", ").replaceFirstChar(Char::uppercase) + ".",
             "Busiest: ${gauge.busiest(ms).joinToString { (name, share) -> "$name ${(share * 100).roundToInt()}%" }}.",

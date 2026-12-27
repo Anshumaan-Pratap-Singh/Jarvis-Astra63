@@ -94,7 +94,7 @@ internal fun bodyNote(request: String, name: String, face: String = ""): String?
  *
  * @param owner What the owner is called, in sentences.
  */
-fun systemText(today: String, owner: String, name: String = "Jarvis"): String = buildString {
+fun systemText(today: String, owner: String, name: String = "Saraswati"): String = buildString {
     append("You are $name. You are talking with your owner, who knows you well. ")
     if (owner.isNotBlank()) append(owner.trim().replace(Regex("\\s*\\n\\s*"), " ")).append(' ')
     append("Reply in plain, natural British English, as if speaking. Give the answer first, in one short sentence, then explain it fully: ")

@@ -408,12 +408,12 @@ private fun VoicePlace(talking: Talking, talk: TalkState, notice: String?) = Rea
 
 @Composable
 private fun PhonePlace(jarvis: Jarvis, phones: Phones, state: PhonesState, copy: (String) -> Unit, hasModel: Boolean) = Reading(
-    "Your phone", "While Jarvis is open here, your phone thinks with this PC’s language model, from anywhere. When it can’t reach the PC, it uses its own.", Living.Earlier,
+    "Your phone", "While Saraswati is open here, your phone thinks with this PC’s language model, from anywhere. When it can’t reach the PC, it uses its own.", Living.Earlier,
 ) {
     val code = lastOf(state.code)
     Opening(state.code != null) {
         ReadingPlate {
-            Heading("Show this to Jarvis on your phone", style = MaterialTheme.typography.titleLarge)
+            Heading("Show this to Saraswati on your phone", style = MaterialTheme.typography.titleLarge)
             Quiet("There, open Settings and choose “Your PC”. The code is good for ten minutes and for one phone.")
             Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) { if (code != null) Qr(code, Look.palette.ground, Modifier.widthIn(max = 340.dp)) }
             Plates {

@@ -1,6 +1,7 @@
 package dev.jarvis.astra63.core.chat
 
-private const val NAMES = "jarvis"
+/** The name, a common spelling of it, and the one before it, which the owner may still say out of habit. */
+private const val NAMES = "(?:saraswath?i|jarvis)"
 
 /** He is asked about these too, because he can speak with their voices. */
 private const val VOICES = "iris|plato|brahma"

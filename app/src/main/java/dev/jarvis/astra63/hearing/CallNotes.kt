@@ -19,13 +19,13 @@ internal class CallNotes(private val context: Context) {
     init {
         manager.createNotificationChannels(
             listOf(
-                NotificationChannel(WAITS, "Listening for his name", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Shows for as long as Jarvis can be called by name."
+                NotificationChannel(WAITS, "Listening for the name", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Shows for as long as Saraswati can be called by name."
                     setShowBadge(false)
                 },
                 // Jarvis says it aloud, so the note needn't make a sound.
                 NotificationChannel(ANSWERS, "Answers to a call", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Shows what Jarvis answered when you called him from somewhere else."
+                    description = "Shows what Saraswati answered when you called from another app."
                     setSound(null, null)
                     enableVibration(false)
                 },

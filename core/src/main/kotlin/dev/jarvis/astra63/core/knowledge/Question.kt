@@ -80,14 +80,14 @@ private fun words(pattern: String) = Regex(pattern.trimIndent().replace("\n", ""
 
 private val OPENING = words(
     """
-    ^(?:(?:hey|hi|hello|ok|okay|so|well|um+|uh+|er+|right|now|and|but|also|please|actually|jarvis)\b[,.! ]*
+    ^(?:(?:hey|hi|hello|ok|okay|so|well|um+|uh+|er+|right|now|and|but|also|please|actually|saraswati|jarvis)\b[,.! ]*
     |(?:can|could|would|will) you (?:please |just |quickly )?(?=tell|explain|describe|define|search|look|google|find|check|give)
     |do you (?:happen to )?know (?=who|what|when|where|which|why|how|about|anything about)
     |(?:tell|remind) me (?=who|what|when|where|which|why|how)
     |(?:i want to know|i'd like to know|i would like to know|i was wondering|i wonder|quick question)\b[,: ]*)
     """
 )
-private val ENDING = words("""[,. ]*\b(?:please|jarvis|thanks|thank you|for me)\b[?.! ]*$|[?.! ]+$""")
+private val ENDING = words("""[,. ]*\b(?:please|(?<=, )saraswati|jarvis|thanks|thank you|for me)\b[?.! ]*$|[?.! ]+$""")
 
 private const val WEB = "(?:the )?(?:web|internet|online|google|brave|tavily)"
 private const val FIND = "(?:search for|search up|look up|look for|find out|find|check|search)"
