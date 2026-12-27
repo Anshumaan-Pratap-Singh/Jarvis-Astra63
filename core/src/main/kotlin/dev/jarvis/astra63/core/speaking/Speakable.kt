@@ -1,5 +1,7 @@
 package dev.jarvis.astra63.core.speaking
 
+import dev.jarvis.astra63.core.language.languageOf
+
 private const val CODE_NOTICE = "The code is on your screen."
 
 private val CODE_BLOCK = Regex("(?m)^[ \\t]*```[\\s\\S]*?(?:```|\\z)")
@@ -12,9 +14,16 @@ private val HTML_TAG = Regex("</?(?!http)[a-zA-Z][^<>]*>")
 private val LINK = Regex("!?\\[([^\\[\\]]*)\\]\\([^()\\s]*(?:\\([^()\\s]*\\)[^()\\s]*)*(?:\\s+\"[^\"]*\")?\\)")
 private val FOOTNOTE = Regex("\\[\\^?\\d+\\]")
 private val WEB_ADDRESS = Regex("<?https?://(?:www\\.)?([\\w.\\-]*\\w)(?::\\d+)?(?:[/?#][^\\s>]*?)?>?(?=[.,;:!?)\\]\"'”’*_]*(?:\\s|$))")
+/** A sum between two dollar signs, as in "$5 + 4 = 9$", where they aren't money. */
+private val FORMULA = Regex("(\\$\\$?)(?=\\S)([^\\$]*[=+^×÷*\\\\][^\\$]*)(?<=\\S)\\1(?!\\d)")
 private val TIMES = Regex("(?<=\\d)\\s*\\*\\s*(?=\\d)")
 private val ABOUT = Regex("(?<![\\w~])~(?=\\d)")
 private val SNAKE_CASE = Regex("(?<=[A-Za-z0-9])_+(?=[A-Za-z0-9])")
+private val SUMS = listOf(
+    Regex("\\s*×\\s*") to " times ", Regex("\\s*÷\\s*") to " divided by ", Regex("(?<=[\\d)²³]) [+] (?=[\\d(√−])") to " plus ", Regex("(?<=[\\d)²³]) − (?=[\\d(√])") to " minus ",
+    Regex("(?<![\\d\\w])−(?=[\\d(√])") to "minus ", Regex("√\\s*") to "the square root of ", Regex("(?<=[\\w)])²") to " squared", Regex("(?<=[\\w)])³") to " cubed",
+    Regex("(?<=[\\d)])\\^(?=[\\d(−])") to " to the power of ", Regex("(?<=[\\d)²³%]) = (?=[\\d−])") to " equals ",
+)
 private val MARKS = Regex("\\\\(?=[^\\w\\s])|[*_`]|~~")
 private val ARROW = Regex("\\s*[←-⇿]\\s*")
 private val EMOJI = Regex("[\\x{1F000}-\\x{1FAFF}\\x{E0020}-\\x{E007F}\\u2300-\\u23FF\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0F\\u200D\\u20E3]")
@@ -56,16 +65,20 @@ private fun speakableLine(line: String): String {
         .replace(LINK, "$1")
         .replace(FOOTNOTE, "")
         .replace(WEB_ADDRESS, "$1")
+        .replace(FORMULA, "$2")
         .replace(TIMES, " times ")
         .replace(ABOUT, "about ")
         .replace(SNAKE_CASE, " ")
         .replace(MARKS, "")
         .replace(ARROW, ", ")
         .replace(EMOJI, " ")
-    for ((short, long) in LATIN_SHORT_FORMS) words = words.replace(short, long)
+    // These are read out in English, and a voice for another language has words of its own for them.
+    val english = languageOf(words) == null
+    if (english && words.any { it in "×÷√²³−^" }) for ((sign, said) in SUMS) words = words.replace(sign, said)
+    if (english) for ((short, long) in LATIN_SHORT_FORMS) words = words.replace(short, long)
     return words.replace(SPACES, " ").replace(SPACE_BEFORE_MARK, "").trim().removePrefix(", ")
 }
 
 private fun StringBuilder.endSentence() {
-    if (last { it !in CLOSERS } !in ".!?…,;:") append('.')
+    if (last { it !in CLOSERS } !in ".!?…,;:।。！？؟") append('.')
 }

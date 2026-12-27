@@ -9,9 +9,10 @@ import icu
 
 FLAGS = (2, 4, 8, 16, 32)  # The same numbers in Java and ICU: ignore case, comments, many lines, literal, dot matches all.
 found = [(int(flags), base64.b64decode(text).decode()) for flags, text in (line.split() for line in open("core/build/patterns.txt"))]
-# Patterns that are made inside a function, where they hold nothing that is worked out at run time.
+# Patterns that are made inside a function, where they hold nothing that is worked out at run time. One that is joined
+# from several pieces is whole only in the list.
 for file in [*pathlib.Path("core/src/main").rglob("*.kt"), *pathlib.Path("app/src/main").rglob("*.kt")]:
-    for text in re.findall(r'\bRegex\(\s*"""(.*?)"""', file.read_text(), re.S):
+    for text in re.findall(r'\bRegex\(\s*"""((?:(?!""").)*)"""(?!\s*\+)', file.read_text(), re.S):
         if "$" not in re.sub(r"\$(?![{\w])", "", text):
             found.append((0, text))
 rejected = 0

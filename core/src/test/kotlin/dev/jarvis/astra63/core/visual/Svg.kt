@@ -19,17 +19,18 @@ internal object Figtree {
         font?.let { (it.getStringBounds(text, plain).width / 100 * size).toFloat() * if (bold) 1.08f else 1.03f } ?: Lettering.rough(text, size, bold)
 }
 
-internal fun moment(width: Float = 393f, height: Float = 0f, values: Map<String, Double> = emptyMap(), seconds: Double = 0.0, scale: Float = 1f) =
-    Moment(width, height, values, seconds, scale) { text, size, bold -> Figtree.width(text, size, bold) * scale }
+internal fun moment(width: Float = 393f, height: Float = 0f, values: Map<String, Double> = emptyMap(), seconds: Double = 0.0, scale: Float = 1f, deep: Boolean = false) =
+    Moment(width, height, values, seconds, scale, deep) { text, size, bold -> Figtree.width(text, size, bold) * scale }
 
 /** Writes a frame as SVG, much as the app draws it, so that people can look at it. */
-internal fun svg(picture: Picture, dark: Boolean, width: Float = 393f, seconds: Double = 0.0, values: Map<String, Double> = emptyMap(), scale: Float = 1f): String {
+internal fun svg(picture: Picture, dark: Boolean, width: Float = 393f, seconds: Double = 0.0, values: Map<String, Double> = emptyMap(), scale: Float = 1f, deep: Boolean = false): String {
     val height = picture.height(width, scale)
-    val frame = picture.frame(moment(width, height, values, seconds, scale))
+    val frame = picture.frame(moment(width, height, values, seconds, scale, deep))
     val out = StringBuilder()
     val edge = if (width < 340) 16f else 24f
     val head = 64f * scale + if (frame.readout == null) 0f else 30f
-    fun colour(ink: Ink) = "#%06X".format(ink.shade(dark))
+    fun colour(ink: Ink, light: Float = 0f) = "#%06X".format(lit(ink.shade(dark), light) and 0xFFFFFF)
+    val inks = IntArray(Ink.entries.size) { Ink.entries[it].shade(dark) or 0xFF000000.toInt() }
     fun n(value: Float) = String.format(Locale.ROOT, "%.2f", value)
     fun words(x: Float, y: Float, text: String, size: Float, ink: Ink, align: Int, bold: Boolean, alpha: Float) {
         val safe = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -49,17 +50,34 @@ internal fun svg(picture: Picture, dark: Boolean, width: Float = 393f, seconds: 
                 out.append("<path d=\"${path(tip.second, true)}\" fill=\"${colour(mark.ink)}\" fill-opacity=\"${n(mark.alpha)}\" stroke=\"${colour(mark.ink)}\" stroke-opacity=\"${n(mark.alpha)}\" stroke-width=\"1.5\"/>\n")
             }
             val dash = if (mark.dashed) " stroke-dasharray=\"0.1 ${n(mark.width * 2.6f)}\"" else ""
-            out.append("<path d=\"${path(points, mark.closed)}\" fill=\"none\" stroke=\"${colour(mark.ink)}\" stroke-width=\"${n(mark.width)}\" stroke-opacity=\"${n(mark.alpha)}\"$dash/>\n")
+            out.append("<path d=\"${path(points, mark.closed)}\" fill=\"none\" stroke=\"${colour(mark.ink, mark.light)}\" stroke-width=\"${n(mark.width)}\" stroke-opacity=\"${n(mark.alpha)}\"$dash/>\n")
         }
         is Fill -> out.append(
-            if (mark.round > 0) "<path d=\"${rounded(mark.points, mark.round)}\" fill=\"${colour(mark.ink)}\" fill-opacity=\"${n(mark.alpha)}\"/>\n"
-            else "<path d=\"${path(mark.points, true)}\" fill=\"${colour(mark.ink)}\" fill-opacity=\"${n(mark.alpha)}\"/>\n",
+            if (mark.round > 0) "<path d=\"${rounded(mark.points, mark.round)}\" fill=\"${colour(mark.ink, mark.light)}\" fill-opacity=\"${n(mark.alpha)}\"/>\n"
+            else "<path d=\"${path(mark.points, true)}\" fill=\"${colour(mark.ink, mark.light)}\" fill-opacity=\"${n(mark.alpha)}\"/>\n",
         )
+        is Mesh -> {
+            val shades = IntArray(mark.corners).also { mark.colours(inks, it) }
+            for (t in 0 until mark.corners / 3) {
+                val three = (0..2).map { shades[3 * t + it] }
+                val mixed = listOf(16, 8, 0).sumOf { shift -> three.sumOf { it shr shift and 255 } / 3 shl shift }
+                val fill = "#%06X".format(mixed)
+                out.append("<path d=\"${path(mark.points.copyOfRange(6 * t, 6 * t + 6), true)}\" fill=\"$fill\" stroke=\"$fill\" stroke-width=\"0.4\" opacity=\"${n(mark.alpha)}\"/>\n")
+            }
+        }
         is Disc -> {
             if (mark.handle) out.append("<circle cx=\"${n(mark.x)}\" cy=\"${n(mark.y)}\" r=\"${n(mark.radius + 4)}\" fill=\"${colour(Ink.Ground)}\"/>\n")
             val paint = if (mark.ring > 0) "fill=\"none\" stroke=\"${colour(mark.ink)}\" stroke-width=\"${n(mark.ring)}\" stroke-opacity=\"${n(mark.alpha)}\"" else "fill=\"${colour(mark.ink)}\" fill-opacity=\"${n(mark.alpha)}\""
-            out.append("<circle cx=\"${n(mark.x)}\" cy=\"${n(mark.y)}\" r=\"${n(mark.radius)}\" $paint/>\n")
+            if (mark.ball) {
+                val id = "b${out.length}"
+                out.append("<radialGradient id=\"$id\" cx=\"0.33\" cy=\"0.28\" r=\"0.82\">")
+                for ((at, light) in BALL) out.append("<stop offset=\"$at\" stop-color=\"${colour(mark.ink, light)}\"/>")
+                out.append("</radialGradient><circle cx=\"${n(mark.x)}\" cy=\"${n(mark.y)}\" r=\"${n(mark.radius)}\" fill=\"url(#$id)\" fill-opacity=\"${n(mark.alpha)}\"/>\n")
+            } else out.append("<circle cx=\"${n(mark.x)}\" cy=\"${n(mark.y)}\" r=\"${n(mark.radius)}\" $paint/>\n")
         }
+        is Raster -> { val image = java.awt.image.BufferedImage(mark.columns, mark.rows, java.awt.image.BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, mark.columns, mark.rows, mark.colours, 0, mark.columns) }
+            val bytes = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(image, "png", it) }.toByteArray()
+            out.append("<image x=\"${n(mark.left)}\" y=\"${n(mark.top)}\" width=\"${n(mark.width)}\" height=\"${n(mark.height)}\" href=\"data:image/png;base64,${java.util.Base64.getEncoder().encodeToString(bytes)}\"/>\n") }
         is Words -> words(mark.x, mark.y, mark.text, mark.size, mark.ink, mark.align, mark.bold, mark.alpha)
     }
     return out.append("</g>\n</svg>\n").toString()

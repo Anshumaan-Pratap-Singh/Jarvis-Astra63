@@ -20,6 +20,9 @@ internal class Style(
     val shown: Formula?, val turn: Formula?,
 ) {
     fun isShown(slots: DoubleArray) = shown == null || shown.at(slots).let { it != 0.0 && !it.isNaN() }
+
+    /** The colour of a name beside something that is filled with [ink], which needs no second hint of what it belongs to. */
+    val words get() = if (ink == Ink.Quiet || hollow && ink != null) ink else Ink.Line
 }
 
 /** The most times one line can be repeated. */

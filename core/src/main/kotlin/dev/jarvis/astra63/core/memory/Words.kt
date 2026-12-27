@@ -1,17 +1,23 @@
 package dev.jarvis.astra63.core.memory
 
 import java.text.Normalizer
+import java.util.concurrent.ConcurrentHashMap
 
 // Turns sentences into index terms. Memories and requests go through the same steps, so they always agree.
 
+private val spaces = Regex("\\s+")
 private val marks = Regex("\\p{M}+")
 private val wordPattern = Regex("[\\p{L}\\p{N}]+(?:[-'][\\p{L}\\p{N}]+)*")
 
 /** Straight apostrophes and single spaces, otherwise as written. */
 internal fun tidy(text: String) =
-    text.replace('’', '\'').replace('‘', '\'').replace(Regex("\\s+"), " ").trim()
+    text.replace('’', '\'').replace('‘', '\'').replace(spaces, " ").trim()
 
-private fun fold(text: String) = marks.replace(Normalizer.normalize(tidy(text), Normalizer.Form.NFD), "").lowercase()
+/** Plain English has nothing to take apart. */
+internal fun fold(text: String): String {
+    val tidied = tidy(text)
+    return (if (tidied.all { it < '\u0080' }) tidied else marks.replace(Normalizer.normalize(tidied, Normalizer.Form.NFD), "")).lowercase()
+}
 
 /** Lower-case words without accents or possessives. A hyphenated word also gives its parts. */
 internal fun plainWords(text: String): List<String> = buildList {
@@ -77,6 +83,9 @@ internal fun stem(word: String): String {
 }
 
 /** Different words for one thing. Each line indexes as its first word. */
+/** The same few thousand words make up nearly everything that is ever said. */
+private val termsKnown = ConcurrentHashMap<String, String>()
+
 private val sameWord = """
     mum mother mam mom mummy mommy ma
     dad father daddy pa papa
@@ -167,7 +176,15 @@ private val sameWord = """
     group.drop(1).map { stem(it) to stem(group[0]) }
 }.toMap()
 
-internal fun term(word: String): String = stem(word).let { sameWord[it] ?: it }
+internal fun term(word: String): String {
+    termsKnown[word]?.let { return it }
+    val term = stem(word).let { sameWord[it] ?: it }
+    if (termsKnown.size >= MOST_KNOWN) termsKnown.clear()
+    termsKnown[word] = term
+    return term
+}
+
+private const val MOST_KNOWN = 20_000
 
 /**
  * Subjects people ask about by name but mention by example: "What's my job?" should find "I'm a nurse".
@@ -248,55 +265,62 @@ internal val jobWords = """
     freelancer surveyor headteacher professor judge radiographer podiatrist economist statistician mathematician biologist physicist
 """.trim().split(Regex("\\s+"))
 
+/** @property needs [pattern] can only match a text that has one of these in it. Looking for them first takes a fraction of the time. */
+internal class Phrase(needs: String, val pattern: Regex, val meaning: String) {
+    private val needs = needs.split('|')
+
+    fun replace(text: String) = if (needs.any { it in text }) pattern.replace(text, meaning) else text
+}
+
 /** Phrases whose separate words would mislead the index. */
-private val phrases = listOf(
-    Regex("\\b(can't|cannot|can not|couldn't|cant) (stand|bear|abide)\\b") to "hate",
-    Regex("\\b(don't|do not|doesn't|does not|didn't|dont) (really )?(like|enjoy|fancy)\\b") to "hate",
-    Regex("\\b(big |huge |massive )?(fan of|keen on|fond of|mad about|crazy about|passionate about|obsessed with)\\b") to "like",
-    Regex("\\b(is|am|are|was|be|'m|'s|'re|really) into\\b") to "is like",
-    Regex("\\bwho('s| is| are) (.+?) into\\b") to "$2 like",
-    Regex("\\bwhat('s| is| are|s) (.+?) into\\b") to "$2 like",
-    Regex("\\b(interested in|interests|a passion for)\\b") to "like",
-    Regex("\\b(moved|moving|relocated|relocating) (in )?(to|with)\\b") to "$1 home",
-    Regex("\\b(going out with|go out with|dating|in a relationship with)\\b") to "partner",
-    Regex("\\b(get|gets|getting|got) up\\b") to "wake",
-    Regex("\\b(pick|picks|picking|picked) up\\b") to "collect",
-    Regex("\\b(run|runs|running|ran) out\\b") to "end",
-    Regex("\\b(for a living|for work|for a job|as a job)\\b") to "occupation",
-    Regex("\\bwhat (does|did|do) ((?:(?!(?:want|like|need|have|has|plan|promise|agree|decide|on|in|at)\\b)[\\w']+ )+)do\\??$") to "$2 occupation",
-    Regex("\\bjob (title|role)\\b") to "job",
-    Regex("\\b(my|his|her|their|\\w+'s) (job|occupation|profession)\\b") to "$1 occupation",
-    Regex("\\b(am|is|'m|used to be) (an? (?:[\\w-]+ ){0,3}?[\\w-]+)(?=$| (?:with|at|in|for|who|and|on|near|from)\\b)") to "$2 occupation",
+internal val phrases = listOf(
+    Phrase("stand|bear|abide", Regex("\\b(can't|cannot|can not|couldn't|cant) (stand|bear|abide)\\b"), "hate"),
+    Phrase("like|enjoy|fancy", Regex("\\b(don't|do not|doesn't|does not|didn't|dont) (really )?(like|enjoy|fancy)\\b"), "hate"),
+    Phrase("fan of|keen on|fond of|mad about|crazy about|passionate about|obsessed with", Regex("\\b(big |huge |massive )?(fan of|keen on|fond of|mad about|crazy about|passionate about|obsessed with)\\b"), "like"),
+    Phrase("into", Regex("\\b(is|am|are|was|be|'m|'s|'re|really) into\\b"), "is like"),
+    Phrase("into", Regex("\\bwho('s| is| are) (.+?) into\\b"), "$2 like"),
+    Phrase("into", Regex("\\bwhat('s| is| are|s) (.+?) into\\b"), "$2 like"),
+    Phrase("interest|a passion for", Regex("\\b(interested in|interests|a passion for)\\b"), "like"),
+    Phrase("moved|moving|relocat", Regex("\\b(moved|moving|relocated|relocating) (in )?(to|with)\\b"), "$1 home"),
+    Phrase("go out with|going out with|dating|in a relationship with", Regex("\\b(going out with|go out with|dating|in a relationship with)\\b"), "partner"),
+    Phrase("up", Regex("\\b(get|gets|getting|got) up\\b"), "wake"),
+    Phrase("up", Regex("\\b(pick|picks|picking|picked) up\\b"), "collect"),
+    Phrase("out", Regex("\\b(run|runs|running|ran) out\\b"), "end"),
+    Phrase("a living|for work|a job", Regex("\\b(for a living|for work|for a job|as a job)\\b"), "occupation"),
+    Phrase("what d", Regex("\\bwhat (does|did|do) ((?:(?!(?:want|like|need|have|has|plan|promise|agree|decide|on|in|at)\\b)[\\w']+ )+)do\\??$"), "$2 occupation"),
+    Phrase("job ", Regex("\\bjob (title|role)\\b"), "job"),
+    Phrase("job|occupation|profession", Regex("\\b(my|his|her|their|\\w+'s) (job|occupation|profession)\\b"), "$1 occupation"),
+    Phrase(" a", Regex("\\b(am|is|'m|used to be) (an? (?:[\\w-]+ ){0,3}?[\\w-]+)(?=$| (?:with|at|in|for|who|and|on|near|from)\\b)"), "$2 occupation"),
     // What people do, whether or not the word "job" comes up.
-    Regex("\\b(works?) (as|for|at|in)\\b") to "$1 occupation",
-    Regex("\\b(am|is|'m|are|was) an? ((?:[\\w-]+ ){0,2}(?:${jobWords.joinToString("|")}))\\b") to "$2 occupation",
-    Regex("\\b(runs?|owns?|manages?) (an?|the|her|his|their) (?!marathon|race|bath|mile|half|temperature)") to "$1 occupation ",
-    Regex("\\b(drives?) an? ((?:\\w+ )?(?:lorry|truck|taxi|cab|minicab|bus|coach|tram|train|van|ambulance|tractor))\\b") to "$2 occupation",
-    Regex("\\b(can't|cannot|can not|cant|doesn't|don't|does not|do not|won't|never) (eats?|drinks?|have)\\b") to "avoid",
-    Regex("\\bturn(s|ing|ed)? (\\d+|one|two|three|four|five|six|seven|eight|nine|ten|\\w+teen|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ]\\w+)?)\\b") to "birthday $2",
-    Regex("\\b(years?|months?|weeks?) old\\b") to "birthday",
-    Regex("\\b(come|comes|coming) (to stay|to visit|to see|over|round|down)\\b") to "$1",
-    Regex("\\bblood (type|group)\\b") to "bloodtype",
-    Regex("\\bpay ?day\\b") to "pay",
-    Regex("\\bbed ?time\\b") to "sleep",
-    Regex("\\btown hall\\b") to "townhall",
-    Regex("\\bfeel about\\b") to "like",
-    Regex("\\brather\\b") to "prefer",
-    Regex("\\b(annual leave|time off|days off)\\b") to "holiday",
-    Regex("\\b(food|weekly|big|grocery) shop(ping)?\\b") to "groceries",
-    Regex("\\b(grew|grow|growing) up\\b") to "childhood",
-    Regex("\\bbrought up\\b") to "childhood",
-    Regex("\\bwhere (?:was|were) (.+?) born\\b") to "$1 birthplace",
-    Regex("\\bborn (?:in|at)\\b(?! (?:the )?(?:\\d|january|february|march|april|may|june|july|august|september|october|november|december))") to "birthplace",
-    Regex("\\bsplit up|broke up|broken up\\b") to "separate",
-    Regex("\\b(half|step|god|great)[- ](brother|sister|mum|dad|mother|father|son|daughter|grandma|grandad)") to "$1$2 $2",
-    Regex("\\bwi[- ]fi\\b") to "wifi",
-    Regex("\\bto (work|the office|school|college|uni|university)\\b") to "commute $1",
-    Regex("\\bhow old\\b") to "birthday",
-    Regex("\\bmother[- ]in[- ]law\\b") to "motherinlaw",
-    Regex("\\bfather[- ]in[- ]law\\b") to "fatherinlaw",
-    Regex("\\b(look|looks|looking) after\\b") to "care",
-    Regex("\\b(birth ?day|b-day)\\b") to "birthday",
+    Phrase("work", Regex("\\b(works?) (as|for|at|in)\\b"), "$1 occupation"),
+    Phrase(" a", Regex("\\b(am|is|'m|are|was) an? ((?:[\\w-]+ ){0,2}(?:${jobWords.joinToString("|")}))\\b"), "$2 occupation"),
+    Phrase("run|own|manage", Regex("\\b(runs?|owns?|manages?) (an?|the|her|his|their) (?!marathon|race|bath|mile|half|temperature)"), "$1 occupation "),
+    Phrase("drive", Regex("\\b(drives?) an? ((?:\\w+ )?(?:lorry|truck|taxi|cab|minicab|bus|coach|tram|train|van|ambulance|tractor))\\b"), "$2 occupation"),
+    Phrase("eat|drink|have", Regex("\\b(can't|cannot|can not|cant|doesn't|don't|does not|do not|won't|never) (eats?|drinks?|have)\\b"), "avoid"),
+    Phrase("turn", Regex("\\bturn(s|ing|ed)? (\\d+|one|two|three|four|five|six|seven|eight|nine|ten|\\w+teen|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ]\\w+)?)\\b"), "birthday $2"),
+    Phrase(" old", Regex("\\b(years?|months?|weeks?) old\\b"), "birthday"),
+    Phrase("come|coming", Regex("\\b(come|comes|coming) (to stay|to visit|to see|over|round|down)\\b"), "$1"),
+    Phrase("blood", Regex("\\bblood (type|group)\\b"), "bloodtype"),
+    Phrase("pay", Regex("\\bpay ?day\\b"), "pay"),
+    Phrase("time", Regex("\\bbed ?time\\b"), "sleep"),
+    Phrase("town hall", Regex("\\btown hall\\b"), "townhall"),
+    Phrase("feel about", Regex("\\bfeel about\\b"), "like"),
+    Phrase("rather", Regex("\\brather\\b"), "prefer"),
+    Phrase("annual leave|time off|days off", Regex("\\b(annual leave|time off|days off)\\b"), "holiday"),
+    Phrase("shop", Regex("\\b(food|weekly|big|grocery) shop(ping)?\\b"), "groceries"),
+    Phrase(" up", Regex("\\b(grew|grow|growing) up\\b"), "childhood"),
+    Phrase("brought up", Regex("\\bbrought up\\b"), "childhood"),
+    Phrase("born", Regex("\\bwhere (?:was|were) (.+?) born\\b"), "$1 birthplace"),
+    Phrase("born", Regex("\\bborn (?:in|at)\\b(?! (?:the )?(?:\\d|january|february|march|april|may|june|july|august|september|october|november|december))"), "birthplace"),
+    Phrase("split up|broke", Regex("\\bsplit up|broke up|broken up\\b"), "separate"),
+    Phrase("half|step|god|great", Regex("\\b(half|step|god|great)[- ](brother|sister|mum|dad|mother|father|son|daughter|grandma|grandad)"), "$1$2 $2"),
+    Phrase("fi", Regex("\\bwi[- ]fi\\b"), "wifi"),
+    Phrase("to ", Regex("\\bto (work|the office|school|college|uni|university)\\b"), "commute $1"),
+    Phrase("how old", Regex("\\bhow old\\b"), "birthday"),
+    Phrase("in-law|in law", Regex("\\bmother[- ]in[- ]law\\b"), "motherinlaw"),
+    Phrase("in-law|in law", Regex("\\bfather[- ]in[- ]law\\b"), "fatherinlaw"),
+    Phrase("after", Regex("\\b(look|looks|looking) after\\b"), "care"),
+    Phrase("birth|b-day", Regex("\\b(birth ?day|b-day)\\b"), "birthday"),
 )
 
 private val monthNames = listOf(
@@ -330,7 +354,7 @@ internal val lightTerms = """
 /** Terms in order, without empty words. */
 internal fun terms(text: String): List<String> {
     var plain = fold(text)
-    for ((pattern, replacement) in phrases) plain = pattern.replace(plain, replacement)
+    for (phrase in phrases) plain = phrase.replace(plain)
     return plainWords(plain).filter { it !in emptyWords }.map(::term)
 }
 

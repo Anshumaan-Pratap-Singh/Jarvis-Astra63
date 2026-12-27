@@ -10,7 +10,7 @@ import java.time.ZoneOffset
 internal val testClock: Clock = Clock.fixed(Instant.parse("2026-12-22T12:00:00Z"), ZoneOffset.UTC)
 
 /** Asks a store full of [size] memories every question and keeps count. */
-internal class SearchExam(needles: List<Needle>, unanswerable: List<String>, size: Int, seed: Int) {
+internal class SearchExam(needles: List<Needle>, unanswerable: List<String>, size: Int, seed: Int, embedder: Embedder? = null) {
     val missed = mutableListOf<String>()
     val needless = mutableListOf<String>()
     val searchMs = mutableListOf<Double>()
@@ -45,13 +45,16 @@ internal class SearchExam(needles: List<Needle>, unanswerable: List<String>, siz
                     store.search("", 1).single().id
                 }
                 stored = store.search("", size * 2).size
+                store.embedder = embedder
+                store.catchUp()
                 store.recall("Where do I live?")
                 for (needle in needles) {
                     val found = ask(store, needle.question)
                     if (found.none { it.id == ids[needle.memory] }) missed += "${needle.question}  [${needle.memory}]  got ${found.map { it.text }}"
                 }
                 for (question in unanswerable) {
-                    val found = ask(store, question)
+                    // A diet or an allergy belongs with a question about what to cook. These questions are older than that rule.
+                    val found = ask(store, question).filterNot { mustKnow(question, it.text) }
                     if (found.isNotEmpty()) needless += "$question  got ${found.map { it.text }}"
                 }
                 averageTokens /= needles.size + unanswerable.size

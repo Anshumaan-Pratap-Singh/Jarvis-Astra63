@@ -161,7 +161,7 @@ internal val secondExamNoMemory = listOf(
     "Remind me to buy milk on the way home", "Cancel the ten minute timer", "Skip this one", "Be quiet", "What timers have I got?",
     "Launch the calculator", "Unmute", "Open the Wi-Fi settings", "Google the best pizza near me",
     // Chat
-    "Hey Jarvis", "Good evening", "Cheers, that's perfect", "Tell me another joke", "I'm knackered", "How's it going?",
+    "Hey Saraswati", "Good evening", "Cheers, that's perfect", "Tell me another joke", "I'm knackered", "How's it going?",
     "No, that's wrong", "Pardon?", "What are you?", "Do an impression of a pirate", "See you later", "It's been a rubbish week",
     "Forget it", "That made me laugh", "Shall we play twenty questions?", "Make up a story about a lost robot",
     "Write a haiku about rain", "Do you believe in ghosts?", "Can you hear me?", "Surprise me",

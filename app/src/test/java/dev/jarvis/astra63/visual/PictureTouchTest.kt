@@ -199,12 +199,12 @@ class PictureTouchTest : PictureTest() {
         assertTrue("${orbit.frames.distinct().size} frames", orbit.frames.distinct().size in 50..63)
         assertEquals("nothing is composed again", composed, orbit.measured)
 
-        compose.onNodeWithContentDescription("Pause").performClick()
+        compose.onNodeWithText("Pause").performClick()
         watch(300)
         orbit.frames.clear()
         watch(500)
         assertTrue(orbit.frames.distinct().size <= 1)
-        compose.onNodeWithContentDescription("Play").performClick()
+        compose.onNodeWithText("Play").performClick()
         watch(500)
         assertTrue(orbit.frames.distinct().size > 20)
 
@@ -215,13 +215,13 @@ class PictureTouchTest : PictureTest() {
         assertTrue("${orbit.frames.distinct().size} frames out of sight", orbit.frames.distinct().size <= 1)
     }
 
-    @Test fun itDrawsHalfAsOftenWhileTheModelWrites() {
+    @Test fun itKeepsToSixtyWhileTheModelWrites() {
         val orbit = orbit()
         show("touch-writing", { orbit }, writing = { true })
         watch(1_000)
         orbit.frames.clear()
         watch(1_000)
-        assertTrue("${orbit.frames.distinct().size} frames", orbit.frames.distinct().size in 25..34)
+        assertTrue("${orbit.frames.distinct().size} frames", orbit.frames.distinct().size in 55..62)
     }
 
     @Test fun withAnimationsOffItWaitsToBePlayed() {
@@ -231,7 +231,7 @@ class PictureTouchTest : PictureTest() {
         orbit.frames.clear()
         watch(300)
         assertTrue(orbit.frames.distinct().size <= 1)
-        compose.onNodeWithContentDescription("Play").performClick()
+        compose.onNodeWithText("Play").performClick()
         watch(500)
         assertTrue(orbit.frames.distinct().size > 10)
         assertTrue("it goes on from the moment it showed", orbit.frames.min() >= 0.5)

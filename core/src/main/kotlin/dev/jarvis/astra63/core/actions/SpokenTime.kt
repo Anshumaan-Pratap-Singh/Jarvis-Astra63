@@ -55,7 +55,7 @@ internal class Found<T>(val value: T, val end: Int)
 
 private val quarterWords = setOf("past", "passed", "pass", "to", "2", "till", "til")
 private val afterHour = setOf("past", "passed", "pass")
-private val months = Month.entries.associateBy { it.name.lowercase() }
+internal val months = Month.entries.associateBy { it.name.lowercase() }
 private val weekdays = DayOfWeek.entries.associateBy { it.name.lowercase() }
 
 private val namedDays = mapOf(
@@ -434,7 +434,7 @@ private fun List<ZonedDateTime>.usual(use: Use): List<ZonedDateTime> {
     return listOf(if (morning) early else late)
 }
 
-private fun SpokenDay.dates(today: LocalDate, now: ZonedDateTime): List<LocalDate> = when (this) {
+internal fun SpokenDay.dates(today: LocalDate, now: ZonedDateTime): List<LocalDate> = when (this) {
     // Just after midnight, "tomorrow" often means after the next sleep.
     is SpokenDay.Offset -> if (days == 1L && now.hour < 4) listOf(today, today.plusDays(1)) else listOf(today.plusDays(days))
     is SpokenDay.Weekday -> {

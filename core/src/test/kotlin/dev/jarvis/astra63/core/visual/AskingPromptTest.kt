@@ -56,6 +56,7 @@ class AskingPromptTest {
             "Show me a windmill with turning sails" to "(Use shapes. Make it move with t.)", "Animate a fish swimming across the sea" to "(Use fish and shapes. Make it move with t.)",
             "Chart the five largest countries by area" to "(Use bars.)", "Show me a square with a slider for its size" to "(Use shapes. Give it a slider.)", "Show me the life cycle of a butterfly" to "(Use cycle.)",
             "Draw a flowchart for fixing a broken lamp" to "(Use steps.)", "Draw a robot" to "(Use robot and shapes.)", "Show me how the number of cars has changed since 1950" to "(Use trend.)",
+            "Draw a molecule of ethanol" to "(Use space and ball.)", "Show me Mars and its moons in orbit" to "(Use space and ball. Make it move with t.)", "Draw a square inside a cube, in 2D" to "(Use shapes.)",
         )) assertEquals(request, "\n$hint", hint(request))
     }
 
@@ -67,6 +68,13 @@ class AskingPromptTest {
             assertTrue("${prompt.message.take(40)}: ${prompt.tokens()}", prompt.tokens() <= PICTURE_PROMPT_TOKENS)
             assertTrue(prompt.drawing && prompt.history.isNotEmpty() && prompt.system == pictureSystem)
         }
+    }
+
+    /** Without an example of what is asked for, a small model makes up its own commands. */
+    @Test fun mostPromptsKeepAnExampleOrTwo() {
+        val kept = Examples.map { picturePrompt(1, it.request + " today").history.size }
+        println("Examples in a prompt: ${kept.average()}")
+        assertTrue("${kept.average()}", kept.average() >= 1.5)
     }
 
     @Test fun aChangeShowsTheModelWhatItMadeBefore() {

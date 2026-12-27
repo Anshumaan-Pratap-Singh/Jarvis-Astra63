@@ -10,7 +10,7 @@ Draw me a house with a red roof, please.
 draw a circle
 can you draw a triangle
 Could you please sketch a sailing boat?
-Hey Jarvis, draw the solar system
+Hey Saraswati, draw the solar system
 drawer a circle
 paint a sunset
 plot y = x^2

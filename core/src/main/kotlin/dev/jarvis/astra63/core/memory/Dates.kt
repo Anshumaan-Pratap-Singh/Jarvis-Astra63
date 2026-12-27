@@ -28,6 +28,8 @@ private val vagueDay = pattern("on ($DAY)\\b$ONCE$PART")
 private val nextDay = pattern("next ($DAY)\\b(?! \\()")
 private val nextSpan = pattern("next (week|month|year)\\b")
 private val yesterday = pattern("yesterday\\b")
+private val lastNight = pattern("last night\\b")
+private val earlierToday = pattern("(?:earlier )?(?:today|this (morning|afternoon|evening))\\b")
 private val lastSpan = pattern("last (month|year)\\b")
 private val thisWeekend = pattern("(?:this|at the) weekend\\b")
 private val dayMonth = Regex("\\b$DAY_OF_MONTH ($MONTH)\\b(?!,? \\d{4})", RegexOption.IGNORE_CASE)
@@ -96,11 +98,12 @@ internal fun pinDates(text: String, today: LocalDate, plan: Boolean, once: Boole
         "on the weekend of ${today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY)).format(short)}"
     }
     pinned = yesterday.replace(pinned) { on(today.minusDays(1)) }
+    pinned = lastNight.replace(pinned) { "${on(today.minusDays(1))} at night" }
     pinned = lastSpan.replace(pinned) {
         if (it.groupValues[1].equals("year", true)) return@replace "in ${today.year - 1}"
         today.minusMonths(1).let { month -> "in ${title(month.month.name)} ${month.year}" }
     }
-    if (!plan) return pinned
+    if (!plan) return earlierToday.replace(pinned) { on(today) + if (it.groupValues[1].isEmpty()) "" else " in the ${it.groupValues[1].lowercase()}" }
     pinned = dayMonth.replace(pinned) {
         coming(month(it.groupValues[2]), it.groupValues[1].toInt(), today)?.format(short) ?: it.value
     }

@@ -11,15 +11,15 @@ import android.provider.Settings
 enum class SetupNeed(val title: String, val explanation: String, val essential: Boolean) {
     Notifications(
         "Allow notifications",
-        "I can’t ring until you allow notifications. Open Settings, Apps, Jarvis, Notifications, and turn them on.", true,
+        "I can’t ring until you allow notifications. Open Settings, Apps, Saraswati, Notifications, and turn them on.", true,
     ),
     RingingCategory(
         "Turn on “Timers and alarms”",
-        "I can’t ring because the “Timers and alarms” notifications are off. Open Settings, Apps, Jarvis, Notifications, and turn them on.", true,
+        "I can’t ring because the “Timers and alarms” notifications are off. Open Settings, Apps, Saraswati, Notifications, and turn them on.", true,
     ),
     ExactAlarms(
         "Allow alarms and reminders",
-        "Android won’t let me set exact times. Open Settings, Apps, Special app access, Alarms & reminders, and allow Jarvis.", true,
+        "Android won’t let me set exact times. Open Settings, Apps, Special app access, Alarms & reminders, and allow Saraswati.", true,
     ),
     FullScreen(
         "Allow full-screen alerts",
@@ -32,13 +32,13 @@ enum class SetupNeed(val title: String, val explanation: String, val essential: 
  * POCO phone. Menu names differ slightly between HyperOS versions.
  */
 enum class XiaomiStep(val title: String, val instruction: String) {
-    Autostart("Turn on Autostart", "Turn on Autostart for Jarvis. Without it, alarms may not come back after the phone restarts."),
+    Autostart("Turn on Autostart", "Turn on Autostart for Saraswati. Without it, alarms may not come back after the phone restarts."),
     Battery("Turn off battery limits", "Tap Battery saver, then No restrictions."),
     LockScreen(
         "Let alarms fill the lock screen",
         "Tap Other permissions, then allow “Show on Lock screen” and “Display pop-up windows while running in the background”.",
     ),
-    Unused("Keep Jarvis active", "Turn off “Pause app activity if unused”."),
+    Unused("Keep Saraswati active", "Turn off “Pause app activity if unused”."),
 }
 
 /** For the setup screen. Read [missing] again whenever the screen returns to the front. */

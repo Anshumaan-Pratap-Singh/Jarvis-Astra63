@@ -85,4 +85,18 @@ class HistoryFileTest {
         assertEquals(1, history.timesForgotten)
         assertTrue(open().entries.value.isEmpty())
     }
+
+    @Test fun tellsWhatIsLeftSoThatImagesGoWithTheChat() {
+        val left = ArrayList<List<Long>>()
+        val history = HistoryFile(file, limit = 2) { entries -> left += entries.map { it.id } }
+        history.load()
+        // Nothing is known before the chat was read, and then nothing may be deleted either.
+        assertTrue(left.isEmpty())
+        for (id in 1L..3) history.add(entry(id))
+        history.save()
+        history.forget(listOf("Q2"))
+        history.clear()
+        assertEquals(listOf(listOf(2L, 3L), left[1], emptyList()), left)
+        assertFalse(2L in left[1])
+    }
 }

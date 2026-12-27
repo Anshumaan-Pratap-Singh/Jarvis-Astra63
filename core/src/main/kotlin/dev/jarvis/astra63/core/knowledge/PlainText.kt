@@ -91,7 +91,7 @@ private fun isFurniture(name: String, attributes: String): Boolean {
     return classes.split(' ', '\n', '\t').any { it.lowercase() in FURNITURE_CLASSES }
 }
 
-private fun decodeEntities(text: CharSequence): String = ENTITY.replace(text) { match ->
+internal fun decodeEntities(text: CharSequence): String = ENTITY.replace(text) { match ->
     val name = match.groupValues[1]
     val code = when {
         name.startsWith("#x", ignoreCase = true) -> name.drop(2).toIntOrNull(16)
@@ -117,7 +117,7 @@ private val FURNITURE_CLASSES = setOf(
     "printfooter", "sistersitebox", "side-box", "portalbox", "sortkey", "error", "mw-ext-cite-error", "mwe-math-element",
     "ext-phonos", "ipa", "ipa-label", "listen", "geo-inline", "coordinates",
 )
-private val CLOSING_SECTIONS = setOf(
+internal val CLOSING_SECTIONS = setOf(
     "see also", "references", "external links", "further reading", "notes", "notes and references", "bibliography",
     "citations", "sources", "footnotes",
 )

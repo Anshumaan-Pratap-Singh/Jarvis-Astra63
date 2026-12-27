@@ -17,13 +17,14 @@ import dev.jarvis.astra63.core.hearing.SAMPLE_RATE
 import kotlinx.coroutines.delay
 
 /** An open microphone. Audio only ever lives in memory. */
-internal class Microphone private constructor(private val record: AudioRecord) : AutoCloseable {
+internal class Microphone private constructor(private val record: AudioRecord) : Sound, AutoCloseable {
     private val effects = mutableListOf<AudioEffect>()
     private val watch = MicrophoneWatch(SystemClock.elapsedRealtime())
     private var nextBlockedCheckMs = 0L
+    private var closed = false
 
     /** Fills [samples], waiting without blocking a thread so that cancelling takes effect at once. */
-    suspend fun read(samples: ShortArray) {
+    override suspend fun read(samples: ShortArray) {
         var filled = 0
         while (filled < samples.size) {
             val count = record.read(samples, filled, samples.size - filled, AudioRecord.READ_NON_BLOCKING)
@@ -34,11 +35,16 @@ internal class Microphone private constructor(private val record: AudioRecord) :
                 watch.onBlocked(record.activeRecordingConfiguration?.isClientSilenced == true, now)
             }
             filled += count.coerceAtLeast(0)
-            if (filled < samples.size) delay(10)
+            // Seldom for a long piece, because each look wakes the processor.
+            if (filled < samples.size) delay(maxOf(10L, (samples.size - filled) * 1000L / SAMPLE_RATE - 20))
         }
     }
 
+    override suspend fun end() = close()
+
     override fun close() {
+        if (closed) return
+        closed = true
         effects.forEach { it.release() }
         try {
             record.stop()
@@ -71,16 +77,18 @@ internal class Microphone private constructor(private val record: AudioRecord) :
          * and telephone filtering, which recognisers are not trained on.
          *
          * @param effects Whether the phone may remove echo and noise.
+         * @param duringSpeech Jarvis is speaking. Then taking his voice out of the sound matters more than anything else,
+         * and phones do that best for a call.
          */
         @SuppressLint("MissingPermission")
-        fun open(context: Context, effects: Boolean = true): Microphone {
+        fun open(context: Context, effects: Boolean = true, duringSpeech: Boolean = false): Microphone {
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 throw PartFailure(MicrophoneWatch.NO_PERMISSION)
             }
             var microphone: Microphone? = null
             try {
                 val record = AudioRecord.Builder()
-                    .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+                    .setAudioSource(if (duringSpeech) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION)
                     .setAudioFormat(
                         AudioFormat.Builder()
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)

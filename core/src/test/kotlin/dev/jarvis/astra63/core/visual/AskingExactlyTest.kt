@@ -106,10 +106,10 @@ class AskingExactlyTest {
         "draw a cat" to "cat 0, 0, 6\nline -6, 0, 6, 0 green thick",
         "draw me a red car" to "car 0, 0, 6 red\nline -6, 0, 6, 0 green thick",
         "draw a star" to "star 0, 0, 3",
-        "draw a square with a star inside it" to "box 0, 0, 9, 9 blue\nstar 0, 0, 2.2 yellow",
+        "draw a square with a star inside it" to "box 0, 0, 9, 9 blue\nstar 0, 0, 2.2 yellow\nflat",
         "draw a bird above a tree" to "tree 0, 0, 4\nbird 0, 4.5, 4",
         "draw two hearts and a blue star" to "heart -4.4, 0, 1.2\nheart 0, 0, 1.2\nstar 4.4, 0, 1.2 blue",
-        "draw four circles in a ring" to "circle 0, 5, 1.1\ncircle 5, 0, 1.1\ncircle 0, -5, 1.1\ncircle -5, 0, 1.1",
+        "draw four circles in a ring" to "circle 0, 5, 1.1\ncircle 5, 0, 1.1\ncircle 0, -5, 1.1\ncircle -5, 0, 1.1\nflat",
     )
 
     @Test fun readsDistributions() {

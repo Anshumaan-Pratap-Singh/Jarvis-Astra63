@@ -12,6 +12,15 @@ internal const val NORMAL = 15f
 internal const val LARGE = 17f
 internal const val FIGURE = 26f
 
+/** How thick lines are, in dp: what is measured, what joins things, and what only helps to read. */
+internal const val DATA_LINE = 2.5f
+internal const val LINK_LINE = 2f
+internal const val GRID_LINE = 1f
+
+/** How strongly a line of the grid shows, and the line of nought. */
+internal const val GRID_ALPHA = 0.16f
+internal const val NOUGHT_ALPHA = 0.5f
+
 /** The names under which [Frame.touch] keeps what the owner points at. A formula cannot use them. */
 internal const val CHOSEN_PART = "#part"
 internal const val CHOSEN_ITEM = "#item"
@@ -21,6 +30,11 @@ internal const val TRACE_AT = "#at"
 /** How close a finger must come, in dp. */
 private const val REACH = 14f
 private const val MOST_MARKS = 6_000
+
+/** A film follows no more graphs than this, each for as long as it points at so many other things, and points at no more things than that. */
+private const val MOST_TRACKS = 3
+private const val TRACK_STOPS = 3
+private const val MOST_STOPS = 14
 
 internal class Rect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     val width get() = right - left
@@ -49,15 +63,26 @@ internal class Track(val part: Int, item: Int, val area: Rect, val at: (x: Float
     val id = part * 100 + item
 }
 
+/** Room where a finger turns the picture, how it is turned now, and how far it may go. With a [slide], the finger moves it instead, by that much for each dp. */
+internal class Grab(val area: Rect, val turn: Double, val tilt: Double, val tilts: ClosedFloatingPointRange<Double>, val turns: ClosedFloatingPointRange<Double>?, val slide: Double = 0.0)
+
 /**
  * Collects the marks of one frame.
  *
+ * @property seconds The time since the picture began to move.
+ * @property deep Drawn shapes get a thickness, light and a view that can be turned.
  * @property bleed How far lines may go beyond both sides, to the edge of the screen.
  */
-internal class Sheet(val width: Float, val bleed: Float, val type: Lettering, val slots: DoubleArray, val values: Map<String, Double>) {
+internal class Sheet(
+    val width: Float, val bleed: Float, val type: Lettering, val slots: DoubleArray, val values: Map<String, Double>, val seconds: Double = 0.0, val deep: Boolean = false,
+) {
     val marks = ArrayList<Mark>()
     val spots = ArrayList<Spot>()
     val tracks = ArrayList<Track>()
+    val grabs = ArrayList<Grab>()
+
+    /** The numbers of the axes in space, until the labels know where they are. */
+    val numbers = ArrayList<Words>()
     var readout: String? = null
 
     val chosenPart = values[CHOSEN_PART]?.toInt() ?: -1
@@ -110,13 +135,47 @@ internal class Sheet(val width: Float, val bleed: Float, val type: Lettering, va
 
     fun spot(part: Int, item: Int, at: Rect) { spots += Spot(part, item, at::away) }
 
+    /** See [Frame.stops]. */
+    val stops get() = if (tracks.isNotEmpty()) tracks.distinctBy { it.id }.size.coerceAtMost(MOST_TRACKS) * TRACK_STOPS else spots.distinctBy { it.part to it.item }.size.takeIf { it <= MOST_STOPS } ?: 0
+
+    /** See [Frame.point]. */
+    fun point(share: Double): Map<String, Double> {
+        if (stops == 0) return emptyMap()
+        if (tracks.isEmpty()) return spots.distinctBy { it.part to it.item }.let { all -> all[(share * all.size).toInt().coerceIn(all.indices)] }
+            .let { mapOf(CHOSEN_PART to it.part.toDouble(), CHOSEN_ITEM to it.item.toDouble(), TRACE to -1.0) }
+        val lines = tracks.distinctBy { it.id }.take(MOST_TRACKS)
+        val along = share.coerceIn(0.0, 1.0) * lines.size
+        val line = along.toInt().coerceAtMost(lines.size - 1)
+        val area = lines[line].area
+        return trace(lines[line], area.left + area.width * gently(along - line).toFloat())
+    }
+
     /** What a finger changes. Empty when there is nothing under it. */
     fun touch(x: Float, y: Float, down: Boolean): Map<String, Double> {
         if (!x.isFinite() || !y.isFinite()) return emptyMap()
         // A finger that is already following a curve keeps it, wherever it goes.
         if (!down) tracks.firstOrNull { it.id == trace }?.let { return changed(trace(it, x)) }
+        val held = values[HOLD]?.toInt() ?: -1
+        if (!down) grabs.getOrNull(held)?.let { return changed(turned(it, x, y)) }
 
-        return changed(under(x, y, down))
+        val found = under(x, y, down)
+        if (!down || found[TRACE].let { it != null && it >= 0 }) return changed(if (held < 0) found else found + (HOLD to -1.0))
+        val grab = grabs.indexOfFirst { it.area.holds(x, y) }
+        if (grab < 0) return changed(if (held < 0) found else found + (HOLD to -1.0))
+        // A finger here may be about to turn the picture, so it remembers where it began.
+        val at = grabs[grab]
+        return changed(found + mapOf(
+            HOLD to grab.toDouble(), HOLD_X to x.toDouble(), HOLD_Y to y.toDouble(), HOLD_TURN to at.turn, HOLD_TILT to at.tilt, TURNED to at.turn, TILTED to at.tilt,
+            PIN_X to x.toDouble(), PIN_Y to y.toDouble(),
+        ))
+    }
+
+    /** A finger that goes right across turns the picture by half a turn, and it goes with the finger. */
+    private fun turned(grab: Grab, x: Float, y: Float): Map<String, Double> {
+        val by = Math.PI / maxOf(200f, minOf(width, 420f))
+        val turn = (values[HOLD_TURN] ?: 0.0) + (x - (values[HOLD_X] ?: x.toDouble())) * if (grab.slide > 0) -grab.slide else by
+        val tilt = (values[HOLD_TILT] ?: 0.0) + (y - (values[HOLD_Y] ?: y.toDouble())) * if (grab.slide > 0) grab.slide else by
+        return mapOf(TURNED to (grab.turns?.let { turn.coerceIn(it) } ?: turn), TILTED to tilt.coerceIn(grab.tilts))
     }
 
     /** Nothing at all when everything would stay as it is. */

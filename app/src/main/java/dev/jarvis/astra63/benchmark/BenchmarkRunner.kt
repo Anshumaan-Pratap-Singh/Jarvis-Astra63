@@ -15,6 +15,7 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
 import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import com.google.ai.edge.litertlm.ThinkingConfig
+import dev.jarvis.astra63.Chip
 import dev.jarvis.astra63.core.LocalModel
 import java.io.File
 import java.util.concurrent.TimeoutException
@@ -44,8 +45,7 @@ internal fun speculation(drafting: Boolean) =
 internal fun runtimeCache(cacheDir: File, model: LocalModel) = File(cacheDir, "litert/${model.id}")
 
 @OptIn(ExperimentalApi::class)
-internal class BenchmarkRunner(context: Context) {
-    private val cache = context.cacheDir
+internal class BenchmarkRunner(context: Context, private val cache: File) {
     private val power = context.getSystemService(PowerManager::class.java)
 
     private fun thermalStatus() = try {
@@ -116,6 +116,7 @@ internal class BenchmarkRunner(context: Context) {
                 delay(2_000)
             }
         }
+        Chip.begin()
         try {
             onProgress("Loading ${model.name} on ${attempt.label}. The first load can take a few minutes.")
             val loading = elapsedRealtime()
@@ -166,6 +167,7 @@ internal class BenchmarkRunner(context: Context) {
         } catch (error: Exception) {
             failure = BenchmarkFailure.from(stage, error, nativeError = error is LiteRtLmJniException)
         } finally {
+            Chip.end()
             sampler.cancel()
         }
         sampler.join()

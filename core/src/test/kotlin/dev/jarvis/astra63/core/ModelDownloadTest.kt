@@ -69,9 +69,31 @@ class ModelDownloadTest {
         assertEquals(0, storage.root.listFiles()!!.size)
     }
 
-    private fun downloader(vararg responses: Response): ModelDownload {
+    @Test fun carriesOnByItselfWhenTheConnectionBreaks() {
+        val waits = mutableListOf<Long>()
+        val download = downloader(
+            Response(200, content.take(6)),
+            Response(503, "", request = "bytes=6-"),
+            Response(206, content.substring(6, 9), "bytes 6-${bytes.lastIndex}/${bytes.size}", "bytes=6-"),
+            Response(206, content.drop(9), "bytes 9-${bytes.lastIndex}/${bytes.size}", "bytes=9-"),
+            patience = 2, wait = waits::add,
+        )
+        assertEquals(content, runBlocking { download.fetch {} }.readText())
+        // New bytes make it patient again.
+        assertEquals(listOf(1_000L, 2_000L, 1_000L), waits)
+    }
+
+    @Test fun givesUpInTheEndAndKeepsWhatItHas() {
+        val waits = mutableListOf<Long>()
+        val download = downloader(Response(200, content.take(6)), *Array(3) { Response(500, "", request = "bytes=6-") }, patience = 3, wait = waits::add)
+        assertThrows(DownloadFailure::class.java) { runBlocking { download.fetch {} } }
+        assertEquals(3, waits.size)
+        assertEquals(6L, download.downloadedBytes())
+    }
+
+    private fun downloader(vararg responses: Response, patience: Int = 0, wait: (Long) -> Unit = {}): ModelDownload {
         val pending = responses.iterator()
-        return ModelDownload(storage.root, model) { url ->
+        return ModelDownload(storage.root, model, patience, { wait(it) }) { url ->
             val response = pending.next()
             object : HttpURLConnection(url) {
                 override fun connect() = Unit

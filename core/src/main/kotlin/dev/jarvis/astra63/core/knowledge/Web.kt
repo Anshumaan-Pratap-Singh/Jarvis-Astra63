@@ -23,12 +23,18 @@ import kotlin.coroutines.coroutineContext
 internal class Refused(val status: Int, val waitMs: Long?) : Exception("Status $status")
 
 /** The connection that every web source shares, so that all of them keep the same limits. */
-internal class Web(private val open: (URL) -> HttpURLConnection) {
+internal class Web(private val open: (URL) -> HttpURLConnection, private val agent: String = USER_AGENT, private val depth: Int = MAX_DEPTH, private val patienceMs: Int = READ_TIMEOUT_MS) {
     /**
      * The JSON reply as maps, lists, strings and numbers. Sends a POST when there is a [body]. Throws [Refused] for any
      * status but 200, and [PartFailure] when the service can't be reached or read.
      */
-    suspend fun ask(address: String, headers: Map<String, String> = emptyMap(), body: String? = null): Map<*, *> = try {
+    suspend fun ask(address: String, headers: Map<String, String> = emptyMap(), body: String? = null): Map<*, *> =
+        read(address, headers, body, ::parse)
+
+    /** Like [ask], for a reply that isn't JSON. */
+    suspend fun text(address: String): String = read(address, mapOf("Accept" to "*/*"), null) { it }
+
+    private suspend fun <T> read(address: String, headers: Map<String, String>, body: String?, parse: (String) -> T): T = try {
         coroutineScope {
             val connection = open(URI(address).toURL())
             // Blocking reads ignore cancellation, so closing the connection is what stops them. Undispatched, so that
@@ -54,13 +60,13 @@ internal class Web(private val open: (URL) -> HttpURLConnection) {
 
     private fun HttpURLConnection.fetch(headers: Map<String, String>, body: String?): String {
         connectTimeout = CONNECT_TIMEOUT_MS
-        readTimeout = READ_TIMEOUT_MS
+        readTimeout = patienceMs
         // A key must never follow a redirect to another site.
         instanceFollowRedirects = false
         useCaches = false
         setRequestProperty("Accept", "application/json")
         // Android's own name for itself would give away the phone's model.
-        setRequestProperty("User-Agent", USER_AGENT)
+        setRequestProperty("User-Agent", agent)
         headers.forEach(::setRequestProperty)
         if (body != null) {
             requestMethod = "POST"
@@ -82,7 +88,7 @@ internal class Web(private val open: (URL) -> HttpURLConnection) {
 
     private fun parse(reply: String): Map<*, *> = try {
         val reader = JsonReader(reply.reader())
-        val value = reader.value(MAX_DEPTH)
+        val value = reader.value(depth)
         if (reader.peek() != JsonToken.END_DOCUMENT) throw IOException("Unexpected text after the reply")
         value as? Map<*, *> ?: throw PartFailure(UNREADABLE)
     } catch (_: IOException) {
@@ -109,6 +115,7 @@ internal class Web(private val open: (URL) -> HttpURLConnection) {
         }
         JsonToken.STRING -> nextString()
         JsonToken.NUMBER -> nextString().toDoubleOrNull()
+        JsonToken.BOOLEAN -> nextBoolean()
         else -> skipped()
     }
 

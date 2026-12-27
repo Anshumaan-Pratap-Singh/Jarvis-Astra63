@@ -16,4 +16,6 @@ class OfflineWikipedia(private val packs: WikipediaPacks) : Knowledge {
             throw PartFailure("The Wikipedia pack is damaged. Remove it and download it again.", error)
         }
     }
+
+    override suspend fun known(request: String) = lookUp(request)
 }

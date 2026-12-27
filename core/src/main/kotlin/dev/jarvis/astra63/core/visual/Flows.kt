@@ -9,8 +9,9 @@ import kotlin.math.sin
 /** A box with words, in a step, a ring or a free diagram. */
 internal class Stage(val part: Int, val item: Int, val text: Wording, val more: Wording?, val ink: Ink?)
 
-private const val PAD_X = 13f
-private const val PAD_Y = 9f
+private const val PAD_X = 14f
+private const val PAD_Y = 10f
+private const val ROUND = 14f
 
 /** The words of a box, broken to fit it. [broken] is whether a word had to be cut. */
 private class Boxed(val stage: Stage, val lines: List<String>, val size: Float, val width: Float, val height: Float, val broken: Boolean)
@@ -26,12 +27,16 @@ private val SIZES = listOf(NORMAL, 13f, 11.5f, 10f)
 
 private fun drawBox(sheet: Sheet, box: Boxed, x: Float, y: Float, alpha: Float) {
     val at = Rect.around(x, y, box.width, box.height)
+    val part = box.stage.part
     val ink = box.stage.ink ?: Ink.Line
-    // The line behind a box must not show through it when it steps back.
-    if (alpha < 1) sheet.box(box.stage.part, Ink.Ground, at, 12f)
-    sheet.box(box.stage.part, ink, at, 12f, alpha)
-    sheet.lines(box.stage.part, if (alpha < 1) Ink.Line else readable(Ink.Ground, ink), x, y, box.lines, box.size, bold = true, alpha = if (alpha < 1) 0.75f else 1f)
-    sheet.spot(box.stage.part, box.stage.item, at)
+    // A quiet surface carries the words, and the chosen one is filled, so that a finger has something to turn over.
+    val chosen = sheet.chose(part, box.stage.item)
+    val corners = floatArrayOf(at.left, at.top, at.right, at.top, at.right, at.bottom, at.left, at.bottom)
+    // The line behind a box must not show through it.
+    sheet.add(Fill(part, Ink.Ground, corners, ROUND))
+    sheet.add(Fill(part, ink, corners, ROUND, if (chosen) 1f else alpha * if (box.stage.ink == null || ink == Ink.Line) 0.13f else 0.3f))
+    sheet.lines(part, if (chosen) readable(Ink.Ground, ink) else Ink.Line, x, y, box.lines, box.size, bold = true, alpha = if (alpha < 1) 0.6f else 1f)
+    sheet.spot(part, box.stage.item, at)
 }
 
 /** Things that happen one after another: across when they fit, otherwise down one line. */
@@ -68,7 +73,7 @@ internal class Steps(private val stages: List<Stage>, private val start: DoubleA
             var x = (sheet.width - boxes.sumOf { it.width.toDouble() }.toFloat() - space * (boxes.size - 1)) / 2
             val y = top + height / 2
             boxes.forEachIndexed { i, box ->
-                if (i > 0) sheet.stroke(part, Ink.Line, floatArrayOf(x - space + 5, y, x - 5, y), 3f, arrow = true)
+                if (i > 0) sheet.stroke(part, Ink.Line, floatArrayOf(x - space + 5, y, x - 5, y), LINK_LINE, arrow = true)
                 drawBox(sheet, box, x + box.width / 2, y, sheet.strength(part, box.stage.item))
                 x += box.width + space
             }
@@ -82,7 +87,7 @@ internal class Steps(private val stages: List<Stage>, private val start: DoubleA
             val first = row.lines.size * type.high(LARGE)
             (y + if (row.more.isEmpty()) row.height / 2 else minOf(first / 2, row.height / 2).coerceAtLeast(dot)).also { y += row.height + gap }
         }
-        sheet.stroke(part, Ink.Line, floatArrayOf(dot, middles.first(), dot, middles.last()), 5f)
+        sheet.stroke(part, Ink.Line, floatArrayOf(dot, middles.first(), dot, middles.last()), LINK_LINE)
         if (round) {
             // The way back to the first one, in the margin.
             val out = 9f - sheet.bleed
@@ -90,15 +95,16 @@ internal class Steps(private val stages: List<Stage>, private val start: DoubleA
             val points = ArrayList<Float>()
             for (k in 0..6) { val a = PI / 2 * k / 6; points += out + corner * (1 - sin(a)).toFloat(); points += middles.last() - corner * (1 - cos(a)).toFloat() }
             val back = listOf(dot, middles.last()) + points + points.chunked(2).reversed().flatMap { (x, y) -> listOf(x, middles.first() + middles.last() - y) } + listOf(1f, middles.first())
-            sheet.stroke(part, Ink.Line, back.toFloatArray(), 3f, arrow = true)
+            sheet.stroke(part, Ink.Line, back.toFloatArray(), LINK_LINE, arrow = true)
         }
         y = top
         rows.forEachIndexed { i, row ->
             val strong = sheet.strength(part, row.stage.item)
             val ink = row.stage.ink ?: Ink.Line
-            sheet.disc(part, ink, dot, middles[i], dot)
-            if (strong < 1) sheet.disc(part, Ink.Ground, dot, middles[i], dot - 4)
-            sheet.words(part, if (strong < 1) Ink.Line else readable(Ink.Ground, ink), dot, middles[i], "${i + 1}", if (rows.size > 9) SMALL else NORMAL, bold = true)
+            val chosen = sheet.chose(part, row.stage.item)
+            sheet.disc(part, Ink.Ground, dot, middles[i], dot + 3)
+            sheet.add(Disc(part, ink, dot, middles[i], dot, alpha = if (chosen) 1f else strong * if (ink == Ink.Line) 0.16f else 0.34f))
+            sheet.words(part, if (chosen) readable(Ink.Ground, ink) else Ink.Line, dot, middles[i], "${i + 1}", if (rows.size > 9) SMALL else NORMAL, bold = true)
             val x = 2 * dot + 16
             val words = row.lines.size * type.high(LARGE)
             val at = if (row.more.isEmpty()) y + (row.height - words) / 2 else maxOf(y, middles[i] - words / 2)
@@ -200,7 +206,7 @@ internal class Cycle(private val stages: List<Stage>, private val start: DoubleA
         val high = stages.indices.minOf { ring.y(it) - ring.boxes[it].height / 2 }
         val low = stages.indices.maxOf { ring.y(it) + ring.boxes[it].height / 2 }
         val y = top + (height - (low - high)) / 2 - high
-        for (i in 0 until n) if (n > 1) sheet.stroke(part, Ink.Line, between(ring, i, (i + 1) % n, y), 4f, arrow = true)
+        for (i in 0 until n) if (n > 1) sheet.stroke(part, Ink.Line, between(ring, i, (i + 1) % n, y), LINK_LINE, arrow = true)
         for (i in 0 until n) {
             val stage = stages[i]
             drawBox(sheet, ring.boxes[i], ring.x(i), y + ring.y(i), sheet.strength(part, stage.item))
@@ -506,8 +512,8 @@ internal class Diagram(private val stages: List<Stage>, private val bonds: List<
         for (route in layout.routes) {
             val points = FloatArray(route.points.size) { i -> route.points[i] + if (i % 2 == 1) y else 0f }
             val near = chosen == null || route.bond.from == chosen.item || route.bond.to == chosen.item
-            sheet.stroke(route.bond.part, Ink.Line, points, 3f, arrow = true, alpha = if (near) 1f else 0.25f)
-            if (route.bond.both) sheet.stroke(route.bond.part, Ink.Line, floatArrayOf(points[2], points[3], points[0], points[1]), 3f, arrow = true, alpha = if (near) 1f else 0.25f)
+            sheet.stroke(route.bond.part, Ink.Line, points, LINK_LINE, arrow = true, alpha = if (near) 1f else 0.25f)
+            if (route.bond.both) sheet.stroke(route.bond.part, Ink.Line, floatArrayOf(points[2], points[3], points[0], points[1]), LINK_LINE, arrow = true, alpha = if (near) 1f else 0.25f)
         }
         val named = layout.routes.filter { it.label.isNotEmpty() }
         for (words in listOf(false, true)) for (route in named) {
@@ -540,7 +546,7 @@ internal class Diagram(private val stages: List<Stage>, private val bonds: List<
                 val words = type.wrap(target(bond, slots), NORMAL, false, width - 34, 4)
                 val high = words.size * type.high(NORMAL)
                 val middle = y + type.high(NORMAL) / 2
-                sheet?.stroke(bond.part, Ink.Line, floatArrayOf(4f, y + 2, 4f, middle, 24f, middle), 3f, arrow = true, alpha = strong)
+                sheet?.stroke(bond.part, Ink.Line, floatArrayOf(4f, y + 2, 4f, middle, 24f, middle), LINK_LINE, arrow = true, alpha = strong)
                 sheet?.lines(bond.part, Ink.Line, 34f, y + high / 2, words, NORMAL, align = -1, alpha = strong)
                 y += high + 4
             }

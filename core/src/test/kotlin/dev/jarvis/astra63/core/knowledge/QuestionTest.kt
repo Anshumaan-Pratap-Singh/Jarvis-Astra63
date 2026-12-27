@@ -7,7 +7,7 @@ import org.junit.Test
 class QuestionTest {
     @Test fun chatCommandsAndPersonalQuestionsNeedNothing() = expect(
         Need.None,
-        "", "   ", "?", "hello", "Hey Jarvis", "how are you", "what's up?", "who are you", "what can you do", "thanks", "yes", "stop",
+        "", "   ", "?", "hello", "Hey Saraswati", "how are you", "what's up?", "who are you", "what can you do", "thanks", "yes", "stop",
         "never mind", "why", "why is that", "who is he", "what does that mean", "what about France", "how does it work", "tell me a joke",
         "write a poem about the sea", "I had a lovely day today", "I love glaciers", "do you like Mars?", "what time is it",
         "what's the time", "what is the date today", "tell me the time", "set a timer for ten minutes", "is my alarm set",
@@ -20,7 +20,7 @@ class QuestionTest {
 
     @Test fun questionsAboutTheWorldAreFactual() = expect(
         Need.Fact,
-        "What is Mars?", "who was Ada Lovelace", "Hey Jarvis, can you tell me who wrote Frankenstein?", "how tall is Everest",
+        "What is Mars?", "who was Ada Lovelace", "Hey Saraswati, can you tell me who wrote Frankenstein?", "how tall is Everest",
         "tell me about the Great Fire of London", "do you know when the Titanic sank", "did Shakespeare write Hamlet",
         "is there life on Mars", "define entropy", "the capital of France", "what caused World War I", "when did Elizabeth I die",
         "who is the US president", "what is electric current", "how does alternating current work", "what is a coal mine",
@@ -43,7 +43,7 @@ class QuestionTest {
     @Test fun askingForASearchKeepsOnlyTheSubject() {
         for ((request, topic) in mapOf(
             "search the web for flights to Rome" to "flights to Rome",
-            "Jarvis, can you search online for train times to London please?" to "train times to London",
+            "Saraswati, can you search online for train times to London please?" to "train times to London",
             "google the tallest building" to "the tallest building",
             "look up the population of France online" to "the population of France",
             "who won the 2026 World Cup? Search the web." to "who won the 2026 World Cup",

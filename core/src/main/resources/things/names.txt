@@ -1,0 +1,1469 @@
+black-hole|black hole
+galaxy|galaxy|spiral galaxy|milky way
+comet|comet|halley's comet|shooting star
+solar-system|=the solar system|solar system|planets
+panda|panda|giant panda|panda bear
+red-panda|red panda
+sloth|sloth
+raccoon|raccoon|racoon
+badger|badger
+otter|otter
+beaver|beaver
+meerkat|meerkat
+armadillo|armadillo
+tapir|tapir
+moose|moose
+reindeer|reindeer
+bison|bison
+antelope|antelope
+cheetah|cheetah
+jaguar|jaguar
+lynx|lynx
+orca|orca|killer whale
+blue-whale|blue whale
+humpback-whale|humpback whale
+narwhal|narwhal
+manta-ray|manta ray|manta
+stingray|stingray|ray
+hammerhead-shark|hammerhead shark|hammerhead
+great-white-shark|great white shark|great white|white shark
+clownfish|clownfish|clown fish|nemo fish
+angelfish|angelfish
+anglerfish|anglerfish|angler fish|angler
+swordfish|swordfish
+jellyfish|jellyfish|jelly fish
+squid|squid
+octopus|octopus
+lobster|lobster
+shrimp|shrimp
+tarantula|tarantula
+ant|ant
+ladybird|ladybird|ladybug|lady bird|lady bug
+dragonfly|dragonfly
+grasshopper|grasshopper
+praying-mantis|praying mantis|mantis
+moth|moth
+wasp|wasp
+fly|fly|housefly|house fly
+centipede|centipede
+worm|worm|earthworm
+iguana|iguana
+gecko|gecko
+komodo-dragon|=a Komodo dragon|komodo dragon
+cobra|cobra|king cobra
+python|python
+salamander|salamander
+swan|swan
+toucan|toucan
+macaw|macaw
+kingfisher|kingfisher
+woodpecker|woodpecker
+crow|crow|blackbird
+raven|raven
+robin-bird|robin|robin bird
+sparrow|sparrow
+vulture|vulture
+falcon|falcon
+flamingo|flamingo
+ostrich|ostrich
+emu|emu
+kiwi-bird|kiwi bird
+dodo|dodo
+rooster|rooster
+hen|hen
+chick|chick
+goose|goose
+seagull|seagull
+pelican|pelican
+puffin|puffin
+bat-animal|bat|bat animal
+chimpanzee|chimpanzee|chimp|ape
+gorilla|gorilla
+baboon|baboon
+lemur|lemur
+donkey|donkey|mule
+zebra|zebra
+goat|goat
+ram|ram
+alpaca|alpaca
+boar|boar|wild boar
+rhinoceros|rhinoceros|rhino
+hippopotamus|hippopotamus|hippo
+husky|husky
+german-shepherd|=a German shepherd|german shepherd|alsatian
+golden-retriever|golden retriever|labrador|retriever
+corgi|corgi
+pug|pug
+bulldog|bulldog
+siamese-cat|=a Siamese cat|siamese cat
+hamster|hamster
+seahorse|seahorse|sea horse
+starfish|starfish|sea star
+coral|=coral|coral
+seashell|seashell|shell|scallop
+conch-shell|conch shell
+nautilus|nautilus
+clam|clam
+oyster|oyster
+t-rex|=a T-Rex|t-rex|t rex|trex|tyrannosaurus|tyrannosaurus rex|dinosaur
+velociraptor|velociraptor|raptor
+triceratops|triceratops
+stegosaurus|stegosaurus
+brachiosaurus|brachiosaurus|brontosaurus|long neck dinosaur
+pterodactyl|pterodactyl
+ankylosaurus|ankylosaurus
+spinosaurus|spinosaurus
+mammoth|mammoth|mammoth skeleton
+trilobite|trilobite
+dinosaur-skeleton|dinosaur skeleton|dinosaur bones|triceratops skeleton
+phoenix|phoenix
+griffin|griffin|gryphon|griffon
+centaur|centaur
+minotaur|minotaur
+werewolf|werewolf
+vampire|vampire|dracula
+zombie|zombie
+goblin|goblin
+fairy|fairy
+elf|elf
+wizard|wizard
+witch|witch
+knight|knight
+samurai|samurai
+spartan-warrior|=a Spartan warrior|spartan warrior|spartan
+astronaut|astronaut|spaceman|cosmonaut
+diver|diver|scuba diver
+soldier|soldier
+ballerina|ballerina
+gargoyle|gargoyle
+golem|golem
+grim-reaper|=the grim reaper|grim reaper|death|reaper
+mummy|mummy|egyptian mummy
+scarecrow|scarecrow
+gnome|gnome|garden gnome
+hanuman|=Hanuman|hanuman|lord hanuman
+nandi-bull|=Nandi|nandi|nandi bull
+buddha|=the Buddha|buddha|the buddha|gautama buddha|buddha statue
+om-symbol|=an Om|om|aum|om sign|om symbol
+trishul|trishul|trishula|shiva's trident
+sitar|sitar
+mandala|mandala
+stupa|stupa
+lingam|lingam|shiva lingam|shivling
+poseidon|=Poseidon|poseidon
+venus-de-milo|=the Venus de Milo|venus de milo
+anubis|=Anubis|anubis
+horus|=the Eye of Horus|eye of horus|horus eye|horus
+tutankhamun|=Tutankhamun|tutankhamun|king tut|mask of tutankhamun|tutankhamun's mask
+nefertiti|=Nefertiti|nefertiti
+sphinx|=the Sphinx|sphinx|great sphinx
+pharaoh|pharaoh
+scarab|scarab
+ankh|ankh
+moai|moai|easter island head|easter island statue|moai statue
+thor-hammer|=Thor's hammer|thor's hammer|mjolnir|mjölnir|hammer of thor|thor hammer
+big-ben|=Big Ben|big ben|elizabeth tower
+london-eye|=the London Eye|london eye
+leaning-tower-of-pisa|=the Leaning Tower of Pisa|leaning tower of pisa|tower of pisa|leaning tower
+arc-de-triomphe|=the Arc de Triomphe|arc de triomphe
+notre-dame|=Notre-Dame|notre dame|notre-dame|notre dame cathedral
+statue-of-liberty|=the Statue of Liberty|statue of liberty
+empire-state-building|=the Empire State Building|empire state building
+taj-mahal|=the Taj Mahal|taj mahal
+qutub-minar|=the Qutub Minar|qutub minar
+pagoda|pagoda
+torii-gate|torii gate|torii
+mount-fuji|=Mount Fuji|mount fuji|mt fuji|fuji
+burj-khalifa|=the Burj Khalifa|burj khalifa
+pyramid-of-giza|=the Great Pyramid|great pyramid|pyramid|egyptian pyramid|pyramid of giza
+mayan-temple|=a Mayan temple|mayan temple|mayan pyramid|chichen itza|aztec pyramid|aztec temple
+christ-the-redeemer|=Christ the Redeemer|christ the redeemer
+mosque|mosque|blue mosque
+church|church|chapel
+medieval-house|medieval house
+cottage|cottage|country cottage
+log-cabin|log cabin|cabin
+igloo|igloo
+tent|tent
+treehouse|treehouse
+barn|barn
+mansion|mansion
+skyscraper|skyscraper
+apartment-building|apartment building|block of flats|flats|apartment block
+gas-station|gas station|petrol station
+windmill|windmill
+lighthouse|lighthouse
+water-well|water well|well|wishing well
+fountain|fountain
+bridge|bridge|railway bridge
+arch|arch
+gate|gate
+tower|tower
+throne|throne
+obelisk|obelisk
+greek-temple|=a Greek temple|greek temple
+roman-column|=a Roman column|roman column|column|pillar|roman pillar
+oil-rig|oil rig
+wind-turbine|wind turbine
+solar-panel|solar panel
+satellite-dish|satellite dish
+radio-telescope|radio telescope
+space-station|space station
+satellite|satellite
+space-shuttle|=the Space Shuttle|space shuttle|shuttle
+saturn-v-rocket|=a Saturn V|saturn v|saturn five|moon rocket|apollo rocket|saturn v rocket
+falcon-9-rocket|=a Falcon 9|falcon 9|falcon nine|spacex rocket|falcon 9 rocket
+lunar-module|lunar module|moon lander|lunar lander
+mars-rover|=a Mars rover|mars rover|rover|curiosity rover
+flying-saucer|flying saucer|ufo|u f o
+astronaut-helmet|astronaut helmet|space helmet
+earth-globe|=the Earth|earth|planet earth|the world|world|earth globe
+moon|=the Moon|moon|full moon
+mars-planet|=Mars|mars|mars planet
+jupiter-planet|=Jupiter|jupiter|jupiter planet
+sun|=the Sun|sun
+venus-planet|=Venus|venus|venus planet
+uranus-planet|=Uranus|uranus|uranus planet
+pluto|=Pluto|pluto
+asteroid|asteroid
+volcano|volcano|erupting volcano
+mountain|mountain
+island|island
+desert-dune|sand dune|dune|desert|desert dune
+crystal|crystal|crystals
+amethyst|=amethyst|amethyst
+diamond-gem|diamond|gem|gemstone|diamond gem
+gold-bar|gold bar|bar of gold|gold ingot|gold
+rock|rock|stone|boulder
+cloud|cloud
+lightning-bolt|lightning bolt|lightning|thunderbolt
+campfire|campfire
+rose|rose|red rose
+tulip|tulip
+lotus-flower|lotus flower|lotus|lotus blossom
+sunflower|sunflower|sunflowers
+daisy|daisy
+orchid|orchid
+lily|lily
+daffodil|daffodil
+poppy|poppy
+lavender|=lavender|lavender
+hibiscus|hibiscus
+cherry-blossom|cherry blossom|cherry blossom tree|cherry tree|sakura|sakura tree
+marigold|marigold
+dandelion|dandelion
+carnation|carnation
+water-lily|water lily|lily pad|waterlily
+venus-flytrap|=a Venus flytrap|venus flytrap|venus fly trap
+cactus|cactus
+aloe-vera|aloe vera
+succulent|succulent
+fern|fern
+bamboo|=bamboo|bamboo
+bonsai-tree|bonsai tree|bonsai
+oak-tree|oak tree|oak
+pine-tree|pine tree|pine|fir|fir tree
+palm-tree|palm tree|palm|coconut tree
+birch-tree|birch tree|birch
+four-leaf-clover|four leaf clover|clover|shamrock|four-leaf clover
+mushroom|mushroom
+seaweed|=seaweed|seaweed
+wheat|=wheat|wheat|ear of wheat
+pumpkin|pumpkin
+watermelon|watermelon|slice of watermelon|water melon
+mango|mango
+papaya|papaya
+coconut|coconut
+dragon-fruit|dragon fruit
+pomegranate|pomegranate
+fig|fig
+kiwi-fruit|kiwi|kiwi fruit
+grapes|grapes
+cherry|cherry
+raspberry|raspberry
+blackberry|blackberry
+peach|peach
+pear|pear
+lemon|lemon
+orange-fruit|orange|orange fruit
+apple|apple
+banana|banana
+pineapple|pineapple
+strawberry|strawberry
+avocado|avocado
+tomato|tomato
+potato|potato
+onion|onion
+garlic|=garlic|garlic
+ginger|=ginger|ginger
+chili-pepper|chili pepper|chilli|chilli pepper|chili|red chilli
+bell-pepper|bell pepper|capsicum|red pepper|sweet pepper
+broccoli|=broccoli|broccoli
+cabbage|cabbage
+carrot|carrot
+cucumber|cucumber
+aubergine|aubergine|eggplant|brinjal
+peas|=peas|peas|pea pod
+asparagus|asparagus
+beetroot|beetroot|beet
+walnut|walnut
+peanut|peanut
+almond|almond
+acorn|acorn
+pine-cone|pine cone
+chestnut|chestnut
+heart-anatomy|human heart|real heart|anatomical heart|heart anatomy
+brain|brain
+lungs|=lungs|lungs|lung
+kidney|kidney|kidneys
+liver|liver
+stomach|stomach
+human-skeleton|human skeleton|skeleton
+skull|skull|human skull|skeleton head
+rib-cage|rib cage|ribs|ribcage
+spine|spine|backbone
+hand|hand|human hand
+foot|foot
+eyeball|eyeball|eye|human eye
+ear|ear|human ear
+nose|nose
+mouth|mouth
+tooth|tooth
+teeth|=teeth|teeth
+tongue|tongue
+dna|=DNA|dna|double helix|dna helix|dna strand
+animal-cell|animal cell|cell|human cell
+neuron|neuron|nerve cell|brain cell
+virus|virus
+coronavirus|coronavirus|covid|covid virus|corona virus
+bacteria|=bacteria|bacteria|bacterium|germ
+mitochondrion|mitochondrion
+red-blood-cell|red blood cell|blood cell
+water-molecule|water molecule|h2o|molecule
+embryo|embryo|foetus|fetus
+aeroplane|aeroplane|airplane|plane|propeller plane
+biplane|biplane
+fighter-jet|fighter jet|jet fighter|fighter plane
+concorde|=Concorde|concorde
+spitfire|=a Spitfire|spitfire
+stealth-bomber|stealth bomber|b-2|bomber
+helicopter|helicopter|chopper
+drone|drone|quadcopter
+hot-air-balloon|hot air balloon|hot-air balloon
+airship|airship|zeppelin
+glider|glider
+parachute|parachute
+sports-car|sports car|supercar|ferrari|lamborghini
+racing-car|racing car|race car
+formula-one-car|formula one car|f1 car|formula 1 car|f one car|formula one
+vintage-car|vintage car|classic car|old car
+convertible-car|convertible car|cabriolet
+pickup-truck|pickup truck|pick-up truck|pickup
+lorry|lorry|articulated lorry|semi truck
+van|van
+ambulance|ambulance
+fire-engine|fire engine|fire truck
+police-car|police car|cop car
+taxi|taxi|cab|yellow taxi|yellow cab
+double-decker-bus|double decker bus|double decker|london bus|red bus
+school-bus|school bus
+steam-locomotive|steam locomotive|steam train|steam engine train|locomotive
+bullet-train|bullet train|high speed train|shinkansen
+tractor|tractor
+excavator|excavator|digger|jcb
+bulldozer|bulldozer
+crane|crane|tower crane
+forklift|forklift
+tank|tank
+motorcycle|motorcycle|motorbike
+scooter|scooter|vespa|moped
+bicycle|bicycle|bike|cycle|push bike
+tricycle|tricycle
+unicycle|unicycle
+skateboard|skateboard
+roller-skate|roller skate|roller skates|skates
+wheelchair|wheelchair
+horse-carriage|horse carriage|carriage
+chariot|chariot
+sledge|sledge|sleigh
+sailing-ship|sailing ship|tall ship|galleon
+pirate-ship|pirate ship
+viking-ship|=a Viking ship|viking ship|longship|viking longship
+titanic|=the Titanic|titanic
+cruise-ship|cruise ship|ocean liner
+cargo-ship|cargo ship|container ship|tanker
+aircraft-carrier|aircraft carrier
+battleship|battleship|warship
+submarine|submarine
+yacht|yacht
+canoe|canoe
+kayak|kayak
+gondola-boat|gondola|gondola boat
+rowing-boat|rowing boat|row boat|rowboat
+speedboat|speedboat
+fishing-boat|fishing boat|trawler
+anchor|anchor
+ship-wheel|ship wheel|ship's wheel|helm
+sword|sword|long sword|excalibur
+katana|katana|samurai sword
+axe|axe
+battle-axe|battle axe
+spear|spear
+trident|trident
+bow-and-arrow|bow and arrow|bow
+dagger|dagger
+mace|mace
+shield|shield
+cannon|cannon
+catapult|catapult
+trebuchet|trebuchet
+knight-helmet|knight helmet|knight's helmet
+viking-helmet|=a Viking helmet|viking helmet
+spartan-helmet|=a Spartan helmet|spartan helmet
+samurai-helmet|samurai helmet
+crown|crown|king's crown
+tiara|tiara
+sceptre|sceptre
+treasure-chest|treasure chest|treasure|chest of gold
+coin|coin|gold coin
+key|key|old key
+padlock|padlock|lock
+lantern|lantern
+torch|torch
+chandelier|chandelier
+magic-lamp|magic lamp|aladdin's lamp|genie lamp
+crystal-ball|crystal ball
+cauldron|cauldron
+magic-wand|magic wand|wand
+broomstick|broomstick
+potion-bottle|potion bottle|potion|magic potion
+hourglass|hourglass|sand timer|egg timer
+grandfather-clock|grandfather clock
+pocket-watch|pocket watch
+sundial|sundial
+compass|compass
+astrolabe|astrolabe
+sextant|sextant
+scroll|scroll
+quill|quill|quill pen|feather pen
+typewriter|typewriter
+gramophone|gramophone
+old-radio|old radio|radio
+television|television|tv|telly|old television
+camera|camera
+film-projector|film projector
+telescope|telescope
+globe|globe
+abacus|abacus
+calculator|calculator
+computer|computer|pc|desktop computer
+laptop|laptop|laptop computer
+keyboard|keyboard|computer keyboard
+computer-mouse|computer mouse
+game-controller|game controller|controller|gamepad
+joystick|joystick
+arcade-machine|arcade machine
+smartphone|smartphone|phone|mobile phone|mobile|cell phone|iphone
+old-telephone|old telephone|rotary phone|rotary telephone
+telephone-box|telephone box|phone box|red telephone box
+post-box|mailbox|mail box
+headphones|=headphones|headphones
+microphone|microphone
+speaker|speaker|loudspeaker
+light-bulb|light bulb|lightbulb|bulb
+battery|battery
+robot-arm|robot arm|robotic arm
+jet-engine|jet engine
+steam-engine|steam engine
+v8-engine|=a V8 engine|v8 engine|car engine
+piston|piston
+drill|drill
+hammer|hammer
+spanner|spanner
+screwdriver|screwdriver
+saw|saw
+toolbox|toolbox
+nail|nail
+screw|screw
+bolt|bolt
+ladder|ladder
+bucket|bucket
+shovel|shovel
+wheelbarrow|wheelbarrow
+watering-can|watering can
+anvil|anvil
+electric-guitar|electric guitar
+acoustic-guitar|acoustic guitar|guitar
+bass-guitar|bass guitar
+ukulele|ukulele
+banjo|banjo
+violin|violin
+cello|cello
+piano|piano
+grand-piano|grand piano
+accordion|accordion
+drum-kit|drum kit|drums|drum set|drumkit
+djembe|djembe
+xylophone|xylophone
+trumpet|trumpet
+trombone|trombone
+french-horn|=a French horn|french horn
+tuba|tuba
+saxophone|saxophone
+flute|flute
+clarinet|clarinet
+harmonica|harmonica
+tambourine|tambourine
+maracas|=maracas|maracas
+gong|gong
+bell|bell
+music-note|music note|musical note|quaver
+treble-clef|treble clef|clef
+record-player|record player
+chess-king|chess king|king chess piece
+chess-knight|chess knight|knight chess piece
+chess-pawn|chess pawn|pawn
+chess-rook|chess rook|rook
+chess-bishop|chess bishop|bishop
+chess-board|chess board
+dice|dice|die
+playing-card|playing card
+rubik-s-cube|=a Rubik's cube|rubik's cube|rubiks cube
+domino|domino
+teddy-bear|teddy bear|teddy
+rocking-horse|rocking horse
+yo-yo|yo-yo|yoyo|yo yo
+kite|kite
+balloon|balloon
+doll|doll
+toy-train|toy train
+lego-brick|=a Lego brick|lego brick|lego|lego block
+piggy-bank|piggy bank
+jack-in-the-box|jack in the box
+football|football|soccer ball|ball
+american-football|american football|rugby ball
+basketball|basketball
+cricket-bat|cricket bat
+cricket-ball|cricket ball
+tennis-racket|tennis racket
+tennis-ball|tennis ball
+golf-ball|golf ball
+golf-club|golf club
+hockey-stick|hockey stick
+bowling-pin|bowling pin
+bowling-ball|bowling ball
+boxing-glove|boxing glove
+dartboard|dartboard
+snooker-table|snooker table|billiard table
+trophy|trophy
+medal|medal
+whistle|whistle
+dumbbell|dumbbell
+kettlebell|kettlebell
+ice-skate|ice skate
+snowboard|snowboard
+surfboard|surfboard
+roller-coaster|roller coaster|rollercoaster
+ferris-wheel|=a Ferris wheel|ferris wheel|big wheel
+carousel|carousel|merry go round|merry-go-round
+circus-tent|circus tent|big top
+swing|swing
+slide|slide
+seesaw|seesaw|see-saw
+trampoline|trampoline
+chair|chair
+armchair|armchair
+rocking-chair|rocking chair
+sofa|sofa|couch|settee
+table|table
+desk|desk
+bed|bed
+bookshelf|bookshelf
+wardrobe|wardrobe
+mirror|mirror
+vase|vase
+clock|clock
+cuckoo-clock|cuckoo clock
+umbrella|umbrella
+teapot|teapot
+teacup|teacup|cup of tea|tea cup|tea
+mug|mug
+wine-glass|wine glass|glass of wine|wine
+beer-glass|beer glass|pint|pint of beer
+bottle|bottle
+jug|jug
+kettle|kettle
+frying-pan|frying pan
+saucepan|saucepan
+fork|fork
+spoon|spoon
+plate|plate
+bowl|bowl
+toaster|toaster
+fridge|fridge
+blender|blender
+washing-machine|washing machine
+sewing-machine|sewing machine
+vacuum-cleaner|vacuum cleaner|hoover|vacuum
+bathtub|bathtub|bath
+toilet|toilet
+toothbrush|toothbrush
+soap|=soap|soap
+scissors|=scissors|scissors
+pen|pen
+pencil|pencil
+book|book
+backpack|backpack
+suitcase|suitcase
+wallet|wallet
+glasses|=glasses|glasses
+sunglasses|=sunglasses|sunglasses
+top-hat|top hat
+cowboy-hat|cowboy hat
+baseball-cap|baseball cap
+santa-hat|=a Santa hat|santa hat
+wizard-hat|wizard hat
+trainer|trainer|sneaker|running shoe|trainers
+high-heel-shoe|high heel|high heels|stiletto|high heel shoe
+boot|boot
+sock|sock
+glove|glove
+scarf|scarf
+bow-tie|bow tie
+dress|dress
+jacket|jacket
+t-shirt|t-shirt|t shirt|tee shirt
+ring|ring
+necklace|necklace
+watch|watch|wristwatch|wrist watch
+venetian-mask|=a Venetian mask|venetian mask
+gas-mask|gas mask
+hamburger|hamburger|burger|cheeseburger
+hot-dog|hot dog|hotdog
+pizza|pizza
+pizza-slice|pizza slice|slice of pizza
+taco|taco
+burrito|burrito
+sushi|=sushi|sushi
+ramen|=ramen|ramen
+noodles|=noodles|noodles
+spaghetti|=spaghetti|spaghetti
+sandwich|sandwich
+fried-egg|fried egg
+boiled-egg|boiled egg
+steak|steak
+roast-chicken|roast chicken
+french-fries|=French fries|french fries|chips|fries
+samosa|samosa
+curry|=curry|curry
+croissant|croissant
+baguette|baguette
+bread-loaf|bread loaf|loaf of bread|loaf
+bagel|bagel
+pancakes|=pancakes|pancakes|pancake
+waffle|waffle
+doughnut|doughnut|donut
+cookie|cookie
+gingerbread-man|gingerbread man|gingerbread
+gingerbread-house|gingerbread house
+cupcake|cupcake
+birthday-cake|birthday cake
+wedding-cake|wedding cake
+cheesecake|cheesecake
+pie|pie
+ice-cream|ice cream|ice cream cone
+ice-lolly|ice lolly|lolly
+chocolate-bar|chocolate bar
+candy-cane|candy cane
+lollipop|lollipop
+cheese|=cheese|cheese
+popcorn|=popcorn|popcorn
+coffee-cup|coffee cup|cup of coffee|coffee
+milkshake|milkshake
+beer-mug|beer mug
+champagne-bottle|champagne bottle
+snowman|snowman
+christmas-tree|=a Christmas tree|christmas tree|xmas tree
+santa-claus|=Santa Claus|santa claus|santa|father christmas
+christmas-present|=a Christmas present|christmas present|present|gift|gift box
+christmas-bauble|=a Christmas bauble|christmas bauble|bauble|christmas ball
+jack-o-lantern|jack o lantern|jack-o'-lantern|halloween pumpkin|carved pumpkin
+easter-egg|=an Easter egg|easter egg
+easter-bunny|=an Easter bunny|easter bunny
+menorah|menorah
+dreamcatcher|dreamcatcher
+totem-pole|totem pole
+matryoshka-doll|matryoshka doll|russian doll|matryoshka|nesting doll
+terracotta-warrior|terracotta warrior
+maneki-neko|maneki neko|lucky cat
+daruma|daruma
+origami-crane|origami crane|paper crane
+paper-lantern|paper lantern|chinese lantern
+fan|fan
+bust-statue|bust|bust statue
+angel-statue|angel statue
+gravestone|gravestone|tombstone
+coffin|coffin
+cross|cross
+celtic-cross|=a Celtic cross|celtic cross
+crescent-moon|crescent moon|crescent|half moon
+yin-yang|=yin and yang|yin yang|yin and yang
+peace-sign|peace sign
+heart-shape|heart shape|heart|love heart
+question-mark|question mark
+thumbs-up-hand|thumbs up|thumbs up hand
+torus-knot|torus knot|knot torus
+sierpinski-pyramid|=a Sierpinski pyramid|sierpinski pyramid
+gyroid|gyroid
+spiral-staircase|spiral staircase
+maze|maze
+wind-chime|wind chime
+spider-web|spider web|spider's web|cobweb|spiderweb
+beehive|beehive
+aquarium|aquarium
+terrarium|terrarium
+snow-globe|snow globe
+traffic-light|traffic light
+street-lamp|street lamp
+fire-hydrant|fire hydrant
+road-sign|road sign
+park-bench|park bench
+bin|bin|rubbish bin
+barrel|barrel
+crate|crate
+rope-knot|knot|rope knot
+chain|chain
+message-in-a-bottle|message in a bottle
+baby|baby
+old-woman|old woman
+chef|chef
+firefighter|firefighter|fireman
+police-officer|police officer|policeman|police man|cop
+farmer|farmer
+runner|runner
+yoga-pose|yoga pose|meditating person|someone meditating|yogi
+skateboarder|skateboarder
+air-conditioner|air conditioner
+alarm-clock|alarm clock
+alligator|alligator
+apricot|apricot
+apron|apron
+armor|=armor|armor
+army-tank|army tank
+baby-buggy|baby buggy
+barbell|barbell
+baseball-bat|baseball bat
+baseball-glove|baseball glove
+basket|basket
+basketball-backboard|basketball backboard
+beachball|beachball|beach ball
+beanie|beanie
+beer-bottle|beer bottle
+beer-can|beer can
+belt|belt
+belt-buckle|belt buckle
+beret|beret
+billboard|billboard
+binoculars|=binoculars|binoculars|pair of binoculars
+bird|bird
+birdbath|birdbath
+birdfeeder|birdfeeder
+birdhouse|birdhouse
+blackboard|blackboard
+blazer|blazer
+blimp|blimp
+boat|boat
+boom-microphone|boom microphone
+bouquet|bouquet
+bowler-hat|bowler hat
+box|box
+bread|=bread|bread
+bread-bin|bread-bin
+bridal-gown|bridal gown
+briefcase|briefcase
+broom|broom
+bulletproof-vest|bulletproof vest
+bun|bun
+bunk-bed|bunk bed
+buoy|buoy
+bus|bus
+butterfly|butterfly
+button|button
+cake|cake
+calendar|calendar
+camel|camel
+camera-lens|camera lens
+camper|camper|camper van|campervan
+can-opener|can opener
+candle-holder|candle holder
+canister|canister
+cap|cap
+cappuccino|cappuccino
+car-battery|car battery
+cardigan|cardigan
+cart|cart
+cash-register|cash register
+cassette|cassette
+chalice|chalice
+chessboard|chessboard
+chocolate-cake|chocolate cake
+choker|choker
+chopping-board|chopping board
+cigarette|cigarette
+clementine|clementine
+clipboard|clipboard
+clock-tower|clock tower
+clothes-hamper|clothes hamper
+coat|coat
+coat-hanger|coat hanger
+cockroach|cockroach
+cocoa|=cocoa|cocoa
+coffee-maker|coffee maker
+coffee-table|coffee table
+coffeepot|coffeepot
+coil|coil
+colander|colander
+combination-lock|combination lock
+cone|cone
+convertible|convertible
+cooler|cooler
+cork|cork
+corkboard|corkboard
+corkscrew|corkscrew
+cornbread|cornbread
+corset|corset
+cow|cow
+crab|crab
+cracker|cracker
+crayon|crayon
+cream-pitcher|cream pitcher
+crib|crib
+crowbar|crowbar
+crucifix|crucifix
+crutch|crutch|crutches
+cup|cup
+cupboard|cupboard
+curtain|curtain
+cymbal|cymbal
+dalmatian|=a Dalmatian|dalmatian
+deck-chair|deck chair
+deer|deer
+dinghy|dinghy
+dining-table|dining table
+dirt-bike|dirt bike
+dishwasher|dishwasher
+dog|dog
+dog-collar|dog collar
+dollar|dollar
+dolphin|dolphin
+doorknob|doorknob
+doormat|doormat
+dove|dove
+dresser|dresser
+duck|rubber duck|rubber duckie
+duct-tape|=duct tape|duct tape
+dumpster|dumpster
+eagle|eagle|bald eagle
+earring|earring|earrings
+easel|easel
+egg|egg
+elephant|elephant
+elk|elk
+eraser|eraser
+escargot|snail
+faucet|faucet|tap
+fedora|fedora
+ferret|ferret
+ferry|ferry
+fire-alarm|fire alarm
+fire-extinguisher|fire extinguisher
+fireplace|fireplace
+first-aid-kit|first-aid kit
+fish|fish
+fishing-rod|fishing rod
+flag|=a Mexican flag|mexican flag
+flagpole|flagpole
+flashlight|flashlight
+flip-flop|flip-flop|flip flop|flip-flops
+flower-arrangement|flower arrangement
+flowerpot|flowerpot
+flute-glass|flute glass
+foal|foal
+folding-chair|folding chair
+food-processor|food processor
+football-helmet|football helmet
+footstool|footstool
+freight-car|freight car
+frisbee|frisbee
+frog|frog
+garbage-truck|garbage truck
+garden-hose|garden hose
+generator|generator
+giraffe|giraffe
+glass|glass
+goggles|=goggles|goggles
+goldfish|goldfish
+golfcart|golfcart
+grill|grill|barbecue|bbq
+grizzly|grizzly
+grocery-bag|grocery bag
+gun|gun|handgun
+hair-dryer|hair dryer|hairdryer
+ham|=ham|ham
+handcart|handcart
+handcuff|handcuff|handcuffs
+handsaw|handsaw
+hardback-book|hardback book
+hat|hat
+headscarf|headscarf|hijab
+helmet|helmet
+highchair|highchair
+hog|hog
+hook|hook
+hookah|hookah
+horse|horse
+horse-buggy|horse buggy
+hot-sauce|=hot sauce|hot sauce
+houseboat|houseboat
+hummingbird|hummingbird
+ironing-board|ironing board
+jeep|jeep
+jersey|jersey
+jet-plane|jet plane
+jewelry|=jewelry|jewelry
+jumpsuit|jumpsuit
+keg|keg
+kitchen-sink|kitchen sink
+kitten|kitten
+knitting-needle|knitting needle
+knob|knob
+lab-coat|lab coat|doctor|scientist
+lamppost|lamppost|lamp post
+lampshade|lampshade
+lasagna|lasagna
+lawn-mower|lawn mower
+lemonade|=lemonade|lemonade
+license-plate|license plate
+life-buoy|life buoy|lifebuoy|life ring|life belt
+life-jacket|life jacket
+limousine|limousine
+locker|locker
+log|log
+magnet|magnet
+mallard|mallard|duck|mallard duck
+mallet|mallet
+manatee|manatee
+mandarin-orange|mandarin orange|tangerine|satsuma
+marker|marker
+martini|martini
+matchbox|matchbox
+mattress|mattress
+milk|=milk|milk
+minivan|minivan
+mixer|mixer
+monitor-computer-monitor|computer screen
+mop|mop
+muffin|muffin
+music-stool|music stool
+necktie|necktie|tie
+needle|needle
+newspaper|newspaper
+notebook|notebook
+nutcracker|nutcracker
+oar|oar
+olive-oil|=olive oil|olive oil
+orange-juice|=orange juice|orange juice
+ottoman|ottoman
+owl|owl
+pacifier|pacifier
+paintbrush|paintbrush
+painting|painting
+paper-towel|paper towel
+paperback-book|paperback book
+parasol|parasol
+parchment|parchment
+parking-meter|parking meter
+parrot|parrot
+passenger-ship|passenger ship
+pastry|pastry
+pea|pea
+pencil-sharpener|pencil sharpener
+pendulum|pendulum
+penguin|penguin
+penny|penny
+pepper|=pepper|pepper
+pepper-mill|pepper mill
+perfume|perfume
+persimmon|persimmon
+pickle|pickle
+pigeon|pigeon
+pillow|pillow
+pinecone|pinecone
+ping-pong-ball|ping-pong ball|table tennis ball
+pipe|pipe
+pirate-flag|pirate flag
+pistol|pistol
+pita|pita
+pitcher|pitcher
+pitchfork|pitchfork
+plow|plow|plough
+plume|plume|feather
+pocketknife|pocketknife
+poker-chip|poker chip
+polar-bear|polar bear
+police-cruiser|police cruiser
+polo-shirt|polo shirt
+poncho|poncho
+pool-table|pool table
+popsicle|popsicle
+postbox|post box|red post box|letter box|pillar box|postbox
+pottery|pottery
+printer|3d printer
+propeller|propeller
+puppy|puppy
+quiche|quiche
+rabbit|rabbit
+racket|racket
+radiator|radiator
+raincoat|raincoat
+rat|rat
+recliner|recliner
+refrigerator|refrigerator
+remote-control|remote control
+rifle|rifle
+rolling-pin|rolling pin
+router|router
+salad|=salad|salad
+salmon|salmon nigiri
+sandal|sandal|sandals
+satchel|satchel
+scale|scale
+seaplane|seaplane
+shark|shark
+sheep|sheep
+shirt|shirt
+shopping-bag|shopping bag
+shopping-cart|shopping cart|shopping trolley
+short-pants|=short pants|short pants
+shoulder-bag|shoulder bag
+shower-curtain|shower curtain
+shower-head|shower head
+sink|sink
+ski-boot|ski boot
+skirt|skirt
+sled|sled
+slipper|clog
+smoothie|smoothie
+snake|snake
+sombrero|sombrero
+soup-bowl|soup bowl
+spectacles|=spectacles|spectacles
+spider|spider
+spotlight|spotlight
+stapler|stapler
+steering-wheel|steering wheel
+step-stool|step stool
+stepladder|stepladder
+stool|stool
+stop-sign|stop sign
+stove|stove
+street-sign|street sign
+streetlight|streetlight
+sugar-bowl|sugar bowl
+suit|suit
+sunhat|sunhat
+sweat-pants|=sweat pants|sweat pants
+sweatshirt|sweatshirt|hoodie
+sweet-potato|sweet potato
+swimsuit|swimsuit
+table-lamp|table lamp
+tablecloth|tablecloth
+tank-top|tank top
+tape-measure|tape measure
+telephone|telephone|landline
+telephone-booth|telephone booth
+thermometer|thermometer
+thermostat|thermostat
+toast|=toast|toast
+tobacco-pipe|tobacco pipe|smoking pipe
+toilet-tissue|=toilet tissue|toilet tissue|toilet paper|toilet roll
+toothpaste|=toothpaste|toothpaste
+toothpick|toothpick
+tortilla|tortilla
+tote-bag|tote bag
+train|train
+trash-can|trash can|garbage can|dustbin
+trench-coat|trench coat
+triangle|triangle
+tripod|tripod
+trousers|=trousers|trousers|pants
+truck|truck
+turtle|turtle|sea turtle
+urinal|urinal
+vending-machine|vending machine
+vest|vest
+waffle-iron|waffle iron
+wagon|wagon
+wagon-wheel|wagon wheel
+walking-cane|walking cane
+wall-clock|wall clock
+washbasin|washbasin
+water-bottle|water bottle
+water-faucet|water faucet
+water-gun|water gun
+water-jug|water jug
+water-tower|water tower
+wedding-ring|wedding ring
+wheel|wheel|car wheel
+wig|wig
+wine-bottle|wine bottle
+wooden-spoon|wooden spoon
+wreath|wreath
+wrench|wrench
+zucchini|zucchini|courgette
+hedgehog|hedgehog
+platypus|platypus
+yak|yak
+leopard|leopard
+panther|panther
+hyena|hyena
+coyote|coyote
+walrus|walrus
+sea-lion|sea lion
+beetle|beetle
+caterpillar|caterpillar
+toad|toad
+cockatoo|cockatoo
+hawk|hawk
+llama|llama
+mole-animal|mole|mole animal
+sea-urchin|sea urchin
+sabertooth-tiger|sabertooth tiger
+ammonite|ammonite
+mermaid|mermaid
+kraken|kraken
+troll|troll
+ogre|ogre
+dwarf|dwarf
+viking|=a Viking|viking
+gladiator|gladiator
+cowboy|cowboy
+dancer|dancer
+chinese-dragon|=a Chinese dragon|chinese dragon
+sea-serpent|sea serpent
+ganesha|=Ganesha|ganesha|ganesh|lord ganesha|lord ganesh
+shiva|=Shiva|shiva|nataraja|lord shiva|dancing shiva
+krishna|=Krishna|krishna|lord krishna
+vishnu|=Vishnu|vishnu|lord vishnu
+saraswati|=the goddess Saraswati|saraswati|goddess saraswati|saraswati statue|maa saraswati
+durga|=Durga|durga|goddess durga|maa durga
+veena|veena|vina
+athena|=Athena|athena
+petra|=Petra|petra
+kremlin|=the Kremlin|kremlin
+hagia-sophia|=the Hagia Sophia|hagia sophia
+castle|castle
+palace|palace
+fort|fort
+tipi|tipi
+hospital|hospital
+bank-building|bank building
+train-station|train station
+amphitheatre|amphitheatre
+international-space-station|=the International Space Station|international space station|iss|i s s
+spaceship|spaceship
+saturn-planet|=Saturn|saturn|ringed planet|saturn planet
+neptune-planet|=Neptune|neptune|neptune planet
+waterfall|waterfall
+emerald-gem|emerald|emerald gem
+snowflake|snowflake
+tornado|tornado|twister
+fly-agaric|fly agaric|toadstool
+corn|=corn|corn|sweetcorn|corn on the cob
+lychee|lychee
+blueberry|blueberry
+plum|plum
+lime|lime
+artichoke|artichoke
+caffeine-molecule|caffeine molecule|caffeine
+tram|tram
+jet-ski|jet ski
+crossbow|crossbow
+armour|=armour|armour
+candle|candle
+microscope|microscope
+engine|engine
+pliers|=pliers|pliers
+harp|harp
+drum|drum
+chess-queen|chess queen
+spinning-top|spinning top
+baseball|baseball
+lamp|lamp
+knife|knife
+microwave|microwave
+oven|oven
+iron|iron
+handbag|handbag
+crown-of-thorns|crown of thorns
+shoe|shoe
+kimono|kimono
+bacon|=bacon|bacon
+pretzel|pretzel
+cocktail|cocktail
+honey-jar|honey jar
+statue|statue|greek statue|marble statue
+infinity-symbol|infinity sign|infinity symbol
+fist|fist
+mobius-strip|=a Möbius strip|mobius strip|möbius strip|moebius strip
+klein-bottle|=a Klein bottle|klein bottle
+penrose-triangle|=a Penrose triangle|penrose triangle|impossible triangle
+birdcage|birdcage
+bird-nest|bird nest
+human-woman|woman|human woman
+girl|girl
+boy|boy
+old-man|old man
+brownie|brownie
+butter|=butter|butter
+celery|=celery|celery
+chicken|chicken
+heron|heron
+hornet|hornet
+melon|melon
+monkey|monkey
+mouse|mouse
+parakeet|parakeet
+sponge|sponge
+sweater|sweater
+tiger|tiger
+volleyball|volleyball
+cock|cockerel|cock
+lion|lion
+lamb|lamb
+lakshmi|=Lakshmi|lakshmi|goddess lakshmi|laxmi
+ashoka-pillar|=the Ashoka Chakra|ashoka chakra
+david-michelangelo|=Michelangelo's David|david|david michelangelo
+great-wall-of-china|=the Great Wall of China|great wall of china|great wall
+sagrada-familia|=the Sagrada Família|sagrada familia
+hubble-telescope|=the Hubble telescope|hubble telescope|hubble|hubble space telescope
+school|school
+colosseum|=the Colosseum|colosseum|coliseum|roman colosseum
+canyon|canyon
+willow-tree|willow tree|willow|weeping willow
+paper-plane|paper plane|paper aeroplane|paper airplane
+map|map
+rollerblade|rollerblade|inline skate
+cougar|cougar
+bear|bear
+car|car
+unicorn|unicorn
+bee|bee|honey bee|honeybee
+bumblebee|bumblebee
+kangaroo|kangaroo
+whale|whale
+crocodile|crocodile
+tortoise|tortoise|giant tortoise
+autumn-leaf|autumn leaf|maple leaf|fallen leaf
+ghost|ghost
+rocket|rocket|space rocket
+house|house|home|building
+temple|temple
+angel|angel
+atom|atom
+skunk|skunk
+axolotl|axolotl
+eiffel-tower|=the Eiffel Tower|eiffel tower
+golden-gate-bridge|=the Golden Gate Bridge|golden gate bridge
+water-mill|water mill
+observatory|observatory
+bacteriophage|bacteriophage
+oil-lamp|oil lamp
+iceberg|iceberg
+squirrel|squirrel
+wolf|wolf
+seal|seal
+turkey-bird|turkey|turkey bird
+mosquito|mosquito
+scorpion|scorpion
+slug|slug
+tadpole|tadpole
+koi-fish|koi fish
+pufferfish|pufferfish|puffer fish|blowfish
+barracuda|barracuda
+tuna|tuna
+trout|trout
+beluga-whale|beluga whale
+stork|stork
+blue-jay|blue jay
+cardinal-bird|cardinal|cardinal bird
+lioness|lioness
+bull|bull|ox
+porcupine|porcupine
+wombat|wombat
+tasmanian-devil|=a Tasmanian devil|tasmanian devil
+opossum|opossum|possum
+weasel|weasel
+mongoose|mongoose
+warthog|warthog
+wildebeest|wildebeest
+ibex|ibex
+megalodon|megalodon
+pteranodon|pteranodon
+diplodocus|diplodocus
+parasaurolophus|parasaurolophus
+dilophosaurus|dilophosaurus
+carnotaurus|carnotaurus
+allosaurus|allosaurus
+plesiosaur|plesiosaur
+mosasaurus|mosasaurus
+cyberpunk-car|cyberpunk car
+muscle-car|muscle car
+monster-truck|monster truck
+go-kart|go kart
+segway|segway
+quad-bike|quad bike
+cement-mixer|cement mixer
+hot-rod|hot rod
+ice-cream-van|ice cream van
+rickshaw|rickshaw
+auto-rickshaw|auto rickshaw|tuk tuk|tuk-tuk
+cable-car|cable car
+space-capsule|space capsule
+sputnik|=Sputnik|sputnik|sputnik satellite
+bonfire|bonfire
+trophy-cup|trophy cup
+snare-drum|snare drum
+bongos|=bongos|bongos
+conga|conga
+panpipes|=panpipes|panpipes
+lyre|lyre
+lute|lute
+mandolin|mandolin
+synthesizer|synthesizer
+turntable|turntable
+benzene|benzene
+water-drop|water drop
+digestive-system|digestive system
+chess-set|chess set
+bungalow|bungalow
+castle-tower|castle tower
+tiki|tiki
+spartan-shield|=a Spartan shield|spartan shield
+scimitar|scimitar
+quiver|quiver
+arrowhead|arrowhead
+boomerang|boomerang
+nunchucks|=nunchucks|nunchucks
+shuriken|shuriken
+grenade|grenade|hand grenade
+revolver|revolver
+cannon-ball|cannon ball
+bomb|bomb
+rope|rope
+fishing-hook|fishing hook
+ship|ship
+sailboat|sailboat|sailing boat|sail boat
+raft|raft
+tugboat|tugboat
+hot-tub|hot tub
+swimming-pool|swimming pool
+slot-machine|slot machine
+pinball-machine|pinball machine
+poker-table|poker table
+foosball-table|foosball table
+stethoscope|stethoscope
+syringe|syringe
+bandage|bandage
+test-tube|test tube
+bunsen-burner|=a Bunsen burner|bunsen burner
+conical-flask|conical flask
+magnifying-glass|magnifying glass
+gyroscope|gyroscope
+newton-s-cradle|=a Newton's cradle|newton's cradle
+metronome|metronome
+pantheon|=the Pantheon|pantheon
+space-needle|=the Space Needle|space needle
+chrysler-building|=the Chrysler Building|chrysler building
+charminar|=the Charminar|charminar
+bodhi-tree|bodhi tree
+banyan-tree|banyan tree
+acacia-tree|acacia tree
+cypress-tree|cypress tree
+mangrove|mangrove
+tree-stump|tree stump
+grass|=grass|grass
+reed|reed
+lilac|lilac
+peony|peony
+chrysanthemum|chrysanthemum
+magnolia|magnolia
+hydrangea|hydrangea
+violet-flower|violet|violet flower
+bluebell|bluebell
+thistle|thistle
+jasmine|jasmine
+poinsettia|poinsettia
+jackfruit|jackfruit
+durian|durian
+leek|leek
+coffee-bean|coffee bean
+macaron|macaron
+tiramisu|tiramisu
+jelly|jelly
+pudding|pudding
+swiss-roll|=a Swiss roll|swiss roll
+cinnamon-roll|cinnamon roll
+gulab-jamun|gulab jamun
+naan|naan
+biryani|biryani
+kebab|kebab
+gyoza|gyoza
+onigiri|onigiri
+bento|bento
+salami|salami
+english-breakfast|english breakfast
+jam-jar|jam jar
+ketchup|=ketchup|ketchup
+espresso-machine|espresso machine
+moka-pot|moka pot
+french-press|=a French press|french press
+dragon-egg|dragon egg
+dragon-head|dragon head
+horse-head|horse head
+lion-head|lion head
+deer-head|deer head
+elephant-head|elephant head
+shark-jaw|shark jaw
+t-rex-skull|=a T-Rex skull|t-rex skull
+dinosaur-egg|dinosaur egg
+fossil|fossil
+amber|amber
+leafy-sea-dragon|leafy sea dragon
+sea-anemone|sea anemone
+horseshoe-crab|horseshoe crab
+hermit-crab|hermit crab
+firefly|firefly
+cicada|cicada
+cricket-insect|cricket|cricket insect
+dachshund|dachshund
+beagle|beagle
+border-collie|border collie
+rottweiler|=a Rottweiler|rottweiler
+greyhound|greyhound
+great-dane|=a Great Dane|great dane
+chihuahua|=a Chihuahua|chihuahua
+shiba-inu|=a Shiba Inu|shiba inu
+boxer-dog|boxer|boxer dog
+jack-russell|=a Jack Russell|jack russell
+bengal-cat|=a Bengal cat|bengal cat
+black-cat|black cat
+pegasus|pegasus
+fox|fox
+tree|tree
+leaf|leaf
+alien|alien
+guinea-pig|guinea pig
+chameleon|chameleon
+dragon|dragon
+cat|cat

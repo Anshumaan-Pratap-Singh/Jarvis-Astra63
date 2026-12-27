@@ -1,5 +1,6 @@
 package dev.jarvis.astra63.actions
 
+import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -14,6 +15,7 @@ import android.os.Looper
 import android.os.Process
 import android.provider.Settings
 import android.view.KeyEvent
+import dev.jarvis.astra63.JarvisApp
 import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.actions.InstalledApp
 import dev.jarvis.astra63.core.actions.MediaKey
@@ -89,7 +91,15 @@ internal class AndroidPhone(private val context: Context) : Phone {
         for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) audio.dispatchMediaKeyEvent(KeyEvent(action, code))
     }
 
+    /** Android ignores an app that opens something while it is out of sight, and says nothing about it. */
+    private fun mustBeSeen() {
+        if ((context.applicationContext as? JarvisApp)?.visible != false) return
+        if (context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) throw PartFailure("Unlock your phone first, then ask me again.")
+        if (!Settings.canDrawOverlays(context)) throw PartFailure("From here I can’t open anything yet. Allow it in my settings, under “Being called”.")
+    }
+
     override fun open(panel: Panel) {
+        mustBeSeen()
         val pages = when (panel) {
             Panel.WiFi -> listOf(Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
             Panel.Bluetooth -> listOf(Settings.ACTION_BLUETOOTH_SETTINGS)
@@ -104,6 +114,7 @@ internal class AndroidPhone(private val context: Context) : Phone {
         .map { InstalledApp(it.label.toString(), it.componentName.flattenToString()) }
 
     override fun launch(app: InstalledApp) {
+        mustBeSeen()
         try {
             launcher.startMainActivity(ComponentName.unflattenFromString(app.id), Process.myUserHandle(), null, null)
         } catch (_: ActivityNotFoundException) {

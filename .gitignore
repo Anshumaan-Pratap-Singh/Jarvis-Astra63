@@ -30,3 +30,4 @@ local.properties
 *.3gp
 *.part
 *.transcript
+.cxx/

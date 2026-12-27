@@ -145,7 +145,7 @@ internal val heldOutNoMemory = listOf(
     "Remind me to ring the plumber tomorrow", "Delete the alarm", "Go back a song", "Shush", "Show my reminders", "Start the stopwatch",
     "Take a screenshot", "Turn off Bluetooth", "Look up the football scores",
     // Chat
-    "Hiya", "Morning Jarvis", "Lovely, thank you", "Know any riddles?", "I can't be bothered today", "What's up?", "You've got that wrong",
+    "Hiya", "Morning Saraswati", "Lovely, thank you", "Know any riddles?", "I can't be bothered today", "What's up?", "You've got that wrong",
     "Sorry, what?", "Are you a robot?", "Tell me something interesting", "Bye", "What a day", "Ignore that", "Ha, good one", "Let's play a game",
     "Invent a superhero", "Write a rhyme about cheese", "What's your favourite colour?", "Is anyone there?", "Cheer me up",
     // Personal, but never told

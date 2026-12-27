@@ -1,0 +1,6 @@
+say A right triangle.
+title Triangle
+triangle 0, 0, 4, 0, 0, 3 blue
+label 2, -0.5 "a = 4"
+label -0.7, 1.5 "b = 3"
+ball 5, 2, 0.8 orange "Ball"

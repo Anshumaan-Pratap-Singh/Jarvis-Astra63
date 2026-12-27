@@ -5,6 +5,9 @@ private const val MOST_WORK = 400_000L
 private const val ALL_WORK = 1_200_000L
 private const val SPACE = 26f
 
+/** A film moves no more sliders than this. */
+private const val MOST_MOVED = 3
+
 /** A picture made of [lines]. Lines that cannot be drawn are left out and explained. */
 internal class Drawing(private val lines: List<PictureLine>) : Picture {
     /** Lines that are wrong, and why. */
@@ -23,11 +26,12 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
     }
     private val binder = Binder(named)
     private val sliderSlots = sliders.map { binder.slider(it.name) }
-    private val blocks = ArrayList<Block>()
+    internal val blocks = ArrayList<Block>()
     private var work = 0L
     private var moving = false
     private val plane: Plane?
     override val moves: Boolean
+    override val turns get() = blocks.any { it.turns }
 
     val kept: List<PictureLine>
     val shows get() = blocks.isNotEmpty()
@@ -50,6 +54,8 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
             is ShapeItem -> item.loops.mapTo(own) { it.name }
             is CurveItem -> { item.loops.mapTo(own) { it.name }; item.name?.let { own += it } }
             is PlotItem -> { item.loops.mapTo(own) { it.name }; item.name?.let { own += it } }
+            is SolidItem -> item.loops.mapTo(own) { it.name }
+            is SurfaceItem -> { item.loops.mapTo(own) { it.name }; own += "y" }
             is ChartItem -> item.loop?.let { own += it.name }
             else -> {}
         }
@@ -140,6 +146,11 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
         // Each block takes the place of the first line that belongs to it.
         val order = ArrayList<Pair<Int, () -> Block?>>()
         var planeAt = -1
+        val inSpace = lines.any { line -> line.items.any { it is SpaceItem || it is SolidItem || it is SurfaceItem || it is SculptureItem || it is CurveItem && it.z != null } }
+        val bodies = ArrayList<Body>()
+        var spaceAt = -1
+        var eye: SpaceItem? = null
+        var flat = false
 
         for ((at, line) in lines.withIndex()) if (line !in troubles && line !in waiting) attempt(line) {
             for (item in line.items) when (item) {
@@ -148,21 +159,28 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
                     view = item
                 }
                 is AxesItem -> axes = item
-                is ShapeItem, is CurveItem, is PlotItem -> { things += thing(line.part, item, line.items.indexOf(item)); if (planeAt < 0) planeAt = at }
+                is SpaceItem -> { bind(item.turn ?: Constant(0.0)); bind(item.tilt ?: Constant(0.0)); eye = item; if (item.spins) moving = true }
+                is FlatItem -> flat = true
+                is SolidItem, is SurfaceItem, is SculptureItem -> { bodies += body(line.part, item); if (spaceAt < 0) spaceAt = at }
+                is ShapeItem, is CurveItem -> if (inSpace) { bodies += body(line.part, raised(item)); if (spaceAt < 0) spaceAt = at }
+                    else { things += thing(line.part, item, line.items.indexOf(item)); if (planeAt < 0) planeAt = at }
+                is PlotItem -> { things += thing(line.part, item, line.items.indexOf(item)); if (planeAt < 0) planeAt = at }
                 is ChartItem -> if (item.chart == Chart.Points) { things += points(line.part, item); if (planeAt < 0) planeAt = at } else chart(line.part, item).let { block -> order += at to { block } }
+                is FractalItem -> Fractal(line.part, item.kind).let { block -> order += at to { block } }
+                is PaintingItem -> Painting(line.part, item.pixels, item.shows).let { block -> order += at to { block } }
                 is StepsItem -> steps(line.part, item).let { block -> order += at to { block } }
                 is LinkItem -> { bind(item.label); bind(item.from.text); bind(item.to.text); links += line to item }
-                is TimelineItem -> Timeline(line.part, item.events, item.events.map { bind(it.text)!! }).let { block -> order += at to { block } }
+                is TimelineItem -> Timeline(line.part, item.events, item.events.map { bind(it.text)!! }, ::start).let { block -> order += at to { block } }
                 is CompareItem -> compare = line to item
                 is RowItem -> { if (compare == null) throw Puzzled("row needs a compare line above it, such as compare \"\" \"Tea\" \"Coffee\""); item.cells.forEach { bind(it) }; rows += line to item }
                 is ReadoutItem -> {
                     val value = bind(item.value)
                     readouts += Readouts.One(line.part, bind(item.label) ?: Wording(listOf(item.written)), value, item.unit)
                 }
-                is TitleItem, is SayItem, is SliderItem, is LetItem -> {}
+                is TitleItem, is SayItem, is SliderItem, is LetItem, is KeptItem -> {}
             }
         }
-        if (axes != null && things.isEmpty()) axes = null
+        if (axes != null && things.isEmpty() && bodies.isEmpty()) axes = null
         var plane: Plane? = null
         if (things.isNotEmpty()) {
             val nodes = viewNodes
@@ -170,8 +188,13 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
                 fun range(a: Formula?, b: Formula?) = Range().also { if (a != null && b != null) { it.add(a.at(slots)); it.add(b.at(slots)) } }
                 World(range(nodes[0], nodes[1]), range(nodes[2], nodes[3]))
             }
-            plane = Plane(things, window, axes, sliders, moving, ::slots)
+            plane = Plane(things, window, axes.takeIf { bodies.isEmpty() }, sliders, moving, !flat, ::slots)
             order += planeAt to { plane }
+        }
+        if (bodies.isNotEmpty()) {
+            val look = eye
+            val nodes = listOf(look?.turn, look?.tilt, look?.zoom).map { node -> node?.let { bind(it) } }
+            order += spaceAt to { Space(bodies, look, nodes, axes, sliders, moving, ::slots) }
         }
         if (links.isNotEmpty()) order += lines.indexOf(links[0].first) to { diagram(links) }
         compare?.let { (line, item) -> order += lines.indexOf(line) to { comparison(line, item, rows) } }
@@ -213,6 +236,56 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
             PlotThing(part, bind(item.look, loops.own), loops.turns, index, y, other, item.shade, slot, name, item.from?.let { bind(it, loops.own) }, item.to?.let { bind(it, loops.own) }, inPi)
         }
         else -> error("not in the plane")
+    }
+
+    /** Something flat that was drawn into a scene in space lies on the ground, or gets a z when it has three numbers for each place. */
+    private fun raised(item: Item): Item {
+        if (item is CurveItem) return if (item.z != null) item else CurveItem(item.x, item.y, item.name, item.from, item.to, item.look, item.loops, Constant(0.0))
+        val shape = item as ShapeItem
+        val of = shape.of
+        val ground = Constant(0.0)
+        fun solid(kind: Solid, numbers: List<Node>) = SolidItem(kind, numbers, shape.look, shape.loops)
+        fun places() = if (of.size % 3 == 0) of else of.chunked(2).flatMap { it + ground }
+        return when (shape.shape) {
+            Shape.Circle -> solid(Solid.Ball, listOf(of[0], of[1], ground) + of.drop(2))
+            Shape.Ring -> solid(Solid.Ring, listOf(of[0], of[1], ground, of.getOrElse(2) { Constant(1.0) }))
+            Shape.Box -> solid(Solid.Block, listOf(of[0], of[1], ground, of[2]) + of.drop(3) + Constant(0.3).takeIf { of.size > 3 }.let(::listOfNotNull))
+            Shape.Line, Shape.Spring -> solid(Solid.Rod, places())
+            Shape.Arrow -> solid(Solid.Arrow, places())
+            Shape.Polygon -> solid(Solid.Patch, places())
+            Shape.Text -> solid(Solid.Note, listOf(of[0], of[1], ground))
+            else -> throw Puzzled("a picture in space is made of ball, block, rod, cylinder, cone, torus, pyramid, ring, disc, face, vector and note")
+        }
+    }
+
+    private fun body(part: Int, item: Item): Body = when (item) {
+        is SolidItem -> {
+            val loops = bind(item.loops)
+            val of = item.of.map { bind(it, loops.own) }
+            charge(times(loops.turns), of.sumOf { it.cost } + 120)
+            SolidBody(part, bind(item.look, loops.own), loops.turns, item.solid, of)
+        }
+        is CurveItem -> {
+            val loops = bind(item.loops)
+            val name = variable(listOf(item.x, item.y, item.z!!), item.name, loops.own.keys, "s")
+            val slot = binder.slot()
+            val own = loops.own + (name to slot)
+            val sums = listOf(item.x, item.y, item.z).map { bind(it, own) }
+            charge(times(loops.turns), sums.sumOf { it.cost } * 60)
+            PathBody(part, bind(item.look, loops.own), loops.turns, sums[0], sums[1], sums[2], slot, item.from?.let { bind(it, loops.own) } ?: Formula.of(0.0), item.to?.let { bind(it, loops.own) } ?: Formula.of(2 * Math.PI))
+        }
+        is SurfaceItem -> {
+            val loops = bind(item.loops)
+            val x = binder.slot(); val y = binder.slot()
+            val own = loops.own + mapOf("x" to x, "y" to y)
+            val z = bind(item.z, own)
+            if (times(loops.turns) > 3) throw Puzzled("it draws too many surfaces. Use at most 3")
+            charge(times(loops.turns), z.cost * 100)
+            val ends = listOf(item.x?.first, item.x?.second, item.y?.first, item.y?.second).mapIndexed { i, node -> node?.let { bind(it, loops.own) } ?: Formula.of(if (i % 2 == 0) -3.0 else 3.0) }
+            SurfaceBody(part, bind(item.look, loops.own), loops.turns, z, x, y, ends, item.written)
+        }
+        is SculptureItem -> SculptureBody(part, bind(item.look, emptyMap()), item.sculpture)
+        else -> error("not in space")
     }
 
     private fun mentionsPi(node: Node): Boolean = when (node) {
@@ -279,7 +352,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
         // The first head may name the column of names, or be left out.
         val columns = if (item.columns.size >= most && item.columns.size > 1) item.columns.drop(1) else item.columns
         if (columns.isEmpty()) return null
-        return Comparison(line.part, columns, rows.map { (row, cells) -> Comparison.Row(row.part, bind(cells.cells[0])!!, cells.cells.drop(1).map { bind(it)!! }) })
+        return Comparison(line.part, columns, rows.map { (row, cells) -> Comparison.Row(row.part, bind(cells.cells[0])!!, cells.cells.drop(1).map { bind(it)!! }) }, ::start)
     }
 
     // Values
@@ -316,8 +389,8 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
         return Math.ceil(wanted(full - 2 * edge(full), type).toDouble()).toFloat()
     }
 
-    /** Words keep this far from the sides of the screen, like the rest of the page. Only lines may go further. */
-    private fun edge(width: Float) = if (width < 340) 16f else 24f
+    /** Words keep this far from the sides of the screen, like the rest of the page. Only lines may go further, and an image. */
+    private fun edge(width: Float) = if (blocks.singleOrNull() is Painting) 4f else if (width < 340) 16f else 24f
 
     private fun wanted(width: Float, type: Lettering) = blocks.sumOf { it.height(width, type).toDouble() }.toFloat() + SPACE * maxOf(0, blocks.size - 1)
 
@@ -351,7 +424,7 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
         val lasts = plane?.lasts(moment.values) ?: Double.POSITIVE_INFINITY
         val seconds = if (moment.seconds.isFinite()) maxOf(0.0, moment.seconds) else 0.0
         val time = if (lasts.isInfinite()) seconds else minOf(seconds % lasts, lasts - 0.8)
-        val sheet = Sheet(width, edge, type, slots(moment.values, time), moment.values)
+        val sheet = Sheet(width, edge, type, slots(moment.values, time), moment.values, seconds, moment.deep)
         blocks.forEachIndexed { i, block -> block.draw(sheet, fit.tops[i], fit.heights[i]) }
         return Shown(sheet, fit.shrink, edge + width * (1 - fit.shrink) / 2)
     }
@@ -361,14 +434,37 @@ internal class Drawing(private val lines: List<PictureLine>) : Picture {
         override val marks: List<Mark> = sheet.marks.map { placed(it) }
         override val readout: String? = sheet.readout?.replace("..", ".")
         override fun touch(x: Float, y: Float, down: Boolean) = sheet.touch((x - left) / shrink, y / shrink, down)
+        override val stops get() = sheet.stops
+        override fun point(share: Double) = sheet.point(share)
 
         private fun points(of: FloatArray) = FloatArray(of.size) { i -> of[i] * shrink + if (i % 2 == 0) left else 0f }
         private fun placed(mark: Mark): Mark = when (mark) {
-            is Stroke -> Stroke(mark.part, mark.ink, points(mark.points), mark.width * shrink, mark.dashed, mark.arrow, mark.closed, mark.alpha)
-            is Fill -> Fill(mark.part, mark.ink, points(mark.points), mark.round * shrink, mark.alpha)
-            is Disc -> Disc(mark.part, mark.ink, mark.x * shrink + left, mark.y * shrink, mark.radius * shrink, mark.ring * shrink, mark.handle, mark.alpha)
+            is Stroke -> Stroke(mark.part, mark.ink, points(mark.points), mark.width * shrink, mark.dashed, mark.arrow, mark.closed, mark.alpha, mark.light)
+            is Fill -> Fill(mark.part, mark.ink, points(mark.points), mark.round * shrink, mark.alpha, mark.light)
+            is Disc -> Disc(mark.part, mark.ink, mark.x * shrink + left, mark.y * shrink, mark.radius * shrink, mark.ring * shrink, mark.handle, mark.alpha, mark.ball)
+            is Mesh -> mark.moved(points(mark.points))
+            is Raster -> Raster(mark.part, mark.left * shrink + left, mark.top * shrink, mark.width * shrink, mark.height * shrink, mark.columns, mark.rows, mark.colours, mark.fromX, mark.fromY, mark.share)
             is Words -> Words(mark.part, mark.ink, mark.x * shrink + left, mark.y * shrink, mark.text, mark.size * shrink, mark.align, mark.bold, mark.alpha)
         }
+    }
+
+    override fun tour(share: Double): Map<String, Double> = buildMap {
+        for (block in blocks) putAll(block.tour(share))
+        // Where something moves by itself there is enough to see.
+        if (!moves) sliders.take(MOST_MOVED).let { moved ->
+            for ((i, slider) in moved.withIndex()) put(slider.name, slider.moved(share * moved.size - i))
+        }
+    }
+
+    /** It goes from its start up to its end, down to the other one, and back, while [share] goes from 0 to 1. */
+    private fun Slider.moved(share: Double): Double {
+        val value = when {
+            share < 0.35 -> start + (to - start) * gently(share / 0.35)
+            share < 0.8 -> to + (from - to) * gently((share - 0.35) / 0.45)
+            else -> from + (start - from) * gently((share - 0.8) / 0.2)
+        }
+        // What can only be counted has nothing in between.
+        return if (step >= 1) (from + Math.rint((value - from) / step) * step).coerceIn(from, to) else value
     }
 
     override fun describe(values: Map<String, Double>): String {

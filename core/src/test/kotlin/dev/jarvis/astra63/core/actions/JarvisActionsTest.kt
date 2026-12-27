@@ -49,6 +49,42 @@ class JarvisActionsTest {
         assertEquals(8, scheduler.set.size)
     }
 
+    @Test fun takesBackWhatItDidLast() {
+        assertNull(say("undo that"))
+        succeeded("Alarm set for 7 am tomorrow.", "wake me up at seven")
+        succeeded("Cancelled your alarm for 7 am tomorrow.", "No, undo that.")
+        assertTrue(book.waiting().isEmpty())
+        succeeded("Your alarm for 7 am tomorrow is set again.", "undo")
+        assertEquals(1, book.waiting().size)
+
+        say("set a pasta timer for ten minutes")
+        say("cancel my timers and alarms")
+        assertTrue(book.waiting().isEmpty())
+        clock.pass(Duration.ofMinutes(1))
+        succeeded("2 timers, alarms or reminders are set again.", "Oh, take that back")
+        answered("9 minutes left.", "how long is left on the pasta timer")
+
+        val before = phone.volume().percent
+        say("set the volume to 80")
+        succeeded("Media volume is at $before per cent.", "undo that")
+        assertEquals(before, phone.volume().percent)
+        say("turn on the torch")
+        succeeded("The torch is off.", "undo it")
+    }
+
+    @Test fun takesBackNothingOlder() {
+        say("wake me up at seven")
+        assertNull(say("tell me a joke"))
+        assertNull(say("undo that"))
+        say("cancel my alarm")
+        runBlocking { actions.movedOn() }
+        assertNull(say("undo that"))
+        say("set a timer for one minute")
+        say("cancel the timer")
+        clock.pass(Duration.ofMinutes(2))
+        failed("Its time has passed, so I can’t set it again.", "undo that")
+    }
+
     @Test fun explainsAClockChange() {
         clock.wallMs = FakeClock("2027-03-27T20:00").wallMs
         succeeded("Alarm set for 2:30 am tomorrow. The clocks go forward then, so the time you asked for doesn’t exist.", "set an alarm for 1:30 am")

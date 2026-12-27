@@ -9,7 +9,7 @@ private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 fun exactChange(request: String, showing: String): String? {
     val whole = request.asked()
     val asked = whole.replace(alongside, "").trim()
-    return with(Source(showing)) {
+    return seenOtherwise(asked, showing) ?: with(Source(showing)) {
         title(asked) ?: kind(asked) ?: colour(asked) ?: range(asked) ?: zoom(asked) ?: speed(asked) ?: slider(asked) ?: entries(asked) ?: size(asked) ?: remove(asked) ?: curves(asked, pattern("""^(?:and|also|plus|add)\b""").containsMatchIn(whole))
     }
 }
@@ -23,7 +23,7 @@ private const val A_LOT = """(?:(a (?:bit|little|touch|tad)|slightly|much|a lot|
 private class Source(text: String) {
     private val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
     private fun command(line: String) = line.substringBefore(' ').lowercase()
-    private val drawn = lines.filter { command(it) !in setOf("say", "title", "slider", "let", "view", "axes", "readout") }
+    private val drawn = lines.filter { command(it) !in setOf("say", "title", "slider", "let", "view", "axes", "readout", "flat", "space") }
     private val plots = drawn.filter { command(it) == "plot" }
     private val chart = drawn.singleOrNull()?.takeIf { command(it) in setOf("bars", "trend", "pie") }
 

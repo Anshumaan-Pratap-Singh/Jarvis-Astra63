@@ -62,8 +62,8 @@ internal class Bars(part: Int, data: List<Datum>, loop: Turns?, unit: String, in
 
     override fun height(width: Float, type: Lettering): Float = when {
         upright(width, type) -> (width * 0.62f).coerceIn(190f, 300f) + 2 * type.high(SMALL)
-        beside(width, type) -> first.size * (maxOf(26f, type.high(NORMAL)) + 14)
-        else -> first.size * (type.high(NORMAL) + 40)
+        beside(width, type) -> first.size * (type.high(NORMAL) + 20)
+        else -> first.size * (type.high(NORMAL) + 36)
     }
 
     private val inks get() = ink ?: Ink.Line
@@ -88,10 +88,10 @@ internal class Bars(part: Int, data: List<Datum>, loop: Turns?, unit: String, in
         val floor = top + height - foot - if (low < 0) head else 0f
         val scale = (floor - top - head) / (high - low)
         val nought = (floor + low * scale).toFloat()
-        val wide = if (counted) maxOf(1f, slot - (slot * 0.2f).coerceIn(1f, 6f)) else minOf(slot * 0.68f, 64f)
+        val wide = if (counted) maxOf(1f, slot - (slot * 0.2f).coerceIn(1f, 4f)) else minOf(slot * 0.56f, 40f)
         val showAll = bars.all { type.width(figure(it.value), NORMAL, true) <= slot - 2 }
         val best = bars.indices.maxByOrNull { bars[it].value.let { value -> if (value.isFinite()) value else Double.NEGATIVE_INFINITY } }
-        sheet.add(Stroke(part, Ink.Line, floatArrayOf(-sheet.bleed, nought, sheet.width + sheet.bleed, nought), 1.6f, alpha = 0.45f))
+        sheet.add(Stroke(part, Ink.Line, floatArrayOf(-sheet.bleed, nought, sheet.width + sheet.bleed, nought), GRID_LINE, alpha = NOUGHT_ALPHA))
         var last = -100f
         bars.forEachIndexed { i, bar ->
             val x = slot * (i + 0.5f)
@@ -99,7 +99,7 @@ internal class Bars(part: Int, data: List<Datum>, loop: Turns?, unit: String, in
             if (bar.value.isFinite()) {
                 val y = (nought - bar.value * scale).toFloat().coerceIn(top, top + height)
                 val box = Rect(x - wide / 2, minOf(y, nought), x + wide / 2, maxOf(y, nought))
-                if (box.height > 0.5f) column(sheet, bar.ink ?: inks, box, minOf(8f, wide / 3), bar.value < 0, strong)
+                if (box.height > 0.5f) bar(sheet, bar.ink ?: inks, box, if (bar.value < 0) Side.Bottom else Side.Top, strong)
                 if (showAll || i == best && sheet.chosenPart != part || sheet.chose(part, i)) {
                     val text = figure(bar.value)
                     val half = type.width(text, NORMAL, true) / 2
@@ -118,24 +118,33 @@ internal class Bars(part: Int, data: List<Datum>, loop: Turns?, unit: String, in
         }
     }
 
-    /** A bar that is round only at the end away from nought. */
-    private fun column(sheet: Sheet, ink: Ink, at: Rect, round: Float, down: Boolean, alpha: Float) {
-        val r = minOf(round, at.height)
-        val end = if (down) at.bottom else at.top
-        val foot = if (down) at.top else at.bottom
-        val sign = if (down) -1 else 1
+    private enum class Side { Top, Bottom, Left, Right }
+
+    /** A bar with a flat foot on the line of nought, and soft corners only at its [end], where its value is. */
+    private fun bar(sheet: Sheet, ink: Ink, at: Rect, end: Side, alpha: Float) {
+        val level = end == Side.Left || end == Side.Right
+        val long = if (level) at.width else at.height
+        val wide = if (level) at.height else at.width
+        val r = minOf(5f, wide / 3, long)
         val points = ArrayList<Float>(28)
-        points += at.left; points += foot
-        for (k in 0..5) { val a = PI / 2 * k / 5; points += at.left + r * (1 - cos(a)).toFloat(); points += end + sign * r * (1 - sin(a)).toFloat() }
-        for (k in 5 downTo 0) { val a = PI / 2 * k / 5; points += at.right - r * (1 - cos(a)).toFloat(); points += end + sign * r * (1 - sin(a)).toFloat() }
-        points += at.right; points += foot
+        // Written for a bar that goes up from its foot, and then laid the way it goes.
+        fun add(across: Float, up: Float) = when (end) {
+            Side.Top -> { points += at.left + across; points += at.bottom - up }
+            Side.Bottom -> { points += at.left + across; points += at.top + up }
+            Side.Left -> { points += at.right - up; points += at.top + across }
+            Side.Right -> { points += at.left + up; points += at.top + across }
+        }
+        add(0f, 0f)
+        for (k in 0..5) (PI / 2 * k / 5).let { add(r * (1 - cos(it)).toFloat(), long - r * (1 - sin(it)).toFloat()) }
+        for (k in 5 downTo 0) (PI / 2 * k / 5).let { add(wide - r * (1 - cos(it)).toFloat(), long - r * (1 - sin(it)).toFloat()) }
+        add(wide, 0f)
         sheet.fill(part, ink, points.toFloatArray(), alpha = alpha)
     }
 
     private fun levelBars(sheet: Sheet, bars: List<Bar>, top: Float, height: Float, beside: Boolean) {
         val type = sheet.type
         val row = height / bars.size
-        val thick = if (beside) minOf(row * 0.66f, 34f) else (row - type.high(NORMAL) - 12).coerceIn(8f, 26f)
+        val thick = if (beside) minOf(row * 0.5f, 22f) else (row - type.high(NORMAL) - 20).coerceIn(8f, 16f)
         val names = if (beside) bars.maxOf { type.width(it.label, NORMAL) } + 12 else 0f
         val figures = bars.maxOf { type.width(figure(it.value), NORMAL, true) } + 10
         val reach = reach(bars)
@@ -153,7 +162,7 @@ internal class Bars(part: Int, data: List<Datum>, loop: Turns?, unit: String, in
             sheet.spot(part, i, Rect(0f, from, sheet.width, from + row))
             if (!bar.value.isFinite()) return@forEachIndexed
             val x = (nought + bar.value * scale).toFloat().coerceIn(0f, sheet.width)
-            sheet.box(part, bar.ink ?: inks, Rect(minOf(x, nought), y - thick / 2, maxOf(x, nought, minOf(x, nought) + 2), y + thick / 2), 6f, strong)
+            bar(sheet, bar.ink ?: inks, Rect(minOf(x, nought), y - thick / 2, maxOf(x, nought, minOf(x, nought) + GRID_LINE), y + thick / 2), if (bar.value < 0) Side.Left else Side.Right, strong)
             sheet.words(part, Ink.Line, if (bar.value < 0) x - 8 else x + 8, y, figure(bar.value), NORMAL, align = if (bar.value < 0) 1 else -1, bold = true, alpha = strong)
         }
     }
@@ -191,7 +200,7 @@ internal class Trend(part: Int, data: List<Datum>, loop: Turns?, unit: String, i
         }
         fun y(value: Double) = (area0.bottom - (value - low) / (high - low) * area0.height).toFloat()
         for (mark in marks) {
-            sheet.add(Stroke(part, Ink.Line, floatArrayOf(left, y(mark), sheet.width + sheet.bleed, y(mark)), if (mark == 0.0) 1.6f else 1.2f, alpha = if (mark == 0.0) 0.45f else 0.14f))
+            sheet.add(Stroke(part, Ink.Line, floatArrayOf(left, y(mark), sheet.width + sheet.bleed, y(mark)), GRID_LINE, alpha = if (mark == 0.0) NOUGHT_ALPHA else GRID_ALPHA))
             sheet.words(part, Ink.Quiet, left - 12, y(mark), written(mark, places), SMALL, align = 1)
         }
         val run = ArrayList<Float>()
@@ -201,7 +210,9 @@ internal class Trend(part: Int, data: List<Datum>, loop: Turns?, unit: String, i
         }
         runs += run.toFloatArray()
         val quiet = sheet.chosenPart == part && sheet.chosenItem >= 0
-        for (one in runs) sheet.stroke(part, ink ?: Ink.Line, one, 5f, alpha = if (quiet) 0.45f else 1f)
+        // A wash under the line shows an amount, so only where the chart begins at nought.
+        if (low == 0.0) for (one in runs) if (one.size >= 4) sheet.add(Fill(part, ink ?: Ink.Line, one + floatArrayOf(one[one.size - 2], area0.bottom, one[0], area0.bottom), alpha = if (quiet) 0.05f else 0.1f))
+        for (one in runs) sheet.stroke(part, ink ?: Ink.Line, one, DATA_LINE, alpha = if (quiet) 0.45f else 1f)
 
         // Names under as many points as there is room for, always with the first and the last.
         val widest = points.maxOf { type.width(it.label, SMALL) }
@@ -213,20 +224,26 @@ internal class Trend(part: Int, data: List<Datum>, loop: Turns?, unit: String, i
             if (point.value.isFinite()) {
                 val chosen = sheet.chose(part, i)
                 if (chosen || !quiet && i == last) {
-                    sheet.disc(part, ink ?: Ink.Line, x(i), y(point.value), 8f)
+                    marker(sheet, x(i), y(point.value), 6f, 1f)
                     val text = figure(point.value)
                     val w = type.width(text, NORMAL, true) / 2
                     // On the side where the line does not go.
                     val around = listOfNotNull(points.getOrNull(i - 1)?.value, points.getOrNull(i + 1)?.value).filter { it.isFinite() }
                     val below = around.isNotEmpty() && around.average() > point.value && y(point.value) + head < area0.bottom + 6
                     sheet.words(part, Ink.Line, x(i).coerceIn(w, maxOf(w, sheet.width - w)), if (below) y(point.value) + head - 4 else y(point.value) - head + 6, text, NORMAL, bold = true)
-                } else if (points.size <= 16) sheet.disc(part, ink ?: Ink.Line, x(i), y(point.value), 5f, alpha = if (quiet) 0.45f else 1f)
+                } else if (points.size <= 16) marker(sheet, x(i), y(point.value), 4f, if (quiet) 0.45f else 1f)
                 if (chosen) sheet.readout = spoken(point) + "."
             }
             val before = if (i == 0) 0f else (x(i - 1) + x(i)) / 2
             val after = if (i == last) sheet.width else (x(i) + x(i + 1)) / 2
             sheet.spot(part, i, Rect(before, top, after, top + height))
         }
+    }
+
+    /** A point with a ring of ground round it, so that it stands apart from its line. */
+    private fun marker(sheet: Sheet, x: Float, y: Float, radius: Float, alpha: Float) {
+        sheet.add(Disc(part, Ink.Ground, x, y, radius + 2))
+        sheet.disc(part, ink ?: Ink.Line, x, y, radius, alpha = alpha)
     }
 
     override fun describe(slots: DoubleArray) = data(slots).let { all ->
@@ -300,7 +317,7 @@ internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<Do
         val type = sheet.type
         val beside = fits(sheet.width, type)
         val radius = if (beside) minOf(radius(sheet.width, type), height / 2 - 4) else sheet.width * 0.27f
-        val hole = radius * 0.6f
+        val hole = radius * 0.66f
         val x = sheet.width / 2
         val y = if (beside) top + height / 2 else top + radius + 4
         val given = slices.any { it.ink != null }
@@ -338,7 +355,7 @@ internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<Do
                 val edge = if (right) x + radius + 17 else x - radius - 17
                 val px = x + (radius + 5) * cos(label.angle).toFloat()
                 val py = y - (radius + 5) * sin(label.angle).toFloat()
-                sheet.stroke(part, Ink.Line, floatArrayOf(px, py, x + (radius + 14) * cos(label.angle).toFloat(), label.y.coerceIn(minOf(py, y - (radius + 14) * sin(label.angle).toFloat()), maxOf(py, y - (radius + 14) * sin(label.angle).toFloat())), edge - 5 * sign, label.y), 1.4f, alpha = 0.4f * label.alpha)
+                sheet.stroke(part, Ink.Line, floatArrayOf(px, py, x + (radius + 14) * cos(label.angle).toFloat(), label.y.coerceIn(minOf(py, y - (radius + 14) * sin(label.angle).toFloat()), maxOf(py, y - (radius + 14) * sin(label.angle).toFloat())), edge - 5 * sign, label.y), GRID_LINE, alpha = 0.4f * label.alpha)
                 val line = type.high(NORMAL)
                 sheet.lines(part, Ink.Line, edge, label.y - line / 2, label.lines, NORMAL, align = -sign, bold = true, alpha = label.alpha)
                 sheet.words(part, Ink.Quiet, edge, label.y + label.lines.size * line / 2, type.shorten(label.share, NORMAL, false, room), NORMAL, align = -sign, alpha = label.alpha)
@@ -356,7 +373,7 @@ internal class Pie(part: Int, data: List<Datum>, unit: String, extremes: List<Do
             val slice = slices[i]
             val strong = sheet.strength(part, slice.item)
             val first = y + 5 + type.high(NORMAL) / 2
-            sheet.disc(part, slice.ink ?: Ink.Line, 9f, first, 8f, alpha = (if (given) 1f else TINTS[minOf(i, TINTS.size - 1)]) * strong)
+            sheet.disc(part, slice.ink ?: Ink.Line, 7f, first, 6f, alpha = (if (given) 1f else TINTS[minOf(i, TINTS.size - 1)]) * strong)
             sheet.lines(part, Ink.Line, 30f, y + row.high / 2, row.name, NORMAL, align = -1, bold = true, alpha = strong)
             sheet.words(part, Ink.Quiet, sheet.width, first, row.amount, NORMAL, align = 1, alpha = strong)
             sheet.spot(part, slice.item, Rect(0f, y, sheet.width, y + row.high))

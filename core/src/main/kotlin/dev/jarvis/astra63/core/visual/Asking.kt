@@ -31,12 +31,12 @@ fun pictureWish(request: String, showing: String? = null): Wish? {
 // ---- Tidying ----
 
 private val opening = pattern(
-    """^(?:\W+|(?:(?:hey|hi|hello|ok|okay|so|now|right|well|um|uh|er|oh|and then|then|alright|great|nice|cool|good|perfect|thanks|thank you|jarvis|please|kindly|quickly|just|actually|maybe|perhaps|no|yes|yeah|but)\b(?!['’])[\s,.!:]*)|""" +
+    """^(?:\W+|(?:(?:hey|hi|hello|ok|okay|so|now|right|well|um|uh|er|oh|and then|then|alright|great|nice|cool|good|perfect|thanks|thank you|saraswati|jarvis|please|kindly|quickly|just|actually|maybe|perhaps|no|yes|yeah|but)\b(?!['’])[\s,.!:]*)|""" +
         """(?:(?:can|could|would|will) (?:you|u|we)(?: please| kindly| just| quickly| maybe| also| now)*(?: help me)?(?: to)?\s+)|""" +
         """(?:(?:i(?:['’]?d| would) (?:like|love)|i want|i need|i wanna|i wish)\s+(?:for\s+)?(?:you to\s+|to (?=see|draw|make|have|get|plot))?)|""" +
         """(?:(?:let['’]?s|go ahead and|try to|try and|i was wondering if you could|do me a favour and|help me)\s+))""",
 )
-private val closing = pattern("""[\s,]*(?:\b(?:please|for me|for us|jarvis|thanks|thank you|if you can|if you could|if possible|mate|would you|could you|can you|will you|right now|quickly)\b[\s.!?]*|[.!?]+)$""")
+private val closing = pattern("""[\s,]*(?:\b(?:please|for me|for us|(?<=, )saraswati|jarvis|thanks|thank you|if you can|if you could|if possible|mate|would you|could you|can you|will you|right now|quickly)\b[\s.!?]*|[.!?]+)$""")
 
 /** Only as the first word, where nothing but an order to draw makes sense. */
 private val misheard = listOf(
@@ -152,6 +152,7 @@ private val changeIt = pattern(
         """(?:twice|half|double|three times|ten times) (?:as |the )?.+|""" +
         """in $COLOUR(?: (?:and|instead|please|this time|for) ?.*)?|in (?:two|three|different|lots of|more|black and white|greyscale|degrees|radians|centimetres|metres|miles|kilometres|percentages?|pounds|3d)\b.*|$COLOUR(?: (?:instead|please|this time))?|""" +
         """with (?:out |no )?(?!that\b|respect|regards?|it\b|who\b|me\b|you\b).+|without .+|as (?:a |an |two |some )?$DESCRIBED(?:$PICTURE|table|steps|cycle|bars|dots|lines?)\b.*|""" +
+        """(?:look at (?:it|that|this) |seen |viewed )?from (?:the )?(?:above|top|below|bottom|underneath|side|front|back|behind|other side)|(?:in )?(?:2|3|two|three)-?d|stop (?:it )?(?:turning|spinning|rotating)|(?:hold|keep) it still|keep (?:it )?(?:turning|spinning|rotating)|""" +
         """(?:from|between) .*(?:\d|zero|one|two|three|four|five|six|seven|eight|nine|ten|hundred|pi)\b.*(?:to|and|until) .+|start(?:ing)? (?:from|at) .+|up to .+|over \d.+|""" +
         """(?:and|plus) (?:a|an|another|one|two|three|some|make|add|in|with|label|colour|put|remove|draw) .+|another .+|""" +
         """(?:fewer|less|more) (?!about\b|on\b|than\b|info|information|detail\b.*about|help|importantly).+|""" +

@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.hearing.CallNotes
 
 /** Hears from Android when an alert is due, and when its alarms must be set again. Works with the app closed. */
 class AlertReceiver : BroadcastReceiver() {
@@ -14,7 +15,10 @@ class AlertReceiver : BroadcastReceiver() {
             STOP -> quietly { JarvisAlerts.book(context).stop() }
             SNOOZE -> quietly { JarvisAlerts.book(context).snooze() }
             // The manifest limits everything else to restarts, updates, clock changes and new permission.
-            else -> quietly { JarvisAlerts.restore(context)?.let { AlertNotifications(context).showMissed(it) } }
+            else -> {
+                quietly { JarvisAlerts.restore(context)?.let { AlertNotifications(context).showMissed(it) } }
+                if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) CallNotes.askToOpen(context)
+            }
         }
     }
 
@@ -22,7 +26,7 @@ class AlertReceiver : BroadcastReceiver() {
         val due = try {
             JarvisAlerts.book(context).fire(id)
         } catch (_: PartFailure) {
-            AlertNotifications(context).showMissed("Something was due just now, but I couldn’t read what it was. Open Jarvis to check.")
+            AlertNotifications(context).showMissed("Something was due just now, but I couldn’t read what it was. Open Saraswati to check.")
             return
         }
         if (due) AlertService.start(context)

@@ -33,7 +33,7 @@ private val naming = listOf(
 
 private val lead = listOf(
     "hey", "hi", "hello", "ok", "okay", "oi", "right", "so", "um", "uh", "er", "erm", "and", "now", "then", "please", "actually",
-    "just", "quickly", "alright", "jarvis", "javis", "jervis", "charvis", "travis", "could you", "can you", "would you",
+    "just", "quickly", "alright", "saraswati", "jarvis", "javis", "jervis", "charvis", "travis", "could you", "can you", "would you",
     "will you", "can we", "could we", "would you mind", "do me a favour and", "id like you to", "i would like you to",
     "i want you to", "i need you to", "go ahead and", "lets", "let us",
 ).map { it.split(' ') }.sortedByDescending { it.size }
@@ -42,11 +42,14 @@ private val lead = listOf(
 private val wishes = listOf("can i", "could i", "may i", "i want to", "i need to", "id like to", "i would like to").map { it.split(' ') }
 private val wished = setOf("set", "start", "create", "make", "add", "have", "get", "cancel", "open", "turn", "switch")
 private val trail = listOf(
-    "please", "thanks", "thank you", "cheers", "mate", "jarvis", "right now", "now", "for me", "if you can", "will you",
+    "please", "thanks", "thank you", "cheers", "mate", "saraswati", "jarvis", "right now", "now", "for me", "if you can", "will you",
     "would you", "can you", "if you dont mind", "ok", "okay", "asap", "straight away",
 ).map { it.split(' ') }.sortedByDescending { it.size }
 
-/** Removes "hey Jarvis, could you…" and "…please". */
+/** After these, Saraswati is the goddess, a song or a place, as in "remind me about Saraswati". */
+private val towards = setOf("about", "of", "to", "for", "with", "by", "and", "or", "the", "goddess", "call", "called", "named", "play", "open", "from", "in", "on", "at", "near")
+
+/** Removes "hey Saraswati, could you…" and "…please". */
 internal fun Spoken.plain(): Spoken {
     var rest = this
     while (true) {
@@ -57,7 +60,7 @@ internal fun Spoken.plain(): Spoken {
     while (true) {
         val suffix = trail.firstOrNull { it.size < rest.size && rest.tokens.takeLast(it.size) == it } ?: break
         val before = rest.tokens[rest.size - suffix.size - 1]
-        if (suffix.last() == "now" && before == "from") break
+        if (suffix.last() == "now" && before == "from" || suffix.last() == "saraswati" && before in towards) break
         rest = rest.slice(0, rest.size - suffix.size)
     }
     return rest
@@ -716,3 +719,13 @@ private fun Spoken.open(): Command? {
     val sure = (clear && name.tokens.none { it in notApps }) || match.groupValues[3].isNotEmpty()
     return Command.OpenApp(name.original().lowercase(Locale.UK).takeIf { "'" !in it && "’" !in it } ?: name.text, sure)
 }
+
+private val UNDO = Regex(
+    "^(?:(?:no|oh|wait|sorry|oops|actually|hey|okay|ok|please|saraswati|jarvis|iris|plato|brahma)[,.! ]+)*(?:(?:can|could) you )?(?:please )?" +
+        "(?:undo(?: (?:it|that|this|the last (?:one|thing)))?|take (?:it|that) back|(?:put|change|set|turn) (?:it|that) back(?: (?:how|to what|as|the way) it was)?|i did(?:n['’]t| not) (?:mean|want) (?:to do )?that)" +
+        "(?: please)?[.!? ]*$",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Whether the owner wants to take back what Jarvis has just done, whatever that was. */
+internal fun asksToUndo(request: String) = UNDO.matches(request.trim())

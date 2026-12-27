@@ -18,7 +18,7 @@ class RequestsTest {
     fun understandsMemoryCommands() {
         val expected = mapOf(
             "Remember that I live in Leeds" to Remember("I live in Leeds"),
-            "Jarvis, please remember I live in Leeds." to Remember("I live in Leeds"),
+            "Saraswati, please remember I live in Leeds." to Remember("I live in Leeds"),
             "Could you remember for me that I live in Leeds?" to Remember("I live in Leeds"),
             "remember this: the code word is teapot" to Remember("the code word is teapot"),
             "I want you to remember that Tom owes me ten pounds" to Remember("Tom owes me ten pounds"),
@@ -56,7 +56,7 @@ class RequestsTest {
             "What do you know about Tom?" to About("Tom", onlyMemory = false),
             "What have I told you about work?" to About("work", onlyMemory = true),
             "Don't save this" to DontSave,
-            "Please don't remember that, Jarvis." to DontSave,
+            "Please don't remember that, Saraswati." to DontSave,
             "Do not store any of that" to DontSave,
             "That was off the record" to DontSave,
             "Forget I said that" to DontSave,

@@ -1,0 +1,103 @@
+package dev.jarvis.astra63.core.memory
+
+// The fourth exam, written before search by meaning was tuned or scored. Its questions avoid the words of the memory, the
+// way people really ask later on. Everyone here is invented.
+
+internal val meaningNeedles = listOf(
+    // Health and food
+    Needle("I'm allergic to penicillin", "Which medicines should I avoid?"),
+    Needle("I gave up dairy last spring", "Can I have a cheese toastie?"),
+    Needle("I get migraines when I skip breakfast", "What sets off my headaches?"),
+    Needle("My knee was operated on in May 2025", "Have I ever had surgery?"),
+    Needle("I can't stand coriander", "Which herb should be left out of my curry?"),
+    Needle("I'm short-sighted in both eyes", "What's wrong with my vision?"),
+    Needle("I sleep badly when I drink coffee after lunch", "Why do I lie awake some nights?"),
+    Needle("I'm trying to eat less meat this year", "What am I changing about my diet?"),
+    Needle("I take an iron tablet every morning", "Which supplements am I on?"),
+    Needle("I faint at the sight of blood", "Would I cope with watching an operation?"),
+    // Study and work
+    Needle("I'm in the second year of an economics degree", "What am I studying?"),
+    Needle("My tutor for statistics is Dr Okafor", "Who should I email about regression homework?"),
+    Needle("I revise best in the library before noon", "Where and when do I concentrate well?"),
+    Needle("I want to work in trading after I graduate", "What career am I hoping for?"),
+    Needle("I got a first in my linear algebra exam", "How did I do in maths?"),
+    Needle("My coursework on inflation is due on 12 February 2027", "What's my next deadline?"),
+    Needle("I'm dreading the group presentation", "What am I nervous about at uni?"),
+    Needle("I turned down the internship in Zurich", "Which offer did I say no to?"),
+    Needle("I earn eleven pounds eighty an hour at the bakery", "How much does my part-time job pay?"),
+    Needle("My manager wants me to train the new starters", "What extra responsibility was I given?"),
+    // Family and friends
+    Needle("My sister is expecting a baby in June", "Who in my family is pregnant?"),
+    Needle("My parents split up when I was nine", "Are my mum and dad still together?"),
+    Needle("My flatmate Dev snores like a tractor", "Who keeps me up with noise at night?"),
+    Needle("Aunt Meera taught me to cook", "Who got me started in the kitchen?"),
+    Needle("My brother has gone vegan", "What should I bear in mind when I cook for my brother?"),
+    Needle("Grandad fought in Korea", "Did anyone in my family serve in a war?"),
+    Needle("Nikhil and I fell out over money", "Which friend am I not speaking to?"),
+    Needle("My cousin runs a bike repair shop", "Who could fix my bicycle?"),
+    Needle("Mum hates surprises", "Should I throw a secret party for my mother?"),
+    Needle("My girlfriend's family are from Lisbon", "Where do my partner's relatives come from?"),
+    // Home and things
+    Needle("The wifi code is written under the router", "How can a guest get online at mine?"),
+    Needle("I keep my passport in the desk drawer", "Where are my travel documents?"),
+    Needle("The boiler makes a banging noise", "What's faulty with the heating?"),
+    Needle("My rent goes up to seven hundred in April", "What will I be paying the landlord?"),
+    Needle("I bought a second-hand Honda Jazz", "What car have I got?"),
+    Needle("My laptop battery only lasts an hour", "What's the trouble with my computer?"),
+    Needle("The key to the shed is under the blue plant pot", "How do I get into the garden store?"),
+    Needle("Our downstairs neighbour works nights", "Why should I keep quiet in the daytime?"),
+    Needle("I sold my drum kit to pay for the trip", "What did I give up to afford the holiday?"),
+    Needle("The upstairs tap drips", "What needs a plumber?"),
+    // Likes, fears and habits
+    Needle("I love anything by Studio Ghibli", "Which animated films would I enjoy?"),
+    Needle("I'm terrified of flying", "How do I feel about aeroplanes?"),
+    Needle("I listen to lo-fi when I study", "What music helps me focus?"),
+    Needle("I'd rather walk than take the bus", "How do I like to get around town?"),
+    Needle("I support Leicester City", "Which football club do I follow?"),
+    Needle("I always lose at chess", "Which board game am I bad at?"),
+    Needle("I go climbing with Priyanka on Wednesdays", "What exercise do I do in the middle of the week?"),
+    Needle("I can't swim", "Would a sailing trip be risky for me?"),
+    Needle("I get seasick", "Is a ferry a good idea for me?"),
+    Needle("I find small talk exhausting", "Why do I avoid parties?"),
+    Needle("I bite my nails when I'm stressed", "What bad habit do I have?"),
+    Needle("I'm teaching myself the ukulele", "Which instrument am I picking up?"),
+    // Beliefs, goals and money
+    Needle("I'm saving for a deposit on a flat", "What am I putting money aside for?"),
+    Needle("I don't drink for religious reasons", "Can I be offered wine?"),
+    Needle("I want to run a marathon before I'm thirty", "What's my big fitness goal?"),
+    Needle("I owe Tariq two hundred pounds", "Do I have any debts?"),
+    Needle("I'm thinking of moving to Edinburgh", "Which city might I live in next?"),
+    Needle("I promised myself no social media in January", "What's my new year's resolution?"),
+    Needle("I believe everyone should learn first aid", "What skill do I think people ought to have?"),
+    Needle("I give ten pounds a month to a donkey sanctuary", "Which charity do I support?"),
+    // Events and plans
+    Needle("We're flying to Athens on 3 July 2027", "When does the Greek holiday start?"),
+    Needle("I crashed the van on the way to Dover", "What accident did I have on the road?"),
+    Needle("I'm seeing the dentist on 9 January 2027", "When are my teeth being looked at?"),
+    Needle("I proposed to Leila on top of Snowdon", "How did we get engaged?"),
+    Needle("I'm best man at Joel's wedding", "What role do I have at the marriage ceremony?"),
+    Needle("My car fails its MOT every year", "Is my vehicle reliable?"),
+    Needle("I lost my grandmother in November", "Who in my family died recently?"),
+    Needle("I'm picking up the puppy on 20 February 2027", "When does the new pet come home?"),
+    Needle("We chose terracotta tiles for the bathroom", "What did we settle on for the floor?"),
+    Needle("I've booked a table for six at Marzano", "Where is the group dinner?"),
+    // Ideas and notes
+    Needle("The best ideas come to me in the shower", "Where do I do my best thinking?"),
+    Needle("Compound interest works like a snowball", "What picture did I use for money that grows on itself?"),
+    Needle("A good question is worth more than a quick answer", "What did I write about curiosity?"),
+    Needle("My essay argues that rent controls shrink supply", "What's my view on housing policy?"),
+    Needle("An app that swaps textbooks between students", "What business idea did I have?"),
+    Needle("Plato thought that art was a copy of a copy", "What did I note about philosophy and painting?"),
+    Needle("Low volume makes a breakout hard to trust", "What did I learn about reading price charts?"),
+    Needle("Dad's trick for perfect rice is a tea towel under the lid", "How does my father cook fluffy grains?"),
+)
+
+/** Personal, or nearly so, but never told. Nothing should come back. */
+internal val meaningNoMemory = listOf(
+    "What's my blood type?", "How tall am I?", "Which gym do I belong to?", "What's my national insurance number?", "When did I last see an optician?",
+    "What's the name of my hamster?", "Which bank am I with?", "What did my horoscope say?", "How many countries have I been to?", "What's my shoe size?",
+    "Who cut my hair last?", "What was my first pet?", "Which newspaper do I read?", "What's my ring size?", "When did I pass my driving test?",
+    "What's my favourite ice cream flavour?", "Who's my godmother?", "Which phone network am I on?", "What's my star sign?", "How old is my sofa?",
+    "What am I like?", "What's my middle name?", "Which side of the bed do I sleep on?", "What perfume do I wear?", "Where did I buy my coat?",
+    "Do I own a kayak?", "What's my best time for ten kilometres?", "When was my house built?", "Who painted the picture in my hall?", "What's my favourite proverb?",
+)

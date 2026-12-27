@@ -2,6 +2,7 @@ package dev.jarvis.astra63.speaking
 
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.os.Build
 import dev.jarvis.astra63.core.PartFailure
@@ -28,7 +29,7 @@ internal class PhoneSpeaker(samplesPerSecond: Int, attributes: AudioAttributes) 
                 it.play()
             }
     } catch (error: RuntimeException) {
-        throw PartFailure("Your phone couldn’t play Jarvis’s voice. The reply is on your screen.", error)
+        throw PartFailure("Your phone couldn’t play Saraswati’s voice. The reply is on your screen.", error)
     }
 
     private val feeder = thread(name = "jarvis-speaker") {
@@ -60,6 +61,22 @@ internal class PhoneSpeaker(samplesPerSecond: Int, attributes: AudioAttributes) 
         track.playbackHeadPosition.toLong() and 0xffffffffL
     } catch (_: IllegalStateException) {
         0
+    }
+
+    private val stamp = AudioTimestamp()
+
+    /** Android takes sound well before anyone hears it, above all with wireless headphones. */
+    override fun sounding(): Long {
+        val taken = heard()
+        try {
+            if (!track.getTimestamp(stamp)) return taken
+        } catch (_: IllegalStateException) {
+            return taken
+        }
+        val since = System.nanoTime() - stamp.nanoTime
+        val now = stamp.framePosition + since * track.sampleRate / 1_000_000_000
+        // Some phones report nonsense while the sound starts or after a pause.
+        return if (since in 0..2_000_000_000L && now in taken - track.sampleRate..taken) now else taken
     }
 
     override fun close() {

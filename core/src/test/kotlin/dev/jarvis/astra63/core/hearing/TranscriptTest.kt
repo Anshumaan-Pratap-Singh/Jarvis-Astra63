@@ -15,6 +15,7 @@ class TranscriptTest {
         assertTidy("Can I go? I'm late, and I've lost it.", "can i go? i'm late, and i've lost it.")
         assertTidy("What's the BBC?", "what's the BBC?")
         assertTidy("OK", "OK")
+        assertTidy("Who was Franois Mitterrand?", "Who was Fran<unk>ois Mitterrand?")
         assertTidy("Stop.", ", . Stop..")
         assertTidy("", "   ")
         assertTidy("", ". , ?")
@@ -81,5 +82,12 @@ class TranscriptTest {
             "That is a good sign of progress", "Read the sign on the door", "Set a timer for ten minutes", "Is the poison dangerous?", "Find a tailor in Coventry",
             "Where is the nearest hospital?", "Who lives in the Arctic?", "Tell me about Noah's ark in ten words", "What is the base rate?", "He has a cushy job",
         )) assertTidy(plain, plain)
+    }
+
+    @Test
+    fun keepsOtherLanguages() {
+        for (text in listOf("मुझे कल सुबह सात बजे जगा देना।", "今日の天気はどうですか?", "¿Qué hora es?")) assertEquals(text, Transcript.tidy(text, anyLanguage = true))
+        assertEquals("नहीं नहीं, रुको", Transcript.tidy("नहीं नहीं, रुको", anyLanguage = true))
+        for (text in listOf("हाँ", "रुको", "да", "네")) assertTrue(text, Transcript.isMeaningful(text))
     }
 }

@@ -7,6 +7,7 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.LogSeverity
 import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import dev.jarvis.astra63.core.JarvisModels
@@ -27,7 +28,10 @@ import dev.jarvis.astra63.core.visual.pictureReader
 import dev.jarvis.astra63.core.visual.tokens as estimated
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.runBlocking
@@ -35,9 +39,11 @@ import kotlinx.coroutines.runBlocking
 // The same as the app: see LiteRtBrain.
 private const val CONTEXT_TOKENS = 2_048
 private const val REPLY_TOKENS = 512
+private const val ASIDE_TOKENS = 240
+private const val BRIEF_TOKENS = 2
 
 /** One reply of the model, and what it cost. */
-private class Turn(val prompt: Prompt) {
+internal class Turn(val prompt: Prompt) {
     val reply = StringBuilder()
     var pieces = 0
     var tokens = 0
@@ -46,7 +52,7 @@ private class Turn(val prompt: Prompt) {
 }
 
 /** Writes replies the way the app does, on this computer's processor. */
-private class ComputerBrain(private val engine: Engine) : Brain {
+internal class ComputerBrain(private val engine: Engine) : Brain {
     val turns = ArrayList<Turn>()
     override suspend fun awaitReady() = Unit
     override suspend fun prepare(system: String, history: List<Exchange>) = Unit
@@ -57,23 +63,41 @@ private class ComputerBrain(private val engine: Engine) : Brain {
         val config = ConversationConfig(
             systemInstruction = Contents.of(prompt.system),
             initialMessages = prompt.history.flatMap { listOf(Message.user(it.request), Message.model(it.reply)) },
-            samplerConfig = if (prompt.drawing) SamplerConfig(PICTURE_TOP_K, PICTURE_TOP_P, PICTURE_TEMPERATURE) else null,
+            samplerConfig = if (prompt.aside) SamplerConfig(1, 1.0, 0.0) else if (prompt.drawing) SamplerConfig(PICTURE_TOP_K, PICTURE_TOP_P, PICTURE_TEMPERATURE) else null,
             thinkingConfig = ThinkingConfig(enableThinking = false),
         )
         engine.createConversation(config).use { talk ->
             val guard = RepeatGuard()
-            val end = PictureEnd()
-            talk.sendMessageStream(prompt.message, maxOutputToken = if (prompt.drawing) PICTURE_TOKENS else REPLY_TOKENS).takeWhile { part ->
-                turn.pieces++
-                val text = guard.filter(part.toString()).let { if (prompt.drawing) end.filter(it) else it }
-                turn.reply.append(text)
-                if (text.isNotEmpty()) emit(text)
-                !guard.finished && !end.finished
-            }.collect { }
-            if (guard.finished || end.finished) talk.cancelProcess()
-            turn.tokens = talk.getTokenCount()
+            val picture = PictureEnd()
+            val parts = Channel<String>(Channel.UNLIMITED)
+            val finished = CountDownLatch(1)
+            fun end(error: Throwable?) {
+                finished.countDown()
+                parts.close(error)
+            }
+            talk.sendMessageStream(Contents.of(prompt.message), object : MessageCallback {
+                override fun onMessage(message: Message) {
+                    parts.trySend(message.toString())
+                }
+                override fun onDone() = end(null)
+                override fun onError(throwable: Throwable) = end(throwable)
+            }, maxOutputToken = if (prompt.brief) BRIEF_TOKENS else if (prompt.aside) ASIDE_TOKENS else if (prompt.drawing) PICTURE_TOKENS else REPLY_TOKENS)
+            try {
+                parts.consumeAsFlow().takeWhile { part ->
+                    turn.pieces++
+                    val text = guard.filter(part).let { if (prompt.drawing) picture.filter(it) else it }
+                    turn.reply.append(text)
+                    if (text.isNotEmpty()) emit(text)
+                    !guard.finished && !picture.finished
+                }.collect { }
+            } finally {
+                // Closing the conversation while the runtime still writes would bring everything down.
+                if (finished.count > 0) talk.cancelProcess()
+                finished.await()
+                turn.tokens = talk.getTokenCount()
+                turn.ms = (System.nanoTime() - began) / 1_000_000
+            }
         }
-        turn.ms = (System.nanoTime() - began) / 1_000_000
     }
 }
 
@@ -104,8 +128,12 @@ private class Result(val request: Request, val outcome: Outcome, val turns: List
     }
 }
 
-/** Usage: MODEL_ID held-out|fresh|practice FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES] */
+/**
+ * Usage: MODEL_ID held-out|fresh|practice|remember|sort|filing|unknown|talk|debate|imagine|film FOLDER_FOR_MODELS FOLDER_FOR_RESULTS [MOST_MINUTES]
+ * or: voices FOLDER
+ */
 fun main(args: Array<String>) = runBlocking {
+    if (args[0] == "voices") return@runBlocking fetchVoices(File(args[1]))
     val (id, set, models, results) = args
     val most = (args.getOrNull(4)?.toLong() ?: 100) * 60_000_000_000
     val began = System.nanoTime()
@@ -124,6 +152,23 @@ fun main(args: Array<String>) = runBlocking {
         engine.initialize()
         println("Loaded after ${seconds()} s")
         val brain = ComputerBrain(engine)
+        val summary = when (set) {
+            "remember" -> remembering(brain, model.name)
+            "filing" -> filing(brain, model.name)
+            "sort" -> sorting(brain, model.name)
+            "unknown" -> unknown(brain, model.name)
+            "talk" -> talking(brain, model.name)
+            "film" -> filming(brain, model.name) { System.nanoTime() - began > most }
+            "imagine" -> imagining(brain, model.name) { System.nanoTime() - began > most }
+            "debate" -> debating(brain, model.name) { System.nanoTime() - began > most }
+            else -> null
+        }
+        if (summary != null) {
+            File(out, "$id-$set-summary.md").writeText(summary)
+            log.close()
+            println(summary)
+            return@runBlocking
+        }
         val limits = Limits(firstWordMs = 600_000, betweenWordsMs = 120_000, replyMs = 1_200_000)
         Assistant(brain, today = { "Tuesday 22 December 2026" }, limits = limits).use { assistant ->
             for (request in requests) {

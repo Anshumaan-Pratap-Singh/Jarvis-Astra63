@@ -12,6 +12,7 @@ adb shell am force-stop "$package"
 adb logcat -c
 adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
 wait_free 120
+end_talk
 
 # Read exactly, without a model.
 type_message 'Plot x squared minus 3'

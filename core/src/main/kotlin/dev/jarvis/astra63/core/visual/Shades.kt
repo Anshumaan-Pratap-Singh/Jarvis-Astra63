@@ -17,6 +17,22 @@ private val DARK = shades(
 
 private fun shades(vararg all: Pair<Ink, Int>) = IntArray(Ink.entries.size).also { for ((ink, shade) in all) it[ink.ordinal] = shade }
 
+/** [shade] with light on it: 0 leaves it as it is, 1 is as bright as it gets and -1 as dark. */
+fun lit(shade: Int, light: Float): Int {
+    val by = light.coerceIn(-1f, 1f)
+    fun part(shift: Int): Int {
+        val value = shade shr shift and 255
+        return (if (by < 0) value * (1 + 0.78f * by) else value + (255 - value) * 0.72f * by).toInt() shl shift
+    }
+    return shade and 0xFF000000.toInt() or part(16) or part(8) or part(0)
+}
+
+internal fun blend(a: Int, b: Int, share: Float): Int {
+    if (share <= 0f || a == b) return a
+    fun part(shift: Int) = ((a shr shift and 255) + ((b shr shift and 255) - (a shr shift and 255)) * minOf(share, 1f)).toInt() shl shift
+    return a and 0xFF000000.toInt() or part(16) or part(8) or part(0)
+}
+
 /** How far apart two shades are in brightness, from 1 to 21, as WCAG measures it. */
 internal fun contrast(a: Int, b: Int): Double {
     val (low, high) = listOf(brightness(a), brightness(b)).sorted()
@@ -48,3 +64,6 @@ private val READABLE = Array(Ink.entries.size) { behind ->
 
 /** The colour for words in [asked] that lie on [fill], so that they can always be read. */
 internal fun readable(asked: Ink, fill: Ink = Ink.Ground): Ink = READABLE[fill.ordinal][asked.ordinal]
+
+/** How the light falls on a [Disc.ball]: how far from its brightest place, as a share of the way, and the light there. */
+val BALL = listOf(0f to 0.62f, 0.22f to 0.28f, 0.55f to -0.08f, 0.85f to -0.42f, 1f to -0.55f)

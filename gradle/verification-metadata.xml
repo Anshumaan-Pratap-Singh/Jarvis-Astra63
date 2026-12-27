@@ -8,6 +8,31 @@
       </trusted-artifacts>
    </configuration>
    <components>
+      <component group="com.k2fsa.sherpa.onnx" name="sherpa-onnx-jvm" version="2.0.4">
+         <artifact name="sherpa-onnx-jvm-2.0.4.jar">
+            <sha256 value="fcafcfc2f038d3b6837f6169fb1a1ff58fa67d75dc1461b0045a9f40669df899" origin="Downloaded from the GitHub release"/>
+         </artifact>
+      </component>
+      <component group="com.k2fsa.sherpa.onnx" name="sherpa-onnx-native-lib-linux-x64" version="2.0.4">
+         <artifact name="sherpa-onnx-native-lib-linux-x64-2.0.4.jar">
+            <sha256 value="86cf220f4020e0a921066a6cc0b20b35d706d560f1ef1b6071da0f72f7662fbf" origin="Downloaded from the GitHub release"/>
+         </artifact>
+      </component>
+      <component group="com.k2fsa.sherpa.onnx" name="sherpa-onnx-native-lib-osx-aarch64" version="2.0.4">
+         <artifact name="sherpa-onnx-native-lib-osx-aarch64-2.0.4.jar">
+            <sha256 value="6c5236d7304ccbd48440b415e5da5e8e9f38b0f1be46a297e703ed2399202b92" origin="Downloaded from the GitHub release"/>
+         </artifact>
+      </component>
+      <component group="com.k2fsa.sherpa.onnx" name="sherpa-onnx-native-lib-osx-x64" version="2.0.4">
+         <artifact name="sherpa-onnx-native-lib-osx-x64-2.0.4.jar">
+            <sha256 value="5c64dd17d85b87c76269a09be6d543fe2ffa083ed14824f218d880fdc829c574" origin="Downloaded from the GitHub release"/>
+         </artifact>
+      </component>
+      <component group="com.k2fsa.sherpa.onnx" name="sherpa-onnx-native-lib-win-x64" version="2.0.4">
+         <artifact name="sherpa-onnx-native-lib-win-x64-2.0.4.jar">
+            <sha256 value="016f0c7b3412e7d0e701b96bf5cad6ceb01192759ef0e56ad03e872959a1e804" origin="Downloaded from the GitHub release"/>
+         </artifact>
+      </component>
       <component group="com.k2fsa.sherpa.onnx" name="sherpa-onnx-static-link-onnxruntime" version="2.0.4">
          <artifact name="sherpa-onnx-static-link-onnxruntime-2.0.4.aar">
             <sha256 value="0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087" origin="Digest published by the GitHub release"/>

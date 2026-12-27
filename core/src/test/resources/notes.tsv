@@ -1,0 +1,40 @@
+2	A set is a collection	Only membership matters. Order and repeats don’t count.	
+2	The empty set	It has no members, and it is a subset of every set.	0
+0	Sample space	The set of everything that could happen. An event is a subset of it.	0
+3	One idea to a note	If a note needs the word “also”, it is two notes.	
+2	Power set	The set of all subsets. A set with n members has 2ⁿ of them.	0,1
+0	Probability axioms	Never negative, the whole space has probability 1, and disjoint events add.	2
+1	Least upper bound	Every non-empty set of real numbers that is bounded above has a least upper bound.	0
+3	Explain it to a friend	The place where I get stuck is the part I haven’t understood.	3
+2	Injection	Different inputs always give different outputs.	0
+2	Surjection	Every possible output is reached by some input.	8
+2	Bijection	Both at once, so every member has exactly one partner.	8,9
+0	Conditional probability	P(A|B) = P(A∩B) / P(B). Knowing B shrinks the space to B.	5,2
+1	Limit of a sequence	However small a gap you choose, the terms end up closer than that and stay there.	6
+0	Independence	Learning B tells you nothing about A, so P(A∩B) = P(A)P(B).	11
+2	Countable sets	A set is countable if its members can be put in a list, even an endless one.	10
+3	Sleep fixes proofs	I often see the missing step the next morning.	7
+0	Bayes’ theorem	Turns P(B|A) into P(A|B). The starting odds matter as much as the evidence.	11
+2	Cantor’s diagonal	Change the nth digit of the nth number, and you have a number that isn’t on the list.	14,4
+1	Bounded and monotone	A sequence that only climbs and never passes some ceiling must converge.	12,6
+0	Random variable	A function from the sample space to the numbers.	2,8
+1	Cauchy sequence	Its terms get close to each other. In the real numbers, that is enough to converge.	12
+3	False alarms	A good test for a rare illness still gives mostly false positives.	16
+0	Expected value	The average outcome, with each one weighted by its probability.	19
+1	Series	An endless sum is the limit of its partial sums.	12
+1	Geometric series	1 + r + r² + … = 1/(1 − r) when |r| < 1.	23
+0	Linearity of expectation	E(X + Y) = E(X) + E(Y), even when X and Y depend on each other.	22,13
+1	Continuity	Small changes in x make only small changes in f(x).	12
+2	Induction	Prove the first case, and that each case gives the next.	14
+0	Variance	The average squared distance from the mean.	22
+1	Intermediate value	A continuous function can’t skip a value between two that it takes.	26,6
+0	Waiting for a six	The number of rolls follows a geometric distribution, with mean 6.	22,24
+3	Compound habits	One per cent better each day multiplies, it doesn’t add.	24
+1	Derivative	The slope of the best straight line through a point.	26
+0	Binomial distribution	The number of successes in n independent tries.	13,25
+1	Mean value theorem	Somewhere, the slope at a point equals the average slope.	32,29
+3	Ask for the counterexample	When a claim feels obvious, try to break it first.	17,7
+0	Law of large numbers	The average of many tries settles at the expected value.	22,12
+1	Taylor series	A smooth function written as an endless polynomial.	23,32
+3	Mistakes are data	Each wrong answer shifts the odds. It doesn’t settle them.	16,35
+2	Real numbers are uncountable	No list can hold them all.	17,6
