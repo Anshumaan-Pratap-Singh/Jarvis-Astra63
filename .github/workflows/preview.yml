@@ -38,7 +38,7 @@ jobs:
         run: |
           version=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
           if ! [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-preview([0-9]+)$ ]]; then echo "::notice::$version is not a preview."; exit 0; fi
-          title="Jarvis Test ${BASH_REMATCH[1]}, preview ${BASH_REMATCH[2]}"
+          title="Saraswati ${BASH_REMATCH[1]}, preview ${BASH_REMATCH[2]}"
           if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" > /dev/null 2>&1; then echo "::notice::$title is published already."; exit 0; fi
           if [ "$(head -1 docs/PREVIEW.md)" != "# $title" ]; then echo "::error::docs/PREVIEW.md must start with \"# $title\"."; exit 1; fi
           if [ "$HAS_KEY" != true ]; then
@@ -63,7 +63,7 @@ jobs:
       actions: read
     env:
       VERSION: ${{ needs.check.outputs.version }}
-      APK: Jarvis-Test-${{ needs.check.outputs.version }}.apk
+      APK: Saraswati-${{ needs.check.outputs.version }}.apk
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

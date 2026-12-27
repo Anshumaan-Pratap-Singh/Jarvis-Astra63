@@ -1,7 +1,7 @@
 # Jarvis Android
 
 - Read [docs/SPEC.md](docs/SPEC.md), [docs/DECISIONS.md](docs/DECISIONS.md) and [PLANS.md](PLANS.md) before starting work. [TRACKER.md](TRACKER.md) lists what is done and what is left: the owner asked for it, so update it with every build and every result from the phone. The owner has since chosen four switchable models (`ModelCatalogue.kt`). Only the owner can add, remove or replace a model, or choose the default for the voice loop.
-- Use JDK 21 and Android SDK 36. Run `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`. Add `-PsideBySide` to build Jarvis Test, a separate app that leaves an installed Jarvis alone.
+- Use JDK 21 and Android SDK 36. Run `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`. Add `-PsideBySide` to build the app that the owner uses, `dev.jarvis.astra63.compare`. It was called Jarvis Test and Saraswati Test, and is called Saraswati since preview 46.
 - `core/` is platform-independent Kotlin. `app/` contains Android, Compose and device adapters. Keep Android imports out of `core/`.
 - All inference, speech, voice and embeddings stay local. Android may back up only `CloudCopy`'s folder, and only encrypted. Record only when Jarvis is visible and unlocked, except to wait for his name, or to hear what follows it, once the owner has switched "Being called" on. Never retain raw audio.
 - Each accepted request has one terminal outcome with text and voice or the fallback tone. Bound memory retrieval and never ingest facts from assistant or retrieved content.

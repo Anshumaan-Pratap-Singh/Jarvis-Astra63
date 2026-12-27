@@ -1,8 +1,14 @@
-# Jarvis Test 0.4.6, preview 45
+# Saraswati 0.4.6, preview 46
 
-Saraswati Test, until now called Jarvis Test, for 64-bit ARM phones with Android 10 or newer. Install it over Jarvis Test to keep your chats, memories and models.
+Saraswati, called Jarvis Test and then Saraswati Test until now, for 64-bit ARM phones with Android 10 or newer. Install it over the app you have to keep your chats, memories and models.
 
 ## New in this preview
+
+- **The app is called Saraswati now**, without "Test", and so are these releases. It is still the same app, so your chats, memories and settings stay.
+
+Not tested yet: this on a real phone.
+
+## New in preview 45
 
 - **No images and videos for now.** Saraswati no longer makes images, or videos of any kind, also none of graphs or of itself speaking. Ask for one, and it says so and offers to draw it instead. The ball's shapes, drawings, graphs, diagrams and 3D pictures stay, and so does looking at photos that you send.
 - **Free the space they took.** If the files for making images are on your phone, **Settings, Making images** shows how much they take and deletes them. Images and videos already in your chat stay, and can still be saved and shared.

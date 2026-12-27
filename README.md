@@ -20,7 +20,7 @@ You need an arm64 phone with Android 10 or newer, about 12 GB of memory for the 
 4. To talk, open **Menu**, then **Settings**, and download speech recognition (171 MB). Back in the chat, tap **Talk** and allow the microphone.
 5. In **Settings**, allow notifications so that alarms can ring. On a Xiaomi phone, follow the extra battery and autostart steps too.
 
-Saraswati Test is a separate app from the v0.1.1 [diagnostic release](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/releases/tag/v0.1.1). Each keeps its own downloads.
+The previews, `dev.jarvis.astra63.compare`, are a separate app from the v0.1.1 [diagnostic release](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/releases/tag/v0.1.1). Each keeps its own downloads.
 
 ## Use
 
@@ -83,6 +83,6 @@ Install JDK 21 and Android SDK Platform 36 with Build Tools 36.0.0.
 ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-Add `-PsideBySide` to build Saraswati Test. The APK is `app/build/outputs/apk/debug/app-debug.apk`.
+Add `-PsideBySide` to build the app that the previews are made of. The APK is `app/build/outputs/apk/debug/app-debug.apk`.
 
 See [the brief](docs/SPEC.md), [technical decisions](docs/DECISIONS.md), [licences](THIRD_PARTY.md), [delivery status](PLANS.md) and [the desktop plan](docs/DESKTOP_PLAN.md).

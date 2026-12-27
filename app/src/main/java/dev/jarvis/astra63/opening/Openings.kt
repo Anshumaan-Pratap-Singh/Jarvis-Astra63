@@ -36,7 +36,7 @@ internal enum class Opening(val action: String) {
 
 /**
  * What shows after holding the app's icon. Set by the app, because a fixed list would need the app's own name in it,
- * and Jarvis Test has another one.
+ * and a side-by-side build has another one.
  */
 internal fun offerShortcuts(context: Context) {
     val manager = context.getSystemService(ShortcutManager::class.java) ?: return

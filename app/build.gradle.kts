@@ -6,9 +6,9 @@ plugins {
 
 val liteRtLmVersion = "0.21.0"
 
-// A side-by-side build has its own name, storage and models, so it never touches an installed Saraswati.
+// A side-by-side build has its own package, storage and models, so it never touches an app from main. The owner uses this one.
 val sideBySide = providers.gradleProperty("sideBySide").isPresent
-val appLabel = if (sideBySide) "Saraswati Test" else "Saraswati"
+val appLabel = "Saraswati"
 
 android {
     namespace = "dev.jarvis.astra63"
@@ -19,8 +19,8 @@ android {
         applicationId = if (sideBySide) "dev.jarvis.astra63.compare" else "dev.jarvis.astra63"
         minSdk = 29
         targetSdk = 36
-        versionCode = 62
-        versionName = "0.4.6-preview45"
+        versionCode = 63
+        versionName = "0.4.6-preview46"
         buildConfigField("String", "LITERT_LM_VERSION", "\"$liteRtLmVersion\"")
         buildConfigField("String", "APP_LABEL", "\"$appLabel\"")
         manifestPlaceholders["appLabel"] = appLabel
