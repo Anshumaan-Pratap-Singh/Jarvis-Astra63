@@ -41,14 +41,13 @@ internal fun YourPc(pc: Pc, shares: Boolean, busy: Boolean, calls: PcCalls, forg
                 else -> "We share one memory. What you add, change or forget here is soon the same there, and the other way round. PDFs, pictures and sketches don’t go to the PC, only their words."
             },
         )
-        if (pc is Pc.Here) Why(if (pc.paints) "It makes my images too, better and faster than I can here." else "It could make my images too. For that, open “Images” in the newest Saraswati for PC.")
         if (pc is Pc.Away) Plate("Look again now", calls.look, Modifier.fillMaxWidth(), enabled = !busy)
         Plate("Forget this PC", forget, Modifier.fillMaxWidth(), enabled = !busy)
         return
     }
     var typing by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
-    Why("With Saraswati on your PC too, I can think with its larger language model and have better images made there, from anywhere. There, open “Your phone” and show the code.")
+    Why("With Saraswati on your PC too, I can think with its larger language model, from anywhere. There, open “Your phone” and show the code.")
     Plate("Take a photo of the code", calls.photograph, Modifier.fillMaxWidth(), Stuff.Solid, !busy)
     if (typing) {
         WritingPlate(code, { code = it }, "The code from your PC", singleLine = true)

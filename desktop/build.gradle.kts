@@ -36,8 +36,6 @@ val share by tasks.registering(Sync::class) {
             .replace("import androidx.compose.ui.platform.LocalContext", "import dev.jarvis.astra63.droid.LocalContext")
             .replace(Regex("^import androidx\\.compose\\.ui\\.text\\.font\\.Font$"), "import dev.jarvis.astra63.droid.Font")
             .replace("This phone", "This PC")
-            // A PC has nothing like the phone's list of apps to share with, so it goes to the clipboard.
-            .replace("Plate(\"Share\"", "Plate(\"Copy\"").replace("\"Share the image\"", "\"Copy the image\"")
     }
 }
 
@@ -106,40 +104,6 @@ val shaders by tasks.registering {
 }
 
 /**
- * The program that makes images, stable-diffusion.cpp for any graphics card with Vulkan, and the parts of Microsoft's C++ library
- * that it needs, from a Python package with nothing else in it. Only for Windows. It stays as it was built, with its licences.
- */
-val easel by tasks.registering {
-    val parts = listOf(
-        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1350-f8259ea/sd-master-f8259ea-bin-win-vulkan-x64.zip" to "1c0c07f201f05a115568c3bcc472d15943a17d15b852089993f256967c519024",
-        "https://files.pythonhosted.org/packages/57/99/0571bb13baed5596b7b941254a51ed1bb70fa81e6f8d2bac25b104a84aa3/msvc_runtime-14.51.36231-cp314-cp314-win_amd64.whl" to "55a017355394fa78f87dbab6967cf2131398671ca0a77f8c97dadfc6c6f3de38",
-    )
-    val library = setOf("msvcp140.dll", "msvcp140_codecvt_ids.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll")
-    val out = layout.buildDirectory.dir("easel")
-    val windows = System.getProperty("os.name").startsWith("Windows")
-    inputs.property("sums", parts.map { it.second })
-    inputs.property("windows", windows)
-    outputs.dir(out)
-    doLast {
-        val folder = out.get().asFile.apply { mkdirs() }
-        if (!windows) return@doLast
-        for ((address, sum) in parts) {
-            val bytes = uri(address).toURL().openStream().use { it.readBytes() }
-            val found = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-            check(found == sum) { "What makes images isn't what was tried: $found" }
-            ZipInputStream(bytes.inputStream()).use { zip ->
-                generateSequence { zip.nextEntry }.forEach { entry ->
-                    val name = entry.name.substringAfterLast('/')
-                    val wanted = if (address.endsWith("whl")) name in library else name.isNotEmpty() && "server" !in name
-                    if (wanted) folder.resolve(name).writeBytes(zip.readBytes())
-                }
-            }
-        }
-        check(folder.resolve("sd-cli.exe").isFile && library.all { folder.resolve(it).isFile }) { "What makes images isn't in there" }
-    }
-}
-
-/**
  * Everything that isn't Java, for the system that this is built on. The installer puts it next to the rest of the app, so that
  * nothing has to be unpacked into the temporary folder. The parts of others come out of their own packages.
  */
@@ -151,7 +115,6 @@ val libraries by tasks.registering(Sync::class) {
     val litert = (if (system == "mac") "darwin" else system) + if (arm) "-aarch64" else "-x86_64"
     from(face) { include("*.dll", "*.so", "*.dylib") }
     from(shaders)
-    from(easel) { into("paint") }
     from({ (configurations.runtimeClasspath.get() + configurations["speech"]).filter { it.name.matches(Regex("(jna|iroh|sqlite-bundled-jvm|litertlm-jvm|sherpa-onnx-native-lib-.*)-[0-9.]+\\.jar")) }.map { zipTree(it) } }) {
         include("com/sun/jna/$jna/*jnidispatch.*", "$jna/*iroh_ffi.*", "natives/$sqlite/*", "com/google/ai/edge/litertlm/jni/$litert/*", "sherpa-onnx/native/*/*")
         eachFile {

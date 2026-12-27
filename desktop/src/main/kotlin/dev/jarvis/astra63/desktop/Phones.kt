@@ -34,7 +34,7 @@ internal data class PhonesState(
     val problem: String? = null,
 )
 
-/** The phones that may use this PC's language model and have images made, and nothing else on it. */
+/** The phones that may use this PC's language model, and nothing else on it. */
 internal class Phones(private val jarvis: Jarvis, private val scope: CoroutineScope, private val alone: Boolean = false, port: Int = PORT) {
     private val settings = jarvis.settings
     private val device by lazy { Device(jarvis.deviceKey(), port, alone) }
@@ -58,7 +58,7 @@ internal class Phones(private val jarvis: Jarvis, private val scope: CoroutineSc
         null
     } ?: "Your PC"
 
-    private val side = ComputerSide(name, jarvis.brain, ::thinker, book, desk, place = { device.placeNow() }, working = { many -> current.update { it.copy(working = many) } }, memory = jarvis.oneMemory, easel = jarvis.painting)
+    private val side = ComputerSide(name, jarvis.brain, ::thinker, book, desk, place = { device.placeNow() }, working = { many -> current.update { it.copy(working = many) } }, memory = jarvis.oneMemory)
 
     private fun thinker() = (jarvis.brain.state.value as? BrainState.Ready).let { Thinker(it?.model?.name, it != null, it?.model?.sees == true) }
 

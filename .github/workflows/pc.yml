@@ -1,5 +1,5 @@
 # Builds Jarvis for a Windows PC, because that can't be done on another system, and tries it there: the link with a phone,
-# the window, the finished app, a real language model and a real image model. A version that has no release yet is then published as one, because
+# the window, the finished app, and a real language model. A version that has no release yet is then published as one, because
 # the owner asked for that. docs/PC.md holds its notes.
 name: PC
 
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-2025
-    timeout-minutes: 80
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -59,22 +59,6 @@ jobs:
         run: |
           app="$(cygpath -m "$PWD")/desktop/build/compose/binaries/main/app/Jarvis/app"
           "$JAVA_HOME_25_X64/bin/java" --enable-native-access=ALL-UNNAMED "-Dcompose.application.resources.dir=$app/resources" -cp "$app/*" dev.jarvis.astra63.desktop.MainKt check voice "$RUNNER_TEMP/speech" 2>&1 | tail -30
-      - uses: petarpetrovt/setup-sde@88f87005bd9adf38850e3393f7cd7484f88c1859 # v7.0
-        if: ${{ !cancelled() }}
-      - name: Make a tiny image with the real model, and see that it also starts on an old processor
-        if: ${{ !cancelled() }}
-        timeout-minutes: 20
-        run: |
-          app="$(cygpath -m "$PWD")/desktop/build/compose/binaries/main/app/Jarvis/app"
-          # This machine has no graphics card, so what comes with a card's driver is missing. Edge brings its own copy.
-          mkdir "$RUNNER_TEMP/vulkan"
-          cp "$(find "/c/Program Files (x86)/Microsoft/Edge/Application" -name vulkan-1.dll | head -1)" "$RUNNER_TEMP/vulkan/"
-          export PATH="$(cygpath "$RUNNER_TEMP")/vulkan:$PATH"
-          "$JAVA_HOME_25_X64/bin/java" --enable-native-access=ALL-UNNAMED "-Dcompose.application.resources.dir=$app/resources" -cp "$app/*" dev.jarvis.astra63.desktop.MainKt check image "$RUNNER_TEMP/painting" 2>&1 | tail -30
-          mkdir -p desktop/build/screens && cp "$RUNNER_TEMP/painting/images/1-7.png" desktop/build/screens/apple.png
-          # The first processors with AVX know neither FMA nor AVX2. It gets as far as reading the model and measuring it.
-          cd "$RUNNER_TEMP/painting/images-model"
-          "$SDE_PATH/sde.exe" -snb -- "$app/resources/paint/sd-cli.exe" --diffusion-model *klein*.gguf --llm *Qwen3VL*.gguf --vae *vae.safetensors -p apple --cfg-scale 1 --steps 1 -W 256 -H 256 --dry-run --output old.png 2>&1 | tail -20
       - name: Open the finished app
         if: ${{ !cancelled() }}
         shell: pwsh

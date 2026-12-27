@@ -271,11 +271,10 @@ internal class LiteRtBrain(
         }
     }
 
-    /** @param soon It is loaded again shortly, so questions wait for that. */
-    suspend fun unload(soon: Boolean = false) = withContext(Dispatchers.IO) {
+    suspend fun unload() = withContext(Dispatchers.IO) {
         lock.withLock {
             release()
-            current.value = (current.value as? BrainState.Ready)?.takeIf { soon }?.let { BrainState.Loading(it.model) } ?: BrainState.Unloaded
+            current.value = BrainState.Unloaded
         }
     }
 

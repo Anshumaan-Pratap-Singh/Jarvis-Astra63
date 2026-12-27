@@ -43,11 +43,6 @@
 | PC app only: Compose Multiplatform and Skiko | [Apache-2.0](https://github.com/JetBrains/compose-multiplatform/blob/master/LICENSE.txt) |
 | PC app only: OpenJDK 25, inside the installer | [GPL-2.0 with the Classpath Exception](https://openjdk.org/legal/gplv2+ce.html) |
 | PC app only: Apache PDFBox 2.0.35 | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
-| PC app only: FLUX 3 Image Klein by Black Forest Labs, [6-bit GGUF file by leejet](https://huggingface.co/leejet/flux-3-image-klein-GGUF), with its [image decoder](https://huggingface.co/Comfy-Org/flux2-dev), an optional download | [FLUX Kommunity License v1.0](https://huggingface.co/black-forest-labs/flux-3-image-klein), see the note below |
-| PC app only: Qwen3-VL 4B, [4-bit GGUF file by Qwen](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF), comes with that download | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct) |
-| PC app only: [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) build master-1350-f8259ea and ggml, inside the installer | MIT |
-| PC app only: libwebp, libwebm, Opus and BoringSSL, inside that build | BSD-3-Clause, and Apache-2.0 for BoringSSL. Their texts are in the app's folder `paint` |
-| PC app only: Microsoft's Visual C++ runtime, five of its files | [Redistributable under Microsoft's terms](https://visualstudio.microsoft.com/license-terms/) |
 | PC app only: Microsoft's DirectX shader compiler, dxcompiler.dll and dxil.dll | [Its licences](https://github.com/microsoft/DirectXShaderCompiler/blob/main/LICENSE.TXT) |
 | [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) and [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) typefaces: one weight of the first and four of the second in the app, and two of each on the brain page of the server | [OFL-1.1](app/src/main/assets/licences/Bricolage-Grotesque-OFL.txt) for the one and [for the other](app/src/main/assets/licences/Hanken-Grotesk-OFL.txt), included in the app, and [on the server](shared-memory/page/FONTS-OFL.txt) |
 | Wikipedia text packaged by [Kiwix](https://kiwix.org), an optional download | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by Wikipedia contributors. Jarvis shows the article title, link and pack date with each answer |
@@ -64,8 +59,6 @@ The LFM licence does not grant commercial use to organisations with annual reven
 **Speech recognition.** The model's author publishes it under Apache-2.0. The phone downloads the smaller int8 files from a Hugging Face mirror that carries no licence tag. Their SHA-256 hashes match the files in sherpa-onnx's own release, which were converted from the author's model.
 
 **Supertonic.** The app does not bundle the voices: the phone downloads them from Hugging Face. OpenRAIL-M limits some uses, so read it before you share anything made with them.
-
-**FLUX 3 Image Klein.** This FLUX Model is licensed by Black Forest Labs Inc. under the FLUX Kommunity License. Copyright Black Forest Labs Inc. IN NO EVENT SHALL BLACK FOREST LABS INC. BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH USE OF THIS MODEL. It is free for non-commercial use and for those with less than US$5 million of annual revenue. leejet made the file smaller. The app doesn't contain it: the PC downloads it from Hugging Face. Wishes for indecent images are refused before it sees them, as its licence asks for a filter.
 
 **SD-Turbo.** This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved. Powered by Stability AI. The licence is free for research, non-commercial use, and commercial use by people or organisations with less than US$1 million of annual revenue, who then have to register with Stability AI. The app carries a copy of it, but not the model: the phone downloads that from Hugging Face.
 

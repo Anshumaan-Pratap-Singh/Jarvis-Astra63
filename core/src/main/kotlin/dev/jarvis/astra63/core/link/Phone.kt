@@ -4,8 +4,6 @@ import dev.jarvis.astra63.core.PartFailure
 import dev.jarvis.astra63.core.chat.Brain
 import dev.jarvis.astra63.core.chat.Exchange
 import dev.jarvis.astra63.core.chat.Prompt
-import dev.jarvis.astra63.core.images.Painter
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
@@ -40,9 +38,9 @@ sealed interface Pc {
 
     /**
      * It is there. [model] is the one that it has loaded, or null while it has none ready. [memory] is which key to the shared
-     * memory it has, empty when it has none, and null when it can't share this phone's memory. It can make images when it [paints].
+     * memory it has, empty when it has none, and null when it can't share this phone's memory.
      */
-    data class Here(val name: String, val model: String?, val sees: Boolean, val memory: String? = null, val paints: Boolean = false) : Pc
+    data class Here(val name: String, val model: String?, val sees: Boolean, val memory: String? = null) : Pc
 
     /** The owner removed this phone there. */
     data class Stranger(val name: String) : Pc
@@ -141,7 +139,7 @@ class PhoneSide(private val name: String, private val reach: Reach, private val 
                 note.write(now)
                 open = Open(now, way)
             }
-            current.value = Pc.Here(now.name, answer.text("model").takeIf { answer.yes("ready") }, answer.yes("sees"), answer.text("memory"), answer.yes("paints"))
+            current.value = Pc.Here(now.name, answer.text("model").takeIf { answer.yes("ready") }, answer.yes("sees"), answer.text("memory"))
             true
         } catch (refused: Refused) {
             shut()
@@ -254,60 +252,6 @@ class PhoneSide(private val name: String, private val reach: Reach, private val 
                     own.awaitReady()
                     emitAll(own.reply(carryOn(prompt, said.toString())))
                 }
-            }
-        }
-    }
-
-    /**
-     * Makes images on the computer while that can do it, and with [own] otherwise.
-     *
-     * @param arrived Gets the image as a file under its name each time there is more to see.
-     * @param keep Keeps the last one that arrived under this name.
-     */
-    fun painter(own: Painter, arrived: (name: String, image: ByteArray) -> Unit, keep: suspend (name: String) -> Unit): Painter = object : Painter {
-        private fun way() = if ((current.value as? Pc.Here)?.paints == true) open?.way else null
-
-        override fun unable() = if (way() != null) null else own.unable()
-
-        override suspend fun paint(name: String, description: String, seed: Long, show: () -> Unit) {
-            val way = way() ?: return own.paint(name, description, seed, show)
-            var shown = false
-            try {
-                line(way) { parcels ->
-                    parcels.send(mapOf("v" to "$LINK_VERSION", "ask" to "paint", "description" to description, "seed" to "$seed"))
-                    var patience = FIRST_SIGN_MS
-                    while (true) {
-                        when (val parcel = withTimeoutOrBroken(patience) { parcels.next() } ?: throw LinkBroken("The image ended too early.")) {
-                            Parcels.Parcel.Alive -> patience = SIGN_MS
-                            is Parcels.Parcel.Photo -> {
-                                arrived(name, parcel.bytes)
-                                shown = true
-                                show()
-                                patience = SENDING_MS
-                            }
-                            is Parcels.Parcel.Data -> {
-                                if (!parcel.json.yes("fine")) throw Refused(parcel.json.text("why").orEmpty(), parcel.json.yes("stranger"))
-                                if (!shown) throw LinkBroken("There was no image.")
-                                parcels.finish()
-                                break
-                            }
-                            is Parcels.Parcel.Text -> throw LinkBroken("The other device sent something odd.")
-                        }
-                    }
-                }
-                keep(name)
-            } catch (stopped: CancellationException) {
-                // What there is stays when the owner stops it.
-                if (shown) withContext(NonCancellable) { keep(name) }
-                throw stopped
-            } catch (gone: LinkBroken) {
-                lost(way)
-                if (own.unable() != null) throw PartFailure("The connection to your PC broke while it was painting. Ask me again.", gone)
-                own.paint(name, description, seed, show)
-            } catch (refused: Refused) {
-                look()
-                if (own.unable() != null) throw PartFailure(refused.message.orEmpty(), refused)
-                own.paint(name, description, seed, show)
             }
         }
     }

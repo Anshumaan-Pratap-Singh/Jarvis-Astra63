@@ -6,14 +6,12 @@ import androidx.compose.ui.Modifier
 
 /** What the owner can do with an image or a film that Jarvis has made, by its name. */
 internal interface Keeping {
-    /** Puts a copy where this device keeps photos. Whether that worked. */
+    /** Puts a copy where the phone keeps photos. Whether that worked. */
     suspend fun save(name: String): Boolean
-
-    /** Hands it to another app, or on a PC to the clipboard. */
     fun share(name: String)
 }
 
-/** Null where images can't be kept. */
+/** Null where images can't be kept, such as on a PC. */
 internal val LocalKeeping = staticCompositionLocalOf<Keeping?> { null }
 
 /** Plays the films that Jarvis has made. */

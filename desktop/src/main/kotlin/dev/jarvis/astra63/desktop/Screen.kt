@@ -62,7 +62,6 @@ import dev.jarvis.astra63.chat.ChatEntry
 import dev.jarvis.astra63.core.ComputerModels
 import dev.jarvis.astra63.core.GemmaE4B
 import dev.jarvis.astra63.core.LocalModel
-import dev.jarvis.astra63.core.images.LargeImageModels
 import dev.jarvis.astra63.core.link.PairedPhone
 import dev.jarvis.astra63.core.notes.ago
 import dev.jarvis.astra63.core.notes.answeredWith
@@ -108,7 +107,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 /** The places on the right of him. */
-internal enum class Place(val title: String) { Chat("Chat"), Models("Models"), Images("Images"), Voice("Voice"), Phone("Your phone"), Memories("Memories") }
+internal enum class Place(val title: String) { Chat("Chat"), Models("Models"), Voice("Voice"), Phone("Your phone"), Memories("Memories") }
 
 /** The whole window. He is on the left with the wind round him, and what the owner reads and writes is on the right. */
 @Composable
@@ -117,13 +116,12 @@ internal fun Screen(jarvis: Jarvis, phones: Phones, stage: Stage?, choose: () ->
     val linked by phones.state.collectAsState()
     val looks by jarvis.looks.now.collectAsState()
     val talk by jarvis.talking.state.collectAsState()
-    val paints by jarvis.painting.state.collectAsState()
     var place by remember { mutableStateOf(first ?: if (state.installed.isEmpty() && state.entries.isEmpty()) Place.Models else Place.Chat) }
     JarvisTheme(his = looks.his()) {
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(listOf(Persona.room.far, Persona.room.far))) }.then(if (stage == null) Modifier else with(stage) { Modifier.watched() })) {
             if (stage != null) Him(stage, state, talk, looks)
             Row(Modifier.fillMaxSize()) {
-                Left(jarvis, state, talk, linked, paints, stage, Modifier.weight(1f).fillMaxHeight())
+                Left(jarvis, state, talk, linked, stage, Modifier.weight(1f).fillMaxHeight())
                 Column(Modifier.weight(1.08f).widthIn(max = 720.dp).fillMaxHeight().padding(top = 20.dp, end = 24.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
                     Choice(Place.entries, place, { it.title }, { place = it })
                     val still = Look.still
@@ -137,7 +135,6 @@ internal fun Screen(jarvis: Jarvis, phones: Phones, stage: Stage?, choose: () ->
                         when (now) {
                             Place.Chat -> Chat(jarvis, state, talk, choose) { place = it }
                             Place.Models -> Models(jarvis, state)
-                            Place.Images -> ImagesPlace(jarvis.painting, paints, state)
                             Place.Voice -> VoicePlace(jarvis.talking, talk, state.notice)
                             Place.Phone -> PhonePlace(jarvis, phones, linked, copy, hasModel = state.installed.isNotEmpty())
                             Place.Memories -> Memories(jarvis, state)
@@ -170,7 +167,7 @@ private fun Him(stage: Stage, state: PcState, talk: TalkState, looks: Map<String
 }
 
 @Composable
-private fun Left(jarvis: Jarvis, state: PcState, talk: TalkState, linked: PhonesState, paints: PaintingState, stage: Stage?, modifier: Modifier) = Column(modifier.padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Left(jarvis: Jarvis, state: PcState, talk: TalkState, linked: PhonesState, stage: Stage?, modifier: Modifier) = Column(modifier.padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     val density = LocalDensity.current.density
     var window by remember { mutableStateOf(0f) }
     LaunchedEffect(stage, jarvis) { if (stage != null) jarvis.moves.collect(stage::perform) }
@@ -188,14 +185,13 @@ private fun Left(jarvis: Jarvis, state: PcState, talk: TalkState, linked: Phones
     )
     val name = MaterialTheme.typography.displayMedium
     Text(Persona.NAME, Modifier.semantics { heading() }, Look.line, style = name)
-    Box(Modifier.padding(top = 4.dp, bottom = 16.dp).height(28.dp), Alignment.Center) { Text(doing(state, talk, linked, paints), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Look.quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
+    Box(Modifier.padding(top = 4.dp, bottom = 16.dp).height(28.dp), Alignment.Center) { Text(doing(state, talk, linked), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Look.quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
     // A PC has no voice of its own that would do.
     Choice(ChosenVoice.entries - ChosenVoice.System, state.speaks, { it.name }, jarvis::choose, Modifier.widthIn(max = 420.dp))
 }
 
 /** What is going on, in one line. */
-private fun doing(state: PcState, talk: TalkState, linked: PhonesState, paints: PaintingState): String = when {
-    paints.busy -> if (state.busy) "Painting" else "Painting for your phone"
+private fun doing(state: PcState, talk: TalkState, linked: PhonesState): String = when {
     linked.working > 0 && !state.busy -> "Answering your phone"
     state.reading != null -> "Reading part ${state.reading.first} of ${state.reading.second}"
     (state.spoken ?: 0) > 0 -> "Speaking"
@@ -206,7 +202,6 @@ private fun doing(state: PcState, talk: TalkState, linked: PhonesState, paints: 
     state.brain is BrainState.Failed -> "Something went wrong"
     state.coming != null -> "Downloading ${state.coming.model.name}"
     talk.coming != null -> "Downloading: ${talk.coming.title}"
-    paints.coming != null -> "Downloading: images"
     talk.listening -> "Listening"
     state.brain is BrainState.Ready -> "${state.brain.model.name} on the ${if (state.brain.backend == "GPU") "graphics card" else "processor"}"
     state.installed.isEmpty() -> "I need a language model first"
@@ -379,45 +374,6 @@ private fun aboutOnPc(model: LocalModel) = when (model) {
     else -> model.summary
 }
 
-@Composable
-private fun ImagesPlace(painting: Painting, state: PaintingState, all: PcState) = Reading("Images", "Ask for an image of anything, and I’ll paint it on this PC. Your phone gets its images from here too while it’s connected.", Living.Models) {
-    var asks by remember { mutableStateOf(false) }
-    if (all.notice != null) ReadingPlate { Text(all.notice, color = Look.line, style = MaterialTheme.typography.bodyMedium) }
-    if (state.card == "") ReadingPlate { Text(Painting.NO_CARD, color = Look.line, style = MaterialTheme.typography.bodyMedium) }
-    ReadingPlate {
-        val bytes = LargeImageModels.totalBytes
-        Heading(LargeImageModels.NAME, style = MaterialTheme.typography.titleLarge)
-        Quiet("Photos, paintings and drawings, also with words in them, ${bytesName(bytes)}", Modifier.padding(bottom = 12.dp))
-        if (state.here) {
-            Choice(Finish.entries, state.finish, { it.title }, painting::finish)
-            Quiet(
-                listOfNotNull(
-                    if (state.finish == Finish.Best) "Larger, with more detail." else "Smaller and in half the steps, so it takes a fraction of the time.",
-                    state.seconds?.let { "The last image took $it seconds." }, state.card?.ifEmpty { null }?.let { "I paint on the $it." },
-                ).joinToString(" "),
-                Modifier.padding(vertical = 12.dp),
-            )
-        }
-        when {
-            state.coming != null -> {
-                ProgressPlate(if (state.checking) "Checking" else "${bytesName(state.coming)} of ${bytesName(bytes)}", "${state.coming * 100 / bytes}%", (state.coming.toDouble() / bytes).toFloat())
-                Plate("Pause", painting::pause, Modifier.fillMaxWidth(), enabled = !state.checking)
-            }
-            asks -> Plates {
-                Plate("Keep it", { asks = false })
-                Plate("Yes, remove it", { asks = false; painting.remove() }, stuff = Stuff.Solid)
-            }
-            state.here -> Plate("Remove", { asks = true }, Modifier.fillMaxWidth(), enabled = !state.busy)
-            else -> Plate(if (painting.begun() > 0) "Go on downloading" else "Download", { painting.get() }, Modifier.fillMaxWidth(), Stuff.Solid)
-        }
-    }
-    if (state.here) Quiet("In the chat, say “Make me an image of a lighthouse in a storm”, and then “make it night”. If I think on the graphics card, I leave it while I paint and load again after that.", Modifier.padding(horizontal = Look.inset, vertical = 8.dp))
-    Quiet(
-        "By downloading it you accept the FLUX Kommunity License: free for yourself, and for businesses with less than US$5 million a year. Its text is at huggingface.co/black-forest-labs/flux-3-image-klein. ${LargeImageModels.NOTICE} leejet made the model smaller.",
-        Modifier.padding(horizontal = Look.inset, vertical = 8.dp), MaterialTheme.typography.bodySmall,
-    )
-}
-
 private val SPEEDS = listOf("Slower" to 0.85f, "Normal" to 1f, "Faster" to 1.2f)
 
 @Composable
@@ -452,7 +408,7 @@ private fun VoicePlace(talking: Talking, talk: TalkState, notice: String?) = Rea
 
 @Composable
 private fun PhonePlace(jarvis: Jarvis, phones: Phones, state: PhonesState, copy: (String) -> Unit, hasModel: Boolean) = Reading(
-    "Your phone", "While Saraswati is open here, your phone thinks with this PC’s language model and gets its images from here, from anywhere. When it can’t reach the PC, it uses its own.", Living.Earlier,
+    "Your phone", "While Saraswati is open here, your phone thinks with this PC’s language model, from anywhere. When it can’t reach the PC, it uses its own.", Living.Earlier,
 ) {
     val code = lastOf(state.code)
     Opening(state.code != null) {
@@ -484,7 +440,7 @@ private fun PhonePlace(jarvis: Jarvis, phones: Phones, state: PhonesState, copy:
         } else Plate("Remove this phone", { asks = phone }, Modifier.fillMaxWidth())
     }
     Quiet(
-        "Your phone can only ask questions here, have images made and share what I remember. It can’t open, see or change anything else on this PC. What is sent is encrypted from the phone to the PC, and helper servers only see that the two are talking.",
+        "Your phone can only ask questions here and share what I remember. It can’t open, see or change anything else on this PC. What is sent is encrypted from the phone to the PC, and helper servers only see that the two are talking.",
         Modifier.padding(horizontal = Look.inset, vertical = 8.dp),
     )
 }

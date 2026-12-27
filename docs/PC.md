@@ -2,9 +2,6 @@
 
 Jarvis for a Windows PC, 10 or later. He thinks with a language model on the PC, and lets your phone think with it too when you connect the two.
 
-- **Much better images, made on your PC.** Open Images and download FLUX 3 Image Klein (7.7 GB). Then say "Make me an image of a lighthouse in a storm", and "make it night". It is one of the best models that fit on a graphics card with 8 GB, and can also write words in an image. You see the image while it takes shape. "Best" gives 1024 x 1024 points, "Quicker" 768 x 768 in half the steps. Save puts an image into your Pictures folder, and Copy onto the clipboard.
-- **Your phone gets its images from here too** while it is connected, with a phone app newer than preview 44. When the PC is off, the phone makes them by itself as before.
-- **Images need a graphics card with Vulkan**, which is nearly every one with a current driver. If the language model is on the card too, it leaves while an image is made and loads again after it, so the next answer takes a little longer.
 - **He is called Saraswati** in the app now, and is one ball of dots in a web of nerves. Iris, Plato and Brahma are his voices.
 - **He always appears.** Once in a while the window opened without him, because the part that draws him started a moment too early.
 - **Debates are spoken**, since 0.5.13. Ask "Let Plato and Brahma argue about tea or coffee". Before, you could only read them.
@@ -32,6 +29,6 @@ Everything happens on your PC, and no sound is kept. The microphone is off at ev
 
 **To install**, download the `.exe` below and open it. It goes over an older version and keeps your models, chats and memories if that version was 0.5.2 or later. Windows may say "Windows protected your PC", because Jarvis isn't signed.
 
-The faster voices were timed on a Linux computer, and also work on an imitation of a processor from 2012. The faster memory, search and Look back were tested with made-up notes. The names were checked by a speech recogniser, not by a person, so say so if one still sounds wrong. GitHub's Windows machine made the three voices, understood what they said, and installed, opened, removed and scanned this file with Microsoft Defender before it was published. Not tested there: a real loudspeaker, microphone or human voice, a real graphics card, and a real phone with a real PC. **So the speed of images on a real card is not known.** GitHub's machine made one tiny image on its processor, and the same program started on an imitation of a processor from 2012. FLUX 3 Image Klein is free for private use and for businesses with less than US$5 million a year. By downloading it you accept its licence, which the page Images names.
+The faster voices were timed on a Linux computer, and also work on an imitation of a processor from 2012. The faster memory, search and Look back were tested with made-up notes. The names were checked by a speech recogniser, not by a person, so say so if one still sounds wrong. GitHub's Windows machine made the three voices, understood what they said, and installed, opened, removed and scanned this file with Microsoft Defender before it was published. Not tested there: a real loudspeaker, microphone or human voice, a real graphics card, and a real phone with a real PC.
 
 [What Jarvis is made of](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/blob/pc-v0.5.14/THIRD_PARTY.md)
