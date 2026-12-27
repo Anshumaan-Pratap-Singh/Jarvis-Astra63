@@ -1,4 +1,4 @@
-# Jarvis Test 0.4.6, preview 43
+# Jarvis Test 0.4.6, preview 44
 
 Saraswati Test, until now called Jarvis Test, for 64-bit ARM phones with Android 10 or newer. Install it over Jarvis Test to keep your chats, memories and models.
 
@@ -6,6 +6,7 @@ Saraswati Test, until now called Jarvis Test, for 64-bit ARM phones with Android
 
 - **Jarvis is now Saraswati.** The name has changed on every screen, in everything it says and in the app's own name. The app answers to "Hey Saraswati" and no longer to "Hey Jarvis". If you taught it your own way of saying the call, teach it the new one once. Your memories, chats and settings stay.
 - **Shapes are real models now.** 1,469 things, from a tiger and a lotus flower to the Colosseum and Ganesha, come from models that people made or scanned and share freely. Each was looked at by eye before it went in, and wrong ones were taken out. **Settings, Licences** names every maker.
+- **"A blue tulip" has blue petals.** Another colour goes to the petals of a flower and leaves the stem green.
 - **What isn't among them is read up first.** Saraswati looks at Wikipedia, on the phone or online, before drawing something it doesn't know, and says when it had to draw from memory.
 - **"Hey Saraswati" has its own trained listener.** With made-up voices that it had never heard, it caught 85 in 100 calls in English and 94 in Hindi, and 67 when they were said very fast. In 4.3 hours of other people talking and reading it answered twice by mistake.
 

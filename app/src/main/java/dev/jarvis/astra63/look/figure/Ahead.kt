@@ -60,10 +60,10 @@ internal interface Early : AutoCloseable {
  *
  * @param most How many pictures may wait here.
  * @param format The one of the pictures that the chip draws.
- * @param broken Called when this phone can't do it after all.
+ * @param broken Called when this phone can't do it after all, or not in this format.
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-internal class Ahead(private val layer: SurfaceControl, wide: Int, high: Int, format: Int, private val most: Int, private val broken: () -> Unit) : Early {
+internal class Ahead(private val layer: SurfaceControl, wide: Int, high: Int, format: Int, private val most: Int, private val broken: (Exception) -> Unit) : Early {
     private val thread = HandlerThread("Face shows", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     private val hand = Handler(thread.looper)
 
@@ -189,7 +189,7 @@ internal class Ahead(private val layer: SurfaceControl, wide: Int, high: Int, fo
         } catch (error: Exception) {
             Log.w("Face", "He can't be drawn ahead", error)
             closed = true
-            broken()
+            broken(error)
         }
     }
 

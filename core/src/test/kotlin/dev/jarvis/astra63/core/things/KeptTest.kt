@@ -37,13 +37,28 @@ class KeptTest {
     }
 
     @Test fun aPhotographedThingTakesAnotherColourInAllItsShades() {
-        for (name in listOf("tiger", "frog", "rose", "elephant")) {
+        for (name in listOf("tiger", "frog", "elephant")) {
             val plain = formNamed("a $name")!!.form.cloud(4_000); val blue = formNamed("a blue $name")!!.form.cloud(4_000)
-            fun blues(cloud: Cloud) = cloud.colours.count { (it and 255) > (it shr 16 and 255) + 20 } / cloud.size.toFloat()
             assertTrue("$name: ${blues(plain)} to ${blues(blue)}", blues(blue) > 0.35f && blues(blue) > blues(plain) + 0.3f)
             assertTrue(name, blue.colours.distinct().size > 20)
         }
     }
+
+    @Test fun anotherColourIsForThePetalsAndNotForTheStem() {
+        for (name in listOf("rose", "tulip")) {
+            val plain = formNamed("a $name")!!.form.cloud(4_000); val blue = formNamed("a blue $name")!!.form.cloud(4_000)
+            fun part(rgb: Int, k: Int) = rgb shr (16 - 8 * k) and 255
+            val (petals, stem) = listOf(0 to 1, 1 to 0).map { (more, less) ->
+                val these = plain.colours.indices.filter { part(plain.colours[it], more) > part(plain.colours[it], less) + 15 }
+                assertTrue("$name: ${these.size}", these.size > 200)
+                these.count { isBlue(blue.colours[it]) } / these.size.toFloat()
+            }
+            assertTrue("$name: petals $petals, stem $stem", petals > 0.7f && stem < 0.1f)
+        }
+    }
+
+    private fun isBlue(rgb: Int) = (rgb and 255) > (rgb shr 16 and 255) + 20
+    private fun blues(cloud: Cloud) = cloud.colours.count(::isBlue) / cloud.size.toFloat()
 
     @Test fun everyMakerIsNamed() {
         val makers = makersOfThings()

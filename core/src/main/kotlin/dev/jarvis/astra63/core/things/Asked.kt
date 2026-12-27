@@ -127,16 +127,21 @@ private fun plainly(name: String, article: String?): String {
 internal fun Cloud.recoloured(dye: Dye): Cloud {
     if (size == 0) return this
     fun part(rgb: Int, k: Int) = rgb shr (16 - 8 * k) and 255
+    fun top(rgb: Int) = (0..2).maxOf { part(rgb, it) }.coerceAtLeast(1)
     val seen = colours.toList().groupingBy { it }.eachCount()
     // What was photographed has one colour in many shades, so there
     // the most common kind of colour counts, in all its shades, and rather a strong one than black, white or grey.
     val shaded = seen.size > 40
     val main = if (!shaded) seen.maxBy { it.value }.key else {
-        val kind = seen.entries.groupBy { (rgb, _) -> (0..2).map { part(rgb, it) / 52 } }.maxBy { (kind, same) -> same.sumOf { it.value } * (1 + kind.max() - kind.min()) }.value
+        // A blue tulip has blue petals and not a blue stem.
+        fun strong(rgb: Int) = top(rgb) > 60 && (0..2).minOf { part(rgb, it) } * 2 < top(rgb)
+        val (green, other) = seen.entries.partition { part(it.key, 1) > maxOf(part(it.key, 0), part(it.key, 2)) }
+        val petals = other.filter { strong(it.key) }
+        val these = if (petals.sumOf { it.value } * 2 > green.sumOf { it.value }) petals else seen.entries
+        val kind = these.groupBy { (rgb, _) -> (0..2).map { part(rgb, it) / 52 } }.maxBy { (kind, same) -> same.sumOf { it.value } * (1 + kind.max() - kind.min()) }.value
         val many = kind.sumOf { it.value }
         (0..2).fold(0) { rgb, k -> rgb shl 8 or (kind.sumOf { part(it.key, k).toLong() * it.value } / many).toInt() }
     }
-    fun top(rgb: Int) = (0..2).maxOf { part(rgb, it) }.coerceAtLeast(1)
     /** How different the two are when both are equally bright. What is nearly black is like nothing else. */
     fun apart(rgb: Int) = if (top(rgb) * 5 < top(main)) 255f else (0..2).maxOf { kotlin.math.abs(part(rgb, it) / top(rgb).toFloat() - part(main, it) / top(main).toFloat()) } * 200
     var low = Float.MAX_VALUE; var high = -Float.MAX_VALUE; var reach = 1e-6f
