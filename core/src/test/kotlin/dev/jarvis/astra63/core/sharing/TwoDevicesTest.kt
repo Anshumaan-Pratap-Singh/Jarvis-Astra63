@@ -2,6 +2,7 @@ package dev.jarvis.astra63.core.sharing
 
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.ShelfKind
 import dev.jarvis.astra63.core.Topic
 import dev.jarvis.astra63.core.memory.JdbcSql
 import dev.jarvis.astra63.core.memory.LongTermMemory
@@ -110,11 +111,16 @@ class TwoDevicesTest {
     private lateinit var phone: Device
     private lateinit var pc: Device
 
-    @Before fun start() {
-        val place = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "shared-memory") }.first { it.isDirectory }
-        assumeTrue("Run npm ci in shared-memory first", File(place, "node_modules").isDirectory)
+    private val place = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "shared-memory") }.first { it.isDirectory }
+
+    private fun startServer() {
         server = ProcessBuilder("node", "test/serve.js", "$folder/server.db").directory(place).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         port = server.inputStream.bufferedReader().readLine().toInt()
+    }
+
+    @Before fun start() {
+        assumeTrue("Run npm ci in shared-memory first", File(place, "node_modules").isDirectory)
+        startServer()
         phone = Device("phone")
         pc = Device("pc")
     }
@@ -237,6 +243,78 @@ class TwoDevicesTest {
         meet()
         assertEquals(before, pc.all())
         assertTrue(phone.forgotten.isEmpty() && pc.forgotten.isEmpty())
+    }
+
+    /** Jarvis was deleted from the phone and installed again, and Android put back a copy that is older than what the server has. */
+    @Test fun aPhoneThatIsSetUpAnewGoesOnWhereItWas() = runBlocking {
+        phone.remember("I like tea")
+        phone.remember("I like jazz")
+        val milk = phone.notes.add("Buy milk")
+        val rates = phone.notes.add("Interest rates rose in 1979")
+        phone.notes.link(milk, phone.id("I like tea"))
+        val module = phone.notes.addShelf("Macroeconomics", phone.notes.map().shelves.single { it.name == "Education" }.id)
+        phone.notes.renameShelf(phone.notes.map().shelves.single { it.kind == ShelfKind.PEOPLE }.id, "People")
+        connect()
+        val key = phone.phone.allow("Claude", mayAdd = true)
+        val old = phone.notes.map() to phone.memory.search("", 100)
+        val copy = phone.phone.copy()!!
+        assertEquals("The key of another AI is nowhere", false, key in copy)
+        // All of this came after the copy.
+        phone.notes.edit(milk, "Buy oat milk")
+        phone.notes.unlink(milk, phone.id("I like tea"))
+        phone.forget("I like jazz")
+        phone.remember("I work at a museum")
+        phone.notes.link(milk, rates)
+        phone.notes.restoreShelves(listOf(dev.jarvis.astra63.core.Shelf(module, "Macroeconomics", members = listOf(rates), byHand = setOf(rates))))
+        meet()
+        val before = phone.all()
+        useWith(key, "remember", """{"text":"Added while the phone was away"}""")
+        pc.notes.add("Written on the PC meanwhile")
+        pc.pc.sync()
+
+        phone.state = null
+        phone.start()
+        phone.memory.restore(old.second)
+        phone.notes.restore(old.first.notes, old.first.links, old.first.made)
+        phone.notes.restoreShelves(old.first.shelves)
+        phone.phone.goOn(copy)
+        cutBefore = 1
+        failure { phone.phone.sync() }
+        phone.phone.sync()
+        meet()
+        assertEquals(listOf("Added while the phone was away", "Buy oat milk", "Interest rates rose in 1979", "Written on the PC meanwhile"), phone.texts())
+        assertEquals(listOf("I like tea", "I work at a museum"), phone.facts())
+        assertEquals(before.second, phone.all().second)
+        val shelves = phone.notes.map().shelves
+        assertEquals("Education › Macroeconomics", shelves.pathOf(shelves.single { rates in it.members }))
+        assertEquals(listOf("People"), shelves.filter { it.kind == ShelfKind.PEOPLE && it.parent == null }.map { it.name })
+        assertTrue("The other AI needs no new key", "oat milk" in useWith(key, "search_memory", """{"query":"oat milk"}"""))
+
+        // Without any copy but the key, everything comes from the server.
+        phone.state = null
+        phone.start()
+        phone.phone.goOn(copy)
+        meet()
+        assertEquals(before.second, phone.all().second)
+        assertEquals(4, phone.texts().size)
+        assertEquals(2, phone.facts().size)
+    }
+
+    @Test fun aPhoneWithAnotherKeyDeletesNothingUnasked() = runBlocking {
+        phone.remember("I like tea")
+        connect()
+        // The server is told the new phone's code by its owner. Here a new one is started on the same database.
+        server.destroy()
+        server.waitFor(5, TimeUnit.SECONDS)
+        startServer()
+        phone.state = null
+        phone.start()
+        phone.remember("I am new")
+        assertTrue("still holds" in failure { phone.phone.start("https://example.com") }.orEmpty())
+        assertFalse(phone.phone.isOn)
+        phone.phone.start("https://example.com", afresh = true)
+        assertTrue(phone.phone.isOn)
+        assertEquals(listOf("I am new"), phone.facts())
     }
 
     @Test fun deletingEverythingReachesTheOtherButNotWhatIsNew() = runBlocking {

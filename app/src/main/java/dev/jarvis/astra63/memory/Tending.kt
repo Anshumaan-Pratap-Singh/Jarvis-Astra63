@@ -44,11 +44,15 @@ internal class Tending(private val app: JarvisApp) {
         sorting?.cancel()
         watching?.cancel()
         watching = scope.launch {
-            attempt { snapshot() }
+            attempt {
+                app.parts.cloud.comeBack()
+                snapshot()
+            }
             var known = -1L
             var asked = 0L
             while (isActive) {
                 attempt {
+                    app.parts.cloud.comeBack()
                     val now = app.parts.memory.changes() + app.parts.notes.changes()
                     val waited = SystemClock.elapsedRealtime() - asked
                     if (now != known || waited > NEWS_MS) {
@@ -58,6 +62,7 @@ internal class Tending(private val app: JarvisApp) {
                             app.parts.notes.catchUp()
                             ring()
                         }
+                        attempt { app.parts.cloud.keep() }
                         app.parts.sharing.sync()
                         // Placing and taking over are changes too, but there is nothing in them to send.
                         known = app.parts.memory.changes() + app.parts.notes.changes()
@@ -92,8 +97,17 @@ internal class Tending(private val app: JarvisApp) {
     }
 
     suspend fun shareOnce() {
-        attempt { app.parts.sharing.sync() }
+        share()
         ring()
+    }
+
+    /** The server mustn't be told what there is before that is all back, see [dev.jarvis.astra63.settings.CloudCopy]. */
+    private suspend fun share() {
+        attempt {
+            app.parts.cloud.comeBack()
+            app.parts.sharing.sync()
+        }
+        attempt { app.parts.cloud.keep() }
     }
 
     private suspend fun snapshot() = app.parts.backup.snapshot(app.parts.snapshots)
@@ -125,7 +139,7 @@ internal class Tending(private val app: JarvisApp) {
         } finally {
             job.cancelAndJoin()
         }
-        attempt { app.parts.sharing.sync() }
+        share()
     }
 
     fun charging() = app.getSystemService(BatteryManager::class.java)?.isCharging == true

@@ -263,4 +263,4 @@ interface Knowledge {
 }
 
 /** A part failed. [message] is safe to show and say, and never contains private text or native errors. */
-class PartFailure(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class PartFailure(message: String, cause: Throwable? = null) : Exception(message, cause)

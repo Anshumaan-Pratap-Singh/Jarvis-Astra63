@@ -12,7 +12,8 @@ import java.io.InputStream
 
 /**
  * The PDFs and pictures that notes were read from. Only their words are searched. The
- * AIs that the owner has let in can look at smaller copies, see [SeenByOthers]. Android backs up nothing of Jarvis's.
+ * AIs that the owner has let in can look at smaller copies, see [SeenByOthers]. Android backs up only what is in
+ * [dev.jarvis.astra63.settings.CloudCopy].
  */
 internal class NoteFiles(private val context: Context, private val snapshots: Snapshots) {
     private val folder = File(context.filesDir, "notes")

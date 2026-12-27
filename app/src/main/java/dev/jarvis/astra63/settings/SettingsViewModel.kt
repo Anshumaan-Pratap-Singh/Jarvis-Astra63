@@ -34,6 +34,7 @@ import dev.jarvis.astra63.core.mail.Search
 import dev.jarvis.astra63.core.memory.MeaningModel
 import dev.jarvis.astra63.core.sharing.Asked
 import dev.jarvis.astra63.core.sharing.Guest
+import dev.jarvis.astra63.core.sharing.OtherPhone
 import dev.jarvis.astra63.core.speaking.ChosenVoice
 import dev.jarvis.astra63.core.speaking.VoiceModels
 import dev.jarvis.astra63.hearing.CallChoices
@@ -46,6 +47,7 @@ import dev.jarvis.astra63.look.Pace
 import dev.jarvis.astra63.look.Persona
 import dev.jarvis.astra63.pc.codeInPhoto
 import dev.jarvis.astra63.speaking.OwnTalker
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.Locale
@@ -131,6 +133,8 @@ internal data class SettingsState(
     val exchanges: Int = 0,
     /** What there was in each of the last months, newest first. */
     val snapshots: List<Snapshot> = emptyList(),
+    /** When Android last took a copy for the owner's Google account. */
+    val cloudTakenAtMs: Long? = null,
     val busy: Boolean = false,
     val message: String? = null,
 )
@@ -189,9 +193,10 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         falls = withContext(Dispatchers.IO) { Falls.describe(getApplication()) }
         val learned = learning.library.progress()
         val snapshots = withContext(Dispatchers.IO) { parts.snapshots.all() }
+        val cloud = withContext(Dispatchers.IO) { File(getApplication<Application>().noBackupFilesDir, CloudCopy.TAKEN).takeIf { it.exists() }?.readText()?.toLongOrNull() }
         val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.guests, asked = asked()) }
         current.update {
-            it.copy(images = images, callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, sharing = sharing.copy(newKey = it.sharing.newKey), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, checks = checks, filters = filters, knowsVoice = knowsVoice, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
+            it.copy(images = images, callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, cloudTakenAtMs = cloud, sharing = sharing.copy(newKey = it.sharing.newKey, occupied = it.sharing.occupied), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, checks = checks, filters = filters, knowsVoice = knowsVoice, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
         }
     }
 
@@ -251,8 +256,25 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startSharing(address: String) = work("Sending your memories and notes…") {
-        withContext(Dispatchers.IO) { parts.sharing.start(address) }
-        "Your server has your memories now. Make a key for each AI that may use them."
+        current.update { it.copy(sharing = it.sharing.copy(occupied = null)) }
+        try {
+            withContext(Dispatchers.IO) {
+                parts.cloud.comeBack()
+                parts.sharing.start(address)
+            }
+        } catch (other: OtherPhone) {
+            current.update { it.copy(sharing = it.sharing.copy(occupied = address)) }
+            throw other
+        }
+        SHARES
+    }
+
+    /** Deletes what the server holds from another phone, which the owner has said yes to. */
+    fun startAfresh() = work("Starting afresh…") {
+        val address = current.value.sharing.occupied ?: return@work null
+        withContext(Dispatchers.IO) { parts.sharing.start(address, afresh = true) }
+        current.update { it.copy(sharing = it.sharing.copy(occupied = null)) }
+        SHARES
     }
 
     fun stopSharing() = work("Deleting the server’s copy…") {
@@ -780,6 +802,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
+        const val SHARES = "Your server has your memories now. Make a key for each AI that may use them."
         const val FEW_PAGES = 20
 
         /** So many ways to say one call are kept. After [ENOUGH_WAYS], more hardly help. */

@@ -1,8 +1,19 @@
-# Jarvis Test 0.4.6, preview 41
+# Jarvis Test 0.4.6, preview 42
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
+
+- **Your memories survive a new installation.** Delete Jarvis and install him again, and your memories, notes, categories and the connection to your own server come back by themselves. They are kept in your Google account's phone backup, only if that is on, and only encrypted with your screen lock. PDFs and pictures are in it up to 20 MB.
+- **Settings, Backup says when Android last took a copy.** It does so about once a day, while the phone rests on Wi-Fi. Look there before you delete Jarvis.
+- **Anything newer comes from your server.** If you share your memories, the new installation fetches what the copy doesn't have yet.
+- **A phone with a new code no longer erases the server.** Jarvis says that there are other memories on it, and deletes them only once you say so.
+
+Our chat isn't in the copy, and neither are models, settings and the link to your PC.
+
+Not tested yet: a Xiaomi or another real phone, and a real Google account. On an emulator, Android's own test backup stood in for it.
+
+## New in preview 41
 
 - **There is one Jarvis.** Iris, Plato and Brahma are no longer characters to switch between. He is blue, says "Hello, I'm Jarvis", and answers only to "Hey Jarvis". If you taught him your own way to call one of the others, teach him "Hey Jarvis" once.
 - **Only dots.** The solid inside of the ball is gone, so you look right through it, and his nerves end at its edge.

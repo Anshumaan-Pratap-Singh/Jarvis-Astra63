@@ -95,7 +95,7 @@ Desktop comes after the owner approves Android. Finish with a short `docs/DESKTO
 - At least 150 command phrasings pass, including mishearings and ambiguous times.
 - Malicious instructions in web results cause no action or memory write.
 - Aeroplane mode, reboot reminders, microphone release, Bluetooth, incoming calls and a 15-minute conversation are checked on the real phone. Give the owner a short checklist for anything you cannot test yourself.
-- Downloads can resume, are checksum-verified and show their size first. Memory is excluded from cloud backup. There is no analytics.
+- Downloads can resume, are checksum-verified and show their size first. Memories, notes and the key to the owner’s server are in Android’s backup, encrypted or not at all, and nothing else is. There is no analytics.
 - Library, model, voice and content licences are listed in `THIRD_PARTY.md` and compatible with the app's licence. Check espeak-ng's GPL terms in particular.
 - The README covers installation, privacy and limits, with real screenshots.
 

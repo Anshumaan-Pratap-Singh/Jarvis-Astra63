@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { invitation, newSecret } from "./codes.js";
 import { answer } from "./mcp.js";
 import { page } from "./page.js";
-import { Refused } from "./refused.js";
+import { OtherPhone, Refused } from "./refused.js";
 
 // Vercel turns away anything over 4.5 MB.
 const LARGEST_SYNC = 4_400_000;
@@ -26,7 +26,9 @@ export const ownerDoor = (request, memory, code) => open(request, async (hash, k
     throw new Refused("That isn't what a PC sends.");
   }
   const sent = await body(request, LARGEST_SYNC);
-  const memories = await memory.forPhone(key);
+  const memories = await memory.forPhone(key, sent?.afresh === true);
+  if (sent?.afresh === true) return Response.json({});
+  if (sent?.back !== undefined) return Response.json(await memories.back(checkedBack(sent.back)));
   if (sent?.all) return Response.json(await memories.compare(checkedAll(sent)));
   if (sent?.give) return Response.json(await memories.take(checkedItems(sent.give, true)));
   if (sent?.pictures) return Response.json(await memories.comparePictures(checkedPictures(sent.pictures)));
@@ -123,6 +125,7 @@ async function open(request, enter) {
     return key ? await enter(hashOf(key), key) : refuse();
   } catch (error) {
     if (error instanceof Refused) return Response.json({ error: error.message }, { status: 400 });
+    if (error instanceof OtherPhone) return Response.json({ error: "This holds the memories of another phone." }, { status: 409 });
     // Neither the reply nor the log gets the message, which could quote a memory.
     console.error("Failed:", error?.code ?? error?.name);
     return Response.json({ error: "Something went wrong." }, { status: 500 });
@@ -182,6 +185,11 @@ function checkedPictures(all) {
 function checkedShown(pictures) {
   expect(list(pictures) && pictures.every((one) => isId(one?.id) && isText(one.state, 64) && Number.isInteger(one.page) && one.page >= 0 && isText(one.data, LARGEST_SYNC) && /^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(one.data)));
   return pictures;
+}
+
+function checkedBack(from) {
+  expect(from === "" || isId(from));
+  return from;
 }
 
 function checkedHave(sent) {

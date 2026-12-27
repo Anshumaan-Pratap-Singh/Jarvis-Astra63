@@ -9,6 +9,17 @@ The owner, on 27 December 2026: "Rename Jarvis to Saraswati."
 - **Saraswati is also a goddess, a river and a first name.** So the name is only taken for a call after a greeting, in front of an order, or behind a comma at the end. "Remind me about Saraswati" and "Who is Saraswati?" stay whole.
 - **The text says neither he nor she** where that was easy to avoid. The comments in the code still say he.
 
+## Surviving a new installation
+
+On 27 December 2026 the owner's memories were gone after Jarvis had been deleted and installed again. The server still had them, but it didn't know the new installation's key, and would have deleted everything had it been told the new code. The owner chose their Google account's phone backup as the place for a copy.
+
+- **What is copied:** memories, notes with links, categories and templates, the newest 20 MB of PDFs and pictures, and the phone's key to the server with the list of AIs. It lies in `files/cloud`, the only folder that Android may back up. The key is there in plain text, because one that is locked by the Android Keystore can't be opened after a new installation. Other apps can't read that folder.
+- **What isn't:** the chat, which the owner wasn't asked about, models, settings, the monthly snapshots, and the link to the PC, which has to be made anew.
+- **Encrypted or not at all:** `disableIfNoEncryptionCapabilities` on Android 12 and newer, and `clientSideEncryption` before. So it needs a screen lock.
+- **Coming back:** Android restores the folder before the first start ([Auto Backup](https://developer.android.com/identity/data/autobackup)). A file outside the backup says that this installation has looked at it, so its absence means that the copy came from the backup. An installation that never had anything writes no copy, so it can't replace a good one.
+- **The server goes first:** a copy can be days old, and telling the server only what is in it would delete whatever came later. So the phone fetches everything once (`{"back": ""}`), newer wins, and only then syncs as always. While that fails, nothing is sent.
+- **Limits:** Android makes the copy about once a day, while the phone rests on Wi-Fi. The settings say when it last did. Whether Xiaomi's system does all this as Google describes hasn't been tried.
+
 ## One Jarvis, only dots (preview 41)
 
 The owner, on 27 December 2026: "Remove all of the 3 models, character models, and remove the inner bit of the sphere. It should only be just the dots." "The voices, I should be able to choose from 3. Iris, Plato, and Brahma, as well as system." "The only name it should respond to is Jarvis."
@@ -594,4 +605,4 @@ Using the SHA-256-verified model on Linux, LiteRT-LM JVM 0.16.1 failed to initia
 
 ## Data and networking
 
-The explicit model download uses HTTPS and a resumable partial file in the private, no-backup directory. It verifies the complete file before publishing it to the runtime. The benchmark uses an embedded synthetic prompt and exports measurements without prompt text, output text, identifiers or timestamps. The manifest disables backup and applies explicit extraction exclusions on Android 12 and newer. The microphone permission arrived with v0.3.0.
+The explicit model download uses HTTPS and a resumable partial file in the private, no-backup directory. It verifies the complete file before publishing it to the runtime. The benchmark uses an embedded synthetic prompt and exports measurements without prompt text, output text, identifiers or timestamps. The manifest disables backup (until 0.4.6-preview42, see "Surviving a new installation") and applies explicit extraction exclusions on Android 12 and newer. The microphone permission arrived with v0.3.0.
