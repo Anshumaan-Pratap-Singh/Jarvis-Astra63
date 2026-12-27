@@ -221,13 +221,6 @@ class Narrator(
             onSound(null)
         }
 
-        /** Lets the first sound begin while the piece after it is still being made, as soon as that will be ready in time. */
-        private suspend fun startInTime(letters: Int) {
-            val wait = pacing.workFor(letters) + marginMs - leftMs()
-            delay(min(wait, LONGEST_HOLD_MS - since(holdsSince)).coerceAtLeast(0))
-            start()
-        }
-
         /** Says a word or two before anything of the reply is there. */
         private suspend fun open(opening: Opening) {
             val perSecond = opening.sound.samplesPerSecond
@@ -263,7 +256,6 @@ class Narrator(
                 enoughAt = asked
                 onEnough()
             }
-            val begins = if (held.isEmpty()) null else launch { startInTime(text.length) }
             val made = engine.make(text).catch { throw it as? PartFailure ?: PartFailure(VOICE_STOPPED) }.produceIn(this)
             try {
                 while (true) {
@@ -285,7 +277,6 @@ class Narrator(
                     }
                 }
             } finally {
-                begins?.cancel()
                 made.cancel()
                 making = false
             }

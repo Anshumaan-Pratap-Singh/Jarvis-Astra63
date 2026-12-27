@@ -19,7 +19,7 @@ android {
         applicationId = if (sideBySide) "dev.jarvis.astra63.compare" else "dev.jarvis.astra63"
         minSdk = 29
         targetSdk = 36
-        versionCode = 55
+        versionCode = 56
         versionName = "0.4.6-preview39"
         buildConfigField("String", "LITERT_LM_VERSION", "\"$liteRtLmVersion\"")
         buildConfigField("String", "APP_LABEL", "\"$appLabel\"")

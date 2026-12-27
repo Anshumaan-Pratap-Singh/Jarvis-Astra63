@@ -7,7 +7,6 @@ Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an e
 - **Everything aims for 60 pictures a second, whatever Jarvis is doing.** The rules that let the ball move half as often are gone: while he thinks or speaks, in the menu, over your memories and beside pictures. If the phone is ever too busy, the ball gets a little coarser for a moment instead. If the graphics chip makes him late while he thinks on it, the processor takes over, also with "Always the graphics chip".
 - **Pictures, memories, the wave and the small living drawings** move at 60 too.
 - **Each animation is its own.** While he searches, the ball leafs through itself like a book. When Brahma chants, it opens as a lotus. Both looked too much like resting before.
-- **He begins to speak sooner.** His first sentence no longer waits until the second one is finished.
 - **The speed test says what is wrong.** It names what held up each step, how low it fell, and where every part of the wait for an answer went. Its table has no gaps any more. A ~ marks how busy the graphics chip was where the phone doesn't say so itself, worked out from what Jarvis had on it.
 
 Not tested yet: whether a phone keeps to 60 throughout. Thinking and drawing at once may make answers a little slower.
