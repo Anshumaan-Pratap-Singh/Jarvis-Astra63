@@ -10,7 +10,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 | --- | --- |
 | Chat, models, voices, timers, memory, offline Wikipedia | Working, sent up to 0.4.5 |
 | Graphs and pictures | Working. Zoom, asymptotes and more ready-made pictures are left |
-| Speed on the owner's phone | Lighter drawing and a speed test in preview 37, waiting for the owner's screenshot |
+| Speed on the owner's phone | First result from the owner's phone on 27 December 2026 (preview 37): ball 30 to 52 pictures a second, pages 43 to 48. Preview 38 mends the causes that were found, adds a whole request to the test and a loading animation. Waiting for the second result |
 | New look: Neurons | In the app since preview 36, waiting for the owner's phone |
 | 0.4.6 features | Built, waiting for the owner's phone. Zoom by voice and asymptotes are left |
 | Jarvis on a PC, and the phone thinking with it | Built, waiting for the owner's PC and phone |

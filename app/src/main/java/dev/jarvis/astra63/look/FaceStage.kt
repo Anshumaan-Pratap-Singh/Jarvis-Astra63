@@ -55,7 +55,7 @@ import kotlinx.coroutines.flow.map
 /** What Jarvis is doing, as his face shows it: what the whole figure does, and how he looks at it while he is silent. */
 internal enum class Mood(val pose: String, val look: Feeling = Feeling.Calm) {
     Idle("idle"), Muted("idle"), Acting("idle", Feeling.Happy), Error("idle", Feeling.Sad), Ringing("idle", Feeling.Surprised),
-    Listening("hear"), Loading("think"), Thinking("think"), Searching("search", Feeling.Curious), Speaking("speak"),
+    Listening("hear"), Loading("load"), Thinking("think"), Searching("search", Feeling.Curious), Speaking("speak"),
 }
 
 /**
@@ -88,7 +88,20 @@ internal class FaceStage(private val context: Context, private val loudness: () 
     /** How each of them should look, by name, where that isn't how they always did. */
     fun looks(looks: Map<String, HisLook>) = ask { wishes.looks = looks }
 
-    fun pose(pose: String) = ask { wishes.pose = pose }
+    private var posed = "idle"
+    private var played: String? = null
+
+    fun pose(pose: String) {
+        posed = pose
+        ask { wishes.pose = played ?: pose }
+    }
+
+    /** He does [pose] whatever else he has to do, until this is called with null. Only for tests. */
+    fun play(pose: String?) {
+        played = pose
+        ask { wishes.pose = pose ?: posed }
+    }
+
     fun still(still: Boolean) = ask { wishes.still = still }
 
     /** Something lies over most of him, so he needn't hurry, or he should hold still as soon as he is where he belongs. */
@@ -372,7 +385,8 @@ internal class FaceStage(private val context: Context, private val loudness: () 
                 val both = screen as? BothScreen
                 val free = Chip.free
                 val always = wishes.drawsOn == WorksOn.Chip
-                theatre.ease(!free && Chip.eases)
+                // On the chip that a language model works on, every picture of his makes its answer wait.
+                theatre.ease(!free && (Chip.eases || always))
                 haste?.eases(wishes.eases)
                 theatre.enter()
                 if (both?.choose(ms, always || free && wishes.drawsOn == WorksOn.Automatic, always) == true) {
@@ -388,7 +402,9 @@ internal class FaceStage(private val context: Context, private val loudness: () 
                 var took = now() - began
                 present()
                 took += screen?.worked ?: 0.0
-                cost += (took - cost) * 0.1
+                // The chip lets this thread wait for the screen, and that says nothing about how long he takes. Whether his
+                // pictures come late does. A chip that is only a program takes the processor from everything else.
+                cost = if (apart) cost + (took - cost) * 0.1 else if (both?.soft == true) SOFT_MS else 0.0
                 if (apart) haste?.took(took) else both?.took(now() - began, ms)
                 Pace.add(took, ms - drawn, gap, if (apart) Pace.Drawer.Processor else if (free) Pace.Drawer.Chip else Pace.Drawer.SharedChip)
                 if (apart && Chip.working) Chip.drawnBeside++
@@ -446,6 +462,9 @@ internal class FaceStage(private val context: Context, private val loudness: () 
         /** Screens keep time only roughly. */
         const val EARLY_MS = 3
         const val MOST_FALLS = 5
+
+        /** Too much to draw 60 a second. */
+        const val SOFT_MS = 14.0
         fun now() = System.nanoTime() / 1e6
     }
 }

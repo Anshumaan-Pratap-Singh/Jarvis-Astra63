@@ -64,6 +64,7 @@ import dev.jarvis.astra63.settings.MemoryViewModel
 import dev.jarvis.astra63.settings.ModelCalls
 import dev.jarvis.astra63.settings.ModelsScreen
 import dev.jarvis.astra63.settings.SettingsRoute
+import dev.jarvis.astra63.speed.SpeedLog
 import dev.jarvis.astra63.speed.SpeedScreen
 import dev.jarvis.astra63.speed.SpeedState
 import dev.jarvis.astra63.speed.SpeedTest
@@ -73,9 +74,12 @@ import dev.jarvis.astra63.visual.LocalCinema
 import dev.jarvis.astra63.visual.LocalKeeping
 import dev.jarvis.astra63.visual.share
 import dev.jarvis.astra63.visual.watch
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The places that the owner can be in. */
 private enum class Screen { Chat, Menu, Models, Settings, Memories, Learned, Pictures, Alarms, Characters, Speed }
@@ -91,7 +95,7 @@ class MainActivity : ComponentActivity() {
     private val learned by viewModels<LearnedViewModel>()
 
     /** He keeps everything that he is made of while the owner visits other screens. */
-    private val stage by lazy { FaceStage(this, chat::loudness, chat::mouth) }
+    private val stage by lazy { FaceStage(this, { maxOf(chat.loudness(), tester?.loudness ?: 0f) }, chat::mouth) }
 
     /** What the owner wanted when he opened Jarvis, until the main screen has done it. */
     private var wanted by mutableStateOf<Opening?>(null)
@@ -99,6 +103,10 @@ class MainActivity : ComponentActivity() {
     /** How far the speed test is, and what it found. */
     private var speed by mutableStateOf(SpeedState())
     private var testing: Job? = null
+
+    /** The speed test while it runs. */
+    @Volatile private var tester: SpeedTest? = null
+    private val speedLog by lazy { SpeedLog(File(filesDir, "speed.json")) }
 
     /** Shows the memories, where a page that was shared is being saved. */
     private var keeps by mutableIntStateOf(0)
@@ -203,7 +211,7 @@ class MainActivity : ComponentActivity() {
             val test = {
                 testing?.cancel()
                 testing = lifecycleScope.launch {
-                    val runner = SpeedTest(this@MainActivity, stage, parts.brain, { extras.drawsOn }) { stop ->
+                    val runner = SpeedTest(this@MainActivity, stage, parts, speedLog, { extras.drawsOn }) { stop ->
                         path = when (stop) {
                             Stop.Home -> listOf(Screen.Chat)
                             Stop.Menu -> listOf(Screen.Chat, Screen.Menu)
@@ -213,8 +221,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     try {
+                        tester = runner
                         speed = SpeedState(result = runner.run { speed = it })
                     } finally {
+                        tester = null
                         if (speed.doing != null) speed = SpeedState()
                         path = listOf(Screen.Chat, Screen.Settings, Screen.Speed)
                     }
@@ -266,7 +276,10 @@ class MainActivity : ComponentActivity() {
                                     ),
                                 )
                                 Screen.Settings -> SettingsRoute(settings, talk, chat::setSpeaks, chat::clear, { open(Screen.Memories) }, { open(Screen.Learned) }, findFastest, { open(Screen.Speed) }, back)
-                                Screen.Speed -> SpeedScreen(speed.result, test, back)
+                                Screen.Speed -> {
+                                    LaunchedEffect(tested) { if (!tested && speed.result == null) withContext(Dispatchers.IO) { speedLog.read() }?.let { speed = SpeedState(result = it) } }
+                                    SpeedScreen(speed.result, test, back)
+                                }
                                 Screen.Pictures -> PicturesScreen(talk.entries, { it.picture?.let(::readPicture) }, back)
                                 Screen.Alarms -> AlarmsRoute(back)
                                 Screen.Characters -> CharactersScreen(

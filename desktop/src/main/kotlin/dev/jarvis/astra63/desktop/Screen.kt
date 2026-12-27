@@ -160,7 +160,7 @@ private fun Him(stage: Stage, state: PcState, talk: TalkState, looks: Map<String
     LaunchedEffect(stage, still) { stage.still(still) }
     LaunchedEffect(stage, state.form) { stage.form(state.form?.cloud) }
     val thinks = state.busy && !state.finishes && state.partial.isEmpty() || state.brain is BrainState.Loading
-    val pose = if ((state.spoken ?: 0) > 0) "speak" else if (thinks) "think" else if (talk.listening) "hear" else "idle"
+    val pose = if ((state.spoken ?: 0) > 0) "speak" else if (state.brain is BrainState.Loading) "load" else if (thinks) "think" else if (talk.listening) "hear" else "idle"
     val mood = when {
         state.brain is BrainState.Failed -> Feeling.Sad
         state.busy && !thinks -> Feeling.Happy

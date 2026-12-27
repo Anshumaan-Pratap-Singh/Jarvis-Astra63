@@ -11,14 +11,14 @@ enum Dial {
   U_floor_, U_veda, U_lid, U_wink, U_fine, U_gaze, U_tongue, U_wide, U_frown, U_open, U_spin, U_scan, U_happy, U_low, U_strength, U_far, U_glow, U_room, U_me, U_there,
   U_at, U_see, U_be, U_pose, U_sinks, U_brighter, U_clearer, U_dense, U_nosed, U_eared, U_mold, U_behind, U_mid, U_late,
   U_body, U_stream, U_quiet, U_ink, U_tone, U_pale, U_hot, U_touch, U_gust, U_voice, U_amid,
-  U_act, U_moves, U_up0, U_up1, U_up2, U_low0, U_low1, U_low2, U_solid, U_dimmed, U_sways, DIALS, M_view = DIALS, M_lens, M_normal, M_heard, M_drops, ALL_DIALS
+  U_act, U_moves, U_up0, U_up1, U_up2, U_low0, U_low1, U_low2, U_solid, U_dimmed, U_sways, U_load, DIALS, M_view = DIALS, M_lens, M_normal, M_heard, M_drops, ALL_DIALS
 };
 static const char* const NAMES[] = {
   "t", "level", "gather", "pixel", "ratio", "amount", "beam", "w", "poke", "tint", "jaw", "pout", "smile", "press", "bite", "fill", "brow", "own", "chant", "near",
   "floor_", "veda", "lid", "wink", "fine", "gaze", "tongue", "wide", "frown", "open", "spin", "scan", "happy", "low", "strength", "far", "glow", "room", "me", "there",
   "at", "see", "be", "pose", "sinks", "brighter", "clearer", "dense", "nosed", "eared", "mold", "behind", "mid", "late",
   "body", "stream", "quiet", "ink", "tone", "pale", "hot", "touch", "gust", "voice", "amid",
-  "act", "moves", "up0", "up1", "up2", "low0", "low1", "low2", "solid", "dimmed", "sways", "modelViewMatrix", "projectionMatrix", "normalMatrix", "heard", "drops"
+  "act", "moves", "up0", "up1", "up2", "low0", "low1", "low2", "solid", "dimmed", "sways", "load", "modelViewMatrix", "projectionMatrix", "normalMatrix", "heard", "drops"
 };
 /** [even] makes a normal as long as before after [normal] has turned it. It is 0 when that also squashes it, so that each one needs a number of its own. */
 struct Uniforms { float u[DIALS][4] = {}, view[16] = {}, lens[16] = {}, normal[9] = {}, heard[48] = {}, drops[24] = {}, even = 1; };
@@ -407,6 +407,10 @@ static Dots ball(const Uniforms& U, Given in) {
   F go = 0.f; if (w[1] > .002f) {
     go = smoothstep(0.f, 1.f, w[1] * 1.6f - id.y * .6f) * step(.87f, fract(id.z * 7.31f));
     if (any(go > (F)0.f)) { F turn = quick * 1.4f * (.55f + .5f * fract(id.y * 5.7f)) + id.y * 43.98f, r = 1.24f + .26f * fract(id.x * 17.3f); p = mix(p, vec3{cos(turn) * r, sin(turn * 2.f + id.x * 6.f) * .03f + .16f * cos(turn) + (fract(id.x * 91.7f) - .5f) * .05f, sin(turn) * r}, go); glow += go * .7f; }
+  }
+  if (const float loads = U.u[U_load][0]; loads > .002f && !solid) {
+    F q = fract((u.y * .5f + .5f) * .62f - t * .36f + id.y * .05f), off_ = (1.f - smoothstep(.22f, .50f, q)) * smoothstep(0.f, .15f, q) * loads, edge = min(q, 1.f - q) * 20.f;
+    p = swung(p * (1.f + off_ * (.10f + .62f * id.z * id.z)), off_ * (.9f + 1.3f * id.x)); p.y += off_ * .16f * id.x; glow += exp(-edge * edge) * .8f * loads + off_ * .25f; go = max(go, min(off_ * 3.f, 1.f));
   }
   if (U.u[U_poke][2] > .002f) {
     const float hold = U.u[U_poke][2]; vec2 d = {p.x - U.u[U_poke][0], p.y - U.u[U_poke][1]}; F near = length(d), press = exp(-near * near / .045f) * hold * step(-.1f, p.z), ring = (near - .40f) / .11f; ring = exp(-ring * ring) * hold * step(0.f, p.z);

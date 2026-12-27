@@ -1,15 +1,22 @@
-# Jarvis Test 0.4.6, preview 37
+# Jarvis Test 0.4.6, preview 38
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
 
-- **Much lighter to draw.** The nerves were made of more than three times as many dots as anyone can see. A picture of the ball and its nerves now takes about 40% less work, and looks the same. This was measured on a computer, not on a phone.
-- **The menu and the pages move twice as smoothly**, at 60 pictures a second instead of 30, while the graphics chip is free.
-- **Less hidden work.** The background was painted a second time behind the ball whenever anything on the screen changed.
-- **A speed test for your phone**, in Settings under "Speed test". Jarvis goes through the app by himself for about a minute and measures pictures a second, the processor, the graphics chip and heat. The result fits on one screenshot, and has nothing about you in it.
+- **The ball no longer drops to 30 pictures a second** on phones like the owner's Xiaomi. Time that it only spent waiting for the screen was counted as work, so it slowed itself down. While the language model has the same graphics chip, it still keeps to 30, so that answers come sooner.
+- **Pages and lists cost the graphics chip less.** They look the same.
+- **A loading animation.** While Jarvis loads, a bright ring climbs the ball over and over. Before it the dots come loose, and at the ring they fall into place.
+- **The speed test goes through a whole request.** Jarvis loads everything anew, hears a question in his own voice, thinks, and answers aloud. The result says how long each step takes, and how long after a question the answer begins. Nothing of it gets into your chat or memories, and the microphone stays off. The test takes about two minutes now, and the result still fits on one screenshot.
+- **The result is kept** when you close Jarvis. If the test is cut short, it says where.
 
-Not tested yet: how smooth it is on a phone. That is what the speed test is for.
+Not tested yet: how much faster it is on a phone.
+
+## New in preview 37
+
+- **Lighter nerves.** A picture of the ball and its nerves takes about 40% less work, and looks the same.
+- **The menu and the pages move twice as smoothly**, at 60 pictures a second instead of 30, while the graphics chip is free.
+- **A speed test for your phone**, in Settings under "Speed test".
 
 ## New in preview 36
 

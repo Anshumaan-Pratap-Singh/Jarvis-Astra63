@@ -3,7 +3,7 @@
 #use heard
 // The ball of dots that each of them is. It waves, turns and beats with what it does.
 // act: how far it bursts, twists, bristles and sags. moves: how high and how quick its waves are, and how finely it ripples. up and low: its colours in the light and in the shade, from the top down.
-uniform vec4 act; uniform vec3 moves, up0, up1, up2, low0, low1, low2, hot; uniform float spin, fill, solid, dimmed, see; attribute vec3 at, id; varying vec3 c; varying float a;
+uniform vec4 act; uniform vec3 moves, up0, up1, up2, low0, low1, low2, hot; uniform float spin, fill, solid, dimmed, see, load; attribute vec3 at, id; varying vec3 c; varying float a;
 vec3 swung(vec3 p, float a) { float c_ = cos(a), s = sin(a); return vec3(p.x * c_ + p.z * s, p.y, p.z * c_ - p.x * s); }
 void main() {
   vec3 u = at, p = at; float glow = 0.;
@@ -26,11 +26,14 @@ void main() {
   // Some of the dots lift off and circle it.
   float go = smoothstep(0., 1., w.y * 1.6 - id.y * .6) * step(.87, fract(id.z * 7.31)), turn = quick * 1.4 * (.55 + .5 * fract(id.y * 5.7)) + id.y * 43.98, r = 1.24 + .26 * fract(id.x * 17.3);
   p = mix(p, vec3(cos(turn) * r, sin(turn * 2. + id.x * 6.) * .03 + .16 * cos(turn) + (fract(id.x * 91.7) - .5) * .05, sin(turn) * r), go); glow += go * .7;
+  // While it loads, a bright ring climbs it over and over. Before the ring its dots come loose, and at the ring they fall into place. What is solid under them stays.
+  float q = fract((u.y * .5 + .5) * .62 - t * .36 + id.y * .05), off_ = (1. - smoothstep(.22, .50, q)) * smoothstep(0., .15, q) * load * step(solid, .5), whirl = off_ * (.9 + 1.3 * id.x), edge = min(q, 1. - q) / .05;
+  p = swung(p * (1. + off_ * (.10 + .62 * id.z * id.z)), whirl); p.y += off_ * .16 * id.x; glow += exp(-edge * edge) * .8 * load + off_ * .25;
   // Under a finger it gives way, and a ring runs round it.
   vec2 d = p.xy - poke.xy; float near = length(d), press = exp(-near * near / .045) * poke.z * step(-.1, p.z), ring = (near - .40) / .11; ring = exp(-ring * ring) * poke.z * step(0., p.z);
   p.z -= press * .62; p.xy += d / max(near, .01) * press * .10; p += n * ring * .09; glow += ring * .25;
   p = gathered(p, id, 1.5);
-  vec4 m = modelViewMatrix * vec4(p, 1.); vec3 N = normalize(normalMatrix * n); float faces = dot(N, normalize(-m.xyz)), lit = dot(N, normalize(vec3(-.50, .62, .60))), loose = max(go, max(min(1., act.x * 2.5), 1. - smoothstep(.6, 1., gather)));
+  vec4 m = modelViewMatrix * vec4(p, 1.); vec3 N = normalize(normalMatrix * n); float faces = dot(N, normalize(-m.xyz)), lit = dot(N, normalize(vec3(-.50, .62, .60))), loose = max(max(go, min(1., off_ * 3.)), max(min(1., act.x * 2.5), 1. - smoothstep(.6, 1., gather)));
   float h = clamp(u.y * .5 + .5, 0., 1.) * 2., x = smoothstep(-.35, .92, lit); vec3 up = h > 1. ? mix(up1, up0, h - 1.) : mix(up2, up1, h), low = h > 1. ? mix(low1, low0, h - 1.) : mix(low2, low1, h);
   // Its nucleus shines through the dots.
   vec2 off = p.xy - vec2(.13, .10); float core = exp(-dot(off, off) * 9.) * step(0., p.z) * (.55 + level * .9 + w.y * .25 * (1. + sin(t * 5.)));

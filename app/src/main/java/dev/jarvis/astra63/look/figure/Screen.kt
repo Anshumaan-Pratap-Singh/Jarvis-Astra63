@@ -7,10 +7,12 @@ import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES30.GL_NO_ERROR
+import android.opengl.GLES30.GL_RENDERER
 import android.opengl.GLES30.GL_RGBA
 import android.opengl.GLES30.GL_UNSIGNED_BYTE
 import android.opengl.GLES30.glFinish
 import android.opengl.GLES30.glGetError
+import android.opengl.GLES30.glGetString
 import android.opengl.GLES30.glReadPixels
 import android.os.Build
 import android.os.Handler
@@ -100,6 +102,9 @@ internal class Over private constructor(below: SurfaceView, wide: Int, high: Int
 internal class BothScreen(private val hand: HandScreen, private val chip: ChipScreen) : Screen {
     override val gl = BothGl(hand.gl, chip.gl, chip::later)
     val processor get() = hand.gl
+
+    /** There is no real chip, as on an emulator. */
+    val soft get() = chip.soft
     private val turns = Turns()
     private var over: Over? = null
     private var since = 0
@@ -254,6 +259,9 @@ internal class ChipScreen : Screen {
         if (error == EGL_BAD_SURFACE || error == EGL_BAD_NATIVE_WINDOW) leave()
         return error != EGL_CONTEXT_LOST && error != EGL_BAD_CONTEXT
     }
+
+    /** Known once there was something to draw on. */
+    val soft by lazy { glGetString(GL_RENDERER).orEmpty().let { "SwiftShader" in it || "llvmpipe" in it } }
 
     /** Whether what was just drawn has the same colour everywhere, so that there is nothing to see. */
     fun blank(): Boolean {

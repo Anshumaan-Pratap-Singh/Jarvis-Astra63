@@ -1,5 +1,16 @@
 # Decisions
 
+## What the first speed test showed (preview 38)
+
+The owner's phone is a Redmi Note 13 Pro+ 5G: MediaTek MT6886 with a Mali-G610, 1220 by 2712 points, at 60 pictures a second while it was tested. Results of preview 37, sent on 27 December 2026: the ball at 52 a second at home, 30 while he spoke and in the menu, with 5 to 9 ms of the graphics chip for each picture; pages at 43 to 48, with 15 to 20 ms.
+
+- **The ball slowed itself down.** On this chip the drawing thread waits for the screen inside the drawing calls, so 5 ms of work looked like more than 13, which is where `Work` goes down to 30. On the chip only pictures that come late count now. A chip that is only software, as on an emulator, keeps the old rule, because there drawing takes the processor from the language model.
+- **30 while the language model has the same chip**, because every picture makes it wait.
+- **Pages:** fading the top and the bottom of a list put all of it on a layer as large as the screen. Now only the two strips are. Two more such layers are gone: under a page that opens, and behind its title. All screens were compared before and after.
+- **A gap in which nothing had to move isn't a delay.** The first test counted the pauses between two pushes of the list.
+- **The speed test goes through a whole request**, because the owner asked for "a test for Jarvis actually doing its thing for all stages". `WholeRequest` lets go of the language model, the voice and the ears, and loads them one after the other, which in daily use overlap. The question is spoken by his own voice and given to the ears at the pace of a microphone. The answer goes to the voice while it is being written. He has only a short instruction before the question, so a real one, with memories to read, can take longer.
+- **Loading has a movement of its own** (`load` in `ball.glsl` and `cpp/shaders.h`), because until then it looked like thinking. What is solid under the dots stays, or the cut ends of the nerves would show.
+
 ## Lighter nerves and a speed test (preview 37)
 
 The owner asked on 27 December 2026 for the app to be as fast as it can be on their Xiaomi, and for a test whose result they can send as one screenshot.

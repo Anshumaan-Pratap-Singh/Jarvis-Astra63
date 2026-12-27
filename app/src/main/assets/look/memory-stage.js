@@ -73,7 +73,7 @@
   function tick(ms) {
     running = 0; if (document.hidden || !mind) return; const quiet = settled(), since = ms - moved;
     // It drifts slowly while someone looks, and holds still after a minute or when animations are off.
-    if (quiet && (S.still ? since > 500 : since > 6e4)) return; running = requestAnimationFrame(tick); if (quiet && ms - last < 30) return;
+    if (quiet && (S.still ? since > 500 : since > 6e4)) return; running = requestAnimationFrame(tick); if (quiet && ms - last < (lag < 20 ? 12 : 30)) return;
     const gap = ms - last; last = ms; frame(clamp(gap / 1000, .001, .05)); if (!quiet && quick && gap < 400) { lag += (Math.min(gap, 120) - lag) * .09; if (lag > 24) simpler(); } quick = !quiet;
   }
   function wake() { moved = performance.now(); if (!running && gl) { last = Math.max(last, moved - 30); running = requestAnimationFrame(tick); } }

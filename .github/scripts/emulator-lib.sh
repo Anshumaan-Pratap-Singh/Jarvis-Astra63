@@ -27,7 +27,7 @@ wait_for() {
   done
   echo "Never saw: $1" >&2; shot failure; peek failure 0 || true; dump > "$out/failure.xml"
   echo "On the screen:" >&2; grep -oE '(text|content-desc)="[^"]+"' "$out/failure.xml" | tail -40 >&2 || true
-  echo "Lately:" >&2; { adb logcat -d -s nativeloader | grep -v InitDefault | tail -8; adb logcat -d -b crash | tail -15; adb logcat -d -s Page Memory | tail -30; adb logcat -d -s Face ActivityManager AndroidRuntime | grep -i 'jarvis\|Face' | tail -15; } >&2 || true
+  echo "Lately:" >&2; { adb logcat -d -s nativeloader | grep -v InitDefault | tail -8; adb logcat -d -b crash | grep -E 'signal|Abort|name:|FATAL|Exception|#0[0-9] ' | tail -25; adb logcat -d -s Page Memory | tail -30; adb logcat -d -s Face ActivityManager AndroidRuntime | grep -i 'jarvis\|Face' | tail -15; } >&2 || true
   return 1
 }
 # Where the middle of something with these words is, either on screen or as its label for a screen reader.

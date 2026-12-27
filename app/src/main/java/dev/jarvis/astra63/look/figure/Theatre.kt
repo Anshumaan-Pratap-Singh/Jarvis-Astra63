@@ -402,9 +402,10 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         if (!still) now += dt
         for (actor in actors) {
             // The others listen to the one who has the word.
-            val does = if (actor === front || wishes.pose == "idle") wishes.pose else "hear"
+            val does = if (actor === front || wishes.pose == "idle" || wishes.pose == "load") wishes.pose else "hear"
             val feel = actor.feel
-            POSES.forEachIndexed { i, pose -> feel.does[i] += ((if (pose == does) 1 else 0) - feel.does[i]) * ease(4.2f) }
+            POSES.forEachIndexed { i, pose -> feel.does[i] += ((if (pose == does || i == 0 && does == "load") 1 else 0) - feel.does[i]) * ease(4.2f) }
+            feel.load += ((if (does == "load") 1 else 0) - feel.load) * ease(3f)
             feel.chant += ((if (does == "chant") 1 else 0) - feel.chant) * ease(4.2f)
             feel.acting.move(dt)
             listen(actor, dt)

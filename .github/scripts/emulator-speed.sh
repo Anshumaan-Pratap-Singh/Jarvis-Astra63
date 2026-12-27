@@ -20,18 +20,23 @@ wait_for 'text="Start"' 20
 shot speed-1-before
 tap 'Start'
 sleep 12; shot speed-2-running
-wait_for 'text="Test again"' 240
+wait_for 'text="Test again"' 480
 shot speed-3-result
 dump | grep -oE 'text="[^"]+"' | tail -90
-for place in Home Speaking Thinking Menu Pages Scrolling Memories; do dump | grep -q "text=\"$place\"" || { echo "Not measured: $place" >&2; exit 1; }; done
+for place in Home Loading Hearing Thinking Speaking Menu Pages Scrolling Memories; do dump | grep -q "text=\"$place\"" || { echo "Not measured: $place" >&2; exit 1; }; done
 dump | grep -q 'text="Busiest: [^"]*%' || { echo "The numbers don't fit on one screen." >&2; exit 1; }
 no_crash "$package"
 
-# Stopping it half way leaves everything as it was.
+# He goes through a whole request, with everything loaded anew, and understands himself.
+dump | grep -q 'text="Language model [0-9.]* s, voice' || { echo "The loading wasn't timed." >&2; exit 1; }
+dump | grep -q 'text="Every word right\|text="Heard “' || { echo "The question wasn't heard." >&2; exit 1; }
+dump | grep -q 'I began to answer [0-9.]* s after a question' || { echo "There was no answer aloud." >&2; exit 1; }
+
+# Stopping it half way keeps what was found so far. A model that has begun to load does so to the end.
 tap 'Test again'
-sleep 6
+sleep 14
 adb shell input keyevent KEYCODE_BACK
-wait_for 'text="Start"' 20
+wait_for 'text="Jarvis closed or was stopped while testing [^"]*' 120
 to_chat
 sleep 3; peek after-speed-test 0
 no_crash "$package"

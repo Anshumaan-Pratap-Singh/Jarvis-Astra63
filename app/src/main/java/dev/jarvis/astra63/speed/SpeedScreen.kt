@@ -44,7 +44,7 @@ internal fun SpeedScreen(result: SpeedResult?, start: () -> Unit, back: () -> Un
     Page("Speed test", Living.Settings.key, back, plates = { Plate(if (result == null) "Start" else "Test again", start, share = 2f, stuff = Stuff.Solid) }) {
         Scrolling {
             if (result == null) {
-                News("I’ll go through the app by myself for about a minute, and measure how evenly everything moves.", Modifier.asWords())
+                News("I’ll go through the app by myself for about two minutes. First I load, hear a question, think and answer it aloud. Then I measure how evenly everything moves.", Modifier.asWords())
                 Quiet("Keep your fingers off the screen until I’m done. For a fair result, close other apps, and test without the charger. Then take a screenshot of the result. It has only numbers in it, and nothing about you.", Modifier.asWords().padding(top = 10.dp))
             } else Result(result)
         }
@@ -53,10 +53,14 @@ internal fun SpeedScreen(result: SpeedResult?, start: () -> Unit, back: () -> Un
 
 @Composable
 private fun Result(result: SpeedResult) {
-    Text(verdict(result.seen, result.hindrances), Modifier.asWords(), Look.line, style = MaterialTheme.typography.titleMedium)
     // However large the letters are elsewhere, all of this has to fit on one screenshot.
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1f))) { Numbers(result) }
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1f))) {
+        Column {
+            Text(verdict(result.seen, result.hindrances, result.waited), Modifier.asWords(), Look.line, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 19.sp))
+            Numbers(result)
+        }
+    }
 }
 
 @Composable
@@ -64,24 +68,24 @@ private fun Numbers(result: SpeedResult) {
     Column(Modifier.fillMaxWidth().asWords().padding(top = 8.dp)) {
         Line(listOf("", "Ball", "Page", "Late", "Worst", "Cores", "Chip"), small.copy(color = Look.quiet))
         for (each in result.seen) Seen(each)
-        Text("Ball and Page: pictures a second. Worst: the longest wait in ms.", Modifier.padding(top = 6.dp), Look.quiet, style = small)
-        for (fact in result.facts) Text(fact, Modifier.padding(top = 3.dp), Look.quiet, style = small)
+        Text("Ball and Page: pictures a second. Worst: the longest wait in ms.", Modifier.padding(top = 4.dp), Look.quiet, style = small)
+        for (fact in listOf(result.facts.dropLast(1).joinToString(" "), result.facts.last())) Text(fact, Modifier.padding(top = 3.dp), Look.quiet, style = small)
     }
 }
 
 @Composable
-private fun Seen(seen: Stretch) = Column(Modifier.padding(top = 5.dp)) {
+private fun Seen(seen: Stretch) = Column(Modifier.padding(top = 3.dp)) {
     val numbers = listOf(
         seen.ball?.perSecond.whole(), seen.page?.perSecond.whole(),
         listOfNotNull(seen.ball, seen.page).maxOfOrNull { it.late }?.let { "${(it * 100).roundToInt()}%" } ?: "–",
         listOfNotNull(seen.ball, seen.page).maxOfOrNull { it.worst }.whole(),
         "${(seen.cores * 10).roundToInt() / 10.0}", seen.chip?.let { "${(it * 100).roundToInt()}%" } ?: "–",
     )
-    Line(listOf(seen.name) + numbers, MaterialTheme.typography.bodyMedium.copy(color = if (seen.jerks) Look.palette.hot else Look.line, fontFeatureSettings = "tnum"))
+    Line(listOf(seen.name) + numbers, MaterialTheme.typography.bodyMedium.copy(color = if (seen.jerks) Look.palette.hot else Look.line, fontFeatureSettings = "tnum", lineHeight = 17.sp))
     Text(seen.details, color = Look.quiet, style = small)
 }
 
-private val small @Composable get() = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp)
+private val small @Composable get() = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 13.sp)
 
 private fun Double?.whole() = this?.roundToInt()?.toString() ?: "–"
 

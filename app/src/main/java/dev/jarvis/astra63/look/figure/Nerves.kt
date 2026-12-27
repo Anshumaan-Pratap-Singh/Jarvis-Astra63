@@ -79,7 +79,7 @@ internal class Nerves(private val gl: Gl, files: Files) {
             it.set("room", wide, high)
             it.set("ratio", ratio)
             it.set("t", time)
-            it.set("w", feel.hear, feel.think, feel.search, feel.speak)
+            it.set("w", feel.hear, max(feel.think, feel.load * 0.7f), feel.search, feel.speak)
             it.set("quiet", calm[0], calm[1], 0.35f, 0f)
             behind.copyInto(it.of("behind", 3))
             feel.heard.copyInto(it.of("heard", BallFigure.HEARD))
@@ -199,14 +199,14 @@ internal class Nerves(private val gl: Gl, files: Files) {
 
     private fun lit(i: Int, feel: Feel, time: Float) = min(
         1.2f,
-        cells[i][3] + 0.9f * (feel.speak * feel.heard[13 + i] + feel.hear * feel.heard[i] + feel.think * max(0f, sin(time * 3.1f + i * 2.4f)).pow(6) * 0.8f),
+        cells[i][3] + 0.9f * (feel.speak * feel.heard[13 + i] + feel.hear * feel.heard[i] + max(feel.think, feel.load) * max(0f, sin(time * 3.1f + i * 2.4f)).pow(6) * 0.8f),
     )
 
     /** The arms of whoever is at [me], with [be] of them grown and [see] of them to be seen. */
     fun arms(time: Float, me: FloatArray, own: FloatArray, feel: Feel, be: Float, see: Float) {
         if (be < 0.02f || see < 0.02f) return
         nerveDials.set("me", me[0], me[1], me[2])
-        nerveDials.set("w", feel.hear, feel.think, feel.search, feel.speak)
+        nerveDials.set("w", feel.hear, max(feel.think, feel.load * 0.7f), feel.search, feel.speak)
         feel.heard.copyInto(nerveDials.of("heard", BallFigure.HEARD))
         val a = sin(time * 0.27f) * 0.10f + feel.think * sin(time * 1.3f) * 0.08f
         val b = sin(time * 0.4f) * 0.16f

@@ -18,8 +18,7 @@ internal class Gauge {
     private class Tally {
         val gaps = ArrayList<Double>()
         val works = ArrayList<Double>()
-        var late = 0
-        fun frames() = Frames.of(gaps, works, late)
+        val late = ArrayList<Boolean>()
     }
 
     private var ball = Tally()
@@ -57,15 +56,17 @@ internal class Gauge {
         chipLoad()?.let(busy::add)
     }
 
-    @Synchronized fun stop(name: String, words: Double? = null): Stretch {
+    /** @param shared The language model may have used the graphics chip too. */
+    @Synchronized fun stop(name: String, words: Double? = null, shared: Boolean = words != null): Stretch {
         close()
         val ms = (SystemClock.elapsedRealtime() - began).coerceAtLeast(1).toDouble()
         val chip = ChipClock.stop()
         // Without the phone's own number, what the app's pictures took is the best guess. A language model isn't in it.
         val guess = if (chip == null && pageChip == 0.0) null else min(1.0, ((chip ?: 0.0) * (ball.gaps.size - onProcessor) + pageChip) / ms)
         return Stretch(
-            name, ball.frames(), onProcessor * 2 > ball.gaps.size, chip, page.frames(), (Process.getElapsedCpuTime() - worked) / ms,
-            if (busy.isNotEmpty()) busy.average() else guess.takeIf { words == null }, words,
+            name, Frames.of(ball.gaps, ball.works, ball.late), onProcessor * 2 > ball.gaps.size, chip, Frames.moving(page.gaps, page.works, page.late), (Process.getElapsedCpuTime() - worked) / ms,
+            if (busy.isNotEmpty()) busy.average() else guess.takeIf { !shared }, words,
+            (pageChip / page.gaps.size).takeIf { pageChip > 0 && page.gaps.isNotEmpty() },
         )
     }
 
@@ -81,7 +82,7 @@ internal class Gauge {
     @Synchronized private fun drew(took: Double, after: Double, gap: Double, processor: Boolean) {
         ball.gaps += after
         ball.works += took
-        if (after - gap > 12) ball.late++
+        ball.late += after - gap > 12
         if (processor) onProcessor++
     }
 
@@ -96,7 +97,7 @@ internal class Gauge {
         page.gaps += gap
         page.works += took / 1e6
         val most = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) frame.getMetric(FrameMetrics.DEADLINE).takeIf { it > 0 } ?: ORDINARY_NS else ORDINARY_NS
-        if (took > most) page.late++
+        page.late += took > most
     }
 
     private companion object {
