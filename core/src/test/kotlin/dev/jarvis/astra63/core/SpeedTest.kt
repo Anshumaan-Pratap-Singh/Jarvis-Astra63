@@ -69,6 +69,8 @@ class SpeedTest {
         assertEquals("ball 3.2 ms, page 5.0 ms", stretch("Menu", page = smooth.copy(work = 5.0)).details)
         assertEquals("ball 3.2 ms, page 5.0 ms, 2.5 on the chip", stretch("Menu", page = smooth.copy(work = 5.0)).copy(pageChip = 2.5).details)
         assertEquals("ball 4.0 ms on the processor, 12 words/s", stretch("Thinking", onProcessor = true).copy(words = 11.6).details)
+        assertEquals("ball 4.0 ms on the processor, 20% of the time on the chip", stretch("Thinking", onProcessor = true).copy(shared = 0.2).details)
+        assertEquals("ball 4.0 ms on the processor", stretch("Thinking", onProcessor = true).copy(shared = 0.0).details)
         assertEquals("First word after 1.2 s, ball 3.2 ms", stretch("Thinking").copy(found = "first word after 1.2 s").details)
     }
 }

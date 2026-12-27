@@ -59,8 +59,8 @@ internal enum class Mood(val pose: String, val look: Feeling = Feeling.Calm) {
 }
 
 /**
- * Iris, Plato and Brahma. While the language model works the graphics chip is its alone, and the processor draws them.
- * The rest of the time the chip does. They have a thread and layers of the screen to themselves, below everything else,
+ * Iris, Plato and Brahma. The graphics chip draws them, and the processor does while that is too busy.
+ * They have a thread and layers of the screen to themselves, below everything else,
  * so the rest of the app isn't painted again while they move and never waits for them.
  *
  * Call everything on the main thread.
@@ -104,7 +104,7 @@ internal class FaceStage(private val context: Context, private val loudness: () 
 
     fun still(still: Boolean) = ask { wishes.still = still }
 
-    /** What draws him. While that is left open, the processor does it for as long as the language model works on the chip. */
+    /** What draws him. While that is left open, the one that keeps up better does. */
     fun drawsOn(place: WorksOn) = ask { wishes.drawsOn = place }
 
     /** How much of him there is to see, as a share of all his dots or fibres. */
@@ -381,7 +381,9 @@ internal class FaceStage(private val context: Context, private val loudness: () 
                 val free = Chip.free
                 val always = wishes.drawsOn == WorksOn.Chip
                 theatre.enter()
-                if (both?.choose(ms, always || free && wishes.drawsOn == WorksOn.Automatic, always, shared = !free) == true) {
+                // A chip that is only a program has nothing to give while the language model works.
+                val open = wishes.drawsOn == WorksOn.Automatic && (free || both?.soft == false)
+                if (both?.choose(ms, always || open, always, shared = !free) == true) {
                     cost = 0.0
                     theatre.changed()
                 }
@@ -398,7 +400,8 @@ internal class FaceStage(private val context: Context, private val loudness: () 
                 // The chip lets this thread wait for the screen, and that says nothing about how long he takes. Whether his
                 // pictures come late does. A chip that is only a program takes the processor from everything else.
                 cost = if (apart) cost + (took - cost) * 0.1 else if (both?.soft == true) SOFT_MS else 0.0
-                if (apart) haste?.took(took) else both?.took(now() - began, ms, late = ms - drawn - gap > 12)
+                if (apart) haste?.took(took)
+                both?.took(now() - began, ms, late = ms - drawn - (if (apart) Theatre.QUICK else gap) > 12)
                 Pace.add(took, ms - drawn, gap, if (apart) Pace.Drawer.Processor else if (free) Pace.Drawer.Chip else Pace.Drawer.SharedChip, held)
                 drawn = ms
                 cover(true)

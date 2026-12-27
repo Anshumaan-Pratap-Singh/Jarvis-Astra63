@@ -67,12 +67,13 @@ private fun List<Double>.middle() = if (isEmpty()) 0.0 else sorted()[size / 2]
  * @property lowest The fewest pictures of him a second in any half of a second.
  * @property fine How finely he was drawn, as a share of all points in each direction.
  * @property delays What held up the pictures that came late.
+ * @property shared The share of his pictures that the graphics chip drew.
  * @property found What else there is to say about it, such as how long it took.
  * @property words How many words a second the language model wrote meanwhile. Null when it had nothing to do.
  */
 data class Stretch(
     val name: String, val ball: Frames?, val onProcessor: Boolean, val chipWork: Double?, val page: Frames?, val cores: Double, val chip: Double?, val words: Double? = null,
-    val pageChip: Double? = null, val found: String? = null, val chipGuessed: Boolean = false, val lowest: Double? = null, val fine: Double? = null, val delays: List<Delay>? = null,
+    val pageChip: Double? = null, val found: String? = null, val chipGuessed: Boolean = false, val lowest: Double? = null, val fine: Double? = null, val delays: List<Delay>? = null, val shared: Double? = null,
 ) {
     /** It didn't keep to 60 pictures a second, which is what the owner wants everywhere and always. */
     val jerks get() = listOfNotNull(ball, page).any { it.perSecond < ENOUGH || it.late > LATE }
@@ -128,6 +129,8 @@ fun List<Step>.said() = filter { it.seconds >= 0.05 }.joinToString(prefix = "Fro
 val Stretch.details get() = listOfNotNull(
     found?.takeIf(String::isNotEmpty)?.replaceFirstChar(Char::uppercase),
     ball?.let { if (onProcessor) "ball ${it.work.said} ms on the processor" else "ball ${(chipWork ?: it.work).said} ms" },
+    // Only where they took turns.
+    shared?.takeIf { it in 0.05..0.95 }?.let { "${(it * 100).roundToInt()}% of the time on the chip" },
     page?.let { "page ${it.work.said} ms${pageChip?.let { chip -> ", ${chip.said} on the chip" }.orEmpty()}" },
     words?.let { "${it.roundToInt()} words/s" },
     fine?.takeIf { it < 0.99 }?.let { "at ${(it * 100).roundToInt()}% sharpness" },

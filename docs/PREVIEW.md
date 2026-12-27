@@ -1,15 +1,20 @@
-# Jarvis Test 0.4.6, preview 39
+# Jarvis Test 0.4.6, preview 40
 
 Jarvis Test for 64-bit ARM phones with Android 10 or newer. Install it over an earlier Jarvis Test preview to keep your chats, memories and models.
 
 ## New in this preview
 
+- **The graphics chip draws the ball while Jarvis loads, thinks and speaks too.** On the owner's phone the processor did that in preview 39 and only managed 20 to 47 pictures a second, while the pages kept to 60 on the chip. Whichever of the two keeps up better has the ball now, and that is checked again and again. When both are busy, he no longer rests between pictures.
+- **The speed test's result fits on one screen** however much there is to say. It also measures the ball where a step is over at once, says how long after a question the answer begins without the files for hearing too, and says how often the chip drew the ball where the two took turns.
+
+Not tested yet: whether the owner's phone keeps to 60 with this while Jarvis thinks, and how much slower that makes his answers.
+
+## New in preview 39
+
 - **Everything aims for 60 pictures a second, whatever Jarvis is doing.** The rules that let the ball move half as often are gone: while he thinks or speaks, in the menu, over your memories and beside pictures. If the phone is ever too busy, the ball gets a little coarser for a moment instead. If the graphics chip makes him late while he thinks on it, the processor takes over, also with "Always the graphics chip".
 - **Pictures, memories, the wave and the small living drawings** move at 60 too.
 - **Each animation is its own.** While he searches, the ball leafs through itself like a book. When Brahma chants, it opens as a lotus. Both looked too much like resting before.
 - **The speed test says what is wrong.** It names what held up each step, how low it fell, and where every part of the wait for an answer went. Its table has no gaps any more. A ~ marks how busy the graphics chip was where the phone doesn't say so itself, worked out from what Jarvis had on it.
-
-Not tested yet: whether a phone keeps to 60 throughout. Thinking and drawing at once may make answers a little slower.
 
 ## New in preview 38
 

@@ -131,8 +131,8 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
     Topic.Drawing -> {
         Why(
             when (state.drawsOn) {
-                WorksOn.Automatic -> "The graphics chip draws me while it is free. While I think on it, the processor does."
-                WorksOn.Chip -> "Always the graphics chip, also while I think on it. That can make my answers much slower. If I would move less smoothly, the processor takes over for a while."
+                WorksOn.Automatic -> "The graphics chip draws me, also while I think on it. If I would move less smoothly there, the processor takes over."
+                WorksOn.Chip -> "The graphics chip, even if each picture takes it long. Only if my pictures come late does the processor take over for a while."
                 WorksOn.Processor -> "Always the processor. I have the graphics chip to think on, all for myself."
             },
         )

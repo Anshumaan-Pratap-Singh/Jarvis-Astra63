@@ -50,7 +50,7 @@ internal interface Screen : AutoCloseable {
         /** Something went wrong with both together, so from now on only the processor draws. */
         @Volatile var plain = false
 
-        /** The processor draws while the language model has the graphics chip, and the chip does while it is free. */
+        /** The graphics chip draws, and the processor does while that is too busy. See [Turns]. */
         fun make(over: Over?): Screen {
             val hand = try {
                 System.loadLibrary("face")
@@ -104,7 +104,7 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
     val processor get() = hand.gl
 
     /** There is no real chip, as on an emulator. */
-    val soft get() = chip.soft
+    val soft get() = chip.open && chip.soft
     private val turns = Turns()
     private var over: Over? = null
     private var since = 0

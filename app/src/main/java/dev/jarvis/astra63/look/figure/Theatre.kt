@@ -188,10 +188,14 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
 
     /**
      * Milliseconds from one frame to the next, when each takes [cost] to draw. He never moves less often than 60 times a
-     * second, because the owner wants that whatever else goes on. See [Work] for what happens instead. Only what is too slow
-     * even then rests half of the time, or nothing else would get anywhere.
+     * second, because the owner wants that whatever else goes on. See [Work] and [Turns] for what happens instead. Only what
+     * would keep the processor busy all the time rests between two pictures, or nothing else would get anywhere.
      */
-    fun gap(cost: Double = 0.0) = if (cost > 16 && (!gl.apart || !house.stretches || work.coarsest)) max(SLOW, cost * 2) else QUICK
+    fun gap(cost: Double = 0.0) = when {
+        gl.apart && house.stretches -> if (cost > SLOW && work.coarsest) cost * 1.5 else QUICK
+        cost > 16 -> max(SLOW, cost * 2)
+        else -> QUICK
+    }
 
     /** How fine he is, as a share of all the points of his layer in each direction. */
     val fine get() = if (!gl.apart || !house.stretches) 1f else if (!house.alone && wishes.pose == "speak") min(work.fine, Work.HALF) else work.fine
@@ -588,27 +592,28 @@ internal class Theatre(private val gl: Gl, private val files: Files, private val
         touches = hypot(right, up) < 1.1f || actors.any { it !== actor && far(it).let { (a, b) -> hypot(a, b) < 1.1f } }
     }
 
-    private companion object {
-        val POSES = listOf("idle", "hear", "think", "search", "speak")
+    companion object {
+        /** From one picture to the next, in ms. */
         const val QUICK = 16.6
-        const val SLOW = 33.3
-        const val DOTS = 4_500
+        private val POSES = listOf("idle", "hear", "think", "search", "speak")
+        private const val SLOW = 33.3
+        private const val DOTS = 4_500
 
         /** A finger there touches nobody. */
-        const val FAR_OFF = 9f
+        private const val FAR_OFF = 9f
 
         /** So much farther than the ball itself its nerves reach. See [BallFigure.size]. */
-        const val BALL = 1.42f
+        private const val BALL = 1.42f
 
         /** So many seconds pass from one loudness that is written down to the next. */
-        const val BEAT = 1 / 34f
-        val KNOT = parts(0x6fb2dc)
+        private const val BEAT = 1 / 34f
+        private val KNOT = parts(0x6fb2dc)
 
         /** So much of what is behind him has the first colour of the background. */
-        const val NEAR = 0.7f
+        private const val NEAR = 0.7f
 
         /** From so many places on him the dots come that form something. */
-        const val FORMED = 24_000
+        private const val FORMED = 24_000
     }
 }
 

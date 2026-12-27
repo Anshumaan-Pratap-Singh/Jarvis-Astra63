@@ -85,6 +85,7 @@ internal class Gauge {
             if (busy.isNotEmpty()) busy.average() else guess, words,
             (pageChip / page.gaps.size).takeIf { pageChip > 0 && page.gaps.isNotEmpty() },
             chipGuessed = busy.isEmpty(), lowest = lowest(ball.gaps), fine = if (ball.gaps.isEmpty()) null else fine / ball.gaps.size, delays = delays(delays),
+            shared = if (ball.gaps.isEmpty()) null else 1 - onProcessor.toDouble() / ball.gaps.size,
         )
     }
 

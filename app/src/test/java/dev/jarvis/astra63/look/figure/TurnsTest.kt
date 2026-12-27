@@ -46,16 +46,47 @@ class TurnsTest {
         assertTrue("without his wish it is too slow", turns.choose(1_032.0, free = true))
     }
 
-    @Test fun `whoever thinks on the chip too makes him late there, so the processor takes over`() {
+    /** Draws for so many seconds while the language model works, with these shares of late pictures. Says how much of the time the chip drew, and how often they changed. */
+    private fun Turns.share(seconds: Int, chip: Double, hand: Double, from: Double = 0.0): Pair<Double, Int> {
+        var on = 0
+        var changes = 0
+        var sum = 0.0
+        val frames = seconds * 60
+        repeat(frames) {
+            val ms = from + it * 16.6
+            if (choose(ms, free = true, shared = true)) changes++
+            if (onChip) on++
+            sum += if (onChip) chip else hand
+            val late = sum >= 1
+            if (late) sum -= 1
+            took(30.0, ms, late)
+        }
+        return on.toDouble() / frames to changes
+    }
+
+    @Test fun `the chip keeps him while the language model works too, as long as he comes in time`() {
+        val (share, changes) = Turns().share(60, chip = 0.05, hand = 1.0)
+        assertEquals(1.0, share, 0.0)
+        assertEquals(1, changes)
+    }
+
+    @Test fun `the processor takes over from a chip that is too busy`() {
+        val (share, _) = Turns().share(120, chip = 0.6, hand = 0.0)
+        assertTrue("$share", share < 0.1)
+    }
+
+    @Test fun `while both are too busy he stays with the better one, and doesn't go back and forth`() {
+        val (share, changes) = Turns().share(120, chip = 0.4, hand = 1.0)
+        assertTrue("$share", share > 0.95)
+        assertTrue("$changes", changes < 10)
+    }
+
+    @Test fun `a chip that was busy for a moment soon has him again`() {
         val turns = Turns()
-        turns.choose(0.0, free = true, always = true, shared = true)
-        repeat(9) { turns.took(8.0, 1_000.0, late = true) }
-        assertTrue("even against the owner's wish", turns.choose(1_016.0, free = true, always = true, shared = true))
+        turns.share(2, chip = 1.0, hand = 0.0)
         assertFalse(turns.onChip)
-        assertTrue("nobody thinks any more", turns.choose(2_000.0, free = true, always = true))
-        assertTrue("the next thought", turns.choose(60_000.0, free = true, always = true, shared = true))
-        assertFalse(turns.onChip)
-        assertTrue("another try", turns.choose(902_000.0, free = true, always = true, shared = true))
+        val (share, _) = turns.share(20, chip = 0.0, hand = 0.0, from = 2_000.0)
+        assertTrue("$share", share > 0.7)
     }
 
     @Test fun `a picture that is late now and then doesn't matter`() {

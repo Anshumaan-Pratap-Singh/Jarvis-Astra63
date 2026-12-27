@@ -1,5 +1,15 @@
 # Decisions
 
+## The chip keeps the ball while he thinks (preview 40)
+
+The third result from the owner's phone, preview 39 with the drawing on "Automatic": pages, menu, lists and memories at 60, but the ball at 47 while he loads, 20 while he thinks and 40 while he speaks.
+
+- **The processor was the wrong place for him there.** It took 19 ms for each picture with 36% of the points, next to the threads of the language model and with only two fast cores. Fewer points hardly help, because most of the work is the dots.
+- **The chip can do it.** The pages were drawn on it at 60 in the same seconds, and one picture of the ball takes it 4 to 6 ms. So "Automatic" now begins on the chip while the language model works as well. `Turns` compares: when 4 of 15 pictures come late he goes to the processor for 4 s, and longer after each try that fails. When the processor is no better he goes back at once and stays for a minute, unless the chip gets clearly worse than that.
+- **He slowed himself down again.** From 16 ms on, `Theatre.gap` let the processor rest for as long as it had worked, which made 19 ms into 20 pictures a second. That rest is left only from 33 ms on.
+- **What it costs** is not known: with preview 38, where the chip drew him at 30 meanwhile, the model wrote 9 words a second, and 10 with preview 39.
+- **"No hearing here"** in that result means that the files for hearing aren't on the phone. The table then had dashes, because the step was over at once. Now it is watched for 2.5 s, and the wait for an answer begins with the thinking.
+
 ## Never below 60 (preview 39)
 
 The second result from the owner's phone, with preview 38: the ball at 60 at home and the pages at 60, but the ball at an even 30 everywhere else, with 5 to 8 ms for each picture. The owner: "make the drawing more optimized so that the ball stays at 60 frames per second no matter what. Same with the rest of the app, even if he's thinking or doing whatever."
