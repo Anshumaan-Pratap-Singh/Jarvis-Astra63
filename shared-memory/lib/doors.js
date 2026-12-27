@@ -34,6 +34,7 @@ export const ownerDoor = (request, memory, code) => open(request, async (hash, k
   if (sent?.pictures) return Response.json(await memories.comparePictures(checkedPictures(sent.pictures)));
   if (sent?.show) return Response.json(await memories.takePictures(checkedShown(sent.show)));
   if (sent?.place === true) return Response.json(await memories.placeAll());
+  if (sent?.file) return Response.json(await memories.files.does(sent.file, "phone"));
   if (sent?.news === true) return Response.json(await memories.news());
   if (sent?.wipe !== true) return Response.json(await memories.sync(checkedSync(sent)));
   await memories.wipe();
@@ -80,7 +81,7 @@ const thePage = () => new Response(page(), { headers: {
   "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 } });
 
-/** What the page may ask of the memories. All of it only reads. */
+/** What the page may ask of the memories. All of it only reads. Files are the one thing that the owner can change there. */
 const FOR_THE_PAGE = ["brain_page_data", "read_memory", "search_memory", "see_picture"];
 const PASS = "__Host-brain";
 const passCookie = (pass, seconds) => ({ "Set-Cookie": `${PASS}=${pass}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Strict` });
@@ -93,7 +94,7 @@ export async function brainDoor(request, memory) {
   if (request.method === "GET") return thePage();
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
   const reply = await open(request, async (hash, key) => {
-    const sent = await body(request, LARGEST_CALL);
+    const sent = await body(request, LARGEST_SYNC);
     const say = (thing, more) => Response.json(thing, { headers: more });
     if (sent?.do === "leave") return say({ state: "code" }, passCookie("", 0));
     const entered = sent?.do === "protect" ? await memory.protect(key, hash, sent.secret, sent.code) : sent?.do === "enter" ? await memory.enter(key, hash, sent.code) : undefined;
@@ -104,6 +105,7 @@ export async function brainDoor(request, memory) {
     if (!guest) return refuse();
     const { memories, ...state } = guest;
     if (state.state === "new") return say({ ...state, ...invitation(newSecret()) });
+    if (memories && sent?.do === "file") return say({ ...state, result: await memories.files.does(sent.file, "brain page") });
     if (!memories || sent?.do !== "ask") return say(state);
     if (!FOR_THE_PAGE.includes(sent.name)) throw new Refused("The page doesn't ask that.");
     const { result, error } = await answer({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: sent.name, arguments: sent.given ?? {} } }, { name: "", mayAdd: false, memories, site: siteOf(request) });

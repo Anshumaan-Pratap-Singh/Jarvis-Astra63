@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { gzipSync } from "node:zlib";
+import { Files } from "./files.js";
 import { Layers } from "./layers.js";
 import { meaning, MODEL, partsOf } from "./meaning.js";
 import { OtherPhone, Refused } from "./refused.js";
@@ -64,6 +65,7 @@ const LONGEST_SHUT_MS = 86_400_000;
 // `requests` holds what other AIs want forgotten or changed, until the phone has done it or the owner has answered there.
 // `orders` holds what they did to the categories, in order, until the phone has done it too.
 // `pictures` holds what can be looked at: pictures, sketches and the pages of PDFs, each page with its place in the file.
+// `files` holds the files that the owner put here, and `pieces` what is in them, see files.js.
 // `views` holds what lies behind a link to the page, until it stops working. Each is locked with a key that is only in the link.
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS boxes(id TEXT PRIMARY KEY, mark TEXT, added INTEGER NOT NULL, item BLOB NOT NULL, finding BLOB NOT NULL, places BLOB, model TEXT)`,
@@ -75,6 +77,8 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS orders(at INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS pictures(id TEXT NOT NULL, page INTEGER NOT NULL, mark TEXT NOT NULL, box BLOB NOT NULL, PRIMARY KEY(id, page))",
   "CREATE TABLE IF NOT EXISTS views(id TEXT PRIMARY KEY, until INTEGER NOT NULL, box BLOB NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, done INTEGER NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, box BLOB NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS pieces(id TEXT NOT NULL, number INTEGER NOT NULL, box BLOB NOT NULL, PRIMARY KEY(id, number))",
 ];
 
 /**
@@ -245,6 +249,7 @@ class Memories {
   constructor(shared, vault) {
     this.shared = shared;
     this.vault = vault;
+    this.files = new Files(shared, vault);
   }
 
   // ---- For the phone ----
@@ -269,7 +274,7 @@ class Memories {
       } catch {
         if (!afresh) throw new OtherPhone();
         await this.shared.whole(async (sql) => {
-          for (const table of ["boxes", "pages", "changes", "shelves", "requests", "orders", "views", "pictures"]) await sql(`DELETE FROM ${table}`);
+          for (const table of ["boxes", "pages", "changes", "shelves", "requests", "orders", "views", "pictures", "files", "pieces"]) await sql(`DELETE FROM ${table}`);
           await sql("UPDATE keys SET vault = NULL");
         });
       }
@@ -537,7 +542,7 @@ class Memories {
   /** Leaves nothing behind, keys included. */
   async wipe() {
     await this.shared.whole(async (sql) => {
-      for (const table of ["boxes", "pages", "keys", "changes", "shelves", "requests", "orders", "views", "pictures"]) await sql(`DELETE FROM ${table}`);
+      for (const table of ["boxes", "pages", "keys", "changes", "shelves", "requests", "orders", "views", "pictures", "files", "pieces"]) await sql(`DELETE FROM ${table}`);
     });
     this.shared.seen = 0;
   }
@@ -828,11 +833,11 @@ class Memories {
   /** Whether everything works, in numbers and without a word of what is remembered. */
   async status() {
     const [counted] = await this.shared.read(`SELECT count(*) AS memories, coalesce(sum(added = 1), 0) AS additions, coalesce(sum(model IS NULL OR model <> ?), 0) AS unplaced,
-      (SELECT count(*) FROM changes) AS changes, (SELECT count(*) FROM requests) AS requests, (SELECT count(*) FROM orders) AS orders FROM boxes`, MODEL);
+      (SELECT count(*) FROM changes) AS changes, (SELECT count(*) FROM requests) AS requests, (SELECT count(*) FROM orders) AS orders, (SELECT count(*) FROM files WHERE done = 1) AS files FROM boxes`, MODEL);
     const seen = await this.page(this.read, "seen", null);
     const works = (await this.shared.model()) !== null;
     return {
-      memories: counted.memories, topics: (await this.topics()).length,
+      memories: counted.memories, files: counted.files, topics: (await this.topics()).length,
       phoneLastHere: seen === null ? "not known" : new Date(seen).toISOString(),
       waitingForThePhone: { additions: counted.additions, changesFromThePc: counted.changes, requestsForTheOwner: counted.requests, changesToCategories: counted.orders },
       searchByMeaning: works ? "on" : "off, so searches only go by words", notYetSearchedByMeaning: works ? counted.unplaced : undefined,

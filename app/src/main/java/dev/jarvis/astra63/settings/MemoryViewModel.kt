@@ -138,6 +138,9 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
     private var looking: Job? = null
     private var turn = 0
     private val pages = WebPages()
+
+    /** What the owner uploaded. */
+    val files = FilesModel(app, viewModelScope, parts.sharing.files)
     private val ticking = Mutex()
 
     /** Reads everything again, because the owner may have said more since. */

@@ -107,6 +107,9 @@ class Sharing(
     private data class Done(val source: String, val changed: Int, val forgotten: Int, val sorted: Int = 0, val arranged: Int = 0)
 
     private val web = Web(open, patienceMs = PATIENCE_MS)
+
+    /** The files that the owner uploaded. A [sync] never touches them, but [stop] deletes them with everything else on the server. */
+    val files = FileShelf(open) { saved()?.takeIf { it.on }?.let { state -> state.address?.let { it to state.key } } }
     private val fromPc = memory?.let { FromPc(it, notes) }
     private val forgotten: suspend () -> Set<String> = { memory?.gone().orEmpty() + notes.gone() }
     private val lock = Mutex()

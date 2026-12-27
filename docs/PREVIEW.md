@@ -1,8 +1,20 @@
-# Saraswati 0.4.6, preview 48
+# Saraswati 0.4.6, preview 49
 
 Saraswati, called Jarvis Test and then Saraswati Test until now, for 64-bit ARM phones with Android 10 or newer. Install it over the app you have to keep your chats, memories and models.
 
 ## New in this preview
+
+- **Upload files and keep them.** Open **Memories, Files**, choose any files, a CSV too, and they are stored encrypted on your own memory server. One can be up to 100 MB, all together 3 GB.
+- **Only what you say yes to.** You see each name and size first, and nothing goes until you tap **Upload**. Saraswati never uploads a file by itself.
+- **From other apps too.** Share a file and pick **Upload to Saraswati**. It asks the same question first.
+- **On your brain page** there is a **Files** tab, so you can upload from a PC and download there.
+- **AIs that you gave a key** can list your files and read text, CSVs and pictures when you ask. They can't upload, change or delete any.
+
+Keep your originals: files aren't in the app's backup, and stopping to share your memories deletes them from the server. The memory server has to be version 3.9.
+
+Not tested yet: any of this on a real phone.
+
+## New in preview 48
 
 - **Your memories are neurons, as on the web page.** Each memory is a living cell with a nucleus and branches, and a signal runs along every link. Until now the app drew them as glass balls.
 - **Each category has its colour**, the same as on the web. Touch a category above the map, and the rest steps back.

@@ -201,6 +201,37 @@ class TwoDevicesTest {
         assertFalse("Nothing is new now", pc.pc.sync())
     }
 
+    @Test fun filesGoUpOnlyWhenAskedAndComeBackWhole() = runBlocking {
+        connect()
+        val files = phone.phone.files
+        phone.notes.add("Lecture notes", "Lecture", dev.jarvis.astra63.core.NoteFile.PDF)
+        meet()
+        assertEquals("A sync uploads no file", emptyList<OwnFile>(), files.all().files)
+        val bytes = Random(1).nextBytes(2_500_000)
+        val told = mutableListOf<Float>()
+        cutAfter = 3
+        files.upload("Café plan.pdf", "application/pdf", bytes.size.toLong(), ByteArrayInputStream(bytes), "The plan") { told += it }
+        assertEquals(listOf(true, 3, 1f), listOf(told == told.sorted(), told.size, told.last()))
+        val kept = files.all().files.single()
+        assertEquals(listOf<Any>("Café plan.pdf", "application/pdf", 2_500_000L), listOf(kept.name, kept.type, kept.size))
+        val out = ByteArrayOutputStream()
+        cutBefore = 2
+        files.fetch(kept, out)
+        assertTrue(bytes.contentEquals(out.toByteArray()))
+        // Shorter than it said, as when the card is taken out.
+        try {
+            files.upload("Broken", "", 5_000_000, ByteArrayInputStream(bytes))
+            fail()
+        } catch (_: PartFailure) {
+        }
+        assertEquals(listOf(kept), files.all().files)
+        meet()
+        files.delete(kept)
+        assertEquals(OwnFiles(emptyList(), 0, 3_000_000_000, 100_000_000), files.all())
+        phone.phone.stop()
+        assertFalse(files.isOn)
+    }
+
     @Test fun offlineChangesToTheSameThingLoseNothing() = runBlocking {
         for (text in listOf("One", "Two", "Three", "Four")) phone.notes.add(text)
         phone.remember("I like tea")

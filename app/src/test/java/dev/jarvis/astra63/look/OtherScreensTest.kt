@@ -97,6 +97,12 @@ import dev.jarvis.astra63.settings.AlarmNeeds
 import dev.jarvis.astra63.settings.Backup
 import dev.jarvis.astra63.settings.LearnedScreen
 import dev.jarvis.astra63.settings.LearnedState
+import dev.jarvis.astra63.core.sharing.OwnFile
+import dev.jarvis.astra63.core.sharing.OwnFiles
+import dev.jarvis.astra63.settings.FileSheet
+import dev.jarvis.astra63.settings.FilesState
+import dev.jarvis.astra63.settings.MovingFile
+import dev.jarvis.astra63.settings.PickedFile
 import dev.jarvis.astra63.settings.MemoryCalls
 import dev.jarvis.astra63.settings.MemoryScreen
 import dev.jarvis.astra63.settings.MemorySheet
@@ -389,6 +395,13 @@ class OtherScreensTest : LookTest() {
             ))
         }
     }
+    private val uploads = FilesState(all = OwnFiles(listOf(
+        OwnFile("a", "Spending 2026.csv", "text/csv", 48_200, ago(0)), OwnFile("b", "Tenancy agreement.pdf", "application/pdf", 2_300_000, ago(2)), OwnFile("c", "Summer in Lisbon.mp4", "video/mp4", 74_000_000, ago(9)),
+    ), 76_348_200, 3_000_000_000, 100_000_000))
+    private fun files(name: String, state: FilesState) = both(name) { MemoryScreen(shelved, MemoryCalls(), sheet = FileSheet, files = state) }
+    @Test fun memoryFiles() = files("memory-files", uploads)
+    @Test fun memoryFilesAsked() = files("memory-files-asked", uploads.copy(picked = listOf(PickedFile(android.net.Uri.EMPTY, "Payslip March.pdf", 180_000), PickedFile(android.net.Uri.EMPTY, "Holiday.jpg", 3_400_000))))
+    @Test fun memoryFilesMoving() = files("memory-files-moving", uploads.copy(moving = MovingFile("Holiday.jpg", true, 0.4f, 2, 2)))
     @Test fun memoryTasks() = both("memory-tasks") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All()) }
     @Test fun memoryBoard() = both("memory-board") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All(TaskView.Board)) }
     @Test fun memoryCalendar() = both("memory-calendar") { MemoryScreen(busy, MemoryCalls(), sheet = TaskSheet.All(TaskView.Calendar)) }
