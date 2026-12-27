@@ -61,6 +61,9 @@ android {
                 it.maxHeapSize = "3g"
                 // What ran before in the same process changes how much memory drawing takes, so each class gets one of its own.
                 it.setForkEvery(1)
+                // Robolectric fetches its own Android, and Maven Central often answers GitHub's machines with "too many requests".
+                it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+                it.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
             }
         }
     }
