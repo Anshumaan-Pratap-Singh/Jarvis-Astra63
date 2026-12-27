@@ -57,14 +57,14 @@ with_model() {
   adb logcat -b all -c
   adb shell am start -W -n "$package/dev.jarvis.astra63.MainActivity"
   wait_for 'text="Hello, I’m Iris\."' 60
-  sleep 8; adb logcat -d -s Face; peek iris
+  # An emulator that has only just started builds the screen anew once, 3 to 30 seconds after the app opens, and a touch
+  # at that moment is lost. So let that pass first.
+  sleep 45; adb logcat -d -s Face; peek iris
   tap 'Choose a model'
   wait_for 'text="LFM3 1.7B"' 60
   tap 'LFM3 1.7B'
   wait_for 'text="Download \(989.MB\)"'
   tap 'Download \(989.MB\)'
-  # An emulator that has only just started can build the screen anew at this moment, and the touch is lost.
-  sleep 5; if dump | grep -qE 'text="Download \(989.MB\)"'; then echo 'The touch was lost, so once more.'; tap 'Download \(989.MB\)'; fi
   wait_for 'text="On this phone"' 600
   tap 'Talk to Iris'
   wait_free 180
