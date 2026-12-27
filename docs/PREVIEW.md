@@ -8,7 +8,7 @@ Saraswati, called Jarvis Test and then Saraswati Test until now, for 64-bit ARM 
 - **Each category has its colour**, the same as on the web. Touch a category above the map, and the rest steps back.
 - **Only what is real.** Every cell is one of your memories, and lines only join those that are linked. A few memories make a web, and as they grow into the hundreds the web turns into a brain by itself.
 
-Seen on the owner’s phone: the map looks right and moves smoothly, with 56 pictures a second in its speed test, 43 at the lowest.
+Seen on the owner’s phone: the map looks right and moves smoothly. With it open, the speed test shows 60 pictures a second for the page and 56 for the ball.
 
 ## New in preview 47
 
