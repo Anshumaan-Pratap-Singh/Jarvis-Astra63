@@ -16,6 +16,7 @@ class TurnsTest {
         assertFalse("nothing changes until the model starts", turns.choose(32.0, free = true))
         assertTrue(turns.choose(48.0, free = false))
         assertFalse(turns.onChip)
+        assertFalse("it wasn't slow", turns.lost(48.0))
     }
 
     @Test fun `a slow chip loses him for a while`() {
@@ -101,7 +102,9 @@ class TurnsTest {
         val turns = Turns()
         turns.share(2, chip = 1.0, hand = 0.0, shared = false)
         assertFalse(turns.onChip)
+        assertTrue(turns.lost(2_000.0))
         turns.again()
+        assertFalse(turns.lost(2_000.0))
         assertTrue(turns.choose(2_000.0, free = true))
     }
 

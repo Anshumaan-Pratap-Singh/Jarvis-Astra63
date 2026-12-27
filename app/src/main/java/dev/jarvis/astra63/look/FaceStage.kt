@@ -424,7 +424,7 @@ internal class FaceStage(private val context: Context, private val loudness: (Lo
                     cost = 0.0
                     theatre.changed()
                     // With pictures ahead of their time the chip was too slow, so before the processor gets him it shows what it can do without.
-                    if (was && both.plainly()) {
+                    if (was && both.slow(ms) && both.plainly()) {
                         Pace.why = "drawing ahead stopped: ${both.why}"
                         Log.i("Face", Pace.why)
                         size?.let(::start)

@@ -143,6 +143,9 @@ internal class BothScreen(private val hand: HandScreen, private val chip: ChipSc
         seen = false
     }
 
+    /** The chip has lost him because it was slow, and not because the owner or somebody else wants it. */
+    fun slow(now: Double) = turns.lost(now)
+
     /** Why the chip lost him last, or nothing. */
     val why get() = turns.why
 

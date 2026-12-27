@@ -216,6 +216,9 @@ internal class Turns {
         seen = WARMING
     }
 
+    /** At [now] the chip may not have him, because it was slow, late or drew nothing. */
+    fun lost(now: Double) = now < maxOf(refused, behind, blank) || shared && now < crowded
+
     /** The chip draws in another way from now on, so what is known about it no longer holds. */
     fun again() {
         refused = 0.0
