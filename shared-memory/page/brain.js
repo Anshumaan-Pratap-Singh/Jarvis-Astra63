@@ -245,7 +245,7 @@
       const fill = (some) => list.replaceChildren(...some.slice(0, 100).map((index) => row(index, said(key(new Date(memory(index).updated))))), ...(some.length ? [] : [h('p', { class: 'none' }, 'Nothing found.')]));
       fill(found);
       // Jarvis's server also finds what means the same in other words.
-      if (words.length && HOST.asks) setTimeout(async () => { if (mine !== asked) return; try { const answer = JSON.parse((await HOST.tool('search_memory', { query: S.asked, limit: 20 })).content[0].text); if (mine === asked) fill([...new Set([...answer.map((one) => S.brain.memories.findIndex((other) => other.id === one.id)).filter((index) => index >= 0), ...found])]); } catch { /* The words alone have to do. */ } }, 500);
+      if (words.length && HOST.asks) setTimeout(async () => { if (mine !== asked) return; try { const answer = JSON.parse((await HOST.tool('search_memory', { query: S.asked, limit: 20, everywhere: true })).content[0].text); if (mine === asked) fill([...new Set([...answer.map((one) => S.brain.memories.findIndex((other) => other.id === one.id)).filter((index) => index >= 0), ...found])]); } catch { /* The words alone have to do. */ } }, 500);
     };
     field.oninput = look; field.value = S.asked ?? ''; look(); setTimeout(() => field.focus({ preventScroll: true }));
     return [field, list];

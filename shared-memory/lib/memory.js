@@ -28,6 +28,15 @@ const WORDS_COUNT = 0.06;
 /** Less close than this has nothing to do with the question, unless it shares its words. It is low, because an AI can tell for itself what helps. */
 const CLOSE = 0.62;
 
+/** How many links a search follows from where it began. */
+const MOST_STEPS = 3;
+
+/** How much closer to the question something has to be for each step that it is further away. */
+const A_STEP = 0.02;
+
+/** How many names a search gives of what fits too, but isn't linked to where it began. */
+const OTHER_STARTS = 3;
+
 const PLACING_MS = 8_000;
 const LONGEST = 2_000;
 
@@ -651,8 +660,55 @@ class Memories {
 
   // ---- For other AIs ----
 
-  /** The closest in meaning, with something extra for the same words. Rare words count for more. */
+  /** The closest in the whole brain, whatever is linked to what. */
   async search(query, limit, only = {}) {
+    const { ranked, words } = await this.ranked(query, only);
+    const best = ranked.filter((one) => one.fits).slice(0, limit);
+    return this.shown(await this.items(best.map((one) => one.id)), new Map(best.map(({ id, part }) => [id, part])), SHOWN, words);
+  }
+
+  /**
+   * The one that fits [query] best, and then only what its links lead to, as the owner wants it.
+   *
+   * What it is linked to directly always counts. Further along, only what fits the question does. Null when nothing fits.
+   *
+   * @param start The id of the one to begin at, instead of the best.
+   */
+  async follow(query, limit, only = {}, start) {
+    const { ranked, words } = await this.ranked(query, only);
+    const links = await this.links();
+    const known = new Map(ranked.map((one) => [one.id, one]));
+    const first = start === undefined ? ranked.find((one) => one.fits) : known.get(start);
+    if (!first) return null;
+    const beside = new Map();
+    for (const [one, other] of links) for (const [from, to] of [[one, other], [other, one]]) beside.set(from, [...(beside.get(from) ?? []), to]);
+    const steps = new Map([[first.id, 0]]), through = new Map();
+    // The list grows while it is gone through, so what is nearer always comes first.
+    const way = [first.id];
+    for (const id of way) {
+      if (steps.get(id) === MOST_STEPS) continue;
+      for (const next of (beside.get(id) ?? []).filter((other) => known.has(other) && !steps.has(other))) {
+        steps.set(next, steps.get(id) + 1);
+        through.set(next, id);
+        way.push(next);
+      }
+    }
+    const worth = (one) => one.score - A_STEP * steps.get(one.id);
+    const linked = ranked.filter((one) => one !== first && steps.has(one.id) && (one.fits || steps.get(one.id) === 1)).sort((one, other) => worth(other) - worth(one));
+    const chosen = [first, ...linked.slice(0, limit - 1)];
+    const others = ranked.filter((one) => one.fits && !steps.has(one.id)).slice(0, OTHER_STARTS);
+    const items = await this.items(chosen.map((one) => one.id));
+    const [startedAt, ...found] = await this.shown(items, new Map(chosen.map(({ id, part }) => [id, part])), SHOWN, words);
+    const named = await this.items([...others.map((one) => one.id), ...new Set(found.map((one) => through.get(one.id)))]);
+    const names = new Map(named.map((item) => [item.id, called(item)]));
+    return {
+      startedAt, linked: found.map((one) => ({ steps: steps.get(one.id), through: names.get(through.get(one.id)), ...one })), moreLinked: linked.length - found.length || undefined,
+      notLinked: others.map(({ id }) => ({ id, text: names.get(id) })),
+    };
+  }
+
+  /** Everything that [only] allows, the closest in meaning first, with something extra for the same words. Rare words count for more. */
+  async ranked(query, only) {
     const words = wordsOf(query).slice(0, 20);
     // The model works on another thread, so everything can be fetched meanwhile.
     const [asked, { shelves, beside }] = await Promise.all([this.shared.model().then((model) => model && model.ask(query)), this.everything()]);
@@ -668,15 +724,14 @@ class Memories {
     const weights = words.map((_, at) => Math.log(1 + all.length / (all.filter((one) => one.has[at]).length || 0.5)));
     const whole = weights.reduce((sum, weight) => sum + weight, 0) || 1;
     const allowed = await this.allowed(only);
-    const best = all.filter((one) => !allowed || allowed.has(one.id)).map(({ id, has, near, part }) => {
+    const ranked = all.filter((one) => !allowed || allowed.has(one.id)).map(({ id, has, near, part }) => {
       const shared = weights.reduce((sum, weight, at) => sum + (has[at] ? weight : 0), 0) / whole;
       // Where nothing is close in meaning, the words say which part it was.
       return { id, part: near > CLOSE ? part : undefined, fits: near > CLOSE || shared > 0, score: Math.max(near, CLOSE) + WORDS_COUNT * shared };
-    }).filter((one) => one.fits).sort((one, other) => other.score - one.score || (one.id < other.id ? -1 : 1)).slice(0, limit);
-    const items = await this.items(best.map((one) => one.id));
+    }).sort((one, other) => other.fits - one.fits || other.score - one.score || (one.id < other.id ? -1 : 1));
     // Whoever asked has their answer either way, and the next one tries again.
     if (beside.ids.length > ON_A_SHELF) await this.shelve().catch(() => {});
-    return this.shown(items, new Map(best.map(({ id, part }) => [id, part])), SHOWN, words);
+    return { ranked, words };
   }
 
   /** What Jarvis has grouped, with his own short summary of each. */
@@ -1137,7 +1192,7 @@ class Memories {
         text: long ? partsOf(item.text)[parts.get(item.id)] ?? partWith(words, item.text) ?? item.text.slice(0, most) : item.text, onlyPart: long || undefined, pictures: lookedAt(item).reduce((sum, one) => sum + (pictures.get(one) ?? 0), 0) || undefined, addedBy: item.source ?? item.from ?? "the owner", categories: layers?.placesOf(item.id),
         saved: new Date(item.created).toISOString().slice(0, 10), updated: new Date(item.updated).toISOString().slice(0, 10),
         linkedTo: neighbours(links, item.id).map((id) => others.get(id)).filter(Boolean).sort((one, other) => one.created - other.created)
-          .map(({ id, title, text }) => ({ id, text: title ?? (text.length > 200 ? `${text.slice(0, 200)}…` : text) })),
+          .map((other) => ({ id: other.id, text: called(other) })),
       };
     });
   }
@@ -1173,6 +1228,9 @@ function partWith(words, text) {
   }
   return best;
 }
+
+/** What stands for an item where there is no room for all of it. */
+const called = ({ title, text }) => title ?? (text.length > 200 ? `${text.slice(0, 200)}…` : text);
 
 const coded = (place) => Buffer.from(place.buffer, place.byteOffset, place.length).toString("base64");
 const hex = (bytes) => Buffer.from(bytes).toString("hex");

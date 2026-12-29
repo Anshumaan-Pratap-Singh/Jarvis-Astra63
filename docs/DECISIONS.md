@@ -1,5 +1,14 @@
 # Decisions
 
+## A search follows the links (memory server 5.3)
+
+On 29 December 2026 the owner asked that an AI finds the right note and then follows its links, without being told to, and searches the entire brain only when told to explicitly.
+
+- `search_memory` begins at the one memory that fits best. Everything linked to it directly counts, and what is two or three links away only if it fits the question. The best of these go to the AI, eight in all unless it asks for more. Following every link to its end was left out: in a well-linked brain that reaches nearly everything.
+- The server still compares the question with every memory to find where to begin. The AI only sees the result.
+- Up to three memories that fit but aren't linked are named, so that a wrong beginning can be put right with `startAt`.
+- `everywhere` gives the best matches wherever they are. The tool tells AIs to set it only when the owner says so. The page's search field always does.
+
 ## A new device scans its way in (memory server 5.1)
 
 The owner found it hard to get the page's link to another device without emailing it, and on 29 December 2026 said yes to a QR code as in WhatsApp Web. The new device shows it, and a phone that is signed in scans it with its camera.

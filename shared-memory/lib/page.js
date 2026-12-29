@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 /** Where AIs find the page. It has the version in it, because some keep a page that they have seen before. */
-export const VERSION = "5.2";
+export const VERSION = "5.3";
 export const PAGE = `ui://jarvis/brain-${VERSION}.html`;
 export const PAGE_TYPE = "text/html;profile=mcp-app";
 

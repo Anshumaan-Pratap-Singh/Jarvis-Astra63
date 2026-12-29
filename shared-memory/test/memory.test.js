@@ -48,7 +48,7 @@ const use = async (key, name, given) => {
   return { text: result.content[0].text, failed: result.isError };
 };
 const search = async (query) => {
-  const { text } = await use(claude, "search_memory", { query });
+  const { text } = await use(claude, "search_memory", { query, everywhere: true });
   return text.startsWith("[") ? JSON.parse(text) : [];
 };
 
@@ -309,6 +309,32 @@ test("gives a phone that was set up anew everything back, and changes nothing", 
   assert.equal((await database.execute("SELECT count(*) AS n FROM boxes")).rows[0].n, 71);
 });
 
+test("a search begins at the right note and follows its links, unless the whole brain is asked for", async () => {
+  const boat = item("boat", "The boat is called Heron"), engine = item("engine", "Its engine needs a new belt"), shop = item("shop", "The shop in Whitby sells a belt for the Heron"), far = item("far", "Whitby has good chips");
+  const other = item("other", "A heron stood in the garden"), wood = item("wood", "Oak lasts longest");
+  await sync([boat, engine, shop, far, other, wood], { links: [["boat", "engine"], ["engine", "shop"], ["engine", "wood"], ["far", "shop"]] });
+  const go = async (given) => JSON.parse((await use(reader, "search_memory", given)).text);
+  const way = await go({ query: "what is the boat Heron called" });
+  assert.equal(way.startedAt.id, "boat");
+  // Linked directly, it is there without a word in common. Further away, only what fits is.
+  assert.deepEqual(way.linked.map((one) => [one.id, one.steps, one.through]).sort(), [["engine", 1, boat.text], ["shop", 2, engine.text]]);
+  assert.deepEqual(way.notLinked, [{ id: "other", text: other.text }]);
+  const short = await go({ query: "boat Heron", limit: 2 });
+  assert.deepEqual([short.linked.length, short.moreLinked], [1, 1]);
+  assert.equal((await go({ query: "boat Heron", limit: 1 })).linked.length, 0);
+
+  assert.deepEqual(await go({ query: "boat Heron", startAt: "other" }).then((one) => [one.startedAt.id, one.linked]), ["other", []]);
+  assert.equal((await use(reader, "search_memory", { query: "boat", startAt: "nowhere" })).failed, true);
+  assert.equal((await use(reader, "search_memory", { query: "zebra" })).text, "Nothing was found.");
+  assert.deepEqual((await go({ query: "boat Heron", everywhere: true })).map((one) => one.id).sort(), ["boat", "other", "shop"]);
+});
+
+test("a search along the links stays in the category or topic that was asked for", async () => {
+  await update([cake, priya, lake], { links: [["cake", "priya"], ["cake", "lake"]], topics: [party] });
+  const { startedAt, linked } = JSON.parse((await use(reader, "search_memory", { query: "cake", topic: party.id })).text);
+  assert.deepEqual([startedAt.id, linked.map((one) => one.id)], ["cake", party.members.filter((id) => id !== "cake" && id !== "lake")]);
+});
+
 test("finds what is meant in other words", { skip: !(await meaning()) && "The model isn't here: npm run postinstall" }, async () => {
   const mind = [["nuts", "I'm allergic to penicillin"], ["rent", "My rent goes up to seven hundred in April"], ["fly", "I'm terrified of flying"], ["cat", "The vet said Biscuit is overweight"], ["maya", "My sister Maya lives in Leeds"]];
   await update(mind.map(([id, text]) => item(id, text)));
@@ -522,10 +548,10 @@ test("a search can be narrowed down to a topic and to when something was saved o
     const { text } = await use(reader, name, given);
     return text.startsWith("[") ? JSON.parse(text).map((one) => one.id).sort() : text;
   };
-  assert.deepEqual(await ids("search_memory", { query: "cake" }), ["late", "old"]);
-  assert.deepEqual(await ids("search_memory", { query: "cake", topic: "Priya's party" }), ["old"]);
-  assert.deepEqual(await ids("search_memory", { query: "cake", from: "2026-01-01" }), ["late", "old"]);
-  assert.deepEqual(await ids("search_memory", { query: "cake", from: "2026-01-01", by: "saved" }), ["late"]);
+  assert.deepEqual(await ids("search_memory", { query: "cake", everywhere: true }), ["late", "old"]);
+  assert.deepEqual(await ids("search_memory", { query: "cake", topic: "Priya's party", everywhere: true }), ["old"]);
+  assert.deepEqual(await ids("search_memory", { query: "cake", from: "2026-01-01", everywhere: true }), ["late", "old"]);
+  assert.deepEqual(await ids("search_memory", { query: "cake", from: "2026-01-01", by: "saved", everywhere: true }), ["late"]);
   assert.deepEqual(await ids("recent_memories", { until: "2025-12-01", by: "saved" }), ["old"]);
   assert.deepEqual(await ids("recent_memories", { topic: "t1" }), ["lake", "old"]);
   assert.match(await ids("search_memory", { query: "cake", topic: "whales" }), /no such topic/);
@@ -665,7 +691,7 @@ test("shows the categories, what is in them and what isn't sorted", async () => 
   assert.equal((await inside("projects", { limit: 1 })).goesOnAt, 1);
   assert.equal((await use(reader, "read_category", { category: "Hats" })).failed, true);
   assert.deepEqual((await search("lemon"))[0].categories, ["Projects I’m currently pursuing"]);
-  assert.equal(JSON.parse((await use(claude, "search_memory", { query: "café lemon", category: "app" })).text).length, 1);
+  assert.equal(JSON.parse((await use(claude, "search_memory", { query: "café lemon", category: "app", everywhere: true })).text).length, 1);
   assert.equal((await use(claude, "recent_memories", { category: "Hats" })).failed, true);
 });
 
