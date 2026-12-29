@@ -4,24 +4,6 @@ A second brain on a website of its own: memories and linked notes on a 3D map, s
 
 It runs on Vercel's free plan, with a Turso database from Vercel's marketplace. Whoever sets it up has a copy of their own, which shares nothing with anybody else's.
 
-## Set it up
-
-1. Make up a setup code of at least 8 characters and write it down.
-2. [Open Vercel with everything filled in](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FAnshumaan-Pratap-Singh%2FJarvis-Astra63%2Ftree%2Fmain%2Fown-brain&project-name=my-brain&repository-name=my-brain&env=SETUP_CODE&envDescription=Make%20up%20a%20code%20of%20at%20least%208%20characters%20and%20write%20it%20down.%20It%20makes%20the%20brain%20yours.&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22tursocloud%22%2C%22productSlug%22%3A%22database%22%2C%22protocol%22%3A%22storage%22%7D%5D), sign in with GitHub, add the free Turso database, type your setup code at `SETUP_CODE`, and deploy.
-3. Open the address that Vercel gives you, followed by `/brain`. Type the setup code, scan the QR code with an authenticator app, type its 6 digits, and save your link.
-4. Give your AI the same address, followed by `/mcp`, as a custom connector. It sends you to your page, where you let it in.
-
-Keep the link and the setup code. The link is the key to everything that is stored, so without it nobody can open the brain again. The setup code replaces a lost authenticator app.
-
-## Bring a copy up to date
-
-A copy doesn't update itself. Nothing that is remembered is in it, so it can be replaced at any time.
-
-1. Save a backup under Controls.
-2. Download [this repository as a ZIP](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/archive/refs/heads/main.zip) and unpack it.
-3. On GitHub, open your copy, press Add file, then Upload files. Drag in everything that is inside the folder `own-brain`, but not the folder itself, and commit directly to the main branch.
-4. Vercel deploys it by itself. The link, the setup code, the memories and the AIs that are connected all stay.
-
 ## How it works
 
 - `/brain` is the owner's page. It takes a key, which stands behind the `#` in the link, and a 6-digit code (RFC 6238). `lib/entry.js` decides who gets in: the page asks for a code each time that it is opened, and after five minutes out of sight. `lib/control.js` holds everything that only the owner can do.
