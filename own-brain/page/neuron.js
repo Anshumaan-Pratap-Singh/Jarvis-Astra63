@@ -46,8 +46,9 @@
       void main() { float s = position.x, k = s + .03; edge = position.y; lit = look.x; dim = look.y; tone = tint; vec3 w = vec3(sin(from.y * 9. + to.x * 7.), sin(from.z * 8. + to.y * 9.), sin(from.x * 7. + to.z * 8.)), w1 = w * .11, w2 = w.yzx * .05;
         vec4 p = ribbon(root + (mix(from, to, s) + w1 * sin(s * 3.1416) + w2 * sin(s * 6.2832)) * look.z, root + (mix(from, to, k) + w1 * sin(k * 3.1416) + w2 * sin(k * 6.2832)) * look.z, mix(thick.x, thick.y, sqrt(s)) * look.z); depth = behind(p); gl_Position = projectionMatrix * p; }`,
     fragmentShader: `varying float edge; ${common} void main() { ${ROUND} vec3 q = flesh(n, v, tone) + lit * tone * .4; ${sink} }` });
-  // The light around a cell is added to what lies behind it and leaves the page's own background showing.
-  const glow = () => new T.ShaderMaterial({ uniforms: { pixel: { value: 1 } }, transparent: true, depthWrite: false, depthTest: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
+  // The light around a cell lies behind all cells and leaves the page's own background showing. Where lights meet, the brightest one
+  // counts and they are never added up, so a hundred cells side by side are no brighter than one.
+  const glow = () => new T.ShaderMaterial({ uniforms: { pixel: { value: 1 } }, depthWrite: false, depthTest: false, blending: T.CustomBlending, blendEquation: T.MaxEquation, blendEquationAlpha: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
     vertexShader: `${BACK} uniform float pixel; attribute vec3 tint; attribute vec2 look; varying vec3 tone; varying float k; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); tone = tint; k = look.y * (1. - .7 * behind(m)); gl_Position = projectionMatrix * m; gl_PointSize = 2. * look.x * length(modelViewMatrix[0].xyz) / (pixel * -m.z); }`,
     fragmentShader: 'varying vec3 tone; varying float k; void main() { float f = max(0., 1. - length(gl_PointCoord - .5) * 2.); gl_FragColor = vec4(tone * f * f * f * k, 0.); }' });
 
@@ -108,12 +109,13 @@
   /** Whether every cell lies where it did when it was last sent. */
   function settled() { let calm = true; for (const n of notes) { const was = n.sent ??= new T.Vector3(9, 9, 9); if (was.distanceToSquared(n.at) > 1e-7) { was.copy(n.at); calm = false; } } return calm; }
   function send(show) {
-    // The light of many cells adds up, so each gives less of it the more there are.
-    const { bodies, axons, arms, light, twigs } = cells, shine = .42 * Math.min(1, 150 / notes.length);
+    const { bodies, axons, arms, light, twigs } = cells, shine = .42,
+      // Where there are many links, each is finer and quieter, so that they don't cover the cells.
+      fine = clamp(Math.sqrt(1.2 * notes.length / Math.max(1, links.length)), .5, 1);
     notes.forEach((n, i) => { const lit = clamp(n.heat - 1, 0, 1); n.big = S.ball * (.3 + .7 * clamp(n.alive.at, 0, 1)) * (1 + .35 * lit) * show; bodies.setMatrixAt(i, m4.compose(n.at, q.identity(), full.set(n.big, n.big, n.big))); bodies.look.setXYZ(i, lit, clamp(n.heat, 0, 1), 0);
       light.at.setXYZ(i, n.at.x, n.at.y, n.at.z); light.look.setXY(i, n.big * 3.5, shine * clamp(n.heat, .1, 1.8) * show); }); for (const one of [bodies.instanceMatrix, bodies.look, light.at, light.look]) one.needsUpdate = true;
     twigs.forEach(({ n }, i) => { arms.root.setXYZ(i, n.at.x, n.at.y, n.at.z); arms.look.setXYZ(i, clamp(n.heat - 1, 0, 1), clamp(n.heat, 0, 1), n.big); }); arms.root.needsUpdate = arms.look.needsUpdate = true;
-    links.forEach((l, i) => { const a = l.a.at, b = l.b.at; axons.from.setXYZ(i, a.x, a.y, a.z); axons.to.setXYZ(i, b.x, b.y, b.z); axons.look.setXYZW(i, l.lit, clamp(l.grown.at, 0, 1), .085, clamp(l.lit > .3 ? 1 : Math.min(l.a.heat, l.b.heat), 0, 1)); });
+    links.forEach((l, i) => { const a = l.a.at, b = l.b.at; axons.from.setXYZ(i, a.x, a.y, a.z); axons.to.setXYZ(i, b.x, b.y, b.z); axons.look.setXYZW(i, l.lit, clamp(l.grown.at, 0, 1), .085 * Math.max(fine, l.lit), clamp(l.lit > .3 ? 1 : Math.min(l.a.heat, l.b.heat) * fine, 0, 1)); });
     axons.from.needsUpdate = axons.to.needsUpdate = axons.look.needsUpdate = true; u.size.value = S.ball;
   }
 

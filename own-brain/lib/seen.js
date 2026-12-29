@@ -130,14 +130,14 @@ export function nameOf({ title, text }, most = 60) {
 const BEGINNING = 160;
 
 /** Everything that the page shows. Memories are named by their place in `memories`, which keeps it small. */
-export function brainOf({ items, links, layers, texts, images }) {
+export function brainOf({ items, links, layers, images }) {
   const at = new Map(items.map((item, index) => [item.id, index]));
   const here = (ids) => [...new Set(ids)].map((id) => at.get(id)).filter((index) => index !== undefined);
   return {
     made: Date.now(),
     memories: items.map((item) => ({
       id: item.id, name: nameOf(item), title: item.title, by: item.source, created: item.created, updated: item.updated,
-      begins: plain(item.text.slice(0, BEGINNING * 2)).replace(/\s+/g, " ").slice(0, BEGINNING), text: texts ? item.text.slice(0, texts) : undefined,
+      begins: plain(item.text.slice(0, BEGINNING * 2)).replace(/\s+/g, " ").slice(0, BEGINNING),
     })),
     links: links.map(here).filter((link) => link.length === 2),
     layers: {

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { createClient } from "@libsql/client";
-import { codeAt, stepAt } from "../lib/codes.js";
+import { codeAt, passFor, squares, stepAt } from "../lib/codes.js";
 import { brainDoor, guestDoor, seeDoor } from "../lib/doors.js";
 import { Entry, hashOf, newKey } from "../lib/entry.js";
 import { PIECE } from "../lib/files.js";
@@ -20,9 +20,9 @@ const folder = mkdtempSync(join(tmpdir(), "brain-"));
 let count = 0, database, entry, me;
 
 const ask = async (sent, who = me) => {
-  const reply = await brainDoor(new Request(`${SITE}/brain`, { method: "POST", headers: { ...(who?.key && { Authorization: `Bearer ${who.key}` }), ...(who?.pass && { Cookie: `__Host-brain=${who.pass}` }) }, body: JSON.stringify(sent) }), entry);
-  const pass = /^__Host-brain=([^;]*);/.exec(reply.headers.get("Set-Cookie") ?? "")?.[1];
-  return { status: reply.status, ...(await reply.json()), ...(pass !== undefined && { pass }) };
+  const reply = await brainDoor(new Request(`${SITE}/brain`, { method: "POST", headers: { ...(who?.key && { Authorization: `Bearer ${who.key}` }), ...(who?.pass && { "X-Pass": who.pass }) }, body: JSON.stringify(sent) }), entry);
+  assert.match(reply.headers.get("Set-Cookie"), /^__Host-brain=; .*Max-Age=0/, "No browser keeps a pass");
+  return { status: reply.status, ...(await reply.json()) };
 };
 const control = async (name, given) => {
   const answer = await ask({ do: "control", name, given });
@@ -173,7 +173,7 @@ test("an AI with a key does what it may, and nothing else", async () => {
   }
   const added = await use(writer, "remember", { text: "The party is on 4 March", category: "People › Priya Shah" });
   assert.match(added.text, /Remembered.*People › Priya Shah/);
-  const [found] = JSON.parse((await use(reader, "search_memory", { query: "party" })).text);
+  const { startedAt: found } = JSON.parse((await use(reader, "search_memory", { query: "party" })).text);
   assert.deepEqual([found.text, found.addedBy, found.categories], ["The party is on 4 March", "Writer", ["People › Priya Shah"]]);
   const names = async (key) => (await (await rpc(key, "tools/list")).json()).result.tools.map((tool) => tool.name);
   const [all, few] = [await names(writer), await names(reader)];
@@ -372,15 +372,70 @@ test("the database alone shows no memory, title, category or key", async () => {
   }
 });
 
-test("a link from show_brain opens one box, and only for an hour", async () => {
+test("an AI's link to the page asks for a code like any other", async () => {
   await control("add", { text: "Something" });
   const { key } = await control("letIn", { name: "Claude", mayAdd: false });
-  const [, id] = /see\?of=([\w-]{22})#/.exec((await use(key, "show_brain")).text);
-  const see = (of) => seeDoor(new Request(`${SITE}/see?box=${of}`), entry.store);
-  assert.equal((await see(id)).status, 200);
-  assert.equal((await see("a".repeat(22))).status, 404);
-  await entry.store.read("UPDATE views SET until = 1");
-  assert.equal((await see(id)).status, 404);
+  const { text } = await use(key, "show_brain");
+  assert.match(text, /https:\/\/brain\.example\/brain\n/);
+  assert.doesNotMatch(text, /see\?of=|#/);
+  assert.deepEqual([seeDoor().status, seeDoor().headers.get("Location")], [302, "/brain"]);
+});
+
+test("a search begins at the right note and follows its links, unless the whole brain is asked for", async () => {
+  const add = async (text, linkTo = []) => (await control("add", { text, linkTo })).id;
+  const boat = await add("The boat is called Heron"), engine = await add("Its engine needs a new belt", [boat]), shop = await add("The shop in Whitby sells a belt for the Heron", [engine]);
+  await add("Whitby has good chips", [shop]);
+  await add("Oak lasts longest", [engine]);
+  const other = await add("A heron stood in the garden");
+  const { key } = await control("letIn", { name: "Claude", mayAdd: false });
+  const go = async (given) => JSON.parse((await use(key, "search_memory", given)).text);
+  const way = await go({ query: "what is the boat Heron called" });
+  assert.equal(way.startedAt.id, boat);
+  // Linked directly, it is there without a word in common. Further away, only what fits is.
+  assert.deepEqual(new Map(way.linked.map((one) => [one.id, [one.steps, one.through]])), new Map([[engine, [1, "The boat is called Heron"]], [shop, [2, "Its engine needs a new belt"]]]));
+  assert.deepEqual(way.notLinked, [{ id: other, text: "A heron stood in the garden" }]);
+  const short = await go({ query: "boat Heron", limit: 2 });
+  assert.deepEqual([short.linked.length, short.moreLinked], [1, 1]);
+  assert.deepEqual(await go({ query: "boat Heron", startAt: other }).then((one) => [one.startedAt.id, one.linked]), [other, []]);
+  assert.equal((await use(key, "search_memory", { query: "boat", startAt: "nowhere" })).failed, true);
+  assert.equal((await use(key, "search_memory", { query: "zebra" })).text, "Nothing was found.");
+  assert.deepEqual((await go({ query: "boat Heron", everywhere: true })).map((one) => one.id).sort(), [boat, other, shop].sort());
+  await control("sort", { id: boat, shelves: ["projects"] });
+  const kept = await go({ query: "boat Heron", category: "Projects" });
+  assert.deepEqual([kept.startedAt.id, kept.linked, kept.notLinked], [boat, [], []], "It stays in the category that was asked for");
+  // Whoever connects is told so, whichever rule the owner chose.
+  for (const freely of [false, true]) {
+    await control("set", { freely });
+    const { result } = await (await rpc(key, "initialize", { protocolVersion: "2025-11-25", capabilities: {} })).json();
+    assert.match(result.instructions, /follows its links/);
+  }
+});
+
+test("a new device gets the key from one that is signed in, and nobody else can give or read it", async () => {
+  const point = (lead = 4) => Buffer.concat([Buffer.from([lead]), randomBytes(64)]).toString("base64url");
+  const stranger = async (sent) => { const { status, ...answer } = await ask(sent, null); return status === 200 ? answer : status; };
+  const to = point(), box = "x".repeat(200);
+  assert.deepEqual(await stranger({ do: "meet", to }), squares(`${SITE}/brain#new.${to}`));
+  for (const odd of [{ do: "meet", to: point(5) }, { do: "meet" }, { do: "fetch", to: "x" }]) assert.equal(await stranger(odd), 400);
+  for (const sent of [{ do: "hand", to, box }, { do: "link" }]) {
+    assert.deepEqual(await stranger(sent), { state: "gone" });
+    assert.deepEqual(await ask(sent, { key: me.key }), { status: 200, state: "code" }, "Not without a code");
+  }
+  assert.deepEqual(await stranger({ do: "fetch", to }), {}, "Nothing was passed so far");
+  for (const odd of [{ to: point(5), box }, { to, box: "short" }, { to, box: "<".repeat(200) }, { to }]) assert.equal((await ask({ do: "hand", ...odd })).status, 400);
+  assert.equal((await ask({ do: "hand", to, box })).handed, true);
+  assert.deepEqual(await stranger({ do: "fetch", to }), { box });
+  assert.deepEqual(await stranger({ do: "fetch", to: point() }), {}, "Only for the device whose code was scanned");
+  await entry.store.read("UPDATE handed SET at = at - 301000");
+  assert.deepEqual(await stranger({ do: "fetch", to }), {}, "It ends after five minutes");
+  await ask({ do: "hand", to: point(), box });
+  assert.equal((await entry.store.read("SELECT count(*) AS n FROM handed"))[0].n, 1, "What is over is deleted");
+});
+
+test("the pass of an open page ends after half an hour without a word from it", async () => {
+  assert.ok((await ask({ do: "look" })).pass, "Each answer has a new one");
+  const old = passFor(me.secret, Date.now() - 1);
+  assert.equal((await ask({ do: "look" }, { key: me.key, pass: old })).state, "code");
 });
 
 test("the page is whole and asks nobody else for anything", async () => {
@@ -396,5 +451,5 @@ test("search finds what means the same", { skip: (await meaning()) === null && "
   await control("add", { text: "Priya cannot eat walnuts or almonds" });
   await control("add", { text: "The boiler was repaired in October" });
   const { key } = await control("letIn", { name: "Claude", mayAdd: false });
-  assert.match(JSON.parse((await use(key, "search_memory", { query: "Who has a nut allergy?" })).text)[0].text, /Priya/);
+  assert.match(JSON.parse((await use(key, "search_memory", { query: "Who has a nut allergy?" })).text).startedAt.text, /Priya/);
 });

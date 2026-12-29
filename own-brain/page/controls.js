@@ -160,10 +160,10 @@
 
   function locks() {
     const { h } = V();
-    return h('section', { class: 'group' }, h('h2', {}, 'Locks'), h('p', { class: 'quiet' }, 'Your link and your authenticator app open this page. Nobody else has either.'),
+    return h('section', { class: 'group' }, h('h2', {}, 'Locks'), h('p', { class: 'quiet' }, 'Your link and your authenticator app open this page. Nobody else has either. The page asks for a new code each time that you open it.'),
       C.open === 'link' ? withCode('Your old link stops working at once, on every device. Your AIs stay connected.', 'Make a new link', (code) => DOOR.link(code)) :
       C.open === 'wipe' ? withCode('This deletes every memory, category and file for good, and disconnects every AI. It can’t be undone.', 'Delete everything', async (code) => { await control('wipe', { code }); C.key = null; C.said = ''; }) :
-      h('div', { class: 'acts' }, button('Show my link', HOST.mine), button('Sign out other devices', does(() => DOOR.signOutOthers(), 'Every other device is signed out.')), button('Make a new link', ask('link')), button('Delete everything', ask('wipe'), 'danger')));
+      h('div', { class: 'acts' }, button('Connect another device', HOST.mine), button('Sign out other devices', does(() => DOOR.signOutOthers(), 'Every other device is signed out.')), button('Make a new link', ask('link')), button('Delete everything', ask('wipe'), 'danger')));
   }
 
   function state() {

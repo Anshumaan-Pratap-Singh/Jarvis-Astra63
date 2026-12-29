@@ -10,7 +10,7 @@ import { aboutResource, aboutServer, register, token } from "../lib/oauth.js";
 const [file, port, code] = process.argv.slice(2);
 const entry = new Entry(new Store(createClient({ url: pathToFileURL(file).href })), code);
 const DOORS = {
-  "/brain": (request) => brainDoor(request, entry), "/mcp": (request) => guestDoor(request, entry), "/see": (request) => seeDoor(request, entry.store),
+  "/brain": (request) => brainDoor(request, entry), "/mcp": (request) => guestDoor(request, entry), "/see": seeDoor,
   "/token": (request) => token(request, entry, siteOf(request)), "/register": register,
   "/.well-known/oauth-protected-resource": (request) => aboutResource(siteOf(request)), "/.well-known/oauth-protected-resource/mcp": (request) => aboutResource(siteOf(request)),
   "/.well-known/oauth-authorization-server": (request) => aboutServer(siteOf(request)),

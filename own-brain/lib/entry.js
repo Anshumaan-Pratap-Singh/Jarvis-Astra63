@@ -12,11 +12,14 @@ import { closedWith, keyOfPage, lockOf, openedWith, Vault } from "./vault.js";
  * that only this token opens, so none can be made without the owner.
  */
 
-/** How long a browser stays signed in, how many wrong codes are taken, and how long the door is shut then. */
-export const SIGNED_IN_MS = 30 * 86_400_000;
+/** How long the page stays open without asking the server anything, how many wrong codes are taken, and how long the door is shut then. */
+const SIGNED_IN_MS = 30 * 60_000;
 const WRONG_CODES = 5;
 const SHUT_MS = 15 * 60_000;
 const LONGEST_SHUT_MS = 86_400_000;
+
+/** So long can a new browser fetch what was passed to it. */
+const HANDED_MS = 5 * 60_000;
 
 const SHORTEST_SETUP_CODE = 8;
 const MOST_GUESTS = 30;
@@ -54,8 +57,9 @@ export class Entry {
     if (!owner || (!owner.codes && owner.hash !== hashOf(key ?? ""))) return { state: this.setupCode.length >= SHORTEST_SETUP_CODE ? "setup" : "unready" };
     if (!key || owner.hash !== hashOf(key)) return { state: "gone" };
     if (!owner.codes) return { state: "new" };
-    if (!isPass(secretIn(key, owner.codes), pass, SIGNED_IN_MS, owner.since)) return { state: "code", ...(owner.shut > Date.now() && { shut: owner.shut }) };
-    return { state: "in", memories: new Memories(this.store, Vault.ofGuest(key, owner.vault)) };
+    const secret = secretIn(key, owner.codes);
+    if (!isPass(secret, pass, SIGNED_IN_MS, owner.since)) return { state: "code", ...(owner.shut > Date.now() && { shut: owner.shut }) };
+    return { state: "in", pass: passFor(secret, Date.now() + SIGNED_IN_MS), memories: new Memories(this.store, Vault.ofGuest(key, owner.vault)) };
   }
 
   /** Gives the brain to whoever knows the setup code, as long as it belongs to nobody. */
@@ -129,6 +133,19 @@ export class Entry {
       await sql("UPDATE owner SET hash = ?, vault = unhex(?), codes = unhex(?), since = ?", hashOf(next), hex(Vault.ofGuest(key, owner.vault).behind(lockOf(next))), hex(closedWith(keyOfPage(next), "codes", Buffer.from(secret))), now);
       return { key: next, ...signedIn(secret, 0, now) };
     });
+  }
+
+  /** Keeps what a browser that is signed in passes to a new one, for a few minutes. */
+  async hand(to, box) {
+    await this.store.whole(async (sql) => {
+      await sql("DELETE FROM handed WHERE at < ?", Date.now() - HANDED_MS);
+      await sql("INSERT OR REPLACE INTO handed(id, at, box) VALUES(?, ?, ?)", hashOf(to), Date.now(), box);
+    });
+  }
+
+  /** What was passed to this browser, or undefined. */
+  async handed(to) {
+    return (await this.store.read("SELECT box FROM handed WHERE id = ? AND at > ?", hashOf(to), Date.now() - HANDED_MS))[0]?.box;
   }
 
   /** Signs every browser out but this one. */
