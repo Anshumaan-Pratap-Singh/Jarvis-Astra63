@@ -7,7 +7,7 @@ import dev.jarvis.astra63.core.notes.LinkedNotes
 import java.util.UUID
 
 /**
- * Does on the phone what the owner did on the PC.
+ * Does on the phone what the owner did on the PC, or on the memory server's own page.
  *
  * Nothing is lost when both changed the same thing before they heard of each other. The later wording of a note counts, and
  * the other one is kept as a note beside it. A deleted note comes back if the other device had just rewritten it. Something
@@ -31,8 +31,10 @@ internal class FromPc(private val memory: LongTermMemory, private val notes: Lin
         for (change in changes) {
             if (change !is Map<*, *>) continue
             val at = (change["at"] as? Number)?.toLong() ?: continue
-            val base = change["base"] as? String
             val id = change.id("drop")
+            val sent = if (id == null) noteFrom(change["put"]) else null
+            // The page doesn't know the PC's hashes, so it says which words the owner saw there.
+            val base = change["base"] as? String ?: here[id ?: sent?.id]?.takeIf { hash(it.text) == change["was"] }?.hash ?: (change["was"] as? String)
             if (id != null) {
                 val old = here[id]
                 if (old == null) turnDown(id)
@@ -42,7 +44,6 @@ internal class FromPc(private val memory: LongTermMemory, private val notes: Lin
                 }
             } else {
                 drop()
-                val sent = noteFrom(change["put"])
                 if (sent != null) {
                     if (!put(sent, base, here, sent.id in gone, called)) continue
                 } else {

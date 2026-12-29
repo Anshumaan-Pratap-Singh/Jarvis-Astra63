@@ -16,10 +16,13 @@ import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URI
 import java.net.URL
+import java.nio.ByteBuffer
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -526,5 +529,116 @@ class TwoDevicesTest {
         val before = phone.drawn.size
         phone.phone.sync()
         assertEquals(before, phone.drawn.size)
+    }
+
+    // ---- What the owner does on the server's own page ----
+
+    /** The page in a browser, with an authenticator app beside it. */
+    private inner class Page(private val key: String) {
+        private var pass: String? = null
+
+        init {
+            val secret = tell(mapOf("do" to "look"))["secret"] as String
+            tell(mapOf("do" to "protect", "secret" to secret, "code" to codeAt(secret, System.currentTimeMillis() / 30_000)))
+        }
+
+        private fun codeAt(secret: String, step: Long): String {
+            val bits = secret.map { "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(it).toString(2).padStart(5, '0') }.joinToString("")
+            val bytes = bits.chunked(8).filter { it.length == 8 }.map { it.toInt(2).toByte() }.toByteArray()
+            val sum = Mac.getInstance("HmacSHA1").apply { init(SecretKeySpec(bytes, "HmacSHA1")) }.doFinal(ByteBuffer.allocate(8).putLong(step).array())
+            return ((ByteBuffer.wrap(sum).getInt(sum[19].toInt() and 15) and 0x7fffffff) % 1_000_000).toString().padStart(6, '0')
+        }
+
+        private fun tell(what: Map<String, Any?>): Map<*, *> {
+            val here = URI("http://127.0.0.1:$port/brain").toURL().openConnection(Proxy.NO_PROXY) as HttpURLConnection
+            here.requestMethod = "POST"
+            here.doOutput = true
+            here.setRequestProperty("Authorization", "Bearer $key")
+            pass?.let { here.setRequestProperty("X-Pass", it) }
+            here.outputStream.use { it.write(gson.toJson(what).toByteArray()) }
+            assertEquals("$what", 200, here.responseCode)
+            return gson.fromJson(here.inputStream.bufferedReader().readText(), Map::class.java).also { (it["pass"] as? String)?.let { new -> pass = new } }
+        }
+
+        fun does(name: String, vararg given: Pair<String, Any?>) = tell(mapOf("do" to "control", "name" to name, "given" to mapOf(*given)))["result"] as Map<*, *>
+        fun list(name: String) = (does("look")[name] as List<*>).map { it as Map<*, *> }
+    }
+
+    private suspend fun page(): Page {
+        phone.phone.start("https://example.com")
+        return Page(phone.phone.allow("Brain page", mayAdd = false)).also { phone.phone.sync() }
+    }
+
+    @Test fun thePhoneDoesWhatTheOwnerDidOnThePage() = runBlocking {
+        phone.remember("I like tea")
+        val cake = phone.notes.add("Cake with lemon", "Cake")
+        phone.notes.add("Old plan")
+        val page = page()
+        val shed = page.does("add", "text" to "Paint the shed", "title" to "Shed")["id"] as String
+        page.does("edit", "id" to cake, "text" to "Cake with carrots", "title" to "Best cake")
+        page.does("edit", "id" to cake, "text" to "Cake with plums", "title" to "Best cake")
+        page.does("edit", "id" to phone.id("I like tea"), "text" to "I like coffee")
+        page.does("forget", "ids" to listOf(phone.id("Old plan")))
+        page.does("link", "add" to listOf(listOf(shed, cake)))
+        val garden = page.does("makeShelf", "name" to "Garden")["id"] as String
+        page.does("sort", "id" to shed, "shelves" to listOf(garden))
+        phone.phone.sync()
+        assertEquals(listOf("I like coffee"), phone.facts())
+        assertEquals("Neither wording is kept twice", listOf("Cake with plums", "Paint the shed"), phone.texts())
+        val map = phone.notes.map()
+        assertEquals("Best cake", map.notes.single { it.id == cake }.title)
+        assertEquals(setOf(setOf(shed, cake)), phone.all().second)
+        assertEquals(listOf(shed), map.shelves.single { it.name == "Garden" }.members)
+        assertEquals("The owner needn't be told what they did", null, phone.phone.news())
+        phone.phone.sync()
+        val waits = (page.does("look")["status"] as Map<*, *>)["waitingForThePhone"] as Map<*, *>
+        assertEquals("Nothing is left waiting", listOf(0.0, 0.0), listOf(waits["changesFromThePc"], waits["changesToCategories"]))
+
+        for (one in page.list("past").filter { it["what"] == "deleted" }) page.does("putBack", "id" to one["id"])
+        phone.phone.sync()
+        assertEquals(listOf("Cake with plums", "Old plan", "Paint the shed"), phone.texts())
+    }
+
+    @Test fun aNoteThatChangedOnThePhoneTooIsKeptInBothWordings() = runBlocking {
+        val cake = phone.notes.add("Cake with lemon")
+        val page = page()
+        phone.notes.edit(cake, "Cake with nuts")
+        page.does("edit", "id" to cake, "text" to "Cake with plums")
+        phone.phone.sync()
+        assertEquals(listOf("Cake with nuts", "Cake with plums"), phone.texts())
+    }
+
+    @Test fun thePhoneTakesOverWhoWasLetInOnThePage() = runBlocking {
+        val page = page()
+        phone.phone.allow("Claude", mayAdd = true)
+        phone.phone.allow("Reader", mayAdd = false)
+        val key = page.does("letIn", "name" to "ChatGPT", "mayAdd" to true)["key"] as String
+        val ids = page.list("guests").associate { it["name"] to it["id"] }
+        page.does("sendAway", "id" to ids["Claude"])
+        page.does("allow", "id" to ids["Reader"], "mayAdd" to true)
+        val added = URI("http://127.0.0.1:$port/mcp").toURL().openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        added.requestMethod = "POST"
+        added.doOutput = true
+        added.setRequestProperty("Authorization", "Bearer $key")
+        added.outputStream.use { it.write("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"remember","arguments":{"text":"The boat is blue"}}}""".toByteArray()) }
+        assertEquals(200, added.responseCode)
+        assertTrue(added.inputStream.bufferedReader().readText().let { "isError\":true" !in it })
+        phone.phone.sync()
+        assertEquals("What the new one added before the phone knew it isn't lost", listOf("The boat is blue"), phone.texts())
+        assertEquals(listOf("Brain page" to false, "ChatGPT" to true, "Reader" to true), phone.phone.guests.map { it.name to it.mayAdd }.sortedBy { it.first })
+        phone.phone.cancel(phone.phone.guests.single { it.name == "ChatGPT" })
+        phone.phone.sync()
+        assertEquals("The phone has the last word again", listOf("Brain page", "Reader"), page.list("guests").map { it["name"] })
+    }
+
+    @Test fun whatIsDoneOnThePageReachesThePc() = runBlocking {
+        phone.remember("I like tea")
+        connect()
+        val page = Page(phone.phone.allow("Brain page", mayAdd = false))
+        phone.phone.sync()
+        page.does("add", "text" to "Paint the shed")
+        page.does("forget", "ids" to listOf(phone.id("I like tea")))
+        meet()
+        both(emptyList(), listOf("Paint the shed"))
     }
 }

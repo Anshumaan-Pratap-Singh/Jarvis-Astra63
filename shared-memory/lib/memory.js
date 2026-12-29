@@ -1,5 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
-import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import { Files } from "./files.js";
 import { Layers } from "./layers.js";
 import { meaning, MODEL, partsOf } from "./meaning.js";
@@ -43,19 +42,20 @@ const MOST_CHANGES = 20_000;
 const ON_A_SHELF = 250;
 const BESIDE = 100;
 
-/** How long a link to the page works, how many there may be, and how much of each memory lies behind one. */
-const LINK_MS = 3_600_000;
-const MOST_LINKS = 20;
-const LONGEST_SEEN = 20_000;
 /** The page is slow with more, and a reply may not be larger than 4.5 MB. */
 const MOST_SEEN = 1_500;
-const MOST_BEHIND_A_LINK = 3_000_000;
 
-/** How long a browser stays signed in to the page that lasts, how many wrong codes it takes, and how long it is shut then. */
-const SIGNED_IN_MS = 30 * 86_400_000;
+/** How long the page that lasts stays open without asking the server anything, how many wrong codes it takes, and how long it is shut then. */
+const SIGNED_IN_MS = 30 * 60_000;
 const WRONG_CODES = 5;
 const SHUT_MS = 15 * 60_000;
 const LONGEST_SHUT_MS = 86_400_000;
+
+/** Who did what the owner did on the page that lasts. No AI may be called that. The app knows this name too. */
+export const SITE = "Your website";
+
+/** How long the owner can put back what was changed or deleted, other than on the phone. */
+const PAST_MS = 30 * 86_400_000;
 
 // Only ids, times of use and the names of the guests can be read here. Everything else is locked, see vault.js.
 // `added` is 1 for what another AI added and the phone hasn't taken yet, and 2 for what the PC changed.
@@ -66,7 +66,8 @@ const LONGEST_SHUT_MS = 86_400_000;
 // `orders` holds what they did to the categories, in order, until the phone has done it too.
 // `pictures` holds what can be looked at: pictures, sketches and the pages of PDFs, each page with its place in the file.
 // `files` holds the files that the owner put here, and `pieces` what is in them, see files.js.
-// `views` holds what lies behind a link to the page, until it stops working. Each is locked with a key that is only in the link.
+// `doors` holds what the owner did to the keys of AIs on the page that lasts, in order, until the phone has taken it over.
+// `past` holds what a memory was before an AI or the owner on that page changed or deleted it, for 30 days.
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS boxes(id TEXT PRIMARY KEY, mark TEXT, added INTEGER NOT NULL, item BLOB NOT NULL, finding BLOB NOT NULL, places BLOB, model TEXT)`,
   "CREATE TABLE IF NOT EXISTS pages(name TEXT PRIMARY KEY, box BLOB NOT NULL)",
@@ -76,9 +77,12 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS orders(at INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS pictures(id TEXT NOT NULL, page INTEGER NOT NULL, mark TEXT NOT NULL, box BLOB NOT NULL, PRIMARY KEY(id, page))",
-  "CREATE TABLE IF NOT EXISTS views(id TEXT PRIMARY KEY, until INTEGER NOT NULL, box BLOB NOT NULL)",
+  // Until version 4.1 an AI could get a link here that opened everything for an hour without a code.
+  "DROP TABLE IF EXISTS views",
   "CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, done INTEGER NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS pieces(id TEXT NOT NULL, number INTEGER NOT NULL, box BLOB NOT NULL, PRIMARY KEY(id, number))",
+  "CREATE TABLE IF NOT EXISTS doors(at INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, box BLOB NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS past(id TEXT PRIMARY KEY, item TEXT NOT NULL, what TEXT NOT NULL, at INTEGER NOT NULL, box BLOB NOT NULL)",
 ];
 
 /**
@@ -92,7 +96,7 @@ const LATER = { keys: ["lock BLOB", "vault BLOB", "device INTEGER NOT NULL DEFAU
 const READABLE = ["items", "words", "links", "places", "members", "topics"];
 
 const secretIn = (key, box) => openedWith(keyOfPage(key), "codes", box).toString();
-const signedIn = (secret, missed) => ({ state: "in", pass: passFor(secret, Date.now() + SIGNED_IN_MS), missed, seconds: SIGNED_IN_MS / 1000 });
+const signedIn = (secret, missed) => ({ state: "in", pass: passFor(secret, Date.now() + SIGNED_IN_MS), missed });
 
 /** The owner's database, which nobody can read without a key. */
 export class SharedMemory {
@@ -144,10 +148,11 @@ export class SharedMemory {
     if (!guest) return null;
     if (!guest.lock) await this.read("UPDATE keys SET lock = unhex(?) WHERE hash = ?", hex(lockOf(key)), hash);
     if (!guest.codes) return { state: guest.used !== null ? "taken" : guest.vault ? "new" : "waiting" };
-    if (!isPass(secretIn(key, guest.codes), pass)) return { state: "code", ...(guest.shut > Date.now() && { shut: guest.shut }) };
+    const secret = secretIn(key, guest.codes);
+    if (!isPass(secret, pass)) return { state: "code", ...(guest.shut > Date.now() && { shut: guest.shut }) };
     if (!guest.vault) return { state: "waiting" };
     await this.read("UPDATE keys SET used = ? WHERE hash = ? AND coalesce(used, 0) < ?", Date.now(), hash, Date.now() - SEEN_MS);
-    return { state: "in", memories: new Memories(this, Vault.ofGuest(key, guest.vault)) };
+    return { state: "in", pass: passFor(secret, Date.now() + SIGNED_IN_MS), memories: new Memories(this, Vault.ofGuest(key, guest.vault)) };
   }
 
   /** Puts a code before the page, once the owner has shown that their app gives the right one. It can't be replaced later. */
@@ -175,13 +180,6 @@ export class SharedMemory {
       await sql("UPDATE keys SET wrong = ?, shut = ? WHERE hash = ?", wrong, shut, hash);
       return { state: "code", wrong: true, ...(shut && { shut }) };
     });
-  }
-
-  /** What lies behind a link to the page, still locked, or null once the link has stopped working. */
-  async behindLink(id, picture, page) {
-    const [view] = picture === null ? await this.read("SELECT box FROM views WHERE id = ? AND until > ?", id, Date.now()) :
-      await this.read("SELECT box FROM pictures WHERE id = ? AND page = ? AND EXISTS (SELECT 1 FROM views WHERE id = ? AND until > ?)", picture, page, id, Date.now());
-    return view ? Buffer.from(view.box) : null;
   }
 
   /** The memories, for the owner's PC, or null. It has a key of its own, which the phone gave it. */
@@ -274,7 +272,7 @@ class Memories {
       } catch {
         if (!afresh) throw new OtherPhone();
         await this.shared.whole(async (sql) => {
-          for (const table of ["boxes", "pages", "changes", "shelves", "requests", "orders", "views", "pictures", "files", "pieces"]) await sql(`DELETE FROM ${table}`);
+          for (const table of ["boxes", "pages", "changes", "shelves", "requests", "orders", "pictures", "files", "pieces", "doors", "past"]) await sql(`DELETE FROM ${table}`);
           await sql("UPDATE keys SET vault = NULL");
         });
       }
@@ -299,14 +297,16 @@ class Memories {
    * @param made The links that Jarvis made by himself.
    * @param settled The changes from the PC that the phone has dealt with.
    * @param answered The requests that the owner has said yes or no to, and the orders that the phone has dealt with.
+   * @param site Whether this phone does what the owner did on the page that lasts, as from preview 50 on.
    * @param layers The categories, see layers.js. A phone from before 0.4.6, preview 32 doesn't send them.
    */
-  async compare({ all, links, keys, topics, taken, fresh, gone: forgotten, made, settled = [], answered = [], layers }) {
+  async compare({ all, links, keys, topics, taken, fresh, gone: forgotten, made, settled = [], answered = [], layers, site }) {
     let missing;
     await this.shared.whole(async (sql) => {
       if (settled.length) await sql("DELETE FROM changes WHERE at IN (SELECT value FROM json_each(?))", JSON.stringify(settled));
-      if (answered.length) for (const table of ["requests", "orders"]) await sql(`DELETE FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(answered));
+      if (answered.length) for (const table of ["requests", "orders", "doors"]) await sql(`DELETE FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(answered));
       if (layers) await this.write(sql, "layers", layers);
+      await this.write(sql, "site", site === true);
       const changes = await this.changes(sql);
       const open = new Set(changes.map(changed).filter(Boolean));
       const here = new Map((await sql("SELECT id, mark, added FROM boxes")).map((box) => [box.id, box]));
@@ -317,8 +317,6 @@ class Memories {
       // An old text must not stay behind while the new one is on its way.
       // What the PC changed stays as it is there, until the phone has seen it.
       missing = all.filter(([id, hash]) => !open.has(id) && (here.get(id)?.mark !== this.vault.mark(hash) || here.get(id).added)).map(([id]) => id);
-      // What was forgotten or changed must not stay behind a link either.
-      if (gone.length || missing.some((id) => here.has(id))) await sql("DELETE FROM views");
       if (gone.length) await sql("DELETE FROM pictures WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(gone));
       await this.remove(sql, [...gone, ...missing.filter((id) => here.has(id))]);
 
@@ -334,8 +332,15 @@ class Memories {
       await this.write(sql, "awaited", missing);
       if (written.includes(true) || settled.length || gone.length || missing.length) await this.stamp(sql);
 
-      await sql("DELETE FROM keys WHERE hash NOT IN (SELECT value FROM json_each(?))", JSON.stringify(keys.map((key) => key.hash)));
-      for (const key of keys) {
+      // What was asked for and not done, or forgotten on the phone since, can't be put back either.
+      const same = all.map(([id]) => id).filter((id) => !missing.includes(id));
+      if (answered.length) await sql("DELETE FROM past WHERE id IN (SELECT value FROM json_each(?)) AND item IN (SELECT value FROM json_each(?))", JSON.stringify(answered), JSON.stringify(same));
+      if (gone.length) await sql("DELETE FROM past WHERE what = 'changed' AND item IN (SELECT value FROM json_each(?))", JSON.stringify(gone));
+      await sql("DELETE FROM past WHERE at < ?", Date.now() - PAST_MS);
+
+      const allowed = this.withDoors(keys, await this.doors(sql));
+      await sql("DELETE FROM keys WHERE hash NOT IN (SELECT value FROM json_each(?))", JSON.stringify(allowed.map((key) => key.hash)));
+      for (const key of allowed) {
         await sql(`INSERT INTO keys(hash, name, may_add, device) VALUES(?, ?, ?, ?) ON CONFLICT(hash) DO UPDATE SET name = excluded.name, may_add = excluded.may_add, device = excluded.device
           WHERE name <> excluded.name OR may_add <> excluded.may_add OR device <> excluded.device`, key.hash, key.name, key.mayAdd ? 1 : 0, key.device ? 1 : 0);
       }
@@ -346,10 +351,10 @@ class Memories {
 
   /**
    * Everything that the phone last sent, for one that was set up anew with the key that it had. Changes nothing. What the PC
-   * and other AIs did since comes with [news] as always. As much as fits comes at once, and `next` says where to go on.
+   * and other AIs did since comes with [news] as always, or here with [also]. As much as fits comes at once, and `next` says where to go on.
    */
-  async back(from) {
-    const rest = (await this.shared.read("SELECT id FROM boxes WHERE added = 0 AND id > ? ORDER BY id", from)).map((box) => box.id);
+  async back(from, also = false) {
+    const rest = (await this.shared.read("SELECT id FROM boxes WHERE (added = 0 OR ?) AND id > ? ORDER BY id", also ? 1 : 0, from)).map((box) => box.id);
     const items = [];
     let size = 0;
     for (let at = 0; at < rest.length && size < MOST_AT_ONCE; at += 20) {
@@ -389,7 +394,6 @@ class Memories {
       const old = here.filter((one) => wanted.get(one.id)?.mark !== one.mark);
       if (old.length) {
         await sql("DELETE FROM pictures WHERE EXISTS (SELECT 1 FROM json_each(?) WHERE value->>0 = pictures.id AND value->>1 = pictures.mark)", JSON.stringify(old.map((one) => [one.id, one.mark])));
-        await sql("DELETE FROM views");
       }
       await this.write(sql, "pictures", all);
       const whole = new Set(here.filter((one) => wanted.get(one.id)?.mark === one.mark && one.pages === wanted.get(one.id).pages).map((one) => one.id));
@@ -419,17 +423,19 @@ class Memories {
    * had before, so that the phone can tell whether it was changed there too.
    */
   async change(changes) {
-    await this.shared.whole(async (sql) => {
-      await this.known(sql);
-      if ((await sql("SELECT count(*) AS n FROM changes"))[0].n + changes.length > MOST_CHANGES) throw new Refused("Too much is waiting for the owner's phone.");
-      await sql("INSERT INTO changes(box) SELECT unhex(value) FROM json_each(?)", JSON.stringify(changes.map((change) => hex(this.vault.close("change", change)))));
-      const last = new Map(changes.filter(changed).map((change) => [changed(change), change]));
-      await this.remove(sql, [...last.keys()]);
-      await this.insert(sql, [...last.values()].filter((change) => change.put).map(({ put: { hash, ...item } }) => item), 2);
-      if (changes.some((change) => change.link || change.unlink)) await this.write(sql, "links", rejoined(new Set((await this.page(sql, "links", [])).map(pair)), changes));
-      await this.stamp(sql);
-    });
+    await this.shared.whole((sql) => this.changeIn(sql, changes));
     return {};
+  }
+
+  async changeIn(sql, changes) {
+    await this.known(sql);
+    if ((await sql("SELECT count(*) AS n FROM changes"))[0].n + changes.length > MOST_CHANGES) throw new Refused("Too much is waiting for the owner's phone.");
+    await sql("INSERT INTO changes(box) SELECT unhex(value) FROM json_each(?)", JSON.stringify(changes.map((change) => hex(this.vault.close("change", change)))));
+    const last = new Map(changes.filter(changed).map((change) => [changed(change), change]));
+    await this.remove(sql, [...last.keys()]);
+    await this.insert(sql, [...last.values()].filter((change) => change.put).map(({ put: { hash, ...item } }) => item), 2);
+    if (changes.some((change) => change.link || change.unlink)) await this.write(sql, "links", rejoined(new Set((await this.page(sql, "links", [])).map(pair)), changes));
+    await this.stamp(sql);
   }
 
   /**
@@ -522,7 +528,9 @@ class Memories {
     const changes = await this.waitingChanges();
     const requests = await this.requests(this.read);
     const orders = await this.orders(this.read);
+    const doors = await this.doors(this.read);
     return {
+      ...(doors.length && { doors }),
       ...(orders.length && { orders }),
       ...(requests.length && { requests }),
       ...(changes.length && { changes }),
@@ -542,7 +550,7 @@ class Memories {
   /** Leaves nothing behind, keys included. */
   async wipe() {
     await this.shared.whole(async (sql) => {
-      for (const table of ["boxes", "pages", "keys", "changes", "shelves", "requests", "orders", "views", "pictures", "files", "pieces"]) await sql(`DELETE FROM ${table}`);
+      for (const table of ["boxes", "pages", "keys", "changes", "shelves", "requests", "orders", "pictures", "files", "pieces", "doors", "past"]) await sql(`DELETE FROM ${table}`);
     });
     this.shared.seen = 0;
   }
@@ -678,7 +686,7 @@ class Memories {
       const waiting = await this.requests(sql);
       // What was going to be changed goes now, so the change is no longer wanted.
       const changes = waiting.filter((one) => ids.includes(one.item) && one.text !== undefined).map((one) => one.id);
-      if (changes.length) await sql("DELETE FROM requests WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(changes));
+      await this.withdraw(sql, changes);
       const fresh = ids.filter((id) => !waiting.some((one) => one.item === id && one.text === undefined));
       if (waiting.length - changes.length + fresh.length > MOST_ASKED) throw new Refused("Too much is waiting for the owner's phone. Ask the owner to open Jarvis.");
       for (const id of fresh) await this.leave(sql, await this.standing(sql, id), undefined, source);
@@ -707,7 +715,7 @@ class Memories {
       if (holdsSecret(text)) throw new Refused("Passwords, PINs and card numbers are never kept here.");
       if (text === now) throw new Refused("It says that already.");
       if (waiting.length - before.length >= MOST_ASKED) throw new Refused("Too much is waiting for the owner's phone. Ask the owner to open Jarvis.");
-      if (before.length) await sql("DELETE FROM requests WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(before.map((one) => one.id)));
+      await this.withdraw(sql, before.map((one) => one.id));
       if (text !== item.text) await this.leave(sql, item, text, source);
       return { text };
     });
@@ -724,6 +732,41 @@ class Memories {
     // The phone compares `was` with what it has, so that nothing else than was meant is changed or forgotten.
     const asked = { item: item.id, text, was: createHash("sha256").update(item.text).digest("hex"), source, created: Date.now() };
     await sql("INSERT INTO requests VALUES(?, unhex(?))", own, hex(this.vault.close(`request ${own}`, asked)));
+    await this.recall(sql, item, text === undefined ? "deleted" : "changed", source, own);
+  }
+
+  /** Takes back what an AI asked for, so that the phone never does it. */
+  async withdraw(sql, ids) {
+    if (ids.length) for (const table of ["requests", "past"]) await sql(`DELETE FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids));
+  }
+
+  /** Keeps what a memory is now, so that the owner can put it back. */
+  async recall(sql, { hash, ...item }, what, by, own = crypto.randomUUID()) {
+    const kept = { by, item, links: neighbours(await this.page(sql, "links", []), item.id), shelves: ((await this.layers(sql))?.shelves ?? []).filter((shelf) => shelf.members.includes(item.id)).map((shelf) => shelf.id) };
+    await sql("INSERT INTO past VALUES(?, ?, ?, ?, unhex(?))", own, item.id, what, Date.now(), hex(this.vault.close(`past ${own}`, kept)));
+  }
+
+  // ---- The keys of AIs, which the owner can also give and take on the page that lasts, see control.js ----
+
+  /** What the owner did there that the phone hasn't taken over yet, in order. */
+  async doors(sql) {
+    return (await sql("SELECT id, box FROM doors ORDER BY at")).map(({ id, box }) => ({ id, ...this.vault.open(`door ${id}`, box) }));
+  }
+
+  /** The phone's [keys] as they are once it has taken that over. */
+  withDoors(keys, doors) {
+    const all = new Map(keys.map((key) => [key.hash, key]));
+    for (const { op, hash, name, mayAdd } of doors) {
+      if (op === "shut") all.delete(hash);
+      else if (op === "open") all.set(hash, { hash, name, mayAdd });
+      else if (all.has(hash)) all.set(hash, { ...all.get(hash), mayAdd });
+    }
+    return [...all.values()];
+  }
+
+  async door(sql, order) {
+    const id = crypto.randomUUID();
+    await sql("INSERT INTO doors(id, box) VALUES(?, unhex(?))", id, hex(this.vault.close(`door ${id}`, order)));
   }
 
   /** What other AIs want done, the oldest first. */
@@ -794,12 +837,11 @@ class Memories {
   // ---- The page, see page.js ----
 
   /** Everything that the page shows, of the newest memories. */
-  async brain(texts) {
+  async brain() {
     const pictures = await this.page(this.read, "pictures", []);
     const items = (await this.shared.read("SELECT id, item FROM boxes")).map(({ id, item }) => ({ id, ...this.vault.open(`item ${id}`, item) }))
       .sort((one, other) => other.updated - one.updated || (one.id < other.id ? -1 : 1)).slice(0, MOST_SEEN);
-    return brainOf({ items, links: await this.links(), layers: await this.layers(), topics: await this.page(this.read, "topics", []), texts,
-      pictures: new Map(pictures.map(([id, , pages]) => [id, pages])), keys: texts && new Map(pictures.map(([id, state]) => [id, this.vault.keyFor(`${id} ${state}`).toString("base64url")])) });
+    return brainOf({ items, links: await this.links(), layers: await this.layers(), topics: await this.page(this.read, "topics", []), pictures: new Map(pictures.map(([id, , pages]) => [id, pages])) });
   }
 
   /** One of the pictures of a memory, counted from 0 through all of them. Null when there is no such memory. */
@@ -811,23 +853,6 @@ class Memories {
     const wanted = all[number];
     const [row] = wanted ? await this.shared.read("SELECT box FROM pictures WHERE id = ? AND page = ?", wanted.one, wanted.page) : [];
     return { name: nameOf(item), count: all.length, picture: row && openedWith(this.vault.keyFor(`${wanted.one} ${known.get(wanted.one).state}`), `picture ${wanted.one} ${wanted.page}`, row.box) };
-  }
-
-  /** Puts the page's memories behind a link that works for an hour. Returns the part of the link that finds and opens them. */
-  async link() {
-    const id = randomBytes(16).toString("base64url");
-    const key = randomBytes(32);
-    let texts = LONGEST_SEEN, box;
-    do {
-      box = closedWith(key, `view ${id}`, gzipSync(JSON.stringify(await this.brain(texts))));
-      texts = Math.floor(texts / 4);
-    } while (box.length > MOST_BEHIND_A_LINK && texts > 100);
-    await this.shared.whole(async (sql) => {
-      await sql("DELETE FROM views WHERE until <= ? OR id NOT IN (SELECT id FROM views ORDER BY until DESC LIMIT ?)", Date.now(), MOST_LINKS - 1);
-      await sql("INSERT INTO views VALUES(?, ?, unhex(?))", id, Date.now() + LINK_MS, hex(box));
-    });
-    // What stands behind the # is never sent to the server, so only whoever has the link can open it.
-    return `see?of=${id}#${key.toString("base64url")}`;
   }
 
   /** Whether everything works, in numbers and without a word of what is remembered. */

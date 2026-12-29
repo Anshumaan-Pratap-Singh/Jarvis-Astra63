@@ -272,7 +272,7 @@ test("locks a database from an older release, and asks the phone for everything 
   assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
   assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
   const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).rows.map((row) => row.name);
-  assert.deepEqual(tables.sort(), ["boxes", "changes", "files", "keys", "orders", "pages", "pictures", "pieces", "requests", "shelves", "views"]);
+  assert.deepEqual(tables.sort(), ["boxes", "changes", "doors", "files", "keys", "orders", "pages", "past", "pictures", "pieces", "requests", "shelves"]);
 });
 
 test("keeps everything when a phone with another key comes, until the owner starts afresh", async () => {
@@ -734,20 +734,9 @@ test("refuses to sort what makes no sense, and does none of it then", async () =
 
 // ---- The page that shows the brain ----
 
-const see = (path) => seeDoor(new Request(`https://example.com/${path}`), memory);
 const board = item("board", "- [ ] Buy **lemons** 📅 2027-01-03 9:30\n- [/] Bake 🔁 every week 📅 2027-01-04\n- [x] Pick a [[cake|cake]] ✅ 2026-12-20");
 const sent = (layers) => ({ links: [["cake", "priya"]], topics: [], layers });
 const homes = { shelves: [{ id: "home", name: "Home", kind: "PLAIN", members: ["cake"], due: "2027-01-09" }] };
-/** What the page does with a link. */
-const openLink = async (link) => {
-  const [, id, key] = /see\?of=([\w-]+)#([\w-]+)$/.exec(link);
-  const reply = await see(`see?box=${id}`);
-  if (!reply.ok) return reply.status;
-  const box = new Uint8Array(await reply.arrayBuffer());
-  const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.subarray(0, 12), additionalData: new TextEncoder().encode(`view ${id}`) }, await crypto.subtle.importKey("raw", Buffer.from(key, "base64url"), "AES-GCM", false, ["decrypt"]), box.subarray(12));
-  return new Response(new Blob([opened]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
-};
-const linkIn = (text) => /https:\S+/.exec(text)[0];
 
 test("shows the brain on a page of its own, and in words", async () => {
   await sync([]);
@@ -777,28 +766,14 @@ test("shows the brain on a page of its own, and in words", async () => {
   assert.deepEqual(Object.keys((await rpc(claude, "tools/call", { name: "brain_page_data", arguments: {} })).result.structuredContent.brain), Object.keys(brain));
 });
 
-test("a link opens the page for an hour, and nobody else can read what is behind it", async () => {
+test("an AI only gets the address that asks for a code, and older links open nothing", async () => {
   await sync([]);
   await update([cake, priya], sent(homes));
-  const link = linkIn((await use(claude, "show_brain", {})).text);
-  assert.ok(link.startsWith("https://example.com/see?of="));
-  assert.equal((await openLink(link)).memories.find((one) => one.id === "priya").text, priya.text);
-  const shell = await see("see");
-  assert.match(shell.headers.get("Content-Security-Policy"), /default-src 'none'/);
-  assert.doesNotMatch(await shell.text(), /Priya/);
-  const [{ box }] = (await database.execute("SELECT box FROM views")).rows;
-  assert.doesNotMatch(Buffer.from(box).toString("latin1"), /Priya|allergic/);
-  for (const id of ["", "nothing", "x".repeat(22)]) assert.equal((await see(`see?box=${id}`)).status, 404);
-
-  await update([cake], sent(homes));
-  assert.equal(await openLink(link), 404, "What was forgotten can't be opened any more");
-  const later = linkIn((await use(claude, "show_brain", {})).text);
-  await database.execute("UPDATE views SET until = 1");
-  assert.equal(await openLink(later), 404);
-  for (let count = 0; count < 25; count++) await use(claude, "show_brain", {});
-  assert.equal((await database.execute("SELECT count(*) AS n FROM views")).rows[0].n, 20);
-  await send("/owner", phone, { wipe: true });
-  assert.equal((await database.execute("SELECT count(*) AS n FROM views")).rows[0].n, 0);
+  const { text } = await use(claude, "show_brain", {});
+  assert.match(text, /https:\/\/example\.com\/brain\n/);
+  assert.doesNotMatch(text, /see\?of=|#[\w-]{43}/);
+  const old = seeDoor();
+  assert.deepEqual([old.status, old.headers.get("Location"), await old.text()], [302, "/brain", ""]);
 });
 
 // ---- The page at an address that lasts ----
@@ -818,17 +793,17 @@ test("works out the codes that authenticator apps show", () => {
   assert.equal(isPass(secret, pass, 2_000_000_000_001), false);
 });
 
-/** A browser with the lasting page open: it keeps the cookie, as browsers do. */
+/** A browser with the lasting page open: it keeps the pass that a code gave for as long as it is open. */
 const browser = (key) => {
-  let cookie = "";
+  let pass;
   return async (sent) => {
-    const reply = await brainDoor(new Request("https://example.com/brain", { method: "POST", headers: { Authorization: `Bearer ${key}`, ...(cookie && { Cookie: `other=1; ${cookie}` }) }, body: JSON.stringify(sent) }), memory);
-    const set = reply.headers.get("Set-Cookie");
-    if (set) {
-      assert.match(set, /; Path=\/; Max-Age=\d+; Secure; HttpOnly; SameSite=Strict$/);
-      cookie = set.split(";")[0];
-    }
-    return reply.status === 200 ? reply.json() : reply.status;
+    const reply = await brainDoor(new Request("https://example.com/brain", { method: "POST", headers: { Authorization: `Bearer ${key}`, ...(pass && { "X-Pass": pass }) }, body: JSON.stringify(sent) }), memory);
+    assert.match(reply.headers.get("Set-Cookie") ?? "Max-Age=0;", /Max-Age=0;/, "Nothing that opens it is left in the browser");
+    if (reply.status !== 200) return reply.status;
+    const { pass: given, ...told } = await reply.json();
+    assert.equal(Boolean(given), told.state === "in");
+    pass = given ?? pass;
+    return told;
   };
 };
 const webKey = newKey();
@@ -874,8 +849,8 @@ test("the lasting page needs both the link and a code", async () => {
 
   const { missed } = await other({ do: "enter", code: codeAt(secret, now() + 1) });
   assert.equal(missed, 1, "The owner hears of wrong codes");
-  await other({ do: "leave" });
-  assert.deepEqual(await other(data), { state: "code" });
+  assert.ok((await other(data)).result);
+  assert.deepEqual(await browser(webKey)(data), { state: "code" }, "Opened again, it asks again");
 
   await database.execute("PRAGMA wal_checkpoint(TRUNCATE)");
   assert.ok(!readdirSync(folder).some((name) => readFileSync(join(folder, name)).toString("latin1").includes(secret)), "The secret is stored locked");
@@ -964,14 +939,6 @@ test("pictures, sketches and pages can be seen, and are locked where they are st
   assert.match((await use(claude, "read_memory", { id: "slides" })).text, /"pictures": 3/);
   assert.match((await use(claude, "show_brain", { view: "pictures" })).text, /Slides \[slides]: 3/);
   for (const { box } of (await database.execute("SELECT box FROM pictures")).rows) assert.doesNotMatch(Buffer.from(box).toString("latin1"), /album|slides|sketch/);
-
-  const link = linkIn((await use(claude, "show_brain", {})).text), brain = await openLink(link), id = new URL(link).searchParams.get("of");
-  const [[, picture, key]] = brain.memories.find((one) => one.id === "album").pictures;
-  const box = new Uint8Array(await (await see(`see?box=${id}&picture=${picture}&page=0`)).arrayBuffer());
-  const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.subarray(0, 12), additionalData: new TextEncoder().encode("picture album 0") }, await crypto.subtle.importKey("raw", Buffer.from(key, "base64url"), "AES-GCM", false, ["decrypt"]), box.subarray(12));
-  assert.equal(Buffer.from(opened).subarray(4).toString(), "album 0");
-  assert.equal((await see(`see?box=${"x".repeat(22)}&picture=album&page=0`)).status, 404, "Not without a link that works");
-  assert.equal((await rpc(claude, "tools/call", { name: "show_brain", arguments: {} })).result._meta["jarvis/brain"].memories.some((one) => one.pictures?.[0][2]), false, "The keys only go where a link does");
 });
 
 test("a picture goes when it changes or its memory is forgotten", async () => {
@@ -1110,4 +1077,169 @@ test("the owner can put files on the lasting page, but only once the code was ri
   assert.deepEqual((await ask({ do: "file", file: { finish: { id } } })).result, {});
   assert.deepEqual((await listedFiles()).map((one) => [one.name, one.from]), [["From the PC.txt", "brain page"]]);
   assert.equal((await browser(webKey)(list)).result, undefined, "Another browser with the link has to give a code");
+});
+
+// ---- What the owner does on the lasting page ----
+
+const word = (text) => createHash("sha256").update(text).digest("hex");
+/** The page after a code, and the phone, which can take over what is done there. */
+const signedIn = async (things = [cake, priya, lake], more = {}) => {
+  const { ask, secret } = await setUp();
+  assert.equal((await ask({ do: "protect", secret, code: codeAt(secret, now() - 1) })).state, "in");
+  await update(things, { ...sent(homes), keys: withWeb, site: true, ...more });
+  const does = async (name, given) => (await ask({ do: "control", name, given })).result;
+  const refuses = async (name, given) => assert.equal(await ask({ do: "control", name, given }), 400, `${name} ${JSON.stringify(given)}`);
+  return { ask, secret, does, refuses };
+};
+const news = async () => (await send("/owner", phone, { news: true })).json();
+const texts = async (ask) => (await ask({ do: "ask", name: "brain_page_data" })).result.structuredContent.brain.memories.map((one) => one.begins).sort();
+
+test("nobody controls anything without a code, and an AI's key never does", async () => {
+  const { secret } = await setUp();
+  const other = browser(webKey), look = { do: "control", name: "look" };
+  assert.equal((await other(look)).result, undefined);
+  assert.equal((await other({ do: "protect", secret, code: codeAt(secret, now()) })).state, "in");
+  assert.ok((await other(look)).result);
+  assert.deepEqual(await browser(webKey)(look), { state: "code" });
+  assert.deepEqual(await browser(webKey)({ do: "control", name: "forget", given: { ids: ["cake"] } }), { state: "code" });
+  await use(claude, "recent_memories", {});
+  assert.deepEqual(await browser(claude)(look), { state: "taken" });
+  for (const name of ["constructor", "toString", "__proto__", "nothing"]) assert.equal(await other({ do: "control", name }), 400);
+});
+
+test("what the owner does to memories on the page counts at once, and waits for the phone", async () => {
+  const { ask, does, refuses } = await signedIn();
+  const { id } = await does("add", { text: "Paint the shed green", title: "Shed" });
+  await does("edit", { id: "cake", text: "Birthday cake idea: carrot" });
+  await does("link", { add: [[id, "cake"]] });
+  await does("forget", { ids: ["lake"] });
+  assert.deepEqual(await texts(ask), ["Birthday cake idea: carrot", "My sister Priya is allergic to nuts", "Paint the shed green"]);
+  assert.match((await search("shed green"))[0].text, /Paint/);
+  const { changes } = await news();
+  assert.deepEqual(changes.map(({ put, drop, link, was }) => [put?.text ?? drop ?? link, was]), [["Paint the shed green", undefined], ["Birthday cake idea: carrot", word(cake.text)], [[id, "cake"], undefined], ["lake", word(lake.text)]]);
+  assert.equal(changes[0].put.title, "Shed");
+  // An older list from the phone must not undo any of it.
+  await update([cake, priya, lake], { ...sent(homes), keys: withWeb, site: true });
+  assert.equal((await texts(ask)).length, 3);
+  assert.equal((await news()).changes.length, 4);
+  await refuses("add", { text: "paint the shed GREEN" });
+  await refuses("add", { text: "  " });
+  await refuses("add", { text: "My password is hunter2" });
+  await refuses("edit", { id: "nowhere", text: "x" });
+  await refuses("forget", { ids: [] });
+});
+
+test("the owner puts back what was changed or deleted", async () => {
+  const { ask, does } = await signedIn([cake, priya, lake], { links: [["cake", "priya"]] });
+  await does("edit", { id: "cake", text: "Birthday cake idea: carrot" });
+  await does("forget", { ids: ["priya"] });
+  let { past } = await does("look");
+  assert.deepEqual(past.map((one) => [one.what, one.by, one.text]).sort(), [["changed", null, cake.text], ["deleted", null, priya.text]]);
+  for (const one of past) await does("putBack", { id: one.id });
+  assert.deepEqual(await texts(ask), [cake.text, priya.text, lake.text].sort());
+  const { changes } = await news(), back = changes.find((change) => change.put?.text === priya.text);
+  assert.notEqual(back.put.id, "priya", "The phone never takes a forgotten id again");
+  assert.ok(changes.some((change) => change.link?.includes(back.put.id) && change.link.includes("cake")));
+  ({ past } = await does("look"));
+  assert.deepEqual(past.map((one) => one.text), ["Birthday cake idea: carrot"], "Undoing can be undone");
+  await does("emptyPast");
+  assert.deepEqual((await does("look")).past, []);
+});
+
+test("what an AI asked for shows on the page, where the owner decides", async () => {
+  const { ask, does } = await signedIn();
+  await use(claude, "forget_memories", { ids: ["cake", "lake"] });
+  let { requests, past } = await does("look");
+  assert.deepEqual([requests.map((one) => [one.by, one.was]).sort(), past], [[["Claude", cake.text], ["Claude", lake.text]], []], "Asked for isn't done");
+  const of = (text) => requests.find((one) => one.was === text).id;
+  await does("settle", { ids: [of(cake.text)], yes: true });
+  await does("settle", { ids: [of(lake.text)], yes: false });
+  assert.deepEqual(await texts(ask), [priya.text, lake.text].sort());
+  ({ requests, past } = await does("look"));
+  assert.deepEqual([requests, past.map((one) => [one.by, one.text])], [[], [["Claude", cake.text]]]);
+  const told = await news();
+  assert.deepEqual([told.requests, told.changes.map((change) => change.drop)], [undefined, ["cake"]]);
+});
+
+test("what an AI asked for and the phone did can be put back, and what it didn't do can't", async () => {
+  const { does } = await signedIn();
+  await use(claude, "forget_memories", { ids: ["cake", "lake"] });
+  const { requests } = await news(), of = (item) => requests.find((one) => one.item === item).id;
+  await update([priya, lake], { ...sent(homes), keys: withWeb, site: true, answered: [of("cake"), of("lake")] });
+  assert.deepEqual((await does("look")).past.map((one) => [one.what, one.by, one.text]), [["deleted", "Claude", cake.text]]);
+  assert.equal((await database.execute("SELECT count(*) AS n FROM past")).rows[0].n, 1);
+});
+
+test("the owner arranges categories on the page", async () => {
+  const { does, refuses } = await signedIn();
+  const { id } = await does("makeShelf", { name: "Cooking" });
+  await does("sort", { id: "cake", shelves: [id] });
+  await does("changeShelf", { id, name: "Baking", goal: "One cake a week", due: "2027-03-01" });
+  const { orders } = await news();
+  assert.deepEqual([...new Set(orders.map((order) => order.source))], ["Your website"]);
+  assert.deepEqual(orders.filter((order) => order.shelf === id).map((order) => order.op), ["make", "put", "rename", "plan"]);
+  assert.match((await use(claude, "read_category", { category: "Baking" })).text, /lemon drizzle/);
+  await does("dropShelf", { id });
+  await refuses("sort", { id: "cake", shelves: [id] });
+  await refuses("makeShelf", { name: "" });
+});
+
+test("keys of AIs are made and cancelled on the page, whatever the phone still says", async () => {
+  const { does, refuses } = await signedIn();
+  const ping = async (key) => (await send("/mcp", key, { jsonrpc: "2.0", id: 1, method: "ping" })).status;
+  const { key } = await does("letIn", { name: "ChatGPT", mayAdd: true });
+  assert.match((await use(key, "search_memory", { query: "birthday cake" })).text, /lemon/, "At once, without the phone");
+  await does("sendAway", { id: hash(claude) });
+  await does("allow", { id: hash(reader), mayAdd: true });
+  const again = () => update([cake, priya, lake], { ...sent(homes), keys: withWeb, site: true });
+  await again();
+  assert.deepEqual([await ping(key), await ping(claude)], [200, 401]);
+  assert.deepEqual((await does("look")).guests.map((one) => [one.name, one.mayAdd, one.mine]), [["Brain page", false, true], ["ChatGPT", true, false], ["Reader", true, false]]);
+  const { doors } = await news();
+  assert.deepEqual(doors.map((door) => [door.op, door.name, door.hash]), [["open", "ChatGPT", hash(key)], ["shut", "Claude", hash(claude)], ["allow", "Reader", hash(reader)]]);
+  assert.ok(!JSON.stringify(doors).includes(key));
+  // Once the phone has taken it over, its list counts again.
+  await update([cake], { ...sent(homes), keys: [withWeb[2], { hash: hash(key), name: "ChatGPT", mayAdd: true }], site: true, answered: doors.map((door) => door.id) });
+  assert.equal(await ping(key), 200);
+  await update([cake], { ...sent(homes), keys: [withWeb[2]], site: true });
+  assert.equal(await ping(key), 401);
+  await refuses("sendAway", { id: hash(webKey) });
+  await refuses("letIn", { name: "Your website" });
+  await does("letIn", { name: "Twice" });
+  await refuses("letIn", { name: "twice" });
+});
+
+test("before the phone's app is new enough, only what can't get lost is done", async () => {
+  const { does, refuses } = await signedIn([cake], { site: undefined });
+  assert.equal((await does("look")).ready, false);
+  await refuses("add", { text: "Paint the shed" });
+  await refuses("forget", { ids: ["cake"] });
+  await refuses("makeShelf", { name: "Cooking" });
+  await refuses("letIn", { name: "ChatGPT", mayAdd: true });
+  await does("letIn", { name: "ChatGPT", mayAdd: false });
+  await does("sendAway", { id: hash(claude) });
+  assert.equal((await send("/mcp", claude, { jsonrpc: "2.0", id: 1, method: "ping" })).status, 401);
+});
+
+test("a new link takes a code and ends the old one", async () => {
+  const { ask, secret, refuses } = await signedIn();
+  await refuses("newLink", { code: wrongFor(secret) });
+  const { key } = (await ask({ do: "control", name: "newLink", given: { code: codeAt(secret, now()) } })).result;
+  await update([cake], { ...sent(homes), keys: withWeb, site: true });
+  assert.equal(await ask({ do: "look" }), 401);
+  const other = browser(key);
+  assert.deepEqual(await other({ do: "look" }), { state: "code" });
+  assert.equal((await other({ do: "enter", code: codeAt(secret, now()) })).wrong, true, "The code was used already");
+  assert.equal((await other({ do: "enter", code: codeAt(secret, now() + 1) })).state, "in");
+  assert.equal((await other({ do: "ask", name: "brain_page_data" })).result.structuredContent.brain.memories.length, 1);
+});
+
+test("a copy has everything in it, and nothing done on the page can be read in the database", async () => {
+  const { does } = await signedIn();
+  await does("add", { text: "Paint the shed green" });
+  await does("edit", { id: "cake", text: "Birthday cake idea: carrot" });
+  await does("letIn", { name: "ChatGPT", mayAdd: true });
+  const { memories, next } = await does("copy", { from: "" });
+  assert.deepEqual([memories.map((one) => one.text).sort(), next], [["Birthday cake idea: carrot", priya.text, "Paint the shed green", lake.text].sort(), undefined]);
+  for (const table of ["past", "doors", "changes", "boxes"]) for (const row of (await database.execute(`SELECT * FROM ${table}`)).rows) assert.doesNotMatch(Object.values(row).map((one) => (one instanceof ArrayBuffer ? Buffer.from(one).toString("latin1") : String(one))).join(" "), /shed|drizzle|carrot/);
 });

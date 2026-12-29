@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { invitation, newSecret } from "./codes.js";
+import { control } from "./control.js";
 import { answer } from "./mcp.js";
 import { page } from "./page.js";
 import { OtherPhone, Refused } from "./refused.js";
@@ -58,37 +59,23 @@ function siteOf(request) {
 
 const CLOSED = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow" };
 
-/**
- * For the owner's browser, with a link that an AI got for them. The page itself holds nothing, and what it fetches is still
- * locked: the key stands behind the # in the link, which browsers don't send.
- */
-export async function seeDoor(request, memory) {
-  if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
-  const asked = new URL(request.url).searchParams;
-  const [id, picture, sheet] = ["box", "picture", "page"].map((name) => asked.get(name));
-  if (id === null) return thePage();
-  try {
-    const box = /^[\w-]{22}$/.test(id) ? await memory.behindLink(id, picture, Number(sheet)) : null;
-    return box ? new Response(box, { headers: { ...CLOSED, "Content-Type": "application/octet-stream" } }) : new Response(null, { status: 404, headers: CLOSED });
-  } catch (error) {
-    console.error("Failed:", error?.code ?? error?.name);
-    return new Response(null, { status: 500, headers: CLOSED });
-  }
-}
+/** Until version 4.1 an AI could get a link here that opened everything for an hour. Now there is one page, and it always asks for a code. */
+export const seeDoor = () => new Response(null, { status: 302, headers: { ...CLOSED, Location: "/brain" } });
 
 const thePage = () => new Response(page(), { headers: {
   ...CLOSED, "Content-Type": "text/html; charset=utf-8",
   "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 } });
 
-/** What the page may ask of the memories. All of it only reads. Files are the one thing that the owner can change there. */
+/** What the page may ask of the memories with the tools of AIs, all of which only read. What the owner changes there goes through control.js. */
 const FOR_THE_PAGE = ["brain_page_data", "read_memory", "search_memory", "see_picture"];
-const PASS = "__Host-brain";
-const passCookie = (pass, seconds) => ({ "Set-Cookie": `${PASS}=${pass}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Strict` });
+/** Until version 4 a browser stayed signed in for 30 days, with a cookie. */
+const NO_COOKIE = { "Set-Cookie": "__Host-brain=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict" };
 
 /**
  * For the owner's browser, at an address that lasts. It takes two things: a key that the phone made for this, which stands
- * behind the # in the link, and a code from the owner's authenticator app. Neither gets anybody in without the other.
+ * behind the # in the link, and a code from the owner's authenticator app. Neither gets anybody in without the other. The owner wants to be asked for a code each time
+ * that the page is opened, so what proves it stays in the page's memory, never in the browser's, and is gone with the page.
  */
 export async function brainDoor(request, memory) {
   if (request.method === "GET") return thePage();
@@ -96,16 +83,16 @@ export async function brainDoor(request, memory) {
   const reply = await open(request, async (hash, key) => {
     const sent = await body(request, LARGEST_SYNC);
     const say = (thing, more) => Response.json(thing, { headers: more });
-    if (sent?.do === "leave") return say({ state: "code" }, passCookie("", 0));
     const entered = sent?.do === "protect" ? await memory.protect(key, hash, sent.secret, sent.code) : sent?.do === "enter" ? await memory.enter(key, hash, sent.code) : undefined;
     if (entered === null) return refuse();
-    if (entered) return say({ ...entered, pass: undefined, seconds: undefined }, entered.pass && passCookie(entered.pass, entered.seconds));
-    const pass = new RegExp(`(?:^|;\\s*)${PASS}=([\\w.-]+)`).exec(request.headers.get("Cookie") ?? "")?.[1];
+    if (entered) return say(entered, NO_COOKIE);
+    const pass = request.headers.get("X-Pass");
     const guest = await memory.forPage(key, hash, pass);
     if (!guest) return refuse();
     const { memories, ...state } = guest;
     if (state.state === "new") return say({ ...state, ...invitation(newSecret()) });
     if (memories && sent?.do === "file") return say({ ...state, result: await memories.files.does(sent.file, "brain page") });
+    if (memories && sent?.do === "control") return say({ ...state, result: await control(sent.name, sent.given, { shared: memory, memories, key, hash }) ?? {} });
     if (!memories || sent?.do !== "ask") return say(state);
     if (!FOR_THE_PAGE.includes(sent.name)) throw new Refused("The page doesn't ask that.");
     const { result, error } = await answer({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: sent.name, arguments: sent.given ?? {} } }, { name: "", mayAdd: false, memories, site: siteOf(request) });
@@ -232,6 +219,7 @@ function checkedAll(sent) {
   expect((sent.gone === undefined || (list(sent.gone) && sent.gone.every(isId))) && (sent.made === undefined || (list(sent.made) && sent.made.every(isPair))));
   expect(sent.answered === undefined || (list(sent.answered) && sent.answered.every(isId)));
   expect(sent.layers === undefined || isLayers(sent.layers));
+  expect(sent.site === undefined || typeof sent.site === "boolean");
   expect(sent.settled === undefined || (list(sent.settled) && sent.settled.every(Number.isSafeInteger)));
   expect(new Set(sent.topics.map((topic) => topic.id)).size === sent.topics.length);
   return sent;

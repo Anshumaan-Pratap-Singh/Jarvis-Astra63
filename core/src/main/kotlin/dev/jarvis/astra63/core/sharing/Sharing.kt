@@ -62,6 +62,17 @@ fun vercelPage(phoneCode: String): String {
 /** The server holds what another phone sent, or this one before it was set up anew. It keeps that until the owner says otherwise. */
 class OtherPhone : PartFailure("The server still holds memories from before, and this phone can’t open them. I’ve left them as they are.")
 
+/**
+ * What the owner did to the keys of AIs on the server's own page: "open" for a new one, "shut" for one that was cancelled, or
+ * "allow" when it may now change things, or no longer.
+ *
+ * @property guest The hash of the key.
+ */
+private data class Door(val id: String, val op: String, val guest: String, val name: String, val mayAdd: Boolean)
+
+/** Who did what the owner did on the server's own page. No AI may be called that. The server has the same name. */
+internal const val WEBSITE = "Your website"
+
 /** Where [Sharing] and [OnPc] keep what they know between runs. It holds the device's key, so it must be stored encrypted. */
 interface SharingStore {
     fun read(): String?
@@ -73,8 +84,8 @@ interface SharingStore {
  * the owner starts it.
  *
  * Each [sync] tells the server what there is and sends the words of what changed, so forgetting reaches it too. What other
- * AIs added comes back as notes, and what the owner did on the PC is done here too (see [FromPc]). The phone's copy is
- * always the real one.
+ * AIs added comes back as notes, and what the owner did on the PC or on the server's own page is done here too (see
+ * [FromPc]). The phone's copy is always the real one.
  */
 class Sharing(
     private val notes: LinkedNotes,
@@ -174,6 +185,7 @@ class Sharing(
         val state = sharing()
         val called = name.trim()
         if (called.isEmpty() || called.length > LONGEST_NAME) throw PartFailure("Give it a name of up to $LONGEST_NAME letters.")
+        if (called.equals(WEBSITE, ignoreCase = true)) throw PartFailure("That name is taken. Choose another one.")
         if (state.guests.any { it.name.equals(called, ignoreCase = true) }) throw PartFailure("$called already has a key. Cancel that one first to make a new one.")
         if (state.guests.size >= MOST_GUESTS) throw PartFailure("$MOST_GUESTS keys is the most. Cancel one that you no longer use.")
         val key = newKey()
@@ -328,6 +340,7 @@ class Sharing(
         val added = mutableListOf<Note>()
         var asked = emptyList<Request>()
         var orders = emptyList<LayerOrder>()
+        var opened = false
         if (sharing().back == true) comeBack()
         // The second round tells the server what the first one took. More rounds are only needed after a flood.
         for (round in 1..MOST_ROUNDS) {
@@ -336,26 +349,39 @@ class Sharing(
             val reply = read(told(now, state, fresh))
             asked = reply.requests
             orders = reply.orders
-            write(state.copy(handled = emptyList(), settled = null, answered = null, sent = if (old) null else now.state, guests = state.guests.map { guest -> guest.copy(usedAtMs = reply.keys.firstOrNull { it.hash == guest.id }?.used ?: guest.usedAtMs) }))
+            // Before anything else, because an AI that was let in there may have added something already.
+            val guests = through(reply.doors, state.guests)
+            opened = opened || reply.doors.isNotEmpty()
+            write(state.copy(handled = emptyList(), settled = null, answered = reply.doors.map { it.id }.ifEmpty { null }, sent = if (old) null else now.state, guests = guests.map { guest -> guest.copy(usedAtMs = reply.keys.firstOrNull { it.hash == guest.id }?.used ?: guest.usedAtMs) }))
             if (reply.added.isEmpty() && (reply.changes.isEmpty() || fromPc == null)) break
-            val names = state.guests.map { it.name }
+            val names = guests.map { it.name }
             // Only AIs with a key can add, but the reply comes from outside all the same.
             val fine = reply.added.filter { it.source in names && it.text.isNotBlank() && it.text.length <= LONGEST_NOTE && !noteHoldsSecret(it.text) }
                 .map { Note(it.id, it.text.trim(), it.created, it.created, from = it.source) }
             notes.restore(fine, reply.added.flatMap { item -> item.links.map { item.id to it } })
-            val settled = if (state.pc == null) emptyList() else fromPc?.settle(reply.changes).orEmpty()
+            val settled = fromPc?.settle(reply.changes).orEmpty()
             write(sharing().copy(handled = reply.added.map { it.id }, settled = settled))
             added += fine
             if (reply.added.isEmpty() && settled.isEmpty()) break
         }
         val arranged = arrange(orders)
-        if (keep(asked) || arranged) {
+        if (keep(asked) || arranged || opened) {
             // The server hears at once what was done, so that the AI can see it.
             val state = sharing()
             read(told(everything(state), state, null))
             write(sharing().copy(answered = null))
         }
         return added
+    }
+
+    /** [guests] after what the owner did to them on the server's page. */
+    private fun through(doors: List<Door>, guests: List<Guest>): List<Guest> = doors.fold(guests) { now, door ->
+        when (door.op) {
+            "shut" -> now.filter { it.id != door.guest }
+            "open" -> if (now.any { it.id == door.guest }) now else now + Guest(door.guest, door.name, door.mayAdd)
+            "allow" -> now.map { if (it.id == door.guest) it.copy(mayAdd = door.mayAdd) else it }
+            else -> now
+        }
     }
 
     /**
@@ -395,14 +421,15 @@ class Sharing(
         write(sharing().copy(back = null))
     }
 
-    /** Does what other AIs did to the categories. Nothing is lost by it, so the owner is only told. Returns whether there was anything. */
+    /** Does what other AIs, or the owner on the server's page, did to the categories. Nothing is lost by it, so the owner is only told. Returns whether there was anything. */
     private suspend fun arrange(orders: List<LayerOrder>): Boolean {
         if (orders.isEmpty()) return false
         val state = sharing()
-        val names = state.guests.filter { it.mayAdd }.map { it.name }
+        val names = state.guests.filter { it.mayAdd }.map { it.name } + WEBSITE
         val known = state.answered.orEmpty().toSet()
         val did = notes.arrange(orders.filter { it.source in names && it.id !in known })
-        val done = did.groupBy { it.source }.map { (source, all) ->
+        // The owner knows what they did themselves.
+        val done = did.filter { it.source != WEBSITE }.groupBy { it.source }.map { (source, all) ->
             Done(source, 0, 0, all.filter { it.op == "put" || it.op == "off" }.flatMapTo(HashSet()) { it.ids }.size, all.count { it.op != "put" && it.op != "off" })
         }
         write(sharing().let { now -> now.copy(answered = now.answered.orEmpty() + orders.map { it.id }, done = now.done.orEmpty() + done) })
@@ -466,7 +493,7 @@ class Sharing(
             "links" to map.links.map { (first, second) -> listOf(first, second) },
             "keys" to sharing.guests.map { mapOf("hash" to it.id, "name" to it.name, "mayAdd" to it.mayAdd) } + listOfNotNull(sharing.pc?.let { mapOf("hash" to it, "name" to PC, "mayAdd" to false, "device" to true) }),
         )
-        private val told = gson.toJson(rest + mapOf("all" to items.map { listOf(it["id"], it["hash"]) }, "topics" to map.topics, "made" to map.made.map { it.toList() }.sortedBy { "$it" }, "gone" to gone.sorted(), "layers" to map.layers()))
+        private val told = gson.toJson(rest + mapOf("all" to items.map { listOf(it["id"], it["hash"]) }, "topics" to map.topics, "made" to map.made.map { it.toList() }.sortedBy { "$it" }, "gone" to gone.sorted(), "layers" to map.layers(), "site" to true))
         val state: String = hash(told)
 
         fun compared(taken: List<String>, settled: List<Long>, answered: List<String>, fresh: String?) =
@@ -517,7 +544,7 @@ class Sharing(
 
     private class Added(val id: String, val text: String, val source: String, val created: Long, val links: List<String>)
     private class Used(val hash: String, val used: Long?)
-    private class Reply(val added: List<Added>, val keys: List<Used>, val changes: List<*>, val requests: List<Request>, val orders: List<LayerOrder>)
+    private class Reply(val added: List<Added>, val keys: List<Used>, val changes: List<*>, val requests: List<Request>, val orders: List<LayerOrder>, val doors: List<Door>)
 
     /** Anything that isn't as expected is left out. */
     private fun read(reply: Map<*, *>): Reply {
@@ -542,6 +569,12 @@ class Sharing(
                 LayerOrder(
                     one.id("id") ?: return@mapNotNull null, words("op") ?: return@mapNotNull null, one.id("shelf") ?: return@mapNotNull null, words("source") ?: return@mapNotNull null,
                     ids(one["ids"]), words("name"), one.id("inside"), words("goal"), words("step"), words("due"),
+                )
+            },
+            list(reply["doors"]).mapNotNull { it as? Map<*, *> }.mapNotNull { one ->
+                Door(
+                    one.id("id") ?: return@mapNotNull null, one["op"] as? String ?: return@mapNotNull null, (one["hash"] as? String)?.takeIf(KEY_HASH::matches) ?: return@mapNotNull null,
+                    (one["name"] as? String)?.takeIf { it.isNotBlank() && it.length <= LONGEST_NAME } ?: return@mapNotNull null, one["mayAdd"] == true,
                 )
             },
         )
@@ -579,6 +612,7 @@ class Sharing(
         /** Vercel turns away anything over 4.5 MB. */
         const val MOST_AT_ONCE = 3_000_000
         const val NOT_WORKING = "The server that shares your memory isn’t working just now."
+        val KEY_HASH = Regex("[0-9a-f]{64}")
         val random = SecureRandom()
 
         fun newKey(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(random::nextBytes))

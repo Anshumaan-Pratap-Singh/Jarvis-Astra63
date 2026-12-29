@@ -298,9 +298,9 @@ async function call(name, given, { memories: memory, name: caller, site }) {
 async function show(given, memory, site) {
   const view = VIEWS.includes(given.view) ? given.view : "map";
   const month = /^\d{4}-(?:0[1-9]|1[0-2])$/.test(given.month) ? given.month : new Date().toISOString().slice(0, 7);
-  const [brain, link] = [await memory.brain(), await memory.link()];
+  const brain = await memory.brain();
   return {
-    text: `Jarvis's page opens in the chat where the app can show one. Then don't repeat what is on it. If this app shows no page, give the owner this private link, which opens the same page in their browser and works for an hour: ${site}/${link}\n\n${inWords(brain, view, month)}`,
+    text: `Jarvis's page opens in the chat where the app can show one. Then don't repeat what is on it. If this app shows no page, give the owner this address, which opens the same page in their browser once they type a code from their authenticator app: ${site}/brain\n\n${inWords(brain, view, month)}`,
     more: { structuredContent: { view, month }, _meta: { "jarvis/brain": brain } },
   };
 }

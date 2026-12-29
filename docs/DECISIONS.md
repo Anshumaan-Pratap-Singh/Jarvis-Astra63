@@ -1,5 +1,21 @@
 # Decisions
 
+## The owner's controls on the web page (preview 50, memory server 4.0)
+
+The owner, on 29 December 2026: "Can you make it so the master controls go on the website from me as well? Because I don't want to open the app every time." And: "every time I open the website, I want to use the authenticator bit because I don't want anyone else to access it."
+
+**A code each time.** What a code gives lives in the open page only, not in a cookie or the browser's storage. Opening, reloading or another tab asks again, and so do five minutes in the background. The server takes it for half an hour after the last use.
+
+**The phone stays the real copy.** The page's changes to memories wait on the server as the PC's do, and `FromPc` settles both. The page can't work out the app's hashes, so it sends the hash of the words that the owner saw (`was`). Changes to categories are the same orders that AIs leave, from "Your website". That name is reserved, and the owner isn't told what they did themselves.
+
+**Keys of AIs.** A key made or cancelled on the page counts on the server at once. It waits there in `doors` until the phone has taken it into its own list, so that the phone's older list can't undo it. The phone takes these over before anything that such an AI added.
+
+**Older apps** would throw away orders and additions from names that they don't know. So the app says `site` when it syncs, and without that the page refuses whatever would get lost.
+
+**Putting back.** Only what was done on the page or by an AI is kept for 30 days, encrypted. What is forgotten in the app is gone from the server at the next sync, as before. A deleted memory comes back under a new id, because the phone never takes a forgotten one again.
+
+**Not on the page:** deleting everything and restoring a backup. Both belong to the phone, which has the real copy.
+
 ## Files that the owner uploads (preview 49, memory server 3.9)
 
 The owner asked on 27 December 2026 for a way to "upload files and then you store the files up there", and a minute later: "Ensure Jarvis doesn't upload a bunch of files in there without asking me."
@@ -165,7 +181,7 @@ The owner asked for full redesigns on 26 December 2026, for the characters to be
 The owner asked for this on 26 December 2026: "I want the visuals to also be available via other LLMs", "I want it to all be the same. And I want it to be interactive."
 
 - **The server sends the page, and no AI draws its own.** MCP Apps is the standard for this. Claude's help says that it shows such pages on the web, computers and phones. ChatGPT shows them on the web, and users report that its phone app is unreliable (both read on 26 December 2026). `three.min.js`, `memory-kit.js`, `memory-mind.js`, which turns the web into a brain, and `neuron.js`, which draws the cells, are the same files as in the app, and a test compares them. It was made to be light: threads are flat ribbons shaded as if they were round, and the picture gets coarser by itself where a phone is slow.
-- **An AI that can't show pages gives the owner a link.** It opens the same page in a browser for an hour. What it shows is a copy, encrypted with a key that only stands in the link, and it goes as soon as anything in it is forgotten or changed on the phone.
+- **An AI that can't show pages gives the owner a link.** Since server 4.1 it leads to the owner's own page, which asks for a code. Before that it opened a copy for an hour without one, and the owner wants nobody else to get in.
 - **The page only shows.** It changes nothing, because ticking off a task that repeats is worked out on the phone.
 - **What it shows doesn't go through the AI's reading** where the AI app follows the standard. Tapping a memory tells the AI its name, so that "this one" means something.
 - **Pictures, sketches and PDF pages** (server 3.5, preview 35) are drawn on the phone as JPEGs, because every AI can look at those, while few can open a PDF. So the server needs nothing to read files with. The PC still gets only the words.

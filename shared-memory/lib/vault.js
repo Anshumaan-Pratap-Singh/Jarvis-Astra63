@@ -62,7 +62,7 @@ export class Vault {
     return unlocked(this.key, about, box);
   }
 
-  /** A key for one picture only, so that a link can open it without opening anything else. */
+  /** A key for one picture only. */
   keyFor(picture) {
     return derived(this.key, `picture ${picture}`);
   }
