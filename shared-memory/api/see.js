@@ -1,5 +1,4 @@
 import { seeDoor } from "../lib/doors.js";
-import { memory } from "../lib/turso.js";
 
-/** The page with the owner's brain, for a link that an AI got for them. */
-export default { fetch: (request) => seeDoor(request, memory()) };
+/** Where links from before version 4.1 led. */
+export default { fetch: () => seeDoor() };

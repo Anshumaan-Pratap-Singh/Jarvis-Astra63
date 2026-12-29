@@ -1,5 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
-import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import { Files } from "./files.js";
 import { Layers } from "./layers.js";
 import { meaning, MODEL, partsOf } from "./meaning.js";
@@ -43,13 +42,8 @@ const MOST_CHANGES = 20_000;
 const ON_A_SHELF = 250;
 const BESIDE = 100;
 
-/** How long a link to the page works, how many there may be, and how much of each memory lies behind one. */
-const LINK_MS = 3_600_000;
-const MOST_LINKS = 20;
-const LONGEST_SEEN = 20_000;
 /** The page is slow with more, and a reply may not be larger than 4.5 MB. */
 const MOST_SEEN = 1_500;
-const MOST_BEHIND_A_LINK = 3_000_000;
 
 /** How long the page that lasts stays open without asking the server anything, how many wrong codes it takes, and how long it is shut then. */
 const SIGNED_IN_MS = 30 * 60_000;
@@ -74,7 +68,6 @@ const PAST_MS = 30 * 86_400_000;
 // `files` holds the files that the owner put here, and `pieces` what is in them, see files.js.
 // `doors` holds what the owner did to the keys of AIs on the page that lasts, in order, until the phone has taken it over.
 // `past` holds what a memory was before an AI or the owner on that page changed or deleted it, for 30 days.
-// `views` holds what lies behind a link to the page, until it stops working. Each is locked with a key that is only in the link.
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS boxes(id TEXT PRIMARY KEY, mark TEXT, added INTEGER NOT NULL, item BLOB NOT NULL, finding BLOB NOT NULL, places BLOB, model TEXT)`,
   "CREATE TABLE IF NOT EXISTS pages(name TEXT PRIMARY KEY, box BLOB NOT NULL)",
@@ -84,7 +77,8 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS orders(at INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS pictures(id TEXT NOT NULL, page INTEGER NOT NULL, mark TEXT NOT NULL, box BLOB NOT NULL, PRIMARY KEY(id, page))",
-  "CREATE TABLE IF NOT EXISTS views(id TEXT PRIMARY KEY, until INTEGER NOT NULL, box BLOB NOT NULL)",
+  // Until version 4.1 an AI could get a link here that opened everything for an hour without a code.
+  "DROP TABLE IF EXISTS views",
   "CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, done INTEGER NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS pieces(id TEXT NOT NULL, number INTEGER NOT NULL, box BLOB NOT NULL, PRIMARY KEY(id, number))",
   "CREATE TABLE IF NOT EXISTS doors(at INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, box BLOB NOT NULL)",
@@ -188,13 +182,6 @@ export class SharedMemory {
     });
   }
 
-  /** What lies behind a link to the page, still locked, or null once the link has stopped working. */
-  async behindLink(id, picture, page) {
-    const [view] = picture === null ? await this.read("SELECT box FROM views WHERE id = ? AND until > ?", id, Date.now()) :
-      await this.read("SELECT box FROM pictures WHERE id = ? AND page = ? AND EXISTS (SELECT 1 FROM views WHERE id = ? AND until > ?)", picture, page, id, Date.now());
-    return view ? Buffer.from(view.box) : null;
-  }
-
   /** The memories, for the owner's PC, or null. It has a key of its own, which the phone gave it. */
   async forDevice(key, hash) {
     const device = await this.forGuest(key, hash, true);
@@ -285,7 +272,7 @@ class Memories {
       } catch {
         if (!afresh) throw new OtherPhone();
         await this.shared.whole(async (sql) => {
-          for (const table of ["boxes", "pages", "changes", "shelves", "requests", "orders", "views", "pictures", "files", "pieces", "doors", "past"]) await sql(`DELETE FROM ${table}`);
+          for (const table of ["boxes", "pages", "changes", "shelves", "requests", "orders", "pictures", "files", "pieces", "doors", "past"]) await sql(`DELETE FROM ${table}`);
           await sql("UPDATE keys SET vault = NULL");
         });
       }
@@ -330,8 +317,6 @@ class Memories {
       // An old text must not stay behind while the new one is on its way.
       // What the PC changed stays as it is there, until the phone has seen it.
       missing = all.filter(([id, hash]) => !open.has(id) && (here.get(id)?.mark !== this.vault.mark(hash) || here.get(id).added)).map(([id]) => id);
-      // What was forgotten or changed must not stay behind a link either.
-      if (gone.length || missing.some((id) => here.has(id))) await sql("DELETE FROM views");
       if (gone.length) await sql("DELETE FROM pictures WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(gone));
       await this.remove(sql, [...gone, ...missing.filter((id) => here.has(id))]);
 
@@ -409,7 +394,6 @@ class Memories {
       const old = here.filter((one) => wanted.get(one.id)?.mark !== one.mark);
       if (old.length) {
         await sql("DELETE FROM pictures WHERE EXISTS (SELECT 1 FROM json_each(?) WHERE value->>0 = pictures.id AND value->>1 = pictures.mark)", JSON.stringify(old.map((one) => [one.id, one.mark])));
-        await sql("DELETE FROM views");
       }
       await this.write(sql, "pictures", all);
       const whole = new Set(here.filter((one) => wanted.get(one.id)?.mark === one.mark && one.pages === wanted.get(one.id).pages).map((one) => one.id));
@@ -566,7 +550,7 @@ class Memories {
   /** Leaves nothing behind, keys included. */
   async wipe() {
     await this.shared.whole(async (sql) => {
-      for (const table of ["boxes", "pages", "keys", "changes", "shelves", "requests", "orders", "views", "pictures", "files", "pieces", "doors", "past"]) await sql(`DELETE FROM ${table}`);
+      for (const table of ["boxes", "pages", "keys", "changes", "shelves", "requests", "orders", "pictures", "files", "pieces", "doors", "past"]) await sql(`DELETE FROM ${table}`);
     });
     this.shared.seen = 0;
   }
@@ -853,12 +837,11 @@ class Memories {
   // ---- The page, see page.js ----
 
   /** Everything that the page shows, of the newest memories. */
-  async brain(texts) {
+  async brain() {
     const pictures = await this.page(this.read, "pictures", []);
     const items = (await this.shared.read("SELECT id, item FROM boxes")).map(({ id, item }) => ({ id, ...this.vault.open(`item ${id}`, item) }))
       .sort((one, other) => other.updated - one.updated || (one.id < other.id ? -1 : 1)).slice(0, MOST_SEEN);
-    return brainOf({ items, links: await this.links(), layers: await this.layers(), topics: await this.page(this.read, "topics", []), texts,
-      pictures: new Map(pictures.map(([id, , pages]) => [id, pages])), keys: texts && new Map(pictures.map(([id, state]) => [id, this.vault.keyFor(`${id} ${state}`).toString("base64url")])) });
+    return brainOf({ items, links: await this.links(), layers: await this.layers(), topics: await this.page(this.read, "topics", []), pictures: new Map(pictures.map(([id, , pages]) => [id, pages])) });
   }
 
   /** One of the pictures of a memory, counted from 0 through all of them. Null when there is no such memory. */
@@ -870,23 +853,6 @@ class Memories {
     const wanted = all[number];
     const [row] = wanted ? await this.shared.read("SELECT box FROM pictures WHERE id = ? AND page = ?", wanted.one, wanted.page) : [];
     return { name: nameOf(item), count: all.length, picture: row && openedWith(this.vault.keyFor(`${wanted.one} ${known.get(wanted.one).state}`), `picture ${wanted.one} ${wanted.page}`, row.box) };
-  }
-
-  /** Puts the page's memories behind a link that works for an hour. Returns the part of the link that finds and opens them. */
-  async link() {
-    const id = randomBytes(16).toString("base64url");
-    const key = randomBytes(32);
-    let texts = LONGEST_SEEN, box;
-    do {
-      box = closedWith(key, `view ${id}`, gzipSync(JSON.stringify(await this.brain(texts))));
-      texts = Math.floor(texts / 4);
-    } while (box.length > MOST_BEHIND_A_LINK && texts > 100);
-    await this.shared.whole(async (sql) => {
-      await sql("DELETE FROM views WHERE until <= ? OR id NOT IN (SELECT id FROM views ORDER BY until DESC LIMIT ?)", Date.now(), MOST_LINKS - 1);
-      await sql("INSERT INTO views VALUES(?, ?, unhex(?))", id, Date.now() + LINK_MS, hex(box));
-    });
-    // What stands behind the # is never sent to the server, so only whoever has the link can open it.
-    return `see?of=${id}#${key.toString("base64url")}`;
   }
 
   /** Whether everything works, in numbers and without a word of what is remembered. */

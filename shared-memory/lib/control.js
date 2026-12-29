@@ -287,8 +287,6 @@ async function replace(sql, memories, item, next) {
   const { title, ...rest } = sent(item);
   const links = added === 1 ? (await memories.page(sql, "links", [])).filter((link) => link.includes(item.id)) : [];
   await memories.changeIn(sql, [{ put: { ...rest, ...next, updated: Date.now() }, was: hashOf(item.text) }, ...links.map((link) => ({ link }))]);
-  // Nor may what it said before stay behind a link that an AI got.
-  await sql("DELETE FROM views");
 }
 
 async function drop(sql, memories, ids, kept) {
@@ -299,7 +297,6 @@ async function drop(sql, memories, ids, kept) {
     for (const item of items) await memories.recall(sql, item, "deleted", null);
   }
   await memories.changeIn(sql, items.map((item) => ({ drop: item.id, was: hashOf(item.text) })));
-  await sql("DELETE FROM views");
   await sql("DELETE FROM pictures WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids));
 }
 

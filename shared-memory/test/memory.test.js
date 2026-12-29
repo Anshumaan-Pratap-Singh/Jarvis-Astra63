@@ -272,7 +272,7 @@ test("locks a database from an older release, and asks the phone for everything 
   assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
   assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
   const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).rows.map((row) => row.name);
-  assert.deepEqual(tables.sort(), ["boxes", "changes", "doors", "files", "keys", "orders", "pages", "past", "pictures", "pieces", "requests", "shelves", "views"]);
+  assert.deepEqual(tables.sort(), ["boxes", "changes", "doors", "files", "keys", "orders", "pages", "past", "pictures", "pieces", "requests", "shelves"]);
 });
 
 test("keeps everything when a phone with another key comes, until the owner starts afresh", async () => {
@@ -734,20 +734,9 @@ test("refuses to sort what makes no sense, and does none of it then", async () =
 
 // ---- The page that shows the brain ----
 
-const see = (path) => seeDoor(new Request(`https://example.com/${path}`), memory);
 const board = item("board", "- [ ] Buy **lemons** 📅 2027-01-03 9:30\n- [/] Bake 🔁 every week 📅 2027-01-04\n- [x] Pick a [[cake|cake]] ✅ 2026-12-20");
 const sent = (layers) => ({ links: [["cake", "priya"]], topics: [], layers });
 const homes = { shelves: [{ id: "home", name: "Home", kind: "PLAIN", members: ["cake"], due: "2027-01-09" }] };
-/** What the page does with a link. */
-const openLink = async (link) => {
-  const [, id, key] = /see\?of=([\w-]+)#([\w-]+)$/.exec(link);
-  const reply = await see(`see?box=${id}`);
-  if (!reply.ok) return reply.status;
-  const box = new Uint8Array(await reply.arrayBuffer());
-  const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.subarray(0, 12), additionalData: new TextEncoder().encode(`view ${id}`) }, await crypto.subtle.importKey("raw", Buffer.from(key, "base64url"), "AES-GCM", false, ["decrypt"]), box.subarray(12));
-  return new Response(new Blob([opened]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
-};
-const linkIn = (text) => /https:\S+/.exec(text)[0];
 
 test("shows the brain on a page of its own, and in words", async () => {
   await sync([]);
@@ -777,28 +766,14 @@ test("shows the brain on a page of its own, and in words", async () => {
   assert.deepEqual(Object.keys((await rpc(claude, "tools/call", { name: "brain_page_data", arguments: {} })).result.structuredContent.brain), Object.keys(brain));
 });
 
-test("a link opens the page for an hour, and nobody else can read what is behind it", async () => {
+test("an AI only gets the address that asks for a code, and older links open nothing", async () => {
   await sync([]);
   await update([cake, priya], sent(homes));
-  const link = linkIn((await use(claude, "show_brain", {})).text);
-  assert.ok(link.startsWith("https://example.com/see?of="));
-  assert.equal((await openLink(link)).memories.find((one) => one.id === "priya").text, priya.text);
-  const shell = await see("see");
-  assert.match(shell.headers.get("Content-Security-Policy"), /default-src 'none'/);
-  assert.doesNotMatch(await shell.text(), /Priya/);
-  const [{ box }] = (await database.execute("SELECT box FROM views")).rows;
-  assert.doesNotMatch(Buffer.from(box).toString("latin1"), /Priya|allergic/);
-  for (const id of ["", "nothing", "x".repeat(22)]) assert.equal((await see(`see?box=${id}`)).status, 404);
-
-  await update([cake], sent(homes));
-  assert.equal(await openLink(link), 404, "What was forgotten can't be opened any more");
-  const later = linkIn((await use(claude, "show_brain", {})).text);
-  await database.execute("UPDATE views SET until = 1");
-  assert.equal(await openLink(later), 404);
-  for (let count = 0; count < 25; count++) await use(claude, "show_brain", {});
-  assert.equal((await database.execute("SELECT count(*) AS n FROM views")).rows[0].n, 20);
-  await send("/owner", phone, { wipe: true });
-  assert.equal((await database.execute("SELECT count(*) AS n FROM views")).rows[0].n, 0);
+  const { text } = await use(claude, "show_brain", {});
+  assert.match(text, /https:\/\/example\.com\/brain\n/);
+  assert.doesNotMatch(text, /see\?of=|#[\w-]{43}/);
+  const old = seeDoor();
+  assert.deepEqual([old.status, old.headers.get("Location"), await old.text()], [302, "/brain", ""]);
 });
 
 // ---- The page at an address that lasts ----
@@ -964,14 +939,6 @@ test("pictures, sketches and pages can be seen, and are locked where they are st
   assert.match((await use(claude, "read_memory", { id: "slides" })).text, /"pictures": 3/);
   assert.match((await use(claude, "show_brain", { view: "pictures" })).text, /Slides \[slides]: 3/);
   for (const { box } of (await database.execute("SELECT box FROM pictures")).rows) assert.doesNotMatch(Buffer.from(box).toString("latin1"), /album|slides|sketch/);
-
-  const link = linkIn((await use(claude, "show_brain", {})).text), brain = await openLink(link), id = new URL(link).searchParams.get("of");
-  const [[, picture, key]] = brain.memories.find((one) => one.id === "album").pictures;
-  const box = new Uint8Array(await (await see(`see?box=${id}&picture=${picture}&page=0`)).arrayBuffer());
-  const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.subarray(0, 12), additionalData: new TextEncoder().encode("picture album 0") }, await crypto.subtle.importKey("raw", Buffer.from(key, "base64url"), "AES-GCM", false, ["decrypt"]), box.subarray(12));
-  assert.equal(Buffer.from(opened).subarray(4).toString(), "album 0");
-  assert.equal((await see(`see?box=${"x".repeat(22)}&picture=album&page=0`)).status, 404, "Not without a link that works");
-  assert.equal((await rpc(claude, "tools/call", { name: "show_brain", arguments: {} })).result._meta["jarvis/brain"].memories.some((one) => one.pictures?.[0][2]), false, "The keys only go where a link does");
 });
 
 test("a picture goes when it changes or its memory is forgotten", async () => {

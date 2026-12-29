@@ -136,19 +136,18 @@ export const lookedAt = ({ id, file, text }) => (file ? [id] : text.includes("(s
 const BEGINNING = 160;
 
 /** Everything that the page shows. Memories are named by their place in `memories`, which keeps it small. */
-export function brainOf({ items, links, layers, topics, texts, pictures = new Map(), keys }) {
+export function brainOf({ items, links, layers, topics, pictures = new Map() }) {
   const at = new Map(items.map((item, index) => [item.id, index]));
   const here = (ids) => [...new Set(ids)].map((id) => at.get(id)).filter((index) => index !== undefined);
-  // With a link the page fetches them by itself, so it needs to know which they are, and the key to each.
   const seen = (item) => {
     const all = lookedAt(item).filter((id) => pictures.has(id));
-    return all.length ? all.map((id) => (keys ? [pictures.get(id), id, keys.get(id)] : [pictures.get(id)])) : undefined;
+    return all.length ? all.map((id) => [pictures.get(id)]) : undefined;
   };
   return {
     made: Date.now(),
     memories: items.map((item) => ({
       id: item.id, name: nameOf(item), title: item.title ?? undefined, kind: item.kind, file: item.file ?? undefined, created: item.created, updated: item.updated,
-      begins: plain(item.text.slice(0, BEGINNING * 2)).replace(/\s+/g, " ").slice(0, BEGINNING), text: texts ? item.text.slice(0, texts) : undefined,
+      begins: plain(item.text.slice(0, BEGINNING * 2)).replace(/\s+/g, " ").slice(0, BEGINNING),
       byJarvis: item.byJarvis || undefined, pictures: seen(item),
     })),
     links: links.map(here).filter((link) => link.length === 2),

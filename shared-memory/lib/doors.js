@@ -59,23 +59,8 @@ function siteOf(request) {
 
 const CLOSED = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow" };
 
-/**
- * For the owner's browser, with a link that an AI got for them. The page itself holds nothing, and what it fetches is still
- * locked: the key stands behind the # in the link, which browsers don't send.
- */
-export async function seeDoor(request, memory) {
-  if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
-  const asked = new URL(request.url).searchParams;
-  const [id, picture, sheet] = ["box", "picture", "page"].map((name) => asked.get(name));
-  if (id === null) return thePage();
-  try {
-    const box = /^[\w-]{22}$/.test(id) ? await memory.behindLink(id, picture, Number(sheet)) : null;
-    return box ? new Response(box, { headers: { ...CLOSED, "Content-Type": "application/octet-stream" } }) : new Response(null, { status: 404, headers: CLOSED });
-  } catch (error) {
-    console.error("Failed:", error?.code ?? error?.name);
-    return new Response(null, { status: 500, headers: CLOSED });
-  }
-}
+/** Until version 4.1 an AI could get a link here that opened everything for an hour. Now there is one page, and it always asks for a code. */
+export const seeDoor = () => new Response(null, { status: 302, headers: { ...CLOSED, Location: "/brain" } });
 
 const thePage = () => new Response(page(), { headers: {
   ...CLOSED, "Content-Type": "text/html; charset=utf-8",

@@ -14,7 +14,7 @@ const server = createServer(async (asked, reply) => {
   for await (const part of asked) parts.push(part);
   const request = new Request(`http://here${asked.url}`, { method: asked.method, headers: asked.headers, body: parts.length ? Buffer.concat(parts) : undefined });
   if (asked.url === "/owner") code ??= createHash("sha256").update(asked.headers.authorization.slice("Bearer ".length)).digest("hex");
-  const answer = asked.url === "/owner" ? await ownerDoor(request, memory, code) : asked.url.startsWith("/see") ? await seeDoor(request, memory) : asked.url === "/brain" ? await brainDoor(request, memory) : await guestDoor(request, memory);
+  const answer = asked.url === "/owner" ? await ownerDoor(request, memory, code) : asked.url.startsWith("/see") ? seeDoor() : asked.url === "/brain" ? await brainDoor(request, memory) : await guestDoor(request, memory);
   reply.writeHead(answer.status, Object.fromEntries(answer.headers)).end(Buffer.from(await answer.arrayBuffer()));
 }).listen(0, "127.0.0.1", () => console.log(server.address().port));
 process.stdin.on("end", () => process.exit()).resume();
