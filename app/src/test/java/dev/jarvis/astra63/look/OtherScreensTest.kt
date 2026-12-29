@@ -271,10 +271,11 @@ class OtherScreensTest : LookTest() {
 
     private val shared = SharingState(
         "https://jarvis-memory.vercel.app/mcp",
-        listOf(Guest("a", "Claude", true, System.currentTimeMillis() - 7_200_000), Guest("b", "A reader", false)),
+        guests = listOf(Guest("a", "Claude", true, System.currentTimeMillis() - 7_200_000), Guest("b", "A reader", false)),
     )
     @Test @Config(qualifiers = TALL) fun sharingOff() = topic(Topic.Sharing, fresh, name = "sharing-off", light = true)
     @Test @Config(qualifiers = TALL) fun sharingOn() = topic(Topic.Sharing, quiet.copy(sharing = shared), name = "sharing-on", light = true)
+    @Test @Config(qualifiers = TALL) fun sharingOnSite() = topic(Topic.Sharing, quiet.copy(sharing = shared.copy(onSite = true)), name = "sharing-on-site", light = true)
     @Test @Config(qualifiers = TALL) fun sharingAsked() = topic(
         Topic.Sharing,
         quiet.copy(

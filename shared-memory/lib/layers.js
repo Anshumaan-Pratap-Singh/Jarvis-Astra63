@@ -38,6 +38,9 @@ export class Layers {
   inside = (id) => this.shelves.filter((shelf) => (shelf.parent ?? null) === id);
   withInside = (shelf) => [shelf, ...this.inside(shelf.id).flatMap(this.withInside)];
 
+  /** As it is stored. */
+  stored = () => ({ shelves: this.shelves.map((shelf) => ({ ...shelf, members: [...shelf.members].sort() })), undecided: this.undecided, settled: [...this.settled] });
+
   /** From the category down to [shelf]. */
   above(shelf) {
     const line = [shelf];

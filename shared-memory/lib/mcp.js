@@ -126,7 +126,7 @@ const TOOLS = [
   },
   {
     name: "forget_memories", title: "Forget memories", annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-    description: ONLY_WHEN_ASKED + "Deletes memories or notes for good. Read them first, to be sure that they are the right ones, and give all of them in one call. Five or more within a day are only deleted once the owner has said yes in Jarvis on their phone, " +
+    description: ONLY_WHEN_ASKED + "Deletes memories or notes for good. Read them first, to be sure that they are the right ones, and give all of them in one call. Five or more within a day are only deleted once the owner has said yes, on their website or in Jarvis on their phone, " +
       "so never say that those are gone, and never split them up to get around that.",
     inputSchema: { type: "object", properties: { ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 50 } }, required: ["ids"] },
   },
@@ -163,7 +163,7 @@ const TOOLS = [
   },
   {
     name: "memory_status", title: "Is the memory working?", annotations: reading,
-    description: ONLY_WHEN_ASKED + "Tells whether the memory works: when the phone was last here, what waits for it, and whether search by meaning is on. It shows nothing of what is remembered.",
+    description: ONLY_WHEN_ASKED + "Tells whether the memory works: where the main copy is, when the phone was last here, what waits, and whether search by meaning is on. It shows nothing of what is remembered.",
     inputSchema: { type: "object", properties: {} },
   },
 ];
@@ -267,7 +267,10 @@ async function call(name, given, { memories: memory, name: caller, site }) {
     const ids = [...new Set(Array.isArray(given.ids) ? given.ids : [given.id])];
     if (!ids.length || ids.length > 50 || !ids.every((id) => typeof id === "string")) return { text: "Give the ids of up to 50 memories.", failed: true };
     return refusable(async () => {
-      const { left, waiting } = await memory.forget(ids, caller);
+      const { left, waiting, done } = await memory.forget(ids, caller);
+      const main = await memory.isMain();
+      if (done) return `Forgotten: ${done}. The owner can put ${done === 1 ? "it" : "them"} back for 30 days, on their website under Controls.`;
+      if (main) return `${left ? `Not deleted yet: ${left}.` : "The owner was asked already."} From ${MANY} within a day on, nothing is deleted until the owner says yes, on their website under Controls or in Jarvis on their phone, in the settings under “Other AIs”. Tell the owner that.`;
       const what = left ? `Passed on to the owner's phone: ${left} to forget.` : "The owner's phone was told already.";
       if (waiting >= MANY) return `${what} That makes ${waiting}, so nothing is deleted until the owner says yes in Jarvis on their phone, in the settings under “Other AIs”. Tell the owner that.`;
       return `${what} ${SOON} If this makes ${MANY} or more within a day, Jarvis asks the owner first.`;
@@ -283,7 +286,8 @@ async function call(name, given, { memories: memory, name: caller, site }) {
         if (pieces.length !== 2) throw new Refused(pieces.length === 1 ? "That part isn't in it. Read the memory again and copy the part exactly." : "That part is in it more than once. Give more of the words around it.");
         return pieces.join(given.with);
       }, caller);
-      return `Passed on to the owner's phone. ${SOON} It will say: ${changed.text.length > 2_000 ? `${changed.text.slice(0, 2_000)}…` : changed.text}`;
+      const says = changed.text.length > 2_000 ? `${changed.text.slice(0, 2_000)}…` : changed.text;
+      return changed.done ? `Changed. It says now: ${says}` : `Passed on to the owner's phone. ${SOON} It will say: ${says}`;
     });
   }
   const others = given.linkTo ?? [];
@@ -332,7 +336,7 @@ function sort({ moves }, memory, caller) {
       }
       return { orders, said };
     }, caller);
-    return `Sorted: ${said.join("; ")}. ${THERE}`;
+    return `Sorted: ${said.join("; ")}. ${(await memory.isMain()) ? HERE : THERE}`;
   });
 }
 
@@ -359,7 +363,7 @@ function change(given, memory, caller) {
       const order = action === "rename" ? layers.rename(shelf, name) : action === "move" ? layers.move(shelf, into) : action === "plan" ? layers.plan(shelf, plan) : layers.remove(shelf);
       return { orders: [order], said: action === "remove" ? `Removed ${before}. Its memories are all still there.` : action === "plan" ? `Changed the plan of ${before}.` : `${before} is now ${layers.pathOf(shelf)}.` };
     }, caller);
-    return `${said} ${THERE}`;
+    return `${said} ${(await memory.isMain()) ? HERE : THERE}`;
   });
 }
 
@@ -368,6 +372,7 @@ const MANY = 5;
 const SOON = "It is done within seconds if Jarvis is open there, or else the next time that the phone is in touch, usually within a quarter of an hour. Until then a search still shows the old words.";
 
 const THERE = "It shows here at once, and on the owner's phone within seconds if Jarvis is open there, or else usually within a quarter of an hour.";
+const HERE = "It is done, and the owner's phone shows it the next time that Jarvis syncs.";
 const NO_CATEGORY = "There is no such category. list_categories has them all.";
 const NO_TOPIC = "There is no such topic. list_topics has them all.";
 

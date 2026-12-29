@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { bringBack, copies, forgetCopies, fromCopy } from "./main.js";
 import { SITE } from "./memory.js";
 import { Refused } from "./refused.js";
 import { holdsSecret } from "./secrets.js";
@@ -7,13 +8,15 @@ import { closedWith, keyOfPage, lockOf, openedWith } from "./vault.js";
 /*
  * What the owner can do on the page that lasts, after a code. No AI gets any of it.
  *
- * The phone's copy stays the real one. What is done here counts at once for the page and for AIs, and waits as the PC's
+ * Once the phone has handed everything over (see main.js), what is done here is done, and the owner's devices follow. Until
+ * then the phone's copy is the real one: what is done here counts at once for the page and for AIs, and waits as the PC's
  * changes do until the phone has done the same. Keys of AIs are the exception: a key that is cancelled here opens nothing
  * from that moment on, whatever the phone still says.
  */
 
 /** As many as the phone takes, with one kept free for the owner's PC. */
 const MOST_KEYS = 19;
+const MOST_PHONES = 5;
 const LONGEST_FACT = 300;
 const LONGEST = 20_000;
 const LONGEST_TITLE = 200;
@@ -31,6 +34,7 @@ function expect(fine, words = "The page sent something odd. Load it again.") {
 
 /** An older app would throw away what is done here, so it isn't taken at all until the phone says that it can do it. */
 async function phoneReady(memories, sql = memories.read) {
+  if (await memories.isMain(sql)) return;
   expect(await memories.page(sql, "site", false), "Your phone can’t do this yet. Install Saraswati preview 50 there and open it once.");
 }
 
@@ -81,6 +85,7 @@ const CONTROLS = {
       expect(![...shelves, beside].some(({ ids, same }) => ids.some((one, at) => here.has(one) && same[at] === mark)), "You have exactly that already.");
       await memories.changeIn(sql, [{ put }]);
     });
+    if (await memories.isMain()) await memories.placeNow(made);
     return { id: made };
   },
   async edit({ id: which, text: words, title = "" }, { memories }) {
@@ -96,6 +101,7 @@ const CONTROLS = {
       await memories.recall(sql, item, "changed", null);
       await replace(sql, memories, item, next);
     });
+    if (await memories.isMain()) await memories.placeNow(which);
   },
   async forget({ ids }, { memories }) {
     expect(list(ids, 200, id) && ids.length);
@@ -173,6 +179,7 @@ const CONTROLS = {
   async sendAway({ id: which }, { memories, hash }) {
     expect(which !== hash, "That is the key to this page. Make a new link instead.");
     await memories.shared.whole(async (sql) => {
+      if ((await sql("DELETE FROM keys WHERE hash = ? AND device = 2 RETURNING hash", id(which) ? which : "")).length) return;
       const { name } = await guest(sql, which, true);
       await sql("DELETE FROM keys WHERE hash = ?", which);
       await memories.door(sql, { op: "shut", hash: which, name, mayAdd: false });
@@ -181,21 +188,25 @@ const CONTROLS = {
   /** Says yes or no to what an AI asked for. */
   async settle({ ids, yes }, { memories }) {
     expect(list(ids, 200, id) && typeof yes === "boolean");
-    await memories.shared.whole(async (sql) => {
-      if (yes) await phoneReady(memories, sql);
-      const asked = (await memories.requests(sql)).filter((one) => ids.includes(one.id));
-      if (!yes) return memories.withdraw(sql, asked.map((one) => one.id));
-      // What it was stays in `past`, under the name of the AI.
-      await sql("DELETE FROM requests WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(asked.map((one) => one.id)));
-      for (const one of asked) {
-        const [box] = await sql("SELECT id FROM boxes WHERE id = ?", one.item);
-        const item = box && await memories.standing(sql, one.item);
-        // The phone would refuse it too when it says something else by now.
-        if (!item || hashOf(item.text) !== one.was) continue;
-        if (one.text === undefined) await drop(sql, memories, [one.item], false);
-        else await replace(sql, memories, item, { text: one.text, title: item.title ?? undefined });
-      }
+    await answerRequests(memories, ids, yes);
+  },
+
+  // ---- Phones ----
+  /**
+   * Makes a key for a phone, which gives it everything that the phone with the first key can do. So nobody ever needs that
+   * one again, for example after it was lost with the phone.
+   */
+  async letPhoneIn({ name = "", code }, { shared, memories, key, hash }) {
+    const called = text(name, 200) ? name.replace(/\s+/g, " ").trim() : "";
+    expect(called.length <= 40, "Give it a name of up to 40 letters.");
+    expect(await memories.isMain(), "Your phone still holds the main copy. Update Saraswati there first.");
+    await rightCode(shared, key, hash, code);
+    const made = randomBytes(32).toString("base64url");
+    await shared.whole(async (sql) => {
+      expect((await sql("SELECT count(*) AS n FROM keys WHERE device = 2"))[0].n < MOST_PHONES, "Too many phones are connected. Disconnect one first.");
+      await sql("INSERT INTO keys(hash, name, may_add, device, lock, vault) VALUES(?, ?, 1, 2, unhex(?), unhex(?))", hashOf(made), called || "Your phone", hex(lockOf(made)), hex(memories.vault.behind(lockOf(made))));
     });
+    return { key: made };
   },
 
   // ---- What was changed, and a copy ----
@@ -218,11 +229,36 @@ const CONTROLS = {
       const { file, ...rest } = item, made = crypto.randomUUID();
       await memories.changeIn(sql, [{ put: sent({ ...rest, id: made, updated: Date.now() }) }, ...links.filter((other) => here.has(other)).map((other) => ({ link: [made, other] }))]);
       const layers = await memories.layers(sql);
-      for (const shelf of shelves) if (layers?.find(shelf)) await order(sql, memories, { op: "put", shelf, ids: [made] });
+      const into = shelves.filter((shelf) => layers?.find(shelf));
+      if (await memories.isMain(sql)) {
+        for (const shelf of into) layers.does({ op: "put", shelf, ids: [made] });
+        if (into.length) await memories.write(sql, "layers", layers.stored());
+      } else for (const shelf of into) await order(sql, memories, { op: "put", shelf, ids: [made] });
     });
   },
+  /** The copies that were made by themselves go too, because what was deleted is still in them. */
   async emptyPast(_, { memories }) {
-    await memories.shared.whole((sql) => sql("DELETE FROM past"));
+    await memories.shared.whole(async (sql) => {
+      await sql("DELETE FROM past");
+      if (await memories.isMain(sql)) await forgetCopies(sql, memories);
+    });
+  },
+  /** Brings back what is missing now, from a copy that was made by itself. */
+  async restore({ at }, { memories }) {
+    expect(Number.isSafeInteger(at));
+    return memories.shared.whole(async (sql) => {
+      expect(await memories.isMain(sql), "Your phone still holds the main copy. Bring a backup back there.");
+      const { items, links, made, layers } = await fromCopy(sql, memories, at);
+      return { back: (await bringBack(sql, memories, { items, links, made, shelves: layers?.shelves ?? [] })).back };
+    });
+  },
+  /** The same from a file that the owner has, in as many goes as the page needs. The links and categories come in the last one. */
+  async bringBack({ items = [], links = [], shelves = [], ids = [] }, { memories }) {
+    expect(list(items, 5_000, isItem) && list(links, 200_000, pair) && list(shelves, 5_000, isShelf) && list(ids, 100_000, (one) => list(one, 2, id) && one.length === 2), "That file isn’t a copy of your memories, or it was changed.");
+    return memories.shared.whole(async (sql) => {
+      expect(await memories.isMain(sql), "Your phone still holds the main copy. Bring a backup back there.");
+      return bringBack(sql, memories, { items: items.map(asItem), links, shelves: shelves.map(asShelf), ids });
+    });
   },
   /** Everything in words, in as many goes as the page needs. */
   async copy({ from }, { memories }) {
@@ -233,8 +269,10 @@ const CONTROLS = {
 
   // ---- The page itself ----
   async look(_, { shared, memories, hash }) {
-    const { status, ready, past, requests, guests } = await shared.whole(async (sql) => ({
-      ready: await memories.page(sql, "site", false),
+    await shared.letIn(memories.vault);
+    const { main, ready, past, requests, guests, phones, made } = await shared.whole(async (sql) => ({
+      main: await memories.isMain(sql), ready: (await memories.isMain(sql)) || (await memories.page(sql, "site", false)), made: await copies(sql),
+      phones: await sql("SELECT hash AS id, name, used FROM keys WHERE device = 2 ORDER BY name COLLATE NOCASE"),
       guests: await sql("SELECT hash, name, may_add, used, codes IS NOT NULL AS page FROM keys WHERE device = 0 ORDER BY name COLLATE NOCASE"),
       requests: await memories.requests(sql),
       past: await sql("SELECT past.id, past.item AS of, what, at, past.box, boxes.item AS now FROM past LEFT JOIN boxes ON boxes.id = past.item WHERE at > ? ORDER BY at DESC LIMIT 200", Date.now() - 30 * 86_400_000),
@@ -242,7 +280,7 @@ const CONTROLS = {
     const boxes = new Map((await memories.items([...new Set(requests.map((one) => one.item))])).map((item) => [item.id, item]));
     const opened = (which, box) => memories.vault.open(`item ${which}`, box);
     return {
-      status: await memories.status(), ready,
+      status: await memories.status(), main, ready, phones, copies: made,
       guests: guests.map((one) => ({ id: one.hash, name: one.name, mayAdd: one.may_add === 1, used: one.used, page: one.page === 1, mine: one.hash === hash })),
       requests: requests.filter((one) => boxes.has(one.item)).map(({ id: which, item, text: words, source }) => { const old = boxes.get(item); return { id: which, by: source, title: old.title, was: old.text.slice(0, 300), text: words?.slice(0, 300) }; }),
       // What was only asked for, or has been put back since, isn't in the past yet.
@@ -258,9 +296,7 @@ const CONTROLS = {
   },
   /** Makes the owner's link worth nothing and gives them another one. The authenticator app stays as it is. */
   async newLink({ code }, { shared, memories, key, hash }) {
-    const answer = await shared.enter(key, hash, code);
-    expect(!answer?.shut, "Too many wrong codes. Wait a quarter of an hour.");
-    expect(answer?.state === "in", "That code isn’t right. Each code works once, so wait for the next one.");
+    await rightCode(shared, key, hash, code);
     const next = randomBytes(32).toString("base64url"), made = hashOf(next);
     await shared.whole(async (sql) => {
       const [old] = await sql("SELECT name, codes, step FROM keys WHERE hash = ?", hash);
@@ -275,6 +311,37 @@ const CONTROLS = {
   },
 };
 
+async function rightCode(shared, key, hash, code) {
+  const answer = await shared.enter(key, hash, code);
+  expect(!answer?.shut, "Too many wrong codes. Wait a quarter of an hour.");
+  expect(answer?.state === "in", "That code isn’t right. Each code works once, so wait for the next one.");
+}
+
+/** Does what AIs asked for in these requests, or doesn't, as the owner says. */
+export async function answerRequests(memories, ids, yes) {
+  await memories.shared.whole(async (sql) => {
+    if (yes) await phoneReady(memories, sql);
+    const asked = (await memories.requests(sql)).filter((one) => ids.includes(one.id));
+    if (!yes) return memories.withdraw(sql, asked.map((one) => one.id));
+    // What it was stays in `past`, under the name of the AI.
+    await sql("DELETE FROM requests WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(asked.map((one) => one.id)));
+    for (const one of asked) {
+      const [box] = await sql("SELECT id FROM boxes WHERE id = ?", one.item);
+      const item = box && await memories.standing(sql, one.item);
+      // The phone would refuse it too when it says something else by now.
+      if (!item || hashOf(item.text) !== one.was) continue;
+      if (one.text === undefined) await drop(sql, memories, [one.item], false);
+      else await replace(sql, memories, item, { text: one.text, title: item.title ?? undefined });
+    }
+  });
+}
+
+const words = (value, most) => value == null || text(value, most), day = (value) => Number.isSafeInteger(value) && value >= 0;
+const isItem = (one) => id(one?.id) && ["fact", "note"].includes(one.kind) && text(one.text, 160_000) && one.text !== "" && day(one.created) && day(one.updated) && words(one.title, 200) && words(one.from, 40) && (one.file == null || ["PDF", "PICTURE", "TEXT"].includes(one.file));
+const asItem = ({ id, kind, text, created, updated, title, file, from, byJarvis }) => ({ id, kind, text, created, updated, title: title ?? undefined, file: file ?? undefined, from: from ?? undefined, byJarvis: byJarvis === true || undefined });
+const isShelf = (one) => id(one?.id) && text(one.name, 200) && one.name !== "" && (one.parent == null || id(one.parent)) && text(one.kind, 20) && one.kind !== "" && list(one.members, 100_000, id) && [one.goal, one.step, one.due].every((value) => words(value, 2_000));
+const asShelf = ({ id, name, parent, kind, byJarvis, members, goal, step, due }) => ({ id, name, parent: parent ?? null, kind, byJarvis: byJarvis === true || undefined, members, goal: goal ?? undefined, step: step ?? undefined, due: due ?? undefined });
+
 async function guest(sql, which, any = false) {
   const [found] = id(which) ? await sql("SELECT name, codes IS NOT NULL AS page FROM keys WHERE hash = ? AND device = 0", which) : [];
   expect(found && (any || !found.page), "That AI isn’t connected any more.");
@@ -286,7 +353,7 @@ async function replace(sql, memories, item, next) {
   const [{ added }] = await sql("SELECT added FROM boxes WHERE id = ?", item.id);
   const { title, ...rest } = sent(item);
   const links = added === 1 ? (await memories.page(sql, "links", [])).filter((link) => link.includes(item.id)) : [];
-  await memories.changeIn(sql, [{ put: { ...rest, ...next, updated: Date.now() }, was: hashOf(item.text) }, ...links.map((link) => ({ link }))]);
+  await memories.changeIn(sql, [{ put: { ...rest, ...next, updated: Math.max(Date.now(), item.updated + 1) }, was: hashOf(item.text) }, ...links.map((link) => ({ link }))]);
 }
 
 async function drop(sql, memories, ids, kept) {

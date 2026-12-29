@@ -103,11 +103,12 @@
 
   const copied = (text) => { const made = button('Copy', async () => { try { await navigator.clipboard.writeText(text); made.textContent = 'Copied'; } catch { made.textContent = 'Select it and copy it by hand'; } }); return made; };
 
-  /** Whether the phone's app is new enough to take over what is done here. */
-  const ready = () => C.all.ready;
+  /** Whether what is done here lasts: this has the main copy, or the phone's app is new enough to take it over. */
+  const ready = () => C.all.ready, main = () => C.all.main;
+  const when = (time) => V().said(V().key(new Date(time))), clock = (time) => new Date(time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
   function ais() {
-    const { h, said, key } = V(), { guests } = C.all, address = location.origin + '/mcp', when = (time) => said(key(new Date(time)));
+    const { h } = V(), { guests } = C.all, address = location.origin + '/mcp';
     const one = (guest) => h('div', { class: 'file' }, h('div', {}, h('b', {}, guest.name), h('small', {}, (guest.mine ? 'This page. ' : guest.page ? 'Another link to this page. ' : guest.mayAdd ? 'May read and change. ' : 'May only read. ') + (guest.used ? `Last here ${when(guest.used)}.` : 'Not here yet.'))), !guest.mine && (C.open === guest.id ?
       h('div', { class: 'acts' }, button('Disconnect it', does(() => control('sendAway', { id: guest.id }), `${guest.name} can’t get in any more.`), 'solid'), button('Keep it', ask(null))) :
       h('div', { class: 'acts' }, !guest.page && (guest.mayAdd || ready()) && button(guest.mayAdd ? 'Let it only read' : 'Let it change too', does(() => control('allow', { id: guest.id, mayAdd: !guest.mayAdd }))), button('Disconnect', ask(guest.id), 'danger'))));
@@ -122,15 +123,15 @@
   function waiting() {
     const { h, many } = V(), { requests } = C.all, by = new Map();
     for (const one of requests) { const what = one.text === undefined ? 'delete' : 'change'; by.set(one.by + what, [...(by.get(one.by + what) ?? []), one]); }
-    return by.size > 0 && h('section', { class: 'group' }, h('h2', {}, 'Asked for by an AI'), h('p', { class: 'quiet' }, 'Your phone does the first few by itself when it next syncs. Five or more deletions wait for you.'), [...by.values()].map((some) => { const ids = some.map((one) => one.id), away = some[0].text === undefined;
+    return by.size > 0 && h('section', { class: 'group' }, h('h2', {}, 'Asked for by an AI'), h('p', { class: 'quiet' }, main() ? 'An AI may delete a few memories by itself when you ask it to. Five or more in a day wait for you.' : 'Your phone does the first few by itself when it next syncs. Five or more deletions wait for you.'), [...by.values()].map((some) => { const ids = some.map((one) => one.id), away = some[0].text === undefined;
       return h('div', { class: 'ask' }, h('p', {}, `${some[0].by} wants to ${away ? 'delete' : 'change'} ${many(some.length, 'memory', 'memories')}:`), some.map((one) => h('p', { class: 'row' }, h('span', {}, away ? one.title ?? one.was : `${one.was} → ${one.text}`))),
         h('div', { class: 'acts' }, ready() && button(away ? 'Delete them' : 'Change them', does(() => control('settle', { ids, yes: true }), away ? 'They are deleted.' : 'They are changed.'), 'solid'), button(away ? 'Keep them' : 'Leave them as they are', does(() => control('settle', { ids, yes: false }), 'They stay as they are.')))); }));
   }
 
   function past() {
-    const { h, said, key } = V(), { past } = C.all, some = C.more ? past : past.slice(0, 5);
-    return h('section', { class: 'group' }, h('h2', {}, 'Changed and deleted'), h('p', { class: 'quiet' }, 'What you did here, and what AIs did, can be put back for 30 days. What you did in the app isn’t in this list.'), h('div', { class: 'files' }, some.map((one) => h('div', { class: 'file' }, h('div', {}, h('b', {}, one.title ?? (one.text.length > 90 ? one.text.slice(0, 90) + '…' : one.text)), h('small', {}, `${one.what === 'deleted' ? 'Deleted' : 'Changed'} by ${one.by ?? 'you'}, ${said(key(new Date(one.at)))}`)), ready() && button(one.what === 'deleted' ? 'Put it back' : 'Undo the change', does(() => control('putBack', { id: one.id }), 'It is back.')))), !past.length && h('p', { class: 'none' }, 'Nothing yet.')),
-      h('div', { class: 'acts' }, some.length < past.length && button(`Show all ${past.length}`, () => { C.more = true; redraw(); }), past.length > 0 && (C.open === 'past' ? [button('Forget them for good', does(() => control('emptyPast'), 'They are gone for good.'), 'solid'), button('Keep them', ask(null))] : button('Forget all of these', ask('past'), 'danger'))));
+    const { h } = V(), { past } = C.all, some = C.more ? past : past.slice(0, 5);
+    return h('section', { class: 'group' }, h('h2', {}, 'Changed and deleted'), h('p', { class: 'quiet' }, main() ? 'What you or an AI deleted, here or on any device, can be put back for 30 days. So can what was changed here or by an AI.' : 'What you did here, and what AIs did, can be put back for 30 days. What you did in the app isn’t in this list.'), h('div', { class: 'files' }, some.map((one) => h('div', { class: 'file' }, h('div', {}, h('b', {}, one.title ?? (one.text.length > 90 ? one.text.slice(0, 90) + '…' : one.text)), h('small', {}, `${one.what === 'deleted' ? 'Deleted' : 'Changed'} ${one.by?.startsWith('your ') ? 'on' : 'by'} ${one.by ?? 'you'}, ${when(one.at)}`)), ready() && button(one.what === 'deleted' ? 'Put it back' : 'Undo the change', does(() => control('putBack', { id: one.id }), 'It is back.')))), !past.length && h('p', { class: 'none' }, 'Nothing yet.')),
+      h('div', { class: 'acts' }, some.length < past.length && button(`Show all ${past.length}`, () => { C.more = true; redraw(); }), past.length > 0 && (C.open === 'past' ? [main() && h('span', { class: 'quiet' }, 'This also deletes the copies that were made by themselves, because these are still in them.'), button('Forget them for good', does(() => control('emptyPast'), 'They are gone for good.'), 'solid'), button('Keep them', ask(null))] : button('Forget all of these', ask('past'), 'danger'))));
   }
 
   async function save() {
@@ -143,8 +144,47 @@
     } catch (problem) { C.said = problem.message; }
     C.busy = ''; redraw();
   }
+  /** Brings back what is missing from a file that was downloaded here, in parts that the server takes. */
+  async function bring(file) {
+    C.busy = 'Reading the file…'; C.said = ''; redraw();
+    try {
+      let all; try { all = JSON.parse(await file.text()); } catch { /* Not even JSON. */ }
+      if (!Array.isArray(all?.memories)) throw new Error('That file isn’t a copy of your memories.');
+      let ids = [], back = 0, part = [], size = 0;
+      const send = async (given) => { const told = await control('bringBack', given); back += told.back; return told.ids; };
+      const give = async () => { ids.push(...await send({ items: part })); part = []; size = 0; };
+      for (const [at, one] of all.memories.entries()) {
+        const long = JSON.stringify(one).length * 2; if (part.length && size + long > 2_000_000) { C.busy = `Bringing back… ${at} of ${all.memories.length}`; redraw(); await give(); }
+        part.push(one); size += long;
+      }
+      if (part.length) await give();
+      if (ids.length) await send({ links: all.links ?? [], shelves: all.categories ?? [], ids });
+      C.said = back ? `${V().many(back, 'memory is', 'memories are')} back.` : 'Nothing was missing, so nothing has changed.';
+    } catch (problem) { C.said = problem.message; }
+    C.busy = ''; await look(); DOOR.renew();
+  }
+
+  function backups() {
+    const { h, many } = V(), { copies } = C.all, some = C.older ? copies : copies.slice(0, 3), pick = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => { if (pick.files[0]) bring(pick.files[0]); } });
+    const one = (made) => h('div', { class: 'file' }, h('div', {}, h('b', {}, `${when(made.at)}, ${clock(made.at)}`), h('small', {}, `${many(made.memories, 'memory', 'memories')}${made.why === 'daily' ? '' : `, ${made.why === 'handed over' ? 'from when your phone handed them over' : made.why}`}`)), C.open === 'copy' + made.at ?
+      h('div', { class: 'acts' }, h('span', { class: 'quiet' }, 'What is missing now comes back. Nothing that you have now changes.'), button('Bring them back', async () => { try { const { back } = await control('restore', { at: made.at }); C.said = back ? `${many(back, 'memory is', 'memories are')} back.` : 'Nothing was missing, so nothing has changed.'; } catch (problem) { C.said = problem.message; } C.open = null; await look(); DOOR.renew(); }, 'solid'), button('Cancel', ask(null))) :
+      h('div', { class: 'acts' }, button('Bring back', ask('copy' + made.at))));
+    return h('section', { class: 'group' }, h('h2', {}, 'Backups'), h('p', { class: 'quiet' }, 'A copy of all memories, links and categories is made here by itself before the first change of each day, and the last ten are kept. They are on the same server, so download one now and then too. Pictures and uploaded files aren’t in them.'),
+      C.busy ? h('p', { role: 'status' }, C.busy) : [h('div', { class: 'files' }, some.map(one)), h('div', { class: 'acts' }, some.length < copies.length && button(`Show all ${copies.length}`, () => { C.older = true; redraw(); }), button('Download a copy', save), button('Bring back from a file', () => pick.click()), pick)]);
+  }
+
+  function phones() {
+    const { h } = V(), { phones: some } = C.all, address = C.phone && `${location.origin}/#${C.phone}`;
+    return h('section', { class: 'group' }, h('h2', {}, 'Your phones'), h('p', { class: 'quiet' }, 'This website holds the main copy, and Saraswati on your phone connects to it. The phone that you began with stays connected. After a new installation, or for a new phone, connect it here.'),
+      C.phone ? h('div', { class: 'ask' }, h('p', {}, 'On that phone, open Saraswati, then Settings, Other AIs, and paste this whole line where it asks for the address. It is shown only now. Anyone who has it can read and change everything, so don’t send it to anybody.'), h('code', { class: 'address' }, address), h('div', { class: 'acts' }, copied(address), button('Done', () => { C.phone = null; redraw(); }))) :
+        C.open === 'phone' ? withCode('This phone will be able to read and change everything.', 'Connect a phone', async (code) => { C.phone = (await control('letPhoneIn', { code })).key; }) : h('div', { class: 'acts' }, button('Connect a phone', ask('phone'))),
+      h('div', { class: 'files' }, some.map((one) => h('div', { class: 'file' }, h('div', {}, h('b', {}, one.name), h('small', {}, one.used ? `Last here ${when(one.used)}.` : 'Not here yet.')), C.open === one.id ?
+        h('div', { class: 'acts' }, button('Disconnect it', does(() => control('sendAway', { id: one.id }), 'That phone can’t get in any more. What it has stays on it.'), 'solid'), button('Keep it', ask(null))) : h('div', { class: 'acts' }, button('Disconnect', ask(one.id), 'danger'))))));
+  }
+
   function copy() {
     const { h } = V();
+    if (main()) return backups();
     return h('section', { class: 'group' }, h('h2', {}, 'A copy to keep'), h('p', { class: 'quiet' }, 'Every memory, link and category in one file that you can read. To bring a backup back, use Settings, Backup in the app.'), C.busy ? h('p', { role: 'status' }, C.busy) : h('div', { class: 'acts' }, button('Download a copy', save)));
   }
 
@@ -156,15 +196,15 @@
   }
 
   function state() {
-    const { h, many, said, key } = V(), { status } = C.all, left = status.waitingForThePhone, sum = left.changesFromThePc + left.changesToCategories, here = Date.parse(status.phoneLastHere);
-    return h('p', { class: 'quiet' }, `${many(status.memories, 'memory', 'memories')} and ${many(status.files, 'file')}. Your phone was last here ${Number.isNaN(here) ? 'at a time I don’t know' : said(key(new Date(here))) + ' at ' + new Date(here).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}. ${sum ? `${many(sum, 'change waits', 'changes wait')} for it, and it takes them over the next time Saraswati syncs.` : 'It has everything.'}`);
+    const { h, many } = V(), { status } = C.all, left = status.waitingForThePhone ?? {}, sum = left.changesFromThePc + left.changesToCategories, here = Date.parse(status.phoneLastHere);
+    return h('p', { class: 'quiet' }, `${many(status.memories, 'memory', 'memories')} and ${many(status.files, 'file')}. Your phone was last here ${Number.isNaN(here) ? 'at a time I don’t know' : `${when(here)} at ${clock(here)}`}. ${main() ? 'The main copy is here.' : sum ? `${many(sum, 'change waits', 'changes wait')} for it, and it takes them over the next time Saraswati syncs.` : 'It has everything.'}`);
   }
 
   function controls() {
     const { h } = V();
     if (Date.now() - C.at > 20_000 && !C.busy && !C.open) look();
     if (!C.all) return [h('p', { class: 'none' }, C.said || 'Looking…')];
-    return [C.said && h('p', { class: 'said', role: 'status' }, C.said), !ready() && h('p', { class: 'said' }, 'To add, change, sort and delete memories here, install Saraswati preview 50 on your phone and open it once.'), waiting(), h('section', { class: 'group' }, h('h2', {}, 'Memories and categories'), h('p', { class: 'quiet' }, 'To change, link or delete a memory, open it. Categories are changed under Layers.'), h('div', { class: 'acts' }, button('New memory', () => write(null), 'solid'), button('New category', () => shelf(null)))), ais(), past(), copy(), locks(), state()];
+    return [C.said && h('p', { class: 'said', role: 'status' }, C.said), !ready() && h('p', { class: 'said' }, 'To add, change, sort and delete memories here, install Saraswati preview 50 on your phone and open it once.'), waiting(), h('section', { class: 'group' }, h('h2', {}, 'Memories and categories'), h('p', { class: 'quiet' }, 'To change, link or delete a memory, open it. Categories are changed under Layers.'), h('div', { class: 'acts' }, button('New memory', () => write(null), 'solid'), button('New category', () => shelf(null)))), ais(), past(), copy(), main() && phones(), locks(), state()];
   }
 
   window.OWNER = { write, acts, shelf, controls };

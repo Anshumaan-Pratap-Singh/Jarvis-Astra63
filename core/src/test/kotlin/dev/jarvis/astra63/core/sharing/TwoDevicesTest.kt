@@ -35,7 +35,9 @@ import org.junit.Before
 import org.junit.Test
 
 /** The phone and the PC against the real server in `shared-memory/`, which needs Node and `npm ci` there. Every memory here is made up. */
-class TwoDevicesTest {
+open class TwoDevicesTest {
+    /** Whether the phone may hand its main copy over to the server. */
+    protected open val moves = true
     private val folder = File.createTempFile("devices", "").also { it.delete(); it.mkdirs() }
     private lateinit var server: Process
     private var port = 0
@@ -117,7 +119,11 @@ class TwoDevicesTest {
     private val place = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "shared-memory") }.first { it.isDirectory }
 
     private fun startServer() {
-        server = ProcessBuilder("node", "test/serve.js", "$folder/server.db").directory(place).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        startServer(moves)
+    }
+
+    private fun startServer(moves: Boolean) {
+        server = ProcessBuilder(listOfNotNull("node", "test/serve.js", "$folder/server.db", "before".takeUnless { moves })).directory(place).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         port = server.inputStream.bufferedReader().readLine().toInt()
     }
 
@@ -344,6 +350,12 @@ class TwoDevicesTest {
         phone.state = null
         phone.start()
         phone.remember("I am new")
+        if (moves) {
+            for (afresh in listOf(false, true)) assertTrue("Connect a phone" in failure { phone.phone.start("https://example.com", afresh) })
+            assertFalse(phone.phone.isOn)
+            meetAgain()
+            return@runBlocking
+        }
         assertTrue("still holds" in failure { phone.phone.start("https://example.com") }.orEmpty())
         assertFalse(phone.phone.isOn)
         phone.phone.start("https://example.com", afresh = true)
@@ -381,7 +393,7 @@ class TwoDevicesTest {
         meet()
         both(listOf("I like jazz", "I like rain"))
         phone.phone.stop()
-        failure { pc.pc.sync() }
+        if (moves) pc.pc.sync() else failure { pc.pc.sync() }
         assertEquals("Stopping leaves both as they are", phone.facts(), pc.facts())
     }
 
@@ -438,7 +450,7 @@ class TwoDevicesTest {
         assertEquals(listOf("Projects I’m currently pursuing"), where(app))
         assertEquals(listOf("Drinks"), where(phone.id("I like tea")))
         assertEquals("Claude sorted 3 of your memories and changed your categories, as you asked it to.", phone.phone.news())
-        assertTrue("\\\"changesToCategories\\\": 0" in use("memory_status", "{}"))
+        if (!moves) assertTrue("\\\"changesToCategories\\\": 0" in use("memory_status", "{}"))
         assertEquals("The phone has what the AI saw", before, use("list_categories", "{}"))
         // The owner's own changes reach the AI too.
         phone.notes.command("rename the Drinks category to Tea and coffee")
@@ -453,15 +465,15 @@ class TwoDevicesTest {
         connect()
         val key = phone.phone.allow("Claude", mayAdd = true)
         fun use(name: String, given: String) = useWith(key, name, given)
-        assertTrue("1 to forget" in use("forget_memories", """{"ids":["${phone.id("I like tea")}"]}"""))
-        assertTrue("Passed on" in use("edit_memory", """{"id":"$cake","find":"lemon","with":"plums"}"""))
+        assertTrue((if (moves) "Forgotten: 1" else "1 to forget") in use("forget_memories", """{"ids":["${phone.id("I like tea")}"]}"""))
+        assertTrue((if (moves) "It says now" else "Passed on") in use("edit_memory", """{"id":"$cake","find":"lemon","with":"plums"}"""))
         both(listOf("I like tea"), listOf("Cake with lemon"))
         phone.phone.sync()
         assertTrue("The AI sees it at once", "Cake with plums" in use("recent_memories", "{}"))
         meet()
         both(emptyList(), listOf("Cake with plums"))
         assertTrue(phone.phone.asked().isEmpty())
-        assertTrue("\\\"requestsForTheOwner\\\": 0" in use("memory_status", "{}"))
+        assertTrue((if (moves) "\\\"waitingForTheOwnersYes\\\": 0" else "\\\"requestsForTheOwner\\\": 0") in use("memory_status", "{}"))
         assertFalse("tea" in use("recent_memories", "{}"))
     }
 
@@ -536,11 +548,15 @@ class TwoDevicesTest {
     /** The page in a browser, with an authenticator app beside it. */
     private inner class Page(private val key: String) {
         private var pass: String? = null
+        private val secret: String
 
         init {
-            val secret = tell(mapOf("do" to "look"))["secret"] as String
+            secret = tell(mapOf("do" to "look"))["secret"] as String
             tell(mapOf("do" to "protect", "secret" to secret, "code" to codeAt(secret, System.currentTimeMillis() / 30_000)))
         }
+
+        /** Each code works once, so this is the next one, which the server takes already. */
+        fun newPhone() = "https://example.com/#" + does("letPhoneIn", "code" to codeAt(secret, System.currentTimeMillis() / 30_000 + 1))["key"]
 
         private fun codeAt(secret: String, step: Long): String {
             val bits = secret.map { "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(it).toString(2).padStart(5, '0') }.joinToString("")
@@ -591,8 +607,8 @@ class TwoDevicesTest {
         assertEquals(listOf(shed), map.shelves.single { it.name == "Garden" }.members)
         assertEquals("The owner needn't be told what they did", null, phone.phone.news())
         phone.phone.sync()
-        val waits = (page.does("look")["status"] as Map<*, *>)["waitingForThePhone"] as Map<*, *>
-        assertEquals("Nothing is left waiting", listOf(0.0, 0.0), listOf(waits["changesFromThePc"], waits["changesToCategories"]))
+        val waits = (page.does("look")["status"] as Map<*, *>)["waitingForThePhone"] as Map<*, *>?
+        if (waits != null) assertEquals("Nothing is left waiting", listOf(0.0, 0.0), listOf(waits["changesFromThePc"], waits["changesToCategories"]))
 
         for (one in page.list("past").filter { it["what"] == "deleted" }) page.does("putBack", "id" to one["id"])
         phone.phone.sync()
@@ -641,4 +657,218 @@ class TwoDevicesTest {
         meet()
         both(emptyList(), listOf("Paint the shed"))
     }
+
+    // ---- How the main copy goes to the server ----
+
+    private suspend fun Device.shelves() = notes.map().let { map ->
+        val words = map.notes.associate { it.id to it.text }
+        map.shelves.associate { map.shelves.pathOf(it) to it.members.mapNotNull(words::get).toSet() }.filter { (_, members) -> members.isNotEmpty() }
+    }
+
+    private suspend fun fill() {
+        phone.remember("I like tea")
+        phone.remember("I live in Leeds")
+        val milk = phone.notes.add("Buy milk = 2 pints & <bread>'s crust")
+        val rates = phone.notes.add("Interest rates rose in 1979", "Rates")
+        phone.notes.link(milk, phone.id("I like tea"))
+        phone.notes.putOn(rates, phone.notes.addShelf("Macroeconomics", phone.notes.map().shelves.single { it.name == "Education" }.id))
+        phone.notes.putOn(milk, phone.notes.addShelf("Food", null))
+        phone.notes.group(listOf(Topic("t", "Kitchen", "What is drunk.", listOf(milk, phone.id("I like tea")))))
+        phone.notes.delete(phone.notes.add("Never mind"))
+    }
+
+    private suspend fun restartServer(moves: Boolean) {
+        server.destroy()
+        server.waitFor(5, TimeUnit.SECONDS)
+        startServer(moves)
+        // It knows the first phone that comes as the owner's.
+        cutBefore = 0
+        cutAfter = 0
+        if (::phone.isInitialized && phone.phone.isOn) phone.phone.sync()
+    }
+
+    @Test fun theMainCopyMovesOnceTheServerIsNewEnough() = runBlocking {
+        fill()
+        restartServer(moves = false)
+        connect()
+        val before = Triple(phone.all(), phone.shelves(), phone.notes.map())
+        assertFalse(phone.phone.follows)
+        restartServer(moves = true)
+        phone.phone.sync()
+        assertTrue(phone.phone.follows)
+        assertEquals(before, Triple(phone.all(), phone.shelves(), phone.notes.map()))
+        meet()
+        assertEquals(before.first, pc.all())
+        pc.remember("I like jazz")
+        phone.notes.delete(phone.id("Interest rates rose in 1979"))
+        meet()
+        both(listOf("I like jazz", "I like tea", "I live in Leeds"), listOf("Buy milk = 2 pints & <bread>'s crust"))
+    }
+
+    @Test fun whereverTheMoveIsCutOffNothingIsLost() = runBlocking {
+        assumeTrue(moves)
+        fill()
+        val before = phone.all() to phone.shelves()
+        for (after in listOf(false, true)) for (at in 1..7) {
+            phone.state = null
+            server.destroy()
+            server.waitFor(5, TimeUnit.SECONDS)
+            File("$folder/server.db").delete()
+            startServer(moves = true)
+            phone.phone.start("https://example.com")
+            phone.phone.stop()
+            server.destroy()
+            server.waitFor(5, TimeUnit.SECONDS)
+            folder.listFiles { file -> file.name.startsWith("server.db") }.orEmpty().forEach { it.delete() }
+            startServer(moves = true)
+            if (after) cutAfter = at else cutBefore = at
+            try {
+                phone.phone.start("https://example.com")
+            } catch (_: PartFailure) {
+            }
+            cutBefore = 0
+            cutAfter = 0
+            if (!phone.phone.isOn) phone.phone.start("https://example.com")
+            phone.phone.sync()
+            phone.phone.sync()
+            assertTrue("$after $at", phone.phone.follows)
+            assertEquals("$after $at", before, phone.all() to phone.shelves())
+            val other = Device("other$after$at")
+            val page = Page(phone.phone.allow("Brain page", mayAdd = false))
+            other.phone.start(page.newPhone())
+            assertEquals("$after $at", before, other.all() to other.shelves())
+        }
+    }
+
+    @Test fun anEmptyPhoneOrAnOlderAppEmptiesNothing() = runBlocking {
+        assumeTrue(moves)
+        fill()
+        connect()
+        val before = phone.all() to phone.shelves()
+        // An app from before, with the same key: it thinks that it has the main copy.
+        val state = gson.fromJson(phone.state, Map::class.java)
+        phone.state = gson.toJson(state.filterKeys { it in setOf("key", "address", "on", "guests", "handled", "pc") })
+        phone.start()
+        phone.remember("I am new here")
+        phone.phone.sync()
+        assertTrue(phone.phone.follows)
+        phone.forget("I am new here")
+        phone.phone.sync()
+        assertEquals(before, phone.all() to phone.shelves())
+        meet()
+
+        // A backup of long ago comes back on it, and it is connected again.
+        phone.notes.edit(phone.id("Interest rates rose in 1979"), "Interest rates rose in 1981")
+        phone.forget("I like tea")
+        meet()
+        val now = phone.all().first
+        phone.state = gson.toJson(state.filterKeys { it in setOf("key", "address", "on", "guests", "handled", "pc") })
+        phone.start()
+        phone.memory.restore(before.first.first.filter { it.fact }.map { dev.jarvis.astra63.core.Memory(it.id, it.text, it.createdAtMs, it.updatedAtMs) })
+        phone.notes.restore(before.first.first, emptyList())
+        meet()
+        assertEquals("What is newer on the server counts", now, phone.all().first)
+    }
+
+    private suspend fun meetAgain() {
+        pc.pc.sync()
+        assertEquals("The server still has everything", listOf("I like tea"), pc.facts())
+    }
+
+    @Test fun aSecondPhoneGetsEverythingAndBothGoOn() = runBlocking {
+        assumeTrue(moves)
+        fill()
+        val page = page()
+        val second = Device("second")
+        second.notes.add("Only on the second phone")
+        second.remember("I like tea")
+        second.phone.start(page.newPhone())
+        phone.phone.sync()
+        second.phone.sync()
+        assertEquals(phone.all(), second.all())
+        assertEquals(phone.shelves(), second.shelves())
+        assertEquals(2, phone.facts().size)
+        assertTrue("Only on the second phone" in phone.texts())
+        val food = second.notes.map().shelves.single { it.name == "Food" }.id
+        second.notes.renameShelf(food, "Shopping")
+        phone.notes.putOn(phone.id("Only on the second phone"), food)
+        page.does("makeShelf", "name" to "Garden")
+        for (time in 1..2) {
+            second.phone.sync()
+            phone.phone.sync()
+        }
+        assertEquals(phone.shelves(), second.shelves())
+        assertEquals(setOf("Only on the second phone", "Buy milk = 2 pints & <bread>'s crust"), phone.shelves()["Shopping"])
+        assertTrue(second.notes.map().shelves.any { it.name == "Garden" })
+        second.phone.stop()
+        assertFalse(second.phone.isOn)
+        phone.phone.sync()
+        assertEquals("Disconnecting one deletes nothing", 3, phone.texts().size)
+        second.phone.start("https://example.com")
+        assertTrue("With the key that it has", second.phone.follows)
+        Unit
+    }
+
+    @Test fun nothingNewCostsOneQuestion() = runBlocking {
+        assumeTrue(moves)
+        fill()
+        connect()
+        phone.phone.sync()
+        // The first is about news, the second about places in meaning.
+        cutBefore = 3
+        phone.phone.sync()
+        assertEquals(1, cutBefore)
+        cutBefore = 0
+    }
+
+    /** Two phones, a PC and the page change the same things, and the connection breaks now and then. */
+    @Test fun manyDevicesEndTheSame() = runBlocking {
+        assumeTrue(moves)
+        fill()
+        connect()
+        val page = Page(phone.phone.allow("Brain page", mayAdd = false))
+        val second = Device("second")
+        second.phone.start(page.newPhone())
+        val random = Random(7)
+        val written = HashSet<String>()
+        fun new() = "Note number ${written.size}".also { written += it }
+        for (step in 1..150) {
+            val device = listOf(phone, second, pc)[random.nextInt(3)]
+            val some = device.notes.map().notes.filterNot { it.fact }.randomOrNull(random)
+            val shelf = device.notes.map().shelves.filter { it.kind == ShelfKind.PLAIN }.randomOrNull(random)
+            when (random.nextInt(10)) {
+                0, 1 -> device.notes.add(new())
+                2 -> some?.let { device.notes.edit(it.id, new()) }
+                3 -> some?.let { device.notes.delete(it.id) }
+                4 -> if (device !== pc && some != null && shelf != null) device.notes.putOn(some.id, shelf.id)
+                5 -> if (device !== pc) try { device.notes.addShelf("Shelf ${random.nextInt(8)}", shelf?.id?.takeIf { random.nextBoolean() }) } catch (_: PartFailure) { }
+                6 -> if (device !== pc && shelf != null && random.nextInt(3) == 0) device.notes.removeShelf(shelf.id)
+                7 -> page.does("add", "text" to new())
+                else -> {
+                    if (random.nextInt(4) == 0) if (random.nextBoolean()) cutBefore = random.nextInt(1, 6) else cutAfter = random.nextInt(1, 6)
+                    try { if (device === pc) pc.pc.sync() else device.phone.sync() } catch (_: PartFailure) { }
+                    cutBefore = 0
+                    cutAfter = 0
+                }
+            }
+        }
+        for (time in 1..4) {
+            phone.phone.sync()
+            second.phone.sync()
+            pc.pc.sync()
+        }
+        assertEquals(phone.all(), second.all())
+        assertEquals(phone.all(), pc.all())
+        assertEquals(phone.shelves(), second.shelves())
+        assertEquals("Twice", phone.texts().size, phone.texts().toSet().size)
+        cutBefore = 3
+        phone.phone.sync()
+        assertEquals("Then it is quiet", 1, cutBefore)
+        cutBefore = 0
+    }
+}
+
+/** The same while the phone has the main copy, as with a server from before 5.0. */
+class TwoDevicesBeforeTest : TwoDevicesTest() {
+    override val moves = false
 }

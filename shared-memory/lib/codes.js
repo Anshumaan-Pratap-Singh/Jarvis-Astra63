@@ -38,16 +38,21 @@ export function stepOf(secret, code, after, time = Date.now()) {
   return [now, now - 1, now + 1].find((step) => step > after && timingSafeEqual(Buffer.from(codeAt(secret, step)), Buffer.from(code))) ?? null;
 }
 
-/** What the app reads from the QR code, and the squares of the code itself as an SVG path. */
+/** What the app reads from the QR code, and the code itself. */
 export function invitation(secret) {
   const uri = `otpauth://totp/Jarvis:Brain?secret=${secret}&issuer=Jarvis`;
+  return { secret, uri, ...squares(uri) };
+}
+
+/** [text] as a QR code: how many squares wide it is, and the dark ones as an SVG path. */
+export function squares(text) {
   const code = qrcode(0, "M");
-  code.addData(uri);
+  code.addData(text);
   code.make();
   const size = code.getModuleCount();
   let path = "";
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (code.isDark(y, x)) path += `M${x} ${y}h1v1h-1z`;
-  return { secret, uri, size, path };
+  return { size, path };
 }
 
 // ---- While the page is open ----

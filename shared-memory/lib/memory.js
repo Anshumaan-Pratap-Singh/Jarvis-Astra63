@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { Files } from "./files.js";
 import { Layers } from "./layers.js";
+import { arrangeAsOnPhone, copyFirst, handOver, settle, tell, tooMany, withoutMemory } from "./main.js";
 import { meaning, MODEL, partsOf } from "./meaning.js";
-import { OtherPhone, Refused } from "./refused.js";
+import { Moved, OtherPhone, Refused } from "./refused.js";
 import { holdsSecret } from "./secrets.js";
 import { brainOf, lookedAt, nameOf } from "./seen.js";
 import { isPass, isSecret, passFor, stepOf } from "./codes.js";
@@ -83,11 +84,13 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS pieces(id TEXT NOT NULL, number INTEGER NOT NULL, box BLOB NOT NULL, PRIMARY KEY(id, number))",
   "CREATE TABLE IF NOT EXISTS doors(at INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS past(id TEXT PRIMARY KEY, item TEXT NOT NULL, what TEXT NOT NULL, at INTEGER NOT NULL, box BLOB NOT NULL)",
+  // Everything as it was at some moments, see main.js.
+  "CREATE TABLE IF NOT EXISTS copies(at INTEGER NOT NULL, part INTEGER NOT NULL, count INTEGER NOT NULL, why TEXT NOT NULL, box BLOB NOT NULL, PRIMARY KEY(at, part))",
 ];
 
 /**
  * Added since the first release. For `keys`: what its vault key goes behind, that key once it is there, and whether it is the
- * owner's PC. A key that opens the page that lasts also has the secret of the authenticator app, locked with the key itself,
+ * owner's PC (1) or a phone that was let in on the page that lasts (2). A key that opens the page that lasts also has the secret of the authenticator app, locked with the key itself,
  * how many wrong codes came since the last right one, until when none is taken, and the step of the last right one.
  */
 const LATER = { keys: ["lock BLOB", "vault BLOB", "device INTEGER NOT NULL DEFAULT 0", "codes BLOB", "wrong INTEGER NOT NULL DEFAULT 0", "shut INTEGER NOT NULL DEFAULT 0", "step INTEGER NOT NULL DEFAULT 0"], boxes: ["shelf TEXT"] };
@@ -136,7 +139,7 @@ export class SharedMemory {
    * opens the page that lasts gets nobody in here, because the code would be worth nothing otherwise.
    */
   async forGuest(key, hash, device = false) {
-    const [guest] = await this.read("UPDATE keys SET used = ? WHERE hash = ? AND device = ? AND codes IS NULL RETURNING name, may_add, lock, vault", Date.now(), hash, device ? 1 : 0);
+    const [guest] = await this.read("UPDATE keys SET used = ? WHERE hash = ? AND device = ? AND codes IS NULL RETURNING name, may_add, lock, vault", Date.now(), hash, Number(device));
     if (!guest) return null;
     if (!guest.lock) await this.read("UPDATE keys SET lock = unhex(?) WHERE hash = ?", hex(lockOf(key)), hash);
     return { name: guest.name, mayAdd: guest.may_add === 1, memories: guest.vault ? new Memories(this, Vault.ofGuest(key, guest.vault)) : null };
@@ -189,6 +192,18 @@ export class SharedMemory {
     return device?.memories ?? null;
   }
 
+  /** The memories, for a phone that the owner let in on the page that lasts, or null. */
+  async forOtherPhone(key, hash) {
+    const phone = await this.forGuest(key, hash, 2);
+    if (!phone?.memories) return null;
+    await this.letIn(phone.memories.vault);
+    if (Date.now() - this.seen > SEEN_MS) {
+      await phone.memories.write(phone.memories.read, "seen", Date.now());
+      this.seen = Date.now();
+    }
+    return phone.memories;
+  }
+
   /** Puts the key to the memories behind the lock of every guest that has shown one. */
   async letIn(vault) {
     for (const { hash, lock } of await this.read("SELECT hash, lock FROM keys WHERE lock IS NOT NULL AND vault IS NULL")) {
@@ -238,16 +253,23 @@ export class SharedMemory {
 }
 
 /**
- * The owner's memories and notes, as his phone last sent them, and what other AIs added since.
+ * The owner's memories and notes.
  *
- * The phone decides what is true. Each sync replaces its whole side, so whatever was forgotten there goes from here too.
- * An addition waits here until the phone has taken it, and AIs can already find it meanwhile.
+ * Once the phone has handed them over (see main.js), the copy here is the real one. Until then the phone decides what is
+ * true: each sync replaces its whole side, so whatever was forgotten there goes from here too, and an addition waits here
+ * until the phone has taken it.
  */
 class Memories {
   constructor(shared, vault) {
     this.shared = shared;
     this.vault = vault;
     this.files = new Files(shared, vault);
+  }
+
+  /** Whether the copy here is the real one. It never goes back to the phone. */
+  async isMain(sql = this.read) {
+    this.shared.main ||= (await sql("SELECT 1 FROM pages WHERE name = 'main'")).length > 0;
+    return this.shared.main;
   }
 
   // ---- For the phone ----
@@ -270,9 +292,11 @@ class Memories {
       try {
         this.vault.open(page.name, page.box);
       } catch {
+        // No phone may delete the real copy, and this one needs a key from the page.
+        if (await this.isMain()) throw new Moved();
         if (!afresh) throw new OtherPhone();
         await this.shared.whole(async (sql) => {
-          for (const table of ["boxes", "pages", "changes", "shelves", "requests", "orders", "pictures", "files", "pieces", "doors", "past"]) await sql(`DELETE FROM ${table}`);
+          for (const table of ["copies", "boxes", "pages", "changes", "shelves", "requests", "orders", "pictures", "files", "pieces", "doors", "past"]) await sql(`DELETE FROM ${table}`);
           await sql("UPDATE keys SET vault = NULL");
         });
       }
@@ -389,6 +413,7 @@ class Memories {
    */
   async comparePictures(all) {
     return this.shared.whole(async (sql) => {
+      if (await this.isMain(sql)) all = [...all, ...(await this.picturesElsewhere(sql, new Set(all.map(([id]) => id))))];
       const wanted = new Map(all.map(([id, state, pages]) => [id, { mark: this.vault.mark(`${id} ${state}`), pages }]));
       const here = await sql("SELECT id, mark, count(*) AS pages FROM pictures GROUP BY id, mark");
       const old = here.filter((one) => wanted.get(one.id)?.mark !== one.mark);
@@ -399,6 +424,15 @@ class Memories {
       const whole = new Set(here.filter((one) => wanted.get(one.id)?.mark === one.mark && one.pages === wanted.get(one.id).pages).map((one) => one.id));
       return { missing: [...wanted.keys()].filter((id) => !whole.has(id)) };
     });
+  }
+
+  /** Those that this phone doesn't have, but that a memory still needs. */
+  async picturesElsewhere(sql, sent) {
+    const others = (await this.page(sql, "pictures", [])).filter(([id]) => !sent.has(id));
+    const away = new Set(await withoutMemory(sql, this, others.map(([id]) => id)));
+    const whole = new Map((await sql("SELECT id, mark, count(*) AS pages FROM pictures GROUP BY id, mark")).map((one) => [`${one.id} ${one.mark}`, one.pages]));
+    // One that never arrived whole can't be asked of a phone that doesn't have it.
+    return others.filter(([id, state, pages]) => !away.has(id) && whole.get(`${id} ${this.vault.mark(`${id} ${state}`)}`) === pages);
   }
 
   async takePictures(pictures) {
@@ -422,12 +456,13 @@ class Memories {
    * Each is one of `{ put, base }`, `{ drop, base }`, `{ link, made }` and `{ unlink }`. `base` is the hash of what the PC
    * had before, so that the phone can tell whether it was changed there too.
    */
-  async change(changes) {
-    await this.shared.whole((sql) => this.changeIn(sql, changes));
+  async change(changes, how = { by: "your PC", once: true }) {
+    await this.shared.whole((sql) => this.changeIn(sql, changes, how));
     return {};
   }
 
-  async changeIn(sql, changes) {
+  async changeIn(sql, changes, how) {
+    if (await this.isMain(sql)) return settle(sql, this, changes, how);
     await this.known(sql);
     if ((await sql("SELECT count(*) AS n FROM changes"))[0].n + changes.length > MOST_CHANGES) throw new Refused("Too much is waiting for the owner's phone.");
     await sql("INSERT INTO changes(box) SELECT unhex(value) FROM json_each(?)", JSON.stringify(changes.map((change) => hex(this.vault.close("change", change)))));
@@ -444,10 +479,11 @@ class Memories {
    * `gone` was forgotten on the phone. `lost` is here no more without having been forgotten, so the PC should send it again.
    * `open` is still being settled, so the PC leaves it alone.
    */
-  async mirror({ since, have }) {
+  async mirror({ since, have }, phone = false) {
     // Nearly always nothing is new, and then this is all it costs.
     const stamp = await this.page(this.read, "stamp", null);
-    if (stamp && stamp === since) return { stamp };
+    const also = phone ? await this.forItsScreen() : {};
+    if (stamp && stamp === since) return { stamp, ...also };
     return this.shared.whole(async (sql) => {
       await this.known(sql);
       const stamp = await this.page(sql, "stamp", null);
@@ -471,8 +507,48 @@ class Memories {
       return {
         stamp, more: items.length < news.length, items, gone: away.filter((id) => forgotten.has(id)), lost: away.filter((id) => !forgotten.has(id)), open: [...open],
         links: await this.page(sql, "links", []), made: await this.page(sql, "made", []), topics: await this.page(sql, "topics", []),
+        ...(phone && { layers: await this.page(sql, "layers", null) }), ...also,
       };
     });
+  }
+
+  // ---- For the owner's phone, once the copy here is the real one ----
+
+  handOver = (all) => handOver(this, all);
+  arrangeAsOnPhone = (layers) => arrangeAsOnPhone(this, layers);
+
+  /** Whether anything is new since [stamp], for a phone where nothing has happened either. */
+  async peek(stamp) {
+    return { same: (await this.page(this.read, "stamp", null)) === stamp, ...(await this.forItsScreen()) };
+  }
+
+  /** The keys of AIs, what waits for the owner's yes, and what AIs did since the phone was last here. */
+  async forItsScreen() {
+    const done = await this.page(this.read, "done", []);
+    if (done.length) await this.shared.whole((sql) => this.write(sql, "done", []));
+    return {
+      done, requests: await this.requests(this.read),
+      keys: (await this.shared.read("SELECT hash, name, may_add, used FROM keys WHERE device = 0 ORDER BY name COLLATE NOCASE")).map((key) => ({ hash: key.hash, name: key.name, mayAdd: key.may_add === 1, used: key.used })),
+    };
+  }
+
+  /** The topics that the phone found. Nobody else looks for any. */
+  async group(topics) {
+    await this.shared.whole(async (sql) => { if (await this.write(sql, "topics", topics)) await this.stamp(sql); });
+    return {};
+  }
+
+  /** Gives or takes a key, as the phone says. `key` is there when the phone has just made it. */
+  async doorFromPhone({ op, hash, name, mayAdd, key }) {
+    const device = op === "pc" ? 1 : 0;
+    await this.shared.whole(async (sql) => {
+      if (op === "shut") return sql("DELETE FROM keys WHERE hash = ? AND device < 2", hash);
+      if (op === "allow") return sql("UPDATE keys SET may_add = ? WHERE hash = ? AND device = 0", mayAdd ? 1 : 0, hash);
+      // There is one PC, and it gets a new key each time.
+      if (device) await sql("DELETE FROM keys WHERE device = 1");
+      if (key) await sql("INSERT OR REPLACE INTO keys(hash, name, may_add, device, lock, vault) VALUES(?, ?, ?, ?, unhex(?), unhex(?))", hash, name, mayAdd ? 1 : 0, device, hex(lockOf(key)), hex(this.vault.behind(lockOf(key))));
+    });
+    return {};
   }
 
   async known(sql) {
@@ -550,7 +626,7 @@ class Memories {
   /** Leaves nothing behind, keys included. */
   async wipe() {
     await this.shared.whole(async (sql) => {
-      for (const table of ["boxes", "pages", "keys", "changes", "shelves", "requests", "orders", "pictures", "files", "pieces", "doors", "past"]) await sql(`DELETE FROM ${table}`);
+      for (const table of ["copies", "boxes", "pages", "keys", "changes", "shelves", "requests", "orders", "pictures", "files", "pieces", "doors", "past"]) await sql(`DELETE FROM ${table}`);
     });
     this.shared.seen = 0;
   }
@@ -646,6 +722,7 @@ class Memories {
     if (text.length > LONGEST) throw new Refused(`Keep a memory to one idea, in ${LONGEST} characters or fewer.`);
     if (holdsSecret(text)) throw new Refused("Passwords, PINs and card numbers are never kept here.");
     const done = await this.shared.whole(async (sql) => {
+      const main = await this.isMain(sql);
       const here = await sql("SELECT id, added FROM boxes");
       if (here.filter((box) => box.added === 1).length >= MOST_WAITING) throw new Refused("Too many additions are waiting for the owner's phone. Ask the owner to open Jarvis.");
       const mark = this.vault.mark(text.toLowerCase());
@@ -656,6 +733,10 @@ class Memories {
       if (missing) throw new Refused(`There is no memory with the id ${missing}.`);
       const id = crypto.randomUUID();
       const now = Date.now();
+      if (main) {
+        await settle(sql, this, [{ put: { id, kind: "note", text, from: source, created: now, updated: now } }, ...others.map((other) => ({ link: [id, other] }))]);
+        return { id, known: false };
+      }
       await this.insert(sql, [{ id, kind: "note", text, source, created: now, updated: now }], 1);
       if (others.length) {
         const joined = new Set([...(await this.page(sql, "links", [])), ...others.map((other) => [id, other])].map(pair));
@@ -663,23 +744,28 @@ class Memories {
       }
       return { id, known: false };
     });
-    const model = done.known ? null : await this.shared.model();
-    if (model) {
-      // It is remembered already, so a failure here must not look as if it weren't. The phone's next visit places it.
-      try {
-        const [box] = await this.shared.read("SELECT item FROM boxes WHERE id = ?", done.id);
-        if (box) await this.place(model, { id: done.id, text, box: box.item });
-      } catch (error) {
-        console.error("Not placed yet:", error?.code ?? error?.name);
-      }
-    }
+    if (!done.known) await this.placeNow(done.id);
     return done;
   }
 
+  /** So that it is found by its meaning at once. */
+  async placeNow(id) {
+    const model = await this.shared.model();
+    if (!model) return;
+    // It is remembered already, so a failure here must not look as if it weren't. The next visit of a device places it.
+    try {
+      const [box] = await this.shared.read("SELECT item FROM boxes WHERE id = ?", id);
+      if (box) await this.place(model, { id, box: box.item, ...this.vault.open(`item ${id}`, box.item) });
+    } catch (error) {
+      console.error("Not placed yet:", error?.code ?? error?.name);
+    }
+  }
+
   /**
-   * Leaves word for the phone to forget all of these [ids]. Nothing happens to them here: the phone's copy is the real one,
-   * and what comes of it arrives with a sync. The phone asks the owner first when it is many. They are all left at once, so
-   * that it can count them.
+   * Forgets all of these [ids] for an AI. When it is many, the owner is asked first.
+   *
+   * While the phone's copy is the real one, this only leaves word for the phone, and what comes of it arrives with a sync.
+   * They are all left at once, so that it can count them.
    */
   async forget(ids, source) {
     return this.shared.whole(async (sql) => {
@@ -688,6 +774,15 @@ class Memories {
       const changes = waiting.filter((one) => ids.includes(one.item) && one.text !== undefined).map((one) => one.id);
       await this.withdraw(sql, changes);
       const fresh = ids.filter((id) => !waiting.some((one) => one.item === id && one.text === undefined));
+      if (await this.isMain(sql)) {
+        const items = [];
+        for (const id of fresh) items.push(await this.standing(sql, id));
+        if (fresh.length && !(await tooMany(sql, this, source, fresh.length))) {
+          await settle(sql, this, items.map((item) => ({ drop: item.id, was: hashed(item.text) })), { by: source });
+          await tell(sql, this, source, { forgotten: fresh.length });
+          return { left: 0, done: fresh.length, waiting: waiting.filter((one) => one.text === undefined).length };
+        }
+      }
       if (waiting.length - changes.length + fresh.length > MOST_ASKED) throw new Refused("Too much is waiting for the owner's phone. Ask the owner to open Jarvis.");
       for (const id of fresh) await this.leave(sql, await this.standing(sql, id), undefined, source);
       return { left: fresh.length, waiting: waiting.filter((one) => one.text === undefined).length + fresh.length };
@@ -695,12 +790,12 @@ class Memories {
   }
 
   /**
-   * Leaves word for the phone to change what a memory says.
+   * Changes what a memory says for an AI, or leaves word for the phone to do it while the phone's copy is the real one.
    *
    * @param change Gets the words as they are, with what was asked before, and gives the new ones.
    */
   async edit(id, change, source) {
-    return this.shared.whole(async (sql) => {
+    const done = await this.shared.whole(async (sql) => {
       const item = await this.standing(sql, id);
       if (item.file) throw new Refused("The words of a file can't be changed. The owner can add a corrected file in Jarvis.");
       const waiting = await this.requests(sql);
@@ -716,9 +811,18 @@ class Memories {
       if (text === now) throw new Refused("It says that already.");
       if (waiting.length - before.length >= MOST_ASKED) throw new Refused("Too much is waiting for the owner's phone. Ask the owner to open Jarvis.");
       await this.withdraw(sql, before.map((one) => one.id));
+      if (await this.isMain(sql)) {
+        if (text === item.text) return { text, done: true };
+        await this.recall(sql, item, "changed", source);
+        await settle(sql, this, [{ put: { ...item, hash: undefined, text, updated: Math.max(Date.now(), item.updated + 1) }, was: hashed(item.text) }]);
+        await tell(sql, this, source, { changed: 1 });
+        return { text, done: true };
+      }
       if (text !== item.text) await this.leave(sql, item, text, source);
       return { text };
     });
+    if (done.done) await this.placeNow(id);
+    return done;
   }
 
   async standing(sql, id) {
@@ -730,14 +834,14 @@ class Memories {
   async leave(sql, item, text, source) {
     const own = crypto.randomUUID();
     // The phone compares `was` with what it has, so that nothing else than was meant is changed or forgotten.
-    const asked = { item: item.id, text, was: createHash("sha256").update(item.text).digest("hex"), source, created: Date.now() };
+    const asked = { item: item.id, text, was: hashed(item.text), source, created: Date.now() };
     await sql("INSERT INTO requests VALUES(?, unhex(?))", own, hex(this.vault.close(`request ${own}`, asked)));
     await this.recall(sql, item, text === undefined ? "deleted" : "changed", source, own);
   }
 
   /** Takes back what an AI asked for, so that the phone never does it. */
-  async withdraw(sql, ids) {
-    if (ids.length) for (const table of ["requests", "past"]) await sql(`DELETE FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids));
+  async withdraw(sql, ids, past = true) {
+    if (ids.length) for (const table of past ? ["requests", "past"] : ["requests"]) await sql(`DELETE FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids));
   }
 
   /** Keeps what a memory is now, so that the owner can put it back. */
@@ -765,6 +869,8 @@ class Memories {
   }
 
   async door(sql, order) {
+    // Then the list here is the real one, and nobody has to take it over.
+    if (await this.isMain(sql)) return;
     const id = crypto.randomUUID();
     await sql("INSERT INTO doors(id, box) VALUES(?, unhex(?))", id, hex(this.vault.close(`door ${id}`, order)));
   }
@@ -821,10 +927,19 @@ class Memories {
     return this.shared.whole(async (sql) => {
       const layers = await this.knownLayers(sql);
       const here = new Set((await sql("SELECT id FROM boxes")).map((box) => box.id));
+      const main = await this.isMain(sql);
+      if (main) await copyFirst(sql, this);
       const { orders, ...done } = work(layers, (ids) => {
         const missing = ids.find((id) => !here.has(id));
         if (missing) throw new Refused(`There is no memory with the id ${missing.slice(0, 80)}.`);
       });
+      if (main) {
+        if (!(await this.write(sql, "layers", layers.stored()))) return done;
+        await this.stamp(sql);
+        const moved = orders.filter((order) => order.op === "put" || order.op === "off");
+        if (source !== SITE) await tell(sql, this, source, { sorted: new Set(moved.flatMap((order) => order.ids)).size, arranged: orders.length - moved.length });
+        return done;
+      }
       if ((await sql("SELECT count(*) AS n FROM orders"))[0].n + orders.length > MOST_ORDERS) throw new Refused("Too much is waiting for the owner's phone. Ask the owner to open Jarvis.");
       for (const order of orders) {
         const id = crypto.randomUUID();
@@ -860,11 +975,12 @@ class Memories {
     const [counted] = await this.shared.read(`SELECT count(*) AS memories, coalesce(sum(added = 1), 0) AS additions, coalesce(sum(model IS NULL OR model <> ?), 0) AS unplaced,
       (SELECT count(*) FROM changes) AS changes, (SELECT count(*) FROM requests) AS requests, (SELECT count(*) FROM orders) AS orders, (SELECT count(*) FROM files WHERE done = 1) AS files FROM boxes`, MODEL);
     const seen = await this.page(this.read, "seen", null);
-    const works = (await this.shared.model()) !== null;
+    const works = (await this.shared.model()) !== null, main = await this.isMain();
     return {
       memories: counted.memories, files: counted.files, topics: (await this.topics()).length,
+      mainCopy: main ? "here, on the owner's website" : "on the phone",
       phoneLastHere: seen === null ? "not known" : new Date(seen).toISOString(),
-      waitingForThePhone: { additions: counted.additions, changesFromThePc: counted.changes, requestsForTheOwner: counted.requests, changesToCategories: counted.orders },
+      ...(main ? { waitingForTheOwnersYes: counted.requests } : { waitingForThePhone: { additions: counted.additions, changesFromThePc: counted.changes, requestsForTheOwner: counted.requests, changesToCategories: counted.orders } }),
       searchByMeaning: works ? "on" : "off, so searches only go by words", notYetSearchedByMeaning: works ? counted.unplaced : undefined,
     };
   }
@@ -1000,7 +1116,7 @@ class Memories {
       const long = item.text.length > most;
       return {
         id: item.id, kind: item.kind, title: item.title ?? undefined, from: item.file ? `a file (${item.file.toLowerCase()})` : undefined,
-        text: long ? partsOf(item.text)[parts.get(item.id)] ?? partWith(words, item.text) ?? item.text.slice(0, most) : item.text, onlyPart: long || undefined, pictures: lookedAt(item).reduce((sum, one) => sum + (pictures.get(one) ?? 0), 0) || undefined, addedBy: item.source ?? "the owner's phone", categories: layers?.placesOf(item.id),
+        text: long ? partsOf(item.text)[parts.get(item.id)] ?? partWith(words, item.text) ?? item.text.slice(0, most) : item.text, onlyPart: long || undefined, pictures: lookedAt(item).reduce((sum, one) => sum + (pictures.get(one) ?? 0), 0) || undefined, addedBy: item.source ?? item.from ?? "the owner", categories: layers?.placesOf(item.id),
         saved: new Date(item.created).toISOString().slice(0, 10), updated: new Date(item.updated).toISOString().slice(0, 10),
         linkedTo: neighbours(links, item.id).map((id) => others.get(id)).filter(Boolean).sort((one, other) => one.created - other.created)
           .map(({ id, title, text }) => ({ id, text: title ?? (text.length > 200 ? `${text.slice(0, 200)}…` : text) })),
@@ -1042,6 +1158,7 @@ function partWith(words, text) {
 
 const coded = (place) => Buffer.from(place.buffer, place.byteOffset, place.length).toString("base64");
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
+const hashed = (text) => createHash("sha256").update(text).digest("hex");
 const pair = (link) => JSON.stringify([...link].sort());
 /** About how many bytes an item takes in a reply. */
 const weight = (item) => (item?.text.length ?? 0) * 3 + 400;

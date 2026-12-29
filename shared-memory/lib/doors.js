@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { invitation, newSecret } from "./codes.js";
-import { control } from "./control.js";
+import { invitation, newSecret, squares } from "./codes.js";
+import { answerRequests, control } from "./control.js";
 import { answer } from "./mcp.js";
 import { page } from "./page.js";
-import { OtherPhone, Refused } from "./refused.js";
+import { Moved, NotMoved, OtherPhone, Refused } from "./refused.js";
 
 // Vercel turns away anything over 4.5 MB.
 const LARGEST_SYNC = 4_400_000;
@@ -18,7 +18,10 @@ export const ownerDoor = (request, memory, code) => open(request, async (hash, k
   if (!/^[0-9a-f]{64}$/.test(code ?? "")) return refuse();
   if (hash !== code) {
     const memories = await memory.forDevice(key, hash);
-    if (!memories) return refuse();
+    if (!memories) {
+      const phone = await memory.forOtherPhone(key, hash);
+      return phone ? Response.json(await fromPhone(await body(request, LARGEST_SYNC), phone)) : refuse();
+    }
     // The PC can't send a whole memory, delete everything or touch the keys. Those are the phone's alone.
     const sent = await body(request, LARGEST_SYNC);
     if (sent?.changes) return Response.json(await memories.change(checkedChanges(sent.changes)));
@@ -28,6 +31,9 @@ export const ownerDoor = (request, memory, code) => open(request, async (hash, k
   }
   const sent = await body(request, LARGEST_SYNC);
   const memories = await memory.forPhone(key, sent?.afresh === true);
+  if (await memories.isMain()) return Response.json(await fromPhone(sent, memories));
+  if (sent?.main) return Response.json(await memories.handOver(checkedMain(sent.main)));
+  if (sent?.have || sent?.changes || sent?.was || sent?.door || sent?.answer || sent?.group || sent?.peek) throw new NotMoved();
   if (sent?.afresh === true) return Response.json({});
   if (sent?.back !== undefined) return Response.json(await memories.back(checkedBack(sent.back)));
   if (sent?.all) return Response.json(await memories.compare(checkedAll(sent)));
@@ -41,6 +47,33 @@ export const ownerDoor = (request, memory, code) => open(request, async (hash, k
   await memories.wipe();
   return Response.json({ added: [], keys: [] });
 });
+
+/**
+ * What a phone of the owner says once the copy here is the real one. Whatever an older app would say to replace everything,
+ * or to delete it, is refused, and so nothing on a phone can empty this.
+ */
+async function fromPhone(sent, memories) {
+  if (!(await memories.isMain())) throw new NotMoved();
+  // A phone that has just been connected may still know what was forgotten elsewhere. Later on, what is new there is meant.
+  if (sent?.changes) return memories.change(checkedChanges(sent.changes), { by: "your phone", ...(sent.joining === true ? { once: true } : { again: true }) });
+  if (isText(sent?.peek, 64)) return memories.peek(sent.peek);
+  if (sent?.have) return memories.mirror(checkedHave(sent), true);
+  if (sent?.was) return memories.arrangeAsOnPhone(checkedArranged(sent));
+  if (sent?.group) return memories.group(checkedTopics(sent.group));
+  if (sent?.door) return memories.doorFromPhone(checkedDoor(sent.door));
+  if (sent?.answer) {
+    expect(list(sent.answer.ids) && sent.answer.ids.every(isId) && typeof sent.answer.yes === "boolean");
+    await answerRequests(memories, sent.answer.ids, sent.answer.yes);
+    return {};
+  }
+  if (sent?.pictures) return memories.comparePictures(checkedPictures(sent.pictures));
+  if (sent?.show) return memories.takePictures(checkedShown(sent.show));
+  if (sent?.place === true) return memories.placeAll();
+  if (sent?.file) return memories.files.does(sent.file, "phone");
+  // The app that has just handed everything over didn't hear that it worked, so it asks again.
+  if (sent?.main) return { main: true };
+  throw new Moved();
+}
 
 export const guestDoor = (request, memory) => open(request, async (hash, key) => {
   const caller = await memory.forGuest(key, hash);
@@ -93,6 +126,8 @@ export async function brainDoor(request, memory) {
     if (state.state === "new") return say({ ...state, ...invitation(newSecret()) });
     if (memories && sent?.do === "file") return say({ ...state, result: await memories.files.does(sent.file, "brain page") });
     if (memories && sent?.do === "control") return say({ ...state, result: await control(sent.name, sent.given, { shared: memory, memories, key, hash }) ?? {} });
+    // The owner's link for the camera of another phone. Only for somebody who has given a code.
+    if (memories && sent?.do === "link") return say({ ...state, ...squares(`${siteOf(request)}/brain#${key}`) });
     if (!memories || sent?.do !== "ask") return say(state);
     if (!FOR_THE_PAGE.includes(sent.name)) throw new Refused("The page doesn't ask that.");
     const { result, error } = await answer({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: sent.name, arguments: sent.given ?? {} } }, { name: "", mayAdd: false, memories, site: siteOf(request) });
@@ -115,6 +150,8 @@ async function open(request, enter) {
   } catch (error) {
     if (error instanceof Refused) return Response.json({ error: error.message }, { status: 400 });
     if (error instanceof OtherPhone) return Response.json({ error: "This holds the memories of another phone." }, { status: 409 });
+    if (error instanceof Moved) return Response.json({ error: "The website holds the main copy now. Update Saraswati on this phone." }, { status: 410 });
+    if (error instanceof NotMoved) return Response.json({ error: "The phone still holds the main copy." }, { status: 412 });
     // Neither the reply nor the log gets the message, which could quote a memory.
     console.error("Failed:", error?.code ?? error?.name);
     return Response.json({ error: "Something went wrong." }, { status: 500 });
@@ -196,6 +233,30 @@ function checkedChanges(changes) {
   });
 }
 
+function checkedTopics(topics) {
+  expect(list(topics) && topics.every((topic) => isId(topic?.id) && isText(topic.name, 200) && typeof topic.summary === "string" && topic.summary.length <= 2_000 && list(topic.members) && topic.members.every(isId)));
+  expect(new Set(topics.map((topic) => topic.id)).size === topics.length);
+  return topics;
+}
+
+/** The same as a phone sends with each sync until then, with nothing left out. */
+function checkedMain(sent) {
+  checkedAll({ ...sent, keys: [], taken: [] });
+  expect(sent.gone && sent.made && sent.layers);
+  return sent;
+}
+
+function checkedArranged({ layers, was }) {
+  expect([layers, was].every((one) => typeof one === "object" && one !== null && isLayers(one)));
+  return { now: layers, was };
+}
+
+function checkedDoor(door) {
+  expect(["open", "shut", "allow", "pc"].includes(door.op) && /^[0-9a-f]{64}$/.test(door.hash));
+  if (door.op === "open" || door.op === "pc") expect(isText(door.name, 40) && /^[\w-]{43}$/.test(door.key) && hashOf(door.key) === door.hash);
+  return door;
+}
+
 const isWords = (value) => value == null || isText(value, 2_000);
 
 function isLayers({ shelves, undecided = {}, settled = [] }) {
@@ -215,12 +276,11 @@ function checkedAll(sent) {
   expect(new Set(sent.all.map(([id]) => id)).size === sent.all.length);
   expectRest(sent);
   expect(sent.fresh === undefined || (/^[\w-]{43}$/.test(sent.fresh?.key) && hashOf(sent.fresh.key) === sent.fresh.hash));
-  expect(list(sent.topics) && sent.topics.every((topic) => isId(topic?.id) && isText(topic.name, 200) && typeof topic.summary === "string" && topic.summary.length <= 2_000 && list(topic.members) && topic.members.every(isId)));
+  checkedTopics(sent.topics);
   expect((sent.gone === undefined || (list(sent.gone) && sent.gone.every(isId))) && (sent.made === undefined || (list(sent.made) && sent.made.every(isPair))));
   expect(sent.answered === undefined || (list(sent.answered) && sent.answered.every(isId)));
   expect(sent.layers === undefined || isLayers(sent.layers));
   expect(sent.site === undefined || typeof sent.site === "boolean");
   expect(sent.settled === undefined || (list(sent.settled) && sent.settled.every(Number.isSafeInteger)));
-  expect(new Set(sent.topics.map((topic) => topic.id)).size === sent.topics.length);
   return sent;
 }
