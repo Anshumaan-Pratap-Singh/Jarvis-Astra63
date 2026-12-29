@@ -19,7 +19,7 @@ A copy doesn't update itself. Nothing that is remembered is in it, so it can be 
 
 1. Save a backup under Controls.
 2. Download [this repository as a ZIP](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/archive/refs/heads/main.zip) and unpack it.
-3. On GitHub, open your copy, press Add file, then Upload files. Drag in everything that is inside the folder `own-brain`, but not the folder itself, and press Commit changes.
+3. On GitHub, open your copy, press Add file, then Upload files. Drag in everything that is inside the folder `own-brain`, but not the folder itself, and commit directly to the main branch.
 4. Vercel deploys it by itself. The link, the setup code, the memories and the AIs that are connected all stay.
 
 ## How it works
