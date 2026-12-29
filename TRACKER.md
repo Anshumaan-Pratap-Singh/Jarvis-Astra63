@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 27 December 2026.
+What is done and what is left. Updated on 29 December 2026.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -32,6 +32,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 
 ## The brain in other AIs
 
+- [ ] The website holds the main copy of the memories, and the phone and the PC follow it (server 5.0, live since 29 December 2026, and preview 51). It moves by itself, only when both have exactly the same. Core and server tests pass, with the phone's real code against the real server and the move cut off at each step. Not yet tried on a phone
 - [ ] One interactive page with the brain map, layers, tasks, calendar, charts and search, the same in every AI (memory server 3.4, 26 December 2026). Tested with made-up memories in the reference host for MCP Apps and, with a link, in a browser the size of a phone. Not yet seen inside Claude or ChatGPT
 - [ ] Sketches, pictures and PDF pages in other AIs (server 3.5, preview 35). Core and server tests pass. On the emulator the preview passed writing and drawing in the notes ([run 51991358805](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51991358805)) and the screens, and it passed on the ARM machine ([run 51994066606](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/actions/runs/51994066606)). Sending pictures from a real phone, and the page inside the real Claude or ChatGPT, haven't been seen yet
 

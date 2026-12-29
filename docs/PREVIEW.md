@@ -1,8 +1,20 @@
-# Saraswati 0.4.6, preview 50
+# Saraswati 0.4.6, preview 51
 
 Saraswati, called Jarvis Test and then Saraswati Test until now, for 64-bit ARM phones with Android 10 or newer. Install it over the app you have to keep your chats, memories and models.
 
 ## New in this preview
+
+- **Your website holds the main copy.** The app and your PC connect to it. Everything can be done on the website without opening the app, and it counts there at once.
+- **Your memories move by themselves**, the first time you open this app with a connection. The website takes over only if it has exactly what the phone has. If anything differs, nothing changes and it tries again at the next sync. Your phone keeps all of them too.
+- **Backups are made on the website.** Before the first change of a day, and before five or more memories are deleted at once, it keeps a copy. The newest ten are under **Controls, Backups**, and bring back whatever is missing.
+- **A phone can’t empty the website any more**, whether it is new, empty or has an older app. To connect another phone, press **Connect a phone** in the website’s Controls and paste the line under Settings, Other AIs.
+- **“Stop sharing” is now “Disconnect this phone”**, and deletes nothing.
+
+Original PDFs and pictures stay on the phone. The website has smaller copies of them for AIs to look at. Those, and files that you uploaded, aren’t in the website’s backups.
+
+The memory server has to be version 5.0. With an older one, the app goes on as before. Not tested yet: any of this on a real phone.
+
+## New in preview 50
 
 - **Control everything on your brain page.** The web page has a **Controls** tab. Add, change, link and delete memories there, arrange your categories, let AIs in or disconnect them, and undo what was changed or deleted in the last 30 days.
 - **This app does the same.** Whatever you do on the page arrives here with the next sync. If you changed the same note in both places, both wordings are kept.
