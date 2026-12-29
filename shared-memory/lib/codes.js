@@ -50,9 +50,9 @@ export function invitation(secret) {
   return { secret, uri, size, path };
 }
 
-// ---- Staying signed in ----
+// ---- While the page is open ----
 
-const signed = (secret, until) => createHmac("sha256", Buffer.from(hkdfSync("sha256", secret, "", "jarvis memory: session", 32))).update(String(until)).digest("base64url");
+const signed = (secret, until) => createHmac("sha256", Buffer.from(hkdfSync("sha256", secret, "", "jarvis memory: open page", 32))).update(String(until)).digest("base64url");
 
 /** Proof that somebody gave a right code. Whoever has the link still can't make one, because it takes the secret. */
 export const passFor = (secret, until) => `${until}.${signed(secret, until)}`;

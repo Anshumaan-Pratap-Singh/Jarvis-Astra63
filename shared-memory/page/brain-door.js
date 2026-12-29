@@ -5,12 +5,13 @@
   const stored = { get: () => { try { return localStorage.getItem(KEPT); } catch { return null; } }, /** Whether the browser keeps it. If it doesn't, the key has to stay in the address. */
     set: (key) => { try { if (key) localStorage.setItem(KEPT, key); else localStorage.removeItem(KEPT); return true; } catch { return false; } } };
   const el = (name, more = {}, ...inside) => { const made = document.createElement(name); for (const [key, value] of Object.entries(more)) if (key.startsWith('on')) made[key] = value; else made.setAttribute(key, value); made.append(...inside); return made; };
-  let key, mark;
+  /** The owner wants to be asked for a code each time that the page is opened, so the pass that a code gives is only ever here, and after a while out of sight it goes too. */
+  const AWAY_MS = 5 * 60_000; let key, mark, pass, left, used = 0;
 
   async function knock(sent) {
-    const reply = await fetch('/brain', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify(sent) });
+    const reply = await fetch('/brain', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, ...(pass && { 'X-Pass': pass }) }, body: JSON.stringify(sent) });
     if (reply.status === 401) return { state: 'gone' };
-    const told = await reply.json();
+    const told = await reply.json(); if (told.pass) pass = told.pass;
     if (!reply.ok) throw new Error(told.error ?? 'Something went wrong.');
     return told;
   }
@@ -55,7 +56,7 @@
       const answer = await knock({ do: 'protect', secret, code });
       if (answer.wrong) return 'That code isn’t right. Wait for the next one, and check that your phone sets its time by itself.';
       if (answer.state !== 'in') return meet(answer);
-      cover(el('h1', {}, 'That’s your link'), el('p', {}, 'Copy it and keep it somewhere safe. You need it to open your brain on another device, which then asks for a code. In this browser, the address of this page is enough.'), copying(), button('Open my brain', enter, 'plain'));
+      cover(el('h1', {}, 'That’s your link'), el('p', {}, 'Copy it and keep it somewhere safe. You need it to open your brain on another device, which then asks for a code. In this browser, the address of this page and a code are enough.'), copying(), button('Open my brain', enter, 'plain'));
     };
     cover(el('h1', {}, 'Lock it with a code'), el('p', {}, 'Scan this with Google Authenticator, then type the 6 digits that it shows.'), picture,
       el('p', { class: 'small' }, 'On this phone? ', el('a', { href: uri }, 'Open your authenticator app'), ', or type this key into it: ', el('code', {}, secret.match(/.{4}/g).join(' '))), ...digits(send));
@@ -112,16 +113,28 @@
     } catch (problem) { cover(el('h1', {}, 'Your brain'), el('p', {}, problem.message), button('Try again', enter)); }
   }
 
+  /** Shuts the page. What was on it goes as well, so that nobody finds it there. */
+  function shut() { pass = mark = undefined; location.reload(); }
+  /** Whoever comes back after a while has to give a code again, unless files are on their way. What is being written stays there under the question. */
+  function seen() {
+    if (document.hidden) { left = Date.now(); return; }
+    if (pass && left && Date.now() - left > AWAY_MS && Date.now() - used > 60_000) {
+      left = pass = undefined;
+      return document.querySelector('#sheet form, .ask form') ? askCode() : shut();
+    }
+    left = undefined; renew();
+  }
+
   /** Asks whether anything is new, for as long as somebody can see the page. */
   async function renew() {
     if (document.hidden || mark === undefined || gate.isConnected) return;
-    try { const all = await brain(); if (all) HOST.fresh(all); } catch { /* The next time, then. */ }
+    try { const all = await brain(); if (all) await HOST.fresh(all); } catch { /* The next time, then. */ }
   }
 
   window.DOOR = lasting ? {
     async start() {
       const linked = location.hash.slice(1), known = isKey(linked) ? linked : stored.get();
-      setInterval(renew, EVERY_MS); addEventListener('visibilitychange', renew); addEventListener('hashchange', () => location.reload());
+      setInterval(renew, EVERY_MS); document.addEventListener('visibilitychange', seen); addEventListener('pageshow', (e) => { if (e.persisted) shut(); }); addEventListener('hashchange', () => location.reload());
       if (isKey(known)) await begin(known); else askKey(linked ? 'This link isn’t complete. Copy all of it.' : '');
     },
     async tool(name, given) {
@@ -131,14 +144,23 @@
     },
     /** Does something with the owner's files, see lib/files.js. */
     async file(what) {
+      used = Date.now();
       const answer = await knock({ do: 'file', file: what });
       if (answer.state !== 'in') { mark = undefined; meet(answer); throw new Error('Sign in again.'); }
       return answer.result;
     },
+    /** Does something that only the owner can do, see lib/control.js. */
+    async control(name, given) {
+      const answer = await knock({ do: 'control', name, given });
+      if (answer.state !== 'in') { mark = undefined; meet(answer); throw new Error('Sign in again.'); }
+      return answer.result;
+    },
+    renew,
+    /** Goes on with a new link, once the old one is worth nothing. */
+    moved(next) { key = next; if (!stored.set(key)) history.replaceState(null, '', '/brain#' + key); DOOR.mine('Your new link'); },
     /** The owner's link, which the address bar doesn't show, and the way out. The browser keeps the key, so coming back takes only a code. */
-    mine() {
-      const out = async () => { try { await knock({ do: 'leave' }); } finally { location.reload(); } };
-      cover(el('h1', {}, 'Your link'), el('p', {}, 'It opens your brain on another device, together with a code from your authenticator app. Don’t give it to anyone.'), copying(), button('Back to my brain', uncover, 'plain'), button('Sign out', out, 'small'));
+    mine(title) {
+      cover(el('h1', {}, typeof title === 'string' ? title : 'Your link'), el('p', {}, 'It opens your brain on another device, together with a code from your authenticator app. Don’t give it to anyone.'), copying(), button('Back to my brain', uncover, 'plain'), button('Lock this page', shut, 'small'));
     },
   } : null;
 }

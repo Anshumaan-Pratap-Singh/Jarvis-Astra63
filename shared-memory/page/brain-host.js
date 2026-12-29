@@ -7,7 +7,7 @@
   const ask = (method, params) => new Promise((done, failed) => { const id = ++count; open.set(id, { done, failed }); say({ id, method, params }); });
 
   const HOST = window.HOST = {
-    chat, asks: chat || DOOR !== null, mine: DOOR?.mine, file: DOOR?.file, modes: [], mode: 'inline', result: () => {}, context: () => {},
+    chat, asks: chat || DOOR !== null, mine: DOOR?.mine, file: DOOR?.file, control: DOOR?.control, modes: [], mode: 'inline', result: () => {}, context: () => {},
     /** What a tool of Jarvis's server answers. Rejected when the AI doesn't let the page ask. */
     async tool(name, given = {}) {
       const checked = (answer) => { if (answer.isError) throw new Error(answer.content?.[0]?.text ?? 'Refused'); return answer; };

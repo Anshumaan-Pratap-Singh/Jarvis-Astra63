@@ -147,7 +147,7 @@ export function brainOf({ items, links, layers, topics, texts, pictures = new Ma
   return {
     made: Date.now(),
     memories: items.map((item) => ({
-      id: item.id, name: nameOf(item), kind: item.kind, file: item.file ?? undefined, created: item.created, updated: item.updated,
+      id: item.id, name: nameOf(item), title: item.title ?? undefined, kind: item.kind, file: item.file ?? undefined, created: item.created, updated: item.updated,
       begins: plain(item.text.slice(0, BEGINNING * 2)).replace(/\s+/g, " ").slice(0, BEGINNING), text: texts ? item.text.slice(0, texts) : undefined,
       byJarvis: item.byJarvis || undefined, pictures: seen(item),
     })),

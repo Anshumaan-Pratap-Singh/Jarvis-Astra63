@@ -1,7 +1,7 @@
 // The page around the brain map: its views, and the sheet with one memory. What memories say is only ever put in as text.
 {
   const $ = (id) => document.getElementById(id), page = $('page'), sheet = $('sheet'), tip = $('tip'), wait = $('wait');
-  const VIEWS = { map: 'Map', layers: 'Layers', tasks: 'Tasks', calendar: 'Calendar', charts: 'Charts', pictures: 'Pictures', files: 'Files' };
+  const VIEWS = { map: 'Map', layers: 'Layers', tasks: 'Tasks', calendar: 'Calendar', charts: 'Charts', pictures: 'Pictures', files: 'Files', ...(HOST.control && { controls: 'Controls' }) };
   /** A colour for each category, in their order: how it glows on the map, and as it is written on the page. */
   const TONES = [['#ff4f98', '#ff6aa8'], ['#ffa233', '#ffb24d'], ['#33bdff', '#52cbff'], ['#62db84', '#7fe39a'], ['#a77bff', '#bd9cff'], ['#ff6f52', '#ff8b72'], ['#e3dc4a', '#ece673'], ['#3fdcc8', '#67e6d6']], LOOSE = ['#93a5c4', '#a9b8d2'];
   const S = { brain: null, view: 'map', open: null, kind: null, month: null, day: null, whole: new Set(), tables: new Set(), stage: false, broken: false };
@@ -32,7 +32,7 @@
   const row = (index, beside) => h('button', { class: 'row', ...coloured(topOf(index)), onclick: () => open(index) }, h('span', {}, memory(index).name), beside && h('small', {}, beside));
 
   // ---- The map ----
-  window.Jarvis = { ready() { S.stage = true; map(); }, picked(id) { const index = S.brain?.memories.findIndex((one) => one.id === id) ?? -1; if (index >= 0) return open(index); if (S.open !== null) close(); else if (S.kind) { S.kind = null; kinds(); only(); } }, failed(why) { console.warn(why); S.broken = true; if (S.brain) show(S.view); } };
+  window.Jarvis = { ready() { S.stage = true; map(); }, picked(id) { const index = S.brain?.memories.findIndex((one) => one.id === id) ?? -1; if (writing()) return; if (index >= 0) return open(index); if (S.open !== null) close(); else if (S.kind) { S.kind = null; kinds(); only(); } }, failed(why) { console.warn(why); S.broken = true; if (S.brain) show(S.view); } };
   const MOST_BALLS = 1000;
   /** A name for the map, without what its topic says already: "My garden project has a list of seeds" in Garden is "List of seeds". */
   function brief(index, most = 30) {
@@ -72,11 +72,11 @@
     if (!S.brain.layers) return [h('p', { class: 'none' }, 'Your categories haven’t come from your phone yet. Open Jarvis there once.')];
     const plan = (shelf) => [shelf.goal && 'Goal: ' + shelf.goal, shelf.step && 'Next step: ' + shelf.step, shelf.due && 'Deadline: ' + (/^\d{4}-\d\d-\d\d$/.test(shelf.due) ? said(shelf.due) : shelf.due)].filter(Boolean).map((text) => h('p', { class: 'plan' }, text));
     const rows = (id, all) => { const some = S.whole.has(id) || all.length <= FIRST + 2 ? all : all.slice(0, FIRST); return [h('div', { class: 'notes' }, some.map((index) => row(index)), some.length < all.length && h('button', { class: 'more', onclick: () => { S.whole.add(id); show('layers'); } }, `Show all ${all.length}`))]; };
-    const block = (id, name, count, deep, ...parts) => h('section', { class: 'shelf deep' + deep, 'data-shelf': id }, h('h' + Math.min(4, deep + 2), {}, name, h('small', {}, many(count, 'memory', 'memories'))), ...parts);
+    const block = (id, name, count, deep, ...parts) => h('section', { class: 'shelf deep' + deep, 'data-shelf': id }, h('h' + Math.min(4, deep + 2), {}, name, h('small', {}, many(count, 'memory', 'memories'))), id !== 'unsorted' && HOST.control && h('button', { class: 'more', 'aria-label': 'Change ' + name, onclick: () => OWNER.shelf(shelves().find((one) => one.id === id)) }, 'Change'), ...parts.flat().filter(Boolean));
     const tree = (shelf, deep) => { const below = inside(shelf.id); return block(shelf.id, shelf.name, within(shelf).size, deep, plan(shelf), below.length > 0 && h('div', { class: deep ? '' : 'topics' }, below.map((one) => tree(one, deep + 1))), shelf.members.length > 0 && rows(shelf.id, shelf.members), !below.length && !shelf.members.length && h('p', { class: 'none' }, 'Nothing in it yet.')); };
     const { unsorted } = S.brain.layers, all = inside(undefined).map((shelf, top) => { const made = tree(shelf, 0); made.setAttribute('style', '--c:' + tone(top)); return made; });
     if (unsorted.length) { const made = block('unsorted', 'Not sorted', unsorted.length, 0, rows('unsorted', unsorted)); made.setAttribute('style', '--c:' + tone(-1)); all.push(made); }
-    return all;
+    return HOST.control ? [h('div', { class: 'acts top' }, h('button', { class: 'chip solid', onclick: () => OWNER.shelf(null) }, 'New category')), ...all] : all;
   }
   /** Opens the layers at one of them. */
   function toShelf(id) { show('layers'); page.querySelector(`[data-shelf="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' }); }
@@ -262,14 +262,16 @@
     const one = memory(index), beside = [...new Set(S.brain.links.filter((link) => link.includes(index)).map(([a, b]) => (a === index ? b : a)))], on = shelves().filter((shelf) => shelf.members.includes(index)); S.open = index;
     const words = h('div', { id: 'words' }), tell = (text) => words.replaceChildren(...lines(text)); tell(one.text ?? one.begins); sheet.setAttribute('style', '--c:' + tone(topOf(index)));
     sheet.replaceChildren(h('div', { class: 'head' }, h('h2', { tabindex: -1 }, one.name), icon('Close', 'M6 6l12 12M18 6L6 18', close)), pictured(one) ? picture(one) : '', words, h('p', { class: 'quiet', style: 'margin:0;font-size:13px' }, `${one.file ? 'From a file, saved' : 'Saved'} ${said(key(new Date(one.created)))}` + (key(new Date(one.updated)) === key(new Date(one.created)) ? '' : `, changed ${said(key(new Date(one.updated)))}`)),
-      ...(on.length ? [h('h3', {}, 'In'), ...on.map((shelf) => h('button', { class: 'row', ...coloured(topOf(index)), onclick: () => { close(); toShelf(shelf.id); } }, h('span', {}, path(shelf))))] : []), ...(beside.length ? [h('h3', {}, 'Linked to'), ...beside.map((other) => row(other))] : []));
+      ...(on.length ? [h('h3', {}, 'In'), ...on.map((shelf) => h('button', { class: 'row', ...coloured(topOf(index)), onclick: () => { close(); toShelf(shelf.id); } }, h('span', {}, path(shelf))))] : []), ...(beside.length ? [h('h3', {}, 'Linked to'), ...beside.map((other) => row(other))] : []), ...(HOST.control ? [OWNER.acts(index, beside)] : []));
     sheet.hidden = false; sheet.scrollTop = 0; document.body.classList.add('reading'); sheet.querySelector('h2').focus({ preventScroll: true }); if (S.stage) window.memory.open(one.id); area(); HOST.looking(`The owner is looking at the memory “${one.name}” with the id ${one.id}.`);
     if (one.text === undefined && HOST.asks) try { one.text = JSON.parse((await HOST.tool('read_memory', { id: one.id })).content[0].text).text; if (S.open === index) tell(one.text); } catch { if (S.open === index && one.begins.length >= 160) tell(one.begins + '…'); }
   }
-  function close() { sheet.hidden = true; document.body.classList.remove('reading'); S.open = null; if (S.stage) window.memory.open(''); area(); renewed(); }
+  /** Whether the owner is writing something that must not be taken away. */
+  const writing = () => document.querySelector('#sheet form, .ask form') !== null;
+  function close() { sheet.hidden = true; sheet.replaceChildren(); document.body.classList.remove('reading'); S.open = null; if (S.stage) window.memory.open(''); area(); renewed(); }
   /** Puts in what came while a memory was open, which would have been taken away under the reader's eyes. */
   function renewed() {
-    if (!S.next || S.open !== null) return;
+    if (!S.next || S.open !== null || writing()) return;
     S.brain = S.next; S.next = null; seen.clear(); S.kind = shelves().find((shelf) => shelf.id === S.kind?.id) ?? null;
     kinds(); map(); show(S.view);
   }
@@ -277,12 +279,12 @@
   // ---- Which view ----
   const fill = (title, ...parts) => page.replaceChildren(h('div', { class: 'in in-' + S.view }, title && h('h1', {}, title), parts));
   function show(view) {
-    const same = view === S.view, at = page.scrollTop; S.view = view; away(); if (!same && !sheet.hidden) close();
+    const same = view === S.view, at = page.scrollTop; S.view = view; away(); if (!same && !sheet.hidden && !writing()) close();
     for (const tab of $('tabs').children) tab.setAttribute('aria-selected', String(tab.dataset.view === view)); if (!S.brain) return;
     const isMap = view === 'map'; $('map').hidden = S.broken; $('below').hidden = !isMap || S.broken; page.hidden = isMap && !S.broken; document.body.classList.toggle('flat', S.broken); if (S.stage && !same && S.kind) { S.kind = null; kinds(); only(); } area();
     if (isMap && S.broken) fill('Map', h('p', { class: 'none' }, 'The map can’t be drawn here. These are your memories, those with the most links first.'), ...S.brain.memories.map((_, index) => [index, S.brain.links.filter((link) => link.includes(index)).length]).sort((a, b) => b[1] - a[1]).map(([index, count]) => row(index, many(count, 'link'))));
-    else if (!isMap) { later = []; fill(view === 'calendar' ? null : VIEWS[view] ?? 'Search', ...{ layers, tasks, calendar, charts, pictures, files, search }[view]().flat().filter(Boolean)); for (const draw of later) draw(); page.scrollTop = same ? at : 0; }
-    wait.hidden = !isMap || S.brain.memories.length > 0; if (!wait.hidden) wait.textContent = 'Nothing is saved yet.';
+    else if (!isMap) { later = []; fill(view === 'calendar' ? null : VIEWS[view] ?? 'Search', ...{ layers, tasks, calendar, charts, pictures, files, search, controls: () => OWNER.controls() }[view]().flat().filter(Boolean)); for (const draw of later) draw(); page.scrollTop = same ? at : 0; }
+    wait.hidden = !isMap || S.brain.memories.length > 0; if (!wait.hidden) wait.textContent = HOST.control ? 'Nothing is saved yet. Add your first memory with the plus at the top.' : 'Nothing is saved yet.';
   }
 
   // ---- Beginning ----
@@ -291,6 +293,14 @@
   tools.append(icon('Search', 'M16 16l5 5M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z', () => show('search')));
   const large = icon('Full screen', 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', () => HOST.full()); large.hidden = true; tools.append(large);
   if (HOST.mine) tools.append(icon('Your link and signing out', 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', HOST.mine));
+
+  if (HOST.control) tools.prepend(icon('New memory', 'M12 5v14M5 12h14', () => OWNER.write(null)));
+  /** For controls.js: what the owner can change here. */
+  window.VIEW = {
+    S, h, icon, many, said, key, memory, shelves, inside, path, sheet, show, close, open, row, size,
+    /** Shows something in the sheet that isn't a memory. */
+    lay(...parts) { S.open ??= -1; sheet.setAttribute('style', '--c:' + tone(2)); sheet.replaceChildren(...parts); sheet.hidden = false; sheet.scrollTop = 0; document.body.classList.add('reading'); area(); },
+  };
 
   const HEIGHT = 600;
   HOST.fresh = (brain) => { S.next = brain; renewed(); };
@@ -310,6 +320,6 @@
     } catch (problem) { wait.hidden = false; wait.textContent = problem.message || 'Your memories didn’t arrive. Ask for the brain again.'; }
   };
   addEventListener('resize', () => { area(); if (S.view === 'charts') show('charts'); });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden) close(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden && !writing()) close(); });
   HOST.start().catch((problem) => { wait.textContent = ['OperationError', 'DataError', 'InvalidCharacterError'].includes(problem.name) ? 'This link isn’t complete. Copy all of it, or ask for a new one.' : problem.message; });
 }
