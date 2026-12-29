@@ -272,7 +272,7 @@ test("locks a database from an older release, and asks the phone for everything 
   assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
   assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
   const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).rows.map((row) => row.name);
-  assert.deepEqual(tables.sort(), ["boxes", "changes", "copies", "doors", "files", "keys", "orders", "pages", "past", "pictures", "pieces", "requests", "shelves"]);
+  assert.deepEqual(tables.sort(), ["boxes", "changes", "copies", "doors", "files", "handed", "keys", "orders", "pages", "past", "pictures", "pieces", "requests", "shelves"]);
 });
 
 test("keeps everything when a phone with another key comes, until the owner starts afresh", async () => {
@@ -860,6 +860,32 @@ test("the lasting page needs both the link and a code", async () => {
   assert.ok(!readdirSync(folder).some((name) => readFileSync(join(folder, name)).toString("latin1").includes(secret)), "The secret is stored locked");
   await update([cake], { ...sent(homes), keys });
   assert.equal(await ask(data), 401, "Cancelling the key on the phone ends it, for whoever is signed in too");
+});
+
+test("a new device gets the key from one that is signed in, and nobody else can give or read it", async () => {
+  const { ask, secret } = await setUp();
+  const point = (lead = 4) => Buffer.concat([Buffer.from([lead]), randomBytes(64)]).toString("base64url");
+  const stranger = async (sent) => {
+    const reply = await brainDoor(new Request("https://example.com/brain", { method: "POST", body: JSON.stringify(sent) }), memory);
+    return reply.status === 200 ? reply.json() : reply.status;
+  };
+  const to = point(), box = "x".repeat(200);
+  assert.deepEqual(await stranger({ do: "meet", to }), squares(`https://example.com/brain#new.${to}`));
+  for (const odd of [{ do: "meet", to: point(5) }, { do: "meet" }, { do: "hand", to, box }, { do: "look", to }, { do: "link", to }, null]) assert.equal(await stranger(odd), 401, JSON.stringify(odd));
+  assert.deepEqual(await stranger({ do: "fetch", to }), {});
+
+  assert.equal((await ask({ do: "hand", to, box })).state, "new", "Not before there is a code");
+  await ask({ do: "protect", secret, code: codeAt(secret, now()) });
+  assert.deepEqual(await browser(webKey)({ do: "hand", to, box }), { state: "code" }, "Not without a code");
+  assert.deepEqual(await stranger({ do: "fetch", to }), {}, "Nothing was passed so far");
+  for (const odd of [{ to: point(5), box }, { to, box: "short" }, { to, box: "<".repeat(200) }, { to }]) assert.equal(await ask({ do: "hand", ...odd }), 400);
+  assert.deepEqual(await ask({ do: "hand", to, box }), { state: "in", handed: true });
+  assert.deepEqual(await stranger({ do: "fetch", to }), { box });
+  assert.deepEqual(await stranger({ do: "fetch", to: point() }), {}, "Only for the device whose code was scanned");
+  await database.execute("UPDATE handed SET at = at - 301000");
+  assert.deepEqual(await stranger({ do: "fetch", to }), {}, "It ends after five minutes");
+  await ask({ do: "hand", to: point(), box });
+  assert.equal((await database.execute("SELECT count(*) AS n FROM handed")).rows[0].n, 1, "What is over is deleted");
 });
 
 test("shuts the lasting page after wrong codes, for longer each time", async () => {
