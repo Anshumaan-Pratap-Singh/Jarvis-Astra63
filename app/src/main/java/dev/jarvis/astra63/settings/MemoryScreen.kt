@@ -440,11 +440,12 @@ private fun Memories(state: MemoryState, calls: MemoryCalls, stage: MemoryStage?
             val leaving = lastOf(deleting)
             Ask(
                 deleting != null, if (leaving?.fact == true) "Delete this memory?" else "Delete this note?",
-                "“${leaving?.shown(80).orEmpty()}” and its links will be gone" + if (leaving == null || leaving.fact || !leaving.isIn(state.snapshots)) " for good." else ". It stays in your monthly snapshots, under Backup in the settings.", "Delete", { deleting = null },
+                "“${leaving?.shown(80).orEmpty()}” and its links will be gone" + if (state.onSite) ", here and on your website. You can put it back there for 30 days." else if (leaving == null || leaving.fact || !leaving.isIn(state.snapshots)) " for good." else ". It stays in your monthly snapshots, under Backup in the settings.", "Delete", { deleting = null },
             ) { openId = null; leaving?.let(calls.delete) }
             Ask(
                 deletingAll, "Delete every memory and note?",
-                "${Persona.NAME} will forget everything it has learned about you, and your notes, their links, the snapshots and this chat will be gone. You can’t undo this.",
+                "${Persona.NAME} will forget everything it has learned about you, and your notes, their links, the snapshots and this chat will be gone. " +
+                    if (state.onSite) "That includes your website, where a backup stays under Controls for a while." else "You can’t undo this.",
                 "Delete everything", { deletingAll = false }, calls.deleteAll,
             )
         },

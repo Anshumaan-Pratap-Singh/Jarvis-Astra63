@@ -112,7 +112,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
         HearIt(state, calls)
     }
     Topic.Memory -> {
-        Why("I remember lasting facts that you tell me. " + if (state.sharing.address == null) "They stay on this phone." else "A copy is on your server, for the AIs that you let in.")
+        Why("I remember lasting facts that you tell me. " + if (state.sharing.address == null) "They stay on this phone." else if (state.sharing.onSite) "The main copy is on your website, and this phone follows it." else "A copy is on your server, for the AIs that you let in.")
         Plate("See what I remember", calls.openMemories, Modifier.fillMaxWidth(), Stuff.Solid)
         Extra(
             if (state.meaning) "I can find a memory when you use different words." else "Experimental: I could find a memory when you use different words. It takes more of the phone’s memory.",
@@ -123,7 +123,7 @@ internal fun Controls(topic: Topic, state: SettingsState, alarms: AlarmNeeds, ca
     Topic.Web -> WebSearch(state, calls, remove)
     Topic.Learning -> LearningByMyself(state, calls, remove)
     Topic.Email -> Email(state.mail, state.busy, calls.mail)
-    Topic.Sharing -> Sharing(state.sharing, state.busy, calls.sharing, { remove(Removal.Occupied) }) { remove(Removal.Sharing) }
+    Topic.Sharing -> Sharing(state.sharing, state.busy, calls.sharing, { remove(Removal.Occupied) }) { remove(if (state.sharing.onSite) Removal.Leave else Removal.Sharing) }
     Topic.Images -> if (!MAKES_IMAGES) {
         Why("I don’t make images or videos at the moment, so you can free this space. The ones I’ve already made stay in our chat.")
         Plate("Delete the files (${bytesName(state.imageFileBytes)})", { remove(Removal.Images) }, Modifier.fillMaxWidth(), Stuff.Solid, !state.busy)
@@ -432,7 +432,7 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sta
         )
         Part("1. Make the server", "Vercel opens with everything filled in. Add the free Turso database, choose a place in Europe, and press Deploy.")
         Plate("Open Vercel", calls.openVercel, Modifier.fillMaxWidth(), enabled = !busy)
-        Part("2. Start sharing", "Paste the server’s address. It ends in “vercel.app”.")
+        Part("2. Start sharing", "Paste the server’s address. It ends in “vercel.app”. If your website already has your memories, open it, go to Controls, press “Connect a phone”, and paste the line that it shows.")
         WritingPlate(address, { address = it }, "Address", singleLine = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
         Plate("Start sharing", { calls.start(address) }, Modifier.fillMaxWidth(), Stuff.Solid, address.isNotBlank() && !busy)
         if (state.occupied != null) {
@@ -470,7 +470,8 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sta
             Plate("Leave it", { calls.answer(one, false) }, enabled = !busy)
         }
     }
-    Why("The server’s copy follows this phone each time you open or leave Saraswati, so what you forget here goes there too. That includes your sketches, pictures and the first 40 pages of each PDF, with everything that can be read on them.")
+    if (state.onSite) Why("Your website holds the main copy of your memories, and this phone follows it each time you open or leave Saraswati. You can do everything there without the app: add, change and delete, let AIs in, and bring back a backup. It also takes over what you change here.")
+    else Why("The server’s copy follows this phone each time you open or leave Saraswati, so what you forget here goes there too. That includes your sketches, pictures and the first 40 pages of each PDF, with everything that can be read on them.")
     for (guest in state.guests) {
         val used = guest.usedAtMs?.let { "Last used: ${DateUtils.getRelativeTimeSpanString(it)}" } ?: "Not used yet"
         Part(guest.name, "${if (guest.mayAdd) "Can read, add and change, and delete up to four a day without asking" else "Can only read"}. $used.")
@@ -487,7 +488,7 @@ private fun Sharing(state: SharingState, busy: Boolean, calls: SharingCalls, sta
         Plate("Copy the address", calls.copyAddress)
     }
     Spacer(Modifier.height(20.dp))
-    Plate("Stop sharing", stop, Modifier.fillMaxWidth(), enabled = !busy)
+    Plate(if (state.onSite) "Disconnect this phone" else "Stop sharing", stop, Modifier.fillMaxWidth(), enabled = !busy)
 }
 
 @Composable

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { createClient } from "@libsql/client";
-import { codeAt, isPass, passFor, stepAt, stepOf } from "../lib/codes.js";
+import { codeAt, isPass, passFor, stepAt, stepOf, squares } from "../lib/codes.js";
 import { LARGEST_FILE, PIECE } from "../lib/files.js";
 import { brainDoor, guestDoor, ownerDoor, seeDoor } from "../lib/doors.js";
 import { meaning } from "../lib/meaning.js";
@@ -272,7 +272,7 @@ test("locks a database from an older release, and asks the phone for everything 
   assert.deepEqual(added.map((one) => [one.text, one.source, one.links]), [["The pot is chipped", "Claude", ["tea"]]]);
   assert.equal((await (await door.forGuest(claude, hash(claude))).memories.recent(5)).length, 2);
   const tables = (await old.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).rows.map((row) => row.name);
-  assert.deepEqual(tables.sort(), ["boxes", "changes", "doors", "files", "keys", "orders", "pages", "past", "pictures", "pieces", "requests", "shelves"]);
+  assert.deepEqual(tables.sort(), ["boxes", "changes", "copies", "doors", "files", "keys", "orders", "pages", "past", "pictures", "pieces", "requests", "shelves"]);
 });
 
 test("keeps everything when a phone with another key comes, until the owner starts afresh", async () => {
@@ -837,8 +837,12 @@ test("the lasting page needs both the link and a code", async () => {
   assert.match((await ask({ do: "ask", name: "read_memory", given: { id: "priya" } })).result.content[0].text, /allergic/);
   for (const name of ["remember", "forget_memories", "show_brain"]) assert.equal(await ask({ do: "ask", name }), 400, name);
 
+  const drawn = await ask({ do: "link" });
+  assert.deepEqual({ size: drawn.size, path: drawn.path }, squares(`https://example.com/brain#${webKey}`), "The link for another phone's camera");
+
   // Somebody else with the link gets a question, and nothing else, whichever door they try.
   const other = browser(webKey);
+  assert.deepEqual(await other({ do: "link" }), { state: "code" });
   assert.deepEqual(await other({ do: "look" }), { state: "code" });
   assert.deepEqual(await other(data), { state: "code" });
   assert.equal((await send("/mcp", webKey, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status, 401);

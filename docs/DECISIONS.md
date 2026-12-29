@@ -1,5 +1,19 @@
 # Decisions
 
+## The main copy is on the website (preview 51, memory server 5.0)
+
+The owner, on 29 December 2026: "The website needs to hold the main copy and then the app connects to it." This replaces "The phone stays the real copy" and "Not on the page" in the section below.
+
+**Moving over.** The memories are already on the server, because every sync has kept its copy equal. So nothing is copied for the move. The app syncs in the old way first, then sends the list of ids and hashes that it has, with links, categories and topics. The server becomes the main copy only if its own list is the same and nothing waits for the phone, all in one transaction. If the answer gets lost, the next sync finds out that it happened. A new server alone changes nothing, and with an old server the app goes on in the old way.
+
+**Following.** `Twin` in `sharing/Twin.kt` is what the PC already did with the phone, now used by both against the server. For each memory a device keeps two hashes, of what it has and of what the server had, and so knows which side changed. If both did, the note stays in both wordings. Categories are merged from what both last agreed on.
+
+**Nothing empties it.** Messages that replace, wipe or start afresh are refused with 410 once the main copy is there. A device that has lost its own record says what it has and gets the rest, and nothing that it lacks counts as deleted. Disconnecting a phone deletes nothing.
+
+**Backups** are made by the server, because it now sees every change: before the first of a day, and before five or more memories go at once. The newest ten stay, and the one from the move. Bringing one back only adds what is missing. The app's own backup and monthly snapshots stay as they are.
+
+**The keys stay.** The key to the encrypted memories is still worked out from the phone's own key, and the page has it inside its own key. So the server can't open anything by itself. "Connect a phone" gives another phone the same key, after a fresh code.
+
 ## The owner's controls on the web page (preview 50, memory server 4.0)
 
 The owner, on 29 December 2026: "Can you make it so the master controls go on the website from me as well? Because I don't want to open the app every time." And: "every time I open the website, I want to use the authenticator bit because I don't want anyone else to access it."

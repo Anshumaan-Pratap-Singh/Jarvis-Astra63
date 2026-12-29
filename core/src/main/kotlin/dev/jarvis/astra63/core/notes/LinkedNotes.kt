@@ -1391,6 +1391,23 @@ class LinkedNotes(
         done
     }
 
+    /** Makes the categories the same as the server's. Nothing happens, and it returns false, when they aren't [before] any more. */
+    internal suspend fun takeShelves(before: List<Shelf>, wanted: List<Shelf>): Boolean = use { sql ->
+        val ids = everything(sql).mapTo(HashSet()) { it.id }
+        if (!factsRead || sql.shelves(ids).map { it.plain() } != before.map { it.plain() }) return@use false
+        sql.transaction { sql.takeShelves(wanted, ids) }
+        tendPlaces(sql)
+        true
+    }
+
+    /** The same on a phone that has only just been connected, see [Sql.adoptShelves]. */
+    internal suspend fun adoptShelves(wanted: List<Shelf>, known: Set<String>) = use { sql ->
+        val ids = everything(sql).mapTo(HashSet()) { it.id }
+        if (!factsRead) throw PartFailure("Saraswati couldn’t use its memory just now.")
+        sql.transaction { sql.adoptShelves(wanted, ids, known) }
+        Unit
+    }
+
     /** Adds the categories of a backup, with what was in them. What is here now stays. Call it after [restore]. */
     suspend fun restoreShelves(old: List<Shelf>, sameAs: Map<String, String> = emptyMap(), exactly: Boolean = false) = use { sql ->
         val ids = everything(sql).mapTo(HashSet()) { it.id }

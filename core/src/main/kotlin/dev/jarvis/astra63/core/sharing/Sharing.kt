@@ -5,6 +5,7 @@ import com.google.gson.JsonParseException
 import dev.jarvis.astra63.core.Note
 import dev.jarvis.astra63.core.NoteMap
 import dev.jarvis.astra63.core.PartFailure
+import dev.jarvis.astra63.core.Shelf
 import dev.jarvis.astra63.core.knowledge.Refused
 import dev.jarvis.astra63.core.knowledge.Web
 import dev.jarvis.astra63.core.memory.LongTermMemory
@@ -13,6 +14,7 @@ import dev.jarvis.astra63.core.memory.noteHoldsSecret
 import dev.jarvis.astra63.core.notes.LayerOrder
 import dev.jarvis.astra63.core.notes.LinkedNotes
 import dev.jarvis.astra63.core.notes.layers
+import dev.jarvis.astra63.core.notes.plain
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URISyntaxException
@@ -59,6 +61,14 @@ fun vercelPage(phoneCode: String): String {
         "&stores=" + coded("[{\"type\":\"integration\",\"integrationSlug\":\"tursocloud\",\"productSlug\":\"database\",\"protocol\":\"storage\"}]")
 }
 
+/** The server holds the main copy, so it no longer takes what an app says that thinks the phone has it, nor a key that it doesn't know. */
+private class Moved : PartFailure(CONNECT_THERE)
+
+/** The server doesn't have the main copy, although it had before. */
+private class NotMoved : PartFailure("The server that shares your memory isn’t working just now.")
+
+private const val CONNECT_THERE = "Your website holds the main copy, and this phone isn’t connected to it. Open the website, go to Controls, press “Connect a phone”, and paste what it shows here as the address."
+
 /** The server holds what another phone sent, or this one before it was set up anew. It keeps that until the owner says otherwise. */
 class OtherPhone : PartFailure("The server still holds memories from before, and this phone can’t open them. I’ve left them as they are.")
 
@@ -85,7 +95,10 @@ interface SharingStore {
  *
  * Each [sync] tells the server what there is and sends the words of what changed, so forgetting reaches it too. What other
  * AIs added comes back as notes, and what the owner did on the PC or on the server's own page is done here too (see
- * [FromPc]). The phone's copy is always the real one.
+ * [FromPc]). At first the phone's copy is the real one.
+ *
+ * With a server from 5.0 on, the phone hands that over once, as soon as both have exactly the same (see [handOver]). From
+ * then on the server has the main copy, and this phone is one of the devices that follow it (see [follow]).
  */
 class Sharing(
     private val notes: LinkedNotes,
@@ -106,13 +119,21 @@ class Sharing(
      * @property done What other AIs changed and removed since the owner was last told. Only numbers, so that nothing is left of what was forgotten.
      * @property shown A hash of the pictures that the server has.
      * @property back This phone was set up anew, so it has to fetch what the server has before it may tell the server what there is.
+     * @property main The server has the main copy. Then [known], [links], [stamp], [agreed] and [grouped] say what both had when they were last
+     * the same, and none of what is only for the other way counts. While [known] is null, that isn't known.
+     * @property agreed The categories then, and [grouped] a hash of the topics.
+     * @property joining This phone was only just connected, so what it has may be older than what was forgotten elsewhere.
      * @property answered Requests that the owner has answered or that make no sense any more, and what was done to the categories, until the server has heard of it.
      */
     private data class State(
         val key: String, val address: String? = null, val on: Boolean = false, val guests: List<Guest> = emptyList(), val handled: List<String> = emptyList(),
         val sent: String? = null, val pc: String? = null, val settled: List<Long>? = null,
         val requests: List<Request>? = null, val answered: List<String>? = null, val removed: List<Removed>? = null, val done: List<Done>? = null, val shown: String? = null, val back: Boolean? = null,
+        val main: Boolean? = null, val known: Map<String, Known>? = null, val links: Set<Pair<String, String>>? = null, val stamp: String? = null, val agreed: Agreed? = null, val grouped: String? = null, val joining: Boolean? = null,
     )
+
+    /** Categories as they travel, to tell whether anything about them has changed. */
+    private data class Agreed(val shelves: List<Shelf>, val undecided: Map<String, List<String>>, val settled: Set<String>)
 
     private data class Removed(val source: String, val at: Long)
     private data class Done(val source: String, val changed: Int, val forgotten: Int, val sorted: Int = 0, val arranged: Int = 0)
@@ -122,10 +143,14 @@ class Sharing(
     /** The files that the owner uploaded. A [sync] never touches them, but [stop] deletes them with everything else on the server. */
     val files = FileShelf(open) { saved()?.takeIf { it.on }?.let { state -> state.address?.let { it to state.key } } }
     private val fromPc = memory?.let { FromPc(it, notes) }
+    private val twin = memory?.let { Twin(it, notes, clears = true) }
     private val forgotten: suspend () -> Set<String> = { memory?.gone().orEmpty() + notes.gone() }
     private val lock = Mutex()
 
     val isOn: Boolean get() = saved()?.on == true
+
+    /** Whether the website has the main copy, and this phone follows it. */
+    val follows: Boolean get() = saved()?.let { it.on && it.main == true } == true
     val guests: List<Guest> get() = saved()?.guests.orEmpty()
 
     /** Where other AIs connect, or null while sharing is off. */
@@ -147,23 +172,25 @@ class Sharing(
         }
         @Suppress("SENSELESS_COMPARISON", "USELESS_ELVIS")
         if (state?.key == null || state.address == null) return@withLock
-        write(state.copy(guests = state.guests ?: emptyList(), handled = emptyList(), on = true, back = true))
+        write(state.copy(guests = state.guests ?: emptyList(), handled = emptyList(), on = true, back = if (state.main == true) null else true))
     }
 
-    private fun State.carried() = State(key, address, true, guests.map { it.copy(usedAtMs = null) }, pc = pc)
+    private fun State.carried() = State(key, address, true, guests.map { it.copy(usedAtMs = null) }, pc = pc, main = main)
 
     /**
      * Starts sharing through the server at [address], and sends it everything. Throws [OtherPhone] when the server holds
      * something that this phone can't open.
      *
+     * @param address What the owner typed, or the line from the website, which has a key for this phone behind a "#".
      * @param afresh The owner has said that this may be deleted.
      */
     suspend fun start(address: String, afresh: Boolean = false): List<Note> = lock.withLock {
-        val place = serverAddress(address)
+        val key = LINE_WITH_KEY.find(address)
+        val place = serverAddress(if (key == null) address else address.substring(0, key.range.first))
         val before = state()
         blind = false
         // Kept first, so that a sync that is cut off can still be found and deleted.
-        write(before.copy(address = place, on = true))
+        write(if (key == null) before.copy(address = place, on = true) else State(key.groupValues[1], place, true, main = true))
         try {
             if (afresh) ask(sharing(), "{\"afresh\":true}")
             exchange()
@@ -173,9 +200,13 @@ class Sharing(
         }
     }
 
-    /** Deletes everything on the server and stops. If the server can't be reached, sharing stays on, because its copy is still there. */
+    /**
+     * Deletes everything on the server and stops. If the server can't be reached, sharing stays on, because its copy is still
+     * there. When that is the main copy, it stays, and only this phone is disconnected.
+     */
     suspend fun stop() = lock.withLock {
         val state = saved()?.takeIf { it.on } ?: return@withLock
+        if (state.main == true) return@withLock write(State(state.key, state.address))
         ask(state, JsonObject().apply { addProperty("wipe", true) }.toString())
         write(state.copy(on = false, guests = emptyList(), handled = emptyList(), sent = null, pc = null, settled = null, requests = null, answered = null, removed = null, done = null, shown = null))
     }
@@ -189,12 +220,22 @@ class Sharing(
         if (state.guests.any { it.name.equals(called, ignoreCase = true) }) throw PartFailure("$called already has a key. Cancel that one first to make a new one.")
         if (state.guests.size >= MOST_GUESTS) throw PartFailure("$MOST_GUESTS keys is the most. Cancel one that you no longer use.")
         val key = newKey()
-        write(state.copy(guests = state.guests + Guest(hash(key), called, mayAdd)))
-        try {
-            exchange(fresh = key)
-        } catch (failure: Exception) {
-            write(state)
-            throw failure
+        val guest = Guest(hash(key), called, mayAdd)
+        if (state.main != true) {
+            write(state.copy(guests = state.guests + guest))
+            try {
+                exchange(fresh = key)
+            } catch (failure: Exception) {
+                write(state)
+                throw failure
+            }
+        }
+        sharing().let { now ->
+            // Without having been told, if the server turned out to have the main copy.
+            if (now.main == true && now.guests.none { it.id == guest.id }) {
+                door("open", guest.id, "name" to called, "mayAdd" to mayAdd, "key" to key)
+                write(sharing().copy(guests = now.guests + guest))
+            }
         }
         key
     }
@@ -208,7 +249,8 @@ class Sharing(
         val key = newKey()
         write(state.copy(pc = hash(key)))
         try {
-            exchange(fresh = key)
+            if (state.main != true) exchange(fresh = key)
+            if (sharing().main == true) door("pc", hash(key), "name" to PC, "key" to key)
             send(checkNotNull(state.address), key)
         } catch (failure: Exception) {
             // Then the PC doesn't have it, and gets another one later.
@@ -220,15 +262,21 @@ class Sharing(
     /** Shuts the PC out, which keeps what it has. If the server can't be reached, it hears of it with the next [sync]. */
     suspend fun shutPcOut(): Unit = lock.withLock {
         val state = saved()?.takeIf { it.pc != null } ?: return@withLock
+        if (state.on && state.main == true) door("shut", checkNotNull(state.pc))
         write(state.copy(pc = null))
-        if (state.on) exchange()
+        if (state.on && state.main != true) exchange()
     }
 
     /** Shuts an AI out. If the server can't be reached, the key still works there until the next [sync], and this throws. */
     suspend fun cancel(guest: Guest): Unit = lock.withLock {
         val state = sharing()
+        if (state.main == true) door("shut", guest.id)
         write(state.copy(guests = state.guests.filter { it.id != guest.id }))
-        exchange()
+        if (state.main != true) exchange()
+    }
+
+    private suspend fun door(op: String, id: String, vararg more: Pair<String, Any>) {
+        ask(sharing(), gson.toJson(mapOf("door" to mapOf("op" to op, "hash" to id) + more)))
     }
 
     /** Sends what changed here, and returns what other AIs added since. Does nothing while sharing is off. */
@@ -291,6 +339,13 @@ class Sharing(
     suspend fun answer(asked: Asked, yes: Boolean): Unit = lock.withLock {
         val request = asked.request
         if (sharing().requests.orEmpty().none { it.id == request.id }) return@withLock
+        if (sharing().main == true) {
+            // The server does it, and what comes of it arrives with the exchange.
+            ask(sharing(), gson.toJson(mapOf("answer" to mapOf("ids" to listOf(request.id), "yes" to yes))))
+            write(sharing().let { state -> state.copy(requests = state.requests.orEmpty().filter { it.id != request.id }) })
+            exchange()
+            return@withLock
+        }
         if (yes) {
             val note = notes.whole().notes.find { it.id == request.item }?.takeIf { fits(request, it) } ?: throw PartFailure("That has changed since ${request.source} asked, so I left it alone.")
             carryOut(request, note)
@@ -335,8 +390,162 @@ class Sharing(
     /** The server may have lost its pictures, whatever is written down. */
     private var lost = false
 
-    /** @param fresh A key that was just made. The server locks everything, and this lets it hand that guest what opens it. */
+    /** Brings this phone and the server together, whichever of them has the main copy, and returns what others added. */
     private suspend fun exchange(fresh: String? = null): List<Note> {
+        if (sharing().main != true) try {
+            val added = replace(fresh)
+            return if (handOver()) added + follow() else added
+        } catch (moved: Moved) {
+            if (twin == null) throw moved
+            // It was handed over already, by another phone or by this one before something was cut off.
+            write(sharing().following())
+        }
+        return try {
+            follow()
+        } catch (_: NotMoved) {
+            // The owner began again with an empty server. This phone has everything, so it hands it over once more.
+            write(sharing().let { State(it.key, it.address, true, it.guests, pc = it.pc) })
+            replace(fresh)
+        }
+    }
+
+    // ---- While the server has the main copy ----
+
+    private fun State.following() = copy(
+        main = true, known = null, links = null, stamp = null, agreed = null, grouped = null, joining = true, back = null, handled = emptyList(), sent = null, settled = null, requests = null, answered = null, removed = null,
+    )
+
+    /**
+     * Makes the server's copy the main one. It only agrees when it has exactly what this phone has, and nothing waits there
+     * for the phone. Otherwise nothing happens on either side, and the next sync tries again.
+     */
+    private suspend fun handOver(): Boolean {
+        val state = sharing()
+        if (twin == null || old || state.back == true || state.handled.isNotEmpty() || !state.settled.isNullOrEmpty() || !state.answered.isNullOrEmpty()) return false
+        val gone = forgotten()
+        val map = notes.whole()
+        val hashes = map.notes.associate { it.id to it.hash }
+        val all = mapOf("all" to hashes.map { (id, hash) -> listOf(id, hash) }, "links" to map.links.map { it.toList() }, "made" to map.made.map { it.toList() }, "gone" to gone.sorted(), "layers" to map.layers(), "topics" to map.topics)
+        // A server from before 5.0 doesn't understand it.
+        if (ask(state, gson.toJson(mapOf("main" to all)), mayRefuse = true)?.get("main") != true) return false
+        write(
+            state.following().copy(
+                known = hashes.mapValues { (_, hash) -> Known(hash, hash) }, links = map.links.mapNotNull { pair(it.toList()) }.toSet(), agreed = map.agreed(), grouped = hash(gson.toJson(map.topics)), joining = null,
+            ),
+        )
+        return true
+    }
+
+    /** Nothing has happened on this phone since both had the same. */
+    private var idle: Pair<Pair<Long, Long>, String>? = null
+
+    /** Tells the server what the owner did here, and takes over what happened elsewhere. Returns what others added. */
+    private suspend fun follow(): List<Note> {
+        val twin = twin ?: throw Moved()
+        val memory = checkNotNull(memory)
+        val added = mutableListOf<Note>()
+        val joining = sharing().known == null
+        if (joining) join(twin)
+        for (round in 1..MOST_ROUNDS) {
+            val state = sharing()
+            val changes = memory.changes() to notes.changes()
+            val quiet = state.stamp != null && idle == changes to state.stamp
+            if (quiet) {
+                // This costs next to nothing, so it can be asked often.
+                val reply = ask(state, gson.toJson(mapOf("peek" to state.stamp)))
+                heard(reply)
+                if (reply["same"] == true) break
+            } else tell(twin)
+            val sent = sharing()
+            val reply = ask(sent, gson.toJson(mapOf("since" to sent.stamp, "have" to sent.known.orEmpty().map { (id, known) -> listOf(id, known.there) })))
+            heard(reply)
+            if (reply["items"] == null) {
+                idle = sent.stamp?.let { changes to it }
+                break
+            }
+            val taken = twin.take(sent.both(), reply)
+            val arranged = takeLayers(reply)
+            write(sharing().with(taken.both).let { if (arranged == null) it.copy(stamp = null) else it.copy(agreed = arranged) }.copy(grouped = hash(gson.toJson((reply["topics"] as? List<*>).orEmpty().mapNotNull(::topicFrom)))))
+            added += taken.new
+        }
+        if (sharing().joining == true) write(sharing().copy(joining = null))
+        val names = sharing().guests.map { it.name }
+        return if (joining) emptyList() else added.filter { it.from in names }
+    }
+
+    /** Sends what the owner did here: to memories, to categories, and what Jarvis found. */
+    private suspend fun tell(twin: Twin) {
+        val before = sharing()
+        val both = twin.send(before.both(), { changes -> ask(before, gson.toJson(mapOf("changes" to changes, "joining" to (before.joining == true)))) }) { write(sharing().with(it)) }
+        write(sharing().with(both))
+        val map = notes.whole()
+        val now = map.agreed()
+        val was = before.agreed ?: Agreed(emptyList(), emptyMap(), emptySet())
+        if (now != was) {
+            ask(before, gson.toJson(mapOf("was" to was.sent(), "layers" to now.sent())))
+            write(sharing().copy(agreed = now))
+        }
+        val topics = hash(gson.toJson(map.topics))
+        if (topics != before.grouped) {
+            ask(before, gson.toJson(mapOf("group" to map.topics)))
+            write(sharing().copy(grouped = topics))
+        }
+    }
+
+    private suspend fun join(twin: Twin) {
+        val state = sharing()
+        val (both, reply) = twin.join { have -> ask(state, gson.toJson(mapOf("since" to null, "have" to have))).also(::heard) }
+        val layers = reply.layers()
+        if (layers != null) notes.adoptShelves(layers.shelves, both.known.keys)
+        // Whatever Jarvis tidied away meanwhile, before the categories were here, comes again.
+        val here = notes.whole().notes.mapTo(HashSet()) { it.id }
+        write(sharing().with(both.copy(known = both.known.filterKeys { it in here })).copy(agreed = layers, grouped = hash(gson.toJson((reply["topics"] as? List<*>).orEmpty().mapNotNull(::topicFrom)))))
+    }
+
+    /** Null when the categories changed here at this very moment, so that they have to be looked at again. */
+    private suspend fun takeLayers(reply: Map<*, *>): Agreed? {
+        val wanted = reply.layers() ?: return sharing().agreed ?: Agreed(emptyList(), emptyMap(), emptySet())
+        val now = notes.whole().shelves.map { it.plain() }
+        // What was sorted here since [tell] is sent first.
+        if (now != sharing().agreed?.shelves) return null
+        return wanted.takeIf { now == wanted.shelves || notes.takeShelves(now, wanted.shelves) }
+    }
+
+    private fun Map<*, *>.layers(): Agreed? = (this["layers"] as? Map<*, *>)?.let { layers ->
+        Agreed(
+            (layers["shelves"] as? List<*>).orEmpty().mapNotNull { shelfFrom(it, emptyMap())?.plain() },
+            (layers["undecided"] as? Map<*, *>).orEmpty().entries.associate { (id, between) -> "$id" to ids(between) }, ids(layers["settled"]).toSet(),
+        )
+    }
+
+    private fun NoteMap.agreed() = checkNotNull(gson.fromJson(gson.toJson(mapOf("layers" to layers())), Map::class.java).layers())
+
+    private fun Agreed.sent() = mapOf(
+        "shelves" to shelves.map { shelf -> mapOf("id" to shelf.id, "name" to shelf.name, "parent" to shelf.parent, "kind" to shelf.kind.name, "byJarvis" to true.takeIf { shelf.byJarvis }, "members" to shelf.members, "goal" to shelf.goal, "step" to shelf.nextStep, "due" to shelf.due) },
+        "undecided" to undecided, "settled" to settled,
+    )
+
+    private fun State.both() = Both(known.orEmpty(), links.orEmpty(), stamp)
+    private fun State.with(both: Both) = copy(known = both.known, links = both.links, stamp = both.stamp)
+
+    /** Who has a key, what waits for the owner's yes, and what AIs did, which all stand on the server now. */
+    private fun heard(reply: Map<*, *>) {
+        val state = sharing()
+        val guests = (reply["keys"] as? List<*> ?: return).mapNotNull { it as? Map<*, *> }.mapNotNull { key ->
+            Guest((key["hash"] as? String)?.takeIf(KEY_HASH::matches) ?: return@mapNotNull null, key["name"] as? String ?: return@mapNotNull null, key["mayAdd"] == true, (key["used"] as? Number)?.toLong())
+        }
+        val done = (reply["done"] as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }.mapNotNull { one ->
+            fun count(name: String) = (one[name] as? Number)?.toInt() ?: 0
+            Done(one["source"] as? String ?: return@mapNotNull null, count("changed"), count("forgotten"), count("sorted"), count("arranged"))
+        }
+        val next = state.copy(guests = guests, requests = read(reply).requests, done = (state.done.orEmpty() + done).ifEmpty { null })
+        if (next != state) write(next)
+    }
+
+    // ---- While this phone has the main copy ----
+
+    /** @param fresh A key that was just made. The server locks everything, and this lets it hand that guest what opens it. */
+    private suspend fun replace(fresh: String?): List<Note> {
         val added = mutableListOf<Note>()
         var asked = emptyList<Request>()
         var orders = emptyList<LayerOrder>()
@@ -472,9 +681,9 @@ class Sharing(
         return atOnce.isNotEmpty()
     }
 
-    private class Known(val changes: Pair<Long, Long>, val guests: List<String>, val pc: String?, val everything: Everything)
+    private class LastRead(val changes: Pair<Long, Long>, val guests: List<String>, val pc: String?, val everything: Everything)
 
-    private var known: Known? = null
+    private var lastRead: LastRead? = null
 
     /** Reads everything only when something has changed, because this is asked every few seconds. */
     private suspend fun everything(state: State): Everything {
@@ -482,8 +691,8 @@ class Sharing(
         val memory = memory ?: return read()
         val changes = memory.changes() to notes.changes()
         val guests = state.guests.map { "${it.id} ${it.mayAdd} ${it.name}" }
-        known?.let { if (it.changes == changes && it.guests == guests && it.pc == state.pc) return it.everything }
-        return read().also { known = Known(changes, guests, state.pc, it) }
+        lastRead?.let { if (it.changes == changes && it.guests == guests && it.pc == state.pc) return it.everything }
+        return read().also { lastRead = LastRead(changes, guests, state.pc, it) }
     }
 
     /** What the server should have. */
@@ -539,7 +748,9 @@ class Sharing(
     } catch (refused: Refused) {
         if (mayRefuse && refused.status == 400) null
         else if (refused.status == 409) throw OtherPhone()
-        else throw PartFailure(if (refused.status == 401) "The server doesn’t know this phone. Give it the phone’s code first." else NOT_WORKING)
+        else if (refused.status == 410) throw Moved()
+        else if (refused.status == 412) throw NotMoved()
+        else throw PartFailure(if (refused.status == 401 && state.main == true) CONNECT_THERE else if (refused.status == 401) "The server doesn’t know this phone. Give it the phone’s code first." else NOT_WORKING)
     }
 
     private class Added(val id: String, val text: String, val source: String, val created: Long, val links: List<String>)
@@ -585,9 +796,12 @@ class Sharing(
     /** Makes a key if there is none. Only for what the owner asks for, because a new key would shut the phone out of its server. */
     private fun state(): State = saved() ?: State(newKey()).also(::write)
     private fun write(state: State) = store.write(gson.toJson(state))
-    private fun saved(): State? = store.read()?.let {
+    /** It is asked for often, and with thousands of memories it is long. */
+    @Volatile private var parsed: Pair<String, State>? = null
+    private fun saved(): State? = store.read()?.let { text ->
+        parsed?.let { if (it.first == text) return it.second }
         try {
-            gson.fromJson(it, State::class.java)
+            gson.fromJson(text, State::class.java)?.also { parsed = text to it }
         } catch (_: JsonParseException) {
             null
         }
@@ -613,6 +827,9 @@ class Sharing(
         const val MOST_AT_ONCE = 3_000_000
         const val NOT_WORKING = "The server that shares your memory isn’t working just now."
         val KEY_HASH = Regex("[0-9a-f]{64}")
+
+        /** What the website shows for another phone. */
+        val LINE_WITH_KEY = Regex("/?#([\\w-]{43})\\s*$")
         val random = SecureRandom()
 
         fun newKey(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(random::nextBytes))

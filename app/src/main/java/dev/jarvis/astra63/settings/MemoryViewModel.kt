@@ -92,6 +92,8 @@ internal data class MemoryState(
     val tag: String? = null, val picture: NewPicture? = null, val earlier: Pair<String, List<Earlier>>? = null, val snapshots: Long? = null, val templates: List<Template> = emptyList(),
     val back: LookBack? = null, val names: NoteNames = NoteNames(map?.notes.orEmpty()), val mentions: Pair<String, List<Mention>>? = null,
     val disputed: Disputed? = null, val scribe: Scribing = Scribing(), val sketched: Int = 0,
+    /** Whether the main copy is on the owner's website, which keeps what is deleted for a while. */
+    val onSite: Boolean = false,
 ) {
     val notes get() = map?.notes.orEmpty()
     val shelves get() = map?.shelves.orEmpty()
@@ -176,7 +178,8 @@ internal class MemoryViewModel(private val app: Application) : AndroidViewModel(
         current.update { it.copy(map = map, names = names, tag = it.tag?.takeIf { tag -> map.notes.any { note -> tag in tagsOf(note) } }) }
         withContext(Dispatchers.IO) { parts.noteFiles.keepOnly(map.notes.mapTo(HashSet()) { it.id } + map.sketchFiles()) }
         val (snapshots, templates) = withContext(Dispatchers.IO) { parts.snapshots.all().firstOrNull()?.takenAtMs to parts.templates.own() }
-        current.update { it.copy(snapshots = snapshots, templates = templates) }
+        val onSite = withContext(Dispatchers.IO) { parts.sharing.follows }
+        current.update { it.copy(snapshots = snapshots, templates = templates, onSite = onSite) }
         current.value.mentions?.let { (id, _) -> map.notes.find { it.id == id }?.let { mentioned(it) } }
         find()
         look()

@@ -201,7 +201,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val snapshots = withContext(Dispatchers.IO) { parts.snapshots.all() }
         withContext(Dispatchers.IO) { dropShared() }
         val cloud = withContext(Dispatchers.IO) { File(getApplication<Application>().noBackupFilesDir, CloudCopy.TAKEN).takeIf { it.exists() }?.readText()?.toLongOrNull() }
-        val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.guests, asked = asked()) }
+        val sharing = withContext(Dispatchers.IO) { SharingState(parts.sharing.guestAddress, parts.sharing.follows, parts.sharing.guests, asked = asked()) }
         current.update {
             it.copy(images = images, imageFileBytes = imageFileBytes, callsHere = callsHere, callsOpenMs = callsOpenMs, callsWorkMs = callsWorkMs, snapshots = snapshots, cloudTakenAtMs = cloud, sharing = sharing.copy(newKey = it.sharing.newKey, occupied = it.sharing.occupied), learned = learned, pack = pack, unfinished = unfinished, hearing = hearing, sharpHearing = sharpHearing, checks = checks, filters = filters, knowsVoice = knowsVoice, worldHearing = worldHearing, meaning = meaning, moreVoices = moreVoices, webSearch = web.enabled, hasKey = web.hasKey, mail = parts.mail.signedIn, report = report())
         }
@@ -284,10 +284,12 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         SHARES
     }
 
-    fun stopSharing() = work("Deleting the server’s copy…") {
+    fun stopSharing() = work(if (parts.sharing.follows) "Disconnecting…" else "Deleting the server’s copy…") {
+        val follows = parts.sharing.follows
         withContext(Dispatchers.IO) { parts.sharing.stop() }
         hideKey()
-        "The server’s copy is deleted, and the keys no longer work. You can delete the server itself at Vercel."
+        if (follows) "This phone no longer follows your website. Everything there stays, and everything here too."
+        else "The server’s copy is deleted, and the keys no longer work. You can delete the server itself at Vercel."
     }
 
     fun letIn(name: String, mayAdd: Boolean) = work("Making a key…") {
@@ -827,7 +829,7 @@ internal class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        const val SHARES = "Your server has your memories now. Make a key for each AI that may use them."
+        const val SHARES = "This phone is connected to your server. Each AI that may use your memories needs a key of its own."
         const val FEW_PAGES = 20
         const val SHARED_MS = 3_600_000L
 

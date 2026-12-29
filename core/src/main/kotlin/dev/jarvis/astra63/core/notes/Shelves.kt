@@ -345,3 +345,67 @@ private fun Sql.removeQuietly(id: String) {
     run("DELETE FROM unshelved WHERE shelf = ?", id)
     run("DELETE FROM shelves WHERE id = ?", id)
 }
+
+/** A shelf as everybody has it. What was put there by hand only counts on this phone. */
+internal fun Shelf.plain() = copy(byHand = emptySet(), members = members.sorted())
+
+/**
+ * Makes the categories the same as [wanted], which the server has, on which others changed something. Whatever is new on a
+ * shelf stays there, and Jarvis doesn't put back what was taken off.
+ *
+ * @param ids The notes and memories that exist here.
+ */
+internal fun Sql.takeShelves(wanted: List<Shelf>, ids: Set<String>) {
+    val here = shelves(ids).associateBy { it.id }
+    write(wanted)
+    for (shelf in here.values) if (wanted.none { it.id == shelf.id }) removeShelf(shelf.id)
+    for (shelf in wanted) {
+        val members = shelf.members.filter { it in ids }.toSet()
+        val now = here[shelf.id]?.members.orEmpty().toSet()
+        for (note in members - now) {
+            run("DELETE FROM unshelved WHERE note = ? AND shelf = ?", note, shelf.id)
+            run("INSERT OR REPLACE INTO shelved VALUES(?, ?, 0)", note, shelf.id)
+        }
+        for (note in now - members) takeOff(note, shelf.id)
+    }
+}
+
+/**
+ * Takes over the categories of the server on a phone that was set up anew or connected later. What only this phone has
+ * stays, except empty categories, because each phone begins with some.
+ *
+ * @param known What the server has too. It alone says where these go.
+ */
+internal fun Sql.adoptShelves(wanted: List<Shelf>, ids: Set<String>, known: Set<String>) {
+    // The same category may have come about on both, and then it takes the server's id.
+    for (depth in 0 until SHELVES_DEEP) for (shelf in wanted.filter { wanted.depthOf(it) == depth }) {
+        val all = shelfNames()
+        if (all.any { it.id == shelf.id }) continue
+        val same = all.find { mine -> wanted.none { it.id == mine.id } && mine.parent == shelf.parent && (shelfKey(mine.name) == shelfKey(shelf.name) || shelf.parent == null && shelf.kind != ShelfKind.PLAIN && mine.kind == shelf.kind) } ?: continue
+        run("UPDATE shelves SET id = ? WHERE id = ?", shelf.id, same.id)
+        for (table in listOf("shelves", "unwanted")) run("UPDATE $table SET parent = ? WHERE parent = ?", shelf.id, same.id)
+        for (table in listOf("shelved", "unshelved", "doubts")) run("UPDATE $table SET shelf = ? WHERE shelf = ?", shelf.id, same.id)
+    }
+    val before = shelves(ids).associateBy { it.id }
+    write(wanted)
+    for (shelf in wanted) {
+        val members = shelf.members.filter { it in ids }.toSet()
+        for (note in before[shelf.id]?.members.orEmpty()) if (note in known && note !in members) run("DELETE FROM shelved WHERE note = ? AND shelf = ?", note, shelf.id)
+        for (note in members) run("INSERT OR IGNORE INTO shelved VALUES(?, ?, 1)", note, shelf.id)
+    }
+    for (shelf in before.values) if (wanted.none { it.id == shelf.id }) for (note in shelf.members) if (note in known) run("DELETE FROM shelved WHERE note = ? AND shelf = ?", note, shelf.id)
+    for (depth in SHELVES_DEEP downTo 0) shelves(ids).let { all ->
+        for (shelf in all) if (all.depthOf(shelf) == depth && wanted.none { it.id == shelf.id } && shelf.members.isEmpty() && all.inside(shelf).isEmpty()) run("DELETE FROM shelves WHERE id = ?", shelf.id)
+    }
+}
+
+/** The names, plans, places and order of [wanted]. The server has seen to it that they fit together. */
+private fun Sql.write(wanted: List<Shelf>) {
+    val here = shelfNames().mapTo(HashSet()) { it.id }
+    wanted.forEachIndexed { at, shelf ->
+        val made = if (shelf.byJarvis) 1 else 0
+        if (shelf.id in here) run("UPDATE shelves SET parent = ?, name = ?, made = ?, kind = ?, goal = ?, step = ?, due = ?, position = ? WHERE id = ?", shelf.parent, shelf.name, made, shelf.kind.name, shelf.goal, shelf.nextStep, shelf.due, at, shelf.id)
+        else run("INSERT INTO shelves(id, parent, name, made, kind, goal, step, due, position) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)", shelf.id, shelf.parent, shelf.name, made, shelf.kind.name, shelf.goal, shelf.nextStep, shelf.due, at)
+        run("DELETE FROM unwanted WHERE parent = ? AND name = ?", shelf.parent.orEmpty(), shelfKey(shelf.name))
+    }
+}

@@ -83,6 +83,7 @@ internal fun SettingsState.says(topic: Topic, alarms: AlarmNeeds): Said {
         Topic.Sharing -> when {
             sharing.address == null -> Said("I ", "don’t share", " your memories with other AIs.")
             sharing.asked.isNotEmpty() -> Said("Another AI wants to ", "delete or change", " something. Have a look.")
+            sharing.guests.isEmpty() && sharing.onSite -> Said("The main copy of your memories is ", "on your website")
             sharing.guests.isEmpty() -> Said("I share your memories with ", "nobody yet")
             else -> Said("I share your memories with ", if (sharing.guests.size < 3) sharing.guests.joinToString(" and ") { it.name } else "${sharing.guests.size} other AIs")
         }

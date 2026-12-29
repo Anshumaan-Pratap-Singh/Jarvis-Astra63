@@ -4,6 +4,13 @@
   "regions": [
     "lhr1"
   ],
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/brain",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/owner",

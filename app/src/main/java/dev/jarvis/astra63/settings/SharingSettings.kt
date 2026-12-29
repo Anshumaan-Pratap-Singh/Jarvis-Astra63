@@ -19,10 +19,11 @@ internal data class NewKey(val name: String, val key: String)
 
 /**
  * @property address Where other AIs connect, or null while sharing is off.
+ * @property onSite Whether the server holds the main copy, so that this phone only follows it.
  * @property asked What they ask to have forgotten or corrected.
  * @property occupied A server that holds memories which this phone can't open. The owner decides what happens to them.
  */
-internal data class SharingState(val address: String? = null, val guests: List<Guest> = emptyList(), val newKey: NewKey? = null, val asked: List<Asked> = emptyList(), val occupied: String? = null)
+internal data class SharingState(val address: String? = null, val onSite: Boolean = false, val guests: List<Guest> = emptyList(), val newKey: NewKey? = null, val asked: List<Asked> = emptyList(), val occupied: String? = null)
 
 /** What the owner can do about other AIs using the memory. */
 internal class SharingCalls(

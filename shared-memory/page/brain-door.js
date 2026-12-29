@@ -24,6 +24,16 @@
   const link = () => `${location.origin}/brain#${key}`;
   const copying = () => { const made = button('Copy my link', async () => { try { await navigator.clipboard.writeText(link()); made.textContent = 'Copied'; } catch { made.replaceWith(el('code', {}, link())); } }); return made; };
 
+  /** The same link for the camera of another phone or tablet, so that nobody has to send it anywhere. */
+  const scanning = () => { const made = button('Show it as a QR code', async () => {
+    made.disabled = true;
+    try {
+      const answer = await knock({ do: 'link' });
+      if (answer.state !== 'in') return void meet(answer);
+      made.replaceWith(el('p', { class: 'small' }, 'Point the camera of your other phone at this. Don’t let anyone else photograph it.'), qr(answer, 'QR code with your link'));
+    } catch { made.disabled = false; made.textContent = 'That didn’t work. Try again'; }
+  }, 'plain'); return made; };
+
   /** Six digits. They are sent as soon as the last one is there. */
   function digits(send, told) {
     let busy = false;
@@ -46,19 +56,26 @@
     const field = el('input', { id: 'key', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Key from Jarvis', 'aria-label': 'Key from Jarvis' }), say = note(told);
     const go = () => { const found = /(?:^|#)([\w-]{43})$/.exec(field.value.trim())?.[1]; if (found) begin(found); else say.textContent = 'That isn’t a whole key. Copy it again in Jarvis.'; };
     field.onkeydown = (e) => { if (e.key === 'Enter') go(); };
-    cover(el('h1', {}, 'Your brain'), el('p', {}, 'Open your own link, or paste the key that Jarvis made for this page. In Jarvis’s settings, open “Other AIs”, type the name “Brain page”, choose “Only read” and press “Make a key”.'), field, button('Continue', go), say);
+    cover(el('h1', {}, 'Your brain'), el('p', {}, 'Open your own link, or paste the key that Jarvis made for this page. This browser then remembers it, and only asks for a code.'), field, button('Continue', go), say,
+      el('p', { class: 'small' }, 'Does your brain open on another device already? Press the lock at the top there, show your link as a QR code, and scan it with this one.'),
+      el('p', { class: 'small' }, 'No key yet? In Jarvis’s settings, open “Other AIs”, type the name “Brain page”, choose “Only read” and press “Make a key”.'));
+  }
+
+  /** A QR code, from what the server made of it. */
+  function qr({ size, path }, label) {
+    const NS = 'http://www.w3.org/2000/svg', picture = document.createElementNS(NS, 'svg'), squares = document.createElementNS(NS, 'path');
+    picture.setAttribute('viewBox', `-3 -3 ${size + 6} ${size + 6}`); picture.setAttribute('role', 'img'); picture.setAttribute('aria-label', label); squares.setAttribute('d', path); picture.append(squares); picture.setAttribute('class', 'qr');
+    return picture;
   }
 
   function setUp({ secret, uri, size, path }) {
-    const NS = 'http://www.w3.org/2000/svg', picture = document.createElementNS(NS, 'svg'), squares = document.createElementNS(NS, 'path');
-    picture.setAttribute('viewBox', `-3 -3 ${size + 6} ${size + 6}`); picture.setAttribute('role', 'img'); picture.setAttribute('aria-label', 'QR code for your authenticator app'); squares.setAttribute('d', path); picture.append(squares); picture.setAttribute('class', 'qr');
     const send = async (code) => {
       const answer = await knock({ do: 'protect', secret, code });
       if (answer.wrong) return 'That code isn’t right. Wait for the next one, and check that your phone sets its time by itself.';
       if (answer.state !== 'in') return meet(answer);
-      cover(el('h1', {}, 'That’s your link'), el('p', {}, 'Copy it and keep it somewhere safe. You need it to open your brain on another device, which then asks for a code. In this browser, the address of this page and a code are enough.'), copying(), button('Open my brain', enter, 'plain'));
+      cover(el('h1', {}, 'That’s your link'), el('p', {}, 'Copy it and keep it somewhere safe. You need it to open your brain on another device, which then asks for a code. In this browser, the address of this page and a code are enough.'), copying(), scanning(), button('Open my brain', enter, 'plain'));
     };
-    cover(el('h1', {}, 'Lock it with a code'), el('p', {}, 'Scan this with Google Authenticator, then type the 6 digits that it shows.'), picture,
+    cover(el('h1', {}, 'Lock it with a code'), el('p', {}, 'Scan this with Google Authenticator, then type the 6 digits that it shows.'), qr({ size, path }, 'QR code for your authenticator app'),
       el('p', { class: 'small' }, 'On this phone? ', el('a', { href: uri }, 'Open your authenticator app'), ', or type this key into it: ', el('code', {}, secret.match(/.{4}/g).join(' '))), ...digits(send));
   }
 
@@ -160,7 +177,7 @@
     moved(next) { key = next; if (!stored.set(key)) history.replaceState(null, '', '/brain#' + key); DOOR.mine('Your new link'); },
     /** The owner's link, which the address bar doesn't show, and the way out. The browser keeps the key, so coming back takes only a code. */
     mine(title) {
-      cover(el('h1', {}, typeof title === 'string' ? title : 'Your link'), el('p', {}, 'It opens your brain on another device, together with a code from your authenticator app. Don’t give it to anyone.'), copying(), button('Back to my brain', uncover, 'plain'), button('Lock this page', shut, 'small'));
+      cover(el('h1', {}, typeof title === 'string' ? title : 'Your link'), el('p', {}, 'It opens your brain on another device, together with a code from your authenticator app. Don’t give it to anyone.'), copying(), scanning(), button('Back to my brain', uncover, 'plain'), button('Lock this page', shut, 'small'));
     },
   } : null;
 }

@@ -166,6 +166,7 @@ internal enum class Removal(val title: String, val text: String, val button: Str
     Pack("Remove Wikipedia?", "You’ll need to download it again to use it without a connection."),
     Learned("Delete everything it learned?", "Every page that Saraswati saved by itself will be gone, and the topics it wanted to read about.", "Delete"),
     Sharing("Stop sharing your memory?", "The copy on the server is deleted, with every file that you uploaded, and every key stops working. Your memories stay on this phone, and your PC keeps what it has.", "Stop sharing"),
+    Leave("Disconnect this phone?", "Your website keeps the main copy, and other AIs can still use it. This phone keeps what it has now, and changes no longer go either way.", "Disconnect"),
     Occupied("Delete what the server has?", "The memories and files there and every key for other AIs are gone for good. Then I send what is on this phone.", "Delete"),
     Pc("Forget your PC?", "Saraswati will only think on this phone. To use the PC again, you’ll need a new code from it.", "Forget"),
     Chat("Clear this chat?", "This deletes the whole conversation from your phone. You can’t undo it.", "Clear chat"),
@@ -326,7 +327,7 @@ internal fun SettingsScreen(state: SettingsState, alarms: AlarmNeeds, calls: Set
                     Removal.Key -> calls.removeKey()
                     Removal.Snapshots -> calls.removeSnapshots()
                     Removal.Learned -> calls.removeLearned()
-                    Removal.Sharing -> calls.sharing.stop()
+                    Removal.Sharing, Removal.Leave -> calls.sharing.stop()
                     Removal.Occupied -> calls.sharing.startAfresh()
                     Removal.Pc -> calls.forgetPc()
                     null -> Unit
