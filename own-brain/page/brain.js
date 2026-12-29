@@ -163,7 +163,6 @@
   function pictures() {
     const all = S.brain.images;
     if (!all.length) return [h('p', { class: 'none' }, 'There are no pictures here yet. Those that you upload under Files show here.')];
-    if (!HOST.asks) return [h('p', { class: 'none' }, 'Your pictures open on your own brain page, not with this link.')];
     const grid = h('div', { id: 'grid' }, all.map((one) => { const place = h('div', { class: 'thumb', style: '--c:' + tone(2) }), card = h('button', { onclick: async () => { try { enlarge(await fetched(one.id), one.name); } catch { place.textContent = 'It didn’t load'; } } }, place, h('span', {}, one.name), h('small', {}, said(key(new Date(one.added))))); card.look = async () => { try { place.replaceChildren(h('img', { src: await fetched(one.id), alt: '' })); } catch { place.textContent = 'It didn’t load'; } }; return card; }));
     // Only those that come into sight are fetched, a few at a time.
     const queue = []; let busy = 0; const next = () => { while (busy < 3 && queue.length) { busy++; queue.shift().look().finally(() => { busy--; next(); }); } };
@@ -237,7 +236,7 @@
       const fill = (some) => list.replaceChildren(...some.slice(0, 100).map((index) => row(index, said(key(new Date(memory(index).updated))))), ...(some.length ? [] : [h('p', { class: 'none' }, 'Nothing found.')]));
       fill(found);
       // The server also finds what means the same in other words.
-      if (words.length && HOST.asks) setTimeout(async () => { if (mine !== asked) return; try { const answer = JSON.parse((await HOST.tool('search_memory', { query: S.asked, limit: 20 })).content[0].text); if (mine === asked) fill([...new Set([...answer.map((one) => S.brain.memories.findIndex((other) => other.id === one.id)).filter((index) => index >= 0), ...found])]); } catch { /* The words alone have to do. */ } }, 500);
+      if (words.length && HOST.asks) setTimeout(async () => { if (mine !== asked) return; try { const answer = JSON.parse((await HOST.tool('search_memory', { query: S.asked, limit: 20, everywhere: true })).content[0].text); if (mine === asked) fill([...new Set([...answer.map((one) => S.brain.memories.findIndex((other) => other.id === one.id)).filter((index) => index >= 0), ...found])]); } catch { /* The words alone have to do. */ } }, 500);
     };
     field.oninput = look; field.value = S.asked ?? ''; look(); setTimeout(() => field.focus({ preventScroll: true }));
     return [field, list];
@@ -285,7 +284,7 @@
   tools.append(icon('Search', 'M16 16l5 5M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z', () => show('search')));
   const large = icon('Full screen', 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', () => HOST.full()); large.hidden = true; tools.append(large);
   if (HOST.control) tools.prepend(icon('New memory', 'M12 5v14M5 12h14', () => OWNER.write(null)));
-  if (HOST.mine) tools.append(icon('Your link and signing out', 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', HOST.mine));
+  if (HOST.mine) tools.append(icon('Connect a device, and lock this page', 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', HOST.mine));
 
   /** For controls.js: what the owner can change here. */
   window.VIEW = {

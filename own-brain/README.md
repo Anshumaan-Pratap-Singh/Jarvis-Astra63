@@ -13,10 +13,21 @@ It runs on Vercel's free plan, with a Turso database from Vercel's marketplace. 
 
 Keep the link and the setup code. The link is the key to everything that is stored, so without it nobody can open the brain again. The setup code replaces a lost authenticator app.
 
+## Bring a copy up to date
+
+A copy doesn't update itself. Nothing that is remembered is in it, so it can be replaced at any time.
+
+1. Save a backup under Controls.
+2. Download [this repository as a ZIP](https://github.com/Anshumaan-Pratap-Singh/Jarvis-Astra63/archive/refs/heads/main.zip) and unpack it.
+3. On GitHub, open your copy, press Add file, then Upload files. Drag in everything that is inside the folder `own-brain`, but not the folder itself, and press Commit changes.
+4. Vercel deploys it by itself. The link, the setup code, the memories and the AIs that are connected all stay.
+
 ## How it works
 
-- `/brain` is the owner's page. It takes a key, which stands behind the `#` in the link, and a 6-digit code (RFC 6238). `lib/entry.js` decides who gets in, and `lib/control.js` holds everything that only the owner can do.
+- `/brain` is the owner's page. It takes a key, which stands behind the `#` in the link, and a 6-digit code (RFC 6238). `lib/entry.js` decides who gets in: the page asks for a code each time that it is opened, and after five minutes out of sight. `lib/control.js` holds everything that only the owner can do.
+- A new device shows a QR code, and one that is signed in scans it. The key goes across locked, so the server passes on something that it can't open there (`page/brain-door.js`).
 - `/mcp` is for AIs, over the Model Context Protocol. They sign in with OAuth 2.1 (`lib/oauth.js`), or use a key that the owner made. Each may only read, or also change things. The tools are in `lib/mcp.js`.
+- `search_memory` finds the note that fits best and then follows its links, up to three steps. What is linked directly counts, and what is further away only if it fits the question. It searches everywhere only with `everywhere`, which AIs are told to use only when the owner says so.
 - Five or more deletions by AIs within a day wait for the owner's yes. What was changed or deleted can be put back for 30 days.
 - Everything the owner said is stored encrypted (AES-256-GCM), see `lib/vault.js`. The database alone shows only ids, sizes, times and the names of the AIs. The server has to open memories for a moment to search them, so whoever can change its code on Vercel could read them then, and an AI that was let in reads what it finds.
 - Search by meaning uses EmbeddingGemma 2 (text only, 4 bits, 174 MB) inside the function. `npm install` downloads it and checks its SHA-256. Without it, search goes by words only.

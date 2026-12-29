@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
+import { squares } from "./codes.js";
 import { CONTROLS } from "./control.js";
-import { SIGNED_IN_MS } from "./entry.js";
 import { answer } from "./mcp.js";
 import { answerTo, askedFor, challenge } from "./oauth.js";
 import { page } from "./page.js";
@@ -31,22 +31,8 @@ export const guestDoor = (request, entry) => careful(async () => {
 
 const CLOSED = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow" };
 
-/**
- * For the owner's browser, with a link that an AI got for them. The page itself holds nothing, and what it fetches is still
- * locked: the key stands behind the # in the link, which browsers don't send.
- */
-export async function seeDoor(request, store) {
-  if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
-  const id = new URL(request.url).searchParams.get("box");
-  if (id === null) return thePage();
-  try {
-    const box = /^[\w-]{22}$/.test(id) ? await store.behindLink(id) : null;
-    return box ? new Response(box, { headers: { ...CLOSED, "Content-Type": "application/octet-stream" } }) : new Response(null, { status: 404, headers: CLOSED });
-  } catch (error) {
-    console.error("Failed:", error?.code ?? error?.name);
-    return new Response(null, { status: 500, headers: CLOSED });
-  }
-}
+/** Until version 1.1 an AI could get a link here that opened everything for an hour. Now there is one page, and it always asks for a code. */
+export const seeDoor = () => new Response(null, { status: 302, headers: { ...CLOSED, Location: "/brain" } });
 
 const thePage = () => new Response(page(), { headers: {
   ...CLOSED, "Content-Type": "text/html; charset=utf-8",
@@ -55,10 +41,16 @@ const thePage = () => new Response(page(), { headers: {
 
 /** What the page asks of the memories in the same way as an AI does. All of it only reads. */
 const READING = ["brain_page_data", "read_memory", "search_memory", "read_file"];
-const PASS = "__Host-brain";
-const passCookie = (pass, seconds = SIGNED_IN_MS / 1000) => ({ "Set-Cookie": `${PASS}=${pass}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Strict` });
+/** Until version 1.1 a browser stayed signed in for 30 days, with a cookie. */
+const NO_COOKIE = { "Set-Cookie": "__Host-brain=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict" };
 
-/** For the owner's browser: the page itself, and everything that it does. See entry.js for who gets in. */
+/** The public key of a browser that has nothing yet: 65 bytes, a point on P-256. */
+const isMeeting = (value) => typeof value === "string" && /^B[A-P][\w-]{85}$/.test(value);
+
+/**
+ * For the owner's browser: the page itself, and everything that it does. See entry.js for who gets in. A code is asked for
+ * each time that the page is opened, so what proves it stays in the page's memory, never in the browser's, and is gone with the page.
+ */
 export async function brainDoor(request, entry) {
   if (request.method === "GET") return thePage();
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
@@ -66,10 +58,15 @@ export async function brainDoor(request, entry) {
     const sent = await body(request, LARGEST);
     const site = siteOf(request);
     const key = keyIn(request);
-    const say = ({ pass, ...thing }) => Response.json(thing, { headers: pass ? passCookie(pass) : {} });
+    const say = (thing) => Response.json(thing);
     const invited = (state) => (state.state === "new" ? { ...state, ...entry.invitation() } : state);
 
-    if (sent?.do === "leave") return Response.json({ state: "code" }, { headers: passCookie("", 0) });
+    // A new browser shows a QR code with a public key that it has just made. A browser that is signed in and scans it locks
+    // the owner's key for it (see brain-door.js), and it is fetched here. Whoever else asks gets something that they can't open.
+    if (!key && (sent?.do === "meet" || sent?.do === "fetch")) {
+      if (!isMeeting(sent.to)) throw new Refused("That code isn’t complete.");
+      return say(sent.do === "meet" ? squares(`${site}/brain#new.${sent.to}`) : { box: await entry.handed(sent.to) });
+    }
     if (key) {
       if (sent?.do === "begin") return say(invited(await entry.begin(key, sent.code)));
       if (sent?.do === "protect") return say(await entry.protect(key, sent.secret, sent.code));
@@ -77,11 +74,18 @@ export async function brainDoor(request, entry) {
       if (sent?.do === "lost app") return say(invited(await entry.lostApp(key, sent.code)));
     }
 
-    const pass = new RegExp(`(?:^|;\\s*)${PASS}=([\\w.-]+)`).exec(request.headers.get("Cookie") ?? "")?.[1];
-    const { memories, ...state } = await entry.owner(key, pass);
+    const { memories, ...state } = await entry.owner(key, request.headers.get("X-Pass"));
     if (!memories) return say(invited(state));
     if (sent?.do === "new link") return say(await entry.newLink(key, sent.code));
     if (sent?.do === "sign out others") return say(await entry.signOutOthers(key));
+    // The key for a new device. It isn't opened here.
+    if (sent?.do === "hand") {
+      if (!isMeeting(sent.to) || typeof sent.box !== "string" || !/^[\w-]{100,300}$/.test(sent.box)) throw new Refused("That code isn’t complete. Scan it again.");
+      await entry.hand(sent.to, sent.box);
+      return say({ ...state, handed: true });
+    }
+    // The owner's link for the camera of another phone.
+    if (sent?.do === "link") return say({ ...state, ...squares(`${site}/brain#${key}`) });
     if (sent?.do === "file") return say({ ...state, result: await memories.files.does(sent.file) });
     if (sent?.do === "control") {
       if (!Object.hasOwn(CONTROLS, sent.name)) throw new Refused("There is no such control.");
@@ -109,7 +113,7 @@ export async function brainDoor(request, entry) {
     const mark = createHash("sha256").update(JSON.stringify(brain)).digest("base64url");
     return say({ ...state, mark, ...(mark !== sent.mark && { result }) });
   });
-  for (const [name, value] of Object.entries(CLOSED)) reply.headers.set(name, value);
+  for (const [name, value] of Object.entries({ ...CLOSED, ...NO_COOKIE })) reply.headers.set(name, value);
   return reply;
 }
 

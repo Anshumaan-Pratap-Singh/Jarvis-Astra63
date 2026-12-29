@@ -1,5 +1,5 @@
-// Where the page is open: in an AI's chat, which it talks to as MCP Apps say, or in a browser with a link that
-// an AI got, or at the address that lasts, see brain-door.js.
+// Where the page is open: in an AI's chat, which it talks to as MCP Apps say, or in a browser at its own
+// address, see brain-door.js.
 {
   const chat = window.parent !== window, open = new Map(), PROTOCOL = '2026-01-26';
   let count = 0;
@@ -36,25 +36,9 @@
     else if (data.id !== undefined) say(['ping', 'ui/resource-teardown'].includes(data.method) ? { id: data.id, result: {} } : { id: data.id, error: { code: -32601, message: 'There is no such method.' } });
   }
 
-  const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (one) => one.charCodeAt(0));
-  const fetched = async (about, key) => {
-    const reply = await fetch('/see?' + new URLSearchParams({ box: linked() }));
-    if (!reply.ok) throw new Error('This link has stopped working. Ask for a new one.');
-    const box = new Uint8Array(await reply.arrayBuffer());
-    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.subarray(0, 12), additionalData: new TextEncoder().encode(about) }, await crypto.subtle.importKey('raw', bytes(key), 'AES-GCM', false, ['decrypt']), box.subarray(12));
-  };
-  const linked = () => new URLSearchParams(location.search).get('of');
-  /** What lies behind the link. Its key stands behind the # and never leaves the browser. */
-  async function behindLink() {
-    const id = linked(), key = location.hash.slice(1);
-    if (!id || !key) throw new Error('Ask an AI that you let in to show your brain. It gives you a link to this page.');
-    const opened = await fetched('view ' + id, key);
-    return new Response(new Blob([opened]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
-  }
-
   HOST.start = async () => {
     if (DOOR) return DOOR.start();
-    if (!chat) return HOST.result({ structuredContent: { brain: await behindLink() } });
+    if (!chat) throw new Error('Open your own brain page instead.');
     window.addEventListener('message', heard);
     const { hostContext = {}, hostCapabilities = {} } = await ask('ui/initialize', { protocolVersion: PROTOCOL, appInfo: { name: 'my-brain', version: '1' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] } });
     HOST.can = hostCapabilities;

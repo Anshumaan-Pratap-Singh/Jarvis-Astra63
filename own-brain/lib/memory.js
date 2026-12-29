@@ -1,12 +1,9 @@
-import { randomBytes } from "node:crypto";
-import { gzipSync } from "node:zlib";
 import { Files } from "./files.js";
 import { Layers } from "./layers.js";
 import { meaning, MODEL, partsOf } from "./meaning.js";
 import { Refused } from "./refused.js";
 import { holdsSecret } from "./secrets.js";
 import { brainOf } from "./seen.js";
-import { closedWith } from "./vault.js";
 import { wordsOf } from "./words.js";
 
 const MOST_MEMORIES = 20_000;
@@ -19,6 +16,15 @@ const WORDS_COUNT = 0.06;
 
 /** Less close than this has nothing to do with the question, unless it shares its words. It is low, because an AI can tell for itself what helps. */
 const CLOSE = 0.62;
+
+/** How many links a search follows from where it began. */
+const MOST_STEPS = 3;
+
+/** How much closer to the question something has to be for each step that it is further away. */
+const A_STEP = 0.02;
+
+/** How many names a search gives of what fits too, but isn't linked to where it began. */
+const OTHER_STARTS = 3;
 
 const PLACING_MS = 8_000;
 
@@ -42,13 +48,8 @@ const MOST_AT_ONCE = 1_000_000;
 const ON_A_SHELF = 250;
 const BESIDE = 100;
 
-/** How long a link to the page works, how many there may be, and how much of each memory lies behind one. */
-const LINK_MS = 3_600_000;
-const MOST_LINKS = 20;
-const LONGEST_SEEN = 20_000;
 /** The page is slow with more, and a reply may not be larger than 4.5 MB. */
 const MOST_SEEN = 1_500;
-const MOST_BEHIND_A_LINK = 3_000_000;
 
 const DAY = 86_400_000;
 
@@ -61,7 +62,7 @@ const FIRST_SHELVES = [["People", "PEOPLE"], ["Projects", "PROJECTS"], ["Educati
 // `past` holds what a memory was before it was changed or deleted, so that the owner can put it back.
 // `requests` holds the deletions that wait for the owner's yes.
 // `files` holds the files that the owner put here, and `pieces` what is in them, see files.js.
-// `views` holds what lies behind a link to the page, until it stops working. Each is locked with a key that is only in the link.
+// `handed` holds what one browser of the owner passes to another for a few minutes, locked so that only that one can open it.
 // `owner`, `guests`, `tokens` and `tries` say who gets in, see entry.js.
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS boxes(id TEXT PRIMARY KEY, item BLOB NOT NULL, finding BLOB NOT NULL, places BLOB, model TEXT, shelf TEXT)",
@@ -70,17 +71,19 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS shelves(id TEXT PRIMARY KEY, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS past(id TEXT PRIMARY KEY, at INTEGER NOT NULL, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, at INTEGER NOT NULL, box BLOB NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS views(id TEXT PRIMARY KEY, until INTEGER NOT NULL, box BLOB NOT NULL)",
+  // Until version 1.1 an AI could get a link here that opened everything for an hour without a code.
+  "DROP TABLE IF EXISTS views",
   "CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, done INTEGER NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, box BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS pieces(id TEXT NOT NULL, number INTEGER NOT NULL, box BLOB NOT NULL, PRIMARY KEY(id, number))",
   "CREATE TABLE IF NOT EXISTS owner(one INTEGER PRIMARY KEY CHECK(one = 1), hash TEXT NOT NULL, vault BLOB NOT NULL, codes BLOB, wrong INTEGER NOT NULL DEFAULT 0, shut INTEGER NOT NULL DEFAULT 0, step INTEGER NOT NULL DEFAULT 0, since INTEGER NOT NULL DEFAULT 0)",
   "CREATE TABLE IF NOT EXISTS guests(id TEXT PRIMARY KEY, name TEXT NOT NULL, may_add INTEGER NOT NULL, made INTEGER NOT NULL, used INTEGER)",
   "CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY, guest TEXT NOT NULL, kind TEXT NOT NULL, until INTEGER, vault BLOB NOT NULL, about TEXT)",
   "CREATE TABLE IF NOT EXISTS tries(name TEXT PRIMARY KEY, wrong INTEGER NOT NULL, shut INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS handed(id TEXT PRIMARY KEY, at INTEGER NOT NULL, box TEXT NOT NULL)",
 ];
 
 /** What the owner has said, and what they put here. Deleting everything empties all of these. */
-const HELD = ["boxes", "pages", "shelves", "past", "requests", "views", "files", "pieces"];
+const HELD = ["boxes", "pages", "shelves", "past", "requests", "files", "pieces"];
 
 /** The owner's database, which nobody can read without a key. */
 export class Store {
@@ -93,12 +96,6 @@ export class Store {
     this.model = model;
     // Shelves as they are stored, so still locked, by their ids. It saves fetching them for each search.
     this.shelves = new Map();
-  }
-
-  /** What lies behind a link to the page, still locked, or null once the link has stopped working. */
-  async behindLink(id) {
-    const [view] = await this.read("SELECT box FROM views WHERE id = ? AND until > ?", id, Date.now());
-    return view ? Buffer.from(view.box) : null;
   }
 
   async prepared() {
@@ -202,7 +199,6 @@ export class Memories {
     await this.remove(sql, [item.id]);
     await this.insert(sql, [item]);
     // What was changed must not stay behind a link.
-    await sql("DELETE FROM views");
   }
 
   /** Deletes these, unless an AI wants so many gone that the owner must say yes first. */
@@ -233,7 +229,6 @@ export class Memories {
     const layers = await this.layers(sql);
     for (const shelf of layers.shelves) shelf.members = shelf.members.filter((id) => !ids.has(id));
     await this.write(sql, "layers", layers.kept());
-    await sql("DELETE FROM views");
   }
 
   /** The deletions that wait for the owner, with what each is about. */
@@ -267,7 +262,6 @@ export class Memories {
       const ids = [...new Set([...add, ...away].flat())];
       if ((await this.items(ids, sql)).length !== ids.length) throw new Refused("One of these memories isn't here.");
       await this.join(sql, add, away);
-      if (away.length) await sql("DELETE FROM views");
     });
   }
 
@@ -349,7 +343,6 @@ export class Memories {
         if (changed.length) await this.keepPast(sql, "changed", changed, null);
         await this.remove(sql, memories.map((item) => item.id));
         await this.insert(sql, memories);
-        await sql("DELETE FROM views");
       }
       const here = new Set((await sql("SELECT id FROM boxes")).map((box) => box.id));
       if (here.size > MOST_MEMORIES) throw new Refused("That is more than a brain holds.");
@@ -386,8 +379,55 @@ export class Memories {
 
   // ---- Finding ----
 
-  /** The closest in meaning, with something extra for the same words. Rare words count for more. */
+  /** The closest in the whole brain, whatever is linked to what. */
   async search(query, limit, only = {}) {
+    const { ranked, words } = await this.ranked(query, only);
+    const best = ranked.filter((one) => one.fits).slice(0, limit);
+    return this.shown(await this.items(best.map((one) => one.id)), new Map(best.map(({ id, part }) => [id, part])), SHOWN, words);
+  }
+
+  /**
+   * The one that fits [query] best, and then only what its links lead to, as the owner wants it.
+   *
+   * What it is linked to directly always counts. Further along, only what fits the question does. Null when nothing fits.
+   *
+   * @param start The id of the one to begin at, instead of the best.
+   */
+  async follow(query, limit, only = {}, start) {
+    const { ranked, words } = await this.ranked(query, only);
+    const links = await this.links();
+    const known = new Map(ranked.map((one) => [one.id, one]));
+    const first = start === undefined ? ranked.find((one) => one.fits) : known.get(start);
+    if (!first) return null;
+    const beside = new Map();
+    for (const [one, other] of links) for (const [from, to] of [[one, other], [other, one]]) beside.set(from, [...(beside.get(from) ?? []), to]);
+    const steps = new Map([[first.id, 0]]), through = new Map();
+    // The list grows while it is gone through, so what is nearer always comes first.
+    const way = [first.id];
+    for (const id of way) {
+      if (steps.get(id) === MOST_STEPS) continue;
+      for (const next of (beside.get(id) ?? []).filter((other) => known.has(other) && !steps.has(other))) {
+        steps.set(next, steps.get(id) + 1);
+        through.set(next, id);
+        way.push(next);
+      }
+    }
+    const worth = (one) => one.score - A_STEP * steps.get(one.id);
+    const linked = ranked.filter((one) => one !== first && steps.has(one.id) && (one.fits || steps.get(one.id) === 1)).sort((one, other) => worth(other) - worth(one));
+    const chosen = [first, ...linked.slice(0, limit - 1)];
+    const others = ranked.filter((one) => one.fits && !steps.has(one.id)).slice(0, OTHER_STARTS);
+    const items = await this.items(chosen.map((one) => one.id));
+    const [startedAt, ...found] = await this.shown(items, new Map(chosen.map(({ id, part }) => [id, part])), SHOWN, words);
+    const named = await this.items([...others.map((one) => one.id), ...new Set(found.map((one) => through.get(one.id)))]);
+    const names = new Map(named.map((item) => [item.id, called(item)]));
+    return {
+      startedAt, linked: found.map((one) => ({ steps: steps.get(one.id), through: names.get(through.get(one.id)), ...one })), moreLinked: linked.length - found.length || undefined,
+      notLinked: others.map(({ id }) => ({ id, text: names.get(id) })),
+    };
+  }
+
+  /** Everything that [only] allows, the closest in meaning first, with something extra for the same words. Rare words count for more. */
+  async ranked(query, only) {
     const words = wordsOf(query).slice(0, 20);
     // The model works on another thread, so everything can be fetched meanwhile.
     const [asked, { shelves, beside }] = await Promise.all([this.shared.model().then((model) => model && model.ask(query)), this.everything()]);
@@ -403,15 +443,14 @@ export class Memories {
     const weights = words.map((_, at) => Math.log(1 + all.length / (all.filter((one) => one.has[at]).length || 0.5)));
     const whole = weights.reduce((sum, weight) => sum + weight, 0) || 1;
     const allowed = await this.allowed(only);
-    const best = all.filter((one) => !allowed || allowed.has(one.id)).map(({ id, has, near, part }) => {
+    const ranked = all.filter((one) => !allowed || allowed.has(one.id)).map(({ id, has, near, part }) => {
       const shared = weights.reduce((sum, weight, at) => sum + (has[at] ? weight : 0), 0) / whole;
       // Where nothing is close in meaning, the words say which part it was.
       return { id, part: near > CLOSE ? part : undefined, fits: near > CLOSE || shared > 0, score: Math.max(near, CLOSE) + WORDS_COUNT * shared };
-    }).filter((one) => one.fits).sort((one, other) => other.score - one.score || (one.id < other.id ? -1 : 1)).slice(0, limit);
-    const items = await this.items(best.map((one) => one.id));
+    }).sort((one, other) => other.fits - one.fits || other.score - one.score || (one.id < other.id ? -1 : 1));
     // Whoever asked has their answer either way, and the next one tries again.
     if (beside.ids.length > ON_A_SHELF) await this.shelve().catch(() => {});
-    return this.shown(items, new Map(best.map(({ id, part }) => [id, part])), SHOWN, words);
+    return { ranked, words };
   }
 
   /**
@@ -528,27 +567,10 @@ export class Memories {
   // ---- The page, see page.js ----
 
   /** Everything that the page shows, of the newest memories. */
-  async brain(texts) {
+  async brain() {
     const items = (await this.shared.read("SELECT id, item FROM boxes")).map(({ id, item }) => ({ id, ...this.vault.open(`item ${id}`, item) }))
       .sort((one, other) => other.updated - one.updated || (one.id < other.id ? -1 : 1)).slice(0, MOST_SEEN);
-    return brainOf({ items, links: await this.links(), layers: await this.layers(), texts, images: await this.files.images() });
-  }
-
-  /** Puts the page's memories behind a link that works for an hour. Returns the part of the link that finds and opens them. */
-  async view() {
-    const id = randomBytes(16).toString("base64url");
-    const key = randomBytes(32);
-    let texts = LONGEST_SEEN, box;
-    do {
-      box = closedWith(key, `view ${id}`, gzipSync(JSON.stringify(await this.brain(texts))));
-      texts = Math.floor(texts / 4);
-    } while (box.length > MOST_BEHIND_A_LINK && texts > 100);
-    await this.shared.whole(async (sql) => {
-      await sql("DELETE FROM views WHERE until <= ? OR id NOT IN (SELECT id FROM views ORDER BY until DESC LIMIT ?)", Date.now(), MOST_LINKS - 1);
-      await sql("INSERT INTO views VALUES(?, ?, unhex(?))", id, Date.now() + LINK_MS, hex(box));
-    });
-    // What stands behind the # is never sent to the server, so only whoever has the link can open it.
-    return `see?of=${id}#${key.toString("base64url")}`;
+    return brainOf({ items, links: await this.links(), layers: await this.layers(), images: await this.files.images() });
   }
 
   /** Whether everything works, in numbers and without a word of what is remembered. */
@@ -693,11 +715,13 @@ export class Memories {
         text: long ? partsOf(item.text)[parts.get(item.id)] ?? partWith(words, item.text) ?? item.text.slice(0, most) : item.text, onlyPart: long || undefined, addedBy: item.source ?? "the owner", categories: layers.placesOf(item.id),
         saved: new Date(item.created).toISOString().slice(0, 10), updated: new Date(item.updated).toISOString().slice(0, 10),
         linkedTo: neighbours(links, item.id).map((id) => others.get(id)).filter(Boolean).sort((one, other) => one.created - other.created)
-          .map(({ id, title, text }) => ({ id, text: title ?? (text.length > 200 ? `${text.slice(0, 200)}…` : text) })),
+          .map((other) => ({ id: other.id, text: called(other) })),
       };
     });
   }
 }
+
+const called = ({ title, text }) => title ?? (text.length > 200 ? `${text.slice(0, 200)}…` : text);
 
 /** How close the best of [parts] is, and which one. The first of them is at [from] in [places]. */
 function closest(asked, places, from, parts) {
