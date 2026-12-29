@@ -86,6 +86,8 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS past(id TEXT PRIMARY KEY, item TEXT NOT NULL, what TEXT NOT NULL, at INTEGER NOT NULL, box BLOB NOT NULL)",
   // Everything as it was at some moments, see main.js.
   "CREATE TABLE IF NOT EXISTS copies(at INTEGER NOT NULL, part INTEGER NOT NULL, count INTEGER NOT NULL, why TEXT NOT NULL, box BLOB NOT NULL, PRIMARY KEY(at, part))",
+  // What one browser of the owner passes to another, locked so that only that one can open it.
+  "CREATE TABLE IF NOT EXISTS handed(id TEXT PRIMARY KEY, at INTEGER NOT NULL, box TEXT NOT NULL)",
 ];
 
 /**
@@ -94,6 +96,9 @@ const SCHEMA = [
  * how many wrong codes came since the last right one, until when none is taken, and the step of the last right one.
  */
 const LATER = { keys: ["lock BLOB", "vault BLOB", "device INTEGER NOT NULL DEFAULT 0", "codes BLOB", "wrong INTEGER NOT NULL DEFAULT 0", "shut INTEGER NOT NULL DEFAULT 0", "step INTEGER NOT NULL DEFAULT 0"], boxes: ["shelf TEXT"] };
+
+/** So long can a new browser fetch what was passed to it. */
+const HANDED_MS = 5 * 60_000;
 
 /** Until version 3 everything was readable, in these tables. */
 const READABLE = ["items", "words", "links", "places", "members", "topics"];
@@ -183,6 +188,19 @@ export class SharedMemory {
       await sql("UPDATE keys SET wrong = ?, shut = ? WHERE hash = ?", wrong, shut, hash);
       return { state: "code", wrong: true, ...(shut && { shut }) };
     });
+  }
+
+  /** Keeps what a browser that is signed in passes to a new one, for a few minutes. */
+  async hand(id, box) {
+    await this.whole(async (sql) => {
+      await sql("DELETE FROM handed WHERE at < ?", Date.now() - HANDED_MS);
+      await sql("INSERT OR REPLACE INTO handed(id, at, box) VALUES(?, ?, ?)", id, Date.now(), box);
+    });
+  }
+
+  /** What was passed to this browser, or undefined. */
+  async handed(id) {
+    return (await this.read("SELECT box FROM handed WHERE id = ? AND at > ?", id, Date.now() - HANDED_MS))[0]?.box;
   }
 
   /** The memories, for the owner's PC, or null. It has a key of its own, which the phone gave it. */
@@ -626,7 +644,7 @@ class Memories {
   /** Leaves nothing behind, keys included. */
   async wipe() {
     await this.shared.whole(async (sql) => {
-      for (const table of ["copies", "boxes", "pages", "keys", "changes", "shelves", "requests", "orders", "pictures", "files", "pieces", "doors", "past"]) await sql(`DELETE FROM ${table}`);
+      for (const table of ["copies", "boxes", "pages", "keys", "handed", "changes", "shelves", "requests", "orders", "pictures", "files", "pieces", "doors", "past"]) await sql(`DELETE FROM ${table}`);
     });
     this.shared.seen = 0;
   }

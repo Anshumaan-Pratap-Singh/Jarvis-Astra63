@@ -292,7 +292,7 @@
   const tools = h('div', { id: 'tools' }); $('bar').append(tools);
   tools.append(icon('Search', 'M16 16l5 5M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z', () => show('search')));
   const large = icon('Full screen', 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', () => HOST.full()); large.hidden = true; tools.append(large);
-  if (HOST.mine) tools.append(icon('Your link and signing out', 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', HOST.mine));
+  if (HOST.mine) tools.append(icon('Connect a device, and lock this page', 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', HOST.mine));
 
   if (HOST.control) tools.prepend(icon('New memory', 'M12 5v14M5 12h14', () => OWNER.write(null)));
   /** For controls.js: what the owner can change here. */

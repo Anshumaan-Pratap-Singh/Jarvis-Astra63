@@ -126,6 +126,12 @@ export async function brainDoor(request, memory) {
     if (state.state === "new") return say({ ...state, ...invitation(newSecret()) });
     if (memories && sent?.do === "file") return say({ ...state, result: await memories.files.does(sent.file, "brain page") });
     if (memories && sent?.do === "control") return say({ ...state, result: await control(sent.name, sent.given, { shared: memory, memories, key, hash }) ?? {} });
+    // The key to this page for a new device, locked by this browser so that only that one can open it. It isn't opened here.
+    if (memories && sent?.do === "hand") {
+      if (!isMeeting(sent.to) || !/^[\w-]{100,300}$/.test(sent.box)) throw new Refused("That code isn’t complete. Scan it again.");
+      await memory.hand(hashOf(sent.to), sent.box);
+      return say({ ...state, handed: true });
+    }
     // The owner's link for the camera of another phone. Only for somebody who has given a code.
     if (memories && sent?.do === "link") return say({ ...state, ...squares(`${siteOf(request)}/brain#${key}`) });
     if (!memories || sent?.do !== "ask") return say(state);
@@ -137,16 +143,32 @@ export async function brainDoor(request, memory) {
     const { made, ...brain } = result.structuredContent.brain;
     const mark = createHash("sha256").update(JSON.stringify(brain)).digest("base64url");
     return say({ ...state, mark, ...(mark !== sent.mark && { result }) });
-  });
+  }, () => meeting(request, memory));
   for (const [name, value] of Object.entries(CLOSED)) reply.headers.set(name, value);
   return reply;
 }
 
+/** The public key of a browser that has nothing yet: 65 bytes, a point on P-256. */
+const isMeeting = (value) => typeof value === "string" && /^B[A-P][\w-]{85}$/.test(value);
+
+/**
+ * For a browser without a key. It shows a QR code with a public key that it has just made. A browser that is signed in and
+ * scans that code locks its own key for it (see brain-door.js), and it is fetched here. Whoever else asks gets something
+ * that they can't open, and nothing is written for a stranger. Without a code from the authenticator app, the key opens nothing.
+ */
+async function meeting(request, memory) {
+  const sent = await body(request, LARGEST_CALL);
+  if (!isMeeting(sent?.to)) return refuse();
+  if (sent.do === "meet") return Response.json(squares(`${siteOf(request)}/brain#new.${sent.to}`));
+  if (sent.do === "fetch") return Response.json({ box: await memory.handed(hashOf(sent.to)) });
+  return refuse();
+}
+
 /** Everyone without the right key gets the same short refusal, whatever they ask for. */
-async function open(request, enter) {
+async function open(request, enter, without = refuse) {
   try {
     const key = /^Bearer ([\w-]{43})$/.exec(request.headers.get("Authorization") ?? "")?.[1];
-    return key ? await enter(hashOf(key), key) : refuse();
+    return key ? await enter(hashOf(key), key) : request.headers.has("Authorization") ? refuse() : await without();
   } catch (error) {
     if (error instanceof Refused) return Response.json({ error: error.message }, { status: 400 });
     if (error instanceof OtherPhone) return Response.json({ error: "This holds the memories of another phone." }, { status: 409 });

@@ -192,7 +192,7 @@
     const { h } = V();
     return h('section', { class: 'group' }, h('h2', {}, 'Your lock'), h('p', { class: 'quiet' }, 'This page asks for a code each time you open it, and again after 5 minutes in the background.'),
       C.open === 'link' ? withCode('Your old link stops working at once, on every device. Your AIs stay connected, and your authenticator app stays as it is.', 'Make a new link', async (code) => { DOOR.moved((await control('newLink', { code })).key); }) :
-      h('div', { class: 'acts' }, button('Show my link', () => HOST.mine()), button('Make a new link', ask('link')), button('Lock this page', () => location.reload())));
+      h('div', { class: 'acts' }, button('Connect a device', () => HOST.mine()), button('Make a new link', ask('link')), button('Lock this page', () => location.reload())));
   }
 
   function state() {

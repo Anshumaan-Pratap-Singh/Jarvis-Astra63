@@ -1,5 +1,11 @@
 # Decisions
 
+## A new device scans its way in (memory server 5.1)
+
+The owner found it hard to get the page's link to another device without emailing it, and on 29 December 2026 said yes to a QR code as in WhatsApp Web. The new device shows it, and a phone that is signed in scans it with its camera.
+
+The key stays, because it unlocks the memories. The new browser makes a pair of keys, and the QR code holds the public one. The phone locks the page's key for it, so the server passes on something that it can't open there. Before that the phone asks, and both show the same four digits. That is for somebody who is sent a stranger's code. The stranger would still need a code from the authenticator app. Nothing is stored for a browser that only asks. What was passed ends after five minutes.
+
 ## The main copy is on the website (preview 51, memory server 5.0)
 
 The owner, on 29 December 2026: "The website needs to hold the main copy and then the app connects to it." This replaces "The phone stays the real copy" and "Not on the page" in the section below.
