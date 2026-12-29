@@ -3,7 +3,7 @@
 MEMORY.mind = async (rest) => {
   const { T, clamp, smooth, rgb, Spring, Turning, attribute, each, hash } = MEMORY, group = new T.Group();
   const u = { t: { value: 0 }, pixel: { value: .004 }, show: { value: 0 }, ratio: { value: 1 }, pal: { value: ['#fff6ee', '#ff5416', '#ffc67a', '#1fe0cf', '#070309', '#3d0a38'].map(rgb) } };
-  let nodes = [], links = [], alike = [], energy = 0, size = .04, wide = .85, tall = .78, moving = 0, room = 1, crowd = 0; const d = new T.Vector3(), pull = { n: null, to: new T.Vector3() }, brain = new Spring(0, 7), grown = new Spring(.5, 7);
+  let nodes = [], links = [], alike = [], energy = 0, size = .04, shape = 0, wide = .85, tall = .78, moving = 0, room = 1, crowd = 0; const d = new T.Vector3(), pull = { n: null, to: new T.Vector3() }, brain = new Spring(0, 7), grown = new Spring(.5, 7);
 
   // ---- The shape, for the half with x > 0 ----
   const LOBES = [[.31, .13, .50, .36, .48, .56], [.33, .24, -.12, .41, .53, .62], [.28, .04, -.62, .34, .43, .44], [.50, -.27, .14, .25, .25, .58], [.27, -.08, .1, .3, .3, .7]];
@@ -41,16 +41,18 @@ MEMORY.mind = async (rest) => {
   }
 
   // ---- How the web holds together ----
+  // It spreads out flat towards whoever looks, as wide or as tall as the window is, so that few cells hide behind others.
   function step(h) {
-    let sum = 0; const push = .058 * room ** 3, rest = .27 * room; for (const n of nodes) n.force.set(0, 0, 0);
+    let sum = 0; const push = .058 * room ** 3, rest = .27 * room, wider = clamp(innerWidth / innerHeight, .55, 1.8) ** 1.5, big = grown.to; for (const n of nodes) n.force.set(0, 0, 0);
     for (let i = 0; i < nodes.length; i++) {
       const a = nodes[i]; if (a.alive.at < .01) continue;
-      for (let j = 0; j < i; j++) { const b = nodes[j]; d.subVectors(a.x, b.x); const r2 = d.lengthSq() + .004, k = Math.min(40, push * a.alive.at * b.alive.at / (r2 * Math.sqrt(r2))); d.multiplyScalar(k); a.force.add(d); b.force.sub(d); }
-      a.force.x -= a.x.x * 1.9; a.force.y -= a.x.y * 1.3; a.force.z -= a.x.z * 1.9;
+      for (let j = 0; j < i; j++) { const b = nodes[j]; d.subVectors(a.x, b.x); const r2 = d.x * d.x * .2 + d.y * d.y + d.z * d.z + .004, k = Math.min(40, push * a.alive.at * b.alive.at / (r2 * Math.sqrt(r2))); d.multiplyScalar(k); a.force.add(d); b.force.sub(d); }
+      // As it grows into a brain, each is drawn to its place there, and they still keep apart on the way.
+      const web = 1 - crowd, s = a.spot; a.force.x -= a.x.x * 5 * web + (a.x.x - s[0] * big) * 9 * crowd; a.force.y -= a.x.y * 1.7 * wider * web + (a.x.y - s[1] * big) * 9 * crowd; a.force.z -= a.x.z * 1.7 / wider * web + (a.x.z - s[2] * big) * 9 * crowd;
     }
-    for (const l of links) { d.subVectors(l.b.x, l.a.x); const r = d.length() || .01; d.multiplyScalar(5.2 * l.grown.at * (r - rest) / r); l.a.force.add(d); l.b.force.sub(d); }
+    for (const l of links) { d.subVectors(l.b.x, l.a.x); const r = d.length() || .01; d.multiplyScalar(5.2 * l.grown.at * (r - rest) / r / Math.sqrt(l.a.ties * l.b.ties)); l.a.force.add(d); l.b.force.sub(d); }
     // What is about the same thing gathers too, more loosely and with no line.
-    for (const [a, b] of alike) { d.subVectors(b.x, a.x); const r = d.length() || .01; if (r > rest) { d.multiplyScalar(2.2 * (r - rest) / r); a.force.add(d); b.force.sub(d); } }
+    for (const [a, b] of alike) { d.subVectors(b.x, a.x); const r = d.length() || .01; if (r > rest) { d.multiplyScalar(2.2 * (r - rest) / r / Math.sqrt(a.ties * b.ties)); a.force.add(d); b.force.sub(d); } }
     for (const n of nodes) { if (n === pull.n) { d.subVectors(pull.to, n.x); n.v.copy(d).multiplyScalar(.25 / h); n.x.addScaledVector(d, .5); sum += 1; continue; } n.v.addScaledVector(n.force, h).multiplyScalar(Math.exp(-h * 3.1)); const s = n.v.length(); if (s > 5) n.v.multiplyScalar(5 / s); n.x.addScaledVector(n.v, h); sum += s; }
     energy = sum / Math.max(1, nodes.length);
   }
@@ -83,12 +85,14 @@ MEMORY.mind = async (rest) => {
 
   const turn = new Turning(-1.2, .14, 1.2), home = () => turn.aim(-1.2, .14);
   function build(all, joined, near) {
-    const first = !nodes.length, fresh = all.filter((n) => !n.x).length; nodes = all; links = joined; alike = near; const count = nodes.length; crowd = smooth(24, 120, count); if (crowd > .5 && brain.to <= .5) home(); brain.to = crowd; if (first) brain.jump(crowd);
-    // The brain grows with what it holds, so it is about as densely covered at 150 as at 1,000.
-    grown.to = clamp(.5 + .5 * (Math.sqrt(count / 1000) - .35) / .65, .5, 1); if (first) grown.jump(grown.to);
-    room = clamp((15 / Math.max(1, count)) ** (1 / 3), .6, 1.25);
+    const first = !nodes.length, fresh = all.filter((n) => !n.x).length; nodes = all; links = joined; alike = near; const count = nodes.length; crowd = smooth(60, 160, count); if (crowd > .5 && brain.to <= .5) home(); brain.to = crowd; if (first) brain.jump(crowd);
+    // The brain grows with what it holds, and is large enough from the start for its cells to lie side by side.
+    grown.to = clamp(.8 + .2 * (Math.sqrt(count / 500) - .4) / .6, .8, 1); if (first) grown.jump(grown.to);
+    room = clamp((15 / Math.max(1, count)) ** (1 / 3), .8, 1.25);
     // Whatever is linked lies side by side, and what is about the same thing not far off. A ball keeps its place for as long as it is there.
     const beside = new Map(nodes.map((n) => [n, []])); for (const l of links) { beside.get(l.a).push(l.b); beside.get(l.b).push(l.a); } for (const [a, b] of alike) if (!beside.get(a).includes(b)) { beside.get(a).push(b); beside.get(b).push(a); }
+    // The more a cell is tied to, the less each tie pulls. Otherwise a category that holds nearly everything draws itself into one lump.
+    for (const n of nodes) n.ties = Math.max(1, beside.get(n).length);
     const used = new Set(nodes.map((n) => n.spot).filter(Boolean)), free = []; for (let i = 0, need = count - used.size + Math.min(12, count); free.length < need && i < places.length; i++) if (!used.has(spot(i))) free.push(spot(i));
     const settle = (first) => { const line = [first]; for (let i = 0; i < line.length; i++) { const n = line[i]; if (n.spot) continue; const by = beside.get(n).filter((o) => o.spot); let best = 0, d = 99; if (by.length) free.forEach((p, k) => { const far = by.reduce((sum, o) => sum + Math.hypot(o.spot[0] - p[0], o.spot[1] - p[1], o.spot[2] - p[2]), 0); if (far < d) { d = far; best = k; } }); n.spot = free.splice(best, 1)[0] ?? spot(0); line.push(...beside.get(n).filter((o) => !o.spot)); } };
     for (const n of nodes) if (!n.spot && beside.get(n).some((o) => o.spot)) settle(n); for (const n of nodes) if (!n.spot) settle(n);
@@ -114,11 +118,13 @@ MEMORY.mind = async (rest) => {
     front(n) { q.copy(n.at).applyQuaternion(group.quaternion); const web = smooth(-1.6, .1, q.z), s = n.spot; q.set(s[0] * .3 + s[3], s[1] * .3 + s[4], s[2] * .3 + s[5]).applyQuaternion(group.quaternion); return web + (smooth(-.12, .28, q.z) - web) * brain.at; },
     grab(n) { pull.n = n; if (n) pull.to.copy(n.x); }, pullTo(p) { if (p.length() > wide * 1.2) p.setLength(wide * 1.2); pull.to.copy(p); },
     hold: (yes) => turn.hold(yes), drag: (dx, dy) => turn.drag(dx, dy),
-    /** Turns to a node that was opened, and shows the brain from the side again afterwards. */
-    choose(n) { if (!n) { if (crowd > .5) home(); } else turn.aim(-Math.atan2(n.at.x, n.at.z), clamp(Math.atan2(n.at.y, Math.hypot(n.at.x, n.at.z)) * .7, -.6, .6)); },
+    /** Turns the brain to a node that was opened, and shows it from the side again afterwards. A web is flat, so it stays turned to the owner. */
+    choose(n) { if (!n || crowd <= .5) home(); else turn.aim(-Math.atan2(n.at.x, n.at.z), clamp(Math.atan2(n.at.y, Math.hypot(n.at.x, n.at.z)) * .7, -.6, .6)); },
     calm: () => turn.calm && brain.calm && grown.calm && moving < 1e-5 && (energy < .012 || crowd === 1) && !pull.n,
     move(dt, S) {
       if (S.still) { brain.jump(brain.to); grown.jump(grown.to); } const b = clamp(brain.step(dt), 0, 1), big = grown.step(dt); turn.step(dt, S.still); if (!S.still && !S.open && !turn.held) sway += dt;
+      // A window that was turned gets a web of its own shape.
+      if (Math.abs(innerWidth / innerHeight - shape) > .15) { shape = innerWidth / innerHeight; energy = 1; }
       if (crowd < 1 && nodes.length && (energy > .004 || pull.n)) { const n = nodes.length > 60 ? 1 : Math.max(1, Math.round(dt / .008)); if (S.still) for (let i = 0; i < 400 && energy > .004; i++) step(.016); else for (let i = 0; i < n; i++) step(Math.min(.02, dt / n)); }
       size = S.ball; const show = u.show.value; let w = .85, h = .78; moving = 0; const glide = S.still ? 1 : MEMORY.ease(dt, 5);
       nodes.forEach((n, i) => { const k = smooth(0, 1, show * 1.6 - hash(i, 9, 0) * .6), out = 1 + (1 - k) * 1.5, s = n.on, c = n.at; if (b) { q.set(n.spot[0], n.spot[1], n.spot[2]).sub(s); moving = Math.max(moving, q.lengthSq()); s.addScaledVector(q, glide); } c.set((n.x.x + (s.x * big - n.x.x) * b) * out, (n.x.y + (s.y * big - n.x.y) * b) * out, (n.x.z + (s.z * big - n.x.z) * b) * out); if (n !== pull.n && k > .99) { w = Math.max(w, Math.hypot(c.x, c.z) + size); h = Math.max(h, Math.abs(c.y) + size + .12 * Math.hypot(c.x, c.z)); } n.k = k; at.setXYZ(i, c.x, c.y, c.z); });
