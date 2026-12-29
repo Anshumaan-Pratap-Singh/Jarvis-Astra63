@@ -70,13 +70,16 @@ with_model() {
   wait_free 180
 }
 
-# Drags the page up until the text is on screen.
+# Drags the page until the text is on screen: first towards the end, and then back to the start, because a page that was
+# still being built at the first look may have gone past it.
 scroll_to() {
-  for _ in $(seq 25); do
+  local n
+  for n in $(seq 50); do
     if dump | grep -qE "(text|content-desc)=\"$1\""; then return 0; fi
-    adb shell input swipe 500 1500 500 900 400
+    if ((n <= 25)); then adb shell input swipe 500 1500 500 900 400; else adb shell input swipe 500 900 500 1500 400; fi
   done
-  echo "Never scrolled to: $1" >&2; shot failure; return 1
+  echo "Never scrolled to: $1. On the screen:" >&2; dump | grep -oE '(text|content-desc)="[^"]+"' | tail -40 >&2 || true
+  shot failure; return 1
 }
 # Moves what was just found away from the bottom edge, where a message can lie on top of it.
 nudge() { adb shell input swipe 500 1500 500 1050 400; sleep 1; }

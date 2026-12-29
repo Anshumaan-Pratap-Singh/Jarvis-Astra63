@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -94,6 +95,7 @@ import dev.jarvis.astra63.core.visual.readPicture
 import dev.jarvis.astra63.hearing.CallChoices
 import dev.jarvis.astra63.knowledge.Learning
 import dev.jarvis.astra63.settings.AlarmNeeds
+import dev.jarvis.astra63.settings.CallCalls
 import dev.jarvis.astra63.settings.Backup
 import dev.jarvis.astra63.settings.LearnedScreen
 import dev.jarvis.astra63.settings.LearnedState
@@ -223,6 +225,18 @@ class OtherScreensTest : LookTest() {
         for (i in 1..3) save("sentence-back-$i", 80)
         save("sentence-back-4", 600)
         compose.onNodeWithText("Listen for my name (6\u00A0MB)").assertDoesNotExist()
+    }
+
+    /** Being called can be switched off again, also on a phone that follows the website. */
+    @Test fun listeningForTheNameCanBeSwitchedOff() {
+        val changed = mutableListOf<CallChoices>()
+        val state = quiet.copy(callsHere = true, calls = CallChoices(on = true), sharing = shared.copy(onSite = true))
+        shoot("calls-on") { JarvisTheme { InTheRoom { SettingsScreen(state, AlarmNeeds(), SettingsCalls(call = CallCalls(change = { changed += it }))) } } }
+        compose.onNodeWithContentDescription("I listen for my name.").assertIsDisplayed().performClick()
+        save("calls-on-open", 700)
+        // The other one is about the locked phone.
+        compose.onAllNodesWithText("Don’t listen")[0].performClick()
+        org.junit.Assert.assertEquals(listOf(false), changed.map { it.on })
     }
 
     /** The word that is touched in the menu goes along and becomes the name of the place. */
