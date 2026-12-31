@@ -962,7 +962,7 @@ test("reads tasks, birthdays and numbers as the app does", () => {
 });
 
 test("draws the memories in the same way as the app", { skip: !existsSync(new URL("../../app/src/main/assets/look/memory-mind.js", import.meta.url)) && "The app isn't beside this" }, () => {
-  for (const name of ["three.min.js", "memory-kit.js", "memory-mind.js", "neuron.js"]) {
+  for (const name of ["three.min.js", "memory-kit.js", "memory-mind.js", "flat.js", "neuron.js"]) {
     assert.ok(readFileSync(new URL(`../page/${name}`, import.meta.url)).equals(readFileSync(new URL(`../../app/src/main/assets/look/${name}`, import.meta.url))), name);
   }
 });

@@ -137,9 +137,9 @@
 
   // ---- Time. It moves while somebody looks, and rests after a minute ----
   let sharp = Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 1.75, devicePixelRatio || 1), lag = 16;
-  const wake = () => { moved = performance.now(); if (!running && gl) { last = moved - 16; running = requestAnimationFrame(tick); } };
+  const wake = () => { moved = performance.now(); if (!running && gl && !resting) { last = moved - 16; running = requestAnimationFrame(tick); } };
   function tick(ms) {
-    running = 0; if (document.hidden || !mind?.ran || box.hidden) return; if (ms - moved > (still ? 900 : 6e4)) return; running = requestAnimationFrame(tick); const gap = ms - last; if (STEADY ? gap < 12 : ms - moved > 6000 && gap < 30) return; last = ms; frame(clamp(gap / 1000, .001, .05));
+    running = 0; if (document.hidden || !mind?.ran || box.hidden || resting) return; if (ms - moved > (still ? 900 : 6e4)) return; running = requestAnimationFrame(tick); const gap = ms - last; if (STEADY ? gap < 12 : ms - moved > 6000 && gap < 30) return; last = ms; frame(clamp(gap / 1000, .001, .05));
     // A phone that can't keep up draws fewer pixels, in a few steps, until it can.
     if (gap < 400 && (STEADY || ms - moved < 6000)) { lag += (Math.min(gap, STEADY ? 50 : 120) - lag) * .06; if (lag > (STEADY ? 19 : 27) && sharp > .75) { lag = 16; sharp = Math.max(.75, sharp * .8); size(); } }
   }
@@ -159,15 +159,17 @@
   }
 
   // ---- What the page can say ----
-  let waiting = null;
-  window.memory = { load: (what) => { if (mind) load(what); else waiting = what; }, open, only: lead, still: (yes) => { still = S.still = yes; wake(); },
+  let waiting = null, resting = false;
+  window.memory = FLAT.over({ load: (what) => { if (mind) load(what); else waiting = what; }, open, only: lead, still: (yes) => { still = S.still = yes; wake(); },
     /** What the map lies on, into which far cells sink. */
-    ground: (colour) => { u.back.value.set(colour); over.style.setProperty('--ground', colour); wake(); }, area: (where) => { free = where; wake(); }, count: () => notes.length };
+    ground: (colour) => { u.back.value.set(colour); over.style.setProperty('--ground', colour); wake(); }, area: (where) => { free = where; wake(); }, count: () => notes.length,
+    /** The flat map lies in front, see flat.js. Nothing is drawn meanwhile. */
+    rest: (yes) => { resting = yes; over.hidden = yes; if (face) face.hidden = yes; wake(); } });
   try {
     gl = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }); face = gl.domElement; face.tabIndex = 0; face.setAttribute('role', 'img'); face.setAttribute('aria-label', 'Your memories as a web. Arrow keys turn it, and plus and minus zoom. The same memories are under Layers.'); over.id = 'names'; over.setAttribute('aria-hidden', 'true'); box.append(face, over); listen(); size();
     // The places are worked out a little at a time, so that nothing else on the page has to wait.
     let due = performance.now() + 9; const rest = () => (performance.now() < due ? null : new Promise((go) => setTimeout(() => { due = performance.now() + 9; go(); })));
-    MEMORY.mind(rest).then((made) => { mind = made; if (waiting) load(waiting); }).catch((x) => app.failed(String(x)));
-    document.fonts.load('400 15px "Hanken Grotesk"').then(() => document.fonts.load('700 18px "Hanken Grotesk"')).catch(() => {}).then(() => { for (const n of notes) n.wide = undefined; wake(); }); app.ready();
-  } catch (x) { app.failed(String(x)); }
+    MEMORY.mind(rest).then((made) => { mind = made; if (waiting) load(waiting); }).catch((x) => { console.warn(x); FLAT.alone(); });
+    document.fonts.load('400 15px "Hanken Grotesk"').then(() => document.fonts.load('700 18px "Hanken Grotesk"')).catch(() => {}).then(() => { for (const n of notes) n.wide = undefined; wake(); }); FLAT.begin(); app.ready();
+  } catch (x) { console.warn(x); FLAT.alone(); FLAT.begin(); app.ready(); }
 }

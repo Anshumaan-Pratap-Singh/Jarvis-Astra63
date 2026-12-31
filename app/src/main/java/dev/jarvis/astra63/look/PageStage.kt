@@ -98,6 +98,8 @@ internal abstract class PageStage(private val context: Context, private val file
         page.setOnLongClickListener { true }
         page.settings.apply {
             javaScriptEnabled = true
+            // Only for how the owner last looked at the map. Nothing that is remembered goes in there.
+            domStorageEnabled = true
             allowFileAccess = false
             allowContentAccess = false
             setSupportZoom(false)
