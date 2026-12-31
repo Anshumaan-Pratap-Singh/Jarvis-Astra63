@@ -232,6 +232,7 @@ The owner asked on 31 December 2026: "add a 2d view like obsidian", together wit
 - **Beside the brain, not instead of it.** 3D and 2D are two buttons on the map, and the page remembers the choice. `flat.js` is the same file on the website and in the app. It is loaded before `neuron.js`, which stops drawing while the flat map is in front.
 - **Rings are links.** The first ring holds what is linked to the memory in the middle, the second what is linked to that. What isn't connected at all lies faintly on the outermost one, so nothing disappears. Each lies behind the one it hangs on, and a full ring gets up to four lines.
 - **The first tap arranges, and a tap on the middle one opens it.** While one is open to read, a tap on another opens that one.
+- **"Reset view"** (the owner's wish, 31 December 2026) brings the map back to how it opens: no rings, all of it in sight, and pulled dots in their places.
 - **It costs nothing at rest.** Pictures are only drawn while something moves. Every dot is on a spring, so a tap in the middle of a move sends it elsewhere from where it is.
 - **Without WebGL** the flat map is what shows, in place of the plain list.
 

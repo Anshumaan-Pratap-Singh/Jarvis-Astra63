@@ -5,7 +5,7 @@ Saraswati, called Jarvis Test and then Saraswati Test until now, for 64-bit ARM 
 ## New in this preview
 
 - **A flat map of your memories.** Open **Memories, Brain** and tap **2D**: a dot for each memory and a line for each link. **3D** brings the brain back, and the app remembers which you chose.
-- **Rings around any memory.** Tap a dot, and everything else arranges itself around it: first what is linked to it, then what is two links away, and so on. Tap the one in the middle, or **Read it**, to open it. **Show all** goes back.
+- **Rings around any memory.** Tap a dot, and everything else arranges itself around it: first what is linked to it, then what is two links away, and so on. Tap the one in the middle, or **Read it**, to open it. **Reset view** brings the whole map back as it was, also after you moved, zoomed or pulled something.
 - **Move it with your fingers.** One finger moves the map or pulls a dot, two zoom.
 
 The website has the same view since memory server 5.4. Checked with made-up memories in a browser the size of a phone. Not tested yet: the flat map on a real phone.

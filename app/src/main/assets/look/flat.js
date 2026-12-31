@@ -5,7 +5,7 @@
   const { Spring, clamp, smooth, ease, hash } = MEMORY, app = window.Jarvis, box = document.getElementById('map'), FONT = '"Hanken Grotesk", system-ui, sans-serif', TAU = Math.PI * 2;
   let still = matchMedia('(prefers-reduced-motion: reduce)').matches, brain = null, on = false, alone = false, ground = '#0a2140';
   let notes = [], links = [], alike = [], byId = new Map(), only = null, reading = null, centre = null, orbits = [], told = '', pointed = null, held = null;
-  let W = innerWidth, H = innerHeight, free = { x: 0, y: 60, w: innerWidth, h: innerHeight - 150 }, heat = 0, hurry = 400, running = 0, last = 0, mine = false, placed = false, labels = [];
+  let W = innerWidth, H = innerHeight, free = { x: 0, y: 60, w: innerWidth, h: innerHeight - 150 }, heat = 0, hurry = 400, running = 0, last = 0, mine = false, apart = false, placed = false, labels = [];
   // Where the map is looked at from. The size is kept as a logarithm, so that near and far take equally long.
   const cam = { x: new Spring(0, 38), y: new Spring(0, 38), k: new Spring(0, 38), cx: new Spring(0, 45), cy: new Spring(0, 45), vx: 0, vy: 0 };
 
@@ -15,7 +15,7 @@
   face.setAttribute('role', 'img'); face.setAttribute('aria-label', 'Your memories as a flat map. Arrow keys move it, and plus and minus zoom. The same memories are under Layers.');
   const pick = (words, flat) => { const made = make('button', { textContent: words, onclick: () => turn(flat) }); made.setAttribute('aria-label', flat ? 'Flat map' : 'Brain'); return made; };
   const solid = pick('3D', false), plain = pick('2D', true), choice = make('div', { id: 'flat-choice' }, solid, plain); choice.setAttribute('role', 'group'); choice.setAttribute('aria-label', 'How the map is drawn');
-  const title = make('b'), counted = make('span'), around = make('div', { id: 'flat-around', hidden: true }, title, counted, make('div', {}, make('button', { textContent: 'Read it', onclick: () => centre && app.picked(centre.id) }), make('button', { textContent: 'Show all', onclick: () => leave() }))); title.setAttribute('role', 'status');
+  const title = make('b'), counted = make('span'), read = make('button', { textContent: 'Read it', onclick: () => centre && app.picked(centre.id) }), around = make('div', { id: 'flat-around', hidden: true }, title, counted, make('div', {}, read, make('button', { textContent: 'Reset view', onclick: () => leave() }))); title.setAttribute('role', 'status');
   document.head.append(make('style', { textContent: `
 #map [hidden]{display:none!important}#map #flat{width:100%;height:100%;cursor:grab}
 #flat-choice,#flat-around{position:absolute;color:#eaf4fb;font:400 15px/1.35 ${FONT}}
@@ -24,12 +24,12 @@
 #flat-choice [aria-pressed=true]{background:#52cbff;color:#041327;font-weight:700}
 #flat-choice button:focus-visible,#flat-around button:focus-visible{outline:2.5px solid #eaf4fb;outline-offset:2px}
 #flat-around{display:grid;width:fit-content;padding:12px 14px;border-radius:22px;background:#0a2140d0}#flat-around b{font-size:18px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}#flat-around span{color:#a3bcd1;margin-top:2px}
-#flat-around div{display:flex;gap:8px;margin-top:8px}#flat-around button{pointer-events:auto;background:#0a2140d9;box-shadow:inset 0 0 0 1.5px #8fc4e855}
+#flat-around div{display:flex;gap:8px;margin-top:8px}#flat-around b[hidden]~div{margin:0}#flat-around:has(b[hidden]){padding:0;background:none}#flat-around button{pointer-events:auto;background:#0a2140d9;box-shadow:inset 0 0 0 1.5px #8fc4e855}
 body:has(#page:not([hidden])) :is(#flat-choice,#flat-around){display:none}` }));
   /** Puts the buttons into the part of the window that nothing covers. */
   function lay() {
     // While one is open to read, its name is there already, and on a phone the map only has a strip left.
-    around.hidden = !on || !centre || reading !== null; choice.hidden = alone || reading !== null && free.y < 40;
+    around.hidden = !on || !centre && !mine || reading !== null; title.hidden = counted.hidden = read.hidden = !centre; choice.hidden = alone || reading !== null && free.y < 40;
     // The map fades out behind what is above it.
     face.style.webkitMaskImage = face.style.maskImage = free.y < 40 ? '' : `linear-gradient(#0002 ${free.y * .7}px, #000 ${free.y + 14}px)`;
     choice.style.top = around.style.top = free.y + 8 + 'px'; choice.style.right = W - free.x - free.w + 14 + 'px'; around.style.left = free.x + 12 + 'px'; around.style.maxWidth = Math.max(120, Math.min(340, free.w - 136)) + 'px'; }
@@ -87,7 +87,15 @@ body:has(#page:not([hidden])) :is(#flat-choice,#flat-around){display:none}` }));
   function circle(id) {
     const n = byId.get(id); if (!n) return; if (n !== centre) { centre = n; arrange(); hurry = still ? 400 : 30; mine = false; app.around?.(id); } if (!mine) fit(); wake();
   }
-  function leave() { if (!centre) return; centre = null; orbits = []; lay(); pointed = null; hurry = still ? 400 : 30; mine = false; heat = Math.max(heat, .05); fit(); wake(); }
+  /** Back to the map as it opens: everything in its place, and all of it in sight. */
+  function leave() {
+    if (!centre && !mine) return; if (apart) { for (const n of notes) if (n.hx !== undefined) { n.wx = n.hx; n.wy = n.hy; n.vx = n.vy = 0; } heat = 0; apart = false; }
+    centre = null; orbits = []; mine = false; lay(); pointed = null; hurry = still ? 400 : 30; fit(); wake();
+  }
+  /** The owner looks at it in their own way now, so it no longer fits itself to the window. */
+  const moved = () => { if (!mine) { mine = true; lay(); } };
+  /** Remembers where everything was, before the first dot is pulled away. */
+  const keep = () => { if (!apart) { apart = true; for (const n of notes) { n.hx = n.wx; n.hy = n.wy; } } };
 
   // ---- Where it is looked at from ----
   function fit() {
@@ -99,7 +107,7 @@ body:has(#page:not([hidden])) :is(#flat-choice,#flat-around){display:none}` }));
   }
   const at = (x, y) => { const k = Math.exp(cam.k.at); return [cam.cx.at + (x - cam.x.at) * k, cam.cy.at + (y - cam.y.at) * k]; }, back = (x, y) => { const k = Math.exp(cam.k.at); return [(x - cam.cx.at) / k + cam.x.at, (y - cam.cy.at) / k + cam.y.at]; };
   /** Nearer or further, while what is under the fingers stays there. */
-  function zoom(by, x, y) { const [px, py] = back(x, y); cam.k.jump(clamp(cam.k.at + Math.log(by), Math.log(.06), Math.log(6))); const k = Math.exp(cam.k.at); cam.x.jump(px - (x - cam.cx.at) / k); cam.y.jump(py - (y - cam.cy.at) / k); cam.vx = cam.vy = 0; mine = true; wake(); }
+  function zoom(by, x, y) { const [px, py] = back(x, y); cam.k.jump(clamp(cam.k.at + Math.log(by), Math.log(.06), Math.log(6))); const k = Math.exp(cam.k.at); cam.x.jump(px - (x - cam.cx.at) / k); cam.y.jump(py - (y - cam.cy.at) / k); cam.vx = cam.vy = 0; moved(); wake(); }
 
   // ---- One picture ----
   const size = (n, k) => (3.6 + 1.5 * Math.sqrt(Math.min(n.ties, 40)) + (n === centre ? 3 : 0)) * clamp(Math.sqrt(k), .42, 1.7), toward = (one, name, to, k) => { const by = to - one[name]; if (Math.abs(by) < .008) { one[name] = to; return false; } one[name] += by * k; return true; };
@@ -172,12 +180,12 @@ body:has(#page:not([hidden])) :is(#flat-choice,#flat-around){display:none}` }));
     const hit = (e, reach) => { let best = null, d = reach; for (const n of notes) { const far = Math.hypot(n.px - e.clientX, n.py - e.clientY) - n.r; if (far < d) { d = far; best = n; } } return best ?? labels.find((r) => e.clientX >= r[0] && e.clientX <= r[0] + r[2] && e.clientY >= r[1] && e.clientY <= r[1] + r[3])?.[4] ?? null; };
     const middle = () => { const [a, b] = [...down.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 }; };
     const reach = (e) => (e.pointerType === 'mouse' ? 7 : 20);
-    const slide = (dx, dy) => { const k = Math.exp(cam.k.at); cam.x.jump(cam.x.at - dx / k); cam.y.jump(cam.y.at - dy / k); mine = true; };
+    const slide = (dx, dy) => { const k = Math.exp(cam.k.at); cam.x.jump(cam.x.at - dx / k); cam.y.jump(cam.y.at - dy / k); moved(); };
     face.onpointerdown = (e) => { if (e.button > 0) return; face.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); cam.vx = cam.vy = 0; if (down.size === 2) { held = { n: null, far: 99 }; pointed = null; pinch = middle(); } else if (down.size === 1) { const n = hit(e, reach(e)); held = { n, far: 0, x: n?.x, y: n?.y }; if (n) pointed = n; before = performance.now(); } wake(); };
     face.onpointermove = (e) => {
       const o = down.get(e.pointerId); if (!o) { if (e.pointerType === 'mouse') { const n = hit(e, 7); if (n !== pointed) { pointed = n; face.style.cursor = n ? 'pointer' : ''; wake(); } } return; } const dx = e.clientX - o[0], dy = e.clientY - o[1]; down.set(e.pointerId, [e.clientX, e.clientY]);
       if (down.size === 2 && pinch) { const now = middle(); slide(now.x - pinch.x, now.y - pinch.y); zoom(now.d / pinch.d, now.x, now.y); pinch = now; return; } if (!held) return; held.far += Math.abs(dx) + Math.abs(dy); if (held.far <= 6) return;
-      if (held.n) { [held.x, held.y] = back(e.clientX, e.clientY); if (!centre) { held.n.wx = held.x; held.n.wy = held.y; heat = Math.max(heat, .12); mine = true; } } else { slide(dx, dy); const now = performance.now(), dt = Math.max(4, now - before) / 1000; before = now; cam.vx += (-dx / dt - cam.vx) * .4; cam.vy += (-dy / dt - cam.vy) * .4; }
+      if (held.n) { [held.x, held.y] = back(e.clientX, e.clientY); if (!centre) { keep(); held.n.wx = held.x; held.n.wy = held.y; heat = Math.max(heat, .12); moved(); } } else { slide(dx, dy); const now = performance.now(), dt = Math.max(4, now - before) / 1000; before = now; cam.vx += (-dx / dt - cam.vx) * .4; cam.vy += (-dy / dt - cam.vy) * .4; }
       wake();
     };
     face.onpointerup = face.onpointercancel = (e) => {
@@ -189,7 +197,7 @@ body:has(#page:not([hidden])) :is(#flat-choice,#flat-around){display:none}` }));
     face.onpointerleave = () => { if (!held && pointed) { pointed = null; wake(); } };
     face.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), e.clientX, e.clientY); }, { passive: false });
     face.onkeydown = (e) => { const by = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key]; if (by) slide(...by); else if ('+=-'.includes(e.key)) zoom(e.key === '-' ? .85 : 1.18, cam.cx.at, cam.cy.at); else return; e.preventDefault(); wake(); };
-    addEventListener('keydown', (e) => { if (e.key === 'Escape' && on && centre && !reading) leave(); }, true); addEventListener('resize', measure);
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && on && !reading) leave(); }, true); addEventListener('resize', measure);
   }
 
   // ---- What the page can say. Both maps are told, so that either can be turned to at any time ----
@@ -202,8 +210,8 @@ body:has(#page:not([hidden])) :is(#flat-choice,#flat-around){display:none}` }));
     if (first) { for (const until = performance.now() + 120; heat > .03 && performance.now() < until;) step(); for (const n of notes) { n.x = n.wx; n.y = n.wy; } }
     if (pointed) pointed = byId.get(pointed.id) ?? null; if (centre) { centre = byId.get(centre.id) ?? null; if (centre) arrange(); else { orbits = []; lay(); } } fit(); wake();
   }
-  function turn(flat, keep = true) {
-    if (alone) flat = true; on = flat; face.hidden = !flat; brain?.rest(flat); solid.setAttribute('aria-pressed', String(!flat)); plain.setAttribute('aria-pressed', String(flat)); lay(); if (keep) try { localStorage.setItem('map', flat ? 'flat' : 'brain'); } catch { /* It isn't kept where the page may keep nothing. */ }
+  function turn(flat, chosen = true) {
+    if (alone) flat = true; on = flat; face.hidden = !flat; brain?.rest(flat); solid.setAttribute('aria-pressed', String(!flat)); plain.setAttribute('aria-pressed', String(flat)); lay(); if (chosen) try { localStorage.setItem('map', flat ? 'flat' : 'brain'); } catch { /* It isn't kept where the page may keep nothing. */ }
     if (!flat) return; if (reading && centre?.id !== reading) circle(reading); placed = placed && notes.length > 0; fit(); wake();
   }
   window.FLAT = {
