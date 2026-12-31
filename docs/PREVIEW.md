@@ -1,8 +1,16 @@
-# Saraswati 0.4.6, preview 52
+# Saraswati 0.4.6, preview 53
 
 Saraswati, called Jarvis Test and then Saraswati Test until now, for 64-bit ARM phones with Android 10 or newer. Install it over the app you have to keep your chats, memories and models.
 
 ## New in this preview
+
+- **A flat map of your memories.** Open **Memories, Brain** and tap **2D**: a dot for each memory and a line for each link. **3D** brings the brain back, and the app remembers which you chose.
+- **Rings around any memory.** Tap a dot, and everything else arranges itself around it: first what is linked to it, then what is two links away, and so on. Tap the one in the middle, or **Read it**, to open it. **Show all** goes back.
+- **Move it with your fingers.** One finger moves the map or pulls a dot, two zoom.
+
+The website has the same view since memory server 5.4. Checked with made-up memories in a browser the size of a phone. Not tested yet: the flat map on a real phone.
+
+## New in preview 52
 
 - **The brain map no longer glows into one blur.** The lights of the neurons don't add up any more, so many side by side are no brighter than one.
 - **The neurons spread out**, also when one category holds nearly everything. Links are thinner where there are many.

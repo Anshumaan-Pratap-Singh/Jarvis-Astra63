@@ -1,6 +1,6 @@
 # Jarvis tracker
 
-What is done and what is left. Updated on 29 December 2026.
+What is done and what is left. Updated on 31 December 2026.
 
 A box is ticked only when it works on the owner's phone, or when a phone isn't needed to prove it. "Built" means that the tests pass but nobody has seen it work on the phone yet. Measurements and test evidence are in [PLANS.md](PLANS.md).
 
@@ -17,6 +17,7 @@ A box is ticked only when it works on the owner's phone, or when a phone isn't n
 
 ## Saraswati, and real shapes
 
+- [ ] A flat map of the memories with rings around the one that is tapped, on the website (server 5.4) and in the app (preview 53). Tried with made-up memories in a browser, at the size of a computer and of a phone. Not yet seen on a phone
 - [ ] Preview 45 on the phone: ball 33 at home, 43 to 49 in a request, all on the processor. Preview 47 gives it back to the chip; the phone has to confirm it
 - [ ] Any file can be uploaded to the memory server after a yes, from the app, the share menu and the brain page (server 3.9, preview 49). Core, app and server tests pass. Not yet tried on a phone
 - [ ] Backups are .zip files, can be shared, and any older or repacked one can be restored (preview 47). Core and app tests pass. Not yet tried on a phone

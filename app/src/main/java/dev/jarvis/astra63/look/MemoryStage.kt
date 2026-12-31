@@ -16,7 +16,7 @@ import java.util.Locale
 
 /**
  * What Jarvis keeps, in 3D and drawn by the same code as the owner's page on the web. Each nerve cell is one saved memory or
- * note, in the colour of its category, and nothing else is drawn. A few hang together as a web, and hundreds make a brain. The page gets the first words of each and says which was tapped.
+ * note, in the colour of its category, and nothing else is drawn. The page has a flat map of the same too, and remembers which was chosen. A few hang together as a web, and hundreds make a brain. The page gets the first words of each and says which was tapped.
  */
 internal class MemoryStage(context: Context) : PageStage(context, "memory.html", "memory") {
     var picked: (String?) -> Unit = {}
