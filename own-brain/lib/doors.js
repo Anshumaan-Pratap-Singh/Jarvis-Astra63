@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { squares } from "./codes.js";
 import { CONTROLS } from "./control.js";
 import { answer } from "./mcp.js";
-import { answerTo, askedFor, challenge } from "./oauth.js";
+import { answerTo, askedFor, challenge, WHOLE_AT } from "./oauth.js";
 import { page } from "./page.js";
 import { Refused } from "./refused.js";
 
@@ -18,16 +18,34 @@ export function siteOf(request) {
 
 const keyIn = (request) => /^Bearer ([\w-]{43})$/.exec(request.headers.get("Authorization") ?? "")?.[1];
 
-/** For AIs. */
-export const guestDoor = (request, entry) => careful(async () => {
+/** For AIs. @param at Where one that isn't let in yet reads who does that. */
+export const guestDoor = (request, entry, at) => careful(async () => {
   const key = keyIn(request);
   const caller = key ? await entry.guest(key) : null;
-  if (!caller) return Response.json({ error: "This needs the owner to let you in." }, { status: 401, headers: { "WWW-Authenticate": challenge(siteOf(request)) } });
+  if (!caller) return Response.json({ error: "This needs the owner to let you in." }, { status: 401, headers: { "WWW-Authenticate": challenge(siteOf(request), at) } });
   // No session and no stream of its own, so only POST means anything.
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
   const reply = await answer(await body(request, LARGEST_CALL), { ...caller, site: siteOf(request) });
   return reply ? Response.json(reply) : new Response(null, { status: 202 });
 });
+
+/**
+ * Whether an AI asks, and not a browser. Many owners give their AI the address that they know, without /mcp. It could then
+ * sign in, but got the page's answers instead of the protocol's, and only said that the server had returned an error.
+ */
+async function isAI(request) {
+  if (request.method === "GET") return /text\/event-stream/.test(request.headers.get("Accept") ?? "");
+  if (request.method !== "POST") return false;
+  const text = await request.clone().text();
+  try {
+    return text.length <= LARGEST_CALL && JSON.parse(text)?.jsonrpc !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** The bare address, and /mcp with other capitals or behind /brain. */
+export const homeDoor = async (request, entry) => (await isAI(request) ? guestDoor(request, entry, WHOLE_AT) : new Response(null, { status: 302, headers: { ...CLOSED, Location: "/brain" } }));
 
 const CLOSED = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow" };
 
@@ -52,6 +70,7 @@ const isMeeting = (value) => typeof value === "string" && /^B[A-P][\w-]{85}$/.te
  * each time that the page is opened, so what proves it stays in the page's memory, never in the browser's, and is gone with the page.
  */
 export async function brainDoor(request, entry) {
+  if (await isAI(request)) return guestDoor(request, entry, WHOLE_AT);
   if (request.method === "GET") return thePage();
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
   const reply = await careful(async () => {
