@@ -4,6 +4,7 @@
   "regions": [
     "lhr1"
   ],
+  "trailingSlash": false,
   "rewrites": [
     {
       "source": "/",
@@ -16,6 +17,14 @@
     {
       "source": "/mcp",
       "destination": "/api/mcp"
+    },
+    {
+      "source": "/brain/mcp",
+      "destination": "/api/home"
+    },
+    {
+      "source": "/:typed([Mm][Cc][Pp])",
+      "destination": "/api/home"
     },
     {
       "source": "/see",

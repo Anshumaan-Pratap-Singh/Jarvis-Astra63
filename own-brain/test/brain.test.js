@@ -264,6 +264,7 @@ test("an AI that was given the address without /mcp gets in too", async () => {
   const rules = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url)));
   assert.equal(rules.rewrites.find((one) => one.source === "/").destination, "/api/home");
   assert.equal(rules.redirects, undefined, "A redirect would come before it");
+  assert.equal(rules.trailingSlash, false, "So /mcp/ leads to /mcp");
   const message = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25" } });
   for (const [path, door] of [["/", homeDoor], ["/brain", brainDoor]]) {
     const knock = (init) => door(new Request(SITE + path, init), entry);
@@ -287,7 +288,7 @@ test("an AI that was given the address without /mcp gets in too", async () => {
 
 test("a sign-in that isn't right goes nowhere", async () => {
   for (const redirect_uris of [undefined, [], ["http://evil.example/x"], ["javascript:alert(1)"], ["data:text/html,x"], [BACK, "file:///x"], ["https://a.example/#x"]]) assert.ok((await signUp({ redirect_uris })).error, String(redirect_uris));
-  for (const more of [{ redirect_uri: "https://evil.example/api/mcp/auth_callback" }, { redirect_uri: `${BACK}/x` }, { client_id: "x" }, { client_id: Buffer.from('{"n":"x","r":["javascript:alert(1)"]}').toString("base64url"), redirect_uri: "javascript:alert(1)" }, { code_challenge_method: "plain" }, { code_challenge: undefined }, { response_type: "token" }, { resource: "https://other.example/mcp" }]) {
+  for (const more of [{ redirect_uri: "https://evil.example/api/mcp/auth_callback" }, { redirect_uri: `${BACK}/x` }, { client_id: "x" }, { client_id: Buffer.from('{"n":"x","r":["javascript:alert(1)"]}').toString("base64url"), redirect_uri: "javascript:alert(1)" }, { code_challenge_method: "plain" }, { code_challenge: undefined }, { response_type: "token" }, { resource: "https://other.example/mcp" }, { resource: `${SITE}.evil.example/mcp` }, { resource: "x" }]) {
     const { asked } = await wish(more);
     for (const sent of [{ do: "who asks", asked }, { do: "answer", asked, yes: true }]) assert.equal((await ask(sent)).status, 400, JSON.stringify(more));
   }

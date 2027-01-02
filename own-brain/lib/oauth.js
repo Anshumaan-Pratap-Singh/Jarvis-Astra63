@@ -79,7 +79,8 @@ function isAmong(asked, addresses) {
   return address !== null && isHere(address) && addresses.map(addressOf).some((one) => isHere(one) && plain(one) === plain(address));
 }
 
-const fitsSite = (resource, site) => resource === undefined || [site, `${site}/mcp`, `${site}/brain`].includes(String(resource).replace(/\/$/, ""));
+/** All of this site is one server, whichever of its addresses the AI was given. */
+const fitsSite = (resource, site) => resource === undefined || (URL.canParse(resource) && new URL(resource).origin === site);
 
 /** What an AI asks the owner for, checked. @param given What stood in the address that it sent the owner to. */
 export function askedFor(given, site) {

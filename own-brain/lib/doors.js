@@ -44,7 +44,7 @@ async function isAI(request) {
   }
 }
 
-/** The bare address. */
+/** The bare address, and /mcp with other capitals or behind /brain. */
 export const homeDoor = async (request, entry) => (await isAI(request) ? guestDoor(request, entry, WHOLE_AT) : new Response(null, { status: 302, headers: { ...CLOSED, Location: "/brain" } }));
 
 const CLOSED = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow" };
