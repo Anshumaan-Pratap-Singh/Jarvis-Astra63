@@ -6,12 +6,12 @@ import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { createClient } from "@libsql/client";
 import { codeAt, passFor, squares, stepAt } from "../lib/codes.js";
-import { brainDoor, guestDoor, seeDoor } from "../lib/doors.js";
+import { brainDoor, guestDoor, homeDoor, seeDoor } from "../lib/doors.js";
 import { Entry, hashOf, newKey } from "../lib/entry.js";
 import { PIECE } from "../lib/files.js";
 import { meaning } from "../lib/meaning.js";
 import { Store } from "../lib/memory.js";
-import { aboutResource, aboutServer, register, token } from "../lib/oauth.js";
+import { aboutResource, aboutServer, aboutWhole, register, token } from "../lib/oauth.js";
 import { page } from "../lib/page.js";
 
 // Knocks on every door as Vercel does, with a real libSQL database in a file. Every memory here is made up.
@@ -258,6 +258,31 @@ test("an AI signs in once the owner says yes", async () => {
   assert.deepEqual(guests.map((guest) => guest.name), ["Claude"]);
   await control("sendAway", { id: guests[0].id });
   assert.equal((await swap({ grant_type: "refresh_token", refresh_token: again.refresh_token, client_id: asked.client_id })).error, "invalid_grant");
+});
+
+test("an AI that was given the address without /mcp gets in too", async () => {
+  const rules = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url)));
+  assert.equal(rules.rewrites.find((one) => one.source === "/").destination, "/api/home");
+  assert.equal(rules.redirects, undefined, "A redirect would come before it");
+  const message = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25" } });
+  for (const [path, door] of [["/", homeDoor], ["/brain", brainDoor]]) {
+    const knock = (init) => door(new Request(SITE + path, init), entry);
+    const away = await knock({ method: "POST", body: message });
+    assert.deepEqual([away.status, away.headers.get("WWW-Authenticate")], [401, `Bearer resource_metadata="${SITE}/.well-known/oauth-protected-resource", scope="memory"`]);
+    const { resource } = await aboutWhole(SITE).json();
+    assert.equal(resource, SITE);
+    for (const wanted of [resource, `${SITE}/`, SITE + path]) {
+      const { asked, code_verifier } = await wish({ resource: wanted });
+      const code = new URL((await ask({ do: "answer", asked, yes: true })).result.go).searchParams.get("code");
+      const got = await swap({ grant_type: "authorization_code", code, client_id: asked.client_id, redirect_uri: BACK, code_verifier, resource: wanted });
+      const headers = { Authorization: `Bearer ${got.access_token}` };
+      assert.equal((await (await knock({ method: "POST", headers, body: message })).json()).result.serverInfo.name, "my-brain");
+      assert.equal((await knock({ headers: { ...headers, Accept: "text/event-stream" } })).status, 405, "No stream");
+    }
+  }
+  const browser = await homeDoor(new Request(`${SITE}/`, { headers: { Accept: "text/html" } }), entry);
+  assert.deepEqual([browser.status, browser.headers.get("Location")], [302, "/brain"]);
+  assert.match((await brainDoor(new Request(`${SITE}/brain`), entry)).headers.get("Content-Type"), /html/);
 });
 
 test("a sign-in that isn't right goes nowhere", async () => {

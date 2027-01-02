@@ -23,9 +23,13 @@ const wrong = (error, error_description, status = 400) => say({ error, error_des
 
 /** Where an AI reads who lets it in. The server says so whenever it turns an AI away. */
 export const RESOURCE_AT = "/.well-known/oauth-protected-resource/mcp";
-export const challenge = (site) => `Bearer resource_metadata="${site}${RESOURCE_AT}", scope="${SCOPE}"`;
+/** For an AI whose owner gave it the address without /mcp. An AI refuses a server that says it is another one than it was given. */
+export const WHOLE_AT = "/.well-known/oauth-protected-resource";
+export const challenge = (site, at = RESOURCE_AT) => `Bearer resource_metadata="${site}${at}", scope="${SCOPE}"`;
 
-export const aboutResource = (site) => say({ resource: `${site}/mcp`, authorization_servers: [site], scopes_supported: [SCOPE], bearer_methods_supported: ["header"], resource_name: "My brain" });
+const about = (resource, site) => say({ resource, authorization_servers: [site], scopes_supported: [SCOPE], bearer_methods_supported: ["header"], resource_name: "My brain" });
+export const aboutResource = (site) => about(`${site}/mcp`, site);
+export const aboutWhole = (site) => about(site, site);
 
 export const aboutServer = (site) => say({
   issuer: site, authorization_endpoint: `${site}/brain`, token_endpoint: `${site}/token`, registration_endpoint: `${site}/register`, scopes_supported: [SCOPE],
@@ -75,7 +79,7 @@ function isAmong(asked, addresses) {
   return address !== null && isHere(address) && addresses.map(addressOf).some((one) => isHere(one) && plain(one) === plain(address));
 }
 
-const fitsSite = (resource, site) => resource === undefined || [site, `${site}/mcp`].includes(String(resource).replace(/\/$/, ""));
+const fitsSite = (resource, site) => resource === undefined || [site, `${site}/mcp`, `${site}/brain`].includes(String(resource).replace(/\/$/, ""));
 
 /** What an AI asks the owner for, checked. @param given What stood in the address that it sent the owner to. */
 export function askedFor(given, site) {

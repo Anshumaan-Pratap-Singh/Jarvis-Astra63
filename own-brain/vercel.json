@@ -4,14 +4,11 @@
   "regions": [
     "lhr1"
   ],
-  "redirects": [
+  "rewrites": [
     {
       "source": "/",
-      "destination": "/brain",
-      "permanent": false
-    }
-  ],
-  "rewrites": [
+      "destination": "/api/home"
+    },
     {
       "source": "/brain",
       "destination": "/api/brain"
@@ -34,7 +31,7 @@
     },
     {
       "source": "/.well-known/oauth-protected-resource",
-      "destination": "/api/resource"
+      "destination": "/api/whole"
     },
     {
       "source": "/.well-known/oauth-protected-resource/mcp",
